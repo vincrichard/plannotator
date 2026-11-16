@@ -1,5 +1,5 @@
 import { limitDiscussionContext } from '@plannotator/core/review-discussion-context';
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { GuideSection } from '@plannotator/core/guide';
 import type { DiffFile } from './types';
@@ -110,11 +110,11 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
 }) => {
   const [collapsedOverride, setCollapsedOverride] = useState<boolean | null>(null);
   const host = useGuideHost();
-  const cardRef = useRef<HTMLDivElement>(null);
-  const textId = useId();
-  const [textWidth, setTextWidth] = useState(36);
+  const filesId = useId();
+  const [filesWidth, setFilesWidth] = useState(25);
   const hasCode = (blocks ?? files).length > 0;
-  const resize = (width: number) => setTextWidth(Math.max(25, Math.min(70, width)));
+  const [filesVisible, setFilesVisible] = useState(true);
+  const resize = (width: number) => setFilesWidth(Math.max(15, Math.min(40, width)));
   const position = numbered ? `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}` : null;
   const isCollapsed = showReviewed ? collapsedOverride ?? reviewed : collapsedOverride === true;
 
@@ -151,7 +151,7 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
 
   if (isCollapsed) {
     return (
-      <div ref={cardRef} className="flex w-full items-center gap-3 rounded-lg border border-border/50 bg-muted/10 px-4 py-3">
+      <div className="flex w-full items-center gap-3 rounded-lg border border-border/50 bg-muted/10 px-4 py-3">
         {showReviewed && (
           <button
             type="button"
@@ -181,14 +181,10 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
   }
 
   return (
-    <div ref={cardRef} className="scroll-mt-4 overflow-clip rounded-lg border border-border/50 bg-card">
-      <div
-        data-guide-section-layout={hasCode ? 'split' : 'prose'}
-        className={hasCode ? 'md:grid md:grid-cols-[minmax(0,var(--guide-text-width))_8px_minmax(0,1fr)]' : undefined}
-        style={hasCode ? { '--guide-text-width': `${textWidth}%` } as React.CSSProperties : undefined}
-      >
-        <div id={textId} data-guide-explanation className={hasCode ? 'min-w-0 border-b border-border/40 md:border-b-0' : 'min-w-0'}>
-          <div className={`px-4 py-4 md:px-6 md:py-5${hasCode ? ' md:sticky md:top-0 md:flex md:max-h-[calc(100dvh-48px)] md:flex-col md:overflow-y-auto md:overflow-x-hidden' : ''}`}>
+    <div className="scroll-mt-4 overflow-clip rounded-lg border border-border/50 bg-card">
+      <div data-guide-section-layout={hasCode ? 'stacked' : 'prose'}>
+        <div data-guide-explanation className="min-w-0">
+          <div className="px-4 py-4 md:px-6 md:py-5">
             <div className="flex items-start gap-2 md:flex-none">
               <h3 className="flex-1 text-[15px] font-semibold leading-snug text-foreground [text-wrap:balance]">
                 {section.title}
@@ -224,8 +220,33 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
               <div className="mt-3.5 min-w-0 space-y-2.5 md:flex-none">{host.renderExplanation?.(section.overview) ?? renderMarkdownProse(section.overview, { tone: 'muted' })}</div>
             )}
 
-            {section.diffs.length > 0 && (
-              <div className="mt-5 space-y-1.5 md:min-h-[84px] md:overflow-y-auto md:overflow-x-hidden">
+            {!hasCode && section.diffs.length > 0 && (
+              <p className="mt-4 text-xs text-muted-foreground">No code references available in this section. Check the guide coverage or regenerate outdated references.</p>
+            )}
+          </div>
+        </div>
+
+        {section.diffs.length > 0 && (
+          <div className="border-t border-border/40 px-4 py-2 md:px-6">
+            <button
+              type="button"
+              aria-expanded={filesVisible}
+              aria-controls={filesId}
+              onClick={() => setFilesVisible(visible => !visible)}
+              className="rounded py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:py-3"
+            >
+              {filesVisible ? 'Hide file list' : 'Show file list'}
+            </button>
+          </div>
+        )}
+        <div
+          data-guide-content
+          className={hasCode && filesVisible && section.diffs.length > 0 ? 'md:grid md:grid-cols-[minmax(0,var(--guide-file-width))_8px_minmax(0,1fr)]' : undefined}
+          style={{ '--guide-file-width': `${filesWidth}%` } as React.CSSProperties}
+        >
+          {filesVisible && section.diffs.length > 0 && <>
+            <aside id={filesId} data-guide-files className="min-w-0 border-b border-border/40 p-4 md:border-b-0">
+              <div className="space-y-1.5 md:sticky md:top-4 md:max-h-[calc(100dvh-80px)] md:overflow-y-auto md:overflow-x-hidden">
                 {section.diffs.map((ref, refIndex) => (
                   <FileChip
                     key={ref.id ?? `${ref.file}:${refIndex}`}
@@ -238,77 +259,75 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                   />
                 ))}
               </div>
-            )}
-            {!hasCode && section.diffs.length > 0 && (
-              <p className="mt-4 text-xs text-muted-foreground">No code references available in this section. Check the guide coverage or regenerate outdated references.</p>
-            )}
-          </div>
-        </div>
-
-        {hasCode && <>
-        <div
-          role="separator"
-          aria-label={`Resize explanation and code: ${section.title}`}
-          aria-orientation="vertical"
-          aria-controls={textId}
-          aria-valuemin={25}
-          aria-valuemax={70}
-          aria-valuenow={textWidth}
-          aria-valuetext={`${Math.round(textWidth)}% explanation`}
-          tabIndex={0}
-          title="Drag to resize · Arrow keys to adjust · Double-click or Enter to reset"
-          className="hidden touch-none cursor-col-resize border-x border-border/40 bg-muted/20 hover:bg-primary/20 focus-visible:bg-primary/20 focus-visible:outline-none md:block"
-          onPointerDown={event => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={event => {
-            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-            const bounds = cardRef.current?.getBoundingClientRect();
-            if (bounds?.width) resize((event.clientX - bounds.left) / bounds.width * 100);
-          }}
-          onDoubleClick={() => setTextWidth(36)}
-          onKeyDown={event => {
-            const widths: Record<string, number> = { ArrowLeft: textWidth - 5, ArrowRight: textWidth + 5, Home: 25, End: 70, Enter: 36 };
-            const next = widths[event.key];
-            if (next === undefined) return;
-            event.preventDefault();
-            event.stopPropagation();
-            resize(next);
-          }}
-        />
-        <div data-guide-code className="min-w-0 space-y-4 bg-muted/[0.07] px-1.5 py-3 md:px-4 md:py-4">
-          {blocks ? (
-            blocks.map(block => (
-              <GuideFileCard
-                guideContext={`${guideContext ?? ''}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? '', 1_200)}`}
-                key={block.id}
-                file={block.file}
-                blockId={block.id}
-                fullFile={block.fullFile}
-                contextOnly={block.ref.kind === 'context'}
-                summary={block.ref.summary}
-                focused={focusedBlock === block.id}
-                revealTarget={targetBelongsHere}
-                onActivate={onActivate}
+            </aside>
+            {hasCode && (
+              <div
+                role="separator"
+                aria-label={`Resize file list and code: ${section.title}`}
+                aria-orientation="vertical"
+                aria-controls={filesId}
+                aria-valuemin={15}
+                aria-valuemax={40}
+                aria-valuenow={filesWidth}
+                aria-valuetext={`${Math.round(filesWidth)}% file list`}
+                tabIndex={0}
+                title="Drag to resize · Arrow keys to adjust · Double-click or Enter to reset"
+                className="hidden touch-none cursor-col-resize border-x border-border/40 bg-muted/20 hover:bg-primary/20 focus-visible:bg-primary/20 focus-visible:outline-none md:block"
+                onPointerDown={event => {
+                  if (event.button !== 0) return;
+                  event.preventDefault();
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerMove={event => {
+                  if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                  const bounds = event.currentTarget.parentElement?.getBoundingClientRect();
+                  if (bounds?.width) resize((event.clientX - bounds.left) / bounds.width * 100);
+                }}
+                onDoubleClick={() => setFilesWidth(25)}
+                onKeyDown={event => {
+                  const widths: Record<string, number> = { ArrowLeft: filesWidth - 5, ArrowRight: filesWidth + 5, Home: 15, End: 40, Enter: 25 };
+                  const next = widths[event.key];
+                  if (next === undefined) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  resize(next);
+                }}
               />
-            ))
-          ) : (
-            files.map((file) => (
-              <GuideFileCard
-                guideContext={`${guideContext ?? ''}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? '', 1_200)}`}
-                key={file.path}
-                file={file}
-                summary={summaryByPath.get(file.path)}
-                focused={focusedFile === file.path}
-                revealTarget={targetBelongsHere}
-                onActivate={onActivate}
-              />
-            ))
+            )}
+          </>}
+          {hasCode && (
+            <div data-guide-code className="min-w-0 space-y-4 bg-muted/[0.07] px-1.5 py-3 md:px-4 md:py-4">
+              {blocks ? (
+                blocks.map(block => (
+                  <GuideFileCard
+                    guideContext={`${guideContext ?? ''}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? '', 1_200)}`}
+                    key={block.id}
+                    file={block.file}
+                    blockId={block.id}
+                    fullFile={block.fullFile}
+                    contextOnly={block.ref.kind === 'context'}
+                    summary={block.ref.summary}
+                    focused={focusedBlock === block.id}
+                    revealTarget={targetBelongsHere}
+                    onActivate={onActivate}
+                  />
+                ))
+              ) : (
+                files.map((file) => (
+                  <GuideFileCard
+                    guideContext={`${guideContext ?? ''}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? '', 1_200)}`}
+                    key={file.path}
+                    file={file}
+                    summary={summaryByPath.get(file.path)}
+                    focused={focusedFile === file.path}
+                    revealTarget={targetBelongsHere}
+                    onActivate={onActivate}
+                  />
+                ))
+              )}
+            </div>
           )}
         </div>
-        </>}
       </div>
     </div>
   );

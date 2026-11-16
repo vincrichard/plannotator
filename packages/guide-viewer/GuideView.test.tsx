@@ -169,6 +169,25 @@ describe('Guide section layout', () => {
     expect(host!.textContent).not.toContain('No code references');
   });
 
+  test.skipIf(!hasDom)('hiding the file list keeps the explanation and code mounted', async () => {
+    await renderView(makeGuide({ sections: [{ title: 'Overview', overview: 'Read the lifecycle first.', diffs: [{ file: 'a.ts' }] }] }), {
+      state: makeState({ files: [makeFile('a.ts')] }),
+    });
+    const code = host!.querySelector('[data-guide-code]');
+    const explanation = host!.querySelector('[data-guide-explanation]');
+    const toggle = [...host!.querySelectorAll('button')].find(button => button.textContent === 'Hide file list')!;
+    expect(code).not.toBeNull();
+    await act(async () => toggle.click());
+    expect(host!.querySelector('[data-guide-files]')).toBeNull();
+    expect(host!.querySelector('[role="separator"]')).toBeNull();
+    expect(host!.querySelector('[data-guide-code]')).toBe(code);
+    expect(host!.querySelector('[data-guide-explanation]')).toBe(explanation);
+    await act(async () => toggle.click());
+    expect(host!.querySelector('[data-guide-files]')).not.toBeNull();
+    expect(host!.querySelector('[role="separator"]')).not.toBeNull();
+    expect(host!.querySelector('[data-guide-code]')).toBe(code);
+  });
+
   test.skipIf(!hasDom)('missing references keep their warning in the explanation instead of reserving a code pane', async () => {
     await renderView(makeGuide({ sections: [{ title: 'Outdated', overview: 'An explanation.', diffs: [{ file: 'missing.ts' }] }] }));
     expect(host!.querySelector('[data-guide-explanation]')?.textContent).toContain('No code references available');
