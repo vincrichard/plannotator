@@ -1,5 +1,5 @@
 import { limitDiscussionContext } from '@plannotator/core/review-discussion-context';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { GuideSection } from '@plannotator/core/guide';
 import type { DiffFile } from './types';
@@ -111,6 +111,10 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
   const [collapsedOverride, setCollapsedOverride] = useState<boolean | null>(null);
   const host = useGuideHost();
   const cardRef = useRef<HTMLDivElement>(null);
+  const textId = useId();
+  const [textWidth, setTextWidth] = useState(36);
+  const hasCode = (blocks ?? files).length > 0;
+  const resize = (width: number) => setTextWidth(Math.max(25, Math.min(70, width)));
   const position = numbered ? `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}` : null;
   const isCollapsed = showReviewed ? collapsedOverride ?? reviewed : collapsedOverride === true;
 
@@ -178,10 +182,13 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
 
   return (
     <div ref={cardRef} className="scroll-mt-4 overflow-clip rounded-lg border border-border/50 bg-card">
-      {/* Stacked below md; a proportional chapter column on tablets; the fixed 440px column from lg up (desktop unchanged). */}
-      <div className="md:grid md:grid-cols-[minmax(260px,36%)_minmax(0,1fr)] lg:grid-cols-[440px_minmax(0,1fr)]">
-        <div className="border-b border-border/40 md:border-b-0 md:border-r">
-          <div className="px-4 py-4 md:sticky md:top-0 md:flex md:max-h-[calc(100dvh-48px)] md:flex-col md:overflow-y-auto md:overflow-x-hidden md:px-6 md:py-5">
+      <div
+        data-guide-section-layout={hasCode ? 'split' : 'prose'}
+        className={hasCode ? 'md:grid md:grid-cols-[minmax(0,var(--guide-text-width))_8px_minmax(0,1fr)]' : undefined}
+        style={hasCode ? { '--guide-text-width': `${textWidth}%` } as React.CSSProperties : undefined}
+      >
+        <div id={textId} data-guide-explanation className={hasCode ? 'min-w-0 border-b border-border/40 md:border-b-0' : 'min-w-0'}>
+          <div className={`px-4 py-4 md:px-6 md:py-5${hasCode ? ' md:sticky md:top-0 md:flex md:max-h-[calc(100dvh-48px)] md:flex-col md:overflow-y-auto md:overflow-x-hidden' : ''}`}>
             <div className="flex items-start gap-2 md:flex-none">
               <h3 className="flex-1 text-[15px] font-semibold leading-snug text-foreground [text-wrap:balance]">
                 {section.title}
@@ -232,12 +239,48 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                 ))}
               </div>
             )}
+            {!hasCode && section.diffs.length > 0 && (
+              <p className="mt-4 text-xs text-muted-foreground">No code references available in this section. Check the guide coverage or regenerate outdated references.</p>
+            )}
           </div>
         </div>
 
-        <div className="min-w-0 space-y-4 bg-muted/[0.07] px-1.5 py-3 md:px-4 md:py-4">
+        {hasCode && <>
+        <div
+          role="separator"
+          aria-label={`Resize explanation and code: ${section.title}`}
+          aria-orientation="vertical"
+          aria-controls={textId}
+          aria-valuemin={25}
+          aria-valuemax={70}
+          aria-valuenow={textWidth}
+          aria-valuetext={`${Math.round(textWidth)}% explanation`}
+          tabIndex={0}
+          title="Drag to resize · Arrow keys to adjust · Double-click or Enter to reset"
+          className="hidden touch-none cursor-col-resize border-x border-border/40 bg-muted/20 hover:bg-primary/20 focus-visible:bg-primary/20 focus-visible:outline-none md:block"
+          onPointerDown={event => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={event => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            const bounds = cardRef.current?.getBoundingClientRect();
+            if (bounds?.width) resize((event.clientX - bounds.left) / bounds.width * 100);
+          }}
+          onDoubleClick={() => setTextWidth(36)}
+          onKeyDown={event => {
+            const widths: Record<string, number> = { ArrowLeft: textWidth - 5, ArrowRight: textWidth + 5, Home: 25, End: 70, Enter: 36 };
+            const next = widths[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            event.stopPropagation();
+            resize(next);
+          }}
+        />
+        <div data-guide-code className="min-w-0 space-y-4 bg-muted/[0.07] px-1.5 py-3 md:px-4 md:py-4">
           {blocks ? (
-            blocks.length > 0 ? blocks.map(block => (
+            blocks.map(block => (
               <GuideFileCard
                 guideContext={`${guideContext ?? ''}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? '', 1_200)}`}
                 key={block.id}
@@ -250,8 +293,8 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                 revealTarget={targetBelongsHere}
                 onActivate={onActivate}
               />
-            )) : <p className="p-4 text-xs text-muted-foreground">No valid code blocks. See the coverage feedback above.</p>
-          ) : files.length > 0 ? (
+            ))
+          ) : (
             files.map((file) => (
               <GuideFileCard
                 guideContext={`${guideContext ?? ''}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? '', 1_200)}`}
@@ -263,15 +306,9 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                 onActivate={onActivate}
               />
             ))
-          ) : (
-            <div className="flex min-h-[150px] items-center justify-center px-6 text-center">
-              <div>
-                <p className="text-xs font-medium text-foreground">No chapter files in the current diff</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">The generated references may be out of date.</p>
-              </div>
-            </div>
           )}
         </div>
+        </>}
       </div>
     </div>
   );

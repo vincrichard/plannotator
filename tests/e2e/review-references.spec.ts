@@ -10,7 +10,7 @@ const proofDir = resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? '.local/proof/
 const definition = ':1 export function widget(value: number) {';
 const otherReference = ':2 export const next = widget(2);';
 
-async function review(page: Page, staged = false, contextLines = 60, addedReference = false, methods: boolean | 'go' = false, addedLines = 1000, guided: boolean | 'running' | 'rich' = false) {
+async function review(page: Page, staged = false, contextLines = 60, addedReference = false, methods: boolean | 'go' = false, addedLines = 1000, guided: boolean | 'running' | 'rich' | 'layout' = false) {
   const root = mkdtempSync(join(tmpdir(), 'plannotator-references-'));
   const repo = join(root, 'repo');
   mkdirSync(repo);
@@ -62,6 +62,7 @@ async function review(page: Page, staged = false, contextLines = 60, addedRefere
     const guide = {
       focused: true, title: 'Reference navigation walkthrough', intent: 'Follow the calls to their implementation.',
       sections: [
+        ...(guided === 'layout' ? [{ title: 'Lifecycle overview', overview: 'Start with the feature lifecycle before reading its implementation.', diffs: [] }] : []),
         { title: 'Callers', overview: guided === 'rich' ? explanation : 'Existing call sites.', diffs: ['a-main.ts', 'b-other.ts', 'c-distant.ts'].map(file => ({
           id: file, kind: 'diff', file, ...(guided === 'rich' && file === 'a-main.ts' ? { summary: explanation } : {}), oldRange: { start: 1, end: file === 'c-distant.ts' ? 3 : 2 }, newRange: { start: 1, end: file === 'a-main.ts' ? 2 : 3 },
         })) },
@@ -1009,5 +1010,56 @@ test('focused guided Go blocks expand previous lines and named methods without a
     await added.getByRole('button', { name: 'Show focused block', exact: true }).click();
     await expect(added.locator('[data-line="1"]')).toHaveCount(0);
 
+  } finally { await session.close(); }
+});
+
+
+test('guided prose uses full width and code sections resize without breaking the phone layout', async ({ page }) => {
+  const session = await review(page, false, 60, true, false, 900, 'layout');
+  try {
+    const prose = page.locator('[data-guide-section-layout="prose"]').first();
+    await expect(prose).toContainText('Lifecycle overview');
+    await expect(prose.locator('[data-guide-code]')).toHaveCount(0);
+    await expect(prose.locator('[role="separator"]')).toHaveCount(0);
+    expect((await prose.locator('[data-guide-explanation]').boundingBox())!.width).toBeGreaterThan((await prose.boundingBox())!.width - 2);
+    const section = page.locator('[data-guide-section-layout="split"]').first();
+    const explanation = section.locator('[data-guide-explanation]');
+    const code = section.locator('[data-guide-code]');
+    const divider = section.getByRole('separator');
+    await section.locator('h3').scrollIntoViewIfNeeded();
+    const before = (await explanation.boundingBox())!.width;
+    const beforeCode = (await code.boundingBox())!.width;
+    const bar = (await divider.boundingBox())!;
+    const y = Math.max(90, bar.y + 40);
+    await page.mouse.move(bar.x + bar.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(bar.x + 164, y, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(async () => (await explanation.boundingBox())!.width).toBeGreaterThan(before + 100);
+    expect((await code.boundingBox())!.width).toBeLessThan(beforeCode - 100);
+    await divider.focus();
+    await divider.press('Home');
+    await expect(divider).toHaveAttribute('aria-valuenow', '25');
+    await divider.press('ArrowLeft');
+    await expect(divider).toHaveAttribute('aria-valuenow', '25');
+    await divider.press('End');
+    await expect(divider).toHaveAttribute('aria-valuenow', '70');
+    await divider.press('ArrowRight');
+    await expect(divider).toHaveAttribute('aria-valuenow', '70');
+    await divider.press('Enter');
+    await expect(divider).toHaveAttribute('aria-valuenow', '36');
+    await expect(section.locator('diffs-container').first()).toBeVisible();
+    await prose.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(proofDir, 'guide-layout-desktop.png') });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await section.locator('h3').scrollIntoViewIfNeeded();
+    await expect(divider).toBeHidden();
+    const textBox = (await explanation.boundingBox())!;
+    const codeBox = (await code.boundingBox())!;
+    expect(codeBox.y).toBeGreaterThanOrEqual(textBox.y + textBox.height - 1);
+    expect(Math.abs(codeBox.width - textBox.width)).toBeLessThan(2);
+    expect(codeBox.x + codeBox.width).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: join(proofDir, 'guide-layout-mobile.png') });
+    await expect(prose.locator('[data-guide-code]')).toHaveCount(0);
   } finally { await session.close(); }
 });

@@ -160,6 +160,23 @@ describe('resolveGuideSectionFiles', () => {
   });
 });
 
+describe('Guide section layout', () => {
+  test.skipIf(!hasDom)('prose-only sections omit the code pane and its resize control', async () => {
+    await renderView(makeGuide({ sections: [{ title: 'Overview', overview: 'Read the lifecycle first.', diffs: [] }] }));
+    expect(host!.querySelector('[data-guide-explanation]')?.textContent).toContain('Read the lifecycle first.');
+    expect(host!.querySelector('[data-guide-code]')).toBeNull();
+    expect(host!.querySelector('[role="separator"]')).toBeNull();
+    expect(host!.textContent).not.toContain('No code references');
+  });
+
+  test.skipIf(!hasDom)('missing references keep their warning in the explanation instead of reserving a code pane', async () => {
+    await renderView(makeGuide({ sections: [{ title: 'Outdated', overview: 'An explanation.', diffs: [{ file: 'missing.ts' }] }] }));
+    expect(host!.querySelector('[data-guide-explanation]')?.textContent).toContain('No code references available');
+    expect(host!.querySelector('[data-guide-code]')).toBeNull();
+    expect(host!.textContent).toContain('outdated');
+  });
+});
+
 describe('GuideView persistence affordances (#1112)', () => {
   test.skipIf(!hasDom)('question context identifies the current guide chapter and block without other chapters', async () => {
     const contexts = new Map<string, string>();
