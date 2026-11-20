@@ -785,6 +785,42 @@ for (const state of ['done', 'running'] as const) {
 }
 
 
+test('opening a long inline thread lets the reader scroll the guided review', async ({ page }) => {
+  const session = await review(page, false, 60, true, false, 1000, true);
+  try {
+    const diff = await (await page.request.get(new URL('/api/diff', session.url).href)).json();
+    await page.route('**/api/review-discussions', route => route.fulfill({ json: {
+      supported: true, available: true, snapshotId: diff.snapshotId, version: 1, threads: [{
+        id: 'long-answer', snapshotId: diff.snapshotId, status: 'answered', createdAt: 1, updatedAt: 2,
+        anchor: { scope: 'line', filePath: 'a-main.ts', lineStart: 2, lineEnd: 2, side: 'new' },
+        messages: [{ id: 'q', role: 'user', text: 'Why change this caller?', createdAt: 1 },
+          { id: 'a', role: 'assistant', text: 'An explanation of how the caller uses the result.\n\n'.repeat(50), createdAt: 2 }],
+      }],
+    } }));
+    const block = page.locator('[data-guide-block="a-main.ts"]');
+    const thread = block.locator('[data-discussion-id="long-answer"]');
+    const toggle = thread.getByRole('button', { name: /^Discussion/ });
+    const height = () => block.evaluate(el => el.clientHeight);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(toggle).toBeVisible();
+      const closed = await height();
+      await toggle.click();
+      const reply = thread.getByRole('textbox', { name: 'Follow-up question' });
+      await expect.poll(height).toBeGreaterThan(closed + 800);
+      await toggle.hover();
+      const top = () => block.evaluate(el => el.getBoundingClientRect().top);
+      const before = await top();
+      const distance = await reply.evaluate(el => el.getBoundingClientRect().top - window.innerHeight / 2);
+      await page.mouse.wheel(0, distance);
+      await expect.poll(top).toBeLessThan(before - 500);
+      await expect(reply).toBeInViewport();
+      await toggle.click();
+      await expect.poll(height).toBe(closed);
+    }
+  } finally { await session.close(); }
+});
+
 test('guided questions retain chapter context and file badges follow comments and answer status', async ({ page }) => {
   let submitted: Record<string, any> | undefined;
   let status = 'answering';

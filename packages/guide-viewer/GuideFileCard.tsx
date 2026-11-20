@@ -23,7 +23,7 @@ interface GuideFileCardProps {
 }
 
 /**
- * One original-style Guided Review file block. The description and fixed-size
+ * One original-style Guided Review file block. The description and sized
  * shell always remain in document flow; the expensive one-file CodeView only
  * exists while the shared outer viewport manager admits this file.
  */
@@ -48,7 +48,35 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
   const { mounted, register, requestMount } = useGuideFileWindow(blockId ?? file.path, focused);
   const diffHeight = useMemo(() => estimateDiffHeight(shownFile.patch), [shownFile.patch]);
   const target = revealTarget?.filePath === file.path && (!blockId || revealTarget.blockId === blockId) ? revealTarget : null;
-  const renderedHeight = collapsed ? 49 : diffHeight;
+  const [threadHeight, setThreadHeight] = useState(0);
+  const renderedHeight = collapsed ? 49 : diffHeight + threadHeight;
+
+  // An open discussion thread grows the block by its own height, so a long answer
+  // reads in the page instead of a small inner scroll; collapsing it shrinks back.
+  useEffect(() => {
+    const shell = shellRef.current;
+    // Keep the placeholder at its last measured height when a distant block is evicted.
+    if (!mounted || !shell) return;
+    const openThreads = () => Array.from(shell.querySelectorAll<HTMLElement>('[data-discussion-id]'))
+      .filter(thread => thread.querySelector(':scope > button[aria-expanded="true"]'));
+    let observed = new Set<HTMLElement>();
+    const measure = () => setThreadHeight(Array.from(observed).reduce((sum, thread) => sum + thread.offsetHeight, 0));
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    const observeThreads = () => {
+      const next = new Set(openThreads());
+      for (const thread of observed) if (!next.has(thread)) resize?.unobserve(thread);
+      for (const thread of next) if (!observed.has(thread)) resize?.observe(thread);
+      observed = next;
+      measure();
+    };
+    const mutation = new MutationObserver(observeThreads);
+    mutation.observe(shell, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded'] });
+    observeThreads();
+    return () => {
+      mutation.disconnect();
+      resize?.disconnect();
+    };
+  }, [mounted]);
 
   // A navigation target can live far outside the current outer window or in a
   // chapter that was just reopened. Force its CodeView first, then move the

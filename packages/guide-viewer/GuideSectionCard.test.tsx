@@ -11,7 +11,14 @@ let codeViewProps: Record<string, unknown>[] = [];
 function FakeDiffRenderer(props: Record<string, unknown>) {
   codeViewProps.push(props);
   const files = props.files as DiffFile[];
-  return <div data-testid="file-code-view" data-file={files[0]?.path} />;
+  return <div data-testid="file-code-view" data-file={files[0]?.path}>
+    {props.threadOpen !== undefined && (
+      // happy-dom has no layout: the stand-in thread reports a fixed height.
+      <section data-discussion-id="t1" ref={el => { if (el) Object.defineProperty(el, 'offsetHeight', { value: 300, configurable: true }); }}>
+        <button aria-expanded={props.threadOpen as boolean}>Discussion</button>
+      </section>
+    )}
+  </div>;
 }
 import { GuideSectionCard } from './GuideSectionCard';
 
@@ -135,6 +142,26 @@ describe('GuideSectionCard', () => {
     expect(host.querySelector('[data-guide-file-shell]')).not.toBeNull();
     const targeted = codeViewProps.find((props) => props.fileScrollTarget != null);
     expect(targeted?.fileScrollTarget).toEqual(revealTarget);
+  });
+
+  test.skipIf(!hasDom)('an open discussion thread grows the diff window and closing it shrinks it back', async () => {
+    const file = makeFile();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    const height = () => (host!.querySelector('[data-guide-code-view-mounted]') as HTMLElement).style.height;
+    const render = async (threadOpen: boolean) => {
+      await act(async () => {
+        root ??= createRoot(host!);
+        root.render(renderCard(makeState({ files: [file], threadOpen })));
+      });
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    };
+    await render(false);
+    const closed = height();
+    await render(true);
+    expect(parseInt(height())).toBe(parseInt(closed) + 300);
+    await render(false);
+    expect(height()).toBe(closed);
   });
 
   test.skipIf(!hasDom)('keeps collapse state in the lightweight shell across CodeView renders', async () => {
