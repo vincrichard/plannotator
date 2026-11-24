@@ -20,6 +20,7 @@
  * Hosting contract: adr/implementation/guide-share-hosting.md (section 6).
  */
 import '@plannotator/review-editor/styles';
+import '@plannotator/review-editor/utils/sbatchLanguage';
 import './portable.css';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
