@@ -36,6 +36,17 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 6px 16px rgb(0 0 0 / 0.07);
 }
 
+/* The thread's slot starts after the numbers. Pierre makes the code pane an
+   inline-size container, so 100cqi includes the gutter even when code wraps. */
+[data-pn-compact-review-shell] diffs-container:has([data-discussion-id]) {
+  --pn-discussion-row-z: 4;
+}
+[data-pn-compact-review-shell] diffs-container [slot^="annotation-"] [data-discussion-id] {
+  width: auto;
+  max-width: none;
+  margin-inline-start: calc(100% - 100cqi + 0.25rem);
+}
+
 /* Touch has no reliable hover; actions must be visible before the first tap. */
 @media (hover: none), (pointer: coarse) {
   .review-comment-actions { opacity: 1; }

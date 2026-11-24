@@ -785,6 +785,43 @@ for (const state of ['done', 'running'] as const) {
 }
 
 
+test.describe('mobile inline discussion layout', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  for (const overflow of ['scroll', 'wrap']) test(`threads use the line-number gutter with ${overflow} in guided and regular reviews`, async ({ page }) => {
+    await page.addInitScript(value => { document.cookie = `plannotator-diff-overflow=${value}; path=/`; }, overflow);
+    const session = await review(page, false, 60, true, false, 1000, true);
+    try {
+      const diff = await (await page.request.get(new URL('/api/diff', session.url).href)).json();
+      await page.route('**/api/review-discussions', route => route.fulfill({ json: {
+        supported: true, available: true, snapshotId: diff.snapshotId, version: 1,
+        threads: [{ id: 'wide-thread', snapshotId: diff.snapshotId, status: 'answered', createdAt: 1, updatedAt: 1,
+          anchor: { scope: 'line', filePath: 'a-main.ts', lineStart: 2, lineEnd: 2, side: 'new' },
+          messages: [{ id: 'a', role: 'assistant', text: 'Check the updated caller before continuing.', createdAt: 1 }] }],
+      } }));
+      for (const guided of [true, false]) {
+        if (!guided) await page.getByRole('button', { name: 'Back to the diff workspace', exact: true }).click();
+        const scope = guided ? page.locator('[data-guide-block="a-main.ts"]') : page.locator('body');
+        const thread = scope.locator('diffs-container [data-discussion-id="wide-thread"]:visible');
+        await expect(thread).toBeVisible();
+        await thread.scrollIntoViewIfNeeded();
+        const insets = () => thread.evaluate(el => {
+          const code = el.closest('diffs-container')!.shadowRoot!.querySelector('[data-code]')!;
+          const pane = code.getBoundingClientRect(), card = el.getBoundingClientRect();
+          return [code.parentElement!.getAttribute('data-overflow'), Math.round(card.left - pane.left), Math.round(pane.right - card.right)];
+        });
+        const toggle = thread.getByRole('button', { name: /^Discussion/ });
+        if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
+        await expect.poll(insets).toEqual([overflow, 4, 4]);
+        // The left edge of the toggle is inside the former line-number gutter.
+        await toggle.click({ position: { x: 2, y: 8 } });
+        await expect(thread.getByRole('textbox', { name: 'Follow-up question' })).toBeVisible();
+        await expect.poll(insets).toEqual([overflow, 4, 4]);
+      }
+    } finally { await session.close(); }
+  });
+});
+
 test('opening a long inline thread lets the reader scroll the guided review', async ({ page }) => {
   const session = await review(page, false, 60, true, false, 1000, true);
   try {
