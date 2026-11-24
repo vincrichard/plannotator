@@ -45,6 +45,7 @@
   width: auto;
   max-width: none;
   margin-inline-start: calc(100% - 100cqi + 0.25rem);
+  margin-inline-end: 0;
 }
 
 /* Touch has no reliable hover; actions must be visible before the first tap. */

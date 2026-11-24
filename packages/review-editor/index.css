@@ -21,6 +21,22 @@
    Code Review Specific Styles
    ===================================================== */
 
+/* Code-bearing guide sections extend to the compact review's safe edge. */
+[data-pn-compact-review-shell] [data-guide-section-with-code] {
+  margin-inline-end: calc(-1 * var(--guide-page-inset));
+}
+[data-pn-compact-review-shell] [data-guide-code] {
+  padding-inline-end: 0;
+}
+[data-pn-compact-review-shell] :is([data-guide-section-with-code], [data-guide-code-view-mounted]) {
+  border-inline-end-width: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+[data-pn-compact-review-shell] diffs-container {
+  --pn-code-padding-end: 0px;
+}
+
 /* Shared panel header height — keeps file header, sidebar headers, and
    search bar vertically aligned across all three columns. */
 :root {

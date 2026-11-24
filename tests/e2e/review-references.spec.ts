@@ -808,15 +808,30 @@ test.describe('mobile inline discussion layout', () => {
         const insets = () => thread.evaluate(el => {
           const code = el.closest('diffs-container')!.shadowRoot!.querySelector('[data-code]')!;
           const pane = code.getBoundingClientRect(), card = el.getBoundingClientRect();
-          return [code.parentElement!.getAttribute('data-overflow'), Math.round(card.left - pane.left), Math.round(pane.right - card.right)];
+          const line = code.querySelector('[data-line]')!;
+          const stage = el.closest<HTMLElement>('[data-pn-compact-review-shell]')!;
+          const right = stage.getBoundingClientRect().right - parseFloat(getComputedStyle(stage).paddingRight);
+          return {
+            overflow: code.parentElement!.getAttribute('data-overflow'),
+            threadLeft: Math.round(card.left - pane.left),
+            threadRight: Math.round(right - card.right),
+            codeRight: Math.round(right - pane.right),
+            linePadding: getComputedStyle(line).paddingInlineEnd,
+          };
         });
+        const expected = { overflow, threadLeft: 4, threadRight: 0, codeRight: 0, linePadding: '0px' };
         const toggle = thread.getByRole('button', { name: /^Discussion/ });
         if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
-        await expect.poll(insets).toEqual([overflow, 4, 4]);
+        await expect.poll(insets).toEqual(expected);
         // The left edge of the toggle is inside the former line-number gutter.
         await toggle.click({ position: { x: 2, y: 8 } });
         await expect(thread.getByRole('textbox', { name: 'Follow-up question' })).toBeVisible();
-        await expect.poll(insets).toEqual([overflow, 4, 4]);
+        await expect.poll(insets).toEqual(expected);
+        // A device cutout still reserves its space when the thread is open.
+        const cutout = await page.addStyleTag({ content: ':root { --pn-safe-right: 18px; }' });
+        await expect(page.locator('[data-pn-compact-review-shell]')).toHaveCSS('padding-right', '18px');
+        await expect.poll(insets).toEqual(expected);
+        await cutout.evaluate(style => style.remove());
       }
     } finally { await session.close(); }
   });

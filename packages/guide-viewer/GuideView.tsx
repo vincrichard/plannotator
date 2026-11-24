@@ -180,7 +180,7 @@ export const GuideView: React.FC<GuideViewProps> = ({
   );
 
   return (
-    <GuideViewportProvider className="w-full px-3 py-5 sm:px-6 sm:py-6 lg:px-10 lg:py-8" eager={guideFileCount <= GUIDE_EAGER_MOUNT_MAX_FILES}>
+    <GuideViewportProvider className="w-full px-[var(--guide-page-inset)] py-5 [--guide-page-inset:0.75rem] sm:py-6 sm:[--guide-page-inset:1.5rem] lg:py-8 lg:[--guide-page-inset:2.5rem]" eager={guideFileCount <= GUIDE_EAGER_MOUNT_MAX_FILES}>
       {/* Header actions sit in a row above the title on narrow screens and float beside it from md up (desktop unchanged). */}
       {headerActions && <div className="mb-3 flex items-center justify-end gap-2 md:float-right md:mb-0 md:ml-6">{headerActions}</div>}
       <div className="max-w-[72ch]">

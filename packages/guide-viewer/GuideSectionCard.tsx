@@ -181,7 +181,7 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
   }
 
   return (
-    <div className="scroll-mt-4 overflow-clip rounded-lg border border-border/50 bg-card">
+    <div data-guide-section-with-code={hasCode || undefined} className="scroll-mt-4 overflow-clip rounded-lg border border-border/50 bg-card">
       <div data-guide-section-layout={hasCode ? 'stacked' : 'prose'}>
         <div data-guide-explanation className="min-w-0">
           <div className="px-4 py-4 md:px-6 md:py-5">

@@ -170,8 +170,11 @@ export function buildLineBgOverrides(intensity: DiffLineBgIntensity, mode: 'ligh
   `;
 }
 
-// A mobile thread paints above the sticky number gutter (z-index 3).
-const annotationLayerCSS = `[data-line-annotation] { z-index: var(--pn-discussion-row-z, 2); }`;
+// The compact review shell supplies these values across the shadow boundary.
+const reviewRowCSS = `
+  [data-line-annotation] { z-index: var(--pn-discussion-row-z, 2); }
+  [data-line] { padding-inline-end: var(--pn-code-padding-end, revert-layer); }
+`;
 
 /**
  * Pierre's gutter comment button (`[data-utility-button]`) is `1lh` square —
@@ -230,7 +233,7 @@ export function usePierreTheme(options?: {
       [data-separator='line-info'], [data-separator='line-info-basic'] { height: 24px !important; }
       [data-separator='line-info'] { margin-block: 4px !important; }
       ${buildLineBgOverrides(lineBgIntensity, resolvedMode ?? 'dark')}
-      ${annotationLayerCSS}
+      ${reviewRowCSS}
       ${compactTouchCSS}
     `};
   });
@@ -344,7 +347,7 @@ export function usePierreTheme(options?: {
 
           ${buildLineBgOverrides(lineBgIntensity, resolvedMode)}
 
-          ${annotationLayerCSS}
+          ${reviewRowCSS}
           ${compactTouchCSS}
         `,
       });
