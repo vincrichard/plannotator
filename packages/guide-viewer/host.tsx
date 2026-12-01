@@ -48,7 +48,8 @@ export interface GuideDiffRendererProps {
   contextExpansionAvailable?: boolean;
   /** Complete patch used to expand a cropped block only after an explicit action. */
   contextExpansionPatch?: string;
-  onExpandContext?: () => void;
+  /** Receives the excerpt grown to the requested lines; the block stays focused. */
+  onExpandContext?: (expansion: { patch: string; additions: number; deletions: number }) => void;
   /** An unchanged repository excerpt anchors all interactions to current source. */
   sourceSide?: 'new';
 }

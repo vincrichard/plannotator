@@ -2,7 +2,7 @@ import { inlineAnnotationLine } from '../utils/annotationRange';
 import { useDiscussionAnnotations, useReviewDiscussions } from '../hooks/useReviewDiscussions';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FileDiff, DEFAULT_CODE_VIEW_FILE_METRICS, getSingularPatch, processFile } from '@pierre/diffs';
+import { DEFAULT_CODE_VIEW_FILE_METRICS, getSingularPatch, processFile } from '@pierre/diffs';
 import type {
   CodeViewItem,
   CodeViewLineSelection,
@@ -24,7 +24,7 @@ import type {
   DiffAnnotationMetadata,
   TokenAnnotationMeta,
 } from '@plannotator/ui/types';
-import { decorateMethodContext, decorateFocusedContext, methodExpansions, type ContextExpansion } from '../utils/methodContext';
+import { decorateMethodContext, decorateFocusedContext, extendFocusedPatch } from '../utils/methodContext';
 import { patchAgreesWithContent } from '../utils/markdownPreview';
 import { CommentPopover } from '@plannotator/ui/components/CommentPopover';
 import { usePierreTheme } from '../hooks/usePierreTheme';
@@ -198,7 +198,7 @@ export interface AllFilesCodeViewProps {
    *  firing a /api/file-content request the server answers 400. */
   contextExpansionAvailable?: boolean;
   contextExpansionPatch?: string;
-  onExpandContext?: () => void;
+  onExpandContext?: (expansion: { patch: string; additions: number; deletions: number }) => void;
   /** Repository context excerpts represent current source even on the old gutter. */
   sourceSide?: 'new';
   /**
@@ -1488,7 +1488,6 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   reviewSnapshotIdRef.current = reviewSnapshotId;
   const focusedContextRef = useRef({ patch: contextExpansionPatch, sourceSide });
   focusedContextRef.current = { patch: contextExpansionPatch, sourceSide };
-  const pendingContextRef = useRef<{ path: string; patch: string; range: ContextExpansion } | null>(null);
   const contextExpansionAvailableRef = useRef(contextExpansionAvailable);
   contextExpansionAvailableRef.current = contextExpansionAvailable;
   const itemIdToFileRef = useRef(itemIdToFile);
@@ -1818,18 +1817,11 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       augmentItem(context.id);
       decorateMethodContext(node, _instance, sourceSide === 'new');
       const focusedDiff = augmentRef.current.get(context.id)?.focusedDiff;
-      if (focusedDiff && contextExpansionPatch && onExpandContext) {
+      const excerptPatch = itemIdToFileRef.current.get(context.id)?.patch;
+      if (focusedDiff && excerptPatch && onExpandContext) {
         decorateFocusedContext(node, context.fileDiff, focusedDiff, range => {
-          pendingContextRef.current = { path: context.fileDiff.name, patch: contextExpansionPatch, range };
-          onExpandContext();
+          onExpandContext(extendFocusedPatch(excerptPatch, context.fileDiff, focusedDiff, range));
         });
-      }
-      const pending = pendingContextRef.current;
-      if (pending && itemIdToFileRef.current.get(context.id)?.patch === pending.patch && _instance instanceof FileDiff && !_instance.fileDiff?.isPartial && _instance.fileDiff?.name === pending.path) {
-        pendingContextRef.current = null;
-        for (const gap of methodExpansions(_instance.fileDiff, pending.range.side, { ...pending.range, name: '' })) {
-          _instance.expandHunk(gap.index, gap.direction, gap.count);
-        }
       }
       const itemId = context.id;
       requestAnimationFrame(() => applyItemHighlights(node, itemId));

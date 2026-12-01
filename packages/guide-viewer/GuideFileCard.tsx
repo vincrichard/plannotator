@@ -43,7 +43,10 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
   const scrollPositionRef = useRef(0);
   const [collapsed, setCollapsed] = useState(false);
   const [expandedContext, setExpandedContext] = useState(false);
-  const shownFile = expandedContext && fullFile ? fullFile : file;
+  const [grownFile, setGrownFile] = useState<DiffFile | null>(null);
+  const shownFile = expandedContext && fullFile ? fullFile : grownFile ?? file;
+  // A grown excerpt is built from the old patch; a refreshed diff starts from its own excerpt.
+  useEffect(() => setGrownFile(null), [file.patch, fullFile?.patch]);
   const fileList = useMemo(() => [shownFile], [shownFile]);
   const { mounted, register, requestMount } = useGuideFileWindow(blockId ?? file.path, focused);
   const diffHeight = useMemo(() => estimateDiffHeight(shownFile.patch), [shownFile.patch]);
@@ -125,8 +128,13 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
           <span>{contextOnly ? 'Unchanged context' : 'Focused diff'}</span>
           {fullFile && fullFile.patch !== file.patch && (
             <button type="button" className="underline underline-offset-2 hover:text-foreground"
-              aria-expanded={expandedContext} onClick={() => { setExpandedContext(value => !value); scrollPositionRef.current = 0; }}>
+              aria-expanded={expandedContext} onClick={() => { setExpandedContext(value => !value); setGrownFile(null); scrollPositionRef.current = 0; }}>
               {expandedContext ? 'Show focused block' : 'Show full file diff'}
+            </button>
+          )}
+          {grownFile && !expandedContext && (
+            <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => { setGrownFile(null); scrollPositionRef.current = 0; }}>
+              Show focused block
             </button>
           )}
         </div>
@@ -150,7 +158,7 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
             {...(blockId && !contextOnly && shownFile.patch !== fullFile?.patch ? {
               contextExpansionAvailable: false,
               contextExpansionPatch: fullFile?.patch,
-              onExpandContext: () => setExpandedContext(true),
+              onExpandContext: (expansion: Pick<DiffFile, 'patch' | 'additions' | 'deletions'>) => setGrownFile({ ...file, ...expansion }),
             } : {})}
             fileScrollTarget={target}
             fileOrder="list"

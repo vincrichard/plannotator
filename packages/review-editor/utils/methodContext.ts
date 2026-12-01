@@ -124,7 +124,45 @@ export function decorateFocusedContext(node: HTMLElement, partial: FileDiffMetad
   };
   if (start > 1) add('Show previous 20 lines', { side, start: Math.max(1, start - 20), end: start - 1 });
   const lines = side === 'additions' ? full.additionLines : full.deletionLines;
-  const method = methodRanges(full.name, lines.join('')).filter(method => method.start <= end && method.end >= start)
+  const method = methodRanges(side === 'deletions' ? full.prevName ?? full.name : full.name, lines.join('')).filter(method => method.start <= end && method.end >= start)
     .sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
   if (method) add(`Show the entire ${method.name} method, lines ${method.start}–${method.end}`, { ...method, side }, method.name);
+}
+
+/** Grow a cropped excerpt to cover `range`, filling unchanged gaps from the complete diff's source lines. */
+export function extendFocusedPatch(excerptPatch: string, excerpt: FileDiffMetadata, full: FileDiffMetadata, range: ContextExpansion) {
+  // seg: the change segment a row belongs to, so a slice never splits a modification's - and + rows.
+  const rows: Array<{ text: string; old?: number; new?: number; oldBefore: number; newBefore: number; seg?: number }> = [];
+  let o = 0, n = 0, seg = 0;
+  const strip = (line: string) => line.endsWith('\n') ? line.slice(0, -1) : line;
+  const context = (oldEnd: number) => {
+    while (o < oldEnd) rows.push({ text: ` ${strip(full.additionLines[n])}`, oldBefore: o, newBefore: n, old: ++o, new: ++n });
+  };
+  for (const hunk of full.hunks) {
+    for (const segment of hunk.hunkContent) {
+      context(segment.deletionLineIndex);
+      if (segment.type === 'context') { context(o + segment.lines); continue; }
+      // Only a modification (both - and + rows) must stay whole; pure adds/removes slice freely.
+      const s = segment.deletions && segment.additions ? ++seg : undefined;
+      for (let i = 0; i < segment.deletions; i++) rows.push({ text: `-${strip(full.deletionLines[o])}`, oldBefore: o, newBefore: n, old: ++o, seg: s });
+      for (let i = 0; i < segment.additions; i++) rows.push({ text: `+${strip(full.additionLines[n])}`, oldBefore: o, newBefore: n, new: ++n, seg: s });
+    }
+  }
+  context(full.deletionLines.length);
+  const first = excerpt.hunks[0], last = excerpt.hunks.at(-1)!;
+  const within = (line: number | undefined, start: number, end: number) => line !== undefined && line >= start && line <= end;
+  const wanted = (row: typeof rows[number]) => within(range.side === 'additions' ? row.new : row.old, range.start, range.end)
+    || within(row.old, first.deletionStart, last.deletionStart + last.deletionCount - 1)
+    || within(row.new, first.additionStart, last.additionStart + last.additionCount - 1);
+  const hits = rows.flatMap((row, index) => wanted(row) ? [index] : []);
+  let from = hits[0], to = hits.at(-1)!;
+  while (from > 0 && rows[from].seg !== undefined && rows[from - 1].seg === rows[from].seg) from--;
+  while (to < rows.length - 1 && rows[to].seg !== undefined && rows[to + 1].seg === rows[to].seg) to++;
+  const slice = rows.slice(from, to + 1);
+  const oldCount = slice.filter(row => row.old !== undefined).length;
+  const newCount = slice.filter(row => row.new !== undefined).length;
+  const header = excerptPatch.startsWith('@@') ? '' : excerptPatch.slice(0, excerptPatch.indexOf('\n@@') + 1);
+  // shortcut: drops "\ No newline at end of file" markers; display-only, add if Pierre needs them.
+  const patch = `${header}@@ -${slice[0].oldBefore + (oldCount ? 1 : 0)},${oldCount} +${slice[0].newBefore + (newCount ? 1 : 0)},${newCount} @@\n${slice.map(row => row.text).join('\n')}\n`;
+  return { patch, additions: slice.filter(row => row.text[0] === '+').length, deletions: slice.filter(row => row.text[0] === '-').length };
 }

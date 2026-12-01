@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { processFile, getSingularPatch } from '@pierre/diffs';
 import { createTwoFilesPatch } from 'diff';
-import { changedMethods, methodExpansions } from './methodContext';
+import { changedMethods, extendFocusedPatch, methodExpansions } from './methodContext';
 
 function fixture(old: string, next: string, name = 'methods.py') {
   const patch = createTwoFilesPatch(name, name, old, next);
@@ -71,4 +71,42 @@ test('unchanged guide excerpts can find their containing method without changing
   })!;
   expect(changedMethods(diff, 'additions')).toEqual([]);
   expect(changedMethods(diff, 'additions', true)).toEqual([{ name: 'handle', start: 2, end: 4, hunkIndex: 0, side: 'additions' }]);
+});
+
+test('a focused excerpt grows up to its method without pulling in the rest of the file', () => {
+  const next = body.replace('v20 = 20', 'v20 = 200').replace('v100 = 100', 'v100 = 1000').replace('return 1', 'return 2');
+  const { diff } = fixture(body, next);
+  const excerpt = '--- a/methods.py\n+++ b/methods.py\n@@ -102,3 +102,3 @@\n         v99 = 99\n-        v100 = 100\n+        v100 = 1000\n         v101 = 101\n';
+  const grown = extendFocusedPatch(excerpt, getSingularPatch(excerpt), diff, { side: 'additions', start: 2, end: 101 });
+  const lines = grown.patch.split('\n');
+  expect(lines.filter(line => line.startsWith('@@'))).toEqual(['@@ -2,103 +2,103 @@']);
+  expect(lines).toContain('     def run(self):');
+  expect(lines).toContain('-        v20 = 20');
+  expect(lines).toContain('+        v20 = 200');
+  expect(lines).toContain('+        v100 = 1000');
+  expect(grown.patch).not.toContain('return 2');
+  expect([grown.additions, grown.deletions]).toEqual([2, 2]);
+  const reparsed = processFile(grown.patch, { oldFile: { name: 'methods.py', contents: body }, newFile: { name: 'methods.py', contents: next } });
+  expect(reparsed?.hunks[0].additionStart).toBe(2);
+});
+
+test('growing into a modification keeps both its removed and added lines', () => {
+  const next = body.replace('v20 = 20', 'v20 = 200').replace('v100 = 100', 'v100 = 1000');
+  const { diff } = fixture(body, next);
+  const excerpt = '--- a/methods.py\n+++ b/methods.py\n@@ -102,3 +102,3 @@\n         v99 = 99\n-        v100 = 100\n+        v100 = 1000\n         v101 = 101\n';
+  // New line 23 is the added half of the v20 change; its removed half must come along.
+  const grown = extendFocusedPatch(excerpt, getSingularPatch(excerpt), diff, { side: 'additions', start: 23, end: 101 });
+  const lines = grown.patch.split('\n');
+  expect(lines).toContain('-        v20 = 20');
+  expect(lines).toContain('+        v20 = 200');
+  expect(lines.filter(line => line.startsWith('@@'))).toEqual(['@@ -23,82 +23,82 @@']);
+});
+
+test('growing inside an added file shows only the requested lines, not the whole file', () => {
+  const next = Array.from({ length: 60 }, (_, i) => `row${i}\n`).join('');
+  const { diff } = fixture('', next, 'added.txt');
+  const excerpt = '--- a/added.txt\n+++ b/added.txt\n@@ -0,0 +31,10 @@\n' + Array.from({ length: 10 }, (_, i) => `+row${30 + i}`).join('\n') + '\n';
+  const grown = extendFocusedPatch(excerpt, getSingularPatch(excerpt), diff, { side: 'additions', start: 21, end: 30 });
+  expect(grown.patch.split('\n').filter(line => line.startsWith('@@'))).toEqual(['@@ -0,0 +21,20 @@']);
+  expect([grown.additions, grown.deletions]).toEqual([20, 0]);
 });

@@ -1077,6 +1077,8 @@ test('focused guided Go blocks expand previous lines and named methods without a
     await expect(block.locator('[data-additions] [data-line="22"]')).toHaveCount(0);
     await block.locator('[data-expand-button]').first().click();
     await expect(block.locator('[data-additions] [data-line="40"]')).toBeVisible();
+    // Growing the excerpt must not reveal the file's other changes (method-end).
+    await expect(block.locator('[data-additions] [data-line="214"]')).toHaveCount(0);
     await block.locator('[data-expand-method="Runner.Run"]').click();
     await expect(block.locator('[data-additions] [data-line="22"]')).toContainText('func (r *Runner) Run');
     await block.getByRole('button', { name: 'Show focused block', exact: true }).click();
@@ -1094,9 +1096,10 @@ test('focused guided Go blocks expand previous lines and named methods without a
     const added = page.locator('[data-guide-block="part-1"]');
     await added.scrollIntoViewIfNeeded();
     await added.locator('[data-expand-button]').first().click();
-    await expect(added.locator('[data-line="1"]').first()).toBeVisible();
-    await added.getByRole('button', { name: 'Show focused block', exact: true }).click();
+    await expect(added.locator('[data-line="231"]').first()).toBeVisible();
     await expect(added.locator('[data-line="1"]')).toHaveCount(0);
+    await added.getByRole('button', { name: 'Show focused block', exact: true }).click();
+    await expect(added.locator('[data-line="231"]')).toHaveCount(0);
 
   } finally { await session.close(); }
 });
