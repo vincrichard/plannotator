@@ -1,8 +1,8 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import type { CodeAnnotation } from '@plannotator/ui/types';
-import { sanitizeBlockHtml } from '@plannotator/ui/utils/sanitizeHtml';
 import { CommentMeta } from './CommentMeta';
 import { CommentActions } from './CommentActions';
+import { DiscussionMarkdown } from './DiscussionResponse';
 import { FileNameChip } from './FileNameChip';
 import { commentCopyText } from '../utils/annotationDisplay';
 
@@ -59,11 +59,6 @@ export const FileCommentCard: React.FC<{
     else mounted.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collapsed, isEditing]);
-
-  const html = useMemo(
-    () => (comment.text ? sanitizeBlockHtml(comment.text) : ''),
-    [comment.text],
-  );
 
   const saveEdit = () => {
     const trimmed = draft.trim();
@@ -139,7 +134,7 @@ export const FileCommentCard: React.FC<{
         collapsed ? (
           <div className="review-comment-body truncate text-muted-foreground/80">{firstLine(comment.text)}</div>
         ) : (
-          <div className="review-comment-body ai-markdown max-h-[220px] overflow-y-auto" dangerouslySetInnerHTML={{ __html: html }} />
+          <div className="max-h-[220px] overflow-y-auto"><DiscussionMarkdown text={comment.text} /></div>
         )
       ) : null}
       {!isEditing && (

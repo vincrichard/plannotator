@@ -37,6 +37,18 @@ describe.if(typeof document !== 'undefined')('discussion conversion', () => {
     expect(host.querySelector('blockquote')?.textContent).toContain('Retain failures.');
     expect(host.querySelector('a')?.getAttribute('href')).toBe('https://example.com/details');
   });
+  test('a fence that names its language is syntax-coloured; an untagged one stays plain', async () => {
+    const response = '```python\ndef f():\n    return 1\n```\n\n```\nplain = 1\n```';
+    host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
+    await act(async () => root!.render(<DiscussionResponse text={response} />));
+    const [python, plain] = [...host.querySelectorAll('pre code')];
+    for (let i = 0; i < 50 && !python.querySelector('span[style*="color"]'); i++) {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+    }
+    expect(python.querySelector('span[style*="color"]')).not.toBeNull();
+    expect(python.textContent).toBe('def f():\n    return 1');
+    expect(plain.querySelector('span')).toBeNull();
+  });
   test('response and draft copy buttons preserve Markdown, nested fences and indentation without copying explanations', async () => {
     const copied: string[] = [];
     const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');

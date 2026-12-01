@@ -5,7 +5,7 @@ import { SEVERITY_STYLES, DiffAnnotationMetadata } from '@plannotator/ui/types';
 import { SuggestionBlock } from './SuggestionBlock';
 import { CommentMeta } from './CommentMeta';
 import { CommentActions } from './CommentActions';
-import { renderInlineMarkdown } from '../utils/renderInlineMarkdown';
+import { DiscussionMarkdown } from './DiscussionResponse';
 
 interface InlineAnnotationProps {
   metadata: DiffAnnotationMetadata;
@@ -53,7 +53,7 @@ export const InlineAnnotation: React.FC<InlineAnnotationProps> = ({
         createdAt={metadata.createdAt}
       />
       {metadata.text && (
-        <div className="review-comment-body">{renderInlineMarkdown(metadata.text)}</div>
+        <DiscussionMarkdown text={metadata.text} />
       )}
       {metadata.reasoning && (
         <div className="review-comment-reasoning text-[11px] text-muted-foreground/60 leading-relaxed mt-1.5">
