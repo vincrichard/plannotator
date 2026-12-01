@@ -1172,3 +1172,30 @@ test('guided explanations span the file list and code, with a hideable resizable
     await expect(prose.locator('[data-guide-code]')).toHaveCount(0);
   } finally { await session.close(); }
 });
+
+
+test('a long guided chapter can be marked reviewed from its footer and folds with the next chapter in view', async ({ page }) => {
+  const session = await review(page, false, 60, true, false, 900, 'layout');
+  try {
+    const chapter = page.locator('[data-guide-section-with-code]').filter({ has: page.getByRole('heading', { name: 'New calls', exact: true }) });
+    const footer = chapter.locator('[data-guide-section-footer]');
+    const folded = page.getByRole('button', { name: 'Un-mark as reviewed', exact: true });
+    for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await footer.scrollIntoViewIfNeeded();
+      // The footer closes the card: nothing of the chapter sits below it.
+      const card = (await chapter.boundingBox())!;
+      const bar = (await footer.boundingBox())!;
+      expect(Math.abs(card.y + card.height - (bar.y + bar.height))).toBeLessThan(2);
+      expect(bar.x + bar.width).toBeLessThanOrEqual(width);
+      await expect(chapter.getByRole('heading', { name: 'New calls', exact: true })).not.toBeInViewport();
+      await footer.getByRole('button', { name: 'Reviewed', exact: true }).click();
+      await expect(chapter).toHaveCount(0);
+      await expect(folded).toBeInViewport();
+      await expect(page.getByRole('heading', { name: 'Implementation', exact: true })).toBeInViewport();
+      await page.screenshot({ path: join(proofDir, `guide-footer-reviewed-${name}.png`) });
+      await folded.click();
+      await expect(chapter).toHaveCount(1);
+    }
+  } finally { await session.close(); }
+});

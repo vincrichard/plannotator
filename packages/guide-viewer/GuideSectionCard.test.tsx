@@ -144,6 +144,32 @@ describe('GuideSectionCard', () => {
     expect(targeted?.fileScrollTarget).toEqual(revealTarget);
   });
 
+  test.skipIf(!hasDom)('the footer marks the chapter reviewed and keeps the folded row on screen', async () => {
+    const file = makeFile();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    let toggled = 0;
+    const scrolled: unknown[] = [];
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (options?: unknown) { scrolled.push(options); };
+    try {
+      const render = async (reviewed: boolean) => act(async () => {
+        root ??= createRoot(host!);
+        root.render(renderCard(makeState({ files: [file] }), { reviewed, onToggleReviewed: () => { toggled++; } }));
+      });
+      await render(false);
+      const footer = host.querySelector('[data-guide-section-footer]')!;
+      const reviewedButton = [...footer.querySelectorAll('button')].find(b => b.textContent === 'Reviewed')!;
+      await act(async () => reviewedButton.click());
+      expect(toggled).toBe(1);
+      await render(true);
+      expect(host.querySelector('[data-guide-file-shell]')).toBeNull();
+      expect(scrolled).toEqual([{ block: 'nearest' }]);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
   test.skipIf(!hasDom)('an open discussion thread grows the diff window and closing it shrinks it back', async () => {
     const file = makeFile();
     host = document.createElement('div');

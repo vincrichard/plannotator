@@ -1,5 +1,5 @@
 import { limitDiscussionContext } from '@plannotator/core/review-discussion-context';
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { GuideSection } from '@plannotator/core/guide';
 import type { DiffFile } from './types';
@@ -144,14 +144,28 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetBelongsHere?.token]);
 
+  // Folding a long card from its footer would leave the reader far below it;
+  // bring the folded row back on screen so the next card sits right under it.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const keepInView = useRef(false);
+  useLayoutEffect(() => {
+    if (isCollapsed && keepInView.current) cardRef.current?.scrollIntoView?.({ block: 'nearest' });
+    keepInView.current = false;
+  }, [isCollapsed]);
+
   const handleToggleReviewed = () => {
+    keepInView.current = true;
     setCollapsedOverride(null);
     onToggleReviewed?.();
+  };
+  const collapse = () => {
+    keepInView.current = true;
+    setCollapsedOverride(true);
   };
 
   if (isCollapsed) {
     return (
-      <div className="flex w-full items-center gap-3 rounded-lg border border-border/50 bg-muted/10 px-4 py-3">
+      <div ref={cardRef} className="flex w-full scroll-mt-4 items-center gap-3 rounded-lg border border-border/50 bg-muted/10 px-4 py-3">
         {showReviewed && (
           <button
             type="button"
@@ -181,7 +195,7 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
   }
 
   return (
-    <div data-guide-section-with-code={hasCode || undefined} className="scroll-mt-4 overflow-clip rounded-lg border border-border/50 bg-card">
+    <div ref={cardRef} data-guide-section-with-code={hasCode || undefined} className="scroll-mt-4 overflow-clip rounded-lg border border-border/50 bg-card">
       <div data-guide-section-layout={hasCode ? 'stacked' : 'prose'}>
         <div data-guide-explanation className="min-w-0">
           <div className="px-4 py-4 md:px-6 md:py-5">
@@ -191,7 +205,7 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
               </h3>
               <button
                 type="button"
-                onClick={() => setCollapsedOverride(true)}
+                onClick={collapse}
                 className="mt-0.5 flex-shrink-0 rounded p-0.5 text-muted-foreground/40 transition-colors hover:text-foreground relative pointer-coarse:before:absolute pointer-coarse:before:-inset-3.5 pointer-coarse:before:content-['']"
                 title="Collapse section"
                 aria-label="Collapse section"
@@ -328,6 +342,27 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
             </div>
           )}
         </div>
+      </div>
+      <div data-guide-section-footer className="flex items-center gap-3 border-t border-border/40 px-4 py-2 md:px-6">
+        {showReviewed && (
+          <button
+            type="button"
+            onClick={handleToggleReviewed}
+            className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground pointer-coarse:-my-3 pointer-coarse:py-3"
+            title={reviewed ? 'Un-mark as reviewed' : 'Mark as reviewed'}
+          >
+            <Checkbox checked={reviewed} />
+            Reviewed
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={collapse}
+          className="ml-auto flex items-center gap-1 rounded py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:py-3"
+        >
+          <ChevronDown className="rotate-180" size={13} />
+          Collapse section
+        </button>
       </div>
     </div>
   );
