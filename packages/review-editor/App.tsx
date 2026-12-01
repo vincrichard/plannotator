@@ -244,6 +244,17 @@ import {
 
 declare const __APP_VERSION__: string;
 
+/** A draft-restored local copy of an SSE-delivered agent comment (same source, type and anchor). */
+function isDraftCopyOf(local: CodeAnnotation, ext: CodeAnnotation): boolean {
+  return !!local.source &&
+    local.source === ext.source &&
+    local.type === ext.type &&
+    local.filePath === ext.filePath &&
+    local.lineStart === ext.lineStart &&
+    local.lineEnd === ext.lineEnd &&
+    local.side === ext.side;
+}
+
 function getReviewRecoveryStorage(): ReviewRecoveryStorage | null {
   try {
     return window.sessionStorage;
@@ -971,17 +982,7 @@ const ReviewApp: React.FC = () => {
   const allAnnotations = useMemo(() => {
     if (externalAnnotations.length === 0) return annotations;
 
-    const local = annotations.filter(a => {
-      if (!a.source) return true;
-      return !externalAnnotations.some(ext =>
-        ext.source === a.source &&
-        ext.type === a.type &&
-        ext.filePath === a.filePath &&
-        ext.lineStart === a.lineStart &&
-        ext.lineEnd === a.lineEnd &&
-        ext.side === a.side
-      );
-    });
+    const local = annotations.filter(a => !externalAnnotations.some(ext => isDraftCopyOf(a, ext)));
 
     return [...local, ...externalAnnotations];
   }, [annotations, externalAnnotations]);
@@ -995,6 +996,10 @@ const ReviewApp: React.FC = () => {
   );
 
   // Auto-save code annotation drafts
+  // Only once the diff snapshot is known and progress support is settled:
+  // before that the status reads 'unsupported' (no snapshot yet), and a
+  // true -> false flip would flash the draft banner for a viewed-only draft.
+  const draftPersistsViewedFiles = !!snapshotId && (reviewProgressStatus === 'unsupported' || reviewProgressStatus === 'error');
   const { initialDraftChecked, draftBanner, restoreDraft, getDraftGeneration, dismissDraft, adoptDraftTarget } = useCodeAnnotationDraft({
     annotations: allAnnotations,
     descriptionAnnotations,
@@ -1004,11 +1009,12 @@ const ReviewApp: React.FC = () => {
     isApiMode: !!origin && (!lifecycle.review || lifecycle.ready),
     submitted: !!submitted,
     onDraftTargetMerge: (items) => draftTargetMergeRef.current(items),
-    // Only once the diff snapshot is known and progress support is settled:
-    // before that the status reads 'unsupported' (no snapshot yet), and a
-    // true -> false flip would flash the draft banner for a viewed-only draft.
-    persistViewedFiles: !!snapshotId && (reviewProgressStatus === 'unsupported' || reviewProgressStatus === 'error'),
+    persistViewedFiles: draftPersistsViewedFiles,
   });
+  const draftPersistsViewedFilesRef = useRef(draftPersistsViewedFiles);
+  draftPersistsViewedFilesRef.current = draftPersistsViewedFiles;
+  const dismissDraftRef = useRef(dismissDraft);
+  dismissDraftRef.current = dismissDraft;
 
   // In-place PR / scope switch onto a target holding an unsent draft (#1590):
   // its new items are merged straight into the session (no blocking banner),
@@ -2634,8 +2640,23 @@ const ReviewApp: React.FC = () => {
   const handleDeleteAnnotation = useCallback((id: string) => {
     const ann = allAnnotationsRef.current.find(a => a.id === id);
     if (ann?.source) reviewHistory.clear();
-    if (ann?.source && externalAnnotations.some(e => e.id === id)) {
+    const external = ann?.source ? externalAnnotations.find(e => e.id === id) : undefined;
+    if (external) {
       deleteExternalAnnotation(id);
+      // The draft keeps a copy of each agent comment; drop it too, or it reappears in its place.
+      const kept = annotationsRef.current.filter(a => !isDraftCopyOf(a, external));
+      if (kept.length !== annotationsRef.current.length) {
+        annotationsRef.current = kept;
+        setAnnotations(kept);
+      }
+      // Autosave never deletes a draft for agent comments alone; this delete is the
+      // reviewer's, so when nothing is left to save, drop the draft or it restores them.
+      const nothingLeft = kept.length === 0
+        && !externalAnnotations.some(e => e.id !== id)
+        && descriptionAnnotationsRef.current.length === 0
+        && commentAnnotationsRef.current.length === 0
+        && (!draftPersistsViewedFilesRef.current || viewedFilesRef.current.size === 0);
+      if (nothingLeft) dismissDraftRef.current();
       if (selectedAnnotationIdRef.current === id) {
         selectedAnnotationIdRef.current = null;
         setSelectedAnnotationId(null);
