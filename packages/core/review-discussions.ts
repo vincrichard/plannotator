@@ -1,3 +1,5 @@
+import type { AgentProvider } from './agent-session';
+
 /** Questions are separate from review annotations until explicitly converted. */
 export interface ReviewDiscussionAnchor {
   filePath: string;
@@ -56,7 +58,7 @@ export interface ReviewDiscussion {
 export interface ReviewDiscussionsSnapshot {
   supported: boolean;
   available: boolean;
-  provider?: 'codex' | 'claude' | 'opencode' | 'antigravity';
+  provider?: AgentProvider;
   reason?: string;
   snapshotId: string;
   threads: ReviewDiscussion[];

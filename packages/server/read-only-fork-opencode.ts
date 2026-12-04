@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import type { ForkParent } from './read-only-fork';
+import type { ForkAnswer } from './read-only-fork';
+import { STARTUP_TIMEOUT_MS } from './read-only-fork-process';
 
 const exec = promisify(execFile);
-const STARTUP_TIMEOUT_MS = 2 * 60_000;
 const READ_PERMISSIONS = [
   { action: '*', resource: '*', effect: 'deny' },
   ...['read', 'glob', 'grep'].map(action => ({ action, resource: '*', effect: 'allow' })),
@@ -16,8 +16,7 @@ function object(value: unknown): JsonObject {
 }
 
 /** Native OpenCode 2 API; owns its fork, never the shared server or parent execution. */
-export async function opencodeAnswer(parent: ForkParent, sessionId: string | undefined, prompt: string, signal: AbortSignal,
-  remember: (id: unknown) => string, executable = 'opencode', onActivity?: () => void): Promise<string> {
+export const opencodeAnswer: ForkAnswer = async (parent, sessionId, prompt, signal, remember, executable = 'opencode', onActivity) => {
   const api = async (method: string, path: string, body?: object, requestSignal: AbortSignal | null = signal): Promise<JsonObject> => {
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(new Error('OpenCode API request timed out after 2 minutes')), STARTUP_TIMEOUT_MS);
@@ -125,4 +124,4 @@ export async function opencodeAnswer(parent: ForkParent, sessionId: string | und
       await api('post', `${path}/interrupt`, {}, null).catch(() => {});
     }
   }
-}
+};

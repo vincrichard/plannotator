@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./agents": "./agents.ts",
+    "./agent-session": "./agent-session.ts",
     "./diff-paths": "./diff-paths.ts",
     "./diff-files": "./diff-files.ts",
     "./guide": "./guide.ts",

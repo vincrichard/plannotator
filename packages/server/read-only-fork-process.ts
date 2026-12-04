@@ -1,0 +1,70 @@
+import { spawn } from 'node:child_process';
+import { guardChildStreams, writeChildLine } from '../ai/providers/child-io';
+import { killWindowsProcessTree } from '../ai/providers/command-path';
+
+export const STARTUP_TIMEOUT_MS = 2 * 60_000;
+export type JsonMessage = Record<string, any>;
+
+export interface JsonLinesRun {
+  executable: string;
+  args: string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  /** Names the CLI in errors, e.g. "Claude discussion". */
+  label: string;
+  /** Appended to the exit error to say what to check. */
+  hint: string;
+  signal: AbortSignal;
+  /** Written to stdin first. */
+  input: string;
+  /** Keep stdin open for a conversation; the child is stopped once `onLine` returns a result. */
+  conversation?: boolean;
+  /** Returns the result once a line carries it; throwing fails the run. */
+  onLine: (message: JsonMessage, write: (message: JsonMessage) => void) => unknown;
+}
+
+/** Runs a CLI that prints one JSON object per line, with the startup, size and cancellation limits every discussion fork shares. */
+export function runJsonLines(run: JsonLinesRun): Promise<unknown> {
+  const child = spawn(run.executable, run.args, { cwd: run.cwd, env: run.env, stdio: ['pipe', 'pipe', 'ignore'] });
+  return new Promise((resolve, reject) => {
+    let buffer = '';
+    let result: unknown;
+    let stopped = false;
+    let failure: Error | undefined;
+    const kill = () => { if (!killWindowsProcessTree(child.pid)) child.kill('SIGKILL'); };
+    const fail = (error: Error) => { failure ??= error; kill(); };
+    const startupTimer = setTimeout(() => fail(new Error(`${run.label} did not start within 2 minutes`)), STARTUP_TIMEOUT_MS);
+    startupTimer.unref?.();
+    const abort = () => fail(new Error('Answer cancelled'));
+    run.signal.addEventListener('abort', abort, { once: true });
+    const send = (line: string) => { const error = writeChildLine(child, line, run.label, fail); if (error) fail(error); };
+    guardChildStreams(child, run.label, fail);
+    child.on('error', error => { clearTimeout(startupTimer); run.signal.removeEventListener('abort', abort); reject(error); });
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      buffer += chunk;
+      if (buffer.length > 4 * 1024 * 1024) { fail(new Error(`${run.label} output exceeded the limit`)); return; }
+      let boundary: number;
+      while ((boundary = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 1);
+        if (!line.trim() || result !== undefined) continue;
+        try {
+          clearTimeout(startupTimer);
+          result = run.onLine(JSON.parse(line), message => send(JSON.stringify(message) + '\n'));
+          if (result !== undefined && run.conversation) { stopped = true; kill(); }
+        } catch (error) { fail(error instanceof Error ? error : new Error(String(error))); }
+      }
+    });
+    child.on('close', code => {
+      clearTimeout(startupTimer);
+      run.signal.removeEventListener('abort', abort);
+      if (failure) reject(failure);
+      else if (result !== undefined && (code === 0 || stopped)) resolve(result);
+      else reject(new Error(`${run.label} exited with status ${code}; ${run.hint}`));
+    });
+    send(run.input);
+    if (!run.conversation) child.stdin.end();
+    if (run.signal.aborted) abort();
+  });
+}

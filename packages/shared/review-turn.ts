@@ -5,16 +5,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { GitContext } from './review-core';
+import { turnSessionId } from '@plannotator/core/agent-session';
 
 const exec = promisify(execFile);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Use only the explicitly launching session, never the newest session on disk. */
 export function reviewTurnSession(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const id = env.PLANNOTATOR_DISCUSSION_SESSION_ID
-    ?? env.PLANNOTATOR_SESSION_TAG?.match(/^claude-code:(.+)$/)?.[1]
-    ?? env.CLAUDE_CODE_SESSION_ID ?? env.CODEX_THREAD_ID;
-  return id && UUID.test(id) ? id : undefined;
+  return turnSessionId(env);
 }
 
 async function git(cwd: string, args: string[], index?: string): Promise<string> {

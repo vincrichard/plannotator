@@ -8,7 +8,7 @@ rm -rf generated
 mkdir -p generated generated/ai/providers
 
 # Modules that MOVED to @plannotator/core — vendor the real impl from core.
-for f in feedback-templates project diff-type review-prompt guide-prompt favicon forge-refs code-file annotatable annotation-threads diagram-anchor html-anchor markdown-structure question-block text-cut server-session external-annotation agent-jobs agent-terminal source-save open-in-apps diff-paths diff-files guide guide-blocks guide-format guide-viewer-manifest compress crypto; do
+for f in feedback-templates project diff-type review-prompt guide-prompt favicon forge-refs code-file annotatable annotation-threads diagram-anchor html-anchor markdown-structure question-block text-cut server-session external-annotation agent-jobs agent-terminal source-save open-in-apps diff-paths diff-files guide guide-blocks guide-format guide-viewer-manifest compress crypto agent-session; do
   src="../../packages/core/$f.ts"
   printf '// @generated — DO NOT EDIT. Source: packages/core/%s.ts\n' "$f" | cat - "$src" > "generated/$f.ts"
 done
@@ -63,7 +63,7 @@ printf '// @generated — DO NOT EDIT. Source: packages/shared/read-only-fork.ts
   | cat - "../../packages/shared/read-only-fork.ts" > "generated/read-only-fork-types.ts"
 
 # Vendor review agent modules from packages/server/ — rewrite imports for generated/ layout
-for f in agent-review-message codex-review claude-review review-findings marker-review path-utils review-skill-loader read-only-fork read-only-fork-opencode read-only-fork-antigravity; do
+for f in agent-review-message codex-review claude-review review-findings marker-review path-utils review-skill-loader read-only-fork read-only-fork-process read-only-fork-codex read-only-fork-claude read-only-fork-opencode read-only-fork-antigravity; do
   src="../../packages/server/$f.ts"
   printf '// @generated — DO NOT EDIT. Source: packages/server/%s.ts\n' "$f" | cat - "$src" \
     | sed 's|from "./vcs"|from "./review-core.ts"|' \
@@ -77,6 +77,7 @@ for f in agent-review-message codex-review claude-review review-findings marker-
     | sed 's|from "@plannotator/shared/review-prompt"|from "./review-prompt.ts"|' \
     | sed "s|from '@plannotator/shared/read-only-fork'|from './read-only-fork-types.ts'|" \
     | sed "s|from '../ai/providers/|from './ai/providers/|" \
+    | sed "s|from ['\"]@plannotator/core/\\([^'\"]*\\)['\"]|from './\\1.ts'|g" \
     > "generated/$f.ts"
 done
 

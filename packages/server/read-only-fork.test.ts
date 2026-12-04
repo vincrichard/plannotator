@@ -166,7 +166,7 @@ for (const provider of ['codex', 'claude'] as const) test(`${provider} startup r
     await until(() => existsSync(join(fixture.cwd, 'started')));
     const error = await answer;
     expect(error).toBeInstanceOf(Error);
-    expect(error.message).toContain(provider === 'codex' ? 'initialize' : 'initialize its discussion session');
+    expect(error.message).toContain(provider === 'codex' ? 'initialize' : 'did not start within 2 minutes');
   } finally { agent.dispose(); timers.mockRestore(); }
 });
 

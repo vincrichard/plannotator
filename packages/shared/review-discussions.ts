@@ -6,6 +6,7 @@ import { dirname } from 'node:path';
 import type { ReviewDiscussion, ReviewDiscussionAnchor, ReviewDiscussionsSnapshot } from '@plannotator/core/review-discussions';
 import { validateAnnotationPatch } from './external-annotation';
 import { callFlowInstallOriginAllowed } from './call-flow-install';
+import type { AgentProvider } from '@plannotator/core/agent-session';
 
 interface StoredThread extends ReviewDiscussion { forkId?: string; context: string; cwd: string }
 interface Options {
@@ -13,7 +14,7 @@ interface Options {
   serverSession: string;
   /** Stable owner identity across restarts; transport requests still require serverSession. */
   storageIdentity?: string;
-  provider?: 'codex' | 'claude' | 'opencode' | 'antigravity';
+  provider?: AgentProvider;
   supported?: boolean;
   unavailableReason?: string;
   getUnavailableReason?(): string | undefined;
