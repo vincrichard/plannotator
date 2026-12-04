@@ -13,7 +13,7 @@ interface Options {
   serverSession: string;
   /** Stable owner identity across restarts; transport requests still require serverSession. */
   storageIdentity?: string;
-  provider?: 'codex' | 'claude' | 'opencode';
+  provider?: 'codex' | 'claude' | 'opencode' | 'antigravity';
   supported?: boolean;
   unavailableReason?: string;
   getUnavailableReason?(): string | undefined;

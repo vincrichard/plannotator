@@ -56,7 +56,7 @@ export interface ReviewDiscussion {
 export interface ReviewDiscussionsSnapshot {
   supported: boolean;
   available: boolean;
-  provider?: 'codex' | 'claude' | 'opencode';
+  provider?: 'codex' | 'claude' | 'opencode' | 'antigravity';
   reason?: string;
   snapshotId: string;
   threads: ReviewDiscussion[];

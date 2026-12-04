@@ -456,7 +456,8 @@ export async function parseGuideFileOutput(outputPath: string): Promise<CodeGuid
 }
 
 export interface GuideSessionBuildCommandOptions {
-  parent?: ForkParent;
+  /** Guide forks run only on engines the guide picker offers. */
+  parent?: ForkParent & { provider: Exclude<ForkParent['provider'], 'antigravity'> };
   cwd: string;
   patch: string;
   diffType: DiffType;

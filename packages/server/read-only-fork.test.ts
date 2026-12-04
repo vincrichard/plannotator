@@ -359,3 +359,59 @@ test('OpenCode startup remains bounded without sending a prompt', async () => {
     expect(openCodeCalls(fixture.cwd).some(call => call.path.endsWith('/prompt'))).toBe(false);
   } finally { agent.dispose(); timers.mockRestore(); }
 });
+
+test('Antigravity discovery uses the launching conversation only', () => {
+  expect(discoverForkParent({ ANTIGRAVITY_CONVERSATION_ID: parentId }, '/repo')).toEqual({ provider: 'antigravity', sessionId: parentId, cwd: '/repo' });
+  expect(discoverForkParent({ ANTIGRAVITY_CONVERSATION_ID: '--last' }, '/repo')).toBeNull();
+  expect(discoverForkParent({ ANTIGRAVITY_CONVERSATION_ID: parentId, CLAUDE_CODE_SESSION_ID: forkId, CODEX_THREAD_ID: forkId }, '/repo')?.provider).toBe('antigravity');
+  expect(discoverForkParent({ ANTIGRAVITY_CONVERSATION_ID: parentId, PLANNOTATOR_DISCUSSION_PROVIDER: 'antigravity' }, '/repo')).toBeNull();
+});
+
+test('Antigravity forks once over ACP, answers under deny rules without the parent env, and returns only the final response', async () => {
+  const fixture = fake(`
+const fs=require('node:fs');const args=process.argv.slice(2);
+fs.appendFileSync('calls.jsonl',JSON.stringify({args,env:Object.keys(process.env).filter(k=>k.startsWith('ANTIGRAVITY_'))})+'\\n');
+const send=x=>process.stdout.write(JSON.stringify(x)+'\\n');
+if(args[0]==='acp'){
+ require('node:readline').createInterface({input:process.stdin}).on('line',line=>{const m=JSON.parse(line);
+  fs.appendFileSync('calls.jsonl',JSON.stringify({rpc:m})+'\\n');
+  if(m.method==='session/fork'){send({jsonrpc:'2.0',method:'session/update',params:{}});send({jsonrpc:'2.0',id:m.id,result:{sessionId:'${forkId}'}});}
+  else send({jsonrpc:'2.0',id:m.id,result:{}});});
+} else {
+ let input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',()=>{
+  fs.appendFileSync('calls.jsonl',JSON.stringify({input:JSON.parse(input)})+'\\n');
+  send({event:'init',conversation_id:'${forkId}',init:{cwd:process.cwd()}});
+  send({event:'step_update',step_update:{step_type:'agent_response',text_delta:'progress'}});
+  send({event:'result',result:{conversation_id:'${forkId}',status:'SUCCESS',response:'Completed reply'}});});
+}`);
+  process.env.ANTIGRAVITY_CSRF_TOKEN = 'parent-token';
+  let persisted: string | undefined;
+  try {
+    const agent = createReadOnlyFork({ provider: 'antigravity', sessionId: parentId, cwd: fixture.cwd }, { ...fixture, onSessionId: id => { persisted = id; } });
+    expect(await agent.answer('why?', new AbortController().signal)).toEqual({ sessionId: forkId, text: 'Completed reply' });
+    expect(persisted).toBe(forkId);
+    await agent.answer('followup', new AbortController().signal);
+  } finally { delete process.env.ANTIGRAVITY_CSRF_TOKEN; }
+  const calls = readFileSync(join(fixture.cwd, 'calls.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  const runs = calls.filter(call => call.args);
+  expect(runs.map(run => run.args[0])).toEqual(['acp', '--conversation', '--conversation']);
+  expect(runs.every(run => run.env.length === 0)).toBe(true);
+  expect(calls.filter(call => call.rpc).map(call => call.rpc.method)).toEqual(['initialize', 'session/fork', 'session/close']);
+  expect(calls.find(call => call.rpc?.method === 'session/fork').rpc.params.sessionId).toBe(parentId);
+  for (const run of runs.slice(1)) {
+    expect(run.args[1]).toBe(forkId);
+    const settings = JSON.parse(run.args[run.args.indexOf('--settings') + 1]);
+    expect(settings.permissions.deny).toEqual(expect.arrayContaining(['write_file(*)', 'command(*)', 'mcp(*)', 'read_url(*)']));
+  }
+  expect(calls.filter(call => call.input).map(call => call.input.message.content)).toEqual([`${instructions}\n\nwhy?`, `${instructions}\n\nfollowup`]);
+});
+
+test('Antigravity fails closed when the fork is refused or the answer errors', async () => {
+  const refused = fake(`require('node:readline').createInterface({input:process.stdin}).on('line',line=>{const m=JSON.parse(line);
+process.stdout.write(JSON.stringify(m.method==='session/fork'?{jsonrpc:'2.0',id:m.id,error:{message:'conversation not found'}}:{jsonrpc:'2.0',id:m.id,result:{}})+'\\n');});`);
+  await expect(createReadOnlyFork({ provider: 'antigravity', sessionId: parentId, cwd: refused.cwd }, refused).answer('why?', new AbortController().signal))
+    .rejects.toThrow('conversation not found');
+  const failing = fake(`process.stdin.resume();process.stdin.on('end',()=>{process.stdout.write(JSON.stringify({event:'result',result:{conversation_id:'${forkId}',status:'ERROR',error:'quota exhausted'}})+'\\n');process.exit(3);});`);
+  await expect(createReadOnlyFork({ provider: 'antigravity', sessionId: parentId, cwd: failing.cwd }, { ...failing, sessionId: forkId }).answer('why?', new AbortController().signal))
+    .rejects.toThrow('quota exhausted');
+});

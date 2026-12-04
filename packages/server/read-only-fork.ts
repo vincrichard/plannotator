@@ -4,9 +4,10 @@ import { CodexAppServerProcess, type RpcMessage } from '../ai/providers/codex-ap
 import { guardChildStreams, writeChildLine } from '../ai/providers/child-io';
 import { killWindowsProcessTree } from '../ai/providers/command-path';
 import { opencodeAnswer } from './read-only-fork-opencode';
+import { antigravityAnswer } from './read-only-fork-antigravity';
 
 export interface ForkParent {
-  provider: 'codex' | 'claude' | 'opencode';
+  provider: 'codex' | 'claude' | 'opencode' | 'antigravity';
   sessionId: string;
   cwd: string;
 }
@@ -25,6 +26,10 @@ export function discoverForkParent(env: NodeJS.ProcessEnv = process.env, cwd = p
     if (env.OPENCODE_SESSION_ID) {
       provider = 'opencode';
       sessionId = env.OPENCODE_SESSION_ID;
+    } else if (env.ANTIGRAVITY_CONVERSATION_ID) {
+      // agy sets this only in its own tool shells, so it names the innermost agent even under an outer Claude or Codex.
+      provider = 'antigravity';
+      sessionId = env.ANTIGRAVITY_CONVERSATION_ID;
     } else if (claudeTag || env.CLAUDE_CODE_SESSION_ID) {
       provider = 'claude';
       sessionId = claudeTag || env.CLAUDE_CODE_SESSION_ID;
@@ -33,7 +38,7 @@ export function discoverForkParent(env: NodeJS.ProcessEnv = process.env, cwd = p
       sessionId = env.CODEX_THREAD_ID;
     }
   }
-  return (provider === 'codex' || provider === 'claude' || provider === 'opencode') && sessionId && sessionPattern(provider).test(sessionId)
+  return (provider === 'codex' || provider === 'claude' || provider === 'opencode' || provider === 'antigravity') && sessionId && sessionPattern(provider).test(sessionId)
     ? { provider, sessionId, cwd } : null;
 }
 
@@ -78,6 +83,8 @@ export function createReadOnlyFork(parent: ForkParent, options: ReadOnlyForkOpti
           ? await codexAnswer(parent, sessionId, `${options.instructions}\n\n${prompt}`, controller.signal, remember, options.executablePath, onActivity)
           : parent.provider === 'opencode'
           ? await opencodeAnswer(parent, sessionId, `${options.instructions}\n\n${prompt}`, controller.signal, remember, options.executablePath, onActivity)
+          : parent.provider === 'antigravity'
+          ? await antigravityAnswer(parent, sessionId, `${options.instructions}\n\n${prompt}`, controller.signal, remember, options.executablePath, onActivity)
           : await claudeAnswer(parent, sessionId, `${options.instructions}\n\n${prompt}`, controller.signal, remember, options.executablePath, onActivity);
         controller.signal.throwIfAborted();
         if (!sessionId || !text.trim()) throw new Error('Agent completed without a final answer');

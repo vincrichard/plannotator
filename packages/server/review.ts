@@ -1356,7 +1356,9 @@ export async function startReviewServer(
   const discussionParent = discoverForkParent(options.opencodeSessionId !== undefined ? {
     ...process.env, PLANNOTATOR_DISCUSSION_PROVIDER: 'opencode', PLANNOTATOR_DISCUSSION_SESSION_ID: options.opencodeSessionId,
   } : process.env, resolveAgentCwd());
-  const guideParent = !isRemote && !options.tailnetPublished ? discussionParent : null;
+  // Antigravity answers questions only: guide forks stay on the engines the guide picker offers.
+  const guideParent = !isRemote && !options.tailnetPublished && discussionParent && discussionParent.provider !== 'antigravity'
+    ? { ...discussionParent, provider: discussionParent.provider } : null;
   const agentJobs = createAgentJobHandler({
     guideForkProvider: guideParent?.provider,
     mode: "review",
@@ -2061,7 +2063,7 @@ export async function startReviewServer(
     unavailableReason: !aiEnabled ? 'AI is disabled for this review.'
       : isRemote || options.tailnetPublished ? 'Discussion forks require a local review session.'
       : isStaticPatchMode || isPRMode ? 'Discussion forks currently support local repository reviews.'
-      : !discussionParent ? 'Launch this review from a Codex, Claude Code, or OpenCode session to ask its fork.' : undefined,
+      : !discussionParent ? 'Launch this review from a Codex, Claude Code, OpenCode, or Antigravity session to ask its fork.' : undefined,
     getContext: () => ({ snapshotId: currentSnapshotId(), patch: currentPatch, cwd: resolveAgentCwd() }),
     isDecided: () => reviewDecided,
     createAgent: ({ cwd, ...agentOptions }) => createReadOnlyFork({ ...discussionParent!, cwd }, {
