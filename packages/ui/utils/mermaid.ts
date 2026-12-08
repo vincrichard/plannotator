@@ -62,6 +62,15 @@ export const MERMAID_CONFIG: MermaidConfig = {
     htmlLabels: true,
     curve: 'basis',
   },
+  /**
+   * Mermaid sizes HTML labels in a scratch element under <body>, then the svg
+   * is placed inside prose that may set `overflow-wrap: anywhere` or
+   * `.md-compact p { font-size }`. Labels then wrap or resize differently from
+   * how they were measured and are clipped by their box. This CSS is scoped to
+   * the diagram id and present in both places, so measuring and display match.
+   */
+  themeCSS: `foreignObject, foreignObject * { overflow-wrap: normal; word-break: normal; hyphens: manual; letter-spacing: normal; word-spacing: normal; text-transform: none; }
+foreignObject p { font-size: inherit; line-height: inherit; margin: 0; }`,
 };
 
 /**

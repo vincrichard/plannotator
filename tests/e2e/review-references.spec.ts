@@ -58,7 +58,7 @@ async function review(page: Page, staged = false, contextLines = 60, addedRefere
   }
   if (guided) {
     const methodLine = methods === 'go' ? 53 : 54;
-    const explanation = '**Lifecycle**\n\n| Step | Result |\n| --- | --- |\n| Start | Ready |\n\n```mermaid\nflowchart LR\n  Start --> Finish\n```';
+    const explanation = '**Lifecycle**\n\n| Step | Result |\n| --- | --- |\n| Start | Ready |\n\n```mermaid\nflowchart TD\n  Start[client replays carrier] --> O[filterToolCallMessages: ownership]\n  O -->|own carrier| F{filterReasoningForStep}\n  F --> Finish\n```';
     const guide = {
       focused: true, title: 'Reference navigation walkthrough', intent: 'Follow the calls to their implementation.',
       sections: [
@@ -1029,6 +1029,11 @@ test('guided explanations render tables, emphasis and Mermaid using the editable
     for (const diagram of await page.locator('[data-diagram-block="mermaid"]').all()) {
       await expect(diagram.locator('svg').filter({ hasText: 'Finish' })).toBeVisible();
     }
+    // Labels are measured outside the guide's prose; its wrapping and <p> sizes must not clip them.
+    expect(await page.locator('[data-diagram-block="mermaid"] foreignObject').evaluateAll(objects => objects.filter(object => {
+      const label = object.firstElementChild as HTMLElement;
+      return label.scrollWidth > Number(object.getAttribute('width')) + 1 || label.scrollHeight > Number(object.getAttribute('height')) + 1;
+    }).map(object => object.textContent))).toEqual([]);
     for (const width of [1600, 390]) {
       await page.setViewportSize({ width, height: 1000 });
       await expect(block.locator('table')).toBeVisible();

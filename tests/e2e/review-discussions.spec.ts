@@ -547,7 +547,7 @@ for (const width of [390, 1440]) {
     test('thread Markdown renders tables and Mermaid while malformed diagrams retain their source', async ({ page, context }) => {
       const table = '| Step | Result |\n| --- | --- |\n| Start | **Ready** |\n| Finish | Saved |';
       const draftText = '# Reply\n\n' + table;
-      const answer = '# Lifecycle\n\n' + table + '\n\n1. Start the task\n2. Save the result\n\n> Keep the snapshot.\n\n```mermaid\nflowchart LR\n  Start --> Save\n```\n\n```mermaid\nthis is not a diagram\n```\n\n```draft\n' + draftText + '\n```\n\n<img src="/missing-thread-image" onerror="window.threadHtmlExecuted=true"><script>window.threadHtmlExecuted=true</script>';
+      const answer = '# Lifecycle\n\n' + table + '\n\n1. Start the task\n2. Save the result\n\n> Keep the snapshot.\n\n```mermaid\nflowchart LR\n  Start --> Save\n  Save --> exec["withBuiltinWebTools sets executor.BillSearches = true<br/>(model_engines/utils.go:209)"]\n  exec --> cfg["config: emit_builtin_tool_usage: true"]\n```\n\n```mermaid\nthis is not a diagram\n```\n\n```draft\n' + draftText + '\n```\n\n<img src="/missing-thread-image" onerror="window.threadHtmlExecuted=true"><script>window.threadHtmlExecuted=true</script>';
       const session = await review(page, answer);
       try {
         await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -568,6 +568,11 @@ for (const width of [390, 1440]) {
         await expect(graph.locator('[data-diagram-svg] svg')).toBeVisible({ timeout: 30000 });
         await expect(graph.locator('[data-diagram-svg]')).toContainText('Start');
         await expect(graph.locator('[data-diagram-svg]')).toContainText('Save');
+        // Labels are measured outside the thread's prose; its wrapping and <p> sizes must not clip them.
+        expect(await graph.locator('foreignObject').evaluateAll(objects => objects.filter(object => {
+          const label = object.firstElementChild as HTMLElement;
+          return label.scrollWidth > Number(object.getAttribute('width')) + 1 || label.scrollHeight > Number(object.getAttribute('height')) + 1;
+        }).map(object => object.textContent))).toEqual([]);
         await expect(diagrams.last()).toContainText('Mermaid Error');
         await expect(diagrams.last().locator('pre').last()).toContainText('this is not a diagram');
         await expect(thread.locator('script, [onerror]')).toHaveCount(0);
