@@ -24,7 +24,7 @@ import type {
   DiffAnnotationMetadata,
   TokenAnnotationMeta,
 } from '@plannotator/ui/types';
-import { decorateMethodContext, decorateFocusedContext, extendFocusedPatch } from '../utils/methodContext';
+import { decorateMethodContext, decorateFocusedContext, excerptWithSource, extendFocusedPatch } from '../utils/methodContext';
 import { patchAgreesWithContent } from '../utils/markdownPreview';
 import { CommentPopover } from '@plannotator/ui/components/CommentPopover';
 import { usePierreTheme } from '../hooks/usePierreTheme';
@@ -1674,20 +1674,18 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         }
 
         let augmented: FileDiffMetadata;
+        let excerpt: FileDiffMetadata | undefined;
         try {
-          const result = processFile(expansionPatch, {
-            oldFile:
-              data.oldContent != null
-                ? { name: file.oldPath || file.path, contents: data.oldContent }
-                : undefined,
-            newFile:
-              data.newContent != null ? { name: file.path, contents: data.newContent } : undefined,
-          });
+          const oldFile = data.oldContent != null ? { name: file.oldPath || file.path, contents: data.oldContent } : undefined;
+          const newFile = data.newContent != null ? { name: file.path, contents: data.newContent } : undefined;
+          const result = processFile(expansionPatch, { oldFile, newFile });
           if (!result || result.isPartial) {
             augmentState.set(itemId, { status: 'done', controller, generation });
             return;
           }
           augmented = result;
+          // shortcut: added/deleted excerpts keep per-excerpt highlighting; Pierre drops the leading gap the guide controls live in. Revisit if they mis-highlight.
+          if (focused.patch && file.status !== 'added' && file.status !== 'deleted') excerpt = excerptWithSource(file.patch, oldFile, newFile);
         } catch {
           augmentState.set(itemId, { status: 'error', controller, generation });
           return;
@@ -1733,6 +1731,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
           }
           if (focused.patch) {
             augmentState.set(itemId, { status: 'done', controller, generation, focusedDiff: augmented });
+            if (excerpt) {
+              excerpt.cacheKey = `${generation}::${itemId}#excerpt`;
+              item.fileDiff = excerpt;
+            }
             item.version = (item.version ?? 0) + 1;
             liveHandle.updateItem(item);
             return;
@@ -1815,14 +1817,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // CodeView recycles elements across items.
       nodeToItemIdRef.current.set(node, context.id);
       augmentItem(context.id);
-      decorateMethodContext(node, _instance, sourceSide === 'new');
       const focusedDiff = augmentRef.current.get(context.id)?.focusedDiff;
       const excerptPatch = itemIdToFileRef.current.get(context.id)?.patch;
       if (focusedDiff && excerptPatch && onExpandContext) {
         decorateFocusedContext(node, context.fileDiff, focusedDiff, range => {
           onExpandContext(extendFocusedPatch(excerptPatch, context.fileDiff, focusedDiff, range));
         });
-      }
+      } else decorateMethodContext(node, _instance, sourceSide === 'new');
       const itemId = context.id;
       requestAnimationFrame(() => applyItemHighlights(node, itemId));
     },

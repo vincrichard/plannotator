@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { processFile, getSingularPatch } from '@pierre/diffs';
 import { createTwoFilesPatch } from 'diff';
-import { changedMethods, extendFocusedPatch, methodExpansions } from './methodContext';
+import { changedMethods, excerptWithSource, extendFocusedPatch, methodExpansions } from './methodContext';
 
 function fixture(old: string, next: string, name = 'methods.py') {
   const patch = createTwoFilesPatch(name, name, old, next);
@@ -109,4 +109,17 @@ test('growing inside an added file shows only the requested lines, not the whole
   const grown = extendFocusedPatch(excerpt, getSingularPatch(excerpt), diff, { side: 'additions', start: 21, end: 30 });
   expect(grown.patch.split('\n').filter(line => line.startsWith('@@'))).toEqual(['@@ -0,0 +21,20 @@']);
   expect([grown.additions, grown.deletions]).toEqual([20, 0]);
+});
+
+describe('excerpt highlighting source', () => {
+  test('a cropped excerpt keeps its rows but carries its source up to the excerpt end', () => {
+    const old = 'def judge():\n    """Judge.\n\n    Spread across the level\'s lessons.\n    """\n    old = 1\n    return old\n' + '# tail\n'.repeat(5);
+    const next = old.replace('old = 1', 'old = 2');
+    const excerpt = '--- a/doc.py\n+++ b/doc.py\n@@ -4,4 +4,4 @@\n     Spread across the level\'s lessons.\n     """\n-    old = 1\n+    old = 2\n     return old\n';
+    const diff = excerptWithSource(excerpt, { name: 'doc.py', contents: old }, { name: 'doc.py', contents: next })!;
+    expect(diff.isPartial).toBe(false);
+    expect(diff.additionLines.join('')).toBe(next.split('\n').slice(0, 7).join('\n') + '\n');
+    expect(diff.deletionLines).toHaveLength(7);
+    expect(diff.hunks.map(hunk => [hunk.deletionStart, hunk.deletionCount, hunk.additionStart, hunk.additionCount])).toEqual([[4, 4, 4, 4]]);
+  });
 });

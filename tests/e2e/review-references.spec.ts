@@ -10,7 +10,7 @@ const proofDir = resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? '.local/proof/
 const definition = ':1 export function widget(value: number) {';
 const otherReference = ':2 export const next = widget(2);';
 
-async function review(page: Page, staged = false, contextLines = 60, addedReference = false, methods: boolean | 'go' = false, addedLines = 1000, guided: boolean | 'running' | 'rich' | 'layout' = false) {
+async function review(page: Page, staged = false, contextLines = 60, addedReference = false, methods: boolean | 'go' = false, addedLines = 1000, guided: boolean | 'running' | 'rich' | 'layout' | 'docstring' = false) {
   const root = mkdtempSync(join(tmpdir(), 'plannotator-references-'));
   const repo = join(root, 'repo');
   mkdirSync(repo);
@@ -37,6 +37,8 @@ async function review(page: Page, staged = false, contextLines = 60, addedRefere
     + Array.from({ length: 240 }, (_, i) => `  v${i} := ${i}; _ = v${i}\n`).join('')
     + '  return value\n}\n' + '// unrelated tail\n'.repeat(80);
   if (methods) writeFileSync(join(repo, methodFile), methods === 'go' ? goSource : methodSource);
+  const docSource = 'def judge():\n    """Judge the level.\n\n    Spread across the target level\'s lessons.\n    """\n    old = 1\n    return old\n';
+  if (guided === 'docstring') writeFileSync(join(repo, 'e-doc.py'), docSource);
   git('add', '.');
   git('commit', '-m', 'base');
   if (methods) writeFileSync(join(repo, methodFile), methods === 'go'
@@ -44,6 +46,7 @@ async function review(page: Page, staged = false, contextLines = 60, addedRefere
     : methodSource.replace('v30 = 30', 'v30 = 300\n        added = 1').replace('v190 = 190', 'v190 = 1900'));
   writeFileSync(join(repo, 'c-distant.ts'), distant.replace('setting = 1', 'setting = 2').replace('widget(4)', contextLines > 60 ? 'widget(5)' : 'widget(4)'));
   writeFileSync(join(repo, 'a-main.ts'), "import { widget } from './helper';\nexport const main = widget(10);\n");
+  if (guided === 'docstring') writeFileSync(join(repo, 'e-doc.py'), docSource.replace('old = 1', 'old = 2'));
   writeFileSync(join(repo, 'b-other.ts'), "import { widget } from './helper';\nexport const next = widget(2);\nexport const extra = widget(3);\n");
   if (addedReference) {
     writeFileSync(join(repo, 'd-added.ts'), Array.from({ length: addedLines }, (_, i) =>
@@ -72,6 +75,9 @@ async function review(page: Page, staged = false, contextLines = 60, addedRefere
         ...(methods ? [{ title: 'Method changes', overview: 'Read the changes inside the method.', diffs: [
           { id: 'method-start', kind: 'diff', file: methodFile, oldRange: { start: methodLine, end: methodLine }, newRange: { start: methodLine, end: methodLine + 1 } },
           { id: 'method-end', kind: 'diff', file: methodFile, oldRange: { start: methodLine + 160, end: methodLine + 160 }, newRange: { start: methodLine + 161, end: methodLine + 161 } },
+        ] }] : []),
+        ...(guided === 'docstring' ? [{ title: 'Docstring', overview: 'An excerpt that starts inside a docstring.', diffs: [
+          { id: 'docstring', kind: 'diff', file: 'e-doc.py', oldRange: { start: 4, end: 7 }, newRange: { start: 4, end: 7 } },
         ] }] : []),
         { title: 'Implementation', overview: 'The unchanged implementation.', diffs: [{
           id: 'implementation', kind: 'context', file: 'helper.ts', newRange: methods ? { start: 42, end: 42 } : { start: 1, end: 3 },
@@ -1015,6 +1021,23 @@ test('guided full-file diff expands context and methods and returns to the focus
     await expect(context.locator('[data-gutter] [data-expand-button]').first()).toBeVisible();
     await context.locator('[data-gutter] [data-expand-button]').first().click();
     await expect(context.locator('[data-additions] [data-line="20"]')).toContainText('context');
+  } finally { await session.close(); }
+});
+
+// Tokenized alone, the excerpt opens a string at "level's" and every later line turns string-colored.
+test('focused guided excerpt starting inside a docstring highlights code after it as code', async ({ page }) => {
+  const session = await review(page, false, 60, true, false, 900, 'docstring');
+  try {
+    const block = page.locator('[data-guide-block="docstring"]');
+    await block.scrollIntoViewIfNeeded();
+    await expect(block.locator('[data-additions] [data-line="4"]')).toContainText('lessons');
+    const color = (line: number, word: string) => block.locator(`[data-additions] [data-line="${line}"]`).first().evaluate((row, word) => {
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.textContent!.includes(word)) return getComputedStyle(node.parentElement!).color;
+      return null;
+    }, word);
+    await expect.poll(async () => [await color(4, 'Spread') === await color(4, 'lessons'), await color(7, 'return') !== await color(4, 'lessons')]).toEqual([true, true]);
+    await expect(block.locator('[data-expand-button]')).toHaveCount(1);
   } finally { await session.close(); }
 });
 

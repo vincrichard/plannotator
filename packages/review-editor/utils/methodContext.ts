@@ -1,4 +1,4 @@
-import { FileDiff, type FileDiffMetadata } from '@pierre/diffs';
+import { FileDiff, processFile, type FileDiffMetadata } from '@pierre/diffs';
 import { methodRanges, type MethodRange } from '@plannotator/ui/utils/methodRanges';
 
 type Side = 'additions' | 'deletions';
@@ -97,14 +97,17 @@ export function decorateMethodContext(node: HTMLElement, instance: unknown, incl
 export interface ContextExpansion { side: Side; start: number; end: number }
 
 /** A cropped patch cannot safely use full-source line math until the reader expands it. */
-export function decorateFocusedContext(node: HTMLElement, partial: FileDiffMetadata, full: FileDiffMetadata, expand: (range: ContextExpansion) => void): void {
+export function decorateFocusedContext(node: HTMLElement, excerpt: FileDiffMetadata, full: FileDiffMetadata, expand: (range: ContextExpansion) => void): void {
   const root = node.shadowRoot;
-  const gutter = partial.type === 'new' ? '[data-gutter]:not([data-deletions])' : '[data-gutter]:not([data-additions])';
+  const gutter = excerpt.type === 'new' ? '[data-gutter]:not([data-deletions])' : '[data-gutter]:not([data-additions])';
   const separator = root?.querySelector<HTMLElement>(`${gutter} [data-separator] [data-separator-content]`);
-  const hunk = partial.hunks[0];
+  const hunk = excerpt.hunks[0];
+  // The excerpt may be parsed against its source only for highlighting (excerptWithSource); Pierre must not expand it in place.
+  root?.querySelectorAll('[data-separator] [data-expand-button]:not([data-focused-expansion])').forEach(button => button.remove());
+  root?.querySelectorAll('[data-separator][data-expand-index]').forEach(row => row.removeAttribute('data-expand-index'));
   if (!separator || !hunk) return;
   // Added files have no old column; Pierre hides the duplicate new-column controls.
-  if (partial.type === 'new') separator.style.display = 'flex';
+  if (excerpt.type === 'new') separator.style.display = 'flex';
   separator.querySelectorAll('[data-focused-expansion]').forEach(button => button.remove());
   const side = hunk.additionCount ? 'additions' : 'deletions';
   const start = side === 'additions' ? hunk.additionStart : hunk.deletionStart;
@@ -127,6 +130,31 @@ export function decorateFocusedContext(node: HTMLElement, partial: FileDiffMetad
   const method = methodRanges(side === 'deletions' ? full.prevName ?? full.name : full.name, lines.join('')).filter(method => method.start <= end && method.end >= start)
     .sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
   if (method) add(`Show the entire ${method.name} method, lines ${method.start}–${method.end}`, { ...method, side }, method.name);
+}
+
+type SourceFile = { name: string; contents: string };
+
+/**
+ * A cropped excerpt tokenized alone can start inside a docstring or block comment, so the rest
+ * is highlighted as a string. Parse it against its source, cut after the excerpt so no trailing
+ * gap appears, and Pierre highlights from line 1 while still showing only the excerpt's rows.
+ */
+export function excerptWithSource(excerptPatch: string, oldFile?: SourceFile, newFile?: SourceFile): FileDiffMetadata | undefined {
+  const last = [...excerptPatch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)].at(-1);
+  if (!last) return undefined;
+  const end = (start: string, count = '1') => Math.max(Number(start), Number(start) + Number(count) - 1);
+  const head = (file: SourceFile | undefined, lines: number) => {
+    if (!file) return undefined;
+    const parts = file.contents.split('\n');
+    const total = file.contents.endsWith('\n') ? parts.length - 1 : parts.length;
+    return lines >= total ? file : { ...file, contents: parts.slice(0, lines).join('\n') + '\n' };
+  };
+  try {
+    const diff = processFile(excerptPatch, { oldFile: head(oldFile, end(last[1], last[2])), newFile: head(newFile, end(last[3], last[4])) });
+    return diff && !diff.isPartial ? diff : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Grow a cropped excerpt to cover `range`, filling unchanged gaps from the complete diff's source lines. */
