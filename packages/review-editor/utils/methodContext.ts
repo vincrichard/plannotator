@@ -140,8 +140,19 @@ type SourceFile = { name: string; contents: string };
  * gap appears, and Pierre highlights from line 1 while still showing only the excerpt's rows.
  */
 export function excerptWithSource(excerptPatch: string, oldFile?: SourceFile, newFile?: SourceFile): FileDiffMetadata | undefined {
-  const last = [...excerptPatch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)].at(-1);
+  const hunks = [...excerptPatch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)];
+  const last = hunks.at(-1);
   if (!last) return undefined;
+  // Pierre takes everything outside the excerpt's hunks as unchanged. A change the excerpt leaves out breaks that:
+  // the sides are out of step by the lines it added or removed, and rendering throws. Keep the excerpt's own highlighting.
+  let oldDone = 0, newDone = 0;
+  for (const [, oldStart, oldCount = '1', newStart, newCount = '1'] of hunks) {
+    // A side with no lines is addressed by the line before it.
+    const oldFirst = Number(oldStart) + (oldCount === '0' ? 1 : 0), newFirst = Number(newStart) + (newCount === '0' ? 1 : 0);
+    if (oldFirst - oldDone !== newFirst - newDone) return undefined;
+    oldDone = oldFirst + Number(oldCount) - 1;
+    newDone = newFirst + Number(newCount) - 1;
+  }
   const end = (start: string, count = '1') => Math.max(Number(start), Number(start) + Number(count) - 1);
   const head = (file: SourceFile | undefined, lines: number) => {
     if (!file) return undefined;

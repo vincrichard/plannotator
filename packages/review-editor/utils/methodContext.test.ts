@@ -122,4 +122,17 @@ describe('excerpt highlighting source', () => {
     expect(diff.deletionLines).toHaveLength(7);
     expect(diff.hunks.map(hunk => [hunk.deletionStart, hunk.deletionCount, hunk.additionStart, hunk.additionCount])).toEqual([[4, 4, 4, 4]]);
   });
+
+  test('an excerpt below a change it leaves out keeps its own highlighting', () => {
+    // Line 2 was added above the excerpt, so old line 12 is new line 13. Pierre takes everything outside the
+    // excerpt's hunks as unchanged and would pair the two sides one line out of step: the renderer then throws
+    // "deletionLine and additionLine are null" and the highlighter "Invalid decoration position".
+    const old = 'first = 1\n' + '# filler\n'.repeat(10) + 'old = 1\nreturn old\n';
+    const next = old.replace('first = 1\n', 'first = 1\nadded = 0\n').replace('old = 1', 'old = 2');
+    const excerpt = '--- a/shift.py\n+++ b/shift.py\n@@ -11,3 +12,3 @@\n # filler\n-old = 1\n+old = 2\n return old\n';
+    expect(excerptWithSource(excerpt, { name: 'shift.py', contents: old }, { name: 'shift.py', contents: next })).toBeUndefined();
+    // Two hunks with a left-out change between them are out of step in the same way.
+    const split = '--- a/shift.py\n+++ b/shift.py\n@@ -1,1 +1,1 @@\n first = 1\n@@ -12,2 +13,2 @@\n-old = 1\n+old = 2\n return old\n';
+    expect(excerptWithSource(split, { name: 'shift.py', contents: old }, { name: 'shift.py', contents: next })).toBeUndefined();
+  });
 });
