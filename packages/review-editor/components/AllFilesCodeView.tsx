@@ -25,6 +25,8 @@ import type {
   TokenAnnotationMeta,
 } from '@plannotator/ui/types';
 import { decorateMethodContext, decorateFocusedContext, excerptWithSource, extendFocusedPatch } from '../utils/methodContext';
+import { MAX_HIGHLIGHT_LINES } from '../utils/highlightWorker';
+import { decorateLargeDiffTokens } from '../utils/largeDiffTokens';
 import { patchAgreesWithContent } from '../utils/markdownPreview';
 import { CommentPopover } from '@plannotator/ui/components/CommentPopover';
 import { usePierreTheme } from '../hooks/usePierreTheme';
@@ -1816,6 +1818,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // selection's shadow-root host. Registered on every mount/update because
       // CodeView recycles elements across items.
       nodeToItemIdRef.current.set(node, context.id);
+      decorateLargeDiffTokens(node, context.fileDiff);
       augmentItem(context.id);
       const focusedDiff = augmentRef.current.get(context.id)?.focusedDiff;
       const excerptPatch = itemIdToFileRef.current.get(context.id)?.patch;
@@ -2982,6 +2985,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     () => ({
       themeType: pierreTheme.type,
       unsafeCSS: pierreTheme.css,
+      tokenizeMaxLength: MAX_HIGHLIGHT_LINES,
       ...(pierreTheme.syntaxTheme && { theme: pierreTheme.syntaxTheme }),
       diffStyle,
       overflow: diffOverflow,

@@ -36,6 +36,8 @@ import { getLineNumberFromNode, getSideFromNode, getDiffSelection } from '../uti
 import { isContentConsistentWithPatch } from '../utils/patchConsistency';
 import { hashString } from '../utils/hashString';
 import { decorateMethodContext } from '../utils/methodContext';
+import { MAX_HIGHLIGHT_LINES } from '../utils/highlightWorker';
+import { decorateLargeDiffTokens } from '../utils/largeDiffTokens';
 import { markdownPreviewSourcePath, markdownViewsFor, resolveMarkdownView, type MarkdownFileView } from '../utils/markdownPreview';
 import { InlineAnnotation } from './InlineAnnotation';
 import { InlineAIMarker } from './InlineAIMarker';
@@ -109,6 +111,7 @@ const PierreDiffContent = React.memo(({
       options={{
         themeType: pierreTheme.type,
         unsafeCSS: pierreTheme.css,
+        tokenizeMaxLength: MAX_HIGHLIGHT_LINES,
         ...(pierreTheme.syntaxTheme && { theme: pierreTheme.syntaxTheme }),
         // We render our own FileHeader above this view; suppress Pierre's
         // built-in header (and its file-status symbol) so it doesn't double up.
@@ -123,6 +126,7 @@ const PierreDiffContent = React.memo(({
         hunkSeparators: 'line-info',
         onPostRender: (node, instance, phase) => {
           if (phase !== 'unmount') {
+            decorateLargeDiffTokens(node, fileDiff);
             decorateMethodContext(node, instance);
             onRendered(node);
           }

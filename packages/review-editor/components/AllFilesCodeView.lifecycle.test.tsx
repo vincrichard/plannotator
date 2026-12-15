@@ -441,7 +441,7 @@ describe('AllFilesCodeView readOnly (portable guide host)', () => {
     try {
       await mount({ readOnly: true, isActive: true });
       const options = lastCodeViewProps?.options as { onPostRender?: (...args: unknown[]) => void };
-      const item = { id: 'target.ts', type: 'diff' };
+      const item = (lastCodeViewProps?.initialItems as unknown[])[0];
       await act(async () => {
         options.onPostRender?.(document.createElement('div'), {}, 'mount', { item });
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -463,7 +463,7 @@ describe('AllFilesCodeView readOnly (portable guide host)', () => {
       await mount({ isActive: true });
       const options = lastCodeViewProps?.options as { onPostRender?: (...args: unknown[]) => void };
       await act(async () => {
-        options.onPostRender?.(document.createElement('div'), {}, 'mount', { item: { id: 'target.ts', type: 'diff' } });
+        options.onPostRender?.(document.createElement('div'), {}, 'mount', { item: (lastCodeViewProps?.initialItems as unknown[])[0] });
         await new Promise((resolve) => setTimeout(resolve, 10));
       });
       expect(calls.filter((url) => url.includes('/api/file-content'))).toHaveLength(1);

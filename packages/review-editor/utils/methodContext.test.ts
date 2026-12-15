@@ -136,3 +136,11 @@ describe('excerpt highlighting source', () => {
     expect(excerptWithSource(split, { name: 'shift.py', contents: old }, { name: 'shift.py', contents: next })).toBeUndefined();
   });
 });
+
+test('a small guide block deep in a file keeps its own patch instead of building two large prefix trees', () => {
+  const prefix = 'pass\n'.repeat(6000);
+  const patch = '--- a/deep.py\n+++ b/deep.py\n@@ -6001 +6001 @@\n-old()\n+new()\n';
+  const source = (call: string) => ({ name: 'deep.py', contents: prefix + call + '\n' });
+  expect(excerptWithSource(patch, source('old()'), source('new()'))).toBeUndefined();
+  expect(getSingularPatch(patch).additionLines).toEqual(['new()\n']);
+});

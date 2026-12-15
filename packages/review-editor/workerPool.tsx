@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import './utils/sbatchLanguage';
+import { ReviewHighlightWorker } from './utils/highlightWorker';
 import { WorkerPoolContextProvider, useWorkerPool } from '@pierre/diffs/react';
 import type { WorkerInitializationRenderOptions, WorkerPoolOptions } from '@pierre/diffs/react';
 // Vite-inlined worker (base64 blob) — required by the single-file HTML build:
@@ -13,15 +14,15 @@ import DiffsWorker from '@pierre/diffs/worker/worker.js?worker&inline';
  * tokenizes on the main thread — profiled at >2s of `findNextMatchSync`
  * during a few seconds of scrolling, the dominant cause of scroll chop.
  *
- * Pool sizing mirrors diffshub: min(cores - 1, 3), never 0.
+ * One worker per review. Many independent review windows may stay open.
  * `shiki-js` (pure JS regex engine) instead of `shiki-wasm`: the win is
  * moving tokenization OFF the main thread, and the JS engine avoids having
  * to smuggle a .wasm asset into the single-file bundle.
  */
 const poolOptions: WorkerPoolOptions = {
-  poolSize: Math.min(Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1), 3),
-  totalASTLRUCacheSize: 100,
-  workerFactory: () => new DiffsWorker() as Worker,
+  poolSize: 1,
+  totalASTLRUCacheSize: 24,
+  workerFactory: () => new ReviewHighlightWorker(() => new DiffsWorker()) as unknown as Worker,
 };
 
 const highlighterOptions: WorkerInitializationRenderOptions = {
@@ -32,8 +33,8 @@ const highlighterOptions: WorkerInitializationRenderOptions = {
   // options — decide whether the token transformer runs. Without this, tokens
   // render highlighted but un-interactable and code-nav silently no-ops.
   useTokenTransformer: true,
-  // Preload the common languages; anything else resolves on demand.
-  langs: ['typescript', 'tsx', 'javascript', 'json', 'css', 'html', 'python', 'go', 'rust', 'sh', 'yaml', 'markdown'],
+  // Pierre resolves bundled grammars on demand for the actual filenames.
+  langs: [],
 };
 
 export function ReviewWorkerPoolProvider({ children }: { children: ReactNode }) {

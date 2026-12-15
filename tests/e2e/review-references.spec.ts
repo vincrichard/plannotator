@@ -682,9 +682,10 @@ for (const modifier of ['Meta', 'Control'] as const) {
           viewport.dispatchEvent(new Event('scroll'));
         });
         const token = block.locator(`[data-${side}] [data-line="${line}"] [data-char]`).filter({ hasText: /^widget$/ });
-        await token.scrollIntoViewIfNeeded();
-        await expect(token).toBeInViewport();
+        // Hover scrolls to the token and re-resolves it if Pierre replaces
+        // the initial row with the highlighted row during actionability checks.
         await token.hover();
+        await expect(token).toBeInViewport();
         // Let pointer activation and the virtualized header finish measuring.
         await token.evaluate(async () => {
           for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
@@ -1225,5 +1226,34 @@ test('a long guided chapter can be marked reviewed from its footer and folds wit
       await folded.click();
       await expect(chapter).toHaveCount(1);
     }
+  } finally { await session.close(); }
+});
+
+test('a large source keeps changed lines navigable without sending all its folded context to Shiki', async ({ page }) => {
+  // Count work instead of setting a CPU-dependent wall-clock threshold.
+  await page.addInitScript(() => {
+    const sizes: number[] = [];
+    Object.assign(window, { reviewHighlightSizes: sizes });
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (...args: Parameters<Worker['postMessage']>) {
+      const request = args[0];
+      if (request?.type === 'diff') sizes.push(request.diff.additionLines.length);
+      return Reflect.apply(post, this, args);
+    };
+  });
+  const session = await review(page, false, 6500);
+  try {
+    const large = page.locator('diffs-container').nth(2);
+    await large.scrollIntoViewIfNeeded();
+    // Wait for full-file hydration: the patch alone has no expandable gap.
+    await expect(large.locator('[data-expand-button]').first()).toBeAttached();
+    const row = large.locator('[data-additions] [data-line="6503"]').first();
+    await expect(row).toHaveText('export const distant = widget(5);');
+    await expect(row.locator('[data-diff-span]')).toHaveText('5');
+    await row.locator('[data-char]').filter({ hasText: /^widget$/ }).click({ modifiers: ['ControlOrMeta'] });
+    await expect(page.getByLabel('Symbol locations').getByRole('heading', { name: 'Definitions', exact: true })).toBeVisible();
+    const sizes: number[] = await page.evaluate(() => Reflect.get(window, 'reviewHighlightSizes'));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.max(...sizes)).toBeLessThan(6500);
   } finally { await session.close(); }
 });

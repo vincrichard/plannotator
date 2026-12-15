@@ -143,6 +143,10 @@ export function excerptWithSource(excerptPatch: string, oldFile?: SourceFile, ne
   const hunks = [...excerptPatch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)];
   const last = hunks.at(-1);
   if (!last) return undefined;
+  // Each excerpt would tokenize and retain the entire prefix on BOTH sides.
+  // Deep blocks already have a highlighted patch. Keep it and leave the full
+  // source available for the guide's separate context expansion controls.
+  if (Math.max(Number(last[1]), Number(last[3])) > 512) return undefined;
   // Pierre takes everything outside the excerpt's hunks as unchanged. A change the excerpt leaves out breaks that:
   // the sides are out of step by the lines it added or removed, and rendering throws. Keep the excerpt's own highlighting.
   let oldDone = 0, newDone = 0;
