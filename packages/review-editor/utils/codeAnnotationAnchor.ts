@@ -17,6 +17,7 @@
  * Pure; reads only the per-file patch text.
  */
 
+import { parsePatchHunks } from '@plannotator/shared/patch-hunks';
 import type { DiffFile } from '../types';
 import type { CodeAnnotation } from '@plannotator/ui/types';
 
@@ -25,7 +26,7 @@ export const MAX_ANCHOR_TEXT_CHARS = 20_000;
 /** Lines of surrounding context recorded on each side of the anchor. */
 export const ANCHOR_CONTEXT_LINES = 2;
 
-const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/;
+const HUNK_CONTEXT = /^@@ [^@]* @@ ?(.*)$/;
 
 /** Every line of one side of a single file's patch, keyed by line number,
  *  plus the function-context text of the hunk header each line sits under
@@ -33,41 +34,13 @@ const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/;
 function patchSideLines(filePatch: string, side: 'old' | 'new'): Map<number, string> & { hunkContext: Map<number, string> } {
   const lines = new Map<number, string>() as Map<number, string> & { hunkContext: Map<number, string> };
   lines.hunkContext = new Map<number, string>();
-  let oldLine = 0;
-  let newLine = 0;
-  let inHunk = false;
-  let context = '';
-  const put = (n: number, body: string) => {
-    lines.set(n, body);
-    lines.hunkContext.set(n, context);
-  };
-  for (const raw of filePatch.split('\n')) {
-    const header = HUNK_HEADER.exec(raw);
-    if (header) {
-      oldLine = Number(header[1]);
-      newLine = Number(header[2]);
-      context = header[3] ?? '';
-      inHunk = true;
-      continue;
-    }
-    if (!inHunk) continue;
-    const marker = raw[0];
-    const body = raw.slice(1);
-    if (marker === ' ') {
-      put(side === 'old' ? oldLine : newLine, body);
-      oldLine += 1;
-      newLine += 1;
-    } else if (marker === '-') {
-      if (side === 'old') put(oldLine, body);
-      oldLine += 1;
-    } else if (marker === '+') {
-      if (side === 'new') put(newLine, body);
-      newLine += 1;
-    } else if (marker === '\\') {
-      // "\ No newline at end of file" — not a line.
-    } else {
-      // Next file header or trailing blank: the hunk ended.
-      inHunk = false;
+  const source = filePatch.split('\n');
+  for (const hunk of parsePatchHunks(filePatch)) {
+    const context = HUNK_CONTEXT.exec(source[hunk.header])?.[1] ?? '';
+    const start = side === 'old' ? hunk.oldStart : hunk.newStart;
+    for (const [i, body] of hunk[side].entries()) {
+      lines.set(start + i, body);
+      lines.hunkContext.set(start + i, context);
     }
   }
   return lines;

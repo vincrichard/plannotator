@@ -1,9 +1,8 @@
 import { matchSourceLine } from '@plannotator/shared/source-line';
 import { formatPatchPathToken } from '@plannotator/shared/diff-paths';
 import { shownLines, type PatchSection } from '@plannotator/shared/patch-sections';
-import { trimFilePatch } from '@plannotator/shared/patch-hunks';
+import { displayPatch } from '@plannotator/shared/patch-hunks';
 import type { DiffFile } from '../types';
-import { displayPatch } from './patchFiles';
 
 /** A context-only patch lets the ordinary diff viewer comment on unchanged files. */
 export function unchangedReferenceFile(filePath: string, content: string): DiffFile {
@@ -34,11 +33,13 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
   const { file, hunks } = section;
   // `from` and `oldFrom` are the first line on each side, or where it would be.
   const firstLine = (start: number, lines: string[]) => (lines.length ? start : start + 1);
-  const source = trimFilePatch(file.patch).split('\n');
+  // Without the next commit's message, whose text can look like a hunk.
+  const patch = displayPatch(file.patch);
+  const source = patch.split('\n');
   const changes = hunks.map(hunk => ({
     from: firstLine(hunk.newStart, hunk.new), count: hunk.new.length,
     oldFrom: firstLine(hunk.oldStart, hunk.old), oldCount: hunk.old.length,
-    rows: source.slice(hunk.header + 1, hunk.end).map(row => row || ' '),
+    rows: source.slice(hunk.header + 1, hunk.end),
   }));
   const kept: typeof changes = [];
   let next = 0; // Runs and changes are both in order, so each is gone through once.
@@ -53,8 +54,7 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
       at = stop;
     }
   }
-  // Without the next commit's message, whose text can look like a hunk.
-  if (!kept.length) return { ...file, patch: displayPatch(file.patch) };
+  if (!kept.length) return { ...file, patch };
 
   const merged: typeof changes = [];
   // Stable: lines removed before a kept one come first.

@@ -1,18 +1,6 @@
-export type ReviewSearchSide = 'addition' | 'deletion' | 'context';
+import { parsePatchHunks } from '@plannotator/shared/patch-hunks';
 
-const DIFF_METADATA_PREFIXES = [
-  'diff ',
-  'index ',
-  '--- ',
-  '+++ ',
-  'new file mode ',
-  'deleted file mode ',
-  'similarity index ',
-  'rename from ',
-  'rename to ',
-  'old mode ',
-  'new mode ',
-] as const;
+export type ReviewSearchSide = 'addition' | 'deletion' | 'context';
 
 const SNIPPET_CONTEXT = 28;
 
@@ -51,69 +39,18 @@ export interface SearchableLine {
   normalizedText: string;
 }
 
-function isDiffMetadataLine(line: string): boolean {
-  return DIFF_METADATA_PREFIXES.some(prefix => line.startsWith(prefix));
-}
-
 function buildSearchableLinesForPatch(file: ReviewSearchableDiffFile): SearchableLine[] {
-  const lines = file.patch.split('\n');
   const searchableLines: SearchableLine[] = [];
-
-  let oldLine = 0;
-  let newLine = 0;
-
-  for (const line of lines) {
-    const hunkMatch = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-    if (hunkMatch) {
-      oldLine = parseInt(hunkMatch[1], 10) - 1;
-      newLine = parseInt(hunkMatch[2], 10) - 1;
-      continue;
-    }
-
-    if (isDiffMetadataLine(line)) {
-      continue;
-    }
-
-    const prefix = line[0];
-    const text = line.slice(1);
-    if (prefix === ' ') {
-      oldLine += 1;
-      newLine += 1;
-      searchableLines.push({
-        filePath: file.path,
-        side: 'context',
-        lineNumber: newLine,
-        altLineNumber: oldLine,
-        text,
-        normalizedText: text.toLowerCase(),
-      });
-      continue;
-    }
-
-    if (prefix === '-') {
-      oldLine += 1;
-      searchableLines.push({
-        filePath: file.path,
-        side: 'deletion',
-        lineNumber: oldLine,
-        text,
-        normalizedText: text.toLowerCase(),
-      });
-      continue;
-    }
-
-    if (prefix === '+') {
-      newLine += 1;
-      searchableLines.push({
-        filePath: file.path,
-        side: 'addition',
-        lineNumber: newLine,
-        text,
-        normalizedText: text.toLowerCase(),
-      });
+  for (const hunk of parsePatchHunks(file.patch)) {
+    let { oldStart: oldLine, newStart: newLine } = hunk;
+    for (const row of hunk.rows) {
+      const text = row.slice(1);
+      const line = { filePath: file.path, text, normalizedText: text.toLowerCase() };
+      if (row[0] === ' ') searchableLines.push({ ...line, side: 'context', lineNumber: newLine++, altLineNumber: oldLine++ });
+      else if (row[0] === '-') searchableLines.push({ ...line, side: 'deletion', lineNumber: oldLine++ });
+      else searchableLines.push({ ...line, side: 'addition', lineNumber: newLine++ });
     }
   }
-
   return searchableLines;
 }
 

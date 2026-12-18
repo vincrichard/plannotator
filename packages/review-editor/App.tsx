@@ -104,7 +104,7 @@ import { useCallFlowAnalysis } from './hooks/useCallFlowAnalysis';
 import { useCallFlowInstall } from './hooks/useCallFlowInstall';
 import { useCallFlowAutoInstall } from './hooks/useCallFlowAutoInstall';
 import { extractLinesFromPatch, isLineRangeInPatch } from './utils/patchParser';
-import { fileOccurrences } from './utils/patchFiles';
+import { fileNamed, fileOccurrences } from './utils/patchFiles';
 import { resolveCallFlowAnnotationPlacement } from './utils/callFlowAnnotations';
 import {
   shouldHandleReviewSearchShortcut,
@@ -866,10 +866,9 @@ const ReviewApp: React.FC = () => {
   // Sync activeFileIndex from dockview's active panel (wired in handleDockReady)
 
   const showDiffFile = useCallback((filePath: string, fileOccurrence?: number) => {
-    const named = files.find(candidate => candidate.path === filePath || candidate.oldPath === filePath);
-    if (!named) return;
-    const params: ReviewDiffPanelParams = { filePath: named.path, fileOccurrence };
-    const file = findReviewDiffPanelFile(files, params) ?? named;
+    const file = fileNamed(files, filePath, fileOccurrence);
+    if (!file) return;
+    const params: ReviewDiffPanelParams = { filePath: file.path, fileOccurrence: fileOccurrences(files).get(file) };
     const fileIndex = files.indexOf(file);
     semanticDiffAutoFallbackPending.current = false;
 
@@ -2390,11 +2389,13 @@ const ReviewApp: React.FC = () => {
     const range = annotationRange(file.patch, selected);
     const lineStart = Math.min(range.start, range.end);
     const lineEnd = Math.max(range.start, range.end);
+    const fileOccurrence = selection?.fileOccurrence ?? fileOccurrences(files).get(file);
     const newAnnotation: CodeAnnotation = {
       id: generateId(),
       type,
       scope: 'line',
       filePath,
+      ...(fileOccurrence !== undefined && { fileOccurrence }),
       lineStart,
       lineEnd,
       side: range.side === 'additions' ? 'new' : 'old',
@@ -2413,7 +2414,7 @@ const ReviewApp: React.FC = () => {
     };
     addCodeAnnotationsWithHistory([withPRContext(newAnnotation, selection?.file)]);
     if (!selection) clearPendingSelection();
-  }, [pendingSelection, focusedOrFirstFile, identity, withPRContext, clearPendingSelection, addCodeAnnotationsWithHistory]);
+  }, [pendingSelection, files, focusedOrFirstFile, identity, withPRContext, clearPendingSelection, addCodeAnnotationsWithHistory]);
 
   const handleAddCallFlowAnnotation = useCallback((
     targets: readonly CallFlowAnnotationTarget[],
@@ -2535,7 +2536,7 @@ const ReviewApp: React.FC = () => {
     addCodeAnnotationsWithHistory([withPRContext(newAnnotation)]);
   }, [files, activeFileIndex, identity, withPRContext, addCodeAnnotationsWithHistory]);
 
-  const handleAddFileCommentForFile = useCallback((filePath: string, text: string) => {
+  const handleAddFileCommentForFile = useCallback((filePath: string, text: string, fileOccurrence?: number) => {
     const trimmed = text.trim();
     if (!trimmed) return;
 
@@ -2544,6 +2545,7 @@ const ReviewApp: React.FC = () => {
       type: 'comment',
       scope: 'file',
       filePath,
+      ...(fileOccurrence !== undefined && { fileOccurrence }),
       lineStart: 1,
       lineEnd: 1,
       side: 'new',

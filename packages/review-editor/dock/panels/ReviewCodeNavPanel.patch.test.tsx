@@ -83,6 +83,18 @@ describe.if(hasDom)('References in a patch review', () => {
     expect((await render({ codeNavTarget: null }, 'head')).textContent).not.toContain(note);
   });
 
+  test('says how many files a search of the checkout left out, and stays quiet when there are none', async () => {
+    answerFileContent(() => Response.json({}, { status: 400 }));
+    const result: Omit<CodeNavResponse, 'complete'> = { backend: 'search', definitions: [], references: [], stats: { elapsedMs: 1, capped: false }, searchScope: 'head' };
+    for (const [unsearchedFiles, note] of [[1, 'Not searched: 1 file only moved'], [2, 'Not searched: 2 files only moved'], [undefined, null]] as const) {
+      const panel = await render({ codeNavTarget: null, codeNavResult: { ...result, complete: !unsearchedFiles, unsearchedFiles } }, 'head');
+      const list = panel.querySelector('[aria-label="Symbol locations"]')!.textContent!;
+      if (note) expect(list).toContain(note);
+      else expect(list).not.toContain('Not searched');
+      await act(async () => root!.unmount());
+    }
+  });
+
   test('a patched file opens from the patch with no error when there is no file to read', async () => {
     answerFileContent(() => Response.json({ error: 'unavailable' }, { status: 400 }));
     const target = { ...hit('src/pay.ts', 2, `${LONG_LINE.slice(0, 200)}…`), side: 'new' as const };

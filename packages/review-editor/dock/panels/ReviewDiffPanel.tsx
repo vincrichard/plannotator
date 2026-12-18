@@ -6,7 +6,8 @@ import type { IDockviewPanelProps } from 'dockview-react';
 import { DiffViewer } from '../../components/DiffViewer';
 import { useReviewState } from '../ReviewStateContext';
 import { findReviewDiffPanelFile, type ReviewDiffPanelParams } from '../reviewPanelTypes';
-import { displayPatch, fileOccurrences, isOnDiff } from '../../utils/patchFiles';
+import { displayPatch } from '@plannotator/shared/patch-hunks';
+import { fileOccurrences, isOnDiff } from '../../utils/patchFiles';
 import { annotationMatchesPrScope } from '../../utils/annotationScope';
 
 /**
@@ -120,10 +121,10 @@ export const ReviewFileDiff: React.FC<{
         onAddAnnotation={(type, text, suggestedCode, originalCode, label, decorations, tokenMeta) => {
           if (!selection) return;
           state.onAddAnnotationForFile(file.path, type, text, suggestedCode, originalCode, label, decorations, tokenMeta,
-            reference ? { file, range: selection } : undefined);
+            reference ? { file, range: selection, fileOccurrence } : undefined);
           if (reference) setReferenceSelection(null);
         }}
-        onAddFileComment={(text) => state.onAddFileCommentForFile(file.path, text)}
+        onAddFileComment={(text) => state.onAddFileCommentForFile(file.path, text, fileOccurrence)}
         onEditAnnotation={state.onEditAnnotation}
         onSelectAnnotation={state.onSelectAnnotation}
         onDeleteAnnotation={state.onDeleteAnnotation}

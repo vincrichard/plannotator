@@ -73,6 +73,25 @@ export function trimFilePatch(filePatch: string): string {
   return end === -1 ? filePatch : lines.slice(0, end).join("\n");
 }
 
+/**
+ * One file's diff as a viewer or a line-by-line reader takes it: nothing of the
+ * next commit, whose message can quote a path or a hunk, and the space back on
+ * empty context lines, which git leaves out under `diff.suppressBlankEmpty`.
+ * Blank lines and spaces at the end of the last hunk belong to the file. Any
+ * other diff comes back as it is.
+ */
+export function displayPatch(filePatch: string): string {
+  let patch = filePatch;
+  if (patch.includes("\n\n")) {
+    const lines = patch.split("\n");
+    for (const { header, end } of parsePatchHunks(patch)) {
+      for (let i = header + 1; i < end; i++) lines[i] ||= " ";
+    }
+    patch = lines.join("\n");
+  }
+  return /^(?:commit |From |-- $)/m.test(patch) ? `${trimFilePatch(patch).replace(/\n+$/, "")}\n` : patch;
+}
+
 /** Consecutive lines of one version of a file. */
 export interface LineRun {
   /** The number (1-based) of the first line. */

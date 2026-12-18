@@ -3,7 +3,7 @@
  * from, and what the patch alone shows of the version it leaves. Pure, so the
  * browser previews exactly the lines the server searched.
  */
-import { isSameBlobId, patchFileHeader, patchFileOwners, splitPatchDiffs, type DiffFile } from "./diff-files";
+import { isCopiedFile, isSameBlobId, patchFileHeader, patchFileOwners, splitPatchDiffs, type DiffFile } from "./diff-files";
 import { carryLines, parsePatchHunks, trimFilePatch, type LineRun, type PatchHunk } from "./patch-hunks";
 
 /** One file of one diff in the patch. */
@@ -43,6 +43,8 @@ export function describePatchFiles(files: DiffFile[]): PatchSections {
       const writer = writers.get(formerPath(file));
       return describeSection(file, writer?.sameContent ? writer.from : { writer, path: formerPath(file) });
     });
+    // A name that is gone says nothing about a file that has it later.
+    for (const { file } of sections) if (file.status === "deleted" || (file.oldPath && !isCopiedFile(file))) writers.delete(formerPath(file));
     for (const section of sections) {
       all.push(section);
       if (section.file.status !== "deleted") writers.set(section.file.path, section);

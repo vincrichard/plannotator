@@ -6,6 +6,7 @@ import { useStableCallback } from '@pierre/diffs/react';
 import type { CodeViewHandle, CreateEditor } from '@pierre/diffs/react';
 import type { CodeAnnotation, DiffAnnotationMetadata } from '@plannotator/ui/types';
 import type { DiffFile } from '../types';
+import { displayPatch } from '@plannotator/shared/patch-hunks';
 import { isContentConsistentWithPatch } from '../utils/patchConsistency';
 import { deriveSuggestionHunks, type SuggestionHunk } from './deriveSuggestions';
 import { cloneFileDiff } from './cloneDiff';
@@ -429,7 +430,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
 
       let augmented: FileDiffMetadata | null = null;
       try {
-        const result = processFile(file.patch, {
+        const result = processFile(displayPatch(file.patch), {
           oldFile:
             data.oldContent != null
               ? { name: file.oldPath || file.path, contents: data.oldContent }

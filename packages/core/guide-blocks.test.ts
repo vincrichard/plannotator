@@ -71,6 +71,13 @@ describe('focused guide coverage', () => {
 });
 
 describe('focused patch slicing', () => {
+  test('takes no rows from the next commit, and keeps its place past a context line git printed empty', () => {
+    const [file] = parseDiffToFiles(`diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,4 +1,4 @@\n-old\n+new\n\n keep\n last\n-- \n2.56.0\n\nFrom ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n@@ -5 +5 @@\n-wrong\n+unrelated\n`);
+    const block = (start: number, end: number) => resolveGuideBlock({ file: 'a.ts', newRange: { start, end } }, [file!]);
+    expect(block(3, 4)).toMatchObject({ file: { patch: expect.stringContaining('@@ -3,2 +3,2 @@\n keep\n last') } });
+    expect(block(5, 5)).toHaveProperty('error');
+  });
+
   test('preserves source coordinates on interior additions and deletions', () => {
     const added = resolveGuideBlock({ file: 'run.ts', newRange: { start: 12, end: 13 } }, modified);
     if ('error' in added) throw new Error(added.error);

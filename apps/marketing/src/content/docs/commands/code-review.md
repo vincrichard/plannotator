@@ -71,9 +71,18 @@ and submitting feedback all work as usual, and the header names the patch instea
 of a branch.
 
 Code references search the lines in the patch. They also cover the rest of the
-repository, whether or not the patch is applied there, when you run the command
-inside a checkout that has the versions the patch starts from (its `index` lines
-name them) and `ripgrep` is installed. Otherwise the search covers the patch alone.
+repository, whether or not the patch is applied there, when `ripgrep` is installed
+and you run the command inside a checkout that Plannotator can verify:
+
+- It has the versions the patch starts from, which the patch's `index` lines name.
+- The patch shows at least one nonblank removed or context line to compare with
+  them. A patch that only adds files, or only inserts lines with no context
+  (`-U0`), shows none.
+
+Otherwise the search covers the patch alone. A file the patch only moves, copies
+or changes the mode of is searched when an earlier commit of the same patch wrote
+its content. If none did, the patch does not say which version the file holds, so
+the search leaves it out and References says how many files it did not search.
 
 Because it replaces VCS detection entirely, `--patch-file` cannot be combined
 with a directory, a PR/MR URL, `--base`, `--diff-type`, `--git`/`--gitbutler`, or

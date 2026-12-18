@@ -8,6 +8,7 @@
  */
 
 import { parseDiffFilePathLines, parseDiffGitHeader, parseDiffMetadataPathLines } from "./diff-paths";
+import { displayPatch } from "./patch-hunks";
 
 /**
  * Change type derived from the diff's metadata lines. 'modified' is the
@@ -83,7 +84,8 @@ export function parseDiffToFiles(rawPatch: string): DiffFile[] {
   // exactly like "no changes" (#1661). The VCS runners turn color off; this
   // covers patches from anywhere else (piped patch files, older servers).
   for (const chunk of splitDiffChunks(stripPatchColor(rawPatch))) {
-    const lines = chunk.split("\n");
+    // `patch` keeps the next commit's header, which tells the commits apart.
+    const lines = displayPatch(chunk).split("\n");
     const fromFileLines = parseDiffFilePathLines(lines);
     const fromMetadata = parseDiffMetadataPathLines(lines);
     const fromHeader = parseDiffGitHeader(lines[0] ?? "");
@@ -262,7 +264,7 @@ export function isLineRangeInPatch(
   if (!Number.isInteger(lineStart) || !Number.isInteger(lineEnd) || lineStart < 1 || lineEnd < lineStart) {
     return false;
   }
-  for (const line of patch.split("\n")) {
+  for (const line of displayPatch(patch).split("\n")) {
     const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
     if (!match) continue;
     const start = Number(side === "old" ? match[1] : match[3]);

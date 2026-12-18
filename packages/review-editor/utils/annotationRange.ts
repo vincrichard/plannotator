@@ -1,4 +1,5 @@
 import type { FileDiffMetadata } from '@pierre/diffs';
+import { parsePatchHunks } from '@plannotator/shared/patch-hunks';
 import type { SelectedLineRange } from '@plannotator/ui/types';
 
 /** Comments have one side; a mixed selection uses only its selected new-side lines. */
@@ -7,15 +8,13 @@ export function annotationRange(patch: string, range: SelectedLineRange): Select
   const endSide = range.endSide ?? side;
   if (side === endSide) return { start: Math.min(range.start, range.end), end: Math.max(range.start, range.end), side };
   const rows: Array<{ additions?: number; deletions?: number }> = [];
-  let oldLine = 0, newLine = 0, inHunk = false;
-  for (const line of patch.split('\n')) {
-    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
-    if (header) { oldLine = Number(header[1]); newLine = Number(header[2]); inHunk = true; continue; }
-    if (!inHunk) continue;
-    if (line.startsWith(' ')) rows.push({ additions: newLine++, deletions: oldLine++ });
-    else if (line.startsWith('-')) rows.push({ deletions: oldLine++ });
-    else if (line.startsWith('+')) rows.push({ additions: newLine++ });
-    else if (!line.startsWith('\\')) inHunk = false;
+  for (const hunk of parsePatchHunks(patch)) {
+    let { oldStart: oldLine, newStart: newLine } = hunk;
+    for (const row of hunk.rows) {
+      if (row[0] === ' ') rows.push({ additions: newLine++, deletions: oldLine++ });
+      else if (row[0] === '-') rows.push({ deletions: oldLine++ });
+      else rows.push({ additions: newLine++ });
+    }
   }
   const start = rows.findIndex(row => row[side] === range.start);
   const end = rows.findIndex(row => row[endSide] === range.end);

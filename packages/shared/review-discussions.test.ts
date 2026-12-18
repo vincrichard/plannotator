@@ -148,6 +148,9 @@ describe('review discussions', () => {
       // Inside the hunk the patch itself is quoted, and it is better than nothing when the browser sent nothing.
       expect(await ask(6, whole)).not.toContain('reviewed file');
       expect(await ask(17)).toContain('- 6 | +SIX');
+      // A hunk quoted in the next commit's message does not put the rest of the selection inside this one.
+      const quoted = `${small}-- \n2.43.0\n\nFrom ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n@@ -6,12 +6,12 @@\n-wrong\n+unrelated\n`;
+      expect(await promptFor({ kind: 'checkout', root: '/work/repo' }, { anchor: { filePath: 's.ts', lineStart: 6, lineEnd: 17, side: 'new' }, codeContext: whole }, quoted)).toContain(whole);
     });
 
     test('a file changed by two commits is quoted from the one asked about, else from the last', async () => {

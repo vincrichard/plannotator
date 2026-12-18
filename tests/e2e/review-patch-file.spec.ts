@@ -166,6 +166,63 @@ for (const launchFrom of ['repository', 'elsewhere'] as const) test(`in a git fo
   } finally { await session.close(); }
 });
 
+test('an ordinary comment leads back to the commit it was made on, past a file that gave up the name', async ({ page }) => {
+  const session = await reviewPatch(page, 'elsewhere', (git, repo) => {
+    git('reset', '-q', '--hard');
+    const commit = (path: string, text: string) => { writeFileSync(join(repo, path), text); git('add', '.'); git('commit', '-qm', `change ${path}`); };
+    const filler = '// filler\n'.repeat(3);
+    commit('a-main.ts', `${filler}widget('base');\n`);
+    git('mv', 'a-main.ts', 'moved.ts');
+    commit('a-first.ts', `${filler}widget('source');\n`);
+    for (const word of ['first', 'second']) commit('a-main.ts', `${filler}widget('${word}');\n`);
+    commit('z-last.ts', `${filler}widget('last');\n`);
+    return git('format-patch', '--stdout', '-4');
+  });
+  try {
+    await page.locator('diffs-container').first().locator('[data-additions] [data-line="4"] [data-char]').filter({ hasText: /^widget$/ }).click({ modifiers: ['ControlOrMeta'] });
+    await choose(page, ":4 widget('second');");
+    const preview = page.locator('[data-reference-file="a-main.ts"] [data-additions]');
+    await preview.locator('[data-column-number="4"]').last().click();
+    if (!await page.getByPlaceholder('Leave feedback...').isVisible()) {
+      await preview.locator('[data-column-number="4"]').last().hover();
+      await preview.locator('[data-column-number="4"] [data-utility-button]').click();
+    }
+    await page.getByPlaceholder('Leave feedback...').fill('Rename the second one');
+    const saved = page.waitForResponse(response => response.url().includes('/api/draft') && response.request().method() === 'POST'
+      && response.request().postData()!.includes('Rename the second one'));
+    await page.locator('.review-toolbar').getByRole('button', { name: 'Add Comment', exact: true }).click();
+    expect((await saved).request().postDataJSON().codeAnnotations).toMatchObject([{ filePath: 'a-main.ts', fileOccurrence: 1 }]);
+    await page.reload();
+    await page.getByRole('button', { name: 'Restore', exact: true }).click();
+    await page.getByRole('button', { name: /Mark as viewed.*z-last.ts/ }).first().click();
+    if (!await page.getByRole('heading', { name: 'Annotations' }).isVisible()) await page.getByTitle('Annotations', { exact: true }).click();
+    await page.getByText('Rename the second one', { exact: true }).last().click();
+    await expect(page.locator('diffs-container:visible [data-additions] [data-line="4"]').first()).toContainText("widget('second');");
+  } finally { await session.close(); }
+});
+
+test('a suggestion starts from the selected code, not from a hunk the next commit\'s message quotes', async ({ page }) => {
+  const session = await reviewPatch(page, 'elsewhere', (git, repo) => {
+    git('commit', '-qm', 'first');
+    writeFileSync(join(repo, 'other.ts'), '// other\n');
+    git('add', '.');
+    git('commit', '-qm', 'second\n\n@@ -2 +2 @@\n-wrong\n+unrelated');
+    return git('format-patch', '--stdout', '-C', '--find-copies-harder', '-2');
+  });
+  try {
+    // All files is the opening view. The message follows the last file of the first commit.
+    const card = page.locator('diffs-container').filter({ hasText: 'scale = 2' }).first();
+    await card.locator('[data-additions] [data-column-number="2"]').click();
+    if (!await page.getByPlaceholder('Leave feedback...').isVisible()) {
+      await card.locator('[data-additions] [data-column-number="2"]').hover();
+      await card.locator('[data-additions] [data-column-number="2"] [data-utility-button]').click();
+    }
+    await page.locator('.review-toolbar').getByRole('button', { name: /suggested code/i }).click();
+    await expect(page.locator('.review-toolbar textarea').last()).toHaveValue('export function widget(value: number, scale = 2) {');
+    await page.screenshot({ path: join(proofDir, 'suggestion.png') });
+  } finally { await session.close(); }
+});
+
 test('a hunk quoted in the next commit\'s message does not hide the line a reference leads to', async ({ page }) => {
   const session = await reviewPatch(page, 'elsewhere', (git, repo) => {
     git('commit', '-qm', 'first');
@@ -205,6 +262,7 @@ test('from its repository, a patch also reaches the files it does not touch', as
     expect(session.asked()).toContain('- a-main.ts');
     // The patch does not say which version it copied, so only the file it was copied from is offered.
     await expect(locations(page).getByTitle('copied.ts', { exact: true })).toHaveCount(0);
+    await expect(locations(page)).toContainText('Not searched: 1 file only moved');
     await choose(page, ':1 export const original = widget(7);');
     await expect(page.locator('[data-reference-file="original.ts"] [data-line="1"]').last()).toContainText('export const original = widget(7);');
     await choose(page, ':1 export const outside = widget(9);');

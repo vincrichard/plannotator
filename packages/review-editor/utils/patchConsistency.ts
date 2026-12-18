@@ -18,6 +18,8 @@
  * worst case is a few wrong context lines until the next diff refresh.)
  */
 
+import { displayPatch } from '@plannotator/shared/patch-hunks';
+
 const HUNK_HEADER_RE = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/gm;
 
 function countLines(content: string): number {
@@ -39,7 +41,7 @@ export function isContentConsistentWithPatch(
 
   let net = 0;
   let sawHunk = false;
-  for (const match of patch.matchAll(HUNK_HEADER_RE)) {
+  for (const match of displayPatch(patch).matchAll(HUNK_HEADER_RE)) {
     sawHunk = true;
     const oldCount = match[1] != null ? Number(match[1]) : 1;
     const newCount = match[2] != null ? Number(match[2]) : 1;

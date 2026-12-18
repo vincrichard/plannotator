@@ -1,6 +1,7 @@
 import { inlineAnnotationLine } from '../utils/annotationRange';
 import { useDiscussionAnnotations, useReviewDiscussions } from '../hooks/useReviewDiscussions';
-import { displayPatch, fileOccurrences, isOnDiff } from '../utils/patchFiles';
+import { displayPatch } from '@plannotator/shared/patch-hunks';
+import { fileOccurrences, isOnDiff } from '../utils/patchFiles';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_CODE_VIEW_FILE_METRICS, getSingularPatch, processFile } from '@pierre/diffs';
@@ -270,7 +271,7 @@ export interface AllFilesCodeViewProps {
   onSelectAnnotation: (id: string | null) => void;
   onDeleteAnnotation: (id: string) => void;
   // Header actions (P3). Mirror AllFilesDiffView's header surface.
-  onAddFileCommentForFile?: (filePath: string, text: string) => void;
+  onAddFileCommentForFile?: (filePath: string, text: string, fileOccurrence?: number) => void;
   viewedFiles?: Set<string>;
   onToggleViewed?: (filePath: string) => void;
   /** Chrome preference (#1277): false hides the header Viewed buttons; the `v`
@@ -809,7 +810,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // File-scoped comment popover anchor (P3). Anchored by the FileHeader button
   // ref handed through the render slot — NOT by querying the recycled/portaled
   // header DOM (CodeView reuses header elements, so a DOM lookup is unreliable).
-  const [fileCommentAnchor, setFileCommentAnchor] = useState<{ el: HTMLElement; filePath: string } | null>(null);
+  const [fileCommentAnchor, setFileCommentAnchor] = useState<{ el: HTMLElement; filePath: string; fileOccurrence?: number } | null>(null);
   // Per-file-comment-button ref map so the `c` keyboard shortcut can anchor the
   // popover without DOM querying. Eagerly populated/cleared by FileHeader's
   // fileCommentButtonRef callback as header slots mount/unmount (clicking also
@@ -1642,7 +1643,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     if (snapshot) params.set('snapshot', snapshot);
 
     const focused = focusedContextRef.current;
-    const expansionPatch = focused.patch ?? file.patch;
+    const expansionPatch = focused.patch ?? displayPatch(file.patch);
     fetch(`/api/file-content?${params}`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { oldContent: string | null; newContent: string | null } | null) => {
@@ -2140,9 +2141,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     }
   });
 
-  const handleFileComment = useStableCallback((filePath: string, anchorEl: HTMLElement) => {
+  const handleFileComment = useStableCallback((filePath: string, anchorEl: HTMLElement, fileOccurrence?: number) => {
     fileCommentButtonRefs.current.set(filePath, anchorEl);
-    setFileCommentAnchor({ el: anchorEl, filePath });
+    setFileCommentAnchor({ el: anchorEl, filePath, fileOccurrence });
   });
 
   // Header chrome (Viewed badge, staging spinner / Added checkmark, stage-error
@@ -2672,10 +2673,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // anchor element comes from the eager fileCommentButtonRef registration;
       // isConnected guards against an element whose header was recycled out of
       // the rendered window between registration and keypress.
-      if (e.key === 'c' && currentPath && onAddFileCommentForFile) {
+      if (e.key === 'c' && currentPath && currentId && onAddFileCommentForFile) {
         e.preventDefault();
         const btn = fileCommentButtonRefs.current.get(currentPath);
-        if (btn?.isConnected) setFileCommentAnchor({ el: btn, filePath: currentPath });
+        if (btn?.isConnected) setFileCommentAnchor({ el: btn, filePath: currentPath, fileOccurrence: occurrenceOfItem(currentId) });
         return;
       }
 
@@ -2801,11 +2802,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     const previewControl = markdownPreview;
     const previewable = !!previewControl && previewControl.isPreviewable(file);
     const previewed = previewable && previewItemIdsRef.current.has(item.id);
-    const allFileComments = fileCommentsByPath.get(filePath) ?? [];
+    const patch = displayPatch(file.patch);
+    const fileOccurrence = occurrences.get(file);
+    const allFileComments = (fileCommentsByPath.get(filePath) ?? []).filter((comment) => isOnDiff(comment, fileOccurrence));
     // Comments made in the preview are highlighted in it.
     const fileComments = previewed ? allFileComments.filter((comment) => !comment.markdownPreview) : allFileComments;
-    const isOversizedStub = isOversizedReviewStubPatch(file.patch);
-    const isBinaryNotice = !isOversizedStub && isContentlessBinaryPatch(file.patch);
+    const isOversizedStub = isOversizedReviewStubPatch(patch);
+    const isBinaryNotice = !isOversizedStub && isContentlessBinaryPatch(patch);
     const remeasure = () => refreshItem(item.id);
     const imagePreview = !collapsed && renderImagePreview && isImagePreviewCandidate(file.patch, file.path, file.oldPath)
       ? renderImagePreview({
@@ -2835,7 +2838,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         compactTouchLayout={compactTouchLayout}
         readOnly={readOnly || commentOnly}
         filePath={filePath}
-        patch={file.patch}
+        patch={patch}
         status={file.status}
         oldPath={file.oldPath}
         onEditFile={editEnabled ? () => editSession.startEdit(item.id) : undefined}
@@ -2852,7 +2855,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         canStage={canStagePath ? canStagePath(filePath) : canStageFiles}
         showStageControl={showStageControls}
         stageError={stagingFile === filePath ? stageError : null}
-        onFileComment={onAddFileCommentForFile ? (anchorEl) => handleFileComment(filePath, anchorEl) : undefined}
+        onFileComment={onAddFileCommentForFile ? (anchorEl) => handleFileComment(filePath, anchorEl, fileOccurrence) : undefined}
         // Eager registration so the `c` shortcut can anchor the popover for a
         // file whose button was never clicked. Detach (null) deletes the entry
         // — React detaches the old ref before attaching the new one in the
@@ -3186,7 +3189,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
           isGlobal={false}
           draftKey={`file:${prUrl ?? ''}:${prDiffScope ?? ''}:${fileCommentAnchor.filePath}`}
           onSubmit={(text) => {
-            onAddFileCommentForFile(fileCommentAnchor.filePath, text);
+            onAddFileCommentForFile(fileCommentAnchor.filePath, text, fileCommentAnchor.fileOccurrence);
             setFileCommentAnchor(null);
           }}
           onClose={() => setFileCommentAnchor(null)}

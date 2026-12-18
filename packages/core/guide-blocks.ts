@@ -1,5 +1,6 @@
 /** Focused guide blocks share one slicer and coverage calculation across hosts and exports. */
 import type { DiffFile } from './diff-files';
+import { displayPatch } from './patch-hunks';
 import type { CodeGuideOutput, GuideDiffRef, GuideLineRange } from './guide';
 
 export const GUIDE_BLOCK_MAX_LINES = 250;
@@ -43,7 +44,7 @@ function readPatch(patch: string): { header: string[]; hunks: PatchHunk[] } {
   let hunk: PatchHunk | undefined;
   let oldLine = 0;
   let newLine = 0;
-  for (const text of patch.split('\n')) {
+  for (const text of displayPatch(patch).split('\n')) {
     const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
     if (match) {
       oldLine = Number(match[1]) + (match[2] === '0' ? 1 : 0);

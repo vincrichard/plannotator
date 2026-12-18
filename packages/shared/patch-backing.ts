@@ -257,9 +257,7 @@ function originIds(section: PatchSection): (string | null | undefined)[] {
 }
 
 /**
- * Null for a section that names no blob: a pure rename, copy or mode change
- * says only that a file did not change, never which version of it that was, and
- * what HEAD or the history hold under its names may be another file.
+ * Null for a section that names no blob (see `contentSource`).
  */
 function findOrigin(section: PatchSection, blobOf: (id: string) => BlobInfo | undefined): Origin | null {
   if (section.isBinary) return null;
@@ -309,9 +307,18 @@ const sidesOf = ({ file }: PatchSection, before: string, after: string): PatchBa
   after.includes("\0") ? UNAVAILABLE : { oldContent: file.status === "added" ? null : before, newContent: after };
 
 /**
- * Both sides of each wanted section, in order, each at the version the patch
- * names; `UNAVAILABLE` where it names none or that cannot be verified. A side
- * is null alone only when the file is added or deleted.
+ * The section whose result is the section's content. A pure rename, copy or
+ * mode change names no blob: it says only that a file did not change, never
+ * which version of it that was. When an earlier commit of the patch wrote that
+ * version, that commit names it. Otherwise nothing does, and what HEAD or the
+ * history hold under its names may be another file.
+ */
+const contentSource = (section: PatchSection) => (section.sameContent && section.from.writer) || section;
+
+/**
+ * Both sides of each wanted section, each at the version the patch names;
+ * `UNAVAILABLE` where it names none or that cannot be verified. A side is null
+ * alone only when the file is added or deleted.
  *
  * Git runs a few times per READ_BATCH_BYTES of old versions, never per file or
  * per commit, and only one such batch is in memory at once. With `mentioning`,
@@ -319,6 +326,28 @@ const sidesOf = ({ file }: PatchSection, before: string, after: string): PatchBa
  * stored bytes and the patch's new lines decide without rebuilding it.
  */
 export async function* readPatchSectionFiles(
+  git: ReviewGitRuntime,
+  root: string,
+  sections: PatchSections,
+  wanted: PatchSection[],
+  maxBytes: number,
+  mentioning?: string,
+): AsyncGenerator<{ section: PatchSection; file: PatchBackedFile }> {
+  const readers = new Map<PatchSection, PatchSection[]>();
+  for (const section of wanted) {
+    const source = contentSource(section);
+    const same = readers.get(source);
+    if (same) same.push(section);
+    else readers.set(source, [section]);
+  }
+  for await (const { section: source, file } of readSections(git, root, sections, [...readers.keys()], maxBytes, mentioning)) {
+    for (const section of readers.get(source)!) {
+      yield { section, file: section === source ? file : { oldContent: file.newContent, newContent: file.newContent } };
+    }
+  }
+}
+
+async function* readSections(
   git: ReviewGitRuntime,
   root: string,
   sections: PatchSections,
@@ -387,8 +416,9 @@ async function readResults(git: ReviewGitRuntime, root: string, sections: PatchS
  * A file the patch changes is read at the patch's own blob ids, so it shows
  * the reviewed version whether or not the patch is applied on disk. When
  * several commits of the patch change it, both sides are those of the last
- * one. A file it only moves, copies or gives another mode has no id, and is
- * unavailable. A file the patch leaves alone is read from the working tree,
+ * one. A file it only moves, copies or gives another mode has no id: it shows
+ * what an earlier commit of the patch wrote, and is unavailable when none did.
+ * A file the patch leaves alone is read from the working tree,
  * which refuses a symlink or a path that leaves the repository.
  */
 export async function readPatchBackedFile(

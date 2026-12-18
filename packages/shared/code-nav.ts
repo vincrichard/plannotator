@@ -46,6 +46,12 @@ export interface CodeNavResponse {
   stats: { elapsedMs: number; capped: boolean };
   /** "patch": only the lines shown in a caller-supplied patch were searched. */
   searchScope: "head" | "patch";
+  /**
+   * Files a search of the checkout left out, when there are any: the patch only
+   * moves, copies or changes the mode of them, so it neither shows a line of
+   * them nor says which version they hold.
+   */
+  unsearchedFiles?: number;
 }
 
 /** What a lookup searches. */
@@ -751,8 +757,9 @@ async function searchCheckout(
 type LinesAt = (loc: CodeNavLocation) => Promise<{ lines: string[]; index: number } | null>;
 
 interface CorpusSearch extends RgSearch {
-  /** False when a search of the checkout did not finish, so there may be hits nobody looked at. */
+  /** False when a search of the checkout did not finish or left files out, so there may be hits nobody looked at. */
   complete: boolean;
+  unsearchedFiles?: number;
   searchScope: CodeNavResponse["searchScope"];
   linesAt: LinesAt;
 }
@@ -839,15 +846,20 @@ async function searchPatch(
 
   const { git } = runtime;
   const versions = (files: PatchSection[]) => git ? readPatchSectionFiles(git, checkout, sections, files, CODE_NAV_MAX_FILE_BYTES, request.symbol) : [];
-  if (!git) wanted.forEach(searchShown);
+  let unsearchedFiles = 0;
+  const searchUnread = (section: PatchSection) => {
+    searchShown(section);
+    if (section.sameContent && !shownLines(section).length) unsearchedFiles++;
+  };
+  if (!git) wanted.forEach(searchUnread);
   for await (const { section, file } of versions(wanted)) {
-    if (file.newContent === null) searchShown(section);
+    if (file.newContent === null) searchUnread(section);
     else add(searchText(file.newContent, 1, section.file.path, request));
   }
   add(onDisk);
 
   return {
-    status: "ok", complete: true, locations, capped, searchScope: "head",
+    status: "ok", complete: !unsearchedFiles, unsearchedFiles, locations, capped, searchScope: "head",
     async linesAt(loc) {
       const section = sections.owners.get(loc.filePath);
       if (!section) return diskLinesAt(runtime, loc, checkout);
@@ -898,6 +910,7 @@ async function locate(
       definitions: ranked.definitions,
       references: ranked.references,
       searchScope: search.searchScope,
+      ...(search.unsearchedFiles ? { unsearchedFiles: search.unsearchedFiles } : {}),
       stats: { elapsedMs: Date.now() - start, capped: ranked.capped || search.capped },
     },
     linesAt: search.linesAt,

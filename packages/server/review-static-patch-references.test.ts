@@ -498,6 +498,46 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       });
     }, 20_000);
 
+    test.if(hasRipgrep)("files the patch only moves, copies or changes the mode of are counted, unless an earlier commit wrote them", async () => {
+      const files = { "a.ts": "before();\n", "old.ts": "function marker() {}\n", "tool.ts": "marker(1);\n", "notes.md": "marker\n", "used.ts": "marker(2);\n" };
+      const move = (git: (...args: string[]) => string, write: (path: string, text: string) => void) => {
+        write("a.ts", "after();\n");
+        git("mv", "old.ts", "moved.ts");
+        git("mv", "notes.md", "moved.md");
+        git("update-index", "--chmod=+x", "tool.ts");
+      };
+      const ask = async (root: string, patch: string, from = root) => {
+        const server = await start({ rawPatch: patch, patchBacking: await resolvePatchBacking(gitRuntime, patch, from) });
+        try {
+          const { definitions, references, complete, unsearchedFiles, searchScope } = await (await post(`${server.url}/api/code-nav/resolve`,
+            { symbol: "marker", filePath: "a.ts", line: 1, charStart: 0, side: "new", language: "typescript" })).json();
+          const hits = [...definitions, ...references].map((hit: { filePath: string; line: number }) => `${hit.filePath}:${hit.line}`);
+          return { hits, complete, unsearchedFiles, searchScope };
+        } finally {
+          server.stop();
+        }
+      };
+
+      const only = repoAndDiff(files, (git, write) => { move(git, write); git("add", "a.ts"); return git("diff", "--cached", "-M"); });
+      // Nothing is guessed from disk; the Markdown file is of another language than the one searched.
+      expect(await ask(only.root, only.patch)).toEqual({ hits: ["used.ts:1"], complete: false, unsearchedFiles: 2, searchScope: "head" });
+      // A search of the patch alone already says that is all it covers.
+      expect(await ask(only.root, only.patch, tempDir())).toEqual({ hits: [], complete: true, unsearchedFiles: undefined, searchScope: "patch" });
+
+      const edited = repoAndDiff(files, (git, write) => {
+        write("old.ts", "// Marks.\nfunction marker() {}\n");
+        write("tool.ts", "marker(1);\nmarker(3);\n");
+        git("commit", "-qam", "edit");
+        move(git, write);
+        git("add", "a.ts");
+        git("commit", "-qm", "move");
+        return git("format-patch", "--stdout", "-M", "-2");
+      });
+      expect(await ask(edited.root, edited.patch)).toEqual({
+        hits: ["moved.ts:2", "tool.ts:1", "tool.ts:2", "used.ts:1"], complete: true, unsearchedFiles: undefined, searchScope: "head",
+      });
+    });
+
     test("without a checkout there is no file to read", async () => {
       const server = await start();
       try {

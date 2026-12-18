@@ -228,6 +228,11 @@ export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
             {codeNavResult?.searchScope === 'patch' && (
               <div className="px-2 py-1 text-xs text-muted-foreground">Searched only the lines in this patch</div>
             )}
+            {!!codeNavResult?.unsearchedFiles && (
+              <div className="px-2 py-1 text-xs text-muted-foreground">
+                Not searched: {codeNavResult.unsearchedFiles} {codeNavResult.unsearchedFiles === 1 ? 'file' : 'files'} only moved, copied or changed mode
+              </div>
+            )}
             {definitions.length > 0 && <>
               <h3 className="px-2 py-1 text-xs font-medium">Definitions</h3>
               <ReferenceList groups={definitions} selectedLocation={selectedLocation} onSelect={handleSelect} />

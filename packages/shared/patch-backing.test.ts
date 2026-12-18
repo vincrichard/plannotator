@@ -278,8 +278,7 @@ describe("a patch of several commits", () => {
       expect((await resolvePatchBacking(git, text, source)).kind).toBe("checkout");
       for (const path of ["old.ts", "new.ts"]) {
         const content = run(source, "show", `HEAD:${path}`);
-        // new.ts was only moved, so the patch names no version of it; its lines are known all the same.
-        expect([path, (await readPatchBackedFile(git, source, text, path)).newContent]).toEqual([path, path === "new.ts" ? null : content]);
+        expect([path, (await readPatchBackedFile(git, source, text, path)).newContent]).toEqual([path, content]);
         expect(shownLines(readPatchSections(text).owners.get(path)!)).toEqual([{ start: 1, lines: [content.trimEnd()] }]);
       }
     }
@@ -319,8 +318,71 @@ describe("a patch of several commits", () => {
     expect((await resolvePatchBacking(git, patch, root)).kind).toBe("checkout");
     const read = (path: string) => readPatchBackedFile(git, root, patch, path);
     expect(await read("a.ts")).toEqual({ oldContent: first, newContent: second });
-    expect([await read("moved.ts"), await read("b.ts")]).toEqual([nothing, nothing]);
+    const moved = { oldContent: numbered(8, { 2: "two" }), newContent: numbered(8, { 2: "two" }) };
+    expect([await read("moved.ts"), await read("b.ts")]).toEqual([moved, moved]);
     expect(await read("c.ts")).toEqual({ oldContent: "soon\n", newContent: null });
+  });
+});
+
+describe("a file an earlier commit wrote and a later one only moves", () => {
+  const edited = numbered(30, { 5: "edited" });
+  /** The commits `steps` make, as one `git format-patch`, read from a clone that has none of them. */
+  function mailed(steps: ((dir: string) => void)[], count = steps.length) {
+    const { source, root } = repoWithPatch({ "a.ts": numbered(30), "b.ts": "before\n" }, () => {});
+    for (const step of steps) {
+      step(source);
+      run(source, "add", "-A");
+      run(source, "commit", "-q", "-m", "step");
+    }
+    return { source, root, patch: run(source, "format-patch", "--stdout", "-M", "-C", "--find-copies-harder", `-${count}`) };
+  }
+  const read = async (root: string, patch: string, path: string) => {
+    expect((await resolvePatchBacking(git, patch, root)).kind).toBe("checkout");
+    return readPatchBackedFile(git, root, patch, path);
+  };
+
+  test("shows on both sides exactly what that commit wrote, whatever is on disk", async () => {
+    const { source, root, patch } = mailed([
+      (dir) => write(dir, { "a.ts": edited }),
+      (dir) => run(dir, "mv", "a.ts", "moved.ts"),
+      (dir) => { chmodSync(join(dir, "moved.ts"), 0o755); write(dir, { "copied.ts": edited }); },
+    ]);
+    expect(patch).toContain("rename to moved.ts");
+    expect(patch).toContain("new mode 100755");
+    expect(patch).toContain("copy to copied.ts");
+    write(root, { "moved.ts": "unrelated\n" });
+    write(source, { "moved.ts": "edited since\n" });
+    for (const dir of [root, source]) for (const path of ["moved.ts", "a.ts", "copied.ts"]) {
+      expect({ path, file: await read(dir, patch, path) }).toEqual({ path, file: { oldContent: edited, newContent: edited } });
+    }
+    // Edited by hand, the commit no longer makes the version it names.
+    expect(await read(root, patch.replace("+edited", "+by hand"), "moved.ts")).toEqual(nothing);
+  });
+
+  test("is still refused when no commit of the patch wrote it", async () => {
+    const steps = [
+      (dir: string) => write(dir, { "a.ts": edited }),
+      (dir: string) => { write(dir, { "b.ts": "after\n" }); run(dir, "mv", "a.ts", "moved.ts"); },
+    ];
+    const { root, source, patch } = mailed(steps, 1); // The edit is not in this patch.
+    for (const dir of [root, source]) expect(await read(dir, patch, "moved.ts")).toEqual(nothing);
+  });
+
+  test("is not confused with a file that had the name before", async () => {
+    const { source, root, patch } = mailed([
+      (dir) => write(dir, { "a.ts": edited, "b.ts": "after\n" }),
+      (dir) => run(dir, "mv", "a.ts", "first.ts"),
+      (dir) => write(dir, { "a.ts": "another file\n" }),
+      (dir) => run(dir, "mv", "a.ts", "second.ts"),
+    ]);
+    expect((await read(root, patch, "first.ts")).newContent).toBe(edited);
+    expect((await read(root, patch, "second.ts")).newContent).toBe("another file\n");
+    // Without the commit that made the second file, nothing says what it holds.
+    const mails = patch.split(/(?=^From [0-9a-f]{40})/m);
+    expect(mails).toHaveLength(4);
+    const partial = mails.filter((_, i) => i !== 2).join("");
+    for (const dir of [root, source]) expect((await read(dir, partial, "second.ts")).newContent).toBeNull();
+    expect((await read(root, partial, "first.ts")).newContent).toBe(edited);
   });
 });
 

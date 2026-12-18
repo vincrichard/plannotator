@@ -134,7 +134,7 @@ export interface ReviewState {
    * ("Make annotation"): line-scoped comment on pristine new-side lines. */
   onAddEditorCommentForFile: (filePath: string, comment: EditSelectionComment) => void;
   onAddFileComment: (text: string) => void;
-  onAddFileCommentForFile: (filePath: string, text: string) => void;
+  onAddFileCommentForFile: (filePath: string, text: string, fileOccurrence?: number) => void;
   onEditAnnotation: (id: string, text?: string, suggestedCode?: string, originalCode?: string, conventionalLabel?: ConventionalLabel | null, decorations?: ConventionalDecoration[]) => void;
   /** Highlight a comment without moving the viewport (in-diff click). */
   onSelectAnnotation: (id: string | null) => void;

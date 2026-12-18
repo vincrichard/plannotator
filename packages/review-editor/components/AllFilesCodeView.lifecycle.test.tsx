@@ -455,6 +455,28 @@ describe('AllFilesCodeView in a patch of several commits', () => {
     expect(parsedPatches.length).toBeGreaterThan(0);
     for (const patch of parsedPatches) expect(patch).not.toContain('Subject: next');
   });
+
+  test.skipIf(!hasDom)('shows a file comment only under the diff it names, and new ones name theirs', async () => {
+    host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
+    const files = [2, 3].map((scale): DiffFile => ({ ...file, patch: file.patch.replace('+new', `+scale = ${scale}`) }));
+    const comment = (id: string, fileOccurrence?: number) => ({ id, type: 'comment', scope: 'file', filePath: file.path, lineStart: 1, lineEnd: 1, side: 'new', text: `note ${id}`, createdAt: 1, fileOccurrence }) as const;
+    await act(async () => {
+      root!.render(view({ files, fileOrder: 'list', annotations: [comment('second', 1), comment('first', 0), comment('both')], onAddFileCommentForFile: () => {} }));
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    const items = lastCodeViewProps?.initialItems as Array<{ id: string; type: 'diff' }>;
+    const header = lastCodeViewProps?.renderCustomHeader as (item: typeof items[number]) => React.ReactNode;
+    const notes = async (index: number) => {
+      const slot = document.createElement('div'); document.body.appendChild(slot);
+      const slotRoot = createRoot(slot);
+      await act(async () => slotRoot.render(header(items[index]!)));
+      const found = ['first', 'second', 'both'].filter((id) => slot.textContent!.includes(`note ${id}`));
+      await act(async () => slotRoot.unmount());
+      slot.remove();
+      return found;
+    };
+    expect([await notes(0), await notes(1)]).toEqual([['first', 'both'], ['second', 'both']]);
+  });
 });
 
 describe('AllFilesCodeView readOnly (portable guide host)', () => {
