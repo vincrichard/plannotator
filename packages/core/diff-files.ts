@@ -131,6 +131,13 @@ export function isCopiedFile(file: DiffFile): boolean {
 /** Whether two blob ids, each possibly abbreviated, can be the same one. */
 export const isSameBlobId = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
 
+/** The versions a file's diff runs between. Git writes zeros for a side where the file does not exist, which is no version. */
+function blobIds(file: DiffFile): { old?: string; new?: string } | undefined {
+  const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/m.exec(patchFileHeader(file.patch).join("\n"));
+  const version = (id: string) => /^0+$/.test(id) ? undefined : id;
+  return index ? { old: version(index[1]!), new: version(index[2]!) } : undefined;
+}
+
 /** Git shows a path that becomes another kind of file (a symlink, say) as deleted and then created, in one diff. */
 function isTypeChange(before: DiffFile | undefined, after: DiffFile): boolean {
   const kind = (file: DiffFile) => /^(?:new|deleted) file mode (\d{3})/m.exec(patchFileHeader(file.patch).join("\n"))?.[1];
@@ -141,7 +148,9 @@ function isTypeChange(before: DiffFile | undefined, after: DiffFile): boolean {
  * Whether the diffs run from the newest commit to the oldest, as `git log -p`
  * prints them. The versions tell: going forward, a file starts from what an
  * earlier diff made of it, and a name is there only between the diff that gives
- * it to a file and the one that takes it away.
+ * it to a file and the one that takes it away. Where the versions are known and
+ * do not connect, the name is no proof: a commit left out may have given it to
+ * another file.
  *
  * Without a file that says so, each format runs its own way: `git log`
  * (`logged`) backward, mails forward. Nothing else tells. A rebase or a
@@ -155,38 +164,40 @@ function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
   const there = new Map<string, { before: boolean; after: boolean }>();
   const keep = (versions: Map<string, string>, path: string, version: string | undefined) =>
     version === undefined ? versions.delete(path) : versions.set(path, version);
+  const connects = (a: string | undefined, b: string | undefined) => !!a && !!b && isSameBlobId(a, b);
+  const differs = (a: string | undefined, b: string | undefined) => !!a && !!b && !isSameBlobId(a, b);
   let forward = 0;
   let backward = 0;
   for (const diff of diffs) {
-    const before = new Set<string>();
-    const after = new Set<string>();
-    for (const file of diff) {
-      if (file.status !== "added" && !isCopiedFile(file)) before.add(file.oldPath ?? file.path);
-      if (file.status !== "deleted") after.add(file.path);
+    const ids = diff.map(blobIds);
+    /** The paths there before and after this diff, each with its version where the diff tells. */
+    const before = new Map<string, string | undefined>();
+    const after = new Map<string, string | undefined>();
+    for (const [i, file] of diff.entries()) {
+      if (file.status !== "added" && !isCopiedFile(file)) before.set(file.oldPath ?? file.path, ids[i]?.old);
+      if (file.status !== "deleted") after.set(file.path, ids[i]?.new);
     }
-    for (const path of new Set([...before, ...after])) {
+    for (const path of new Set([...before.keys(), ...after.keys()])) {
       const now = { before: before.has(path), after: after.has(path) };
       const last = there.get(path);
       const follows = last?.after === now.before;
       const precedes = last?.before === now.after;
-      if (last && follows && !precedes) forward++;
-      if (last && precedes && !follows) backward++;
+      if (last && follows && !precedes && !differs(ledTo.get(path), before.get(path))) forward++;
+      if (last && precedes && !follows && !differs(startedFrom.get(path), after.get(path))) backward++;
       there.set(path, now);
     }
-    const changes = diff.map((file) => {
-      const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/m.exec(patchFileHeader(file.patch).join("\n"));
+    const changes = diff.map((file, i) => {
+      const versions = ids[i];
       const from = file.oldPath ?? file.path;
       const led = ledTo.get(from);
       const started = startedFrom.get(file.path);
-      if (index) {
-        const follows = isSameBlobId(led ?? "-", index[1]!);
-        const precedes = isSameBlobId(started ?? "-", index[2]!);
-        // A change and its revert fit both ways.
-        if (follows && !precedes) forward++;
-        if (precedes && !follows) backward++;
-      }
+      const follows = connects(led, versions?.old);
+      const precedes = connects(started, versions?.new);
+      // A change and its revert fit both ways.
+      if (follows && !precedes) forward++;
+      if (precedes && !follows) backward++;
       // Without ids the content did not change: what is known of it goes along to its other name.
-      return { file, from, old: index?.[1] ?? started, new: index?.[2] ?? led };
+      return { file, from, ...(versions ?? { old: started, new: led }) };
     });
     // A name given up, or not there yet, tells nothing about another file that has it.
     for (const { file, from } of changes) {

@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseDiffToFiles, patchFileOwners } from "@plannotator/core/diff-files";
 import { resolvePatchBacking } from "@plannotator/shared/patch-backing";
 import { runtime as gitRuntime } from "./git";
 import { startReviewServer as startBunReviewServer } from "./review";
@@ -596,6 +597,59 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
         expect((await read("shared.ts")).newContent).toBe("v3();\n");
       });
     });
+
+    // Each commit as [author, its changes]; the series holds only the ones `me` wrote.
+    const seriesWithoutColleague = (base: Record<string, string>, series: string[], commits: [string, (git: (...args: string[]) => string, write: (path: string, text: string) => void) => void][]) => {
+      const made = repoAndDiff(base, (git, write) => {
+        for (const [author, change] of commits) {
+          change(git, write);
+          git("add", "-A");
+          git("commit", "-qm", "change", `--author=${author} <${author}@example.invalid>`);
+        }
+        git("tag", "tip");
+        return git(...series, "-M", "--author=me@", "-2");
+      });
+      // The versions of the commits left out are only in the history of these.
+      made.git("reset", "-q", "--hard", "tip");
+      return made;
+    };
+
+    for (const series of [["log", "-p"], ["format-patch", "--stdout"]]) {
+      test.if(hasRipgrep)(`a \`git ${series[0]} --author\` without the edit in between shows a deleted file as deleted`, async () => {
+        const { root, patch } = seriesWithoutColleague({ "shared.ts": "const version = 0;\n" }, series, [
+          ["me", (_, write) => { write("temp.ts", "function deadDraft() {}\n"); write("shared.ts", "const version = 1;\n"); }],
+          ["colleague", (_, write) => { write("temp.ts", "function rewritten() {}\n"); write("shared.ts", "const version = 2;\n"); }],
+          ["me", (git, write) => { git("rm", "-q", "temp.ts"); write("shared.ts", "const version = 3;\n"); }],
+        ]);
+        expect(patch.match(/^(?:new|deleted) file mode/gm)?.sort()).toEqual(["deleted file mode", "new file mode"]);
+        expect(patchFileOwners(parseDiffToFiles(patch)).get("temp.ts")?.status).toBe("deleted");
+        await review(root, patch, async (find, read) => {
+          expect(await find("deadDraft")).toEqual([]);
+          expect((await read("shared.ts")).newContent).toBe("const version = 3;\n");
+        });
+      });
+    }
+
+    for (const [verb, takeAway, edited] of [
+      ["renamed", ["mv", "a.ts", "impl.ts"], ["impl.ts:1 definition function oldEdited() {}"]],
+      ["deleted", ["rm", "-q", "a.ts"], []],
+    ] as const) {
+      test.if(hasRipgrep)(`a \`git log --author\` shows the new file under a name that a colleague ${verb}`, async () => {
+        const padding = "step();\n".repeat(20);
+        const { root, patch } = seriesWithoutColleague({ "a.ts": `function start() {}\n${padding}` }, ["log", "-p"], [
+          ["me", (_, write) => write("a.ts", `function oldEdited() {}\n${padding}`)],
+          ["colleague", (git) => git(...takeAway)],
+          ["me", (_, write) => write("a.ts", "function brandNew() {}\n")],
+        ]);
+        expect(patch.match(/^commit /gm)).toHaveLength(2);
+        expect(patchFileOwners(parseDiffToFiles(patch)).get("a.ts")?.patch).toContain("+function brandNew() {}");
+        await review(root, patch, async (find, read) => {
+          expect(await find("brandNew")).toEqual(["a.ts:1 definition function brandNew() {}"]);
+          expect(await find("oldEdited")).toEqual([...edited]);
+          expect((await read("a.ts")).newContent).toBe("function brandNew() {}\n");
+        });
+      });
+    }
 
     test.if(hasRipgrep)("a `git log` of two merged branches shows the version of the newer commit", async () => {
       const lines = (first: string, last: string) => `${first}();\n${"step();\n".repeat(20)}${last}();\n`;

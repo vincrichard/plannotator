@@ -134,6 +134,35 @@ describe("patchFileOwners", () => {
       expect(owned(`${log}${moved}\n${log}${added}`)).toEqual({ "a.ts": "impl.ts extra", "impl.ts": "impl.ts extra", "shared.ts": "shared.ts newer" });
     });
 
+    test("a file that a commit in between, left out of the series, changed before it was deleted", () => {
+      // Git writes zeros for the side that does not exist: the file before it was added, and after it was deleted.
+      const added = create("temp.ts", "deadDraft").replace("3333333", "aaaaaaa") + at("shared.ts", "c000000", "c111111", "version = 1");
+      const deleted = drop("temp.ts").replace("1111111", "bbbbbbb") + at("shared.ts", "c222222", "c333333", "version = 3");
+      const expected = { "shared.ts": "shared.ts version = 3", "temp.ts": "temp.ts deleted" };
+      expect(owned(`${log}${deleted}\n${log}${added}`)).toEqual(expected);
+      expect(owned(added + mail() + deleted)).toEqual(expected);
+      // Nor do the zeros of an added file tell anything once a rename took them to another name.
+      const moved = move("rename", "temp.ts", "gone.ts");
+      const gone = drop("gone.ts").replace("1111111", "bbbbbbb") + at("shared.ts", "c222222", "c333333", "version = 3");
+      const renamed = { "shared.ts": "shared.ts version = 3", "temp.ts": "gone.ts deleted", "gone.ts": "gone.ts deleted" };
+      expect(owned(`${log}${gone}\n${log}${moved}\n${log}${added}`)).toEqual(renamed);
+      expect(owned([added, moved, gone].join(mail()))).toEqual(renamed);
+    });
+
+    test("a new file under a name that a commit left out of the log took away", () => {
+      // Whether it was renamed or deleted, the log names only the edit before and the new file after.
+      const edited = at("a.ts", "aaaaaaa", "bbbbbbb", "oldEdited");
+      const added = create("a.ts", "brandNew").replace("3333333", "ccccccc");
+      expect(owned(`${log}${added}\n${log}${edited}`)).toEqual({ "a.ts": "a.ts brandNew" });
+      // The other way around, mails: the new file is edited, with one between them missing.
+      expect(owned(drop("a.ts").replace("1111111", "ccccccc") + mail() + edited)).toEqual({ "a.ts": "a.ts oldEdited" });
+      // A version that does connect still tells the order.
+      const connected = at("a.ts", "ccccccc", "ddddddd", "newEdited");
+      for (const header of [log, mail()]) for (const order of [[added, connected], [connected, added]]) {
+        expect(owned(order.join(`\n${header}`))).toEqual({ "a.ts": "a.ts newEdited" });
+      }
+    });
+
     test("two branches, which both start from the same version", () => {
       const main = at("a.ts", "aaaaaaa", "bbbbbbb", "main") + at("z.ts", "d000000", "d111111", "main");
       const feature = movedAndEdited("copy", "a.ts", "b.ts", "aaaaaaa..ccccccc", "copied") + at("z.ts", "d000000", "d222222", "feature");
