@@ -1783,7 +1783,8 @@ const ReviewApp: React.FC = () => {
     if (discussions.supported) {
       const { id: _id, type: _type, createdAt: _createdAt, ...anchor } = withPRContext({ id: '', type: 'comment', createdAt: 0, filePath, lineStart, lineEnd, side, scope: 'line' }, file);
       const wholeFile = selection?.contents?.[side];
-      const code = selectedDiffContext(file.patch, anchor) || selectedCode || (wholeFile ? selectedFileContext(wholeFile, anchor) : '');
+      const fromFile = wholeFile && !isLineRangeInPatch(file.patch, lineStart, lineEnd, side) ? selectedFileContext(wholeFile, anchor) : '';
+      const code = fromFile || selectedDiffContext(file.patch, anchor) || selectedCode;
       return discussions.create(anchor, question, code || undefined, selection?.guideContext);
     }
 

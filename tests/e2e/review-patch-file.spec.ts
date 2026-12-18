@@ -88,6 +88,7 @@ test('away from its repository, a patch answers references and questions by itse
     await expect(page.locator('[data-token-hover-card]')).toContainText('export function widget(value: number, scale = 2) {');
     await changedCall(page).click({ modifiers: ['ControlOrMeta'] });
     await expect(locations(page)).toContainText('Searched only the lines in this patch');
+    await expect(page.locator('[data-token-hover-card]')).toHaveCount(0);
     await choose(page, ':2 export function widget(value: number, scale = 2) {');
     await expect(page.locator('[data-reference-file="helper.ts"] [data-line="2"]').last()).toBeVisible();
     await expect(statuses(page)).toHaveCount(0);
@@ -118,10 +119,11 @@ test('from its repository, a patch also reaches the files it does not touch', as
     await expect(locations(page)).not.toContainText('Searched only');
     // The definition the patch replaces is still on disk, and is not offered.
     await expect(locations(page)).not.toContainText('widget(value: number) {');
-    // A line the patch moves but does not show, asked about from its preview: on disk it is at another number.
+    // Lines from the patch's hunk to one it moves but does not show, asked about from the preview: on disk they are at other numbers.
     await choose(page, ':17 export const distant = widget(22);');
     const distant = page.locator('[data-reference-file="helper.ts"] [data-additions]');
-    await distant.locator('[data-column-number="17"]').last().click();
+    await distant.locator('[data-column-number="6"]').last().click();
+    await distant.locator('[data-column-number="17"]').last().click({ modifiers: ['Shift'] });
     if (!await page.getByPlaceholder('Leave feedback...').isVisible()) {
       await distant.locator('[data-column-number="17"]').last().hover();
       await distant.locator('[data-column-number="17"] [data-utility-button]').click();
@@ -130,11 +132,12 @@ test('from its repository, a patch also reaches the files it does not touch', as
     await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
     await expect.poll(() => { try { return session.asked(); } catch { return ''; } }).toContain('17 | export const distant = widget(22);');
     expect(session.asked()).toContain('- a-main.ts');
-    // A copy is a file of its own: both are listed, and the source opens as itself.
-    await expect(locations(page).getByTitle('copied.ts', { exact: true })).toBeVisible();
-    await locations(page).locator('div').filter({ has: page.getByTitle('original.ts', { exact: true }) }).last()
-      .getByRole('button', { name: ':1 export const original = widget(7);', exact: true }).click();
-    await expect(page.locator('[data-reference-file="original.ts"] [data-line="1"]').last()).toBeVisible();
+    // A copy is a file of its own: both are listed, and each opens as itself with its lines.
+    for (const path of ['copied.ts', 'original.ts']) {
+      await locations(page).locator('div').filter({ has: page.getByTitle(path, { exact: true }) }).last()
+        .getByRole('button', { name: ':1 export const original = widget(7);', exact: true }).click();
+      await expect(page.locator(`[data-reference-file="${path}"] [data-line="1"]`).last()).toContainText('export const original = widget(7);');
+    }
     await choose(page, ':1 export const outside = widget(9);');
     await expect(page.locator('[data-reference-file="unchanged.ts"] [data-line="1"]').last()).toBeVisible();
     await expect(page.getByText('Unchanged file · Working tree')).toBeVisible();

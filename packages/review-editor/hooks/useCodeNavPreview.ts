@@ -14,15 +14,19 @@ export function useCodeNavPreview(filePath: string, changedFile: DiffFile | unde
     enabled: true,
     reloadToken,
   });
-  const file = useMemo(() => {
-    if (changedFile) return changedFile;
+  // A file moved, copied or given another mode has nothing in its patch to show either.
+  const wholeFile = useMemo(() => {
+    if (changedFile && /^@@ /m.test(changedFile.patch)) return null;
     if (!fileContents || fileContents.new == null || fileContents.old !== fileContents.new) return null;
     if (fileContents.new.includes('\0')) return null;
     return unchangedReferenceFile(filePath, fileContents.new);
   }, [filePath, changedFile, fileContents]);
+  const file = wholeFile ?? changedFile ?? null;
 
   return {
     file,
+    /** `file` is every line of the file as context, not a change. */
+    isWholeFile: !!wholeFile,
     retry: () => setReloadToken(token => token + 1),
     fileContents,
     loading,

@@ -5,6 +5,12 @@ import { readPatchLines } from './codeAnnotationAnchor';
 import { quoteSourceLine } from '@plannotator/shared/source-line';
 import { referenceLineInSnapshot, unchangedReferenceFile } from './referencePreview';
 
+test('a long line is found past another that reads like its shortened quote', () => {
+  const line = `// ${'a'.repeat(197)} work()`;
+  const { snippet, lineHash } = quoteSourceLine(line);
+  expect(referenceLineInSnapshot(`${snippet}\n${line}`, 1, snippet, lineHash)).toBe(2);
+});
+
 describe('unchanged reference files', () => {
   // Inventing a trailing line or an addition would give comments incorrect coordinates/sides.
   for (const content of ['first\nlast\n', 'first\nlast', '\n', 'first\n\n', 'first\r\nlast\r\n']) {

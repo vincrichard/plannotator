@@ -139,6 +139,17 @@ describe('review discussions', () => {
       expect(prompt).toContain('17 | widget(22);');
     });
 
+    test('a selection that leaves its hunk is quoted whole, as the browser read it', async () => {
+      const small = 'diff --git a/s.ts b/s.ts\n--- a/s.ts\n+++ b/s.ts\n@@ -5,2 +5,2 @@\n five\n-six\n+SIX\n';
+      const whole = 'line | reviewed file\n6 | SIX\n7 | seven\n17 | seventeen';
+      const ask = (lineEnd: number, codeContext?: string) => promptFor({ kind: 'checkout', root: '/work/repo' },
+        { anchor: { filePath: 's.ts', lineStart: 6, lineEnd, side: 'new' }, codeContext }, small);
+      expect(await ask(17, whole)).toContain(whole);
+      // Inside the hunk the patch itself is quoted, and it is better than nothing when the browser sent nothing.
+      expect(await ask(6, whole)).not.toContain('reviewed file');
+      expect(await ask(17)).toContain('- 6 | +SIX');
+    });
+
     test('a file changed by two commits is quoted from the one asked about, else from the last', async () => {
       const twice = ['first', 'second'].map(text => `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+${text}\n`).join('');
       const at = { filePath: 'a.ts', lineStart: 1, lineEnd: 1, side: 'new' };

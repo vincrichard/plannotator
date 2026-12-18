@@ -41,8 +41,9 @@ export function matchSourceLine(line: string | null | undefined, quote: SourceLi
   if (line == null) return null;
   const text = normalized(line);
   const snippet = quote.snippet.trimEnd();
+  // First, since another line can spell out the cut quote, its "…" included.
+  if (quote.lineHash !== undefined && hashLine(text) !== quote.lineHash) return null;
   if (text === snippet) return "line";
   if (snippet.length !== MAX_QUOTE_CHARS + 1 || !snippet.endsWith("…") || !text.startsWith(snippet.slice(0, -1))) return null;
-  if (quote.lineHash === undefined) return "prefix";
-  return hashLine(text) === quote.lineHash ? "line" : null;
+  return quote.lineHash === undefined ? "prefix" : "line";
 }

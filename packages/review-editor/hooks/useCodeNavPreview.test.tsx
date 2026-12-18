@@ -74,6 +74,22 @@ describe.if(typeof document !== 'undefined')('reference snapshot loading', () =>
     expect(preview.file?.patch).toContain('\n current\n');
   });
 
+  test('a copied file has no lines in its patch, so it shows the ones the server read', async () => {
+    originalFetch = globalThis.fetch;
+    const answer = (response: () => Response) => { globalThis.fetch = Object.assign(async () => response(), { preconnect: originalFetch.preconnect }); };
+    answer(() => Response.json({ oldContent: 'same\n', newContent: 'same\n' }));
+    const file: DiffFile = {
+      path: 'copied.ts', oldPath: 'original.ts', additions: 0, deletions: 0, status: 'renamed',
+      patch: 'diff --git a/original.ts b/copied.ts\nsimilarity index 100%\ncopy from original.ts\ncopy to copied.ts\n',
+    };
+    await render(file.path, 'one', file);
+    expect(preview.file).toMatchObject({ path: 'copied.ts', patch: expect.stringContaining('\n same\n') });
+    expect(preview.isWholeFile).toBe(true);
+    answer(() => Response.json({}, { status: 400 }));
+    await render(file.path, 'two', file);
+    expect(preview.file).toBe(file);
+  });
+
   test('changed targets retain the actual patch even when expansion fails', async () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => Response.json({}, { status: 404 })) as typeof fetch;

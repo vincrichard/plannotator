@@ -14,6 +14,12 @@ test("a quote finds its own line, however long, and no other line that starts th
   expect(matchSourceLine(`${start}other();`, { snippet: quote.snippet })).toBe("prefix");
 });
 
+test("a line that spells out the cut quote, its ellipsis included, is not the line it was cut from", () => {
+  const quote = quoteSourceLine(`${start}marker();`);
+  expect(matchSourceLine(quote.snippet, quote)).toBeNull();
+  expect(matchSourceLine("short();", { ...quoteSourceLine("short();"), lineHash: quote.lineHash })).toBeNull();
+});
+
 test("trailing space and a byte order mark do not tell lines apart", () => {
   expect(quoteSourceLine("\uFEFFcall();  \r")).toEqual({ snippet: "call();" });
   expect(matchSourceLine("\uFEFFcall();", { snippet: "call();" })).toBe("line");
