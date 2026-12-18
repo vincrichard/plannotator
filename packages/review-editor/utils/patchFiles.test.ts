@@ -18,6 +18,14 @@ describe('displayPatch', () => {
     expect(displayPatch(moved + mail)).toBe(moved);
   });
 
+  test('keeps blank lines and spaces at the end of the last hunk', () => {
+    for (const end of [' kept\n \n', ' \n \n', '+trailing   \n']) {
+      const count = end.split('\n').length - 1;
+      const patch = `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,${end[0] === '+' ? 1 : count + 1} +1,${count + 1} @@\n-old\n+new\n${end}`;
+      for (const after of [mail, log]) expect(displayPatch(patch + after)).toBe(patch);
+    }
+  });
+
   test('leaves an ordinary patch alone, a deleted line that looks like a signature included', () => {
     for (const patch of [change('a.ts', 'new'), change('a.ts', 'new').replace('-old', '-- ')]) expect(displayPatch(patch)).toBe(patch);
   });

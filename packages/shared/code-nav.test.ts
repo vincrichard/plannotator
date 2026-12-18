@@ -1328,10 +1328,27 @@ describe("patch corpus", () => {
       const inPatch = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, []);
       expect(inPatch).toMatchObject({ backend: "search", searchScope: "patch", complete: false });
       expect([places(inPatch.definitions), places(inPatch.references)]).toEqual([["src/pay.ts:12"], ["src/pay.ts:42"]]);
-      expect(await resolveCodeNav(runtime, request, { kind: "head", cwd: "/repo" }, [])).toMatchObject({ backend: "search", complete: false, definitions: [], references: [] });
+      expect(await resolveCodeNav(runtime, request, { kind: "checkout", cwd: "/repo" }, [])).toMatchObject({ backend: "search", complete: false, definitions: [], references: [] });
       // Running out of time once does not mean ripgrep is missing from then on.
       const next = await resolveCodeNav(checkout([["./src/other.ts", 3, "charge(3);"]], {}), request, { kind: "patch", patch, checkout: "/repo" }, []);
       expect(next).toMatchObject({ searchScope: "head", complete: true });
+    }
+    resetRgCache();
+  });
+
+  test("a search that could not look for definitions past the uses it lists is not complete", async () => {
+    for (const failure of [{ exitCode: 0, interrupted: true }, { exitCode: 2 }]) {
+      resetRgCache();
+      const uses = Array.from({ length: 101 }, (_, i) => rgMatch("./src/other.ts", i + 1, "charge();", 0)).join("\n");
+      const runtime: CodeNavRuntime = {
+        runCommand: async (_command, args) => ({ stdout: args.includes("--json") ? uses : "", stderr: "", exitCode: 0, ...(args.includes("--regexp") && failure) }),
+      };
+      const inPatch = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, []);
+      expect(inPatch).toMatchObject({ searchScope: "patch", complete: false, stats: { capped: false } });
+      expect([places(inPatch.definitions), places(inPatch.references)]).toEqual([["src/pay.ts:12"], ["src/pay.ts:42"]]);
+      // With no patch to answer instead, the uses that were found are still worth showing.
+      const { complete, references } = await resolveCodeNav(runtime, request, { kind: "checkout", cwd: "/repo" }, []);
+      expect({ complete, references: references.length }).toEqual({ complete: false, references: 50 });
     }
     resetRgCache();
   });

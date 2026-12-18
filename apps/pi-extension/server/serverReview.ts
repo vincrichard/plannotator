@@ -3524,13 +3524,13 @@ export async function startReviewServer(options: {
 				}
 			}
 
-			if (isBinaryPatchFile(currentPatch, filePath)) {
-				json(res, { oldContent: null, newContent: null });
+			if (patchBacking.kind === "checkout") {
+				json(res, await readPatchBackedFile(reviewRuntime, patchBacking.root, currentPatch, filePath, oldPath));
 				return;
 			}
 
-			if (patchBacking.kind === "checkout") {
-				json(res, await readPatchBackedFile(reviewRuntime, patchBacking.root, currentPatch, filePath, oldPath));
+			if (isBinaryPatchFile(currentPatch, filePath)) {
+				json(res, { oldContent: null, newContent: null });
 				return;
 			}
 

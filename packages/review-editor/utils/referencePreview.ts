@@ -3,6 +3,7 @@ import { formatPatchPathToken } from '@plannotator/shared/diff-paths';
 import { shownLines, type PatchSection } from '@plannotator/shared/patch-sections';
 import { trimFilePatch } from '@plannotator/shared/patch-hunks';
 import type { DiffFile } from '../types';
+import { displayPatch } from './patchFiles';
 
 /** A context-only patch lets the ordinary diff viewer comment on unchanged files. */
 export function unchangedReferenceFile(filePath: string, content: string): DiffFile {
@@ -52,7 +53,8 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
       at = stop;
     }
   }
-  if (!kept.length) return file;
+  // Without the next commit's message, whose text can look like a hunk.
+  if (!kept.length) return { ...file, patch: displayPatch(file.patch) };
 
   const merged: typeof changes = [];
   // Stable: lines removed before a kept one come first.

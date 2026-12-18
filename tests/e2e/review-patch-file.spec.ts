@@ -147,6 +147,38 @@ for (const launchFrom of ['repository', 'elsewhere'] as const) test(`in a git fo
     for (const card of await shown.all()) await expect(card.locator('[data-additions] [data-line="4"]')).toContainText("widget('second');");
     expect(problems).toEqual([]);
     await page.screenshot({ path: join(proofDir, `format-patch-${launchFrom}.png`) });
+
+    // Made a change request and restored, it still leads to the commit it was asked about.
+    await expect.poll(async () => (await thread()).status).toBe('answered');
+    const card = page.locator('[data-discussion-id]').first();
+    const toggle = card.locator('button[aria-expanded]');
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+    await card.getByRole('button', { name: 'Request change', exact: true }).click();
+    await card.getByLabel('Change request', { exact: true }).fill('Rename the second one');
+    await card.getByRole('button', { name: 'Save change request', exact: true }).click();
+    await expect.poll(async () => (await thread()).conversionSaved).toBe(true);
+    await page.reload();
+    await page.getByRole('button', { name: 'Restore', exact: true }).click();
+    await page.getByRole('button', { name: /Mark as viewed.*z-last.ts/ }).first().click();
+    if (!await page.getByRole('heading', { name: 'Annotations' }).isVisible()) await page.getByTitle('Annotations', { exact: true }).click();
+    await page.getByText('Rename the second one', { exact: true }).last().click();
+    await expect(page.locator('diffs-container:visible [data-additions] [data-line="4"]').first()).toContainText("widget('second');");
+  } finally { await session.close(); }
+});
+
+test('a hunk quoted in the next commit\'s message does not hide the line a reference leads to', async ({ page }) => {
+  const session = await reviewPatch(page, 'elsewhere', (git, repo) => {
+    git('commit', '-qm', 'first');
+    writeFileSync(join(repo, 'other.ts'), '// other\n');
+    git('add', '.');
+    git('commit', '-qm', 'second\n\n@@ -2 +2 @@\n-wrong\n+unrelated');
+    return git('format-patch', '--stdout', '-2');
+  });
+  try {
+    await changedCall(page).click({ modifiers: ['ControlOrMeta'] });
+    await choose(page, ':2 export function widget(value: number, scale = 2) {');
+    await expect(page.locator('[data-reference-file="helper.ts"] [data-line="2"]').last()).toBeVisible();
+    await expect(statuses(page)).toHaveCount(0);
   } finally { await session.close(); }
 });
 
@@ -171,12 +203,10 @@ test('from its repository, a patch also reaches the files it does not touch', as
     await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
     await expect.poll(() => { try { return session.asked(); } catch { return ''; } }).toContain('17 | export const distant = widget(22);');
     expect(session.asked()).toContain('- a-main.ts');
-    // A copy is a file of its own: both are listed, and each opens as itself with its lines.
-    for (const path of ['copied.ts', 'original.ts']) {
-      await locations(page).locator('div').filter({ has: page.getByTitle(path, { exact: true }) }).last()
-        .getByRole('button', { name: ':1 export const original = widget(7);', exact: true }).click();
-      await expect(page.locator(`[data-reference-file="${path}"] [data-line="1"]`).last()).toContainText('export const original = widget(7);');
-    }
+    // The patch does not say which version it copied, so only the file it was copied from is offered.
+    await expect(locations(page).getByTitle('copied.ts', { exact: true })).toHaveCount(0);
+    await choose(page, ':1 export const original = widget(7);');
+    await expect(page.locator('[data-reference-file="original.ts"] [data-line="1"]').last()).toContainText('export const original = widget(7);');
     await choose(page, ':1 export const outside = widget(9);');
     await expect(page.locator('[data-reference-file="unchanged.ts"] [data-line="1"]').last()).toBeVisible();
     await expect(page.getByText('Unchanged file · Working tree')).toBeVisible();

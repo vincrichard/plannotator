@@ -2712,13 +2712,10 @@ const ReviewApp: React.FC = () => {
     openDiffFile(file.path);
   }, [files, openDiffFile]);
 
-  // Legacy file switch (used by handleSelectAnnotation, diff switch, etc.)
-  const handleFileSwitch = useCallback((index: number) => {
-    const file = files[index];
-    if (file) {
-      openDiffFile(file.path);
-    }
-  }, [files, openDiffFile]);
+  /** Opens the diff an annotation was made on, when the file is still in the review. */
+  const openAnnotatedDiff = useCallback(({ filePath, fileOccurrence }: CodeAnnotation) => {
+    if (files.some(file => file.path === filePath)) showDiffFile(filePath, fileOccurrence);
+  }, [files, showDiffFile]);
 
   // Best-effort GitHub viewed sync, shared by the manual toggle and the
   // batched auto-view marks (`/api/pr-viewed` already takes an array).
@@ -3729,10 +3726,7 @@ const ReviewApp: React.FC = () => {
     // could never resolve: open the file when it is still in the diff and
     // select the card, without a dead scroll request.
     if (navigation === 'select-file') {
-      if (!guideOpen && !isAllFilesActiveRef.current) {
-        const fileIndex = files.findIndex(f => f.path === annotation.filePath);
-        if (fileIndex !== -1) handleFileSwitch(fileIndex);
-      }
+      if (!guideOpen && !isAllFilesActiveRef.current) openAnnotatedDiff(annotation);
       setSelectedAnnotationId(id);
       return;
     }
@@ -3755,12 +3749,11 @@ const ReviewApp: React.FC = () => {
       const targetPath = annotation.filePath;
       setGuideRevealFile(prev => ({ path: targetPath, token: (prev?.token ?? 0) + 1, lineNumber: annotation.lineStart, side: annotation.side }));
     } else if (!isAllFilesActiveRef.current) {
-      const fileIndex = files.findIndex(f => f.path === annotation.filePath);
-      if (fileIndex !== -1) handleFileSwitch(fileIndex);
+      openAnnotatedDiff(annotation);
     }
     setSelectedAnnotationId(id);
     setScrollTargetAnnotation(prev => ({ id, token: (prev?.token ?? 0) + 1 }));
-  }, [files, handleFileSwitch, prMetadata, prDiffScope, guideOpen, openCallFlowPanel, dockApi, showReferences]);
+  }, [files, openAnnotatedDiff, prMetadata, prDiffScope, guideOpen, openCallFlowPanel, dockApi, showReferences]);
 
   // Diff context bundled into local-mode feedback headers so the receiving
   // agent knows which diff the annotations are anchored to. Uses committedBase

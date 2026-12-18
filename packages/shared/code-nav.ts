@@ -738,8 +738,9 @@ async function searchCheckout(
   const found = await search(false);
   if (!found) return { status: "failed", locations: [], capped: false };
   // Uses that were cut short may have hidden a definition after them.
-  const definitions = found.capped ? await search(true) : null;
-  if (!definitions) return { status: "ok", ...found };
+  if (!found.capped) return { status: "ok", ...found };
+  const definitions = await search(true);
+  if (!definitions) return { status: "failed", ...found };
   const key = (location: CodeNavLocation) => `${location.line}:${location.filePath}`;
   const known = new Set(found.locations.map(key));
   const more = definitions.locations.filter((location) => location.kind === "definition" && !known.has(key(location)));
@@ -818,8 +819,8 @@ async function searchPatch(
         .catch(() => ({ status: "failed", locations: [], capped: false }))
     : { status: "unavailable", locations: [], capped: false };
   const locations: CodeNavLocation[] = [];
-  let capped = onDisk.capped;
-  const add = (found: ReturnType<typeof searchText>) => {
+  let capped = false;
+  const add = (found: Pick<RgSearch, "locations" | "capped">) => {
     locations.push(...found.locations);
     capped ||= found.capped;
   };
@@ -843,7 +844,7 @@ async function searchPatch(
     if (file.newContent === null) searchShown(section);
     else add(searchText(file.newContent, 1, section.file.path, request));
   }
-  locations.push(...onDisk.locations);
+  add(onDisk);
 
   return {
     status: "ok", complete: true, locations, capped, searchScope: "head",

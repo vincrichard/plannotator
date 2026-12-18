@@ -133,7 +133,7 @@ describe.if(hasDom)('References in a patch review', () => {
   test('a git format-patch file opens without the mail that follows it, from the patch and from a checkout', async () => {
     const mail = (subject: string, body: string) => `From ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nFrom: T <t@example.invalid>\nSubject: [PATCH] ${subject}\n\n---\n 1 file changed\n\n${body}-- \n2.43.0\n\n`;
     const change = (path: string, text: string) => `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old();\n+${text}\n`;
-    const files = parseDiffToFiles(mail('one', change('src/pay.ts', 'charge(1);')) + mail('two', change('src/z.ts', 'charge(2);')));
+    const files = parseDiffToFiles(mail('one', change('src/pay.ts', 'charge(1);')) + mail('two\n\n@@ -1 +1 @@\n-old();\n+quoted();', change('src/z.ts', 'charge(2);')));
     expect(files[0]!.patch).toContain('Subject: [PATCH] two'); // What Pierre reads as a second patch.
     for (const response of [
       () => Response.json({}, { status: 400 }),

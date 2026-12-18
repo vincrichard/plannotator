@@ -14,6 +14,8 @@ export interface PatchSection {
   blobs: { old: string | null; new: string | null } | null;
   /** The content does not change: a pure rename, copy or mode change, which has no `index` line. */
   sameContent: boolean;
+  /** Git shows no lines of it, only that it changed. */
+  isBinary: boolean;
   /** A submodule pointer names a commit of another repository, not a file. */
   isSubmodule: boolean;
   /**
@@ -28,14 +30,11 @@ export interface PatchSections {
   all: PatchSection[];
   /** See `patchFileOwners`: the section that has the last word on each path the patch names. */
   owners: Map<string, PatchSection>;
-  /** Every path the patch takes from its base, with its blob id where a section names one. */
-  base: Map<string, string | undefined>;
 }
 
 /** The sections of a patch's files, which must be in the patch's own order. */
 export function describePatchFiles(files: DiffFile[]): PatchSections {
   const all: PatchSection[] = [];
-  const base: PatchSections["base"] = new Map();
   const writers = new Map<string, PatchSection>();
   const diffs = splitPatchDiffs(files);
   for (const diff of diffs) {
@@ -47,13 +46,11 @@ export function describePatchFiles(files: DiffFile[]): PatchSections {
     for (const section of sections) {
       all.push(section);
       if (section.file.status !== "deleted") writers.set(section.file.path, section);
-      const { writer, path } = section.from;
-      if (!writer && section.file.status !== "added") base.set(path, base.get(path) ?? section.blobs?.old ?? undefined);
     }
   }
   const sectionOf = new Map(all.map((section) => [section.file, section]));
   const owners = new Map([...patchFileOwners(files, diffs)].map(([path, file]) => [path, sectionOf.get(file)!]));
-  return { all, owners, base };
+  return { all, owners };
 }
 
 /** Asked for again and again: by each search, hover and preview. */
@@ -90,6 +87,7 @@ function describeSection(file: DiffFile, from: PatchSection["from"]): PatchSecti
   const index = /^index ([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})(?: (\d+))?$/m.exec(header);
   const id = (value: string) => (/^0+$/.test(value) ? null : value);
   const hunks = parsePatchHunks(file.patch);
+  const isBinary = !hunks.length && /^(?:Binary files |GIT binary patch)/m.test(trimFilePatch(file.patch));
   return {
     file,
     hunks,
@@ -97,8 +95,8 @@ function describeSection(file: DiffFile, from: PatchSection["from"]): PatchSecti
       old: file.status === "added" ? null : id(index[1]!),
       new: file.status === "deleted" ? null : id(index[2]!),
     },
-    sameContent: !index && !hunks.length && file.status !== "added" && file.status !== "deleted"
-      && !/^(?:Binary files |GIT binary patch)/m.test(trimFilePatch(file.patch)),
+    sameContent: !index && !hunks.length && !isBinary && file.status !== "added" && file.status !== "deleted",
+    isBinary,
     isSubmodule: index?.[3] === "160000" || /^(?:new|deleted) file mode 160000$/m.test(header),
     from,
   };

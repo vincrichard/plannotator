@@ -4,10 +4,11 @@ import type { DiffFile } from '../types';
 /**
  * A file's patch as Pierre can draw it. In a patch of several commits a file's
  * diff is followed by the next commit's message or mail, which Pierre reads as
- * a second patch and refuses.
+ * a second patch and refuses. Spaces at the end belong to the file: the last
+ * line of a hunk is often a blank context line.
  */
 export function displayPatch(filePatch: string): string {
-  return /^(?:commit |From |-- $)/m.test(filePatch) ? `${trimFilePatch(filePatch).trimEnd()}\n` : filePatch;
+  return /^(?:commit |From |-- $)/m.test(filePatch) ? `${trimFilePatch(filePatch).replace(/\n+$/, '')}\n` : filePatch;
 }
 
 /** The place of each diff among those of the same file, in patch order; only files that several commits change are in it. */

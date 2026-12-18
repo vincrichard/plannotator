@@ -3741,12 +3741,12 @@ export async function startReviewServer(
               }
             }
 
-            if (isBinaryPatchFile(currentPatch, filePath)) {
-              return Response.json({ oldContent: null, newContent: null });
-            }
-
             if (patchBacking.kind === "checkout") {
               return Response.json(await readPatchBackedFile(gitRuntime, patchBacking.root, currentPatch, filePath, oldPath));
+            }
+
+            if (isBinaryPatchFile(currentPatch, filePath)) {
+              return Response.json({ oldContent: null, newContent: null });
             }
 
             if (workspace) {

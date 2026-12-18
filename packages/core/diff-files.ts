@@ -137,16 +137,35 @@ function isTypeChange(before: DiffFile | undefined, after: DiffFile): boolean {
 /**
  * Whether the diffs run from the newest commit to the oldest, as `git log -p`
  * prints them. The versions tell: going forward, a file starts from what an
- * earlier diff made of it. Without a file that says so, `logged` decides.
+ * earlier diff made of it, and a name is there only between the diff that gives
+ * it to a file and the one that takes it away. Without a file that says so,
+ * `logged` decides.
  */
 function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
   const startedFrom = new Map<string, string>();
   const ledTo = new Map<string, string>();
+  /** Whether each path was there before and after the last diff that names it. */
+  const there = new Map<string, { before: boolean; after: boolean }>();
   const keep = (versions: Map<string, string>, path: string, version: string | undefined) =>
     version === undefined ? versions.delete(path) : versions.set(path, version);
   let forward = 0;
   let backward = 0;
   for (const diff of diffs) {
+    const before = new Set<string>();
+    const after = new Set<string>();
+    for (const file of diff) {
+      if (file.status !== "added" && !isCopiedFile(file)) before.add(file.oldPath ?? file.path);
+      if (file.status !== "deleted") after.add(file.path);
+    }
+    for (const path of new Set([...before, ...after])) {
+      const now = { before: before.has(path), after: after.has(path) };
+      const last = there.get(path);
+      const follows = last?.after === now.before;
+      const precedes = last?.before === now.after;
+      if (last && follows && !precedes) forward++;
+      if (last && precedes && !follows) backward++;
+      there.set(path, now);
+    }
     const changes = diff.map((file) => {
       const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/m.exec(patchFileHeader(file.patch).join("\n"));
       const from = file.oldPath ?? file.path;

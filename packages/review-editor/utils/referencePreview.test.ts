@@ -42,6 +42,14 @@ describe('a file changed by several commits of a patch', () => {
   });
 });
 
+test('a hunk quoted in the next commit\'s message is no line of the file before it', () => {
+  const change = 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -2 +2 @@\n-old();\n+work();\n';
+  const next = `-- \n2.43.0\n\nFrom ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n@@ -2 +2 @@\n-old();\n+quoted();\n---\n`;
+  const file = patchPreviewFile(describePatchFiles(parseDiffToFiles(change + next)).owners.get('a.ts')!);
+  expect(file.patch).toBe(change);
+  expect(readPatchLines(file.patch, 'new', 2, 2)).toBe('work();');
+});
+
 describe('unchanged reference files', () => {
   // Inventing a trailing line or an addition would give comments incorrect coordinates/sides.
   for (const content of ['first\nlast\n', 'first\nlast', '\n', 'first\n\n', 'first\r\nlast\r\n']) {

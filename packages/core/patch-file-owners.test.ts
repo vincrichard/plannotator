@@ -5,6 +5,7 @@ import { parseDiffToFiles, patchFileOwners, splitPatchDiffs } from "./diff-files
 const edit = (path: string, text: string) => `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+${text}\n`;
 const move = (verb: "rename" | "copy", from: string, to: string) => `diff --git a/${from} b/${to}\nsimilarity index 100%\n${verb} from ${from}\n${verb} to ${to}\n`;
 const drop = (path: string) => `diff --git a/${path} b/${path}\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/${path}\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n`;
+const create = (path: string, text: string) => `diff --git a/${path} b/${path}\nnew file mode 100644\nindex 0000000..3333333\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1 @@\n+${text}\n`;
 const mail = (body = "") => `-- \n2.43.0\n\nFrom ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n${body}\n---\n`;
 
 /** Every path the patch names, as "path: owning file, its last added line". */
@@ -28,7 +29,7 @@ describe("patchFileOwners", () => {
   });
 
   test("a name given up and taken again belongs to the file that has it now", () => {
-    expect(owned(move("rename", "a.ts", "b.ts") + mail() + edit("a.ts", "again"))).toEqual({ "a.ts": "a.ts again", "b.ts": "b.ts renamed" });
+    expect(owned(move("rename", "a.ts", "b.ts") + mail() + create("a.ts", "again"))).toEqual({ "a.ts": "a.ts again", "b.ts": "b.ts renamed" });
     // Within one diff both files are named after the same starting version, whatever their order.
     expect(owned(move("rename", "a.ts", "b.ts") + move("rename", "b.ts", "a.ts"))).toEqual({ "a.ts": "a.ts renamed", "b.ts": "b.ts renamed" });
   });
@@ -72,6 +73,23 @@ describe("patchFileOwners", () => {
     }
   });
 
+  test("a name that a commit takes away or gives tells the order, with no version to go by", () => {
+    const log = `\ncommit ${"b".repeat(40)}\nAuthor: A\n\n    message\n\n`;
+    const moved = move("rename", "b.ts", "d.ts");
+    for (const [name, commits, expected] of [
+      ["edited, then moved", [edit("b.ts", "edited"), moved], { "b.ts": "d.ts renamed", "d.ts": "d.ts renamed" }],
+      ["moved, then edited", [moved, edit("d.ts", "edited")], { "b.ts": "d.ts edited", "d.ts": "d.ts edited" }],
+    ] as const) {
+      // `git log -p`, with --reverse and without, and the same as mails.
+      for (const header of [log, mail()]) for (const order of [commits, [...commits].reverse()]) {
+        expect({ name, owned: owned(header + order.join(header)) }).toEqual({ name, owned: expected });
+      }
+    }
+    // A copy takes nothing away: its source may have been edited before or after it.
+    const copied = [edit("b.ts", "edited"), move("copy", "b.ts", "d.ts")];
+    for (const order of [copied, [...copied].reverse()]) expect(splitPatchDiffs(parseDiffToFiles(order.join(log)))[0]![0]!.patch).toStartWith(order[1]!);
+  });
+
   test("every former name follows the file's later changes, in time that grows with the patch", () => {
     const count = 20_000;
     const names = Array.from({ length: count }, (_, i) => `f${i}.ts`);
@@ -92,8 +110,7 @@ describe("patchFileOwners", () => {
   });
 
   test("a symlink that becomes a file is one diff, and the file has the name", () => {
-    const created = `diff --git a/b.ts b/b.ts\nnew file mode 100644\nindex 0000000..3333333\n--- /dev/null\n+++ b/b.ts\n@@ -0,0 +1 @@\n+file\n`;
-    const files = parseDiffToFiles(edit("a.ts", "new") + drop("b.ts").replace("100644", "120000") + created + move("copy", "a.ts", "c.ts"));
+    const files = parseDiffToFiles(edit("a.ts", "new") + drop("b.ts").replace("100644", "120000") + create("b.ts", "file") + move("copy", "a.ts", "c.ts"));
     expect(splitPatchDiffs(files)).toHaveLength(1);
     expect(patchFileOwners(files).get("b.ts")).toBe(files[2]!);
   });

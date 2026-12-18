@@ -305,7 +305,7 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       });
     });
 
-    test.if(hasRipgrep)("renamed, copied and twice-changed files are each searched once, in their last version", async () => {
+    test.if(hasRipgrep)("a twice-changed file is searched in its last version, and one only moved or copied not at all", async () => {
       const { root, patch } = repoAndDiff({ "a.ts": "function marker(a) {}\n", "prev.ts": "marker(0);\n", "original.ts": "marker(7);\n" }, (git, write) => {
         write("a.ts", "function marker(b) {}\n");
         git("mv", "prev.ts", "next.ts");
@@ -319,11 +319,11 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       expect(patch).toContain("copy from original.ts");
       await review(root, patch, async (find, read, hover) => {
         expect((await find("marker")).sort()).toEqual([
-          "a.ts:2 definition function marker(c) {}", "copied.ts:1 reference marker(7);", "next.ts:1 reference marker(0);", "original.ts:1 reference marker(7);",
+          "a.ts:2 definition function marker(c) {}", "original.ts:1 reference marker(7);",
         ]);
         expect((await hover("marker")).definition.signature).toBe("function marker(c) {}");
         expect(await read("a.ts")).toEqual({ oldContent: "function marker(b) {}\n", newContent: "\nfunction marker(c) {}\n" });
-        expect(await read("next.ts")).toEqual({ oldContent: "marker(0);\n", newContent: "marker(0);\n" });
+        for (const path of ["next.ts", "prev.ts", "copied.ts"]) expect(await read(path)).toEqual({ oldContent: null, newContent: null });
         expect((await read("original.ts")).newContent).toBe("marker(7);\n");
       });
     });
@@ -404,9 +404,9 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
     });
 
     test("a file is read whatever the next mail's message looks like, by both routes", async () => {
-      const { root, patch } = repoAndDiff({ "a.ts": "before();\n", "old.ts": "function reviewed() {}\n" }, (git, write) => {
-        git("mv", "old.ts", "new.ts");
-        git("commit", "-qm", "move");
+      const { root, patch } = repoAndDiff({ "a.ts": "before();\n", "b.ts": "function old() {}\n" }, (git, write) => {
+        write("b.ts", "function reviewed() {}\n");
+        git("commit", "-qam", "edit");
         write("a.ts", "after();\n");
         git("commit", "-qam", "change\n\nBinary files are no longer read.\n@@ -1 +1 @@ is how a hunk starts.");
         return git("format-patch", "--stdout", "-M", "-2");
@@ -414,14 +414,28 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       const server = await start({ rawPatch: patch, patchBacking: await resolvePatchBacking(gitRuntime, patch, root) });
       try {
         const reviewed = "function reviewed() {}\n";
-        expect(await (await fetch(`${server.url}/api/file-content?path=new.ts`)).json()).toEqual({ oldContent: reviewed, newContent: reviewed });
-        expect(await (await fetch(`${server.url}/api/code-nav/file?path=new.ts`)).json()).toEqual({ content: reviewed });
+        expect(await (await fetch(`${server.url}/api/file-content?path=b.ts`)).json()).toEqual({ oldContent: "function old() {}\n", newContent: reviewed });
+        expect(await (await fetch(`${server.url}/api/code-nav/file?path=b.ts`)).json()).toEqual({ content: reviewed });
       } finally {
         server.stop();
       }
     });
 
-    test.if(hasRipgrep)("a moved file is not searched in another branch's version of its old name", async () => {
+    test.if(hasRipgrep)("a file that was binary before a later commit's text opens by both routes, where its references are", async () => {
+      const tail = `${"// padding\n".repeat(15)}function widget() {}\n`;
+      const { root, patch } = repoAndDiff({ "a.ts": "before();\n", "b.ts": "binary\0old\n" }, (git, write) => {
+        write("a.ts", "after();\n");
+        for (const word of ["first", "second"]) { write("b.ts", `// ${word}\n${tail}`); git("commit", "-qam", word); }
+        return git("format-patch", "--stdout", "-2");
+      });
+      expect(patch).toContain("GIT binary patch");
+      await review(root, patch, async (find, read) => {
+        expect(await find("widget")).toEqual(["b.ts:17 definition function widget() {}"]);
+        expect((await read("b.ts")).newContent).toBe(`// second\n${tail}`);
+      });
+    });
+
+    test.if(hasRipgrep)("a moved file is not searched in any version of its old name", async () => {
       const { root, git, write } = repoAndDiff({ "a.ts": "before();\n", "old.ts": "function reviewed() {}\n" }, (git, write) => {
         git("checkout", "-qb", "reviewed");
         git("mv", "old.ts", "new.ts");
@@ -434,17 +448,21 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       git("commit", "-qam", "parallel");
       await review(root, git("diff", "-M", "reviewed~1", "reviewed"), async (find) => {
         expect(await find("unrelated")).toEqual([]);
-        expect(await find("reviewed")).toEqual(["new.ts:1 definition function reviewed() {}"]);
+        expect(await find("reviewed")).toEqual([]);
       });
     });
 
-    test.if(process.platform !== "win32")("a ripgrep that is killed leaves the patch's own answer, marked as not complete", async () => {
-      const { root, patch } = repoAndDiff({ "a.ts": "before();\n", "unchanged.ts": "after();\n" }, (git, write) => {
+    for (const [killed, stub] of [
+      ["", '[ "$1" = --version ] || kill -TERM $$'],
+      // Enough uses for a second search, of definitions only.
+      [" while it looks for definitions past the uses it listed", `for arg; do [ "$arg" = --regexp ] && kill -TERM $$; done\nexec '${Bun.which("rg")}' "$@"`],
+    ] as const) test.if(process.platform !== "win32" && hasRipgrep)(`a ripgrep that is killed${killed} leaves the patch's own answer, marked as not complete`, async () => {
+      const { root, patch } = repoAndDiff({ "a.ts": "before();\n", "unchanged.ts": `${"after();\n".repeat(150)}function after() {}\n` }, (git, write) => {
         write("a.ts", "function after() {}\n");
         return git("diff");
       });
       const bin = tempDir();
-      writeFileSync(join(bin, "rg"), "#!/bin/sh\n[ \"$1\" = --version ] || kill -TERM $$\n", { mode: 0o700 });
+      writeFileSync(join(bin, "rg"), `#!/bin/sh\n${stub}\n`, { mode: 0o700 });
       // In a process of its own: Bun looks programs up in the PATH it was started with.
       const script = `
         const { startReviewServer } = await import(${JSON.stringify(join(import.meta.dir, runtime === "Pi" ? "../../apps/pi-extension/server" : "./review"))});
@@ -461,7 +479,7 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       });
       const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
       const answer = JSON.parse(/^ANSWER (.*)$/m.exec(stdout)?.[1] ?? JSON.stringify({ stdout, stderr }));
-      expect(answer).toMatchObject({ backend: "search", searchScope: "patch", complete: false, references: [] });
+      expect(answer).toMatchObject({ backend: "search", searchScope: "patch", complete: false, references: [], stats: { capped: false } });
       expect(answer.definitions.map((hit: any) => `${hit.filePath}:${hit.line}`)).toEqual(["a.ts:1"]);
     }, 30_000);
 

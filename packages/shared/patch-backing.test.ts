@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runtime as git } from "../server/git";
@@ -57,6 +57,19 @@ function repoWithPatch(base: Files, change: (root: string) => void, diffArgs: st
 
 const numbered = (count: number, edits: Record<number, string> = {}) =>
   Array.from({ length: count }, (_, i) => `${edits[i + 1] ?? `line ${i + 1}`}\n`).join("");
+
+const nothing = { oldContent: null, newContent: null };
+
+/** The git processes `use` starts. */
+async function counting(use: (counted: ReviewGitRuntime) => Promise<void>): Promise<number> {
+  let calls = 0;
+  await use({
+    ...git,
+    runGit: (...args) => { calls++; return git.runGit(...args); },
+    runGitBytes: (...args) => { calls++; return git.runGitBytes!(...args); },
+  });
+  return calls;
+}
 
 describe("resolvePatchBacking", () => {
   test("finds the repository from any of its folders, with short and full ids", async () => {
@@ -236,7 +249,7 @@ describe("a patch of several commits", () => {
       expect((await resolvePatchBacking(git, text, dir)).kind).toBe("checkout");
       const read = async (path: string) => (await readPatchBackedFile(git, dir, text, path)).newContent;
       expect(await read("a.ts")).toBe(newest);
-      // b.ts is one file before the patch and another after it, and nothing in the patch tells which HEAD holds.
+      // Both were only moved.
       expect([await read("b.ts"), await read("c.ts")]).toEqual([null, null]);
     }
   });
@@ -265,22 +278,12 @@ describe("a patch of several commits", () => {
       expect((await resolvePatchBacking(git, text, source)).kind).toBe("checkout");
       for (const path of ["old.ts", "new.ts"]) {
         const content = run(source, "show", `HEAD:${path}`);
-        expect([path, (await readPatchBackedFile(git, source, text, path)).newContent]).toEqual([path, content]);
+        // new.ts was only moved, so the patch names no version of it; its lines are known all the same.
+        expect([path, (await readPatchBackedFile(git, source, text, path)).newContent]).toEqual([path, path === "new.ts" ? null : content]);
         expect(shownLines(readPatchSections(text).owners.get(path)!)).toEqual([{ start: 1, lines: [content.trimEnd()] }]);
       }
     }
   });
-
-  /** The git processes `use` starts. */
-  async function counting(use: (counted: ReviewGitRuntime) => Promise<void>): Promise<number> {
-    let calls = 0;
-    await use({
-      ...git,
-      runGit: (...args) => { calls++; return git.runGit(...args); },
-      runGitBytes: (...args) => { calls++; return git.runGitBytes!(...args); },
-    });
-    return calls;
-  }
 
   test("git runs a handful of times, however many files and commits there are", async () => {
     const files = (edit: string): Files => Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i}.ts`, `${numbered(9)}${edit}${i}\n`]));
@@ -316,9 +319,7 @@ describe("a patch of several commits", () => {
     expect((await resolvePatchBacking(git, patch, root)).kind).toBe("checkout");
     const read = (path: string) => readPatchBackedFile(git, root, patch, path);
     expect(await read("a.ts")).toEqual({ oldContent: first, newContent: second });
-    const moved = numbered(8, { 2: "two" });
-    expect(await read("moved.ts")).toEqual({ oldContent: moved, newContent: moved });
-    expect(await read("b.ts")).toEqual({ oldContent: moved, newContent: moved });
+    expect([await read("moved.ts"), await read("b.ts")]).toEqual([nothing, nothing]);
     expect(await read("c.ts")).toEqual({ oldContent: "soon\n", newContent: null });
   });
 });
@@ -519,141 +520,101 @@ describe("readPatchBackedFile", () => {
     expect(await readPatchBackedFile(git, two.source, withoutFirst, "a.ts")).toEqual(nothing);
   });
 
-  test("a file moved or copied without a change reads as what it was made from", async () => {
+  test("a file only moved, copied or given another mode is not shown, and every other file still is", async () => {
     const { source, root, patch } = repoWithPatch(
-      { "a.ts": numbered(9), "moved.ts": "moved\n", "source.ts": numbered(20) },
+      { "a.ts": numbered(9), "moved.ts": "moved\n", "source.ts": numbered(20), "original.ts": numbered(12), "tool.ts": "tool\n" },
       (dir) => {
-        write(dir, { "a.ts": numbered(9, { 4: "changed" }), "renamed.ts": "moved\n", "copy.ts": numbered(20), "source.ts": numbered(20, { 5: "five" }) });
-        rmSync(join(dir, "moved.ts"));
-      },
-      ["-C"],
-    );
-    expect(patch).toContain("rename from moved.ts");
-    expect(patch).toContain("copy from source.ts");
-    for (const dir of [root, source]) {
-      const read = (path: string) => readPatchBackedFile(git, dir, patch, path);
-      expect(await read("renamed.ts")).toEqual({ oldContent: "moved\n", newContent: "moved\n" });
-      // Taken before the same commit changed its source.
-      expect(await read("copy.ts")).toEqual({ oldContent: numbered(20), newContent: numbered(20) });
-      expect(await read("source.ts")).toEqual({ oldContent: numbered(20), newContent: numbered(20, { 5: "five" }) });
-    }
-  });
-
-  test("a pure rename never reads another file that has its new name", async () => {
-    const moved = (extra: Files = {}) => repoWithPatch({ "a.ts": numbered(9), "old.ts": "reviewed\n", ...extra }, (dir) => {
-      write(dir, { "a.ts": numbered(9, { 4: "changed" }) });
-      run(dir, "mv", "old.ts", "new.ts");
-    });
-    const { root, source, patch } = moved();
-    expect(patch).toContain("rename from old.ts");
-    const read = async (dir: string, text = patch, path = "new.ts") => (await readPatchBackedFile(git, dir, text, path)).newContent;
-    write(root, { "new.ts": "untracked\n" });
-    expect(await read(root)).toBe("reviewed\n");
-    run(source, "commit", "-qam", "applied");
-    write(source, { "new.ts": "edited since\n", "old.ts": "untracked\n" });
-    expect(await read(source)).toBe("reviewed\n");
-    rmSync(join(source, "old.ts"));
-    // Two candidates are one too many, whatever a.ts says about the patch being applied, unless the history has the move.
-    for (const dir of [root, source]) {
-      for (const state of [{ "a.ts": numbered(9) }, { "a.ts": numbered(9, { 4: "changed" }) }, { "a.ts": "rewritten\n" }]) {
-        write(dir, { ...state, "old.ts": "reviewed\n", "new.ts": "another file\n" });
+        write(dir, { "a.ts": numbered(9, { 4: "changed" }), "copy.ts": numbered(20), "source.ts": numbered(20, { 5: "five" }), "copied.ts": numbered(12) });
+        run(dir, "mv", "moved.ts", "renamed.ts");
         run(dir, "add", "-A");
-        run(dir, "commit", "-q", "--allow-empty", "-m", "both names taken");
-        expect(await read(dir)).toBe(dir === source ? "reviewed\n" : null);
-      }
-      // Unless they are the same.
-      write(dir, { "new.ts": "reviewed\n" });
-      run(dir, "commit", "-qam", "the same file twice");
-      expect(await read(dir)).toBe("reviewed\n");
+        run(dir, "update-index", "--chmod=+x", "tool.ts");
+        chmodSync(join(dir, "tool.ts"), 0o755);
+      },
+      ["-C", "--find-copies-harder"],
+    );
+    for (const line of ["rename from moved.ts", "copy from source.ts", "copy from original.ts", "new mode 100755"]) expect(patch).toContain(line);
+    for (const dir of [root, source]) {
+      expect((await resolvePatchBacking(git, patch, dir)).kind).toBe("checkout");
+      const read = (path: string) => readPatchBackedFile(git, dir, patch, path);
+      for (const path of ["moved.ts", "renamed.ts", "copy.ts", "copied.ts", "tool.ts"]) expect({ path, file: await read(path) }).toEqual({ path, file: nothing });
+      expect(await read("source.ts")).toEqual({ oldContent: numbered(20), newContent: numbered(20, { 5: "five" }) });
+      // The patch leaves the copy's source alone, so it is the working tree's.
+      expect(await read("original.ts")).toEqual({ oldContent: numbered(12), newContent: numbered(12) });
+    }
+  });
+
+  test("neither the checkout nor its history ever stands in for a file that has no id", async () => {
+    const commit = (dir: string, files: Files = {}) => { write(dir, files); run(dir, "add", "-A"); run(dir, "commit", "-q", "--allow-empty", "-m", "step"); };
+    /** A repository where the patch moves old.ts to new.ts, staged there after `before` set the scene. */
+    const start = (before: (dir: string) => void = () => {}) => {
+      const { source } = repoWithPatch({ "a.ts": numbered(9), "old.ts": "reviewed\n" }, () => {});
+      before(source);
+      write(source, { "a.ts": numbered(9, { 4: "changed" }) });
+      run(source, "mv", "old.ts", "new.ts");
+      run(source, "add", "-A");
+      return { source, patch: run(source, "diff", "--cached", "-M") };
+    };
+    const places: Record<string, () => { source: string; patch: string }> = {
+      "an earlier, obsolete copy under the new name": () => start((dir) => {
+        commit(dir, { "old.ts": "obsolete\n", "new.ts": "obsolete\n" });
+        run(dir, "rm", "-q", "new.ts");
+        commit(dir, { "old.ts": "reviewed\n" });
+      }),
+      "an edit after the patch": () => { const at = start(); commit(at.source); commit(at.source, { "new.ts": "later\n" }); return at; },
+      "another branch's version of the old name": () => {
+        const at = start();
+        run(at.source, "checkout", "-q", "-b", "reviewed");
+        commit(at.source);
+        run(at.source, "checkout", "-q", "-b", "parallel", "main");
+        commit(at.source, { "old.ts": "unrelated\n" });
+        return at;
+      },
+      "untracked files under both names": () => { const at = start(); run(at.source, "reset", "-q", "--hard"); write(at.source, { "old.ts": "untracked\n", "new.ts": "untracked\n" }); return at; },
+    };
+    for (const [name, make] of Object.entries(places)) {
+      const { source, patch } = make();
+      expect(patch).toContain("similarity index 100%\nrename from old.ts");
+      expect({ name, backing: (await resolvePatchBacking(git, patch, source)).kind }).toEqual({ name, backing: "checkout" });
+      const calls = await counting(async (counted) => {
+        for (const path of ["new.ts", "old.ts"]) expect({ name, path, file: await readPatchBackedFile(counted, source, patch, path) }).toEqual({ name, path, file: nothing });
+      });
+      expect({ name, calls }).toEqual({ name, calls: 0 }); // Not even asked about.
     }
 
-    const [x, y] = ["first ", "second "].map((word) => word.repeat(99).replaceAll(" ", "\n")) as [string, string];
-    const { root: before, source: applied, patch: swap } = repoWithPatch({ "a.ts": numbered(9), "x.ts": x, "y.ts": y }, (dir) => {
-      write(dir, { "a.ts": numbered(9, { 4: "changed" }), "x.ts": y, "y.ts": x });
-    }, ["-B"]);
-    expect(swap.match(/^rename from/gm)).toHaveLength(2);
-    run(applied, "commit", "-qam", "applied");
-    for (const dir of [before, applied]) expect([await read(dir, swap, "x.ts"), await read(dir, swap, "y.ts")]).toEqual([null, null]);
+    const { source, patch } = start((dir) => { chmodSync(join(dir, "old.ts"), 0o755); });
+    commit(source);
+    const modeOnly = patch.replace(/^similarity index .*\nrename from .*\nrename to .*\n/m, "").replaceAll("b/new.ts", "b/old.ts");
+    expect(modeOnly).toContain("diff --git a/old.ts b/old.ts\nold mode 100644\nnew mode 100755\n");
+    commit(source, { "old.ts": "later\n" });
+    expect(await readPatchBackedFile(git, source, modeOnly, "old.ts")).toEqual(nothing);
   });
 
-  test("a file moved by the patch and edited since is read as it was moved, or not at all", async () => {
-    const start = () => repoWithPatch({ "a.ts": numbered(9), "old.ts": "reviewed\n" }, (dir) => {
-      write(dir, { "a.ts": numbered(9, { 4: "changed" }) });
-      run(dir, "mv", "old.ts", "new.ts");
-    });
-    const commit = (dir: string, message: string) => { run(dir, "add", "-A"); run(dir, "commit", "-q", "-m", message); };
-    const nothing = { oldContent: null, newContent: null };
-
-    const applied = start();
-    commit(applied.source, "the patch");
-    write(applied.source, { "new.ts": "later\n" });
-    commit(applied.source, "later");
-    let calls = 0;
-    const counted: ReviewGitRuntime = { ...git, runGit: (...args) => { calls++; return git.runGit(...args); } };
-    const read = () => readPatchBackedFile(counted, applied.source, applied.patch, "new.ts");
-    expect(await read()).toEqual({ oldContent: "reviewed\n", newContent: "reviewed\n" });
-    // The history is searched once, not for every question about the patch.
-    const first = calls;
-    await read();
-    expect(calls - first).toBe(1);
-
-    // Moved and edited in one commit: what was moved is nowhere under the new name.
-    const squashed = start();
-    write(squashed.source, { "new.ts": "later\n" });
-    commit(squashed.source, "the patch and more");
-    expect(await readPatchBackedFile(git, squashed.source, squashed.patch, "new.ts")).toEqual(nothing);
-
-    // Moved twice, with another content each time: nothing says which one the patch is.
-    run(applied.source, "mv", "new.ts", "old.ts");
-    commit(applied.source, "back");
-    run(applied.source, "mv", "old.ts", "new.ts");
-    commit(applied.source, "again");
-    const again = `${applied.patch}\n`; // Not the patch answered for above.
-    expect(await readPatchBackedFile(git, applied.source, again, "new.ts")).toEqual(nothing);
-  });
-
-  test("a pure rename is never read from another branch's version of its old name", async () => {
-    const nothing = { oldContent: null, newContent: null };
-    const { source, root, patch } = repoWithPatch({ "a.ts": numbered(9), "old.ts": "reviewed\n" }, (dir) => {
-      write(dir, { "a.ts": numbered(9, { 4: "changed" }) });
-      run(dir, "mv", "old.ts", "new.ts");
-    });
-    const diverge = (dir: string) => {
-      run(dir, "checkout", "-q", "-b", "parallel", "main");
-      write(dir, { "old.ts": "unrelated\n" });
-      run(dir, "commit", "-qam", "parallel edit");
-    };
-    // The repository has the rename on another branch: that is what was reviewed.
-    run(source, "checkout", "-q", "-b", "reviewed");
-    run(source, "commit", "-qam", "the patch");
-    diverge(source);
-    expect((await resolvePatchBacking(git, patch, source)).kind).toBe("checkout");
-    expect(await readPatchBackedFile(git, source, patch, "new.ts")).toEqual({ oldContent: "reviewed\n", newContent: "reviewed\n" });
-    // It was never fetched: HEAD's file may or may not be the one, and nothing here says which.
-    const unfetched = `${patch}\n`; // Not the patch answered for above.
-    expect((await readPatchBackedFile(git, root, unfetched, "new.ts")).newContent).toBe("reviewed\n"); // The only version there ever was.
-    diverge(root);
-    expect((await resolvePatchBacking(git, unfetched, root)).kind).toBe("checkout");
-    expect(await readPatchBackedFile(git, root, unfetched, "new.ts")).toEqual(nothing);
-    // A history that cannot be read settles nothing either.
-    run(root, "checkout", "-q", "main");
-    run(root, "branch", "-qD", "parallel");
-    const silent: ReviewGitRuntime = { ...git, runGit: (args, options) => args.includes("log") ? Promise.resolve({ stdout: "", stderr: "", exitCode: 124 }) : git.runGit(args, options) };
-    expect(await readPatchBackedFile(silent, root, `${patch}\n\n`, "new.ts")).toEqual(nothing);
-  });
-
-  test("a later message that reads like a binary change does not hide the repository or the moved file", async () => {
-    const { source } = repoWithPatch({ "a.ts": numbered(9), "old.ts": "reviewed\n" }, (dir) => run(dir, "mv", "old.ts", "new.ts"));
-    run(source, "commit", "-qm", "move");
+  test("a later message that reads like a binary change does not hide the repository or the file before it", async () => {
+    const { source } = repoWithPatch({ "a.ts": numbered(9), "old.ts": "reviewed\n" }, (dir) => write(dir, { "old.ts": "edited\n" }));
+    run(source, "commit", "-qm", "edit");
     write(source, { "a.ts": numbered(9, { 4: "changed" }) });
     run(source, "commit", "-qam", "second\n\nBinary files are no longer read.\n@@ -1 +1 @@ is how a hunk starts.");
     const patch = run(source, "format-patch", "--stdout", "-M", "-2");
     expect(patch).toContain("\nBinary files are");
     expect(await resolvePatchBacking(git, patch, source)).toEqual({ kind: "checkout", root: source });
-    expect((await readPatchBackedFile(git, source, patch, "new.ts")).newContent).toBe("reviewed\n");
+    expect(await readPatchBackedFile(git, source, patch, "old.ts")).toEqual({ oldContent: "reviewed\n", newContent: "edited\n" });
   });
 
-  test("a copy made in the same commit as a symlink becoming a file is still taken before its source changed", async () => {
+  test("a file that was binary is read once a later commit has text for it, and not before", async () => {
+    const { source } = repoWithPatch({ "a.ts": numbered(9), "b.ts": "binary\0old\n" }, () => {});
+    for (const [a, b] of [["one", "// first\n"], ["two", "// second\n"]] as const) {
+      write(source, { "a.ts": numbered(9, { 4: a }), "b.ts": b });
+      run(source, "commit", "-qam", a);
+    }
+    const both = run(source, "format-patch", "--stdout", "-2");
+    expect(both).toContain("GIT binary patch");
+    expect(await readPatchBackedFile(git, source, both, "b.ts")).toEqual({ oldContent: "// first\n", newContent: "// second\n" });
+    const first = run(source, "diff", "HEAD~2", "HEAD~1");
+    expect((await resolvePatchBacking(git, first, source)).kind).toBe("checkout");
+    expect(await readPatchBackedFile(git, source, first, "b.ts")).toEqual(nothing);
+  });
+
+  test("a symlink that becomes a file is read as that file, beside a copy made in the same commit", async () => {
     const { source } = repoWithPatch({ "a.txt": numbered(30) }, (dir) => symlinkSync("a.txt", join(dir, "b")));
     run(source, "commit", "-qam", "link");
     const root = join(tempDir(), "clone");
@@ -665,7 +626,7 @@ describe("readPatchBackedFile", () => {
     expect(patch).toContain("deleted file mode 120000");
     expect(patch).toContain("copy from a.txt");
     expect((await resolvePatchBacking(git, patch, root)).kind).toBe("checkout");
-    expect((await readPatchBackedFile(git, root, patch, "c.txt")).newContent).toBe(numbered(30));
+    expect((await readPatchBackedFile(git, root, patch, "c.txt")).newContent).toBeNull();
     expect((await readPatchBackedFile(git, root, patch, "b")).newContent).toBe("a file now\n");
   });
 
