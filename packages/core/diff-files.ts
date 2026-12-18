@@ -25,8 +25,6 @@ export interface DiffFile {
   additions: number;
   deletions: number;
   status: DiffFileStatus;
-  /** On the patch's first file: what comes before it, such as the first commit's header. `patch` has those of the later ones. */
-  preamble?: string;
 }
 
 /** ANSI CSI sequences (SGR color/bold `\x1b[1;31m`, the bare reset `\x1b[m`, …). */
@@ -86,7 +84,6 @@ export function parseDiffToFiles(rawPatch: string): DiffFile[] {
   // exactly like "no changes" (#1661). The VCS runners turn color off; this
   // covers patches from anywhere else (piped patch files, older servers).
   const plainPatch = stripPatchColor(rawPatch);
-  const preamble = plainPatch.slice(0, Math.max(0, plainPatch.search(/^diff --git /m)));
   for (const chunk of splitDiffChunks(plainPatch)) {
     // `patch` keeps the next commit's header, which tells the commits apart.
     const lines = displayPatch(chunk).split("\n");
@@ -112,7 +109,6 @@ export function parseDiffToFiles(rawPatch: string): DiffFile[] {
       additions,
       deletions,
       status: deriveStatus(lines, oldPath, newPath),
-      ...(preamble && !files.length && { preamble }),
     });
   }
 
@@ -145,10 +141,12 @@ function isTypeChange(before: DiffFile | undefined, after: DiffFile): boolean {
  * Whether the diffs run from the newest commit to the oldest, as `git log -p`
  * prints them. The versions tell: going forward, a file starts from what an
  * earlier diff made of it, and a name is there only between the diff that gives
- * it to a file and the one that takes it away. Without a file that says so,
- * `git log` (`logged`) runs the way that fewer versions contradict, or else
- * backward, unless the dates of its commits only go up (`--reverse`). Mails run
- * forward, whenever their commits were written.
+ * it to a file and the one that takes it away.
+ *
+ * Without a file that says so, each format runs its own way: `git log`
+ * (`logged`) backward, mails forward. Nothing else tells. A rebase or a
+ * cherry-pick keeps the dates commits were written on, and versions need not
+ * connect in a log that is filtered or has merged branches.
  */
 function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
   const startedFrom = new Map<string, string>();
@@ -159,9 +157,6 @@ function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
     version === undefined ? versions.delete(path) : versions.set(path, version);
   let forward = 0;
   let backward = 0;
-  /** Versions that do not connect going that way. */
-  let notForward = 0;
-  let notBackward = 0;
   for (const diff of diffs) {
     const before = new Set<string>();
     const after = new Set<string>();
@@ -189,8 +184,6 @@ function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
         // A change and its revert fit both ways.
         if (follows && !precedes) forward++;
         if (precedes && !follows) backward++;
-        if (led !== undefined && !follows) notForward++;
-        if (started !== undefined && !precedes) notBackward++;
       }
       // Without ids the content did not change: what is known of it goes along to its other name.
       return { file, from, old: index?.[1] ?? started, new: index?.[2] ?? led };
@@ -209,15 +202,7 @@ function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
       if (file.status !== "deleted") keep(ledTo, file.path, version.new);
     }
   }
-  if (backward !== forward) return backward > forward;
-  if (!logged) return false;
-  // Dates come last: a rebase keeps the ones the commits were written on.
-  if (notForward !== notBackward) return notForward > notBackward;
-  const dates = diffs.flat()
-    .flatMap((file) => [file.preamble ?? "", file.patch])
-    .flatMap((text) => [...text.matchAll(/^Date:(.+)$/gm)].map((line) => Date.parse(line[1]!)))
-    .filter((date) => !Number.isNaN(date));
-  return dates.length < 2 || dates.some((date, i) => i > 0 && date <= dates[i - 1]!);
+  return backward === forward ? logged : backward > forward;
 }
 
 /**

@@ -98,48 +98,48 @@ describe("patchFileOwners", () => {
     for (const order of [copied, [...copied].reverse()]) expect(splitPatchDiffs(parseDiffToFiles(order.join(log)))[0]![0]!.patch).toStartWith(order[1]!);
   });
 
-  test("with nothing else to go by, the dates of `git log` tell --reverse", () => {
-    const log = (day: string) => `\ncommit ${"b".repeat(40)}\nAuthor: A\nDate:   ${day} 10:00:00 2026 +0900\n\n    message\n\n`;
-    const commits = [move("rename", "a.ts", "impl.ts"), create("a.ts", "brandNew"), edit("z.ts", "two")];
-    const series = (order: string[], days: string[]) => owned(order.map((commit, i) => log(days[i]!) + commit).join(""));
-    const right = { "a.ts": "a.ts brandNew", "impl.ts": "impl.ts renamed", "z.ts": "z.ts two" };
-    expect(series(commits, ["Thu Jan 1", "Fri Jan 2", "Sat Jan 3"])).toEqual(right);
-    const newestFirst = [...commits].reverse();
-    for (const days of [["Sat Jan 3", "Fri Jan 2", "Thu Jan 1"], ["Thu Jan 1", "Thu Jan 1", "Thu Jan 1"], ["relative", "2 days ago", "3 days ago"]]) expect(series(newestFirst, days)).toEqual(right);
-    // Mails are in order, whenever their commits were written.
-    const dated = (day: string) => mail().replace("Subject:", `Date: ${day} 2026 10:00:00 +0900\nSubject:`);
-    expect(owned(commits[0] + dated("Sat, 3 Jan") + commits[1] + dated("Fri, 2 Jan") + commits[2])).toEqual(right);
-    // Also when the first mail's own date is there to compare, and the dates only go down.
-    expect(owned([dated("Sun, 4 Jan"), dated("Sat, 3 Jan"), dated("Fri, 2 Jan")].map((header, i) => header + commits[i]).join(""))).toEqual(right);
-  });
-
-  test("versions that do not connect rule a direction out before the dates do, which a rebase can turn around", () => {
-    const log = (day: string) => `commit ${"b".repeat(40)}\nAuthor: A\nDate:   ${day} 10:00:00 2026 +0000\n\n    message\n\n`;
-    const moved = "diff --git a/a.ts b/impl.ts\nsimilarity index 90%\nrename from a.ts\nrename to impl.ts\nindex 7abad84..c518bc2 100644\n--- a/a.ts\n+++ b/impl.ts\n@@ -21 +21,2 @@\n   step19();\n+  extra();\n";
-    const added = create("a.ts", "brandNew").replace("3333333", "5d0435f");
-    const right = { "a.ts": "a.ts brandNew", "impl.ts": "impl.ts   extra();" };
-    for (const [movedOn, addedOn] of [["Sat Jan 3", "Fri Jan 2"], ["Fri Jan 2", "Sat Jan 3"]] as const) {
-      // `git log -p -M -2`, and the same with --reverse.
-      expect(owned(`${log(addedOn)}${added}\n${log(movedOn)}${moved}`)).toEqual(right);
-      expect(owned(`${log(movedOn)}${moved}\n${log(addedOn)}${added}`)).toEqual(right);
-    }
-    // Mails stay in order when one between them is missing, here an edit of the new file.
-    expect(owned(added + mail() + moved)).toEqual({ "a.ts": "impl.ts   extra();", "impl.ts": "impl.ts   extra();" });
-  });
-
-  describe("the first commit's date counts, although it comes before any file", () => {
+  test("with nothing else to go by, `git log` runs newest first and mails oldest first, whatever their dates", () => {
     const log = (day: string) => `commit ${"b".repeat(40)}\nAuthor: A\nDate:   ${day} 10:00:00 2026 +0900\n\n    message\n\n`;
-    const moved = move("rename", "a.ts", "impl.ts");
-    const added = create("a.ts", "brandNew");
-    const right = { "a.ts": "a.ts brandNew", "impl.ts": "impl.ts renamed" };
+    const commits = [move("rename", "a.ts", "impl.ts"), create("a.ts", "brandNew"), edit("z.ts", "two")];
+    const newestFirst = [...commits].reverse();
+    const right = { "a.ts": "a.ts brandNew", "impl.ts": "impl.ts renamed", "z.ts": "z.ts two" };
+    const series = (order: string[], headers: string[]) => owned(order.map((commit, i) => `${headers[i]}${commit}\n`).join(""));
+    // A rebase or a cherry-pick keeps the date a commit was written on, so dates can run either way.
+    for (const days of [["Sat Jan 3", "Fri Jan 2", "Thu Jan 1"], ["Thu Jan 1", "Fri Jan 2", "Sat Jan 3"], ["Sat Jan 10", "Sat Jan 3", "Mon Jan 5"], ["relative", "2 days ago", "3 days ago"]]) {
+      expect({ days, owned: series(newestFirst, days.map(log)) }).toEqual({ days, owned: right });
+    }
+    const dated = (day: string) => mail().replace("Subject:", `Date: ${day} 2026 10:00:00 +0900\nSubject:`);
+    for (const days of [["Thu, 1 Jan", "Fri, 2 Jan", "Sat, 3 Jan"], ["Sun, 4 Jan", "Sat, 3 Jan", "Fri, 2 Jan"]]) {
+      expect({ days, owned: series(commits, days.map(dated)) }).toEqual({ days, owned: right });
+    }
+  });
 
-    test("it alone can rule out --reverse", () => {
-      expect(owned(`${log("Sat Jan 10")}${edit("z.ts", "two")}\n${log("Sat Jan 3")}${added}\n${log("Mon Jan 5")}${moved}`)).toEqual({ ...right, "z.ts": "z.ts two" });
+  describe("versions that do not connect say nothing about the order", () => {
+    const at = (path: string, from: string, to: string, text: string) => edit(path, text).replace("1111111..2222222", `${from}..${to}`);
+    const log = `commit ${"b".repeat(40)}\nAuthor: A\n\n    message\n\n`;
+    const movedAndEdited = (verb: "rename" | "copy", from: string, to: string, ids: string, text: string) =>
+      move(verb, from, to).replace("100%", "90%") + `index ${ids} 100644\n--- a/${from}\n+++ b/${to}\n@@ -1 +1,2 @@\n same\n+${text}\n`;
+
+    test("a new file under the name an edited one gave up", () => {
+      const moved = movedAndEdited("rename", "a.ts", "impl.ts", "7abad84..c518bc2", "extra");
+      const added = create("a.ts", "brandNew").replace("3333333", "5d0435f");
+      expect(owned(`${log}${added}\n${log}${moved}`)).toEqual({ "a.ts": "a.ts brandNew", "impl.ts": "impl.ts extra" });
+      // Mails stay in order when one between them is missing, here an edit of the new file.
+      expect(owned(added + mail() + moved)).toEqual({ "a.ts": "impl.ts extra", "impl.ts": "impl.ts extra" });
     });
 
-    test("two commits have two dates, whichever way they run", () => {
-      expect(owned(`${log("Fri Jan 2")}${moved}\n${log("Sat Jan 3")}${added}`)).toEqual(right);
-      expect(owned(`${log("Sat Jan 3")}${added}\n${log("Fri Jan 2")}${moved}`)).toEqual(right);
+    test("a filtered log, which leaves out the commits in between", () => {
+      const added = create("a.ts", "firstDraft").replace("3333333", "aaaaaaa") + at("shared.ts", "c000000", "c111111", "older");
+      const moved = movedAndEdited("rename", "a.ts", "impl.ts", "bbbbbbb..ccccccc", "extra") + at("shared.ts", "c222222", "c333333", "newer");
+      expect(owned(`${log}${moved}\n${log}${added}`)).toEqual({ "a.ts": "impl.ts extra", "impl.ts": "impl.ts extra", "shared.ts": "shared.ts newer" });
+    });
+
+    test("two branches, which both start from the same version", () => {
+      const main = at("a.ts", "aaaaaaa", "bbbbbbb", "main") + at("z.ts", "d000000", "d111111", "main");
+      const feature = movedAndEdited("copy", "a.ts", "b.ts", "aaaaaaa..ccccccc", "copied") + at("z.ts", "d000000", "d222222", "feature");
+      const files = parseDiffToFiles(`${log}${feature}\n${log}${main}`);
+      expect(splitPatchDiffs(files)).toEqual([files.slice(2), files.slice(0, 2)]);
+      expect(patchFileOwners(files).get("z.ts")).toBe(files[1]!);
     });
   });
 

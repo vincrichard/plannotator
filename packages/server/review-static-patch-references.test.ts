@@ -560,8 +560,6 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
     }, 20_000);
 
     for (const [name, days, log, edited] of [
-      ["`git log -p --reverse`", [1, 2, 3], ["--reverse", "-3"]],
-      ["`git log -p --reverse` of two commits", [2, 3], ["--reverse", "-2"]],
       ["`git log -p` with a rebased commit's older date", [5, 3, 10], ["-3"]],
       ["`git log -p` of a rename with an edit, its date after the new file's,", [3, 2], ["-2"], "function original() {}\nextra();\n"],
     ] as const) test.if(hasRipgrep)(`${name} does not give a new file's code to the one that had its name`, async () => {
@@ -577,6 +575,48 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
         return git("log", "-p", "-M", ...log);
       });
       await review(root, patch, async (find) => expect(await find("brandNew")).toEqual(["a.ts:1 definition function brandNew() {}"]));
+    });
+
+    test.if(hasRipgrep)("a `git log --author` that leaves out commits in between shows no code of a file that was renamed since", async () => {
+      const padding = "step();\n".repeat(20);
+      const { root, patch, git } = repoAndDiff({ "shared.ts": "v0();\n" }, (git, write) => {
+        const commit = (author: string) => { git("add", "-A"); git("commit", "-qm", "change", `--author=${author} <${author}@example.invalid>`); };
+        write("a.ts", `function firstDraft() {}\n${padding}`); write("shared.ts", "v1();\n"); commit("me");
+        write("a.ts", `function reviewed() {}\n${padding}`); write("shared.ts", "v2();\n"); commit("colleague");
+        git("mv", "a.ts", "impl.ts"); write("impl.ts", `function reviewed() {}\n${padding}extra();\n`); write("shared.ts", "v3();\n"); commit("me");
+        git("tag", "tip");
+        return git("log", "-p", "-M", "--author=me@", "-2");
+      });
+      expect(patch.match(/^commit /gm)).toHaveLength(2);
+      // The versions of the commits left out are only in the history of these.
+      git("reset", "-q", "--hard", "tip");
+      await review(root, patch, async (find, read) => {
+        expect(await find("firstDraft")).toEqual([]);
+        expect(await find("reviewed")).toEqual(["impl.ts:1 definition function reviewed() {}"]);
+        expect((await read("shared.ts")).newContent).toBe("v3();\n");
+      });
+    });
+
+    test.if(hasRipgrep)("a `git log` of two merged branches shows the version of the newer commit", async () => {
+      const lines = (first: string, last: string) => `${first}();\n${"step();\n".repeat(20)}${last}();\n`;
+      const { root, patch } = repoAndDiff({ "a.ts": lines("a", "a"), "z.ts": lines("z", "z") }, (git, write) => {
+        git("checkout", "-qb", "mainline");
+        write("a.ts", lines("a", "mainline")); write("z.ts", lines("mainline", "z"));
+        git("commit", "-qam", "mainline");
+        git("checkout", "-qb", "feature", "HEAD~1");
+        write("b.ts", lines("a", "copied")); write("z.ts", lines("z", "feature"));
+        git("add", "-A");
+        git("commit", "-qm", "feature");
+        // The first parent comes first when both were committed in the same second.
+        git("merge", "-qm", "merge", "mainline");
+        return git("log", "-p", "-C", "-C", "-3");
+      });
+      expect(patch.match(/^ {4}\w+$|^copy from .*$/gm)).toEqual(["    merge", "    feature", "copy from a.ts", "    mainline"]);
+      await review(root, patch, async (find, read) => {
+        expect((await read("z.ts")).newContent).toBe(lines("z", "feature"));
+        expect(await find("feature")).toEqual(["z.ts:22 reference feature();"]);
+        expect(await find("mainline")).toEqual(["a.ts:22 reference mainline();"]);
+      });
     });
 
     test("without a checkout there is no file to read", async () => {
