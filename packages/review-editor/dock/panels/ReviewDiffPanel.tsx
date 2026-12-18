@@ -5,7 +5,8 @@ import type { ReviewFileContents } from '../../hooks/useFileContents';
 import type { IDockviewPanelProps } from 'dockview-react';
 import { DiffViewer } from '../../components/DiffViewer';
 import { useReviewState } from '../ReviewStateContext';
-import { getReviewDiffPanelFilePath, type ReviewDiffPanelParams } from '../reviewPanelTypes';
+import { findReviewDiffPanelFile, type ReviewDiffPanelParams } from '../reviewPanelTypes';
+import { displayPatch, fileOccurrences, isOnDiff } from '../../utils/patchFiles';
 import { annotationMatchesPrScope } from '../../utils/annotationScope';
 
 /**
@@ -16,12 +17,8 @@ import { annotationMatchesPrScope } from '../../utils/annotationScope';
  */
 export const ReviewDiffPanel: React.FC<IDockviewPanelProps> = (props) => {
   const state = useReviewState();
-  const filePath =
-    getReviewDiffPanelFilePath(props.params) ??
-    getReviewDiffPanelFilePath(props.api.getParameters<ReviewDiffPanelParams>());
-  const file = filePath
-    ? state.files.find(candidate => candidate.path === filePath)
-    : undefined;
+  const file = findReviewDiffPanelFile(state.files, props.params)
+    ?? findReviewDiffPanelFile(state.files, props.api.getParameters<ReviewDiffPanelParams>());
   return file ? <ReviewFileDiff file={file} /> : (
     <div className="h-full flex items-center justify-center text-muted-foreground text-sm">File not found</div>
   );
@@ -30,7 +27,11 @@ export const ReviewDiffPanel: React.FC<IDockviewPanelProps> = (props) => {
 /** The normal review viewer, also used for targets opened in References. */
 export const ReviewFileDiff: React.FC<{
   file: DiffFile;
-  reference?: { target: SelectedLineRange | null; isActive: boolean; unchanged: boolean; fileContents: ReviewFileContents | null };
+  reference?: {
+    target: SelectedLineRange | null; isActive: boolean; unchanged: boolean; fileContents: ReviewFileContents | null;
+    /** The review's own diff that `file` shows, or shows more of. */
+    source?: DiffFile;
+  };
 }> = ({ file, reference }) => {
   const state = useReviewState();
   const [referenceSelection, setReferenceSelection] = useState<SelectedLineRange | null>(null);
@@ -38,6 +39,9 @@ export const ReviewFileDiff: React.FC<{
     setReferenceSelection(reference?.target ?? null);
   }, [reference?.target]);
   const selection = reference ? referenceSelection : state.pendingSelection;
+  const occurrences = useMemo(() => fileOccurrences(state.files), [state.files]);
+  const fileOccurrence = occurrences.get(reference?.source ?? file);
+  const patch = useMemo(() => displayPatch(file.patch), [file.patch]);
   const isFocusedFile = reference ? reference.isActive : state.focusedFilePath === file.path;
 
   const fileAnnotations = useMemo(
@@ -47,10 +51,11 @@ export const ReviewFileDiff: React.FC<{
       const currentDiffScope = state.prDiffScope;
       return state.allAnnotations.filter((a) =>
         a.filePath === file.path &&
+        isOnDiff(a, fileOccurrence) &&
         annotationMatchesPrScope(a, currentPrUrl, currentDiffScope)
       );
     },
-    [state.allAnnotations, file, state.prMetadata, state.prDiffScope]
+    [state.allAnnotations, file, fileOccurrence, state.prMetadata, state.prDiffScope]
   );
 
   const aiMessagesForFile = useMemo(
@@ -81,9 +86,10 @@ export const ReviewFileDiff: React.FC<{
   // patch, and Pierre briefly reconciles old-patch + new-content → "trailing
   // context mismatch" warnings in the console.
   return (
-    <div key={`${file.path}:${state.reviewBase ?? ''}:${state.activeDiffBase ?? ''}:${state.snapshotId ?? ''}`} className="h-full relative">
+    <div key={`${file.path}:${fileOccurrence ?? ''}:${state.reviewBase ?? ''}:${state.activeDiffBase ?? ''}:${state.snapshotId ?? ''}`} className="h-full relative">
       <DiffViewer
-        patch={file.patch}
+        patch={patch}
+        fileOccurrence={fileOccurrence}
         filePath={file.path}
         fileContents={reference?.fileContents}
         oldPath={file.oldPath}
@@ -145,7 +151,7 @@ export const ReviewFileDiff: React.FC<{
         }
         aiAvailable={state.aiAvailable}
         onAskAI={(question) => state.onAskAIForFile(file.path, question,
-          reference && selection ? { file, range: selection, contents: reference.fileContents } : undefined)}
+          reference && selection ? { file, range: selection, fileOccurrence, contents: reference.fileContents } : undefined)}
         isAILoading={state.isAILoading}
         onViewAIResponse={state.onViewAIResponse}
         aiMessages={aiMessagesForFile}

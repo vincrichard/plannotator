@@ -1,5 +1,6 @@
 import { inlineAnnotationLine } from '../utils/annotationRange';
 import { useDiscussionAnnotations, useReviewDiscussions } from '../hooks/useReviewDiscussions';
+import { displayPatch, fileOccurrences, isOnDiff } from '../utils/patchFiles';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_CODE_VIEW_FILE_METRICS, getSingularPatch, processFile } from '@pierre/diffs';
@@ -423,6 +424,8 @@ export interface AllFilesCodeViewProps {
 // while still keeping filePath <-> itemId maps for constant-time lookups.
 interface ItemIdentity {
   items: CodeViewItem<DiffAnnotationMetadata>[];
+  /** See `fileOccurrences`. */
+  occurrences: Map<DiffFile, number>;
   /** Maps a file path to the CodeView item id that owns it. */
   filePathToItemId: Map<string, string>;
   /** Maps a file path to ALL item ids rendering it (duplicate display paths
@@ -476,11 +479,13 @@ function projectFileAnnotations(
   filePath: string,
   prUrl: string | undefined,
   prDiffScope: string | undefined,
+  fileOccurrence: number | undefined,
 ): DiffLineAnnotation<DiffAnnotationMetadata>[] {
   const reviewAnnotations = annotations
     .filter(
       (a) =>
         a.filePath === filePath &&
+        isOnDiff(a, fileOccurrence) &&
         (a.scope ?? 'line') === 'line' &&
         annotationMatchesPrScope(a, prUrl, prDiffScope),
     )
@@ -509,6 +514,7 @@ function buildItemIdentity(
   const filePathToItemIds = new Map<string, string[]>();
   const itemIdToFilePath = new Map<string, string>();
   const itemIdToFile = new Map<string, DiffFile>();
+  const occurrences = fileOccurrences(files);
   const usedIds = new Set<string>();
   const nextSuffixByBase = new Map<string, number>();
 
@@ -537,7 +543,7 @@ function buildItemIdentity(
     // file (it remains reachable via the tree / single-file panel).
     let fileDiff: FileDiffMetadata;
     try {
-      fileDiff = getSingularPatch(file.patch);
+      fileDiff = getSingularPatch(displayPatch(file.patch));
     } catch (err) {
       console.warn(`AllFilesCodeView: skipping unparseable patch for ${file.path}`, err);
       continue;
@@ -551,7 +557,7 @@ function buildItemIdentity(
     fileDiff.cacheKey = `${id}#${patchHashes[index] ?? ''}`;
     // Seed annotations at build time so the first render (and any remount via
     // fileSetKey) already paints existing annotations without an extra update.
-    const fileAnnotations = projectFileAnnotations(fileDiff, annotations, aiMessages, file.path, prUrl, prDiffScope);
+    const fileAnnotations = projectFileAnnotations(fileDiff, annotations, aiMessages, file.path, prUrl, prDiffScope, occurrences.get(file));
     // Generated files (#1317) seed collapsed like GitHub's diff view, unless
     // the user already expanded them this session. A view-state seed only —
     // the item carries the full fileDiff either way.
@@ -577,7 +583,7 @@ function buildItemIdentity(
     itemIdToFile.set(id, file);
   }
 
-  return { items, filePathToItemId, filePathToItemIds, itemIdToFilePath, itemIdToFile };
+  return { items, filePathToItemId, filePathToItemIds, itemIdToFilePath, itemIdToFile, occurrences };
 }
 
 /**
@@ -885,7 +891,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [files, visualOrder, prUrl, prDiffScope, patchHashes, seedCollapsed, generatedKey],
   );
-  const { filePathToItemId, filePathToItemIds, itemIdToFilePath, itemIdToFile } = identity;
+  const { filePathToItemId, filePathToItemIds, itemIdToFilePath, itemIdToFile, occurrences } = identity;
+  const occurrenceOfItem = (itemId: string) => occurrences.get(itemIdToFile.get(itemId)!);
+  /** The item a comment is on: the diff it names, else the path's first. */
+  const itemIdForAnnotation = (ann: CodeAnnotation) =>
+    (ann.fileOccurrence === undefined ? undefined
+      : filePathToItemIds.get(ann.filePath)?.find((itemId) => isOnDiff(ann, occurrenceOfItem(itemId))))
+    ?? filePathToItemId.get(ann.filePath);
   const activeFile = activeItemId == null ? undefined : itemIdToFile.get(activeItemId);
   const activeFilePath = activeFile?.path ?? null;
   const activePatch = activeFile?.patch ?? '';
@@ -2026,11 +2038,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         filePath,
         prUrl,
         prDiffScope,
+        occurrences.get(itemIdToFile.get(itemId)!),
       );
       item.version = (item.version ?? 0) + 1;
       handle.updateItem(item);
     },
-    [prUrl, prDiffScope],
+    [prUrl, prDiffScope, occurrences, itemIdToFile],
   );
 
   // Keep review annotations incremental: a single add/edit/delete republishes
@@ -2253,7 +2266,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const lineSelectionForAnnotation = useStableCallback(
     (ann: CodeAnnotation | null | undefined): CodeViewLineSelection | null => {
       if (!ann || isFileScopedAnnotation(ann)) return null;
-      const itemId = filePathToItemId.get(ann.filePath);
+      const itemId = itemIdForAnnotation(ann);
       return itemId != null ? { id: itemId, range: lineRangeForAnnotation(ann) } : null;
     },
   );
@@ -2567,7 +2580,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     if (handledScrollTargetRef.current === scrollTargetAnnotation) return;
     const ann = annotationsRef.current.find((a) => a.id === scrollTargetAnnotation.id);
     if (!ann) return;
-    const itemId = filePathToItemId.get(ann.filePath);
+    const itemId = itemIdForAnnotation(ann);
     const handle = viewerRef.current;
     if (itemId == null || handle == null) return;
     // A comment made in a Markdown preview lives in the preview; a line

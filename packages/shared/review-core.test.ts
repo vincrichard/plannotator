@@ -31,6 +31,7 @@ import {
   getWorkingTreeDiffFromBase,
   gitAddFile,
   gitResetFile,
+  findPatchFileEntry,
   isBinaryPatchFile,
   commitFamilyId,
   isSameCwdCommitSwitch,
@@ -1184,6 +1185,11 @@ describe("review-core", () => {
 
     expect(isBinaryPatchFile(patch, "new name.bin")).toBe(true);
     expect(isBinaryPatchFile(patch, "old name.bin")).toBe(false);
+    // The next mail's message is not part of the file.
+    const moved = "diff --git a/old.ts b/new.ts\nsimilarity index 100%\nrename from old.ts\nrename to new.ts\n";
+    const mail = `-- \n2.43.0\n\nFrom ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\nBinary files are no longer read.\n@@ -1 +1 @@ is how a hunk starts.\n`;
+    expect(findPatchFileEntry(moved + mail, "new.ts")).toMatchObject({ isBinary: false, hasHunks: false, status: "renamed" });
+    expect(isBinaryPatchFile(patch + mail, "new name.bin")).toBe(true);
   });
 
   test("untracked diff collection caps concurrent git processes", async () => {

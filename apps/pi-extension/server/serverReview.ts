@@ -253,24 +253,26 @@ const piCodeNavRuntime: CodeNavRuntime = {
 				stdio: ["ignore", "pipe", "pipe"],
 			});
 			let timer: ReturnType<typeof setTimeout> | undefined;
+			let timedOut = false;
 			if (options?.timeoutMs) {
-				timer = setTimeout(() => proc.kill(), options.timeoutMs);
+				timer = setTimeout(() => { timedOut = true; proc.kill(); }, options.timeoutMs);
 			}
 			const stdoutChunks: Buffer[] = [];
 			const stderrChunks: Buffer[] = [];
 			proc.stdout!.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
 			proc.stderr!.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
-			proc.on("close", (code: number | null) => {
+			proc.on("close", (code: number | null, signal: NodeJS.Signals | null) => {
 				if (timer) clearTimeout(timer);
 				resolve({
 					stdout: Buffer.concat(stdoutChunks).toString("utf-8"),
 					stderr: Buffer.concat(stderrChunks).toString("utf-8"),
 					exitCode: code ?? 1,
+					interrupted: timedOut || signal !== null,
 				});
 			});
 			proc.on("error", () => {
 				if (timer) clearTimeout(timer);
-				resolve({ stdout: "", stderr: "command not found", exitCode: 1 });
+				resolve({ stdout: "", stderr: "command not found", exitCode: 127 });
 			});
 		});
 	},

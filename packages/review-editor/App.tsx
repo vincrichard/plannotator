@@ -104,6 +104,7 @@ import { useCallFlowAnalysis } from './hooks/useCallFlowAnalysis';
 import { useCallFlowInstall } from './hooks/useCallFlowInstall';
 import { useCallFlowAutoInstall } from './hooks/useCallFlowAutoInstall';
 import { extractLinesFromPatch, isLineRangeInPatch } from './utils/patchParser';
+import { fileOccurrences } from './utils/patchFiles';
 import { resolveCallFlowAnnotationPlacement } from './utils/callFlowAnnotations';
 import {
   shouldHandleReviewSearchShortcut,
@@ -181,7 +182,8 @@ import {
   REVIEW_PANEL_TYPES,
   REVIEW_DIFF_PANEL_ID,
   makeReviewAgentJobPanelId,
-  getReviewDiffPanelFilePath,
+  findReviewDiffPanelFile,
+  type ReviewDiffPanelParams,
   isReviewDiffPanelId,
   REVIEW_PR_OVERVIEW_PANEL_ID,
   REVIEW_PR_ARTIFACTS_PANEL_ID,
@@ -863,37 +865,32 @@ const ReviewApp: React.FC = () => {
 
   // Sync activeFileIndex from dockview's active panel (wired in handleDockReady)
 
-  const openDiffFile = useCallback((filePath: string) => {
-    const file = files.find(candidate => candidate.path === filePath || candidate.oldPath === filePath);
-    if (!file) return;
-    const resolvedFilePath = file.path;
+  const showDiffFile = useCallback((filePath: string, fileOccurrence?: number) => {
+    const named = files.find(candidate => candidate.path === filePath || candidate.oldPath === filePath);
+    if (!named) return;
+    const params: ReviewDiffPanelParams = { filePath: named.path, fileOccurrence };
+    const file = findReviewDiffPanelFile(files, params) ?? named;
+    const fileIndex = files.indexOf(file);
     semanticDiffAutoFallbackPending.current = false;
 
     if (!dockApi) {
-      const fileIndex = files.findIndex(candidate => candidate.path === resolvedFilePath);
-      if (fileIndex !== -1) {
-        setActiveFileIndex(fileIndex);
-      }
+      setActiveFileIndex(fileIndex);
       return;
     }
 
     const existing = dockApi.getPanel(REVIEW_DIFF_PANEL_ID);
     if (existing) {
-      const existingFilePath = getReviewDiffPanelFilePath(existing.params);
-      if (existingFilePath === resolvedFilePath) {
+      if (findReviewDiffPanelFile(files, existing.params) === file) {
         if (dockApi.activePanel?.id !== REVIEW_DIFF_PANEL_ID) {
           existing.api.setActive();
         }
-        const fileIndex = files.findIndex(candidate => candidate.path === resolvedFilePath);
-        if (fileIndex !== -1) {
-          setActiveFileIndex(fileIndex);
-        }
+        setActiveFileIndex(fileIndex);
         needsInitialDiffPanel.current = false;
         return;
       }
 
       clearPendingSelection();
-      existing.api.updateParameters({ filePath: resolvedFilePath });
+      existing.api.updateParameters(params);
       existing.api.setTitle(getFileTabTitle(file.path));
       existing.api.setActive();
     } else {
@@ -902,13 +899,14 @@ const ReviewApp: React.FC = () => {
         id: REVIEW_DIFF_PANEL_ID,
         component: REVIEW_PANEL_TYPES.DIFF,
         title: getFileTabTitle(file.path),
-        params: { filePath: resolvedFilePath },
+        params,
       });
     }
 
-    setActiveFileIndex(files.findIndex(candidate => candidate.path === resolvedFilePath));
+    setActiveFileIndex(fileIndex);
     needsInitialDiffPanel.current = false;
   }, [dockApi, files, clearPendingSelection]);
+  const openDiffFile = useCallback((filePath: string) => showDiffFile(filePath), [showDiffFile]);
 
   const isCallFlowNodeInPatch = useCallback((node: CallFlowNode): boolean => {
     if (!node.file || !node.line) return false;
@@ -1382,7 +1380,7 @@ const ReviewApp: React.FC = () => {
     }
   }, []);
 
-  const handleScrollToAILines = useCallback((filePath: string, lineStart: number, lineEnd: number, side: 'old' | 'new') => {
+  const handleScrollToAILines = useCallback((filePath: string, lineStart: number, lineEnd: number, side: 'old' | 'new', fileOccurrence?: number) => {
     if (!filePath) return;
     if (!guideOpen && !files.some(file => file.path === filePath)) {
       showReferences(null);
@@ -1398,7 +1396,7 @@ const ReviewApp: React.FC = () => {
     if (guideOpen) {
       setGuideRevealFile(prev => ({ path: filePath, token: (prev?.token ?? 0) + 1 }));
     } else {
-      openDiffFile(filePath);
+      showDiffFile(filePath, fileOccurrence);
     }
     // Set a selection to highlight the lines
     setPendingSelection({
@@ -1406,7 +1404,7 @@ const ReviewApp: React.FC = () => {
       end: lineEnd,
       side: side === 'new' ? 'additions' : 'deletions',
     });
-  }, [openDiffFile, guideOpen, files, showReferences, codeNav.select]);
+  }, [showDiffFile, guideOpen, files, showReferences, codeNav.select]);
 
 
   // AI messages overlapping the current selection in a GIVEN file (toolbar
@@ -1484,12 +1482,8 @@ const ReviewApp: React.FC = () => {
       setIsPRArtifactsActive(panel.id === REVIEW_PR_ARTIFACTS_PANEL_ID);
       setIsDiffPanelActive(isReviewDiffPanelId(panel.id));
       if (!isReviewDiffPanelId(panel.id)) return;
-      const filePath = getReviewDiffPanelFilePath(panel.params);
-      if (!filePath) return;
-      const fileIndex = filesRef.current.findIndex(file => file.path === filePath);
-      if (fileIndex !== -1) {
-        setActiveFileIndex(fileIndex);
-      }
+      const file = findReviewDiffPanelFile(filesRef.current, panel.params);
+      if (file) setActiveFileIndex(filesRef.current.indexOf(file));
     });
 
     // Note: we intentionally no longer hide the tab header for a lone diff /
@@ -1792,9 +1786,8 @@ const ReviewApp: React.FC = () => {
       const wholeFile = selection?.contents?.[side];
       const fromFile = wholeFile && !isLineRangeInPatch(file.patch, lineStart, lineEnd, side) ? selectedFileContext(wholeFile, anchor) : '';
       const code = fromFile || selectedDiffContext(file.patch, anchor) || selectedCode;
-      const sameFile = files.filter(f => f.path === filePath);
-      const occurrence = sameFile.length > 1 ? sameFile.indexOf(file) : -1;
-      return discussions.create(anchor, question, code || undefined, selection?.guideContext, undefined, occurrence === -1 ? undefined : occurrence);
+      const fileOccurrence = selection?.fileOccurrence ?? fileOccurrences(files).get(file);
+      return discussions.create(anchor, question, code || undefined, selection?.guideContext, undefined, fileOccurrence);
     }
 
     askAI({

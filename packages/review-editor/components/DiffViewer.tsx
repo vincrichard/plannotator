@@ -184,6 +184,8 @@ const PierreDiffContent = React.memo(({
 
 interface DiffViewerProps {
   patch: string;
+  /** Which of the review's diffs of this file it is, when several commits change it. */
+  fileOccurrence?: number;
   filePath: string;
   /** References already loads this snapshot before choosing the jump target. */
   fileContents?: ReviewFileContents | null;
@@ -302,6 +304,7 @@ const MarkdownPreviewPending: React.FC = () => (
 
 export const DiffViewer: React.FC<DiffViewerProps> = ({
   patch,
+  fileOccurrence,
   filePath,
   fileContents: suppliedFileContents,
   oldPath,
@@ -372,7 +375,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   // theme. (No mount gating here — the single-file panel renders one diff;
   // a main-thread fallback frame at startup is invisible.)
   useWorkerPoolThemeSync(pierreTheme.syntaxTheme);
-  const annotations = useDiscussionAnnotations(reviewAnnotations, filePath);
+  const annotations = useDiscussionAnnotations(reviewAnnotations, filePath, fileOccurrence);
   const discussions = useReviewDiscussions();
   // containerRef must point at the actual scrolling element (the
   // OverlayScrollbars viewport), not the OverlayScrollArea host. `viewport`

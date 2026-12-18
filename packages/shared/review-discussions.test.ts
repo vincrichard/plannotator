@@ -173,6 +173,29 @@ describe('review discussions', () => {
       }
     });
 
+    test('a discussion remembers which of a file\'s diffs it is on, across a retry, a restart and a conversion', async () => {
+      const twice = ['first', 'second'].map(text => `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+${text}\n`).join('');
+      const f = setup();
+      const original = f.options.getContext();
+      f.options.getContext = () => ({ ...original, patch: twice + original.patch, patchBacking: { kind: 'none' } });
+      const at = { filePath: 'a.ts', lineStart: 1, lineEnd: 1, side: 'new' };
+      const ask = (id: string, extra = {}) => f.request('POST', '', { ...f.question, id, anchor: at, codeContext: undefined, ...extra });
+      expect((await ask('said', { fileOccurrence: 0 }))!.status).toBe(201);
+      expect((await ask('quoted', { codeContext: 'old new | diff\n1 - | -old\n- 1 | +first' }))!.status).toBe(201);
+      expect((await ask('last', { fileOccurrence: 7 }))!.status).toBe(201); // No such diff.
+      expect((await f.request('POST', '', { ...f.question, id: 'only' }))!.status).toBe(201);
+      const occurrences = () => f.store.snapshot().threads.map(thread => [thread.id, thread.anchor.fileOccurrence]);
+      const expected = [['said', 0], ['quoted', 0], ['last', 1], ['only', undefined]];
+      expect(occurrences()).toEqual(expected as ReturnType<typeof occurrences>);
+      // The same request again is the same question; about another diff it is not.
+      expect((await ask('said', { fileOccurrence: 0 }))!.status).toBe(200);
+      expect((await ask('said', { fileOccurrence: 1 }))!.status).toBe(409);
+      expect(createReviewDiscussions(f.options).snapshot().threads.map(thread => thread.anchor.fileOccurrence)).toEqual([0, 0, 1, undefined]);
+      expect((await f.request('PATCH', '/said', { action: 'convert', text: 'Change it' }))!.status).toBe(200);
+      expect(f.store.snapshot().threads[0].annotation?.fileOccurrence).toBe(0);
+      f.store.dispose();
+    });
+
     test('nothing of the next commit or mail is quoted as the file\'s code', async () => {
       const mail = (path: string, message: string) => `From ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: ${message}\n\n- ${message}\n---\n ${path} | 2 +-\n\ndiff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-${path} before\n+${path} after\n-- \n2.43.0\n\n`;
       const text = mail('a.ts', 'first message') + mail('b.ts', 'second message');

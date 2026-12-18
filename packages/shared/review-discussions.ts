@@ -202,7 +202,8 @@ export function createReviewDiscussions(options: Options) {
           if (typeof body.id !== 'string' || !ID.test(body.id) || !text(body.text)) return fail('A valid id and opening message are required');
           const existing = threads.find(t => t.id === body.id);
           if (existing) {
-            if (existing.messages[0]?.role !== role || existing.messages[0]?.text !== body.text || existing.snapshotId !== body.snapshotId || JSON.stringify(existing.anchor) !== JSON.stringify(anchorInput(body.anchor))) return fail('This request id was already used for a different opening message.', 409);
+            if (existing.messages[0]?.role !== role || existing.messages[0]?.text !== body.text || existing.snapshotId !== body.snapshotId || JSON.stringify({ ...existing.anchor, fileOccurrence: undefined }) !== JSON.stringify(anchorInput(body.anchor))
+              || (body.fileOccurrence !== undefined && body.fileOccurrence !== existing.anchor.fileOccurrence)) return fail('This request id was already used for a different opening message.', 409);
             return Response.json({ thread: snapshot().threads.find(t => t.id === body.id) });
           }
           if (threads.length >= 100) return fail('This review already has 100 discussions.', 409);
@@ -217,8 +218,10 @@ export function createReviewDiscussions(options: Options) {
           const excerptOf = (file: DiffFile) => anchor.scope !== 'general' && anchor.scope !== 'file' ? selectedDiffContext(file.patch, anchor) : '';
           // Several commits of a patch can change one file: the browser says which was asked about, or its excerpt does, else it is the last.
           const sameFile = splitPatchDiffs(files).flat().filter(file => file.path === anchor.filePath);
-          const asked = files.filter(file => file.path === anchor.filePath)[Number(body.fileOccurrence)];
+          const occurrences = files.filter(file => file.path === anchor.filePath);
+          const asked = occurrences[Number(body.fileOccurrence)];
           const file = asked ?? (sameFile.length > 1 ? sameFile.find(file => excerptOf(file) === body.codeContext) ?? sameFile.at(-1) : sameFile[0]);
+          if (file && occurrences.length > 1) anchor.fileOccurrence = occurrences.indexOf(file);
           const selected = file ? excerptOf(file) : '';
           const sent = limitDiscussionContext(String(body.codeContext ?? anchor.selectedText ?? ''));
           // The patch shows only part of a selection that leaves its hunk; the browser had the whole file.

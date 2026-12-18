@@ -1317,6 +1317,25 @@ describe("patch corpus", () => {
     expect(places(result.definitions)).toEqual(["src/pay.ts:12"]);
   });
 
+  test("a search of the checkout that was killed is no answer about it, whatever it had printed", async () => {
+    for (const killed of ["search", "check"]) {
+      resetRgCache();
+      const runtime: CodeNavRuntime = {
+        runCommand: async (_command, args) => args[0] === "--version"
+          ? { stdout: "", stderr: "", exitCode: killed === "check" ? 1 : 0, interrupted: killed === "check" }
+          : { stdout: rgMatch("./src/other.ts", 3, "charge(3);", 0), stderr: "", exitCode: 1, interrupted: true },
+      };
+      const inPatch = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, []);
+      expect(inPatch).toMatchObject({ backend: "search", searchScope: "patch", complete: false });
+      expect([places(inPatch.definitions), places(inPatch.references)]).toEqual([["src/pay.ts:12"], ["src/pay.ts:42"]]);
+      expect(await resolveCodeNav(runtime, request, { kind: "head", cwd: "/repo" }, [])).toMatchObject({ backend: "search", complete: false, definitions: [], references: [] });
+      // Running out of time once does not mean ripgrep is missing from then on.
+      const next = await resolveCodeNav(checkout([["./src/other.ts", 3, "charge(3);"]], {}), request, { kind: "patch", patch, checkout: "/repo" }, []);
+      expect(next).toMatchObject({ searchScope: "head", complete: true });
+    }
+    resetRgCache();
+  });
+
   test("without ripgrep a verified checkout still answers from the patch, and says that is all it searched", async () => {
     resetRgCache();
     const runtime: CodeNavRuntime = { runCommand: async () => ({ stdout: "", stderr: "", exitCode: 1 }) };

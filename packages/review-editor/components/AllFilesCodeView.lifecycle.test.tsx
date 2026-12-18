@@ -26,6 +26,7 @@ let workerPoolReady = true;
 // back later re-installs the STUBS as themselves and restores nothing. Spread
 // snapshots the real export values into a plain object at capture time, before
 // any stub exists.
+const parsedPatches: string[] = [];
 const realPierreDiffs = { ...(await import('@pierre/diffs')) };
 const realPierreDiffsReact = { ...(await import('@pierre/diffs/react')) };
 const realResolveSyntaxTheme = (await import('@plannotator/ui/utils/syntaxTheme')).resolveSyntaxTheme;
@@ -42,7 +43,7 @@ mock.module('../hooks/usePierreTheme', () => ({
 }));
 
 mock.module('@pierre/diffs', () => ({
-  getSingularPatch: (patch: string) => ({
+  getSingularPatch: (patch: string) => (parsedPatches.push(patch), {
     name: patch.includes('target.ts') ? 'target.ts' : 'file.ts',
     type: 'change',
     hunks: [],
@@ -432,6 +433,27 @@ describe('AllFilesCodeView with one file changed by two commits', () => {
       expect((comments.at(-1)![8] as { file: DiffFile }).file).toBe(asked!);
     }
     expect(toolbarSelections).toEqual([range, range]);
+  });
+});
+
+describe('AllFilesCodeView in a patch of several commits', () => {
+  test.skipIf(!hasDom)('puts a comment only on the diff it names, and draws each diff without the next commit', async () => {
+    host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
+    const mail = `-- \n2.43.0\n\nFrom ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n`;
+    const files = [2, 3].map((scale): DiffFile => ({ ...file, patch: `${file.patch.replace('+new', `+scale = ${scale}`)}${mail}` }));
+    const comment = (id: string, fileOccurrence?: number) => ({ id, type: 'comment', filePath: file.path, lineStart: 1, lineEnd: 1, side: 'new', text: id, createdAt: 1, fileOccurrence }) as const;
+    parsedPatches.length = 0;
+    await act(async () => {
+      root!.render(view({ files, fileOrder: 'list', annotations: [comment('second', 1), comment('first', 0), comment('both')], selectedAnnotationId: 'second',
+        scrollTargetAnnotation: { id: 'second', token: 1 } }));
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    const items = lastCodeViewProps?.initialItems as Array<{ id: string; annotations: { metadata: { annotationId: string } }[] }>;
+    expect(items.map((item) => item.annotations.map(({ metadata }) => metadata.annotationId))).toEqual([['first', 'both'], ['second', 'both']]);
+    expect((lastCodeViewProps?.selectedLines as { id: string }).id).toBe(items[1]!.id);
+    expect(scrollTargets.at(-1)?.id).toBe(items[1]!.id);
+    expect(parsedPatches.length).toBeGreaterThan(0);
+    for (const patch of parsedPatches) expect(patch).not.toContain('Subject: next');
   });
 });
 

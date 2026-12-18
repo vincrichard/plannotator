@@ -30,6 +30,8 @@ export interface FileAnnotationSelection {
   guideContext?: string;
   file: DiffFile;
   range: SelectedLineRange;
+  /** Which of the review's diffs of the file it is, where `file` is not one of them but made from one. */
+  fileOccurrence?: number;
   /** The whole file, when the viewer shows lines outside the patch's hunks. */
   contents?: ReviewFileContents | null;
 }

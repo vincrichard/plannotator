@@ -18,6 +18,7 @@ import {
   OVERSIZED_REVIEW_STUB_MARKER,
 } from "./diff-paths";
 import { parseDiffToFiles } from "@plannotator/core/diff-files";
+import { trimFilePatch } from "./patch-hunks";
 
 import {
   BARE_HEX_SHA_RE,
@@ -2780,8 +2781,10 @@ export function findPatchFileEntry(patch: string, filePath: string): PatchFileEn
       header.oldPath;
     if (path !== filePath) continue;
 
-    const hunkIndex = lines.findIndex((line) => line.startsWith("@@ "));
-    const headerLines = hunkIndex === -1 ? lines : lines.slice(0, hunkIndex);
+    // The next commit's message can read like a hunk or a binary marker.
+    const ownLines = trimFilePatch(patch.slice(start, end)).split("\n");
+    const hunkIndex = ownLines.findIndex((line) => line.startsWith("@@ "));
+    const headerLines = hunkIndex === -1 ? ownLines : ownLines.slice(0, hunkIndex);
     const binaryLine = headerLines.find(
       (line) => line === "GIT binary patch" || line.startsWith("Binary files "),
     );

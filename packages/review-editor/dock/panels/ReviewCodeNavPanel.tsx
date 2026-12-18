@@ -4,11 +4,12 @@ import { useReviewState } from '../ReviewStateContext';
 import { useCodeNavPreview } from '../../hooks/useCodeNavPreview';
 import { ReviewFileDiff } from './ReviewDiffPanel';
 import { patchFileOwners } from '@plannotator/shared/diff-files';
-import { describePatchFiles } from '@plannotator/shared/patch-sections';
+import { describePatchFiles, type PatchSection } from '@plannotator/shared/patch-sections';
 import { matchSourceLine } from '@plannotator/shared/source-line';
 import { patchPreviewFile, referenceLineInSnapshot } from '../../utils/referencePreview';
 import { readPatchLines } from '../../utils/codeAnnotationAnchor';
 import type { SelectedLineRange } from '@plannotator/ui/types';
+import type { DiffFile } from '../../types';
 import type { ReferenceTarget } from '../../hooks/useCodeNav';
 import type { CodeNavLocation } from '@plannotator/shared/code-nav';
 
@@ -40,13 +41,8 @@ function groupByFile(locations: CodeNavLocation[]): FileGroup[] {
   }));
 }
 
-const CodePreview: React.FC<{ target: ReferenceTarget; isActive: boolean }> = ({ target, isActive }) => {
+const CodePreview: React.FC<{ target: ReferenceTarget; isActive: boolean; section?: PatchSection; changedFile?: DiffFile }> = ({ target, isActive, section, changedFile }) => {
   const state = useReviewState();
-  // Only a caller's patch can hold several commits.
-  const section = useMemo(() => state.sourceKind === 'patch' ? describePatchFiles(state.files).owners.get(target.filePath) : undefined,
-    [state.files, state.sourceKind, target.filePath]);
-  const owner = useMemo(() => patchFileOwners(state.files).get(target.filePath), [state.files, target.filePath]);
-  const changedFile = section?.file ?? owner;
   const preview = useCodeNavPreview(changedFile?.path ?? target.filePath, changedFile, state.reviewBase, state.snapshotId);
   // With no whole file to read, the patch shows more of it than its last change does.
   const file = useMemo(() => section && preview.file === changedFile && preview.fileContents?.new == null ? patchPreviewFile(section) : preview.file,
@@ -74,7 +70,7 @@ const CodePreview: React.FC<{ target: ReferenceTarget; isActive: boolean }> = ({
       {!changedFile && preview.file && <div className="px-3 py-1 text-xs text-muted-foreground">Unchanged file · {state.sourceKind === 'patch' ? 'Working tree' : 'review snapshot'}</div>}
       {!preview.loading && file ? (
         <div className="flex-1 min-h-0">
-          <ReviewFileDiff file={file} reference={{ target: range, isActive, unchanged: preview.isWholeFile, fileContents: preview.fileContents }} />
+          <ReviewFileDiff file={file} reference={{ target: range, isActive, unchanged: preview.isWholeFile, fileContents: preview.fileContents, source: changedFile }} />
         </div>
       ) : preview.loading && <div role="status" className="p-3 text-xs text-muted-foreground">Loading reviewed file…</div>}
     </div>
@@ -172,6 +168,11 @@ export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
   const references = useMemo(() => groupByFile(codeNavResult?.references ?? []), [codeNavResult]);
   const selectedLocation = state.codeNavTarget;
   const setSelectedLocation = state.onSelectCodeNavTarget;
+  // Only a caller's patch can hold several commits. Kept here, as each reference opened mounts its own preview.
+  const isPatch = state.sourceKind === 'patch';
+  const sections = useMemo(() => isPatch ? describePatchFiles(state.files).owners : null, [state.files, isPatch]);
+  const owners = useMemo(() => isPatch ? null : patchFileOwners(state.files), [state.files, isPatch]);
+  const section = selectedLocation ? sections?.get(selectedLocation.filePath) : undefined;
 
   useEffect(() => {
     props.api.setTitle(codeNavActiveSymbol ? `References: ${codeNavActiveSymbol}` : 'References');
@@ -210,6 +211,8 @@ export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
             key={`${selectedLocation.filePath}:${state.snapshotId ?? ''}:${state.reviewBase ?? ''}:${state.activeDiffBase ?? ''}`}
             target={selectedLocation}
             isActive={isActive}
+            section={section}
+            changedFile={section?.file ?? owners?.get(selectedLocation.filePath)}
           />
         ) : <div className="p-3 text-xs text-muted-foreground">Select a reference to review</div>}
       </div>

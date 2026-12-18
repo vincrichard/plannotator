@@ -403,6 +403,68 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       }
     });
 
+    test("a file is read whatever the next mail's message looks like, by both routes", async () => {
+      const { root, patch } = repoAndDiff({ "a.ts": "before();\n", "old.ts": "function reviewed() {}\n" }, (git, write) => {
+        git("mv", "old.ts", "new.ts");
+        git("commit", "-qm", "move");
+        write("a.ts", "after();\n");
+        git("commit", "-qam", "change\n\nBinary files are no longer read.\n@@ -1 +1 @@ is how a hunk starts.");
+        return git("format-patch", "--stdout", "-M", "-2");
+      });
+      const server = await start({ rawPatch: patch, patchBacking: await resolvePatchBacking(gitRuntime, patch, root) });
+      try {
+        const reviewed = "function reviewed() {}\n";
+        expect(await (await fetch(`${server.url}/api/file-content?path=new.ts`)).json()).toEqual({ oldContent: reviewed, newContent: reviewed });
+        expect(await (await fetch(`${server.url}/api/code-nav/file?path=new.ts`)).json()).toEqual({ content: reviewed });
+      } finally {
+        server.stop();
+      }
+    });
+
+    test.if(hasRipgrep)("a moved file is not searched in another branch's version of its old name", async () => {
+      const { root, git, write } = repoAndDiff({ "a.ts": "before();\n", "old.ts": "function reviewed() {}\n" }, (git, write) => {
+        git("checkout", "-qb", "reviewed");
+        git("mv", "old.ts", "new.ts");
+        write("a.ts", "after();\n");
+        git("commit", "-qam", "reviewed");
+        git("checkout", "-qb", "parallel", "HEAD~1");
+        return "";
+      });
+      write("old.ts", "function unrelated() {}\n");
+      git("commit", "-qam", "parallel");
+      await review(root, git("diff", "-M", "reviewed~1", "reviewed"), async (find) => {
+        expect(await find("unrelated")).toEqual([]);
+        expect(await find("reviewed")).toEqual(["new.ts:1 definition function reviewed() {}"]);
+      });
+    });
+
+    test.if(process.platform !== "win32")("a ripgrep that is killed leaves the patch's own answer, marked as not complete", async () => {
+      const { root, patch } = repoAndDiff({ "a.ts": "before();\n", "unchanged.ts": "after();\n" }, (git, write) => {
+        write("a.ts", "function after() {}\n");
+        return git("diff");
+      });
+      const bin = tempDir();
+      writeFileSync(join(bin, "rg"), "#!/bin/sh\n[ \"$1\" = --version ] || kill -TERM $$\n", { mode: 0o700 });
+      // In a process of its own: Bun looks programs up in the PATH it was started with.
+      const script = `
+        const { startReviewServer } = await import(${JSON.stringify(join(import.meta.dir, runtime === "Pi" ? "../../apps/pi-extension/server" : "./review"))});
+        const server = await startReviewServer({ rawPatch: ${JSON.stringify(patch)}, gitRef: "reading.diff", diffType: "static-patch", origin: "pi", htmlContent: "<html></html>",
+          patchBacking: ${JSON.stringify(await resolvePatchBacking(gitRuntime, patch, root))} });
+        const body = { symbol: "after", filePath: "a.ts", line: 1, charStart: 9, side: "new", language: "typescript" };
+        const response = await fetch(server.url + "/api/code-nav/resolve", { method: "POST", body: JSON.stringify(body) });
+        console.log("ANSWER " + await response.text());
+        server.stop();
+        process.exit(0);`;
+      const child = Bun.spawn([process.execPath, "-e", script], {
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PLANNOTATOR_DATA_DIR: tempDir(), PLANNOTATOR_REMOTE: "0", PLANNOTATOR_PORT: await freePort(), PLANNOTATOR_UPDATE_CHECK: "0", PLANNOTATOR_AI: "disabled" },
+        stdout: "pipe", stderr: "pipe",
+      });
+      const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+      const answer = JSON.parse(/^ANSWER (.*)$/m.exec(stdout)?.[1] ?? JSON.stringify({ stdout, stderr }));
+      expect(answer).toMatchObject({ backend: "search", searchScope: "patch", complete: false, references: [] });
+      expect(answer.definitions.map((hit: any) => `${hit.filePath}:${hit.line}`)).toEqual(["a.ts:1"]);
+    }, 30_000);
+
     test.if(hasRipgrep)("a hunk that points outside its file, or a file over the limit, costs only that file", async () => {
       const { root, patch } = repoAndDiff({ "a.ts": "const before = 1;\n" }, (git, write) => {
         write("a.ts", "const marker = 1;\n");

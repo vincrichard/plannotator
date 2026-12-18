@@ -83,51 +83,127 @@ export interface LineRun {
 /** The first line a hunk covers on a side; a side with no lines names the line before it. */
 const firstLine = (start: number, lines: string[]) => (lines.length ? start : start + 1);
 
+/** Lines of a version that stay next to each other: shown ones, from `at` in `lines`, or a stretch not shown (`null`). */
+interface Piece { lines: string[] | null; at: number; count: number }
+
+/** Pieces kept together; more are split, so finding or changing one never goes through them all. */
+const BLOCK_PIECES = 256;
+
 /**
- * What is known of a file after `hunks`: the lines they show, and those of
- * `known` they leave alone, at their new numbers. `known` is dropped whole when
- * it is not what the hunks start from.
+ * What a patch shows of one version of a file, taken through commit after
+ * commit. A change touches only the pieces around it: lines it leaves alone are
+ * neither copied nor renumbered.
  */
-export function carryLines(known: LineRun[], hunks: PatchHunk[]): LineRun[] {
-  const shown = hunks.map((hunk) => ({ start: firstLine(hunk.newStart, hunk.new), lines: hunk.new }));
-  const kept: LineRun[] = [];
-  const changes: { from: number; to: number; old: string[]; shift: number }[] = [];
+class ShownText {
+  private blocks: { pieces: Piece[]; count: number }[] = [];
+
+  constructor(runs: LineRun[]) {
+    const pieces: Piece[] = [];
+    let end = 1;
+    for (const { start, lines } of [...runs].sort((a, b) => a.start - b.start)) {
+      if (start > end) pieces.push({ lines: null, at: 0, count: start - end });
+      const at = Math.max(0, end - start); // Numbers that overlap: the first to have one keeps it.
+      if (at >= lines.length) continue;
+      pieces.push({ lines, at, count: lines.length - at });
+      end = start + lines.length;
+    }
+    pieces.push({ lines: null, at: 0, count: Infinity });
+    for (let i = 0; i < pieces.length; i += BLOCK_PIECES) this.blocks.push(blockOf(pieces.slice(i, i + BLOCK_PIECES)));
+  }
+
+  /** Puts `lines` where `old` was, from the (0-based) line `from`; false when what is shown there is something else. */
+  replace(from: number, old: string[], lines: string[]): boolean {
+    let b = 0;
+    for (; from > this.blocks[b]!.count; b++) from -= this.blocks[b]!.count;
+    const block = this.blocks[b]!;
+    let i = 0;
+    for (; from > 0 && from >= block.pieces[i]!.count; i++) from -= block.pieces[i]!.count;
+    if (from > 0) {
+      const piece = block.pieces[i]!;
+      block.pieces.splice(i++, 1, { ...piece, count: from }, { ...piece, at: piece.at + from, count: piece.count - from });
+    }
+
+    for (let done = 0, next = b, first = i; done < old.length;) {
+      const { pieces } = this.blocks[next]!;
+      let gone = first;
+      for (; gone < pieces.length && done < old.length; gone++) {
+        const piece = pieces[gone]!;
+        const count = Math.min(piece.count, old.length - done);
+        // A `git diff -w` context line may come from either version.
+        for (let n = 0; piece.lines && n < count; n++) if (!isSameIgnoringSpace(piece.lines[piece.at + n]!, old[done + n]!)) return false;
+        done += count;
+        this.blocks[next]!.count -= count;
+        if (count === piece.count) continue;
+        pieces[gone] = { ...piece, at: piece.at + count, count: piece.count - count };
+        break;
+      }
+      pieces.splice(first, gone - first);
+      if (next !== b && !pieces.length) this.blocks.splice(next, 1);
+      else next++;
+      first = 0;
+    }
+
+    if (lines.length) block.pieces.splice(i, 0, { lines, at: 0, count: lines.length });
+    block.count += lines.length;
+    if (block.pieces.length > 2 * BLOCK_PIECES) {
+      const rest = blockOf(block.pieces.splice(BLOCK_PIECES));
+      this.blocks.splice(b, 1, blockOf(block.pieces), rest);
+    }
+    return true;
+  }
+
+  runs(): LineRun[] {
+    const runs: LineRun[] = [];
+    let start = 1;
+    let open: LineRun | undefined;
+    for (const { pieces } of this.blocks) {
+      for (const { lines, at, count } of pieces) {
+        if (!lines) open = undefined;
+        else {
+          if (!open) runs.push(open = { start, lines: [] });
+          for (let n = 0; n < count; n++) open.lines.push(lines[at + n]!);
+        }
+        start += count;
+      }
+    }
+    return runs;
+  }
+}
+
+const blockOf = (pieces: Piece[]) => ({ pieces, count: pieces.reduce((sum, piece) => sum + piece.count, 0) });
+
+/**
+ * The lines a file's changes show of the version the last of them leaves, at
+ * their numbers there: its own, and those of earlier ones that are still there.
+ * What came before a change is dropped whole when it is not what the change
+ * starts from.
+ */
+export function carryLines(changes: PatchHunk[][]): LineRun[] {
+  let shown: LineRun[] = [];
+  let text: ShownText | undefined;
+  for (const hunks of changes) {
+    text ??= new ShownText(shown);
+    if (areInOrder(hunks) && hunks.every((hunk) => text!.replace(firstLine(hunk.newStart, hunk.new) - 1, hunk.old, hunk.new))) continue;
+    text = undefined;
+    shown = hunks.filter((hunk) => hunk.new.length).map((hunk) => ({ start: hunk.newStart, lines: hunk.new.slice() }));
+  }
+  return text?.runs() ?? shown;
+}
+
+/** Numbers that do not add up hide a change the patch does not show. */
+function areInOrder(hunks: PatchHunk[]): boolean {
   let end = 1;
   let shift = 0;
-  for (const hunk of hunks) {
+  return hunks.every((hunk) => {
     const from = firstLine(hunk.oldStart, hunk.old);
-    // Numbers that do not add up hide a change the patch does not show.
-    if (!hunk.complete || from < end || firstLine(hunk.newStart, hunk.new) !== from + shift) return shown;
+    const fits = hunk.complete && from >= end && firstLine(hunk.newStart, hunk.new) === from + shift;
     shift += hunk.new.length - hunk.old.length;
     end = from + hunk.old.length;
-    changes.push({ from, to: end, old: hunk.old, shift });
-  }
-
-  let next = 0; // Runs and changes are both in order, so each is gone through once.
-  for (const run of known) {
-    const runEnd = run.start + run.lines.length;
-    for (let at = run.start; at < runEnd;) {
-      while (next < changes.length && changes[next]!.to <= at) next++;
-      const change = changes[next];
-      const inside = !!change && change.from <= at;
-      const stop = Math.min(runEnd, (inside ? change.to : change?.from) ?? runEnd);
-      const lines = run.lines.slice(at - run.start, stop - run.start);
-      // A `git diff -w` context line may come from either version.
-      if (!inside) kept.push({ start: at + (changes[next - 1]?.shift ?? 0), lines });
-      else if (lines.some((line, i) => withoutSpace(line) !== withoutSpace(change.old[at - change.from + i]!))) return shown;
-      at = stop;
-    }
-  }
-
-  const runs: LineRun[] = [];
-  for (const run of [...kept, ...shown].sort((a, b) => a.start - b.start)) {
-    const last = runs.at(-1);
-    // Into the run's own copy: joining thousands of hunks must not copy all that came before each time.
-    if (last && last.start + last.lines.length === run.start) for (const line of run.lines) last.lines.push(line);
-    else if (run.lines.length) runs.push({ start: run.start, lines: run.lines.slice() });
-  }
-  return runs;
+    return fits;
+  });
 }
+
+const isSameIgnoringSpace = (a: string, b: string) => a === b || withoutSpace(a) === withoutSpace(b);
 
 const withoutSpace = (text: string) => text.replace(/\s+/g, "");
 

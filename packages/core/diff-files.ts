@@ -142,23 +142,38 @@ function isTypeChange(before: DiffFile | undefined, after: DiffFile): boolean {
 function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
   const startedFrom = new Map<string, string>();
   const ledTo = new Map<string, string>();
+  const keep = (versions: Map<string, string>, path: string, version: string | undefined) =>
+    version === undefined ? versions.delete(path) : versions.set(path, version);
   let forward = 0;
   let backward = 0;
   for (const diff of diffs) {
-    const versions = diff.flatMap((file) => {
+    const changes = diff.map((file) => {
       const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/m.exec(patchFileHeader(file.patch).join("\n"));
-      return index ? [{ from: file.oldPath ?? file.path, to: file.path, old: index[1]!, new: index[2]! }] : [];
+      const from = file.oldPath ?? file.path;
+      const led = ledTo.get(from);
+      const started = startedFrom.get(file.path);
+      if (index) {
+        const follows = isSameBlobId(led ?? "-", index[1]!);
+        const precedes = isSameBlobId(started ?? "-", index[2]!);
+        // A change and its revert fit both ways.
+        if (follows && !precedes) forward++;
+        if (precedes && !follows) backward++;
+      }
+      // Without ids the content did not change: what is known of it goes along to its other name.
+      return { file, from, old: index?.[1] ?? started, new: index?.[2] ?? led };
     });
-    for (const version of versions) {
-      const follows = isSameBlobId(ledTo.get(version.from) ?? "-", version.old);
-      const precedes = isSameBlobId(startedFrom.get(version.to) ?? "-", version.new);
-      // A change and its revert fit both ways.
-      if (follows && !precedes) forward++;
-      if (precedes && !follows) backward++;
+    // A name given up, or not there yet, tells nothing about another file that has it.
+    for (const { file, from } of changes) {
+      if (from === file.path) continue;
+      startedFrom.delete(file.path);
+      if (!isCopiedFile(file)) ledTo.delete(from);
     }
-    for (const version of versions) {
-      startedFrom.set(version.from, version.old);
-      ledTo.set(version.to, version.new);
+    // Within one diff, a file that takes over a name speaks for it rather than the one that is created or deleted there.
+    for (const change of changes) if (change.file.status === "added") keep(startedFrom, change.from, change.old);
+    for (const change of changes) if (change.file.status === "deleted") keep(ledTo, change.file.path, change.new);
+    for (const { file, from, ...version } of changes) {
+      if (file.status !== "added" && (version.old !== undefined || !isCopiedFile(file))) keep(startedFrom, from, version.old);
+      if (file.status !== "deleted") keep(ledTo, file.path, version.new);
     }
   }
   return backward === forward ? logged : backward > forward;
@@ -198,23 +213,24 @@ export function splitPatchDiffs<T extends DiffFile>(files: T[]): T[][] {
  * a renamed file also owns its former names. A path not in the map is one the
  * patch leaves alone, a copy's source included.
  */
-export function patchFileOwners<T extends DiffFile>(files: T[]): Map<string, T> {
-  let owners = new Map<string, T>();
-  for (const diff of splitPatchDiffs(files)) {
-    const before = owners;
-    owners = new Map(before);
-    for (const file of diff) {
-      if (isCopiedFile(file)) continue;
-      const formerName = file.oldPath ?? file.path;
-      const previous = before.get(formerName);
+export function patchFileOwners<T extends DiffFile>(files: T[], diffs: T[][] = splitPatchDiffs(files)): Map<string, T> {
+  // The names of one file share an entry, so its next change reaches them all at once.
+  const owners = new Map<string, { file: T }>();
+  for (const diff of diffs) {
+    // All of a diff's files are named after the version before it.
+    const changes = diff.map((file) => {
+      const former = isCopiedFile(file) ? undefined : owners.get(file.oldPath ?? file.path);
       // Only a file that still has the name passes its others on; one that gave it up keeps them.
-      if (previous?.path === formerName) for (const [name, owner] of before) if (owner === previous) owners.set(name, file);
-      owners.set(formerName, file);
+      return { file, entry: former?.file.path === (file.oldPath ?? file.path) ? former : { file } };
+    });
+    for (const { file, entry } of changes) {
+      entry.file = file;
+      if (!isCopiedFile(file)) owners.set(file.oldPath ?? file.path, entry);
     }
     // A file's own name outranks another file's former one.
-    for (const file of diff) owners.set(file.path, file);
+    for (const { file, entry } of changes) owners.set(file.path, entry);
   }
-  return owners;
+  return new Map([...owners].map(([path, { file }]) => [path, file]));
 }
 
 /** Return true only when the complete source range is represented by one diff hunk. */

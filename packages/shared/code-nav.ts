@@ -62,7 +62,8 @@ export interface CodeNavRuntime {
     command: string,
     args: string[],
     options?: { cwd?: string; timeoutMs?: number },
-  ) => Promise<{ stdout: string; stderr: string; exitCode: number }>;
+    /** `interrupted`: it was killed, by its timeout or anything else, so its output and exit code say nothing. */
+  ) => Promise<{ stdout: string; stderr: string; exitCode: number; interrupted?: boolean }>;
   /**
    * Read one repo-relative file for hover enrichment. Optional so the vendored
    * type stays backward compatible and `/resolve` callers never provide it —
@@ -714,6 +715,8 @@ async function searchCheckout(
       cwd,
       timeoutMs: 2000,
     });
+    // A check that ran out of time is no answer to remember.
+    if (check.interrupted) return { status: "failed", locations: [], capped: false };
     rgAvailable = check.exitCode === 0;
   }
   if (!rgAvailable) return { status: "unavailable", locations: [], capped: false };
@@ -722,8 +725,8 @@ async function searchCheckout(
   const search = async (definitionsOnly: boolean) => {
     const args = buildRgArgs(request.symbol, request.language, request.filePath, definitionsOnly);
     const result = await runtime.runCommand("rg", args, { cwd, timeoutMs: Math.max(1, deadline - Date.now()) });
-    // Exit code 1 = no matches (normal), exit code 2 = error
-    if (result.exitCode === 2) return null;
+    // Exit code 1 = no matches (normal); anything above it is an error.
+    if (result.interrupted || result.exitCode > 1) return null;
     return parseRgJsonOutput(
       result.stdout,
       request.symbol,
@@ -747,6 +750,8 @@ async function searchCheckout(
 type LinesAt = (loc: CodeNavLocation) => Promise<{ lines: string[]; index: number } | null>;
 
 interface CorpusSearch extends RgSearch {
+  /** False when a search of the checkout did not finish, so there may be hits nobody looked at. */
+  complete: boolean;
   searchScope: CodeNavResponse["searchScope"];
   linesAt: LinesAt;
 }
@@ -826,7 +831,7 @@ async function searchPatch(
   if (!checkout || onDisk.status !== "ok") {
     wanted.forEach(searchShown);
     return {
-      status: "ok", locations, capped, searchScope: "patch",
+      status: "ok", complete: onDisk.status !== "failed", locations, capped, searchScope: "patch",
       linesAt: async (loc) => shownLinesAt(sections.owners.get(loc.filePath), loc),
     };
   }
@@ -841,7 +846,7 @@ async function searchPatch(
   locations.push(...onDisk.locations);
 
   return {
-    status: "ok", locations, capped, searchScope: "head",
+    status: "ok", complete: true, locations, capped, searchScope: "head",
     async linesAt(loc) {
       const section = sections.owners.get(loc.filePath);
       if (!section) return diskLinesAt(runtime, loc, checkout);
@@ -873,13 +878,11 @@ async function locate(
   timeoutMs: number,
 ): Promise<{ response: CodeNavResponse; linesAt: LinesAt }> {
   const start = Date.now();
-  const search: CorpusSearch = corpus.kind === "patch"
-    ? await searchPatch(runtime, request, corpus, timeoutMs)
-    : {
-        ...await searchCheckout(runtime, request, corpus.cwd, timeoutMs),
-        searchScope: "head",
-        linesAt: (loc) => diskLinesAt(runtime, loc, corpus.cwd),
-      };
+  const searchHead = async (cwd: string): Promise<CorpusSearch> => {
+    const found = await searchCheckout(runtime, request, cwd, timeoutMs);
+    return { ...found, complete: found.status !== "failed", searchScope: "head", linesAt: (loc) => diskLinesAt(runtime, loc, cwd) };
+  };
+  const search = corpus.kind === "patch" ? await searchPatch(runtime, request, corpus, timeoutMs) : await searchHead(corpus.cwd);
 
   const ranked = rankLocations(search.locations, {
     sourceFilePath: request.filePath,
@@ -890,7 +893,7 @@ async function locate(
   return {
     response: {
       backend: search.status === "unavailable" ? "unavailable" : "search",
-      complete: true,
+      complete: search.complete,
       definitions: ranked.definitions,
       references: ranked.references,
       searchScope: search.searchScope,

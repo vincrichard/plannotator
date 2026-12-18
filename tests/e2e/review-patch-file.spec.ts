@@ -13,12 +13,14 @@ const forkId = '22222222-2222-4222-8222-222222222222';
 test.use({ viewport: { width: 1600, height: 1000 }, actionTimeout: 15_000, screenshot: 'only-on-failure' });
 test.beforeAll(() => mkdirSync(proofDir, { recursive: true }));
 
-async function reviewPatch(page: Page, launchFrom: 'repository' | 'elsewhere') {
+type Git = (...args: string[]) => string;
+
+async function reviewPatch(page: Page, launchFrom: 'repository' | 'elsewhere', makePatch?: (git: Git, repo: string) => string) {
   const root = mkdtempSync(join(tmpdir(), 'plannotator-patch-file-'));
   const repo = join(root, 'repo');
   for (const dir of [repo, join(root, 'elsewhere'), join(root, 'bin')]) mkdirSync(dir);
   const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-  const git = (...args: string[]) => {
+  const git: Git = (...args) => {
     const result = spawnSync('git', ['-C', repo, '-c', 'user.name=Patch test', '-c', 'user.email=patch@example.invalid', ...args], { encoding: 'utf8', env: gitEnv });
     expect(result.status, result.stderr).toBe(0);
     return result.stdout;
@@ -36,7 +38,7 @@ async function reviewPatch(page: Page, launchFrom: 'repository' | 'elsewhere') {
   writeFileSync(join(repo, 'copied.ts'), 'export const original = widget(7);\n');
   git('add', '.');
   const patch = join(root, 'change.patch');
-  writeFileSync(patch, git('diff', '--cached', '-C', '--find-copies-harder'));
+  writeFileSync(patch, makePatch?.(git, repo) ?? git('diff', '--cached', '-C', '--find-copies-harder'));
   git('reset', '-q', '--hard'); // The patch is under review, not applied.
   writeFileSync(join(root, 'bin', 'claude'), `#!/bin/sh\ncat > "${join(root, 'asked')}"\nprintf '%s\\n' '{"type":"system","subtype":"init","session_id":"${forkId}"}' '{"type":"result","subtype":"success","session_id":"${forkId}","result":"Because the scale is now a choice."}'\n`, { mode: 0o700 });
 
@@ -108,6 +110,43 @@ test('away from its repository, a patch answers references and questions by itse
       .toBe('Because the scale is now a choice.');
     expect(session.asked()).toContain('NOT the reviewed code');
     await page.screenshot({ path: join(proofDir, 'elsewhere.png') });
+  } finally { await session.close(); }
+});
+
+for (const launchFrom of ['repository', 'elsewhere'] as const) test(`in a git format-patch read from ${launchFrom}, each commit's diff opens and keeps its own question`, async ({ page }) => {
+  const problems: string[] = [];
+  page.on('pageerror', error => problems.push(String(error)));
+  page.on('console', message => { if (/PatchDiff|unparseable/.test(message.text())) problems.push(message.text()); });
+  const session = await reviewPatch(page, launchFrom, (git, repo) => {
+    git('reset', '-q', '--hard');
+    const commit = (path: string, text: string) => { writeFileSync(join(repo, path), text); git('add', '.'); git('commit', '-qm', `change ${path}`); };
+    const filler = '// filler\n'.repeat(3);
+    commit('a-main.ts', `${filler}widget('base');\n`);
+    for (const word of ['first', 'second']) commit('a-main.ts', `${filler}widget('${word}');\n`);
+    commit('z-last.ts', `${filler}widget('last');\n`); // So the mail of another commit follows each diff of a-main.ts.
+    return git('format-patch', '--stdout', '-3');
+  });
+  try {
+    await page.locator('diffs-container').first().locator('[data-additions] [data-line="4"] [data-char]').filter({ hasText: /^widget$/ }).click({ modifiers: ['ControlOrMeta'] });
+    await choose(page, ":4 widget('second');");
+    const preview = page.locator('[data-reference-file="a-main.ts"] [data-additions]');
+    await expect(preview.locator('[data-line="4"]').last()).toContainText("widget('second');");
+    await expect(statuses(page)).toHaveCount(0);
+
+    await preview.locator('[data-column-number="4"]').last().click();
+    if (!await page.getByPlaceholder('Leave feedback...').isVisible()) {
+      await preview.locator('[data-column-number="4"]').last().hover();
+      await preview.locator('[data-column-number="4"] [data-utility-button]').click();
+    }
+    await page.getByPlaceholder('Leave feedback...').fill('Why second?');
+    await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
+    const thread = () => page.evaluate(async () => (await (await fetch('/api/review-discussions')).json()).threads[0]);
+    await expect.poll(async () => (await thread())?.anchor).toMatchObject({ filePath: 'a-main.ts', lineStart: 4, fileOccurrence: 1 });
+    const shown = page.locator('diffs-container').filter({ has: page.locator('[data-discussion-id]') });
+    await expect(shown.first()).toBeVisible();
+    for (const card of await shown.all()) await expect(card.locator('[data-additions] [data-line="4"]')).toContainText("widget('second');");
+    expect(problems).toEqual([]);
+    await page.screenshot({ path: join(proofDir, `format-patch-${launchFrom}.png`) });
   } finally { await session.close(); }
 });
 

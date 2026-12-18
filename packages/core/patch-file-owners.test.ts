@@ -57,6 +57,40 @@ describe("patchFileOwners", () => {
     });
   });
 
+  test("a name taken again after a rename says nothing about the order of the commits", () => {
+    const at = (path: string, from: string, to: string, text: string) => edit(path, text).replace("1111111..2222222", `${from}..${to}`);
+    const added = `diff --git a/old.ts b/old.ts\nnew file mode 100644\nindex 0000000..aaaaaaa\n--- /dev/null\n+++ b/old.ts\n@@ -0,0 +1 @@\n+restored\n`;
+    const log = `\ncommit ${"b".repeat(40)}\nAuthor: A\n\n    message\n\n`;
+    const commits = [at("old.ts", "aaaaaaa", "bbbbbbb", "changed"), move("rename", "old.ts", "new.ts"), added];
+    const expected = { "old.ts": "old.ts restored", "new.ts": "new.ts renamed" };
+    expect(owned(commits.join(mail()))).toEqual(expected);
+    expect(owned([...commits].reverse().join(log))).toEqual(expected);
+    // Through the rename, the versions still tell the order against the headers.
+    const chain = [at("old.ts", "aaaaaaa", "bbbbbbb", "one"), move("rename", "old.ts", "new.ts"), at("new.ts", "bbbbbbb", "ccccccc", "two")];
+    for (const header of [log, mail()]) {
+      for (const order of [chain, [...chain].reverse()]) expect(owned(order.join(header))).toEqual({ "old.ts": "new.ts two", "new.ts": "new.ts two" });
+    }
+  });
+
+  test("every former name follows the file's later changes, in time that grows with the patch", () => {
+    const count = 20_000;
+    const names = Array.from({ length: count }, (_, i) => `f${i}.ts`);
+    const round = (text: string) => names.map((name) => edit(name, text)).join("");
+    // One file renamed over and over, then changed as often: each change speaks for all its names.
+    const renames = Array.from({ length: 3_000 }, (_, i) => move("rename", `n${i}.ts`, `n${i + 1}.ts`)).join(mail());
+    const edits = Array.from({ length: 3_000 }, (_, i) => edit("n3000.ts", `v${i}`)).join("");
+    const files = parseDiffToFiles([round("one") + round("two"), renames, edits].join(mail()));
+    const start = performance.now();
+    const owners = patchFileOwners(files);
+    const elapsed = performance.now() - start;
+    expect(owners.size).toBe(count + 3_001);
+    expect(owners.get("n0.ts")).toBe(files.at(-1)!);
+    expect(owners.get("n2999.ts")).toBe(files.at(-1)!);
+    expect(owners.get("f7.ts")).toBe(files[count + 7]!);
+    // Going through every owner for each change takes many seconds.
+    expect(elapsed).toBeLessThan(1_500);
+  });
+
   test("a symlink that becomes a file is one diff, and the file has the name", () => {
     const created = `diff --git a/b.ts b/b.ts\nnew file mode 100644\nindex 0000000..3333333\n--- /dev/null\n+++ b/b.ts\n@@ -0,0 +1 @@\n+file\n`;
     const files = parseDiffToFiles(edit("a.ts", "new") + drop("b.ts").replace("100644", "120000") + created + move("copy", "a.ts", "c.ts"));

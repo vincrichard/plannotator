@@ -301,6 +301,9 @@ export interface CodeAnnotation {
   type: CodeAnnotationType;
   scope?: CodeAnnotationScope; // Defaults to 'line' for backward compatibility
   filePath: string;
+  /** Which of the patch's diffs of `filePath` it is on, in patch order, when
+   *  several commits change that file; absent means any of them. */
+  fileOccurrence?: number;
   lineStart: number;
   lineEnd: number;
   side: 'old' | 'new'; // Maps to 'deletions' | 'additions' in @pierre/diffs

@@ -91,7 +91,7 @@ export function ReviewDiscussionThread({ thread }: { thread: ReviewDiscussion })
   </section>;
 }
 
-export function ReviewDiscussionsTab({ onNavigate }: { onNavigate?: (file: string, start: number, end: number, side: 'old' | 'new') => void }) {
+export function ReviewDiscussionsTab({ onNavigate }: { onNavigate?: (file: string, start: number, end: number, side: 'old' | 'new', fileOccurrence?: number) => void }) {
   const discussions = useReviewDiscussions()!;
   const [showResolved, setShowResolved] = useState(false);
   const [sending, setSending] = useState(false);
@@ -111,7 +111,7 @@ export function ReviewDiscussionsTab({ onNavigate }: { onNavigate?: (file: strin
     <button className="review-toolbar-btn primary" disabled={sending || !discussions.available || !generalDraft.trim()} onClick={() => void sendGeneral()}>Ask agent</button>
     <label className="text-xs flex gap-2"><input type="checkbox" checked={showResolved} onChange={event => setShowResolved(event.target.checked)} />Show resolved</label>
     {threads.map(thread => <div key={thread.id}>
-      <button className="text-xs text-primary mb-1" disabled={thread.snapshotId !== discussions.snapshotId} onClick={() => onNavigate?.(thread.anchor.filePath, thread.anchor.lineStart, thread.anchor.lineEnd, thread.anchor.side)}>{thread.anchor.scope === 'general' ? 'Review discussion' : `${thread.anchor.filePath}:${thread.anchor.lineStart}–${thread.anchor.lineEnd} (${thread.anchor.side})`}</button>
+      <button className="text-xs text-primary mb-1" disabled={thread.snapshotId !== discussions.snapshotId} onClick={() => onNavigate?.(thread.anchor.filePath, thread.anchor.lineStart, thread.anchor.lineEnd, thread.anchor.side, thread.anchor.fileOccurrence)}>{thread.anchor.scope === 'general' ? 'Review discussion' : `${thread.anchor.filePath}:${thread.anchor.lineStart}–${thread.anchor.lineEnd} (${thread.anchor.side})`}</button>
       <ReviewDiscussionThread thread={thread} />
     </div>)}
   </div>;

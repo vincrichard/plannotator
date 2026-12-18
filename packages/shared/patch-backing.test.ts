@@ -255,6 +255,22 @@ describe("a patch of several commits", () => {
     expect((await resolvePatchBacking(git, patch, foreign)).kind).toBe("none");
   });
 
+  test("a file that takes the old name of a renamed one stays apart from it, in either order", async () => {
+    const { source, patch, log } = series({ "old.ts": "function original() {}\n" }, [
+      (dir) => write(dir, { "old.ts": "function changed() {}\n" }),
+      (dir) => move(dir, "old.ts", "new.ts"),
+      (dir) => write(dir, { "old.ts": "function original() {}\n" }),
+    ]);
+    for (const text of [patch, log]) {
+      expect((await resolvePatchBacking(git, text, source)).kind).toBe("checkout");
+      for (const path of ["old.ts", "new.ts"]) {
+        const content = run(source, "show", `HEAD:${path}`);
+        expect([path, (await readPatchBackedFile(git, source, text, path)).newContent]).toEqual([path, content]);
+        expect(shownLines(readPatchSections(text).owners.get(path)!)).toEqual([{ start: 1, lines: [content.trimEnd()] }]);
+      }
+    }
+  });
+
   /** The git processes `use` starts. */
   async function counting(use: (counted: ReviewGitRuntime) => Promise<void>): Promise<number> {
     let calls = 0;
@@ -355,6 +371,47 @@ describe("the lines a patch alone shows", () => {
     expect(runs.map(({ start, lines }) => [start, lines.length, lines[0], lines[1], lines.at(-1)])).toEqual([[1, count, "call(1);", "changed(2);", `changed(${count});`]]);
     expect(owner.hunks[0]!.new).toEqual(ownHunk); // Nothing is appended to the patch itself.
     expect(elapsed).toBeLessThan(1_500);
+  });
+
+  test("thousands of commits to one file cost no more than their own lines", () => {
+    const count = 10_000;
+    const patch = Array.from({ length: count }, (_, i) => `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -${2 * i + 1} +${2 * i + 1} @@\n-old(${i});\n+call(${i});\n`).join("");
+    const owner = readPatchSections(patch).owners.get("a.ts")!;
+    const start = performance.now();
+    const runs = shownLines(owner);
+    const elapsed = performance.now() - start;
+    expect(runs).toHaveLength(count);
+    expect([runs[0], runs.at(-1)]).toEqual([{ start: 1, lines: ["call(0);"] }, { start: 2 * count - 1, lines: [`call(${count - 1});`] }]);
+    expect(elapsed).toBeLessThan(1_000); // Copying what is known for every commit takes several seconds.
+    expect(shownLines(owner)).toBe(runs); // Every search, hover and preview asks for it again.
+  });
+
+  test("changes all over a long file keep every surviving line at its number", () => {
+    // Far more separate pieces than are kept in one block, changed across their borders.
+    let seed = 11;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    let next = 0;
+    let file: (string | null)[] = Array.from({ length: 6_000 }, () => null); // null: a line no commit has shown.
+    let patch = "";
+    for (let commit = 0; commit < 60; commit++) {
+      const result: (string | null)[] = [];
+      const hunks: string[] = [];
+      for (let at = 0; at < file.length;) {
+        const keep = Math.min(file.length - at, 1 + random(90));
+        for (const line of file.slice(at, at + keep)) result.push(line);
+        at += keep;
+        const old = file.slice(at, at + random(commit % 10 === 9 ? 70 : 4)).map((line) => line ?? "unseen");
+        const added = Array.from({ length: random(4) }, () => `new ${next++}`);
+        if (!old.length && !added.length) continue;
+        hunks.push(`@@ -${old.length ? at + 1 : at},${old.length} +${added.length ? result.length + 1 : result.length},${added.length} @@\n${old.map((line) => `-${line}\n`).join("")}${added.map((line) => `+${line}\n`).join("")}`);
+        for (const line of added) result.push(line);
+        at += old.length;
+      }
+      patch += `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n${hunks.join("")}`;
+      file = result;
+    }
+    const shownAt = new Map(shownLines(readPatchSections(patch).owners.get("a.ts")!).flatMap(({ start, lines }) => lines.map((line, i) => [start + i, line] as const)));
+    expect(shownAt).toEqual(new Map(file.flatMap((line, i) => (line === null ? [] : [[i + 1, line] as const]))));
   });
 
   test("random series of edits never show a line that is not there", () => {
@@ -496,13 +553,13 @@ describe("readPatchBackedFile", () => {
     write(source, { "new.ts": "edited since\n", "old.ts": "untracked\n" });
     expect(await read(source)).toBe("reviewed\n");
     rmSync(join(source, "old.ts"));
-    // Two candidates are one too many, whatever a.ts says about the patch being applied.
+    // Two candidates are one too many, whatever a.ts says about the patch being applied, unless the history has the move.
     for (const dir of [root, source]) {
       for (const state of [{ "a.ts": numbered(9) }, { "a.ts": numbered(9, { 4: "changed" }) }, { "a.ts": "rewritten\n" }]) {
         write(dir, { ...state, "old.ts": "reviewed\n", "new.ts": "another file\n" });
         run(dir, "add", "-A");
         run(dir, "commit", "-q", "--allow-empty", "-m", "both names taken");
-        expect(await read(dir)).toBeNull();
+        expect(await read(dir)).toBe(dir === source ? "reviewed\n" : null);
       }
       // Unless they are the same.
       write(dir, { "new.ts": "reviewed\n" });
@@ -553,6 +610,36 @@ describe("readPatchBackedFile", () => {
     commit(applied.source, "again");
     const again = `${applied.patch}\n`; // Not the patch answered for above.
     expect(await readPatchBackedFile(git, applied.source, again, "new.ts")).toEqual(nothing);
+  });
+
+  test("a pure rename is never read from another branch's version of its old name", async () => {
+    const nothing = { oldContent: null, newContent: null };
+    const { source, root, patch } = repoWithPatch({ "a.ts": numbered(9), "old.ts": "reviewed\n" }, (dir) => {
+      write(dir, { "a.ts": numbered(9, { 4: "changed" }) });
+      run(dir, "mv", "old.ts", "new.ts");
+    });
+    const diverge = (dir: string) => {
+      run(dir, "checkout", "-q", "-b", "parallel", "main");
+      write(dir, { "old.ts": "unrelated\n" });
+      run(dir, "commit", "-qam", "parallel edit");
+    };
+    // The repository has the rename on another branch: that is what was reviewed.
+    run(source, "checkout", "-q", "-b", "reviewed");
+    run(source, "commit", "-qam", "the patch");
+    diverge(source);
+    expect((await resolvePatchBacking(git, patch, source)).kind).toBe("checkout");
+    expect(await readPatchBackedFile(git, source, patch, "new.ts")).toEqual({ oldContent: "reviewed\n", newContent: "reviewed\n" });
+    // It was never fetched: HEAD's file may or may not be the one, and nothing here says which.
+    const unfetched = `${patch}\n`; // Not the patch answered for above.
+    expect((await readPatchBackedFile(git, root, unfetched, "new.ts")).newContent).toBe("reviewed\n"); // The only version there ever was.
+    diverge(root);
+    expect((await resolvePatchBacking(git, unfetched, root)).kind).toBe("checkout");
+    expect(await readPatchBackedFile(git, root, unfetched, "new.ts")).toEqual(nothing);
+    // A history that cannot be read settles nothing either.
+    run(root, "checkout", "-q", "main");
+    run(root, "branch", "-qD", "parallel");
+    const silent: ReviewGitRuntime = { ...git, runGit: (args, options) => args.includes("log") ? Promise.resolve({ stdout: "", stderr: "", exitCode: 124 }) : git.runGit(args, options) };
+    expect(await readPatchBackedFile(silent, root, `${patch}\n\n`, "new.ts")).toEqual(nothing);
   });
 
   test("a later message that reads like a binary change does not hide the repository or the moved file", async () => {

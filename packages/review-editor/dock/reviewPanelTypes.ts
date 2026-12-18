@@ -5,6 +5,9 @@
  * distinguishing them from any future plan editor panel types.
  */
 
+import type { DiffFile } from '../types';
+import { fileAt } from '../utils/patchFiles';
+
 export const REVIEW_PANEL_TYPES = {
   DIFF: 'review-diff',
   AGENT_JOB_DETAIL: 'review-agent-job-detail',
@@ -20,6 +23,8 @@ export const REVIEW_DIFF_PANEL_ID = 'review-diff';
 
 export interface ReviewDiffPanelParams {
   filePath: string;
+  /** Which of the file's diffs, when several commits of a patch change it; absent means the first. */
+  fileOccurrence?: number;
 }
 
 export const makeReviewAgentJobPanelId = (jobId: string) =>
@@ -42,4 +47,10 @@ export function getReviewDiffPanelFilePath(
   if (!params || typeof params !== 'object') return null;
   const filePath = (params as { filePath?: unknown }).filePath;
   return typeof filePath === 'string' ? filePath : null;
+}
+
+/** The diff a panel's params name. */
+export function findReviewDiffPanelFile(files: readonly DiffFile[], params: unknown): DiffFile | undefined {
+  const filePath = getReviewDiffPanelFilePath(params);
+  return filePath === null ? undefined : fileAt(files, filePath, (params as ReviewDiffPanelParams).fileOccurrence);
 }

@@ -71,7 +71,7 @@ interface ReviewSidebarProps {
   isAICreatingSession?: boolean;
   isAIStreaming?: boolean;
   onAIStop?: () => void;
-  onScrollToAILines?: (filePath: string, lineStart: number, lineEnd: number, side: 'old' | 'new') => void;
+  onScrollToAILines?: (filePath: string, lineStart: number, lineEnd: number, side: 'old' | 'new', fileOccurrence?: number) => void;
   activeFilePath?: string;
   scrollToQuestionId?: string | null;
   onAskGeneral?: (question: string) => void;

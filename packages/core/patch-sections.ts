@@ -37,7 +37,8 @@ export function describePatchFiles(files: DiffFile[]): PatchSections {
   const all: PatchSection[] = [];
   const base: PatchSections["base"] = new Map();
   const writers = new Map<string, PatchSection>();
-  for (const diff of splitPatchDiffs(files)) {
+  const diffs = splitPatchDiffs(files);
+  for (const diff of diffs) {
     // Files of one diff all start from the version before it.
     const sections = diff.map((file) => {
       const writer = writers.get(formerPath(file));
@@ -51,26 +52,33 @@ export function describePatchFiles(files: DiffFile[]): PatchSections {
     }
   }
   const sectionOf = new Map(all.map((section) => [section.file, section]));
-  const owners = new Map([...patchFileOwners(files)].map(([path, file]) => [path, sectionOf.get(file)!]));
+  const owners = new Map([...patchFileOwners(files, diffs)].map(([path, file]) => [path, sectionOf.get(file)!]));
   return { all, owners, base };
 }
+
+/** Asked for again and again: by each search, hover and preview. */
+const shownBySection = new WeakMap<PatchSection, LineRun[]>();
 
 /**
  * The lines the patch alone shows of the version a section leaves: its own
  * hunks, and what earlier commits of the patch showed that is still there.
  */
 export function shownLines(section: PatchSection): LineRun[] {
+  const known = shownBySection.get(section);
+  if (known) return known;
   const steps: PatchSection[] = [];
-  for (let at: PatchSection | undefined = section; at; at = at.file.status === "added" ? undefined : at.from.writer) steps.unshift(at);
-  let lines: LineRun[] = [];
+  for (let at: PatchSection | undefined = section; at; at = at.file.status === "added" ? undefined : at.from.writer) steps.push(at);
+  let changes: PatchHunk[][] = [];
   let left: string | null | undefined;
-  for (const { blobs, hunks, sameContent } of steps) {
+  for (const { blobs, hunks, sameContent } of steps.reverse()) {
     if (sameContent) continue;
     // Another version came in between, or the change itself is not shown.
-    if (!hunks.length || (left && blobs?.old && !isSameBlobId(left, blobs.old))) lines = [];
-    lines = carryLines(lines, hunks);
+    if (!hunks.length || (left && blobs?.old && !isSameBlobId(left, blobs.old))) changes = [];
+    changes.push(hunks);
     left = blobs?.new;
   }
+  const lines = carryLines(changes);
+  shownBySection.set(section, lines);
   return lines;
 }
 

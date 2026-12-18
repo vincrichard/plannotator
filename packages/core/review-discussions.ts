@@ -7,6 +7,8 @@ export interface ReviewDiscussionAnchor {
   lineEnd: number;
   side: 'old' | 'new';
   scope?: 'line' | 'file' | 'general';
+  /** Which of the patch's diffs of `filePath` it is on, in patch order, when several commits change that file. */
+  fileOccurrence?: number;
   charStart?: number;
   charEnd?: number;
   tokenText?: string;

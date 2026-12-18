@@ -158,8 +158,8 @@ interface PathHistory {
   created: Set<string>;
 }
 
-/** What each path has been, on any branch. Empty when the history cannot be read in time. */
-async function readHistory(git: ReviewGitRuntime, root: string, paths: string[]): Promise<Map<string, PathHistory>> {
+/** What each path has been, on any branch. Null when the history cannot be read in time. */
+async function readHistory(git: ReviewGitRuntime, root: string, paths: string[]): Promise<Map<string, PathHistory> | null> {
   const result = await git.runGit([
     // Git before 2.42 refuses options on stdin, so only the paths go there.
     "--literal-pathspecs", "log", "--all", "HEAD", "--stdin", "--full-history", "--format=", "--no-show-signature",
@@ -170,7 +170,7 @@ async function readHistory(git: ReviewGitRuntime, root: string, paths: string[])
     ...LOOKUP, cwd: root, config: { "log.showRoot": "true" }, stdin: `--\n${paths.map((path) => `${path}\n`).join("")}`,
   });
   const found = new Map<string, PathHistory>();
-  if (result.exitCode !== 0) return found;
+  if (result.exitCode !== 0) return null;
   for (const [, before, after, change, path] of result.stdout.matchAll(/:\d{6} \d{6} ([0-9a-f]+) ([0-9a-f]+) ([A-Z])\d*\0([^\0]*)\0/g)) {
     const history = found.get(path!) ?? { held: new Set(), created: new Set() };
     found.set(path!, history);
@@ -225,7 +225,7 @@ export async function resolvePatchBacking(git: ReviewGitRuntime, patch: string, 
     }
     if (unplaced.length) {
       const history = await readHistory(git, root, [...new Set(unplaced.map(({ path }) => path))]);
-      if (!unplaced.every(({ id, path }) => history.get(path)?.held.has(blobOf(id)!.id))) return NONE;
+      if (!unplaced.every(({ id, path }) => history?.get(path)?.held.has(blobOf(id)!.id))) return NONE;
     }
 
     for (const { section, id } of bases) {
@@ -290,11 +290,10 @@ function findOrigin(section: PatchSection, { base }: PatchSections, blobOf: (id:
 }
 
 /**
- * The blobs behind pure renames and copies that carry no id. HEAD holds such a
- * file under its old name or its new one, depending on whether it has the
- * patch. Under the new one it may have been edited since, so there the history
- * must show what was moved. Only tracked content counts, and null means
- * nothing settles which file it is: what other files look like there is no
+ * The blobs behind pure renames and copies that carry no id. What HEAD holds
+ * under either name may be another branch's file or a later edit, so the
+ * history has to settle which version was moved. Only tracked content counts,
+ * and null means nothing settles it: what other files look like there is no
  * evidence about this one.
  */
 async function findUnnamedSources(
@@ -310,50 +309,58 @@ async function findUnnamedSources(
     const owner = owners.get(path)?.file;
     return base.has(path) && owner?.path === path && owner.status !== "deleted";
   };
-  const moved: UnnamedSource[] = [];
-  const blobs = sources.map((source, i) => {
+  const moves: MovedFile[] = [];
+  const answers = sources.map((source, i): BlobInfo | MovedFile | null => {
     const { from, to } = source;
     const [committed = null, newName = null, staged = null] = found.slice(i * 3, i * 3 + 3);
     const oldName = committed ?? (newName ? null : staged);
     if (from === to) return oldName; // The same file with or without the patch.
-    if (oldName && newName) return oldName.id === newName.id ? oldName : null;
-    if (isReused(oldName ? from : to)) return null;
-    if (newName) moved.push(source);
-    return oldName;
+    if (isReused(from) || isReused(to)) return null;
+    // Another file under the new name leaves two candidates.
+    const move = { from, to, here: !newName || newName.id === oldName?.id ? oldName : null };
+    moves.push(move);
+    return move;
   });
-  const movedBlob = await findMovedBlobs(git, root, sections, moved);
-  return blobs.map((blob, i) => blob ?? (moved.includes(sources[i]!) ? movedBlob(sources[i]!) : undefined) ?? null);
+  const movedBlob = await findMovedBlobs(git, root, sections, moves);
+  return answers.map((answer) => answer && ("from" in answer ? movedBlob(answer) ?? null : answer));
 }
+
+/** `here` is the version the checkout has of it, when it is the only candidate there. */
+interface MovedFile extends UnnamedSource { here: BlobInfo | null }
 
 /**
  * What each file was when it got its new name: a blob its old name had, and
  * the only such blob that name, or one the patch gave it on the way, was ever
- * created with. A file that came by its name otherwise is left out.
+ * created with. A move the history does not have is taken from the checkout
+ * when the old name never held anything else. A file that came by its name
+ * otherwise is left out.
  */
 async function findMovedBlobs(
   git: ReviewGitRuntime,
   root: string,
   sections: PatchSections,
-  sources: UnnamedSource[],
-): Promise<(source: UnnamedSource) => BlobInfo | undefined> {
+  moves: MovedFile[],
+): Promise<(move: MovedFile) => BlobInfo | undefined> {
   const { found, isUnknown, record } = lookupsFor(git, root, sections);
-  const key = ({ from, to }: UnnamedSource) => `${from}\0${to}`;
-  const unknown = sources.filter((source) => isUnknown(key(source)));
-  if (!unknown.length) return (source) => found.get(key(source));
+  const key = ({ from, to, here }: MovedFile) => `${from}\0${to}\0${here?.id ?? ""}`;
+  const unknown = moves.filter((move) => isUnknown(key(move)));
+  if (!unknown.length) return (move) => found.get(key(move));
   const namesFrom = new Map<string, Set<string>>();
   for (const { file, from, sameContent } of sections.all) {
     if (sameContent && !from.writer) namesFrom.set(from.path, (namesFrom.get(from.path) ?? new Set()).add(file.path));
   }
   const history = await readHistory(git, root, [...new Set(unknown.flatMap(({ from, to }) => [from, to, ...namesFrom.get(from) ?? []]))]);
-  const ids = unknown.map((source) => {
-    const held = history.get(source.from)?.held;
-    const names = new Set(namesFrom.get(source.from)).add(source.to);
-    const blobs = new Set([...names].flatMap((name) => [...history.get(name)?.created ?? []]).filter((id) => held?.has(id)));
-    return blobs.size === 1 ? [...blobs][0]! : "";
+  const ids = unknown.map(({ from, to, here }) => {
+    if (!history) return "";
+    const held = history.get(from)?.held ?? new Set();
+    const names = new Set(namesFrom.get(from)).add(to);
+    const moved = new Set([...names].flatMap((name) => [...history.get(name)?.created ?? []]).filter((id) => held.has(id)));
+    if (moved.size) return moved.size === 1 ? [...moved][0]! : "";
+    return here && [...held].every((id) => id === here.id || /^0+$/.test(id)) ? here.id : "";
   });
   const blobs = await lookUpBlobs(git, root, ids);
-  for (const [i, source] of unknown.entries()) record(key(source), blobs[i]);
-  return (source) => found.get(key(source));
+  for (const [i, move] of unknown.entries()) record(key(move), blobs[i]);
+  return (move) => found.get(key(move));
 }
 
 /** What a section makes of `before`, when that is exactly the version the patch names. */

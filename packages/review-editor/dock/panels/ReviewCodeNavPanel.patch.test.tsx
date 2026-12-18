@@ -10,6 +10,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import React, { act } from 'react';
 import type { IDockviewPanelProps } from 'dockview-react';
 import { createRoot, type Root } from 'react-dom/client';
+import { parseDiffToFiles } from '@plannotator/shared/diff-files';
 import type { CodeNavResponse } from '@plannotator/shared/code-nav';
 import type { DiffFile } from '../../types';
 import type { ReviewState } from '../ReviewStateContext';
@@ -127,6 +128,23 @@ describe.if(hasDom)('References in a patch review', () => {
     // A line neither shows is still refused.
     const gone = await render({ files, codeNavTarget: { ...hit('src/pay.ts', 9, 'function charge() {}'), side: 'new' } }, 'patch');
     expect(gone.querySelector('[role="status"]')?.textContent).toContain('could not be located');
+  });
+
+  test('a git format-patch file opens without the mail that follows it, from the patch and from a checkout', async () => {
+    const mail = (subject: string, body: string) => `From ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nFrom: T <t@example.invalid>\nSubject: [PATCH] ${subject}\n\n---\n 1 file changed\n\n${body}-- \n2.43.0\n\n`;
+    const change = (path: string, text: string) => `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old();\n+${text}\n`;
+    const files = parseDiffToFiles(mail('one', change('src/pay.ts', 'charge(1);')) + mail('two', change('src/z.ts', 'charge(2);')));
+    expect(files[0]!.patch).toContain('Subject: [PATCH] two'); // What Pierre reads as a second patch.
+    for (const response of [
+      () => Response.json({}, { status: 400 }),
+      () => Response.json({ oldContent: 'old();\n', newContent: 'charge(1);\n' }),
+    ]) {
+      answerFileContent(response);
+      const panel = await render({ files, codeNavTarget: { ...hit('src/pay.ts', 1, 'charge(1);'), side: 'new' } }, 'head');
+      expect(panel.querySelector('[data-reference-file="src/pay.ts"] diffs-container')).not.toBeNull();
+      expect([...panel.querySelectorAll('[role="status"]')]).toEqual([]);
+      await act(async () => root!.unmount());
+    }
   });
 
   test('a file outside the patch is labelled as the working tree', async () => {

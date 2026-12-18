@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { ReviewDiscussion, ReviewDiscussionAnchor, ReviewDiscussionsSnapshot } from '../../core/review-discussions';
 import { withServerSession, noteServerSessionMismatch, currentServerSession } from '@plannotator/ui/utils/serverSession';
 import type { CodeAnnotation } from '@plannotator/ui/types';
+import { isOnDiff } from '../utils/patchFiles';
 
 interface CreateQuestion {
   id: string;
@@ -170,9 +171,9 @@ export type ReviewDiscussions = ReturnType<typeof useReviewDiscussionState> & {
 const Context = createContext<ReviewDiscussions | null>(null);
 export const ReviewDiscussionsProvider = Context.Provider;
 export const useReviewDiscussions = () => useContext(Context);
-export function useDiscussionAnnotations(annotations: CodeAnnotation[], filePath?: string) {
+export function useDiscussionAnnotations(annotations: CodeAnnotation[], filePath?: string, fileOccurrence?: number) {
   const discussion = useReviewDiscussions();
-  return useMemo(() => discussion?.markers.length ? [...annotations, ...discussion.markers.filter(marker => !filePath || marker.filePath === filePath)] : annotations, [annotations, discussion?.markers, filePath]);
+  return useMemo(() => discussion?.markers.length ? [...annotations, ...discussion.markers.filter(marker => !filePath || (marker.filePath === filePath && isOnDiff(marker, fileOccurrence)))] : annotations, [annotations, discussion?.markers, filePath, fileOccurrence]);
 }
 
 /** Draft restoration must not replace a change request already recovered from a discussion. */

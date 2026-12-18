@@ -29,12 +29,13 @@ const bunCodeNavRuntime: CodeNavRuntime = {
         stderr: "pipe",
       });
     } catch {
-      return { stdout: "", stderr: "command not found", exitCode: 1 };
+      return { stdout: "", stderr: "command not found", exitCode: 127 };
     }
 
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
     if (options?.timeoutMs) {
-      timer = setTimeout(() => proc.kill(), options.timeoutMs);
+      timer = setTimeout(() => { timedOut = true; proc.kill(); }, options.timeoutMs);
     }
 
     const [stdout, stderr, exitCode] = await Promise.all([
@@ -44,7 +45,7 @@ const bunCodeNavRuntime: CodeNavRuntime = {
     ]);
 
     if (timer) clearTimeout(timer);
-    return { stdout, stderr, exitCode };
+    return { stdout, stderr, exitCode, interrupted: timedOut || proc.signalCode !== null };
   },
 
   readFile: (path, options) => readContainedText(gitRuntime, options?.cwd ?? process.cwd(), path, CODE_NAV_MAX_FILE_BYTES),
