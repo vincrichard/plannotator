@@ -12,7 +12,7 @@
  */
 import { createHash } from "node:crypto";
 import { isSameBlobId, parseDiffToFiles, patchFileHeader, patchFileOwners, splitPatchDiffs, type DiffFile } from "@plannotator/core/diff-files";
-import { applyPatchHunks, isPatchResultIgnoringSpace, parsePatchHunks, type PatchHunk } from "./patch-hunks";
+import { applyPatchHunks, carryLines, isPatchResultIgnoringSpace, parsePatchHunks, type LineRun, type PatchHunk } from "./patch-hunks";
 import { MAX_REVIEW_FILE_CONTENT_BYTES, readContainedFileBytes, type GitCommandOptions, type ReviewGitRuntime } from "./review-core";
 
 export type PatchBacking =
@@ -32,8 +32,6 @@ const LOOKUP: GitCommandOptions = { interaction: "forbid", lazyFetch: "forbid", 
 const READ_BATCH_BYTES = 2 * 1024 * 1024;
 /** How long a blob the repository lacked is not looked for again; it may arrive with a fetch or a commit. */
 const MISSING_FOR_MS = 10_000;
-/** Files compared with HEAD to tell whether a checkout has the patch. */
-const STATE_PROBES = 50;
 
 /** One file of one diff in the patch. */
 export interface PatchSection {
@@ -87,6 +85,25 @@ export function readPatchSections(patch: string): PatchSections {
   const owners = new Map([...patchFileOwners(files)].map(([path, file]) => [path, sectionOf.get(file)!]));
   latest = { patch, sections: { all, owners, base } };
   return latest.sections;
+}
+
+/**
+ * The lines the patch alone shows of the version a section leaves: its own
+ * hunks, and what earlier commits of the patch showed that is still there.
+ */
+export function shownLines(section: PatchSection): LineRun[] {
+  const steps: PatchSection[] = [];
+  for (let at: PatchSection | undefined = section; at; at = at.file.status === "added" ? undefined : at.from.writer) steps.unshift(at);
+  let lines: LineRun[] = [];
+  let left: string | null | undefined;
+  for (const { blobs, hunks, sameContent } of steps) {
+    if (sameContent) continue;
+    // Another version came in between, or the change itself is not shown.
+    if (!hunks.length || (left && blobs?.old && !isSameBlobId(left, blobs.old))) lines = [];
+    lines = carryLines(lines, hunks);
+    left = blobs?.new;
+  }
+  return lines;
 }
 
 /** The name a file had before its section. */
@@ -215,11 +232,13 @@ function holdsPatchText(content: string, hunks: PatchHunk[]): boolean | null {
 /** The blobs each path has ever had, on any branch. Empty when the history cannot be read in time. */
 async function blobsInHistory(git: ReviewGitRuntime, root: string, paths: string[]): Promise<Map<string, Set<string>>> {
   const result = await git.runGit([
-    "--literal-pathspecs", "log", "--stdin", "--full-history", "--format=", "--no-show-signature",
+    // Git before 2.42 refuses options on stdin, so only the paths go there.
+    "--literal-pathspecs", "log", "--all", "HEAD", "--stdin", "--full-history", "--format=", "--no-show-signature",
     // A merge's own result is in no ordinary commit.
     "--diff-merges=first-parent", "--raw", "--no-abbrev", "--no-renames", "-z",
+    "--", // HEAD is a revision even where a file has that name.
   ], {
-    ...LOOKUP, cwd: root, config: { "log.showRoot": "true" }, stdin: `--all\nHEAD\n--\n${paths.map((path) => `${path}\n`).join("")}`,
+    ...LOOKUP, cwd: root, config: { "log.showRoot": "true" }, stdin: `--\n${paths.map((path) => `${path}\n`).join("")}`,
   });
   const found = new Map<string, Set<string>>();
   if (result.exitCode !== 0) return found;
@@ -341,9 +360,10 @@ function findOrigin(section: PatchSection, { base }: PatchSections, blobOf: (id:
 
 /**
  * The blobs behind pure renames and copies that carry no id. HEAD holds such a
- * file under its old name or its new one depending on whether it has the
- * patch, and the other name may be another file's. Only tracked content
- * counts, and null means HEAD does not settle which file it is.
+ * file under its old name or its new one, depending on whether it has the
+ * patch. Only tracked content counts, and null means HEAD does not settle
+ * which file it is: what other files look like there is no evidence about
+ * this one.
  */
 async function findUnnamedSources(
   git: ReviewGitRuntime,
@@ -351,33 +371,18 @@ async function findUnnamedSources(
   { owners, base }: PatchSections,
   sources: UnnamedSource[],
 ): Promise<(BlobInfo | null)[]> {
-  if (!sources.length) return [];
-  const before = [...base].flatMap(([path, id]) => {
-    const produced = owners.get(path)?.file.path === path ? owners.get(path)!.blobs?.new : undefined;
-    return id && !(produced && isSameBlobId(produced, id)) ? [{ path, id }] : [];
-  }).slice(0, STATE_PROBES);
-  const after = [...owners].flatMap(([path, { file, blobs }]) => {
-    const started = base.get(path);
-    return file.path !== path || !blobs?.new || (started && isSameBlobId(started, blobs.new)) ? [] : [{ path, id: blobs.new }];
-  }).slice(0, STATE_PROBES);
-
-  const names = [...before, ...after].map(({ path }) => `HEAD:${path}`);
-  const found = await lookUpBlobs(git, root, [...names, ...sources.flatMap(({ from, to }) => [`HEAD:${from}`, `HEAD:${to}`, `:0:${from}`])]);
-  const matches = (probes: { id: string }[], offset: number) => probes.some(({ id }, i) => found[offset + i]?.id.startsWith(id));
-  const hasBase = matches(before, 0);
-  const hasResult = matches(after, before.length);
-
+  const found = await lookUpBlobs(git, root, sources.flatMap(({ from, to }) => [`HEAD:${from}`, `HEAD:${to}`, `:0:${from}`]));
+  /** The patch itself gives this name to one file before it and to another after it. */
+  const isReused = (path: string) => {
+    const owner = owners.get(path)?.file;
+    return base.has(path) && owner?.path === path && owner.status !== "deleted";
+  };
   return sources.map(({ from, to }, i) => {
-    const [oldName = null, newName = null, staged = null] = found.slice(names.length + i * 3);
-    const atOldName = oldName ?? (newName ? null : staged);
-    const owner = owners.get(from);
-    if (!owner || from === to) return atOldName; // The same file with or without the patch.
-    if (hasBase !== hasResult) return hasBase ? atOldName : newName;
-    // Neither state for certain: only a name that can be this file in one of them, and no other file's, tells.
-    const oldNameStays = owner.file.path === from && owner.file.status !== "deleted";
-    const otherAtNewName = base.has(to);
-    if (atOldName) return !oldNameStays && (!newName || otherAtNewName) ? atOldName : null;
-    return otherAtNewName ? null : newName;
+    const [committed = null, newName = null, staged = null] = found.slice(i * 3, i * 3 + 3);
+    const oldName = committed ?? (newName ? null : staged);
+    if (from === to) return oldName; // The same file with or without the patch.
+    if (oldName && newName) return oldName.id === newName.id ? oldName : null;
+    return isReused(oldName ? from : to) ? null : oldName ?? newName;
   });
 }
 

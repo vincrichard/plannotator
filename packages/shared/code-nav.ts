@@ -6,7 +6,7 @@
  */
 
 import { quoteSourceLine, type SourceLineQuote } from "@plannotator/core/source-line";
-import { readPatchSectionFiles, readPatchSections, type PatchSection } from "./patch-backing";
+import { readPatchSectionFiles, readPatchSections, shownLines, type PatchSection } from "./patch-backing";
 import type { ReviewGitRuntime } from "./review-core";
 
 function validateFilePath(filePath: string): void {
@@ -33,6 +33,7 @@ export interface CodeNavLocation extends SourceLineQuote {
   confidence: "likely" | "possible";
   filePath: string;
   line: number;
+  /** Where the symbol starts in the line: 0-based, in UTF-16 units, a leading BOM not counted. */
   column: number;
 }
 
@@ -197,17 +198,17 @@ const RG_TYPE_MAP: Record<string, string> = {
   c: "c",
 };
 
-/** The file names ripgrep's type filter above admits, for lines searched in process. */
+/** The file names ripgrep's type filter above admits (`rg --type-list`, case included), for lines searched in process. */
 const LANGUAGE_FILES: Record<string, RegExp> = {
-  typescript: /\.[cm]?tsx?$/,
-  javascript: /\.(?:[cm]?jsx?|vue)$/,
+  typescript: /\.(?:[cm]?ts|tsx)$/,
+  javascript: /\.(?:[cm]?js|jsx|vue)$/,
   python: /\.pyi?$/,
   go: /\.go$/,
   rust: /\.rs$/,
   java: /\.(?:java|jspx?|properties)$/,
   ruby: /(?:\.(?:rbw?|rake|gemspec)|(?:^|\/)(?:Gemfile|Rakefile|\.irbrc|config\.ru))$/,
-  cpp: /\.(?:[ch]|[ch]pp|[ch]xx|cc|hh|inl)$/i,
-  c: /\.(?:c|h|cats)$/i,
+  cpp: /\.(?:(?:[ChH]|[ch]pp|[ch]xx|cc|hh)(?:\.in)?|inl)$/,
+  c: /\.(?:[chH](?:\.in)?|cats)$/,
 };
 
 // ---------------------------------------------------------------------------
@@ -383,6 +384,9 @@ export function buildRgArgs(
   definitionsOnly = false,
 ): string[] {
   const args: string[] = [
+    // A user's own ripgrep config could follow symlinks out of the repository, or change what a type means.
+    "--no-config",
+    "--no-follow",
     "--json",
     "--line-number",
     "--column",
@@ -438,7 +442,6 @@ interface RgMatchData {
   path: { text: string };
   lines: { text: string };
   line_number: number;
-  submatches: Array<{ start: number; end: number }>;
 }
 
 /** Locations of each kind kept from a whole search. */
@@ -448,23 +451,34 @@ const MAX_MATCHES_PER_FILE = 50;
 /** Lines ripgrep reports per file: one that reaches it has more than is kept of one kind or the other, so no cut goes unseen. */
 const RG_MAX_COUNT = 2 * MAX_MATCHES_PER_FILE + 1;
 
+/** The column comes from the line alone, so it is the same whichever search found it. */
 function toLocation(
   filePath: string,
   line: number,
-  column: number,
   text: string,
   symbol: string,
   language?: string,
 ): CodeNavLocation {
-  const kind = classifyMatch(text.trimEnd(), symbol, language);
+  const source = text.replace(/^\uFEFF/, "").trimEnd();
+  const { kind, column } = matchLine(source, symbol, language);
   return {
     kind,
     confidence: kind === "definition" ? "likely" : "possible",
     filePath,
     line,
     column,
-    ...quoteSourceLine(text),
+    ...quoteSourceLine(source),
   };
+}
+
+/**
+ * ripgrep's spelling of a path under `.`, as the rest of the app spells it. It
+ * starts every path with the platform's own separator, which is what tells a
+ * Windows path from a POSIX name with a backslash in it.
+ */
+function repoPath(path: string): string {
+  if (path.startsWith(".\\")) return path.slice(2).replaceAll("\\", "/");
+  return path.startsWith("./") ? path.slice(2) : path;
 }
 
 export function parseRgJsonOutput(
@@ -493,9 +507,7 @@ export function parseRgJsonOutput(
     if (parsed.type !== "match") continue;
 
     const d = parsed.data;
-    const filePath = d.path.text.startsWith("./")
-      ? d.path.text.slice(2)
-      : d.path.text;
+    const filePath = repoPath(d.path.text);
 
     if (!isWanted(filePath)) continue;
     const { kind } = classifyMatchDetailed(d.lines.text.trimEnd(), symbol, language);
@@ -511,17 +523,10 @@ export function parseRgJsonOutput(
     }
     file[kind]++;
     total[kind]++;
-    locations.push(toLocation(filePath, d.line_number, symbolStart(d, symbol), d.lines.text, symbol, language));
+    locations.push(toLocation(filePath, d.line_number, d.lines.text, symbol, language));
   }
 
   return { locations, capped };
-}
-
-/** Where the symbol is in the line; a definition search matches the text around it too. */
-function symbolStart({ lines, submatches }: RgMatchData, symbol: string): number {
-  const start = submatches?.[0]?.start ?? 0;
-  const at = Buffer.from(lines.text).indexOf(symbol, start);
-  return at === -1 ? start : at;
 }
 
 // ---------------------------------------------------------------------------
@@ -538,10 +543,30 @@ export function classifyMatchDetailed(
   symbol: string,
   language?: string,
 ): { kind: "definition" | "reference"; symbolKind: SymbolKind | null } {
+  const { kind, symbolKind } = matchLine(snippet, symbol, language);
+  return { kind, symbolKind };
+}
+
+/** What a line says about the symbol, and where: the name being defined, else its first use. */
+function matchLine(line: string, symbol: string, language?: string) {
   for (const { matcher, kind } of definitionMatchers(symbol, language)) {
-    if (matcher.test(snippet)) return { kind: "definition", symbolKind: kind };
+    const match = matcher.exec(line);
+    // Patterns end in the symbol and at most a `=`, `:`, `(`, `<` or space, so its last occurrence is the name.
+    if (match) return { kind: "definition" as const, symbolKind: kind, column: match.index + match[0].lastIndexOf(symbol) };
   }
-  return { kind: "reference", symbolKind: null };
+  const column = wordMatcher(symbol).exec(line)?.index ?? Math.max(0, line.indexOf(symbol));
+  return { kind: "reference" as const, symbolKind: null, column };
+}
+
+let lastWord: { symbol: string; matcher: RegExp } | null = null;
+
+/** The symbol as a whole word, as ripgrep's `--word-regexp` sees one. */
+function wordMatcher(symbol: string): RegExp {
+  if (lastWord?.symbol !== symbol) {
+    const word = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}]`;
+    lastWord = { symbol, matcher: new RegExp(`(?<!${word})${escapeRegex(symbol)}(?!${word})`, "u") };
+  }
+  return lastWord.matcher;
 }
 
 let lastMatchers: { symbol: string; language?: string; matchers: { matcher: RegExp; kind: SymbolKind }[] } | null = null;
@@ -729,8 +754,7 @@ function searchText(
   request: CodeNavRequest,
 ): { locations: CodeNavLocation[]; capped: boolean } {
   const { symbol, language } = request;
-  const word = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}]`;
-  const matcher = new RegExp(`(?<!${word})${escapeRegex(symbol)}(?!${word})`, "u");
+  const word = wordMatcher(symbol);
   const found = { definition: [] as CodeNavLocation[], reference: [] as CodeNavLocation[] };
   let capped = false;
   let line = firstLine;
@@ -741,10 +765,9 @@ function searchText(
     const end = newline === -1 ? text.length : newline;
     for (let i = text.indexOf("\n", counted); i !== -1 && i < start; i = text.indexOf("\n", i + 1)) line++;
     counted = start;
-    const source = text.slice(start, end).replace(/^\uFEFF/, "");
-    const match = matcher.exec(source);
-    if (match) {
-      const hit = toLocation(filePath, line, match.index, source, symbol, language);
+    const source = text.slice(start, end);
+    if (word.test(source)) {
+      const hit = toLocation(filePath, line, source, symbol, language);
       const kept = found[hit.kind];
       if (kept.length < MAX_MATCHES_PER_FILE) kept.push({ ...hit, snippet: detached(hit.snippet) });
       else capped = true;
@@ -785,24 +808,24 @@ async function searchPatch(
     locations.push(...found.locations);
     capped ||= found.capped;
   };
-  const searchHunks = ({ file, hunks }: PatchSection) => {
-    for (const hunk of hunks) add(searchText(hunk.new.join("\n"), hunk.newStart, file.path, request));
+  const searchShown = (section: PatchSection) => {
+    for (const { start, lines } of shownLines(section)) add(searchText(lines.join("\n"), start, section.file.path, request));
   };
 
   // Without ripgrep the patch's own lines are still a complete answer about the patch.
   if (!checkout || onDisk.status !== "ok") {
-    wanted.forEach(searchHunks);
+    wanted.forEach(searchShown);
     return {
       status: "ok", locations, capped, searchScope: "patch",
-      linesAt: async (loc) => hunkLinesAt(sections.owners.get(loc.filePath), loc),
+      linesAt: async (loc) => shownLinesAt(sections.owners.get(loc.filePath), loc),
     };
   }
 
   const { git } = runtime;
   const versions = (files: PatchSection[]) => git ? readPatchSectionFiles(git, checkout, sections, files, CODE_NAV_MAX_FILE_BYTES, request.symbol) : [];
-  if (!git) wanted.forEach(searchHunks);
+  if (!git) wanted.forEach(searchShown);
   for await (const { section, file } of versions(wanted)) {
-    if (file.newContent === null) searchHunks(section);
+    if (file.newContent === null) searchShown(section);
     else add(searchText(file.newContent, 1, section.file.path, request));
   }
   locations.push(...onDisk.locations);
@@ -816,18 +839,15 @@ async function searchPatch(
       for await (const { file } of versions([section])) {
         if (file.newContent !== null) return { lines: file.newContent.split("\n"), index: loc.line - 1 };
       }
-      return hunkLinesAt(section, loc);
+      return shownLinesAt(section, loc);
     },
   };
 }
 
-/** Only the hunk itself: lines from another hunk are not next to this one in the file. */
-function hunkLinesAt(section: PatchSection | undefined, loc: CodeNavLocation): { lines: string[]; index: number } | null {
-  for (const hunk of section?.hunks ?? []) {
-    const index = loc.line - hunk.newStart;
-    if (index >= 0 && index < hunk.new.length) return { lines: hunk.new, index };
-  }
-  return null;
+/** Only the lines around it without a gap: the next ones the patch shows are not next to it in the file. */
+function shownLinesAt(section: PatchSection | undefined, loc: CodeNavLocation): { lines: string[]; index: number } | null {
+  const run = section && shownLines(section).find(({ start, lines }) => loc.line >= start && loc.line < start + lines.length);
+  return run ? { lines: run.lines, index: loc.line - run.start } : null;
 }
 
 async function diskLinesAt(runtime: CodeNavRuntime, loc: CodeNavLocation, cwd: string) {

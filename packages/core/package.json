@@ -52,7 +52,8 @@
     "./guide-viewer-manifest": "./guide-viewer-manifest.ts",
     "./review-discussions": "./review-discussions.ts",
     "./review-discussion-context": "./review-discussion-context.ts",
-    "./source-line": "./source-line.ts"
+    "./source-line": "./source-line.ts",
+    "./patch-hunks": "./patch-hunks.ts"
   },
   "files": [
     "**/*.ts",

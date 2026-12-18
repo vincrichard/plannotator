@@ -40,7 +40,7 @@ const PATCH = [
 const REQUEST = { symbol: "settleInvoice", filePath: "src/checkout.ts", line: 2, charStart: 21, side: "new", language: "typescript" };
 
 const dirs: string[] = [];
-const ENV_KEYS = ["PLANNOTATOR_DATA_DIR", "PLANNOTATOR_PORT", "PLANNOTATOR_REMOTE"];
+const ENV_KEYS = ["RIPGREP_CONFIG_PATH", "PLANNOTATOR_DATA_DIR", "PLANNOTATOR_PORT", "PLANNOTATOR_REMOTE"];
 const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 
 afterEach(() => {
@@ -346,7 +346,36 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
             { symbol, filePath: "a.ts", line: 1, charStart: 0, side: "new", language: "typescript" })).json();
           return [definitions.map((hit: any) => `${hit.filePath}:${hit.line}:${hit.column}`), references.length, stats.capped];
         }));
-        expect(answers).toEqual([[["all.ts:51:16"], 50, false], [["cut.ts:52:16"], 50, true], [["far.ts:401:25"], 50, true]]);
+        expect(answers).toEqual([[["all.ts:51:16"], 50, false], [["cut.ts:52:16"], 50, true], [["far.ts:401:24"], 50, true]]);
+      } finally {
+        server.stop();
+      }
+    });
+
+    test.if(hasRipgrep)("a ripgrep config that follows symlinks leaks nothing from outside the repository", async () => {
+      const outside = tempDir();
+      writeFileSync(join(outside, "secret.ts"), "export function marker() {}\n");
+      writeFileSync(join(outside, "ripgreprc"), "--follow\n");
+      const { root, patch } = repoAndDiff({ "a.ts": "const before = 1;\n", "b.ts": "marker(1);\n" }, (git, write) => {
+        write("a.ts", "const after = 1;\n");
+        return git("diff");
+      });
+      symlinkSync(join(outside, "secret.ts"), join(root, "link.ts"));
+      process.env.RIPGREP_CONFIG_PATH = join(outside, "ripgreprc");
+      await review(root, patch, async (find) => expect(await find("marker")).toEqual(["b.ts:1 reference marker(1);"]));
+    });
+
+    test.if(hasRipgrep)("the same line has the same column in a patched file and in one ripgrep searched", async () => {
+      const line = "/* \u00e9\u{1f600} */ export function marker() {}\n";
+      const { root, patch } = repoAndDiff({ "a.ts": "before\n", "b.ts": line }, (git, write) => {
+        write("a.ts", line);
+        return git("diff");
+      });
+      const server = await start({ rawPatch: patch, patchBacking: await resolvePatchBacking(gitRuntime, patch, root) });
+      try {
+        const { definitions } = await (await post(`${server.url}/api/code-nav/resolve`,
+          { symbol: "marker", filePath: "a.ts", line: 1, charStart: 0, side: "new", language: "typescript" })).json();
+        expect(definitions.map((hit: any) => [hit.filePath, hit.column])).toEqual([["a.ts", line.indexOf("marker")], ["b.ts", line.indexOf("marker")]]);
       } finally {
         server.stop();
       }

@@ -1,3 +1,4 @@
+import { parsePatchHunks } from './patch-hunks';
 import type { ReviewDiscussionAnchor } from './review-discussions';
 
 export function limitDiscussionContext(value: string, max = 8_000): string {
@@ -7,16 +8,15 @@ export function limitDiscussionContext(value: string, max = 8_000): string {
 /** Preserve both sides' source coordinates without attaching unrelated hunks or files. */
 export function selectedDiffContext(patch: string, anchor: ReviewDiscussionAnchor): string {
   const rows: { text: string; old?: number; new?: number; hunk: number; selected: boolean }[] = [];
-  let old = 0, next = 0, hunk = 0;
-  for (const text of patch.split('\n')) {
-    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
-    if (header) { old = Number(header[1]); next = Number(header[2]); hunk++; continue; }
-    if (!hunk || ![' ', '+', '-'].includes(text[0])) continue;
-    const oldLine = text[0] === '+' ? undefined : old++;
-    const newLine = text[0] === '-' ? undefined : next++;
-    const line = anchor.side === 'old' ? oldLine : newLine;
-    rows.push({ text, old: oldLine, new: newLine, hunk,
-      selected: line !== undefined && line >= anchor.lineStart && line <= anchor.lineEnd });
+  for (const [index, hunk] of parsePatchHunks(patch).entries()) {
+    let old = hunk.oldStart, next = hunk.newStart;
+    for (const text of hunk.rows) {
+      const oldLine = text[0] === '+' ? undefined : old++;
+      const newLine = text[0] === '-' ? undefined : next++;
+      const line = anchor.side === 'old' ? oldLine : newLine;
+      rows.push({ text, old: oldLine, new: newLine, hunk: index,
+        selected: line !== undefined && line >= anchor.lineStart && line <= anchor.lineEnd });
+    }
   }
   const included = new Set<number>();
   rows.forEach((row, index) => {
@@ -56,15 +56,12 @@ export function selectedFileContext(content: string, anchor: Pick<ReviewDiscussi
 export function patchAroundAnchor(patch: string, anchor: Pick<ReviewDiscussionAnchor, 'side' | 'lineStart'>, max = 8_000): string {
   if (patch.length <= max) return patch;
   const lines = patch.split('\n');
-  let center = 0, old = 0, next = 0, inHunk = false;
-  for (const [index, text] of lines.entries()) {
-    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
-    if (header) { old = Number(header[1]); next = Number(header[2]); inHunk = true; continue; }
-    if (!inHunk || ![' ', '+', '-'].includes(text[0])) continue;
-    const onSide = text[0] !== (anchor.side === 'old' ? '+' : '-');
-    if (onSide && (anchor.side === 'old' ? old : next) === anchor.lineStart) { center = index; break; }
-    if (text[0] !== '+') old++;
-    if (text[0] !== '-') next++;
+  const offSide = anchor.side === 'old' ? '+' : '-';
+  let center = 0;
+  for (const hunk of parsePatchHunks(patch)) {
+    let line = anchor.side === 'old' ? hunk.oldStart : hunk.newStart;
+    const row = hunk.rows.findIndex(text => text[0] !== offSide && line++ === anchor.lineStart);
+    if (row !== -1) { center = hunk.header + 1 + row; break; }
   }
   let start = center, end = center, size = 0;
   const add = (index: number) => {

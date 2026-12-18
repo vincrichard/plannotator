@@ -161,6 +161,19 @@ describe('review discussions', () => {
       expect(first).not.toContain('+second');
     });
 
+    test('nothing of the next commit or mail is quoted as the file\'s code', async () => {
+      const mail = (path: string, message: string) => `From ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: ${message}\n\n- ${message}\n---\n ${path} | 2 +-\n\ndiff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-${path} before\n+${path} after\n-- \n2.43.0\n\n`;
+      const text = mail('a.ts', 'first message') + mail('b.ts', 'second message');
+      const f = setup();
+      f.options.getContext = () => ({ snapshotId: 'review-one', patch: text, cwd: '/launch', patchBacking: { kind: 'none' } });
+      const about = { filePath: 'a.ts', lineStart: 1, lineEnd: 1, side: 'new' };
+      expect((await f.request('POST', '', { ...f.question, anchor: about, codeContext: undefined }))!.status).toBe(201);
+      f.store.dispose();
+      const { prompt } = f.calls[0];
+      expect(prompt).toContain('+a.ts after');
+      for (const other of ['second message', '2.43.0', 'b.ts |']) expect(prompt).not.toContain(other);
+    });
+
     test('a question about the whole review carries the patch, and a repository review carries neither note nor patch', async () => {
       const general = { filePath: '', lineStart: 0, lineEnd: 0, side: 'new', scope: 'general' };
       expect(await promptFor({ kind: 'none' }, { anchor: general })).toContain('+const row1 = 1;');

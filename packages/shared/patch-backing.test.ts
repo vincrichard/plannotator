@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runtime as git } from "../server/git";
 import { applyPatchHunks, parsePatchHunks } from "./patch-hunks";
-import { readPatchBackedFile, readPatchSectionFiles, readPatchSections, resolvePatchBacking } from "./patch-backing";
+import { readPatchBackedFile, readPatchSectionFiles, readPatchSections, resolvePatchBacking, shownLines } from "./patch-backing";
 import type { ReviewGitRuntime } from "./review-core";
 
 const dirs: string[] = [];
@@ -47,7 +47,7 @@ function repoWithPatch(base: Files, change: (root: string) => void, diffArgs: st
   run(root, "commit", "-q", "-m", "base");
   change(root);
   run(root, "add", "-A");
-  const patch = run(root, "diff", "--cached", "-M", ...diffArgs, "HEAD");
+  const patch = run(root, "diff", "--cached", "-M", ...diffArgs, "HEAD", "--");
   // A fresh clone, so the new blobs `git add` just wrote exist nowhere: the usual state of a received patch.
   const clone = join(tempDir(), "clone");
   run(root, "clone", "-q", "--no-local", root, clone);
@@ -182,6 +182,19 @@ describe("resolvePatchBacking ties the patch to its paths", () => {
     }
   });
 
+  test("looks through the history the way git 2.34 allows: only paths on stdin, and a file named HEAD is no revision", async () => {
+    const { source, patch } = repoWithPatch({ "a.ts": numbered(9), HEAD: "a file\n" }, (dir) => write(dir, { "a.ts": numbered(9, { 4: "changed" }) }));
+    run(source, "commit", "-q", "-m", "applied");
+    const logs: { args: string[]; stdin?: string }[] = [];
+    const recording: ReviewGitRuntime = {
+      ...git,
+      runGit: (args, options) => { if (args.includes("log")) logs.push({ args, stdin: options?.stdin }); return git.runGit(args, options); },
+    };
+    expect((await resolvePatchBacking(recording, patch, source)).kind).toBe("checkout");
+    expect(logs.map(({ stdin }) => stdin)).toEqual(["--\na.ts\n"]);
+    expect(logs[0]!.args).toEqual(expect.arrayContaining(["--all", "HEAD", "--stdin"]));
+  });
+
   test("never downloads what a partial clone lacks", async () => {
     const { source, patch } = repoWithPatch({ "a.ts": numbered(9) }, (dir) => write(dir, { "a.ts": numbered(9, { 4: "changed" }) }), ["--full-index"]);
     run(source, "config", "uploadpack.allowFilter", "true");
@@ -222,8 +235,8 @@ describe("a patch of several commits", () => {
       expect((await resolvePatchBacking(git, text, dir)).kind).toBe("checkout");
       const read = async (path: string) => (await readPatchBackedFile(git, dir, text, path)).newContent;
       expect(await read("a.ts")).toBe(newest);
-      // On an unapplied checkout b.ts still is the file the first commit moves away.
-      expect([await read("b.ts"), await read("c.ts")]).toEqual(["I am X\n", "I am B\n"]);
+      // b.ts is one file before the patch and another after it, and nothing in the patch tells which HEAD holds.
+      expect([await read("b.ts"), await read("c.ts")]).toEqual([null, null]);
     }
   });
 
@@ -290,6 +303,69 @@ describe("a patch of several commits", () => {
     expect(await read("moved.ts")).toEqual({ oldContent: moved, newContent: moved });
     expect(await read("b.ts")).toEqual({ oldContent: moved, newContent: moved });
     expect(await read("c.ts")).toEqual({ oldContent: "soon\n", newContent: null });
+  });
+});
+
+describe("the lines a patch alone shows", () => {
+  /** Commits one after another; what the patch shows of `path` must be in the file it leaves, at those numbers. */
+  function shown(versions: string[], path = "a.ts", context = 1) {
+    const root = tempDir();
+    run(root, "init", "-q", "-b", "main");
+    for (const [i, text] of versions.entries()) {
+      write(root, { "a.ts": text });
+      run(root, "add", "-A");
+      run(root, "commit", "-q", "-m", `step ${i}`);
+    }
+    const commits = `-${versions.length - 1}`;
+    const last = versions.at(-1)!.split("\n");
+    const all = [run(root, "log", "-p", `-U${context}`, commits), run(root, "format-patch", "--stdout", `-U${context}`, commits)].map((patch) => {
+      const runs = shownLines(readPatchSections(patch).owners.get(path)!);
+      for (const { start, lines } of runs) expect(last.slice(start - 1, start - 1 + lines.length)).toEqual(lines);
+      return runs.flatMap(({ start, lines }) => lines.map((_, i) => start + i));
+    });
+    expect(all[0]).toEqual(all[1]!);
+    return all[0]!;
+  }
+
+  test("keep what earlier commits showed, at its final numbers, without what later ones replaced", () => {
+    const base = numbered(40);
+    expect(shown([base, numbered(40, { 5: "def" }), numbered(40, { 5: "def", 30: "use" })])).toEqual([4, 5, 6, 29, 30, 31]);
+    // Two lines more above, one less in between.
+    const moved = `top\ntop\n${numbered(40, { 5: "def", 20: "twenty" })}`.replace("line 12\n", "");
+    expect(shown([base, numbered(40, { 5: "def", 20: "twenty" }), moved])).toEqual([1, 2, 3, 6, 7, 8, 13, 14, 20, 21, 22]);
+    // The definition is replaced, then its neighbour deleted.
+    expect(shown([base, numbered(40, { 5: "def" }), numbered(40, { 5: "other" })])).toEqual([4, 5, 6]);
+    expect(shown([base, numbered(40, { 5: "a\nb\nc" }), numbered(40, { 5: "a\nc" })])).toEqual([4, 5, 6, 7]);
+    expect(shown([base, numbered(40, { 5: "def" }), numbered(40, { 5: "def" }).replace("line 6\n", "")], "a.ts", 0)).toEqual([5]);
+    expect(shown([base, numbered(40, { 5: "def" }), `top\n${numbered(40, { 5: "def" })}`], "a.ts", 0)).toEqual([1, 6]);
+  });
+
+  test("random series of edits never show a line that is not there", () => {
+    let seed = 7;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let series = 0; series < 12; series++) {
+      let lines = numbered(30).trimEnd().split("\n");
+      const versions = [`${lines.join("\n")}\n`];
+      for (let step = 0; step < 4; step++) {
+        lines = [...lines];
+        for (let edit = 0; edit < 2; edit++) lines.splice(random(lines.length - 4), random(3), ...Array.from({ length: random(3) }, () => `new ${random(1e6)}`));
+        lines.push(`step ${step}`);
+        versions.push(`${lines.join("\n")}\n`);
+      }
+      expect(shown(versions, "a.ts", series % 3).length).toBeGreaterThan(0);
+    }
+  });
+
+  test("drop earlier lines when the next commit starts from another version", () => {
+    const section = (ids: string, hunk: string) => `diff --git a/a.ts b/a.ts\n${ids}--- a/a.ts\n+++ b/a.ts\n${hunk}`;
+    const numbers = (patch: string) => shownLines(readPatchSections(patch).owners.get("a.ts")!).map(({ start }) => start);
+    const first = "@@ -1 +1 @@\n-a\n+def\n";
+    const second = "@@ -9 +9 @@\n-x\n+use\n";
+    expect(numbers(section("index 1111111..2222222 100644\n", first) + section("index 2222222..3333333 100644\n", second))).toEqual([1, 9]);
+    expect(numbers(section("index 1111111..2222222 100644\n", first) + section("index 4444444..3333333 100644\n", second))).toEqual([9]);
+    // Without ids, the lines themselves tell.
+    expect(numbers(section("", first) + section("", "@@ -1,2 +1,2 @@\n def\n-x\n+use\n"))).toEqual([1]);
+    expect(numbers(section("", `${first}@@ -5 +5 @@\n-e\n+kept\n`) + section("", "@@ -1 +1 @@\n-not def\n+use\n"))).toEqual([1]);
   });
 });
 
@@ -402,11 +478,19 @@ describe("readPatchBackedFile", () => {
     run(source, "commit", "-qam", "applied");
     write(source, { "new.ts": "edited since\n", "old.ts": "untracked\n" });
     expect(await read(source)).toBe("reviewed\n");
-    // With neither state of the patch in HEAD, two candidates are one too many.
-    write(root, { "a.ts": "rewritten\n" });
-    run(root, "add", "-A");
-    run(root, "commit", "-qm", "both names taken");
-    expect(await read(root)).toBeNull();
+    // Two candidates are one too many, whatever a.ts says about the patch being applied.
+    for (const dir of [root, source]) {
+      for (const state of [{ "a.ts": numbered(9) }, { "a.ts": numbered(9, { 4: "changed" }) }, { "a.ts": "rewritten\n" }]) {
+        write(dir, { ...state, "old.ts": "reviewed\n", "new.ts": "another file\n" });
+        run(dir, "add", "-A");
+        run(dir, "commit", "-q", "--allow-empty", "-m", "both names taken");
+        expect(await read(dir)).toBeNull();
+      }
+      // Unless they are the same.
+      write(dir, { "new.ts": "reviewed\n" });
+      run(dir, "commit", "-qam", "the same file twice");
+      expect(await read(dir)).toBe("reviewed\n");
+    }
 
     const [x, y] = ["first ", "second "].map((word) => word.repeat(99).replaceAll(" ", "\n")) as [string, string];
     const { root: before, source: applied, patch: swap } = repoWithPatch({ "a.ts": numbered(9), "x.ts": x, "y.ts": y }, (dir) => {
@@ -414,7 +498,7 @@ describe("readPatchBackedFile", () => {
     }, ["-B"]);
     expect(swap.match(/^rename from/gm)).toHaveLength(2);
     run(applied, "commit", "-qam", "applied");
-    for (const dir of [before, applied]) expect([await read(dir, swap, "x.ts"), await read(dir, swap, "y.ts")]).toEqual([y, x]);
+    for (const dir of [before, applied]) expect([await read(dir, swap, "x.ts"), await read(dir, swap, "y.ts")]).toEqual([null, null]);
   });
 
   test("a copy made in the same commit as a symlink becoming a file is still taken before its source changed", async () => {

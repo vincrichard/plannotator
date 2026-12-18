@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -303,6 +305,12 @@ describe("buildRgArgs", () => {
     expect(args).toContain("--json");
   });
 
+  test("ignores the user's ripgrep config and never follows symlinks", () => {
+    for (const definitionsOnly of [false, true]) {
+      expect(buildRgArgs("startServer", "typescript", undefined, definitionsOnly)).toEqual(expect.arrayContaining(["--no-config", "--no-follow"]));
+    }
+  });
+
   test("includes --word-regexp", () => {
     const args = buildRgArgs("mySymbol");
     expect(args).toContain("--word-regexp");
@@ -404,6 +412,21 @@ describe("parseRgJsonOutput", () => {
     });
     const { locations: result } = parseRgJsonOutput(line, "startServer");
     expect(result[0].filePath).toBe("src/server.ts");
+  });
+
+  test("reads Windows paths as repository paths, and keeps a backslash in a POSIX name", () => {
+    const pathOf = (path: string) => parseRgJsonOutput(rgMatch(path, 1, "x"), "x").locations[0]!.filePath;
+    expect(pathOf(String.raw`.\src\deep\a.ts`)).toBe("src/deep/a.ts");
+    expect(pathOf(String.raw`./src/odd\name.ts`)).toBe(String.raw`src/odd\name.ts`);
+    expect(pathOf(String.raw`./.\odd.ts`)).toBe(String.raw`.\odd.ts`);
+  });
+
+  test("the column is the symbol's own, in UTF-16 units", () => {
+    const columnOf = (text: string) => parseRgJsonOutput(rgMatch("a.ts", 1, text), "x", "typescript").locations[0]!.column;
+    expect(columnOf("export function x() {}\n")).toBe(16);
+    expect(columnOf("x(); export function x() {}\n")).toBe(21);
+    expect(columnOf("/* \u00e9\u{1f600} */ ax.x();\n")).toBe(13);
+    expect(columnOf("\uFEFFx();\n")).toBe(0);
   });
 
   test("skips non-match type lines", () => {
@@ -1258,6 +1281,13 @@ describe("patch corpus", () => {
     expect(places(result.references)).toEqual(["src/pay.ts:42", "src/other.ts:3"]);
   });
 
+  test("on Windows too, what is on disk of a patched file is not offered", async () => {
+    resetRgCache();
+    const runtime = checkout([[String.raw`.\src\pay.ts`, 90, "function charge(old) {}"], [String.raw`.\src\other.ts`, 3, "charge(3);"]], {});
+    const result = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "C:/repo" }, ["src/pay.ts"]);
+    expect([places(result.definitions), places(result.references)]).toEqual([["src/pay.ts:12"], ["src/pay.ts:42", "src/other.ts:3"]]);
+  });
+
   test("without ripgrep a verified checkout still answers from the patch, and says that is all it searched", async () => {
     resetRgCache();
     const runtime: CodeNavRuntime = { runCommand: async () => ({ stdout: "", stderr: "", exitCode: 1 }) };
@@ -1283,6 +1313,35 @@ describe("patch corpus", () => {
         .toEqual({ name, definitions: 1, references: 50, capped });
       expect({ name, signature: hover.definition?.signature, capped: hover.capped }).toEqual({ name, signature: "function charge() {}", capped });
     }
+  });
+
+  test.if(!!RG_PATH)("searches the same C, C++, TypeScript and JavaScript files as ripgrep", async () => {
+    const paths = ["c", "C", "h", "H", "cats", "cpp", "hpp", "cxx", "hxx", "cc", "hh", "inl", "CPP", "INL", "ts", "tsx", "cts", "mts", "ctsx", "js", "jsx", "cjs", "mjs", "cjsx", "vue"]
+      .flatMap((extension) => [`${extension}-file.${extension}`, `${extension}-in.${extension}.in`]);
+    const root = mkdtempSync(join(tmpdir(), "plannotator-rg-types-"));
+    try {
+      for (const path of paths) writeFileSync(join(root, path), "charge();\n");
+      const text = paths.map((path) => added(path, ["charge();"])).join("");
+      for (const [language, type] of [["c", "c"], ["cpp", "cpp"], ["typescript", "ts"], ["javascript", "js"]] as const) {
+        const ripgrep = spawnSync("rg", ["--no-config", "--files", "--type", type], { cwd: root, encoding: "utf8" }).stdout.trim().split("\n");
+        const result = await resolveCodeNav(noCommands, { ...request, language }, { kind: "patch", patch: text }, []);
+        expect({ language, files: result.references.map((hit) => hit.filePath).sort() }).toEqual({ language, files: ripgrep.sort() });
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a definition from an earlier commit is found at its final line, and one a later commit replaced is not", async () => {
+    const commit = (id: string, hunks: string) => `commit ${id.repeat(40)}\n\n    step\n\ndiff --git a/src/pay.ts b/src/pay.ts\n--- a/src/pay.ts\n+++ b/src/pay.ts\n${hunks}\n`;
+    const define = commit("a", "@@ -1 +1,3 @@\n-old\n+// Charges the card.\n+function charge() {}\n+function refund() {}\n");
+    const use = commit("b", "@@ -0,0 +1 @@\n+import x;\n@@ -3 +4 @@\n-function refund() {}\n+function repay() {}\n@@ -20,0 +22 @@\n+charge(); refund();\n");
+    const ask = (symbol: string) => resolveCodeNav(noCommands, { ...request, symbol }, { kind: "patch", patch: use + define }, []);
+    const charge = await ask("charge");
+    expect([places(charge.definitions), places(charge.references)]).toEqual([["src/pay.ts:3"], ["src/pay.ts:22"]]);
+    expect((await ask("refund")).definitions).toEqual([]);
+    const hover = await resolveCodeNavHover(noCommands, request, { kind: "patch", patch: use + define }, []);
+    expect(hover.definition).toMatchObject({ line: 3, signature: "function charge() {}", doc: "Charges the card." });
   });
 
   test("searches the same Ruby files as ripgrep", async () => {

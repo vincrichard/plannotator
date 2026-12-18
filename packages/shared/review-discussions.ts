@@ -1,4 +1,5 @@
 import { isLineRangeInPatch, parseDiffToFiles, splitPatchDiffs, type DiffFile } from '@plannotator/core/diff-files';
+import { trimFilePatch } from '@plannotator/core/patch-hunks';
 import { limitDiscussionContext, patchAroundAnchor, selectedDiffContext } from '@plannotator/core/review-discussion-context';
 import type { PatchBacking } from './patch-backing';
 import type { ReadOnlyFork } from './read-only-fork';
@@ -220,7 +221,8 @@ export function createReviewDiscussions(options: Options) {
           const sent = limitDiscussionContext(String(body.codeContext ?? anchor.selectedText ?? ''));
           // The patch shows only part of a selection that leaves its hunk; the browser had the whole file.
           const code = file && isLineRangeInPatch(file.patch, anchor.lineStart, anchor.lineEnd, anchor.side) ? selected || sent : sent || selected;
-          const reviewed = context.patchBacking ? file?.patch ?? (anchor.scope === 'general' ? context.patch : '') : '';
+          const wholePatch = anchor.scope === 'general' ? context.patch : '';
+          const reviewed = context.patchBacking ? file ? trimFilePatch(file.patch) : wholePatch : '';
           const otherPaths = [...new Set(files.map(file => file.path))].filter(path => path !== file?.path);
           const now = Date.now();
           const thread: StoredThread = {
