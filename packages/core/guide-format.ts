@@ -12,6 +12,7 @@
 import { parseDiffToFiles } from "./diff-files";
 import { analyzeGuideCoverage, isGuideLineRange, resolveGuideBlock } from "./guide-blocks";
 import type { CodeGuideOutput, GuideDiffRef, GuideLineRange, GuideSection } from "./guide";
+import { displayPatch } from "./patch-hunks";
 
 /** Discriminator for a portable guided-review snapshot. */
 export const GUIDE_SNAPSHOT_KIND = "plannotator-guided-review" as const;
@@ -732,11 +733,12 @@ function describeSource(snapshot: GuideSnapshotV1): string {
 function renderFocusedBlockHtml(ref: GuideDiffRef, files: ReturnType<typeof parseDiffToFiles>): string {
   const resolved = resolveGuideBlock(ref, files);
   if ("error" in resolved) return `<p>${escapeHtmlText(resolved.error)}</p>`;
+  const patch = displayPatch(resolved.file.patch);
   let oldLine = 0;
   let newLine = 0;
   let inHunk = false;
   const rows: string[] = [];
-  for (const line of resolved.file.patch.split("\n")) {
+  for (const line of patch.split("\n")) {
     const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
     if (header) {
       oldLine = Number(header[1]);
@@ -752,7 +754,7 @@ function renderFocusedBlockHtml(ref: GuideDiffRef, files: ReturnType<typeof pars
   }
   const ranges = [ref.oldRange && `old ${ref.oldRange.start}–${ref.oldRange.end}`, ref.newRange && `new ${ref.newRange.start}–${ref.newRange.end}`].filter(Boolean).join(", ");
   const label = `${ref.file}${ranges ? ` · ${ranges}` : ""}${ref.kind === "context" ? " · Repository context" : ""}`;
-  return `<details open class="pgr-block"><summary>${escapeHtmlText(label)}</summary>${ref.summary ? `<pre class="prose">${escapeHtmlText(ref.summary)}</pre>` : ""}<pre class="pgr-code">${rows.length ? rows.join("") : escapeHtmlText(resolved.file.patch)}</pre></details>`;
+  return `<details open class="pgr-block"><summary>${escapeHtmlText(label)}</summary>${ref.summary ? `<pre class="prose">${escapeHtmlText(ref.summary)}</pre>` : ""}<pre class="pgr-code">${rows.length ? rows.join("") : escapeHtmlText(patch)}</pre></details>`;
 }
 
 /**

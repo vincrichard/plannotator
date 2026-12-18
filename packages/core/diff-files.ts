@@ -220,8 +220,8 @@ export function splitPatchDiffs<T extends DiffFile>(files: T[]): T[][] {
     diffs.at(-1)!.push(file);
     paths.add(file.path);
     previous = file;
-    // Content lines carry a marker, so this can only be the next commit's own header.
-    const header = /^(From|commit) [0-9a-f]{40,64}\b/m.exec(file.patch);
+    // Content lines carry a marker, so this can only be the next commit's own header, its id maybe abbreviated.
+    const header = /^(From|commit) [0-9a-f]{7,64}\b/m.exec(file.patch);
     startsCommit = !!header;
     logged ||= header?.[1] === "commit";
   }
@@ -241,8 +241,9 @@ export function patchFileOwners<T extends DiffFile>(files: T[], diffs: T[][] = s
     // All of a diff's files are named after the version before it.
     const changes = diff.map((file) => {
       const former = isCopiedFile(file) ? undefined : owners.get(file.oldPath ?? file.path);
-      // Only a file that still has the name passes its others on; one that gave it up keeps them.
-      return { file, entry: former?.file.path === (file.oldPath ?? file.path) ? former : { file } };
+      // Only a file that still has the name passes its others on; one that gave it up, or was deleted, keeps them.
+      const continues = former && former.file.status !== "deleted" && file.status !== "added" && former.file.path === (file.oldPath ?? file.path);
+      return { file, entry: continues ? former : { file } };
     });
     for (const { file, entry } of changes) {
       entry.file = file;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import { isLineRangeInPatch, parseDiffToFiles, splitPatchDiffs, stripPatchColor } from "./diff-files";
+import { isLineRangeInPatch, parseDiffToFiles, patchFileOwners, splitPatchDiffs, stripPatchColor } from "./diff-files";
+import { trimFilePatch } from "./patch-hunks";
 
 const sha = "a".repeat(40);
 const quoted = "--- a/example.ts\n+++ b/example.ts\nnew file mode 100644\n@@ -6,12 +6,12 @@\n-wrong\n+unrelated\n";
@@ -25,6 +26,18 @@ describe("a commit message that quotes a diff", () => {
     expect(splitPatchDiffs(files)).toHaveLength(4);
     expect(isLineRangeInPatch(files[2]!.patch, 1, 2, "new")).toBe(true);
     expect(isLineRangeInPatch(files[2]!.patch, 6, 17, "new")).toBe(false);
+  });
+});
+
+describe("git log -p --abbrev-commit", () => {
+  const moved = "diff --git a/a.ts b/moved.ts\nsimilarity index 100%\nrename from a.ts\nrename to moved.ts\n";
+  const edit = "diff --git a/a.ts b/a.ts\nindex 1111111..2222222 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-before\n+after\n";
+  for (const commit of ["abc1234", "abc1234 (HEAD -> main, tag: v1)", "abc1234def (from 1234567)", sha]) it(`tells the commits apart: commit ${commit}`, () => {
+    // Newest first: the file is edited, then only moved.
+    const files = parseDiffToFiles(`commit ${commit}\nAuthor: T\n\n    move\n\n${moved}\ncommit ${commit}\nAuthor: T\n\n    edit\n\n${edit}`);
+    expect(splitPatchDiffs(files).map((diff) => diff.map(({ path }) => path))).toEqual([["a.ts"], ["moved.ts"]]);
+    expect(patchFileOwners(files).get("a.ts")).toBe(files[0]!);
+    expect(trimFilePatch(files[0]!.patch).trimEnd()).toBe(moved.trimEnd());
   });
 });
 

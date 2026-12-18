@@ -34,6 +34,14 @@ describe("patchFileOwners", () => {
     expect(owned(move("rename", "a.ts", "b.ts") + move("rename", "b.ts", "a.ts"))).toEqual({ "a.ts": "a.ts renamed", "b.ts": "b.ts renamed" });
   });
 
+  test("a file added where a deleted one was does not take over the names that one had", () => {
+    const log = `\ncommit ${"b".repeat(40)}\nAuthor: A\n\n    message\n\n`;
+    const commits = [move("rename", "old.ts", "a.ts"), drop("a.ts"), create("a.ts", "unrelated")];
+    const expected = { "old.ts": "a.ts deleted", "a.ts": "a.ts unrelated" };
+    expect(owned(commits.join(mail()))).toEqual(expected);
+    expect(owned([...commits].reverse().join(log))).toEqual(expected);
+  });
+
   describe("newest commit first", () => {
     const version = (path: string, from: string, to: string, text: string) => edit(path, text).replace("1111111..2222222", `${from}..${to}`);
     const log = `\ncommit ${"b".repeat(40)}\nAuthor: A\n\n    message\n\n`;

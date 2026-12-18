@@ -20,7 +20,7 @@ export interface PatchHunk {
 }
 
 /** Outside a hunk: the next commit of `git log -p`, the next mail of `git format-patch`, or a mail's signature. */
-const NEXT_COMMIT = /^(?:commit [0-9a-f]{40}|From |-- $)/;
+const NEXT_COMMIT = /^(?:commit [0-9a-f]{7,64}\b|From |-- $)/;
 
 /**
  * Reads each hunk by the line counts in its header, and nothing once the next

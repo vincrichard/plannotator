@@ -11,6 +11,8 @@ let lastCodeViewProps: Record<string, unknown> | null = null;
 let lastToolbarProps: Record<string, unknown> | null = null;
 let toolbarSelections: Array<SelectedLineRange | null> = [];
 let workerPoolReady = true;
+/** The items the mocked viewer has on screen, by top offset. */
+let renderedItems: Array<{ id: string; top: number }> = [];
 
 // Captured BEFORE the mocks below replace the specifiers, so this file can put
 // the real modules back when it is done. `mock.module` is process global and
@@ -86,11 +88,11 @@ mock.module('@pierre/diffs/react', () => ({
       getSelectedLines: () => null,
       clearSelectedLines: () => {},
       getInstance: () => ({
-        getRenderedItems: () => [],
+        getRenderedItems: () => renderedItems,
         getScrollTop: () => 0,
-        getScrollHeight: () => 0,
+        getScrollHeight: () => (renderedItems.length ? 1_000 : 0),
         getHeight: () => 0,
-        getTopForItem: () => 0,
+        getTopForItem: (id: string) => renderedItems.find((item) => item.id === id)?.top ?? 0,
         scrollTo: (target: Record<string, unknown>) => scrollTargets.push(target),
       }),
     }));
@@ -176,6 +178,7 @@ afterEach(async () => {
   toolbarSelections = [];
   lastToolbarProps = null;
   workerPoolReady = true;
+  renderedItems = [];
 });
 
 // Hand the real @pierre/diffs back to the process. Only the two library
@@ -476,6 +479,59 @@ describe('AllFilesCodeView in a patch of several commits', () => {
       return found;
     };
     expect([await notes(0), await notes(1)]).toEqual([['first', 'both'], ['second', 'both']]);
+  });
+
+  /** Both diffs of one file with their headers mounted, the way CodeView's slots are. */
+  async function mountTwice(onAddFileCommentForFile: (...args: unknown[]) => void) {
+    host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
+    const files = [2, 3].map((scale): DiffFile => ({ ...file, patch: file.patch.replace('+new', `+scale = ${scale}`) }));
+    await render({ files, fileOrder: 'list', onAddFileCommentForFile });
+    const items = lastCodeViewProps?.initialItems as Array<{ id: string; type: 'diff' }>;
+    const header = lastCodeViewProps?.renderCustomHeader as (item: typeof items[number]) => React.ReactNode;
+    const slots = items.map((item) => {
+      const slot = document.createElement('div'); document.body.appendChild(slot);
+      const slotRoot = createRoot(slot);
+      return { mount: () => act(async () => slotRoot.render(header(item))), unmount: async () => { await act(async () => slotRoot.unmount()); slot.remove(); } };
+    });
+    for (const slot of slots) await slot.mount();
+    const scrollTo = (tops: number[]) => act(async () => {
+      renderedItems = items.map(({ id }, index) => ({ id, top: tops[index]! }));
+      (lastCodeViewProps?.onScroll as () => void)();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    const pressC = () => act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true })); });
+    const submit = async (text: string) => {
+      const box = document.querySelector<HTMLTextAreaElement>('textarea')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, text);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, metaKey: true, bubbles: true })); });
+    };
+    return { slots, scrollTo, pressC, submit };
+  }
+
+  test.skipIf(!hasDom)('`c` comments on the diff being read, not the first one of its file', async () => {
+    const added: unknown[][] = [];
+    const { slots, scrollTo, pressC, submit } = await mountTwice((...args) => { added.push(args); });
+    await scrollTo([0, 500]);
+    await scrollTo([-500, 0]);
+    await pressC();
+    await submit('second diff');
+    expect(added).toEqual([[file.path, 'second diff', 1]]);
+    for (const slot of slots) await slot.unmount();
+  });
+
+  test.skipIf(!hasDom)('`c` still works on one diff after the other one of its file left the screen', async () => {
+    const added: unknown[][] = [];
+    const { slots, scrollTo, pressC, submit } = await mountTwice((...args) => { added.push(args); });
+    await scrollTo([0, 500]);
+    await slots[1]!.unmount();
+    await pressC();
+    expect(document.querySelector('textarea')).not.toBeNull();
+    await submit('first diff');
+    expect(added).toEqual([[file.path, 'first diff', 0]]);
+    await slots[0]!.unmount();
   });
 });
 

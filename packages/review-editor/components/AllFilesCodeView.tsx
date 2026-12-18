@@ -811,8 +811,8 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // ref handed through the render slot — NOT by querying the recycled/portaled
   // header DOM (CodeView reuses header elements, so a DOM lookup is unreliable).
   const [fileCommentAnchor, setFileCommentAnchor] = useState<{ el: HTMLElement; filePath: string; fileOccurrence?: number } | null>(null);
-  // Per-file-comment-button ref map so the `c` keyboard shortcut can anchor the
-  // popover without DOM querying. Eagerly populated/cleared by FileHeader's
+  // File-comment buttons by ITEM (a path can own several), so the `c` keyboard
+  // shortcut can anchor the popover without DOM querying. Eagerly populated/cleared by FileHeader's
   // fileCommentButtonRef callback as header slots mount/unmount (clicking also
   // refreshes the entry via handleFileComment).
   const fileCommentButtonRefs = useRef<Map<string, HTMLElement>>(new Map());
@@ -2141,8 +2141,8 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     }
   });
 
-  const handleFileComment = useStableCallback((filePath: string, anchorEl: HTMLElement, fileOccurrence?: number) => {
-    fileCommentButtonRefs.current.set(filePath, anchorEl);
+  const handleFileComment = useStableCallback((itemId: string, filePath: string, anchorEl: HTMLElement, fileOccurrence?: number) => {
+    fileCommentButtonRefs.current.set(itemId, anchorEl);
     setFileCommentAnchor({ el: anchorEl, filePath, fileOccurrence });
   });
 
@@ -2409,15 +2409,15 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       bestId = rendered[rendered.length - 1].id;
     }
     const path = itemIdToFilePath.get(bestId) ?? null;
+    const previousItemId = visibleItemIdRef.current;
+    visibleItemIdRef.current = bestId;
     if (path !== visibleFileRef.current) {
       // Auto-mark-viewed (Rule 1): the file the reader just left becomes a
       // PASS CANDIDATE. It is not marked yet — the geometry still has to say
       // it genuinely scrolled out above.
-      const previousItemId = visibleItemIdRef.current;
       if (previousItemId != null && previousItemId !== bestId) {
         passCandidateItemRef.current = previousItemId;
       }
-      visibleItemIdRef.current = bestId;
       visibleFileRef.current = path;
       onVisibleFileChange?.(path, { collapsed: isCollapsed(bestId) });
     }
@@ -2639,9 +2639,8 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       if (orderedItemIds.length === 0) return;
 
       // The item the user is currently reading (active-file tracking).
-      const currentId = visibleFileRef.current
-        ? filePathToItemId.get(visibleFileRef.current) ?? null
-        : null;
+      const currentId = visibleItemIdRef.current
+        ?? (visibleFileRef.current ? filePathToItemId.get(visibleFileRef.current) ?? null : null);
       const currentPath = currentId ? itemIdToFilePath.get(currentId) ?? null : null;
 
       // x — collapse/expand the current file.
@@ -2675,7 +2674,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // the rendered window between registration and keypress.
       if (e.key === 'c' && currentPath && currentId && onAddFileCommentForFile) {
         e.preventDefault();
-        const btn = fileCommentButtonRefs.current.get(currentPath);
+        const btn = fileCommentButtonRefs.current.get(currentId);
         if (btn?.isConnected) setFileCommentAnchor({ el: btn, filePath: currentPath, fileOccurrence: occurrenceOfItem(currentId) });
         return;
       }
@@ -2855,7 +2854,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         canStage={canStagePath ? canStagePath(filePath) : canStageFiles}
         showStageControl={showStageControls}
         stageError={stagingFile === filePath ? stageError : null}
-        onFileComment={onAddFileCommentForFile ? (anchorEl) => handleFileComment(filePath, anchorEl, fileOccurrence) : undefined}
+        onFileComment={onAddFileCommentForFile ? (anchorEl) => handleFileComment(item.id, filePath, anchorEl, fileOccurrence) : undefined}
         // Eager registration so the `c` shortcut can anchor the popover for a
         // file whose button was never clicked. Detach (null) deletes the entry
         // — React detaches the old ref before attaching the new one in the
@@ -2863,8 +2862,8 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         fileCommentButtonRef={
           onAddFileCommentForFile
             ? (el) => {
-                if (el) fileCommentButtonRefs.current.set(filePath, el);
-                else fileCommentButtonRefs.current.delete(filePath);
+                if (el) fileCommentButtonRefs.current.set(item.id, el);
+                else fileCommentButtonRefs.current.delete(item.id);
               }
             : undefined
         }

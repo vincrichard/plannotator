@@ -284,6 +284,19 @@ describe("a patch of several commits", () => {
     }
   });
 
+  test("an unrelated file added where a renamed one was deleted is not shown under its former name", async () => {
+    const { source, root, patch, log } = series({ "old.ts": "function original() {}\n" }, [
+      (dir) => move(dir, "old.ts", "a.ts"),
+      (dir) => rmSync(join(dir, "a.ts")),
+      (dir) => write(dir, { "a.ts": "function unrelated() {}\n" }),
+    ]);
+    for (const text of [patch, log]) for (const dir of [source, root]) {
+      expect((await resolvePatchBacking(git, text, dir)).kind).toBe("checkout");
+      expect(await readPatchBackedFile(git, dir, text, "old.ts")).toEqual({ oldContent: "function original() {}\n", newContent: null });
+      expect(await readPatchBackedFile(git, dir, text, "a.ts")).toEqual({ oldContent: null, newContent: "function unrelated() {}\n" });
+    }
+  });
+
   test("git runs a handful of times, however many files and commits there are", async () => {
     const files = (edit: string): Files => Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i}.ts`, `${numbered(9)}${edit}${i}\n`]));
     const steps = Array.from({ length: 6 }, (_, step) => (dir: string) => write(dir, files(`step ${step} `)));

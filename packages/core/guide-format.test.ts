@@ -11,9 +11,11 @@ import {
   parseGuideSnapshot,
   parseGuideSnapshotJson,
   readEmbeddedGuideSnapshot,
+  renderGuideFallbackHtml,
   type GuideSnapshotV1,
 } from "./guide-format";
-import { FIXTURE_PATCH_TS_JSON, FIXTURE_V1_LOCAL, FIXTURE_V1_PR, GUIDE_SNAPSHOT_FIXTURES } from "./guide-format-fixtures";
+import { FIXTURE_PATCH_TS_JSON, FIXTURE_V1_FOCUSED, FIXTURE_V1_LOCAL, FIXTURE_V1_PR, GUIDE_SNAPSHOT_FIXTURES } from "./guide-format-fixtures";
+import type { GuideDiffRef } from "./guide";
 
 const VIEWER = {
   baseUrl: "https://guides.show/v1/",
@@ -143,6 +145,25 @@ describe("createGuideHtml", () => {
     expect(body).toContain("Guard the refresh entry point");
     expect(body).toContain("<code>src/auth.ts</code>");
     expect(body).toContain('href="https://github.com/acme/demo/pull/42"');
+  });
+
+  test("a whole-file block shows the same numbered lines as its range, without the mail that follows", () => {
+    // Blank context lines as `diff.suppressBlankEmpty` leaves them.
+    const edit = (path: string) => `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,4 +1,4 @@\n-old();\n+work();\n\n keep();\n\n`;
+    const move = "diff --git a/c.ts b/d.ts\nsimilarity index 100%\nrename from c.ts\nrename to d.ts\n";
+    const mail = `-- \n2.43.0\n\nFrom ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n---\n 1 file changed, 1 insertion(+)\n\n`;
+    const code = (ref: GuideDiffRef) => {
+      const s = structuredClone(FIXTURE_V1_FOCUSED);
+      s.review.rawPatch = edit("a.ts") + mail + move + mail + edit("b.ts");
+      s.guide.sections = [{ ...s.guide.sections[0]!, diffs: [ref] }];
+      return /<pre class="pgr-code">(.*?)<\/pre>/s.exec(renderGuideFallbackHtml(s))![1]!;
+    };
+    const whole = code({ id: "b1", file: "a.ts", summary: "" });
+    expect([...whole.matchAll(/<span class="pgr-number">(\d*)<\/span><span class="pgr-number">(\d*)<\/span><code>(.*?)<\/code>/g)].map((row) => row.slice(1)))
+      .toEqual([["1", "", "-old();"], ["", "1", "+work();"], ["2", "2", " "], ["3", "3", " keep();"], ["4", "4", " "]]);
+    expect(whole).toBe(code({ id: "b1", file: "a.ts", summary: "", oldRange: { start: 1, end: 4 }, newRange: { start: 1, end: 4 } }));
+    // A file with no lines to number shows its header alone.
+    expect(code({ id: "b1", file: "d.ts", summary: "" }).trimEnd()).toBe(move.trimEnd());
   });
 
   test("HTML-significant characters in guide text are escaped in the fallback body", () => {
