@@ -81,17 +81,17 @@ describe("patchFileOwners", () => {
     }
   });
 
-  test("a name that a commit takes away or gives tells the order, with no version to go by", () => {
+  test("a name that a commit takes away or gives tells nothing about the order: a commit left out may have done the same", () => {
     const log = `\ncommit ${"b".repeat(40)}\nAuthor: A\n\n    message\n\n`;
     const moved = move("rename", "b.ts", "d.ts");
+    const chmod = "diff --git a/b.ts b/b.ts\nold mode 100644\nnew mode 100755\n";
     for (const [name, commits, expected] of [
       ["edited, then moved", [edit("b.ts", "edited"), moved], { "b.ts": "d.ts renamed", "d.ts": "d.ts renamed" }],
       ["moved, then edited", [moved, edit("d.ts", "edited")], { "b.ts": "d.ts edited", "d.ts": "d.ts edited" }],
+      ["deleted, brought back by a commit left out, then given another mode", [drop("b.ts"), chmod], { "b.ts": "b.ts modified" }],
     ] as const) {
-      // `git log -p`, with --reverse and without, and the same as mails.
-      for (const header of [log, mail()]) for (const order of [commits, [...commits].reverse()]) {
-        expect({ name, owned: owned(header + order.join(header)) }).toEqual({ name, owned: expected });
-      }
+      expect({ name, owned: owned(mail() + commits.join(mail())) }).toEqual({ name, owned: expected });
+      expect({ name, owned: owned(log + [...commits].reverse().join(log)) }).toEqual({ name, owned: expected });
     }
     // A copy takes nothing away: its source may have been edited before or after it.
     const copied = [edit("b.ts", "edited"), move("copy", "b.ts", "d.ts")];

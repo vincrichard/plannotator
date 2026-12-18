@@ -173,9 +173,10 @@ async function readHistory(git: ReviewGitRuntime, root: string, paths: string[])
 /**
  * Is the repository around `cwd` the one this patch was made for?
  *
- * Yes only when every file the patch changes is known there UNDER ITS PATH in
- * the version the patch starts from: now, or at some point in its history when
- * the patch is applied or the checkout has moved on. An object id alone proves
+ * Yes only when every file the patch changes is known there UNDER ITS PATH (its
+ * name in the patch's base, or the one its change starts from) in the version
+ * the patch starts from: now, or at some point in its history when the patch is
+ * applied or the checkout has moved on. An object id alone proves
  * nothing about where it belongs: an unrelated project can hold the same file
  * under another name, and `git diff --relative` names paths that only exist
  * below a folder. Nor does holding what the patch produces, which may be the
@@ -188,7 +189,7 @@ async function readHistory(git: ReviewGitRuntime, root: string, paths: string[])
 export async function resolvePatchBacking(git: ReviewGitRuntime, patch: string, cwd: string): Promise<PatchBacking> {
   try {
     const sections = readPatchSections(patch);
-    const bases: { section: PatchSection; id: string; path: string }[] = [];
+    const bases: { section: PatchSection; id: string; paths: string[] }[] = [];
     for (const section of sections.all) {
       const { file, blobs, sameContent, isSubmodule, from } = section;
       if (file.status === "added" || isSubmodule || sameContent) continue;
@@ -196,8 +197,10 @@ export async function resolvePatchBacking(git: ReviewGitRuntime, patch: string, 
       if (!blobs.old) continue;
       // A later commit of the patch starts from what an earlier one produces, which may exist nowhere yet.
       if (from.writer?.blobs?.new && isSameBlobId(from.writer.blobs.new, blobs.old)) continue;
-      if (/[\r\n]/.test(from.path)) return NONE;
-      bases.push({ section, id: blobs.old, path: from.path });
+      // A commit left out of the series may have changed the file after the patch only moved it.
+      const paths = [...new Set([from.path, file.oldPath ?? file.path])];
+      if (paths.some((path) => /[\r\n]/.test(path))) return NONE;
+      bases.push({ section, id: blobs.old, paths });
     }
     if (!bases.length) return NONE;
 
@@ -210,12 +213,13 @@ export async function resolvePatchBacking(git: ReviewGitRuntime, patch: string, 
     let unplaced = bases;
     // The index first: git finds a path there directly, but reads a whole folder of HEAD for each.
     for (const tree of [":0", "HEAD"]) {
-      const here = await lookUpBlobs(git, root, unplaced.map(({ path }) => `${tree}:${path}`));
-      unplaced = unplaced.filter(({ id }, i) => here[i]?.id !== blobOf(id)!.id);
+      const names = unplaced.flatMap(({ paths }) => paths);
+      const here = new Map((await lookUpBlobs(git, root, names.map((path) => `${tree}:${path}`))).map((blob, i) => [names[i]!, blob?.id]));
+      unplaced = unplaced.filter(({ id, paths }) => !paths.some((path) => here.get(path) === blobOf(id)!.id));
     }
     if (unplaced.length) {
-      const history = await readHistory(git, root, [...new Set(unplaced.map(({ path }) => path))]);
-      if (!unplaced.every(({ id, path }) => history?.get(path)?.has(blobOf(id)!.id))) return NONE;
+      const history = await readHistory(git, root, [...new Set(unplaced.flatMap(({ paths }) => paths))]);
+      if (!unplaced.every(({ id, paths }) => paths.some((path) => history?.get(path)?.has(blobOf(id)!.id)))) return NONE;
     }
 
     for (const { section, id } of bases) {

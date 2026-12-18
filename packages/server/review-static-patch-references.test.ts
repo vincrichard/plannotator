@@ -630,6 +630,54 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       });
     }
 
+    for (const series of [["log", "-p"], ["format-patch", "--stdout"]]) {
+      test.if(hasRipgrep)(`a \`git ${series[0]} --author\` without the commit that brings a deleted file back shows it, and the newest version beside it`, async () => {
+        const { root, patch } = seriesWithoutColleague({ "shared.ts": "const v = 0;\n", "script.sh": "#!/bin/sh\nrun\n" }, series, [
+          ["me", (git, write) => { git("rm", "-q", "script.sh"); write("shared.ts", "const v = 1;\n"); }],
+          ["colleague", (_, write) => { write("script.sh", "#!/bin/sh\nrun again\n"); write("shared.ts", "const v = 2;\n"); }],
+          // With file modes off, `git add -A` keeps the one set here.
+          ["me", (git, write) => { git("config", "core.fileMode", "false"); git("update-index", "--chmod=+x", "script.sh"); write("shared.ts", "const v = 3;\n"); }],
+        ]);
+        expect(patch.match(/^(?:deleted file mode|new mode) .*$/gm)?.sort()).toEqual(["deleted file mode 100644", "new mode 100755"]);
+        expect(patchFileOwners(parseDiffToFiles(patch)).get("script.sh")?.status).toBe("modified");
+        await review(root, patch, async (_find, read) => expect((await read("shared.ts")).newContent).toBe("const v = 3;\n"));
+      });
+
+      test.if(hasRipgrep)(`a \`git ${series[0]} --author\` without the commit that deletes renamed files shows only the new files under their names`, async () => {
+        const padding = "step();\n".repeat(20);
+        const { root, patch, git } = seriesWithoutColleague({ "old.ts": `function ghostOriginal() {}\n${padding}`, "pure.ts": `function ghostMoved() {}\n${padding}` }, series, [
+          ["me", (git, write) => { git("mv", "old.ts", "a.ts"); write("a.ts", `function ghostRenamed() {}\n${padding}`); git("mv", "pure.ts", "b.ts"); }],
+          ["colleague", (git) => git("rm", "-q", "a.ts", "b.ts")],
+          ["me", (_, write) => { write("a.ts", "function brandNewA() {}\n"); write("b.ts", "function brandNewB() {}\n"); }],
+        ]);
+        expect(patch.match(/^(?:rename to|new file mode) .*$/gm)?.sort()).toEqual(["new file mode 100644", "new file mode 100644", "rename to a.ts", "rename to b.ts"]);
+        const answers = async (from: string) => {
+          const server = await start({ rawPatch: patch, patchBacking: await resolvePatchBacking(gitRuntime, patch, from) });
+          try {
+            const found: Record<string, unknown> = {};
+            for (const symbol of ["ghostOriginal", "ghostRenamed", "ghostMoved", "brandNewA", "brandNewB"]) {
+              const ask = { symbol, filePath: "a.ts", line: 1, charStart: 9, side: "new", language: "typescript" };
+              const { definitions, references, complete, unsearchedFiles = 0, searchScope } = await (await post(`${server.url}/api/code-nav/resolve`, ask)).json();
+              const { definition } = await (await post(`${server.url}/api/code-nav/hover`, ask)).json();
+              found[symbol] = [[...definitions, ...references].map((hit: any) => `${hit.filePath}:${hit.line}`), definition?.signature ?? null, complete, unsearchedFiles, searchScope];
+            }
+            return found;
+          } finally {
+            server.stop();
+          }
+        };
+        const expected = (scope: string) => ({
+          ghostOriginal: [[], null, true, 0, scope], ghostRenamed: [[], null, true, 0, scope], ghostMoved: [[], null, true, 0, scope],
+          brandNewA: [["a.ts:1"], "function brandNewA() {}", true, 0, scope], brandNewB: [["b.ts:1"], "function brandNewB() {}", true, 0, scope],
+        });
+        expect(await answers(tempDir())).toEqual(expected("patch"));
+        expect(await answers(root)).toEqual(expected("head"));
+        // Not applied: the files are on disk under the names they gave up.
+        git("reset", "-q", "--hard", "tip~3");
+        expect(await answers(root)).toEqual(expected("head"));
+      }, 20_000);
+    }
+
     for (const [verb, takeAway, edited] of [
       ["renamed", ["mv", "a.ts", "impl.ts"], ["impl.ts:1 definition function oldEdited() {}"]],
       ["deleted", ["rm", "-q", "a.ts"], []],

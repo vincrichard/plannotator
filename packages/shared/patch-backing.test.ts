@@ -268,6 +268,29 @@ describe("a patch of several commits", () => {
     expect((await resolvePatchBacking(git, patch, foreign)).kind).toBe("none");
   });
 
+  test("a renamed file that a commit left out of the series changed is found under its new name", async () => {
+    const { source, root } = repoWithPatch({ "x.ts": numbered(30) }, () => {});
+    const last = numbered(30, { 5: "colleague", 20: "mine" });
+    for (const [author, change] of [
+      ["me", () => move(source, "x.ts", "a.ts")],
+      ["colleague", () => write(source, { "a.ts": numbered(30, { 5: "colleague" }) })],
+      ["me", () => write(source, { "a.ts": last })],
+    ] as const) {
+      change();
+      run(source, "add", "-A");
+      run(source, "commit", "-q", "-m", "step", `--author=${author} <${author}@example.invalid>`);
+    }
+    for (const series of [["log", "-p"], ["format-patch", "--stdout"]]) {
+      const text = run(source, ...series, "-M", "--author=me@", "-2");
+      expect(text.match(/^(?:rename to|index) /gm)).toHaveLength(2);
+      expect({ series, backing: await resolvePatchBacking(git, text, source) }).toEqual({ series, backing: { kind: "checkout", root: source } });
+      expect(await readPatchBackedFile(git, source, text, "a.ts")).toEqual({ oldContent: numbered(30, { 5: "colleague" }), newContent: last });
+      // A clone without the commit left out, and a repository with that version under a third name.
+      const { root: foreign } = repoWithPatch({ "other.ts": numbered(30, { 5: "colleague" }), "x.ts": "else\n" }, () => {});
+      for (const dir of [root, foreign]) expect((await resolvePatchBacking(git, text, dir)).kind).toBe("none");
+    }
+  });
+
   test("a file that takes the old name of a renamed one stays apart from it, in either order", async () => {
     const { source, patch, log } = series({ "old.ts": "function original() {}\n" }, [
       (dir) => write(dir, { "old.ts": "function changed() {}\n" }),

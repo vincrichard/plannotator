@@ -817,8 +817,9 @@ async function searchPatch(
   const { checkout, patch } = corpus;
   const sections = readPatchSections(patch);
   const named = request.language ? LANGUAGE_FILES[request.language] : undefined;
-  const wanted = [...new Set(sections.owners.values())].filter(({ file }) =>
-    file.status !== "deleted" && (!named || named.test(file.path)) && isCodeNavPathAllowed(file.path, request.filePath));
+  // A file that lost its name to a later one is gone, though it still speaks for the names it had before.
+  const wanted = [...sections.owners].flatMap(([path, section]) =>
+    path === section.file.path && section.file.status !== "deleted" && (!named || named.test(path)) && isCodeNavPathAllowed(path, request.filePath) ? [section] : []);
 
   // Whatever goes wrong on disk, the patch can still answer for itself.
   const onDisk: RgSearch = checkout

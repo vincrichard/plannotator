@@ -146,48 +146,26 @@ function isTypeChange(before: DiffFile | undefined, after: DiffFile): boolean {
 
 /**
  * Whether the diffs run from the newest commit to the oldest, as `git log -p`
- * prints them. The versions tell: going forward, a file starts from what an
- * earlier diff made of it, and a name is there only between the diff that gives
- * it to a file and the one that takes it away. Where the versions are known and
- * do not connect, the name is no proof: a commit left out may have given it to
- * another file.
+ * prints them. Only versions that connect tell: going forward, a file starts
+ * from what an earlier diff made of it.
  *
  * Without a file that says so, each format runs its own way: `git log`
  * (`logged`) backward, mails forward. Nothing else tells. A rebase or a
- * cherry-pick keeps the dates commits were written on, and versions need not
- * connect in a log that is filtered or has merged branches.
+ * cherry-pick keeps the dates commits were written on, versions need not
+ * connect in a log that is filtered or has merged branches, and a commit left
+ * out may have taken a name away or given it to another file.
  */
 function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
   const startedFrom = new Map<string, string>();
   const ledTo = new Map<string, string>();
-  /** Whether each path was there before and after the last diff that names it. */
-  const there = new Map<string, { before: boolean; after: boolean }>();
   const keep = (versions: Map<string, string>, path: string, version: string | undefined) =>
     version === undefined ? versions.delete(path) : versions.set(path, version);
   const connects = (a: string | undefined, b: string | undefined) => !!a && !!b && isSameBlobId(a, b);
-  const differs = (a: string | undefined, b: string | undefined) => !!a && !!b && !isSameBlobId(a, b);
   let forward = 0;
   let backward = 0;
   for (const diff of diffs) {
-    const ids = diff.map(blobIds);
-    /** The paths there before and after this diff, each with its version where the diff tells. */
-    const before = new Map<string, string | undefined>();
-    const after = new Map<string, string | undefined>();
-    for (const [i, file] of diff.entries()) {
-      if (file.status !== "added" && !isCopiedFile(file)) before.set(file.oldPath ?? file.path, ids[i]?.old);
-      if (file.status !== "deleted") after.set(file.path, ids[i]?.new);
-    }
-    for (const path of new Set([...before.keys(), ...after.keys()])) {
-      const now = { before: before.has(path), after: after.has(path) };
-      const last = there.get(path);
-      const follows = last?.after === now.before;
-      const precedes = last?.before === now.after;
-      if (last && follows && !precedes && !differs(ledTo.get(path), before.get(path))) forward++;
-      if (last && precedes && !follows && !differs(startedFrom.get(path), after.get(path))) backward++;
-      there.set(path, now);
-    }
-    const changes = diff.map((file, i) => {
-      const versions = ids[i];
+    const changes = diff.map((file) => {
+      const versions = blobIds(file);
       const from = file.oldPath ?? file.path;
       const led = ledTo.get(from);
       const started = startedFrom.get(file.path);
