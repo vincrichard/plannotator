@@ -5,8 +5,9 @@
  * CodeNavRuntime implementation to run subprocess commands.
  */
 
-import { parseDiffToFiles } from "@plannotator/core/diff-files";
-import { applyPatchHunks, matchesHunkSide, parsePatchHunks, type PatchHunk } from "./patch-hunks";
+import { quoteSourceLine, type SourceLineQuote } from "@plannotator/core/source-line";
+import { readPatchSections, readPatchedVersions, type PatchSection } from "./patch-backing";
+import type { ReviewGitRuntime } from "./review-core";
 
 function validateFilePath(filePath: string): void {
   if (filePath.includes("..") || filePath.startsWith("/")) {
@@ -27,13 +28,12 @@ export interface CodeNavRequest {
   language?: string;
 }
 
-export interface CodeNavLocation {
+export interface CodeNavLocation extends SourceLineQuote {
   kind: "definition" | "reference";
   confidence: "likely" | "possible";
   filePath: string;
   line: number;
   column: number;
-  snippet: string;
 }
 
 export interface CodeNavResponse {
@@ -68,12 +68,18 @@ export interface CodeNavRuntime {
    *
    * Implementations must return `null` (never throw) for a missing or
    * unreadable file, and for one larger than CODE_NAV_MAX_FILE_BYTES — the
-   * ceiling rg itself searches under (`--max-filesize 1M`).
+   * ceiling rg itself searches under (`--max-filesize 1M`). They must not
+   * follow a symlink or leave `cwd`: `readContainedText` does all of this.
    */
   readFile?: (
     path: string,
     options?: { cwd?: string },
   ) => Promise<string | null>;
+  /**
+   * Reads the files a caller-supplied patch changes at their reviewed version.
+   * Without it those files are searched in the patch's own lines only.
+   */
+  git?: ReviewGitRuntime;
 }
 
 /**
@@ -438,15 +444,14 @@ function toLocation(
   symbol: string,
   language?: string,
 ): CodeNavLocation {
-  const snippet = text.trimEnd();
-  const kind = classifyMatch(snippet, symbol, language);
+  const kind = classifyMatch(text.trimEnd(), symbol, language);
   return {
     kind,
     confidence: kind === "definition" ? "likely" : "possible",
     filePath,
     line,
     column,
-    snippet: snippet.length > 200 ? snippet.slice(0, 200) + "…" : snippet,
+    ...quoteSourceLine(text),
   };
 }
 
@@ -454,6 +459,8 @@ export function parseRgJsonOutput(
   stdout: string,
   symbol: string,
   language?: string,
+  /** Hits in other files are dropped before they count toward the cap. */
+  isWanted: (filePath: string) => boolean = () => true,
 ): CodeNavLocation[] {
   const locations: CodeNavLocation[] = [];
   const lines = stdout.split("\n");
@@ -477,6 +484,7 @@ export function parseRgJsonOutput(
       ? d.path.text.slice(2)
       : d.path.text;
 
+    if (!isWanted(filePath)) continue;
     locations.push(toLocation(filePath, d.line_number, column, d.lines.text, symbol, language));
   }
 
@@ -497,26 +505,29 @@ export function classifyMatchDetailed(
   symbol: string,
   language?: string,
 ): { kind: "definition" | "reference"; symbolKind: SymbolKind | null } {
-  const escaped = escapeRegex(symbol);
-
-  if (language) {
-    const langPatterns = DEFINITION_PATTERNS.find((p) =>
-      p.languages.includes(language),
-    );
-    if (langPatterns) {
-      for (const { pattern, kind } of langPatterns.patterns) {
-        const re = new RegExp(pattern.replace("SYMBOL", escaped));
-        if (re.test(snippet)) return { kind: "definition", symbolKind: kind };
-      }
-    }
+  for (const { matcher, kind } of definitionMatchers(symbol, language)) {
+    if (matcher.test(snippet)) return { kind: "definition", symbolKind: kind };
   }
-
-  for (const { pattern, kind } of GENERIC_DEFINITION_PATTERNS) {
-    const re = new RegExp(pattern.replace("SYMBOL", escaped));
-    if (re.test(snippet)) return { kind: "definition", symbolKind: kind };
-  }
-
   return { kind: "reference", symbolKind: null };
+}
+
+let lastMatchers: { symbol: string; language?: string; matchers: { matcher: RegExp; kind: SymbolKind }[] } | null = null;
+
+/** Compiled once per lookup: every line that names the symbol is classified. */
+function definitionMatchers(symbol: string, language?: string) {
+  if (lastMatchers?.symbol !== symbol || lastMatchers.language !== language) {
+    const escaped = escapeRegex(symbol);
+    const own = language ? DEFINITION_PATTERNS.find((set) => set.languages.includes(language))?.patterns : undefined;
+    lastMatchers = {
+      symbol,
+      language,
+      matchers: [...own ?? [], ...GENERIC_DEFINITION_PATTERNS].map(({ pattern, kind }) => ({
+        // A function, so a `$&` in the symbol is not a replacement pattern.
+        matcher: new RegExp(pattern.replace("SYMBOL", () => escaped)), kind,
+      })),
+    };
+  }
+  return lastMatchers.matchers;
 }
 
 export function classifyMatch(
@@ -540,7 +551,6 @@ export function rankLocations(
   },
   cap = 50,
 ): { definitions: CodeNavLocation[]; references: CodeNavLocation[]; capped: boolean } {
-  const capped = locations.length > cap;
   const changedSet = new Set(context.changedFiles);
 
   function score(loc: CodeNavLocation): number {
@@ -559,12 +569,13 @@ export function rankLocations(
   }
 
   const sorted = [...locations].sort((a, b) => score(b) - score(a));
-  const truncated = sorted.slice(0, cap);
-
+  // Each kind has its own cap, so many uses never push out the definition.
+  const definitions = sorted.filter((l) => l.kind === "definition");
+  const references = sorted.filter((l) => l.kind === "reference");
   return {
-    definitions: truncated.filter((l) => l.kind === "definition"),
-    references: truncated.filter((l) => l.kind === "reference"),
-    capped,
+    definitions: definitions.slice(0, cap),
+    references: references.slice(0, cap),
+    capped: definitions.length > cap || references.length > cap,
   };
 }
 
@@ -621,6 +632,8 @@ let rgAvailable: boolean | null = null;
 interface RgSearch {
   status: "ok" | "failed" | "unavailable";
   locations: CodeNavLocation[];
+  /** The search itself left hits out, before any ranking. */
+  capped: boolean;
 }
 
 async function searchCheckout(
@@ -628,6 +641,7 @@ async function searchCheckout(
   request: CodeNavRequest,
   cwd: string,
   timeoutMs: number,
+  isWanted: (filePath: string) => boolean = () => true,
 ): Promise<RgSearch> {
   if (rgAvailable === null) {
     const check = await runtime.runCommand("rg", ["--version"], {
@@ -636,22 +650,21 @@ async function searchCheckout(
     });
     rgAvailable = check.exitCode === 0;
   }
-  if (!rgAvailable) return { status: "unavailable", locations: [] };
+  if (!rgAvailable) return { status: "unavailable", locations: [], capped: false };
 
   const args = buildRgArgs(request.symbol, request.language, request.filePath);
   const result = await runtime.runCommand("rg", args, { cwd, timeoutMs });
 
   // Exit code 1 = no matches (normal), exit code 2 = error
-  if (result.exitCode === 2) return { status: "failed", locations: [] };
+  if (result.exitCode === 2) return { status: "failed", locations: [], capped: false };
 
-  return {
-    status: "ok",
-    locations: parseRgJsonOutput(
-      result.stdout,
-      request.symbol,
-      request.language,
-    ).filter((loc) => isCodeNavPathAllowed(loc.filePath, request.filePath)),
-  };
+  const locations = parseRgJsonOutput(
+    result.stdout,
+    request.symbol,
+    request.language,
+    (path) => isCodeNavPathAllowed(path, request.filePath) && isWanted(path),
+  );
+  return { status: "ok", locations, capped: locations.length >= PARSE_CAP };
 }
 
 /** Source lines holding a location, and its index in them. */
@@ -662,45 +675,54 @@ interface CorpusSearch extends RgSearch {
   linesAt: LinesAt;
 }
 
-/** ripgrep's `--max-count`, for a file searched in process. */
+/** Uses kept per file searched in process, as ripgrep's `--max-count`; definitions have as much room of their own. */
 const MAX_MATCHES_PER_FILE = 50;
 
-function searchLines(
-  lines: string[],
+/** A slice of a string keeps all of it in memory, and a hit must not keep its file. */
+const detached = (text: string) => Buffer.from(text, "utf16le").toString("utf16le");
+
+/** Every line of `text` that names the symbol, without splitting the rest into lines. */
+function searchText(
+  text: string,
   firstLine: number,
   filePath: string,
   request: CodeNavRequest,
-): CodeNavLocation[] {
+): { locations: CodeNavLocation[]; capped: boolean } {
+  const { symbol, language } = request;
   const word = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}]`;
-  const matcher = new RegExp(`(?<!${word})${escapeRegex(request.symbol)}(?!${word})`, "u");
-  const found: CodeNavLocation[] = [];
-  for (const [i, text] of lines.entries()) {
-    if (found.length >= MAX_MATCHES_PER_FILE) break;
-    // Cheap first: a patch can be very large and the symbol is usually rare.
-    if (!text.includes(request.symbol)) continue;
-    const match = matcher.exec(text);
-    if (match) found.push(toLocation(filePath, firstLine + i, match.index, text, request.symbol, request.language));
+  const matcher = new RegExp(`(?<!${word})${escapeRegex(symbol)}(?!${word})`, "u");
+  const found = { definition: [] as CodeNavLocation[], reference: [] as CodeNavLocation[] };
+  let capped = false;
+  let line = firstLine;
+  let counted = 0;
+  for (let at = text.indexOf(symbol); at !== -1;) {
+    const start = text.lastIndexOf("\n", at - 1) + 1;
+    const newline = text.indexOf("\n", at);
+    const end = newline === -1 ? text.length : newline;
+    for (let i = text.indexOf("\n", counted); i !== -1 && i < start; i = text.indexOf("\n", i + 1)) line++;
+    counted = start;
+    const source = text.slice(start, end).replace(/^\uFEFF/, "");
+    const match = matcher.exec(source);
+    if (match) {
+      const hit = toLocation(filePath, line, match.index, source, symbol, language);
+      const kept = found[hit.kind];
+      if (kept.length < MAX_MATCHES_PER_FILE) kept.push({ ...hit, snippet: detached(hit.snippet) });
+      else capped = true;
+    }
+    at = text.indexOf(symbol, Math.max(end, at + 1));
   }
-  return found;
-}
-
-interface PatchedFile {
-  path: string;
-  /** Where an unapplied rename still has the file. */
-  renamedFrom?: string;
-  deleted: boolean;
-  hunks: PatchHunk[];
+  return { locations: [...found.definition, ...found.reference], capped };
 }
 
 /**
  * Searches the code a caller-supplied patch leads to: the new side of its own
  * lines, plus the rest of a verified checkout.
  *
- * The checkout may hold a patched file before or after the patch, so raw hits
- * there can name lines that moved or no longer exist. A patched file is
- * therefore searched in its reviewed version (as it is on disk when the patch
- * is applied, otherwise with the patch applied in memory), and ripgrep speaks
- * only for the files the patch leaves alone.
+ * The checkout may hold a patched file before or after the patch, or moved on
+ * since, so what is on disk there can be moved or replaced code. A patched file
+ * is therefore searched in its reviewed version, read by the patch's own blob
+ * ids, or in the patch's own lines when that version cannot be verified;
+ * ripgrep speaks only for the files the patch leaves alone.
  */
 async function searchPatch(
   runtime: CodeNavRuntime,
@@ -708,97 +730,62 @@ async function searchPatch(
   corpus: Extract<CodeNavCorpus, { kind: "patch" }>,
   timeoutMs: number,
 ): Promise<CorpusSearch> {
-  const files: PatchedFile[] = parseDiffToFiles(corpus.patch).map((file) => ({
-    path: file.path,
-    renamedFrom: /^copy from /m.test(file.patch) ? undefined : file.oldPath,
-    deleted: file.status === "deleted",
-    hunks: parsePatchHunks(file.patch),
-  }));
+  const { checkout, patch } = corpus;
+  const sections = readPatchSections(patch);
   const named = request.language ? LANGUAGE_FILES[request.language] : undefined;
-  const searchable = (path: string) =>
-    (!named || named.test(path)) && isCodeNavPathAllowed(path, request.filePath);
-  const inPatch = files.map((file) =>
-    searchable(file.path)
-      ? file.hunks.flatMap((hunk) => searchLines(hunk.new, hunk.newStart, file.path, request))
-      : []);
+  const wanted = [...new Set(sections.owners.values())].filter(({ file }) =>
+    file.status !== "deleted" && (!named || named.test(file.path)) && isCodeNavPathAllowed(file.path, request.filePath));
 
-  const checkout = corpus.checkout;
   const onDisk: RgSearch = checkout
-    ? await searchCheckout(runtime, request, checkout, timeoutMs)
-    : { status: "unavailable", locations: [] };
+    ? await searchCheckout(runtime, request, checkout, timeoutMs, (path) => !sections.owners.has(path))
+    : { status: "unavailable", locations: [], capped: false };
+  const locations: CodeNavLocation[] = [];
+  let capped = onDisk.capped;
+  const add = (found: ReturnType<typeof searchText>) => {
+    locations.push(...found.locations);
+    capped ||= found.capped;
+  };
+  const searchHunks = ({ file, hunks }: PatchSection) => {
+    for (const hunk of hunks) add(searchText(hunk.new.join("\n"), hunk.newStart, file.path, request));
+  };
+
   // Without ripgrep the patch's own lines are still a complete answer about the patch.
   if (!checkout || onDisk.status !== "ok") {
+    wanted.forEach(searchHunks);
     return {
-      status: "ok",
-      locations: uniqueLocations(inPatch.flat()),
-      searchScope: "patch",
-      linesAt: async (loc) => hunkLinesAt(files, loc),
+      status: "ok", locations, capped, searchScope: "patch",
+      linesAt: async (loc) => hunkLinesAt(sections.owners.get(loc.filePath), loc),
     };
   }
 
-  const owner = new Map<string, PatchedFile>();
-  for (const file of files) if (file.renamedFrom) owner.set(file.renamedFrom, file);
-  for (const file of files) owner.set(file.path, file);
-  const onDiskByFile = new Map<PatchedFile, CodeNavLocation[]>();
-  const elsewhere: CodeNavLocation[] = [];
-  for (const loc of onDisk.locations) {
-    const file = owner.get(loc.filePath);
-    if (!file) elsewhere.push(loc);
-    else onDiskByFile.set(file, [...(onDiskByFile.get(file) ?? []), loc]);
+  const { git } = runtime;
+  const versions = (files: PatchSection[]) => git ? readPatchedVersions(git, checkout, sections, files, CODE_NAV_MAX_FILE_BYTES, request.symbol) : [];
+  if (!git) wanted.forEach(searchHunks);
+  for await (const { section, content } of versions(wanted)) {
+    if (content === null) searchHunks(section);
+    else add(searchText(content, 1, section.file.path, request));
   }
-
-  const reviewed = new Map<string, string[]>();
-  const inPatched = await Promise.all(files.map(async (file, i) => {
-    const raw = onDiskByFile.get(file) ?? [];
-    if (file.deleted || (!raw.length && !inPatch[i]!.length)) return [];
-    const lines = await readReviewedLines(runtime, file, checkout);
-    // Neither version of the patch is on disk: keep what each search saw, the patch's word first.
-    if (!lines) return [...inPatch[i]!, ...raw];
-    reviewed.set(file.path, lines);
-    return searchLines(lines, 1, file.path, request);
-  }));
+  locations.push(...onDisk.locations);
 
   return {
-    status: "ok",
-    locations: uniqueLocations([...inPatched.flat(), ...elsewhere]),
-    searchScope: "head",
+    status: "ok", locations, capped, searchScope: "head",
     async linesAt(loc) {
-      const lines = reviewed.get(loc.filePath);
-      return lines ? { lines, index: loc.line - 1 } : hunkLinesAt(files, loc) ?? diskLinesAt(runtime, loc, checkout);
+      const section = sections.owners.get(loc.filePath);
+      if (!section) return diskLinesAt(runtime, loc, checkout);
+      // Read again rather than kept: only the chosen definition is ever needed.
+      for await (const { content } of versions([section])) {
+        if (content !== null) return { lines: content.split("\n"), index: loc.line - 1 };
+      }
+      return hunkLinesAt(section, loc);
     },
   };
 }
 
-/** One hit per file and line; the first one given wins. */
-function uniqueLocations(locations: CodeNavLocation[]): CodeNavLocation[] {
-  const byLine = new Map<string, CodeNavLocation>();
-  for (const loc of locations) {
-    const key = `${loc.filePath}\0${loc.line}`;
-    if (!byLine.has(key)) byLine.set(key, loc);
-  }
-  return [...byLine.values()];
-}
-
-/** The new version of a patched file, whichever version the checkout holds. Null when it holds neither. */
-async function readReviewedLines(
-  runtime: CodeNavRuntime,
-  file: PatchedFile,
-  checkout: string,
-): Promise<string[] | null> {
-  const lines = await readSourceLines(runtime, file.path, checkout)
-    ?? (file.renamedFrom ? await readSourceLines(runtime, file.renamedFrom, checkout) : null);
-  if (!lines) return null;
-  return matchesHunkSide(lines, file.hunks, "new") ? lines : applyPatchHunks(lines, file.hunks);
-}
-
 /** Only the hunk itself: lines from another hunk are not next to this one in the file. */
-function hunkLinesAt(files: PatchedFile[], loc: CodeNavLocation): { lines: string[]; index: number } | null {
-  for (const file of files) {
-    if (file.path !== loc.filePath) continue;
-    for (const hunk of file.hunks) {
-      const index = loc.line - hunk.newStart;
-      if (index >= 0 && index < hunk.new.length) return { lines: hunk.new, index };
-    }
+function hunkLinesAt(section: PatchSection | undefined, loc: CodeNavLocation): { lines: string[]; index: number } | null {
+  for (const hunk of section?.hunks ?? []) {
+    const index = loc.line - hunk.newStart;
+    if (index >= 0 && index < hunk.new.length) return { lines: hunk.new, index };
   }
   return null;
 }
@@ -837,7 +824,7 @@ async function locate(
       definitions: ranked.definitions,
       references: ranked.references,
       searchScope: search.searchScope,
-      stats: { elapsedMs: Date.now() - start, capped: ranked.capped },
+      stats: { elapsedMs: Date.now() - start, capped: ranked.capped || search.capped },
     },
     linesAt: search.linesAt,
   };

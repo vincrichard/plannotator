@@ -11,6 +11,8 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolvePatchBacking } from "@plannotator/shared/patch-backing";
+import { runtime as gitRuntime } from "./git";
 import { startReviewServer as startBunReviewServer } from "./review";
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 
@@ -85,6 +87,26 @@ function repoWithPatch(applied: boolean) {
     git("clean", "-fdq");
   }
   return { root, patch, reviewedPay };
+}
+
+/** A repository whose files are `base`, and the diff git makes of `change`, left unapplied. */
+function repoAndDiff(base: Record<string, string>, change: (git: (...args: string[]) => string, write: (path: string, text: string) => void) => string) {
+  const root = tempDir();
+  const git = (...args: string[]) => {
+    const result = spawnSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], { cwd: root, encoding: "utf8", maxBuffer: 1e8 });
+    if (result.status !== 0) throw new Error(result.stderr);
+    return result.stdout;
+  };
+  const write = (path: string, text: string) => writeFileSync(join(root, path), text);
+  git("init", "-q");
+  for (const [path, text] of Object.entries(base)) write(path, text);
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  const start = git("rev-parse", "HEAD").trim();
+  const patch = change(git, write);
+  git("reset", "-q", "--hard", start);
+  git("clean", "-fdq");
+  return { root, patch, git, write };
 }
 
 async function freePort(): Promise<string> {
@@ -210,6 +232,116 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
         server.stop();
       }
     });
+
+    /** Every hit for `symbol` as "path:line kind text", from a review of `patch` in the repository at `root`. */
+    async function review(root: string, patch: string, use: (find: (symbol: string) => Promise<string[]>, read: (path: string) => Promise<any>, hover: (symbol: string) => Promise<any>) => Promise<void>) {
+      const patchBacking = await resolvePatchBacking(gitRuntime, patch, root);
+      expect(patchBacking.kind).toBe("checkout");
+      const server = await start({ rawPatch: patch, patchBacking });
+      const ask = async (route: string, symbol: string) => {
+        const response = await post(`${server.url}/api/code-nav/${route}`, { symbol, filePath: "a.ts", line: 1, charStart: 0, side: "new", language: "typescript" });
+        expect(response.status).toBe(200);
+        return response.json();
+      };
+      try {
+        await use(
+          async (symbol) => {
+            const { definitions, references } = await ask("resolve", symbol);
+            return [...definitions, ...references].map((hit) => `${hit.filePath}:${hit.line} ${hit.kind} ${hit.snippet}`);
+          },
+          async (path) => (await fetch(`${server.url}/api/file-content?path=${path}`)).json(),
+          (symbol) => ask("hover", symbol),
+        );
+      } finally {
+        server.stop();
+      }
+    }
+
+    test.if(hasRipgrep)("code an unapplied patch deletes is not offered, and what follows has its reviewed line", async () => {
+      for (const context of ["-U0", "-U3"]) {
+        const { root, patch } = repoAndDiff({ "a.ts": "function gone() {}\nkeep();\nfunction last() {}\n" }, (git, write) => {
+          write("a.ts", "keep();\n");
+          return git("diff", context);
+        });
+        await review(root, patch, async (find, _read, hover) => {
+          expect(await find("gone")).toEqual([]);
+          expect(await find("last")).toEqual([]);
+          expect(await find("keep")).toEqual(["a.ts:1 reference keep();"]);
+          expect((await hover("gone")).definition).toBeNull();
+        });
+      }
+    });
+
+    test.if(hasRipgrep)("a checkout that moved on, and a byte order mark, never bring back the replaced definition", async () => {
+      for (const mark of ["", "\uFEFF"]) {
+        const filler = "// filler\n".repeat(20);
+        const { root, patch, git, write } = repoAndDiff({ "a.ts": `${mark}function marker(old) {}\n${filler}marker(1);\n` }, (git, write) => {
+          write("a.ts", `${mark}function marker(fresh) {}\n${filler}marker(1);\n`);
+          return git("diff");
+        });
+        write("a.ts", `${mark}// above\n// above\nfunction marker(old) {}\n${filler}marker(1);\n`);
+        git("commit", "-qam", "later");
+        await review(root, patch, async (find, _read, hover) => {
+          expect(await find("marker")).toEqual(["a.ts:1 definition function marker(fresh) {}", "a.ts:22 reference marker(1);"]);
+          expect((await hover("marker")).definition.signature).toBe("function marker(fresh) {}");
+        });
+      }
+    });
+
+    test.if(hasRipgrep)("a tracked file replaced by a symlink shows nothing of its target", async () => {
+      const { root, patch } = repoAndDiff({ "a.ts": "const before = 1;\n" }, (git, write) => {
+        write("a.ts", "const marker = 1;\n");
+        return git("diff");
+      });
+      const outside = join(tempDir(), "outside.ts");
+      writeFileSync(outside, "const before = 1;\nmarker('OUTSIDE');\nfunction OUTSIDE() {}\n");
+      rmSync(join(root, "a.ts"));
+      symlinkSync(outside, join(root, "a.ts"));
+      await review(root, patch, async (find, read, hover) => {
+        expect(await find("marker")).toEqual(["a.ts:1 definition const marker = 1;"]);
+        expect(await find("OUTSIDE")).toEqual([]);
+        expect((await hover("OUTSIDE")).definition).toBeNull();
+        expect((await read("a.ts")).newContent).toBe("const marker = 1;\n");
+      });
+    });
+
+    test.if(hasRipgrep)("renamed, copied and twice-changed files are each searched once, in their last version", async () => {
+      const { root, patch } = repoAndDiff({ "a.ts": "function marker(a) {}\n", "prev.ts": "marker(0);\n", "original.ts": "marker(7);\n" }, (git, write) => {
+        write("a.ts", "function marker(b) {}\n");
+        git("mv", "prev.ts", "next.ts");
+        write("copied.ts", "marker(7);\n");
+        git("add", "-A");
+        git("commit", "-q", "-m", "one");
+        write("a.ts", "\nfunction marker(c) {}\n");
+        git("commit", "-qam", "two");
+        return git("format-patch", "--stdout", "-C", "--find-copies-harder", "-2");
+      });
+      expect(patch).toContain("copy from original.ts");
+      await review(root, patch, async (find, read, hover) => {
+        expect((await find("marker")).sort()).toEqual([
+          "a.ts:2 definition function marker(c) {}", "copied.ts:1 reference marker(7);", "next.ts:1 reference marker(0);", "original.ts:1 reference marker(7);",
+        ]);
+        expect((await hover("marker")).definition.signature).toBe("function marker(c) {}");
+        expect(await read("a.ts")).toEqual({ oldContent: "function marker(b) {}\n", newContent: "\nfunction marker(c) {}\n" });
+        expect(await read("next.ts")).toEqual({ oldContent: "marker(0);\n", newContent: "marker(0);\n" });
+        expect((await read("original.ts")).newContent).toBe("marker(7);\n");
+      });
+    });
+
+    test.if(hasRipgrep)("a hunk that points outside its file, or a file over the limit, costs only that file", async () => {
+      const { root, patch } = repoAndDiff({ "a.ts": "const before = 1;\n" }, (git, write) => {
+        write("a.ts", "const marker = 1;\n");
+        write("big.ts", `${"x".repeat(5 * 1024 * 1024)}\n`);
+        git("add", "-A");
+        return git("diff", "--cached");
+      });
+      const malformed = "diff --git a/b.ts b/b.ts\nnew file mode 100644\nindex 0000000..abcdef1\n--- /dev/null\n+++ b/b.ts\n@@ -1000000,0 +1000001 @@\n+marker\n";
+      await review(root, patch + malformed, async (find, read) => {
+        expect(await find("marker")).toContain("a.ts:1 definition const marker = 1;");
+        const nothing = { oldContent: null, newContent: null };
+        expect([await read("b.ts"), await read("big.ts")]).toEqual([nothing, nothing]);
+      });
+    }, 20_000);
 
     test("without a checkout there is no file to read", async () => {
       const server = await start();

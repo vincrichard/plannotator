@@ -190,7 +190,9 @@ async function runGitBytes(
   const proc = Bun.spawn(["git", ...command.args], {
     cwd: options?.cwd,
     env: command.env,
-    stdin: "ignore",
+    stdin: options?.stdin === undefined
+      ? "ignore"
+      : new TextEncoder().encode(options.stdin),
     stdout: "pipe",
     stderr: "pipe",
     windowsHide: true,

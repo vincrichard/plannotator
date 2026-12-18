@@ -112,6 +112,67 @@ export function parseDiffToFiles(rawPatch: string): DiffFile[] {
   return files;
 }
 
+/** Git's lines between a file's `diff --git` line and its content; text after the hunks can look the same. */
+export function patchFileHeader(filePatch: string): string[] {
+  const lines = filePatch.split("\n", 64).slice(1);
+  const end = lines.findIndex((line) =>
+    !/^(?:old mode|new mode|deleted file mode|new file mode|copy from|copy to|rename from|rename to|similarity index|dissimilarity index|index) /.test(line));
+  return end === -1 ? lines : lines.slice(0, end);
+}
+
+/** A copy leaves its source alone, so `oldPath` still names an independent file. */
+export function isCopiedFile(file: DiffFile): boolean {
+  return patchFileHeader(file.patch).some((line) => line.startsWith("copy from "));
+}
+
+/**
+ * The diffs a patch is made of, in order: one for `git diff`, one per commit
+ * for `git format-patch --stdout` or `git log -p`. Files of one diff all start
+ * from the same version; those of the next start from its result.
+ */
+export function splitPatchDiffs<T extends DiffFile>(files: T[]): T[][] {
+  const diffs: T[][] = [];
+  let paths = new Set<string>();
+  let startsCommit = true;
+  for (const file of files) {
+    // One diff names each file once.
+    if (startsCommit || paths.has(file.path)) {
+      diffs.push([]);
+      paths = new Set();
+    }
+    diffs.at(-1)!.push(file);
+    paths.add(file.path);
+    // Content lines carry a marker, so this can only be the next commit's own header.
+    startsCommit = /^(?:From|commit) [0-9a-f]{40,64}\b/m.test(file.patch);
+  }
+  return diffs;
+}
+
+/**
+ * Which file of a patch speaks for each path it names, once all of it is
+ * applied. A path changed by several commits belongs to the last of them, and
+ * a renamed file also owns its former names. A path not in the map is one the
+ * patch leaves alone, a copy's source included.
+ */
+export function patchFileOwners<T extends DiffFile>(files: T[]): Map<string, T> {
+  let owners = new Map<string, T>();
+  for (const diff of splitPatchDiffs(files)) {
+    const before = owners;
+    owners = new Map(before);
+    for (const file of diff) {
+      if (isCopiedFile(file)) continue;
+      const formerName = file.oldPath ?? file.path;
+      const previous = before.get(formerName);
+      // Only a file that still has the name passes its others on; one that gave it up keeps them.
+      if (previous?.path === formerName) for (const [name, owner] of before) if (owner === previous) owners.set(name, file);
+      owners.set(formerName, file);
+    }
+    // A file's own name outranks another file's former one.
+    for (const file of diff) owners.set(file.path, file);
+  }
+  return owners;
+}
+
 /** Return true only when the complete source range is represented by one diff hunk. */
 export function isLineRangeInPatch(
   patch: string,

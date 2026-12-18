@@ -271,6 +271,13 @@ describe("review-core", () => {
     });
   });
 
+  test("forbidding a lazy fetch closes every transport, with or without prompts", () => {
+    for (const interaction of ["allow", "forbid"] as const) {
+      expect(prepareGitCommand(["cat-file", "--batch"], { interaction, lazyFetch: "forbid" }, { PATH: "/usr/bin" }).env)
+        .toMatchObject({ PATH: "/usr/bin", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" });
+    }
+  });
+
   test("per-command config rides GIT_CONFIG_* environment variables, never argv", () => {
     const command = prepareGitCommand(
       ["diff", "--no-ext-diff", "--cached"],

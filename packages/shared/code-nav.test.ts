@@ -1253,7 +1253,7 @@ describe("patch corpus", () => {
     readFile: async (path) => files[path] ?? null,
   });
 
-  test("a file on disk in neither version keeps both searches' hits, one per line, the patch's first", async () => {
+  test("a patched file whose reviewed version cannot be read answers from the patch's lines, never from disk", async () => {
     resetRgCache();
     const runtime = checkout(
       [["./src/pay.ts", 12, "charge(drifted);"], ["./src/pay.ts", 90, "charge(90);"], ["./src/other.ts", 3, "charge(3);"]],
@@ -1262,7 +1262,7 @@ describe("patch corpus", () => {
     const result = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, ["src/pay.ts"]);
     expect(result.searchScope).toBe("head");
     expect(result.definitions.map((hit) => [hit.line, hit.snippet])).toEqual([[12, "export function charge(amount: number) {"]]);
-    expect(places(result.references)).toEqual(["src/pay.ts:42", "src/pay.ts:90", "src/other.ts:3"]);
+    expect(places(result.references)).toEqual(["src/pay.ts:42", "src/other.ts:3"]);
   });
 
   test("without ripgrep a verified checkout still answers from the patch, and says that is all it searched", async () => {
@@ -1272,5 +1272,35 @@ describe("patch corpus", () => {
     resetRgCache();
     expect(result).toMatchObject({ backend: "search", searchScope: "patch" });
     expect(places(result.definitions)).toEqual(["src/pay.ts:12"]);
+  });
+
+  const added = (path: string, lines: string[]) =>
+    `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}\n`).join("")}`;
+
+  test("a definition after more uses than are listed is still found, by a click and by hover", async () => {
+    const uses = (count: number) => Array.from({ length: count }, () => "charge();");
+    for (const [name, text, capped] of [
+      ["in the same file, with nothing left out", added("src/pay.ts", [...uses(50), "function charge() {}"]), false],
+      ["in the same file, with uses left out", added("src/pay.ts", [...uses(51), "function charge() {}"]), true],
+      ["in another file", added("src/pay.ts", uses(60)) + added("src/z.ts", ["", "function charge() {}"]), true],
+    ] as const) {
+      const result = await resolveCodeNav(noCommands, request, { kind: "patch", patch: text }, ["src/pay.ts"]);
+      const hover = await resolveCodeNavHover(noCommands, request, { kind: "patch", patch: text }, ["src/pay.ts"]);
+      expect({ name, definitions: result.definitions.length, references: result.references.length, capped: result.stats.capped })
+        .toEqual({ name, definitions: 1, references: 50, capped });
+      expect({ name, signature: hover.definition?.signature, capped: hover.capped }).toEqual({ name, signature: "function charge() {}", capped });
+    }
+  });
+
+  test("a symbol that starts or is a line break finds nothing and ends", async () => {
+    for (const symbol of ["\n", "\ncharge"]) {
+      expect((await resolveCodeNav(noCommands, { ...request, symbol }, { kind: "patch", patch }, [])).references).toEqual([]);
+    }
+  });
+
+  test("lines that start the same for 200 characters are told apart by their hash", async () => {
+    const start = `const x = ${" ".repeat(190)}`;
+    const { references: [hit] } = await resolveCodeNav(noCommands, request, { kind: "patch", patch: added("src/pay.ts", [`${start}other();`, `${start}charge();`]) }, []);
+    expect(hit).toMatchObject({ line: 2, snippet: `${start}…`, lineHash: expect.any(String) });
   });
 });

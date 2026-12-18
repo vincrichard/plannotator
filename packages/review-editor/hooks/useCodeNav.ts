@@ -9,6 +9,7 @@ export interface ReferenceTarget {
   side: 'old' | 'new';
   /** Absent for jumps whose coordinates already belong to the review. */
   snippet?: string;
+  lineHash?: string;
 }
 
 interface Visit {

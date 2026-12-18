@@ -91,6 +91,29 @@ describe.if(hasDom)('References in a patch review', () => {
     expect([...panel.querySelectorAll('[role="status"]')].map((status) => status.textContent)).toEqual([]);
   });
 
+  test('a copied file\'s source opens as itself, and a file changed twice opens as its last commit left it', async () => {
+    const section = (header: string, text: string): DiffFile => ({
+      path: 'src/pay.ts', additions: 1, deletions: 1, status: 'modified',
+      patch: `diff --git a/src/pay.ts b/src/pay.ts\n${header}--- a/src/pay.ts\n+++ b/src/pay.ts\n@@ -1 +1 @@\n-old\n+${text}\n`,
+    });
+    const copied: DiffFile = {
+      path: 'src/copied.ts', oldPath: 'src/original.ts', additions: 0, deletions: 0, status: 'renamed',
+      patch: 'diff --git a/src/original.ts b/src/copied.ts\nsimilarity index 100%\ncopy from src/original.ts\ncopy to src/copied.ts\n',
+    };
+    const files = [copied, section('', 'charge(1);'), section('', 'charge(2);')];
+    answerFileContent(() => Response.json({ oldContent: 'charge();\n', newContent: 'charge();\n' }));
+    const original = await render({ files, codeNavTarget: { ...hit('src/original.ts', 1, 'charge();'), side: 'new' } }, 'head');
+    expect(original.querySelector('[data-reference-file]')?.getAttribute('data-reference-file')).toBe('src/original.ts');
+    expect(original.textContent).toContain('Unchanged file');
+    expect([...original.querySelectorAll('[role="status"]')]).toEqual([]);
+    await act(async () => root!.unmount());
+
+    // The search quotes the last version; the first commit's section would not have the line.
+    answerFileContent(() => Response.json({}, { status: 400 }));
+    const twice = await render({ files, codeNavTarget: { ...hit('src/pay.ts', 1, 'charge(2);'), side: 'new' } }, 'patch');
+    expect([...twice.querySelectorAll('[role="status"]')].map((status) => status.textContent)).toEqual([]);
+  });
+
   test('a file outside the patch is labelled as the working tree', async () => {
     answerFileContent(() => Response.json({ oldContent: 'charge();\n', newContent: 'charge();\n' }));
     const target = { ...hit('src/other.ts', 1, 'charge();'), side: 'new' as const };

@@ -3,7 +3,9 @@ import type { IDockviewPanelProps } from 'dockview-react';
 import { useReviewState } from '../ReviewStateContext';
 import { useCodeNavPreview } from '../../hooks/useCodeNavPreview';
 import { ReviewFileDiff } from './ReviewDiffPanel';
-import { isReferenceSnippet, referenceLineInSnapshot } from '../../utils/referencePreview';
+import { patchFileOwners } from '@plannotator/shared/diff-files';
+import { matchSourceLine } from '@plannotator/shared/source-line';
+import { referenceLineInSnapshot } from '../../utils/referencePreview';
 import { readPatchLines } from '../../utils/codeAnnotationAnchor';
 import type { SelectedLineRange } from '@plannotator/ui/types';
 import type { ReferenceTarget } from '../../hooks/useCodeNav';
@@ -39,15 +41,16 @@ function groupByFile(locations: CodeNavLocation[]): FileGroup[] {
 
 const CodePreview: React.FC<{ target: ReferenceTarget; isActive: boolean }> = ({ target, isActive }) => {
   const state = useReviewState();
-  const changedFile = state.files.find(file => file.path === target.filePath || file.oldPath === target.filePath);
+  const owners = useMemo(() => patchFileOwners(state.files), [state.files]);
+  const changedFile = owners.get(target.filePath);
   const preview = useCodeNavPreview(changedFile?.path ?? target.filePath, changedFile, state.reviewBase, state.snapshotId);
   const range = useMemo<SelectedLineRange | null>(() => {
     let line: number | null = target.line;
     if (target.snippet !== undefined) {
       const content = preview.fileContents?.new;
       line = content != null
-        ? referenceLineInSnapshot(content, target.line, target.snippet)
-        : changedFile && isReferenceSnippet(readPatchLines(changedFile.patch, 'new', target.line, target.line), target.snippet)
+        ? referenceLineInSnapshot(content, target.line, target.snippet, target.lineHash)
+        : changedFile && matchSourceLine(readPatchLines(changedFile.patch, 'new', target.line, target.line), { snippet: target.snippet, lineHash: target.lineHash })
           ? target.line : null;
     }
     return line == null ? null : { start: line, end: line, side: target.side === 'old' ? 'deletions' : 'additions' };

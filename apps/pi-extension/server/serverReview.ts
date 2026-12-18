@@ -2,7 +2,7 @@ import { piUpdateAdvert } from "./update-advert.ts";
 import { isSameOriginOrNoOrigin } from "../generated/request-origin.ts";
 import { spawn } from "node:child_process";
 import { likelyAppHtmlEncoding, prewarmAppHtml } from "../generated/app-html.ts";
-import { readFileSync, existsSync, statSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import os from "node:os";
 import { basename, resolve as resolvePath } from "node:path";
@@ -195,7 +195,7 @@ import {
 	WorkspaceReviewSession,
 	type WorkspaceDiffType,
 } from "../generated/review-workspace.ts";
-import { readPatchBackedFile, type PatchBacking } from "../generated/patch-backing.ts";
+import { readContainedText, readPatchBackedFile, type PatchBacking } from "../generated/patch-backing.ts";
 import {
 	type CodeNavCorpus,
 	type CodeNavRequest,
@@ -275,17 +275,8 @@ const piCodeNavRuntime: CodeNavRuntime = {
 		});
 	},
 
-	async readFile(path, options) {
-		try {
-			const full = options?.cwd ? `${options.cwd}/${path}` : path;
-			// Check the size before pulling bytes: rg would not have searched a
-			// file this large either.
-			if (statSync(full).size > CODE_NAV_MAX_FILE_BYTES) return null;
-			return readFileSync(full, "utf-8");
-		} catch {
-			return null;
-		}
-	},
+	readFile: (path, options) => readContainedText(reviewRuntime, options?.cwd ?? process.cwd(), path, CODE_NAV_MAX_FILE_BYTES),
+	git: reviewRuntime,
 };
 
 // Review ingestion completion semantics (REVIEW_OUTPUT_FAILED,

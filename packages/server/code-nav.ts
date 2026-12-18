@@ -14,6 +14,8 @@ import {
   validateCodeNavRequest,
   extractChangedFiles,
 } from "@plannotator/shared/code-nav";
+import { readContainedText } from "@plannotator/shared/patch-backing";
+import { runtime as gitRuntime } from "./git";
 
 export type { CodeNavCorpus, CodeNavRequest, CodeNavResponse, CodeNavHoverResponse };
 
@@ -45,17 +47,8 @@ const bunCodeNavRuntime: CodeNavRuntime = {
     return { stdout, stderr, exitCode };
   },
 
-  async readFile(path, options) {
-    try {
-      const file = Bun.file(options?.cwd ? `${options.cwd}/${path}` : path);
-      // Check the size before pulling bytes: rg would not have searched a
-      // file this large either.
-      if (file.size > CODE_NAV_MAX_FILE_BYTES) return null;
-      return await file.text();
-    } catch {
-      return null;
-    }
-  },
+  readFile: (path, options) => readContainedText(gitRuntime, options?.cwd ?? process.cwd(), path, CODE_NAV_MAX_FILE_BYTES),
+  git: gitRuntime,
 };
 
 export async function handleCodeNavResolve(

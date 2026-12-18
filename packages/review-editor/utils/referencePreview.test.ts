@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { getSingularPatch } from '@pierre/diffs';
 import { parseDiffToFiles } from '@plannotator/shared/diff-files';
 import { readPatchLines } from './codeAnnotationAnchor';
+import { quoteSourceLine } from '@plannotator/shared/source-line';
 import { referenceLineInSnapshot, unchangedReferenceFile } from './referencePreview';
 
 describe('unchanged reference files', () => {
@@ -44,6 +45,16 @@ describe('working-tree reference coordinates against a review snapshot', () => {
     const quoted = `${long.slice(0, 200)}…`;
     expect(referenceLineInSnapshot(`header\n${long}\n`, 2, quoted)).toBe(2);
     expect(referenceLineInSnapshot(`header\n${long.replace('x', 'y')}\n`, 2, quoted)).toBeNull();
+  });
+
+  test('tells apart long lines that start the same, and refuses to choose when it cannot', () => {
+    const start = `const x = ${' '.repeat(190)}`;
+    const content = `${start}other();\n${start}marker();\n`;
+    const { snippet, lineHash } = quoteSourceLine(`${start}marker();`);
+    expect(referenceLineInSnapshot(content, 1, snippet, lineHash)).toBe(2);
+    expect(referenceLineInSnapshot(content, 2, snippet, lineHash)).toBe(2);
+    expect(referenceLineInSnapshot(content, 1, snippet)).toBeNull();
+    expect(referenceLineInSnapshot(content, 2, snippet)).toBeNull();
   });
 
   test('does not guess when a symbol is missing or the moved line is ambiguous', () => {

@@ -70,9 +70,10 @@ diff-staleness refresh. Annotating, asking the agent about a line, Guided Review
 and submitting feedback all work as usual, and the header names the patch instead
 of a branch.
 
-Code references search the lines in the patch. Run the command inside the
-repository the patch was made for and they also cover the files it does not
-touch, whether or not the patch is applied there.
+Code references search the lines in the patch. They also cover the rest of the
+repository, whether or not the patch is applied there, when you run the command
+inside a checkout that has the versions the patch starts from (its `index` lines
+name them) and `ripgrep` is installed. Otherwise the search covers the patch alone.
 
 Because it replaces VCS detection entirely, `--patch-file` cannot be combined
 with a directory, a PR/MR URL, `--base`, `--diff-type`, `--git`/`--gitbutler`, or

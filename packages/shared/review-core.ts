@@ -211,6 +211,12 @@ export interface GitCommandOptions {
   /** Whether the command may ask the user for credentials. Defaults to `"allow"`. */
   interaction?: "allow" | "forbid";
   /**
+   * Whether a partial clone may download an object it lacks. Defaults to
+   * `"allow"`, git's own behaviour; `"forbid"` makes the object missing, so a
+   * lookup stays on this computer.
+   */
+  lazyFetch?: "allow" | "forbid";
+  /**
    * Hard ceiling on buffered stdout. The runtime stops reading and kills the
    * command once the limit is passed, so a command that can emit an unbounded
    * tree (a whole-repository diff) bounds real memory growth instead of being
@@ -416,12 +422,17 @@ export function prepareGitCommand(
   options: GitCommandOptions | undefined,
   environment: Readonly<Record<string, string | undefined>>,
 ): PreparedGitCommand {
-  const configEnv = gitConfigEnvironment(options?.config, environment);
+  const configEnv = {
+    ...gitConfigEnvironment(options?.config, environment),
+    // An older git ignores GIT_NO_LAZY_FETCH, but still fetches through a
+    // child that may use no transport outside this list.
+    ...(options?.lazyFetch === "forbid" ? { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" } : {}),
+  };
   const interaction = options?.interaction ?? "allow";
   if (interaction === "allow") {
     return {
       args: [...GIT_COLOR_FREE_ARGS, "-c", "core.quotePath=false", ...args],
-      ...(configEnv ? { env: { ...environment, ...configEnv } } : {}),
+      ...(Object.keys(configEnv).length ? { env: { ...environment, ...configEnv } } : {}),
       isolateProcessGroup: false,
     };
   }
@@ -2425,10 +2436,22 @@ export async function readDiffSideBytes(
     return { kind: "ok", bytes: blob.stdout, etag: `"${match[1]}"` };
   }
 
-  if (!runtime.readFileBytes || !runtime.realPath) return { kind: "unavailable" };
   const root = await resolveRepoToplevel(runtime, cwd);
-  if (!root) return { kind: "unavailable" };
-  const info = await runtime.getFileInfo(root, source.path);
+  return root ? readContainedFileBytes(runtime, root, source.path, maxBytes) : { kind: "unavailable" };
+}
+
+/**
+ * Read one file of a directory tree as bytes, refusing a symlink and any path
+ * that leads out of `root` (see `readDiffSideBytes`).
+ */
+export async function readContainedFileBytes(
+  runtime: ReviewGitRuntime,
+  root: string,
+  path: string,
+  maxBytes: number,
+): Promise<FileBytesRead> {
+  if (!runtime.readFileBytes || !runtime.realPath) return { kind: "unavailable" };
+  const info = await runtime.getFileInfo(root, path);
   if (!info || info.isSymbolicLink || !info.isFile) return { kind: "missing" };
   if (info.size > maxBytes) return { kind: "too-large", size: info.size };
   const [realRoot, realFile] = await Promise.all([
