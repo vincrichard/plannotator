@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReviewDiscussions } from './review-discussions';
+import type { PatchBacking } from './patch-backing';
 
 const roots: string[] = [];
 afterEach(() => { setSystemTime(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -15,7 +16,7 @@ function setup(provider: 'codex' | 'claude' | 'opencode' = 'codex') {
   const options = {
     file: join(root, 'threads.json'), serverSession: 'review-session', provider,
     getSnapshotId: () => snapshotId,
-    getContext: () => ({ snapshotId, patch: 'diff --git a/other.ts b/other.ts\n--- a/other.ts\n+++ b/other.ts\n@@ -12,3 +12 @@\n-removed code\n-old next\n-old last\n+new', cwd: root }),
+    getContext: (): { snapshotId: string; patch: string; cwd: string; patchBacking?: PatchBacking } => ({ snapshotId, patch: 'diff --git a/other.ts b/other.ts\n--- a/other.ts\n+++ b/other.ts\n@@ -12,3 +12 @@\n-removed code\n-old next\n-old last\n+new', cwd: root }),
     isDecided: () => decided,
     getUnavailableReason: (): string | undefined => undefined,
     createAgent: ({ sessionId, onSessionId }: { sessionId?: string; onSessionId(id: string): void }) => ({
@@ -76,6 +77,47 @@ describe('review discussions', () => {
     expect(prompt).not.toContain('huge.ts');
     expect(Buffer.byteLength(JSON.stringify({ text: prompt }))).toBeLessThan(2000);
     f.store.dispose();
+  });
+
+  describe('a caller-supplied patch', () => {
+    const anchor = { filePath: 'big.ts', lineStart: 4000, lineEnd: 4000, side: 'new' };
+    const added = (path: string, count: number, text: (line: number) => string) =>
+      `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${count} @@\n${Array.from({ length: count }, (_, i) => `+${text(i + 1)}\n`).join('')}`;
+    const patch = added('big.ts', 8000, line => `const row${line} = ${line};`) + added('other-file.ts', 1, () => 'OTHER_FILE');
+    async function promptFor(patchBacking: PatchBacking | undefined, body: object = {}) {
+      const f = setup();
+      f.options.getContext = () => ({ snapshotId: 'review-one', patch, cwd: '/launch', patchBacking });
+      expect((await f.request('POST', '', { ...f.question, anchor, codeContext: undefined, ...body }))!.status).toBe(201);
+      f.store.dispose();
+      return f.calls[0].prompt;
+    }
+
+    test('with nothing behind it, the fork gets the patch around the question and is told not to trust its directory', async () => {
+      const prompt = await promptFor({ kind: 'none' });
+      expect(prompt).toContain('Files on disk in the current directory are NOT the reviewed code');
+      expect(prompt).toContain('+const row4000 = 4000;');
+      // Further than the selected excerpt reaches, but nowhere near the whole file.
+      expect(prompt).toContain('+const row3950 = 3950;');
+      expect(prompt).toContain('+const row4050 = 4050;');
+      expect(prompt).not.toContain('row1 = 1;');
+      expect(prompt).not.toContain('OTHER_FILE');
+      expect(prompt.length).toBeLessThan(18_000);
+    });
+
+    test('with a verified checkout, the fork learns its root and that the patch may not be applied there', async () => {
+      const prompt = await promptFor({ kind: 'checkout', root: '/work/repo' });
+      expect(prompt).toContain('/work/repo');
+      expect(prompt).toContain('may not be applied to the working tree');
+      expect(prompt).not.toContain('NOT the reviewed code');
+    });
+
+    test('a question about the whole review carries the patch, and a repository review carries neither note nor patch', async () => {
+      const general = { filePath: '', lineStart: 0, lineEnd: 0, side: 'new', scope: 'general' };
+      expect(await promptFor({ kind: 'none' }, { anchor: general })).toContain('+const row1 = 1;');
+      const ordinary = await promptFor(undefined, { anchor: general });
+      expect(ordinary).not.toContain('caller-supplied patch');
+      expect(ordinary).not.toContain('row1 = 1;');
+    });
   });
 
   test('retrying a stored legacy question drops its whole patch but keeps the captured selection', async () => {

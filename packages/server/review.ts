@@ -19,6 +19,7 @@ import { createReviewTurnPins } from "@plannotator/shared/review-turn";
 import { basename, join } from "node:path";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { createReviewDiscussions } from "@plannotator/shared/review-discussions";
+import type { PatchBacking } from "@plannotator/shared/patch-backing";
 import { createReadOnlyFork, discoverForkParent } from "./read-only-fork";
 import { existsSync } from "node:fs";
 import { reviewCheckpointStore } from "./review-checkpoint";
@@ -296,6 +297,12 @@ export interface ReviewServerOptions {
   includeReviewDirectory?: boolean;
   /** Working directory for agent processes (e.g., --local worktree). Independent of diff pipeline. */
   agentCwd?: string;
+  /**
+   * The checkout verified to hold a static patch's base (`resolvePatchBacking`).
+   * Read-only lookups only: it is never the session's `agentCwd`, so staging,
+   * open-in-app and diff switching stay off. Absent means none.
+   */
+  patchBacking?: PatchBacking;
   /** Per-PR worktree pool. When set, pr-switch creates worktrees instead of checking out. */
   worktreePool?: import("@plannotator/shared/worktree-pool").WorktreePool;
   /**
@@ -386,6 +393,7 @@ export async function startReviewServer(
   // that would otherwise resolve patch paths against whatever cwd the server
   // happens to run in.
   const isStaticPatchMode = options.diffType === STATIC_PATCH_DIFF_TYPE;
+  const patchBacking: PatchBacking = options.patchBacking ?? { kind: "none" };
   // Image preview capability advert (#1598), beside approvalNotesSupported on
   // every diff payload. Off where nothing can be read: a static patch has
   // no repository, and P4 drops binary files from its patch entirely.
@@ -2056,19 +2064,20 @@ export async function startReviewServer(
     storageIdentity: lifecycle?.id,
     serverSession,
     provider: discussionParent?.provider,
-    supported: !isRemote && !options.tailnetPublished && !isStaticPatchMode && !isPRMode
+    supported: !isRemote && !options.tailnetPublished && !isPRMode
       && (!!discussionParent || origin === 'codex' || origin === 'claude-code' || origin === 'opencode'),
     getUnavailableReason: () => frozen ? 'Refresh the saved review before asking the agent about current project files.' : undefined,
     getSnapshotId: currentSnapshotId,
     unavailableReason: !aiEnabled ? 'AI is disabled for this review.'
       : isRemote || options.tailnetPublished ? 'Discussion forks require a local review session.'
-      : isStaticPatchMode || isPRMode ? 'Discussion forks currently support local repository reviews.'
+      : isPRMode ? 'Discussion forks currently support local repository reviews.'
       : !discussionParent ? 'Launch this review from a Codex, Claude Code, OpenCode, or Antigravity session to ask its fork.' : undefined,
-    getContext: () => ({ snapshotId: currentSnapshotId(), patch: currentPatch, cwd: resolveAgentCwd() }),
+    getContext: () => ({ snapshotId: currentSnapshotId(), patch: currentPatch, cwd: resolveAgentCwd(),
+      ...(isStaticPatchMode ? { patchBacking } : {}) }),
     isDecided: () => reviewDecided,
     createAgent: ({ cwd, ...agentOptions }) => createReadOnlyFork({ ...discussionParent!, cwd }, {
       ...agentOptions,
-      instructions: 'You are answering a Plannotator code-review discussion in a fork of the original conversation. Answer the question; do not implement changes, modify files, submit feedback, or contact external services. Read code if needed. Only your final answer will be published. Requests for modifications are collected separately for the original agent after final review submission.',
+      instructions: `You are answering a Plannotator code-review discussion in a fork of the original conversation. Answer the question; do not implement changes, modify files, submit feedback, or contact external services. ${isStaticPatchMode && patchBacking.kind === 'none' ? '' : 'Read code if needed. '}Only your final answer will be published. Requests for modifications are collected separately for the original agent after final review submission.`,
     }),
   });
   const requestHostGuard = createRequestHostGuard();

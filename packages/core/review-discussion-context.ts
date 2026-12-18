@@ -33,3 +33,41 @@ export function selectedDiffContext(patch: string, anchor: ReviewDiscussionAncho
   if (indices.length > 80) lines.push('[Excerpt shortened to 80 diff lines.]');
   return limitDiscussionContext(`old new | diff\n${lines.join('\n')}`);
 }
+
+/**
+ * A patch as context for a question, for reviews where the agent cannot read
+ * the reviewed code from disk. A patch over `max` keeps the part around the
+ * anchored lines, not its first lines.
+ */
+export function patchAroundAnchor(patch: string, anchor: Pick<ReviewDiscussionAnchor, 'side' | 'lineStart'>, max = 8_000): string {
+  if (patch.length <= max) return patch;
+  const lines = patch.split('\n');
+  let center = 0, old = 0, next = 0, inHunk = false;
+  for (const [index, text] of lines.entries()) {
+    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
+    if (header) { old = Number(header[1]); next = Number(header[2]); inHunk = true; continue; }
+    if (!inHunk || ![' ', '+', '-'].includes(text[0])) continue;
+    const onSide = text[0] !== (anchor.side === 'old' ? '+' : '-');
+    if (onSide && (anchor.side === 'old' ? old : next) === anchor.lineStart) { center = index; break; }
+    if (text[0] !== '+') old++;
+    if (text[0] !== '-') next++;
+  }
+  let start = center, end = center, size = 0;
+  const add = (index: number) => {
+    if (index < 0 || index >= lines.length || size + lines[index].length + 1 > max) return false;
+    size += lines[index].length + 1;
+    return true;
+  };
+  // Grow both ways from the question until neither neighbour fits.
+  if (add(end)) end++;
+  for (let grew = true; grew;) {
+    grew = false;
+    if (add(start - 1)) { start--; grew = true; }
+    if (add(end)) { end++; grew = true; }
+  }
+  return [
+    ...(start > 0 ? ['[Earlier patch lines omitted.]'] : []),
+    ...lines.slice(start, end),
+    ...(end < lines.length ? ['[Later patch lines omitted.]'] : []),
+  ].join('\n');
+}

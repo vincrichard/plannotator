@@ -175,6 +175,27 @@ describe("static patch review discussions", () => {
       // Agent CLIs find a session by the directory it was launched from.
       expect(realpathSync(asked.cwd)).toBe(realpathSync(process.cwd()));
       expect(asked.prompt).toContain("export function charge(amount: number) {");
+      // Nothing on disk was verified, so the fork must not be sent to read it.
+      expect(asked.prompt).toContain("NOT the reviewed code");
+      expect(asked.prompt).not.toContain("Read code if needed");
+    } finally {
+      server.stop();
+    }
+  }, 20_000);
+
+  test("a verified checkout is named to the fork without becoming its directory or the review's", async () => {
+    const claude = launchFromClaude();
+    const checkout = tempDir();
+    const server = await startPatchReview({ patchBacking: { kind: "checkout", root: checkout } });
+    try {
+      const diff = await (await fetch(`${server.url}/api/diff`)).json();
+      // agentCwd is what turns on open-in-app and the other live-workspace actions.
+      expect(diff.agentCwd).toBeUndefined();
+      await ask(server);
+      const asked = claude.asked();
+      expect(asked.prompt).toContain(checkout);
+      expect(asked.prompt).toContain("may not be applied");
+      expect(realpathSync(asked.cwd)).toBe(realpathSync(process.cwd()));
     } finally {
       server.stop();
     }

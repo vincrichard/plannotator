@@ -78,6 +78,7 @@
     "./annotate-target": "./annotate-target.ts",
     "./at-reference": "./at-reference.ts",
     "./code-nav": "./code-nav.ts",
+    "./patch-backing": "./patch-backing.ts",
     "./token-hover": "./token-hover.ts",
     "./goal-setup": "./goal-setup.ts",
     "./question-block": "./question-block.ts",

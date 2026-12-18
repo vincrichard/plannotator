@@ -1,5 +1,6 @@
 import { parseDiffToFiles } from '@plannotator/core/diff-files';
-import { limitDiscussionContext, selectedDiffContext } from '@plannotator/core/review-discussion-context';
+import { limitDiscussionContext, patchAroundAnchor, selectedDiffContext } from '@plannotator/core/review-discussion-context';
+import type { PatchBacking } from './patch-backing';
 import type { ReadOnlyFork } from './read-only-fork';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -19,7 +20,8 @@ interface Options {
   unavailableReason?: string;
   getUnavailableReason?(): string | undefined;
   getSnapshotId(): string;
-  getContext(): { snapshotId: string; patch: string; cwd: string };
+  /** `patchBacking` is set for a caller-supplied patch only: files in `cwd` are then not the reviewed code. */
+  getContext(): { snapshotId: string; patch: string; cwd: string; patchBacking?: PatchBacking };
   isDecided(): boolean;
   createAgent(options: { cwd: string; sessionId?: string; onSessionId(id: string): void }): ReadOnlyFork;
 }
@@ -43,6 +45,13 @@ function anchorInput(value: unknown): ReviewDiscussionAnchor | null {
   const fields = patch.fields as Record<string, unknown>;
   const keys = ['filePath', 'lineStart', 'lineEnd', 'side', 'scope', 'charStart', 'charEnd', 'tokenText', 'selectedText', 'prUrl', 'prNumber', 'prTitle', 'prRepo', 'diffScope', 'commitSha', 'commitSubject', 'gitButlerDiffType', 'gitButlerDiffLabel', 'gitButlerBase', 'gitButlerSnapshotId'];
   return Object.fromEntries(keys.filter(k => fields[k] !== undefined).map(k => [k, fields[k]])) as unknown as ReviewDiscussionAnchor;
+}
+
+/** Where the reviewed code is, for an agent that would otherwise read whatever its directory holds. */
+function patchSourceNote(backing: PatchBacking): string {
+  return backing.kind === 'none'
+    ? 'This review shows a caller-supplied patch. Files on disk in the current directory are NOT the reviewed code: do not read them to answer. Answer strictly from the patch below and the parent conversation, and say so when they are not enough.'
+    : `This review shows a caller-supplied patch made for the repository at ${backing.root}. The patch may not be applied to the working tree there: where a file on disk differs from the patch below, the patch is the reviewed code.`;
 }
 
 /** Session-owned discussion store: ordinary annotation drafts never contain questions. */
@@ -197,9 +206,14 @@ export function createReviewDiscussions(options: Options) {
           const thread: StoredThread = {
             id: body.id, anchor, cwd: context.cwd, snapshotId: context.snapshotId, status: role === 'assistant' ? 'answered' : 'answering', createdAt: now, updatedAt: now,
             messages: [{ id: `${body.id}-question`, role, text: body.text, createdAt: now }],
-            context: `Plannotator review discussion.\nSnapshot: ${context.snapshotId}\nLocation: ${anchor.filePath || '(whole review)'}:${anchor.lineStart}-${anchor.lineEnd} (${anchor.side})${code ? `\nSelected diff/code from the reviewed snapshot:\n${code}` : ''}${body.guideContext ? `\nGuided review context:\n${limitDiscussionContext(String(body.guideContext), 4_000)}` : ''}`,
+            context: `Plannotator review discussion.\nSnapshot: ${context.snapshotId}\nLocation: ${anchor.filePath || '(whole review)'}:${anchor.lineStart}-${anchor.lineEnd} (${anchor.side})${context.patchBacking ? `\n${patchSourceNote(context.patchBacking)}` : ''}${code ? `\nSelected diff/code from the reviewed snapshot:\n${code}` : ''}${body.guideContext ? `\nGuided review context:\n${limitDiscussionContext(String(body.guideContext), 4_000)}` : ''}`,
           };
           if (role === 'assistant') thread.context += `\n\nAgent opening message:\n${body.text}`;
+          // Last, so the prompt's overall limit shortens the patch before anything above it.
+          if (context.patchBacking) {
+            const reviewed = file?.patch ?? (anchor.scope === 'general' ? context.patch : '');
+            if (reviewed) thread.context += `\n\nPatch under review${file ? ` (${file.path})` : ''}:\n${patchAroundAnchor(reviewed, anchor)}`;
+          }
           threads.push(thread);
           try { save(); } catch (error) { threads.pop(); throw error; }
           if (role === 'user') run(thread, body.text);
