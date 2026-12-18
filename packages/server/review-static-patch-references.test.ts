@@ -559,13 +559,14 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       }
     }, 20_000);
 
-    for (const [name, days, log] of [
+    for (const [name, days, log, edited] of [
       ["`git log -p --reverse`", [1, 2, 3], ["--reverse", "-3"]],
       ["`git log -p --reverse` of two commits", [2, 3], ["--reverse", "-2"]],
       ["`git log -p` with a rebased commit's older date", [5, 3, 10], ["-3"]],
+      ["`git log -p` of a rename with an edit, its date after the new file's,", [3, 2], ["-2"], "function original() {}\nextra();\n"],
     ] as const) test.if(hasRipgrep)(`${name} does not give a new file's code to the one that had its name`, async () => {
       const { root, patch } = repoAndDiff({ "a.ts": "function original() {}\n", "z.ts": "before();\n" }, (git, write) => {
-        const changes = [() => git("mv", "a.ts", "impl.ts"), () => write("a.ts", "function brandNew() {}\n"), () => write("z.ts", "after();\n")];
+        const changes = [() => { git("mv", "a.ts", "impl.ts"); if (edited) write("impl.ts", edited); }, () => write("a.ts", "function brandNew() {}\n"), () => write("z.ts", "after();\n")];
         for (const [i, day] of days.entries()) {
           changes[i]!();
           // Only content that was there before ties a patch to its repository.

@@ -113,6 +113,20 @@ describe("patchFileOwners", () => {
     expect(owned([dated("Sun, 4 Jan"), dated("Sat, 3 Jan"), dated("Fri, 2 Jan")].map((header, i) => header + commits[i]).join(""))).toEqual(right);
   });
 
+  test("versions that do not connect rule a direction out before the dates do, which a rebase can turn around", () => {
+    const log = (day: string) => `commit ${"b".repeat(40)}\nAuthor: A\nDate:   ${day} 10:00:00 2026 +0000\n\n    message\n\n`;
+    const moved = "diff --git a/a.ts b/impl.ts\nsimilarity index 90%\nrename from a.ts\nrename to impl.ts\nindex 7abad84..c518bc2 100644\n--- a/a.ts\n+++ b/impl.ts\n@@ -21 +21,2 @@\n   step19();\n+  extra();\n";
+    const added = create("a.ts", "brandNew").replace("3333333", "5d0435f");
+    const right = { "a.ts": "a.ts brandNew", "impl.ts": "impl.ts   extra();" };
+    for (const [movedOn, addedOn] of [["Sat Jan 3", "Fri Jan 2"], ["Fri Jan 2", "Sat Jan 3"]] as const) {
+      // `git log -p -M -2`, and the same with --reverse.
+      expect(owned(`${log(addedOn)}${added}\n${log(movedOn)}${moved}`)).toEqual(right);
+      expect(owned(`${log(movedOn)}${moved}\n${log(addedOn)}${added}`)).toEqual(right);
+    }
+    // Mails stay in order when one between them is missing, here an edit of the new file.
+    expect(owned(added + mail() + moved)).toEqual({ "a.ts": "impl.ts   extra();", "impl.ts": "impl.ts   extra();" });
+  });
+
   describe("the first commit's date counts, although it comes before any file", () => {
     const log = (day: string) => `commit ${"b".repeat(40)}\nAuthor: A\nDate:   ${day} 10:00:00 2026 +0900\n\n    message\n\n`;
     const moved = move("rename", "a.ts", "impl.ts");
