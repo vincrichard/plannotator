@@ -98,6 +98,19 @@ describe("patchFileOwners", () => {
     for (const order of [copied, [...copied].reverse()]) expect(splitPatchDiffs(parseDiffToFiles(order.join(log)))[0]![0]!.patch).toStartWith(order[1]!);
   });
 
+  test("with nothing else to go by, the dates of `git log` tell --reverse", () => {
+    const log = (day: string) => `\ncommit ${"b".repeat(40)}\nAuthor: A\nDate:   ${day} 10:00:00 2026 +0900\n\n    message\n\n`;
+    const commits = [move("rename", "a.ts", "impl.ts"), create("a.ts", "brandNew"), edit("z.ts", "two")];
+    const series = (order: string[], days: string[]) => owned(order.map((commit, i) => log(days[i]!) + commit).join(""));
+    const right = { "a.ts": "a.ts brandNew", "impl.ts": "impl.ts renamed", "z.ts": "z.ts two" };
+    expect(series(commits, ["Thu Jan 1", "Fri Jan 2", "Sat Jan 3"])).toEqual(right);
+    const newestFirst = [...commits].reverse();
+    for (const days of [["Sat Jan 3", "Fri Jan 2", "Thu Jan 1"], ["Thu Jan 1", "Thu Jan 1", "Thu Jan 1"], ["relative", "2 days ago", "3 days ago"]]) expect(series(newestFirst, days)).toEqual(right);
+    // Mails are in order, whenever their commits were written.
+    const dated = (day: string) => mail().replace("Subject:", `Date: ${day} 2026 10:00:00 +0900\nSubject:`);
+    expect(owned(commits[0] + dated("Sat, 3 Jan") + commits[1] + dated("Fri, 2 Jan") + commits[2])).toEqual(right);
+  });
+
   test("every former name follows the file's later changes, in time that grows with the patch", () => {
     const count = 20_000;
     const names = Array.from({ length: count }, (_, i) => `f${i}.ts`);

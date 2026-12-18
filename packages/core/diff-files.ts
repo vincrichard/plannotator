@@ -8,7 +8,7 @@
  */
 
 import { parseDiffFilePathLines, parseDiffGitHeader, parseDiffMetadataPathLines } from "./diff-paths";
-import { displayPatch } from "./patch-hunks";
+import { COMMIT_HEADER, displayPatch } from "./patch-hunks";
 
 /**
  * Change type derived from the diff's metadata lines. 'modified' is the
@@ -141,7 +141,8 @@ function isTypeChange(before: DiffFile | undefined, after: DiffFile): boolean {
  * prints them. The versions tell: going forward, a file starts from what an
  * earlier diff made of it, and a name is there only between the diff that gives
  * it to a file and the one that takes it away. Without a file that says so,
- * `logged` decides.
+ * `git log` (`logged`) runs backward, unless the dates of its commits only go up
+ * (`--reverse`). Mails run forward, whenever their commits were written.
  */
 function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
   const startedFrom = new Map<string, string>();
@@ -197,7 +198,12 @@ function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
       if (file.status !== "deleted") keep(ledTo, file.path, version.new);
     }
   }
-  return backward === forward ? logged : backward > forward;
+  if (backward !== forward) return backward > forward;
+  if (!logged) return false;
+  const dates = diffs.flat()
+    .flatMap((file) => [...file.patch.matchAll(/^Date:(.+)$/gm)].map((line) => Date.parse(line[1]!)))
+    .filter((date) => !Number.isNaN(date));
+  return dates.length < 2 || dates.some((date, i) => i > 0 && date <= dates[i - 1]!);
 }
 
 /**
@@ -220,10 +226,10 @@ export function splitPatchDiffs<T extends DiffFile>(files: T[]): T[][] {
     diffs.at(-1)!.push(file);
     paths.add(file.path);
     previous = file;
-    // Content lines carry a marker, so this can only be the next commit's own header, its id maybe abbreviated.
-    const header = /^(From|commit) [0-9a-f]{7,64}\b/m.exec(file.patch);
+    // Content lines carry a marker, so this can only be the next commit's own header.
+    const header = COMMIT_HEADER.exec(file.patch);
     startsCommit = !!header;
-    logged ||= header?.[1] === "commit";
+    logged ||= !!header && header[1] !== "From";
   }
   return diffs.length > 1 && isNewestFirst(diffs, logged) ? diffs.reverse() : diffs;
 }

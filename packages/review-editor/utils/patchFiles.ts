@@ -11,6 +11,11 @@ export function fileOccurrences(files: readonly DiffFile[]): Map<DiffFile, numbe
   return new Map([...byPath.values()].filter(same => same.length > 1).flatMap(same => same.map((file, i) => [file, i] as const)));
 }
 
+/** Names one diff in the key of an unsent comment: its file, and which of the file's diffs it is when there are several. */
+export function diffKey(path: string, occurrence: number | undefined): string {
+  return occurrence === undefined ? path : `${path}:${occurrence}`;
+}
+
 /** The diff of `path` that `occurrence` names, else the first one. */
 export function fileAt(files: readonly DiffFile[], path: string, occurrence?: number): DiffFile | undefined {
   const same = files.filter(file => file.path === path);

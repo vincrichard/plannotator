@@ -1,7 +1,7 @@
 import { inlineAnnotationLine } from '../utils/annotationRange';
 import { useDiscussionAnnotations, useReviewDiscussions } from '../hooks/useReviewDiscussions';
 import { displayPatch } from '@plannotator/shared/patch-hunks';
-import { fileOccurrences, isOnDiff } from '../utils/patchFiles';
+import { diffKey, fileOccurrences, isOnDiff } from '../utils/patchFiles';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_CODE_VIEW_FILE_METRICS, getSingularPatch, processFile } from '@pierre/diffs';
@@ -2639,8 +2639,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       if (orderedItemIds.length === 0) return;
 
       // The item the user is currently reading (active-file tracking).
-      const currentId = visibleItemIdRef.current
-        ?? (visibleFileRef.current ? filePathToItemId.get(visibleFileRef.current) ?? null : null);
+      const currentId = visibleItemIdRef.current;
       const currentPath = currentId ? itemIdToFilePath.get(currentId) ?? null : null;
 
       // x — collapse/expand the current file.
@@ -2714,7 +2713,6 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     readOnly,
     commentOnly,
     orderedItemIds,
-    filePathToItemId,
     itemIdToFilePath,
     scrollToItem,
     toggleItemCollapsed,
@@ -3167,6 +3165,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         ref={toolbarHostRef}
         patch={activePatch}
         filePath={activeFilePath ?? ''}
+        fileOccurrence={activeFile && occurrences.get(activeFile)}
         isFocused={true}
         onLineSelection={onLineSelection}
         onAddAnnotation={handleAddAnnotation}
@@ -3182,11 +3181,11 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
 
       {!readOnly && fileCommentAnchor && onAddFileCommentForFile && (
         <CommentPopover
-          key={`file:${prUrl ?? ''}:${prDiffScope ?? ''}:${fileCommentAnchor.filePath}`}
+          key={`file:${prUrl ?? ''}:${prDiffScope ?? ''}:${diffKey(fileCommentAnchor.filePath, fileCommentAnchor.fileOccurrence)}`}
           anchorEl={fileCommentAnchor.el}
           contextText={fileCommentAnchor.filePath.split('/').pop() || fileCommentAnchor.filePath}
           isGlobal={false}
-          draftKey={`file:${prUrl ?? ''}:${prDiffScope ?? ''}:${fileCommentAnchor.filePath}`}
+          draftKey={`file:${prUrl ?? ''}:${prDiffScope ?? ''}:${diffKey(fileCommentAnchor.filePath, fileCommentAnchor.fileOccurrence)}`}
           onSubmit={(text) => {
             onAddFileCommentForFile(fileCommentAnchor.filePath, text, fileCommentAnchor.fileOccurrence);
             setFileCommentAnchor(null);

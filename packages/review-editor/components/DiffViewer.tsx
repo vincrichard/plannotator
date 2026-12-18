@@ -1,3 +1,4 @@
+import { diffKey } from '../utils/patchFiles';
 import { inlineAnnotationLine } from '../utils/annotationRange';
 import { useDiscussionAnnotations, useReviewDiscussions } from '../hooks/useReviewDiscussions';
 import React, { useMemo, useRef, useEffect, useLayoutEffect, useCallback, useState } from 'react';
@@ -1139,6 +1140,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                 ref={toolbarHostRef}
                 patch={patch}
                 filePath={filePath}
+                fileOccurrence={fileOccurrence}
                 isFocused={isFocused}
                 onLineSelection={onLineSelection}
                 onAddAnnotation={onAddAnnotation}
@@ -1162,7 +1164,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
           anchorEl={fileCommentAnchor}
           contextText={filePath.split('/').pop() || filePath}
           isGlobal={false}
-          draftKey={`file:${prUrl ?? ''}:${prDiffScope ?? ''}:${filePath}`}
+          draftKey={`file:${prUrl ?? ''}:${prDiffScope ?? ''}:${diffKey(filePath, fileOccurrence)}`}
           onSubmit={(text) => {
             onAddFileComment(text);
             setFileCommentAnchor(null);

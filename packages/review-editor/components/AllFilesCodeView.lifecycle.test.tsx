@@ -500,15 +500,16 @@ describe('AllFilesCodeView in a patch of several commits', () => {
       await new Promise((resolve) => setTimeout(resolve, 25));
     });
     const pressC = () => act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true })); });
+    const box = () => document.querySelector<HTMLTextAreaElement>('textarea')!;
+    const type = (text: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), text);
+      box().dispatchEvent(new Event('input', { bubbles: true }));
+    });
     const submit = async (text: string) => {
-      const box = document.querySelector<HTMLTextAreaElement>('textarea')!;
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, text);
-        box.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-      await act(async () => { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, metaKey: true, bubbles: true })); });
+      await type(text);
+      await act(async () => { box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, metaKey: true, bubbles: true })); });
     };
-    return { slots, scrollTo, pressC, submit };
+    return { slots, scrollTo, pressC, box, type, submit };
   }
 
   test.skipIf(!hasDom)('`c` comments on the diff being read, not the first one of its file', async () => {
@@ -519,6 +520,39 @@ describe('AllFilesCodeView in a patch of several commits', () => {
     await pressC();
     await submit('second diff');
     expect(added).toEqual([[file.path, 'second diff', 1]]);
+    for (const slot of slots) await slot.unmount();
+  });
+
+  test.skipIf(!hasDom)('an unsent file comment stays with the diff it was typed on', async () => {
+    const { slots, scrollTo, pressC, box, type, submit } = await mountTwice(() => {});
+    const escape = () => act(async () => { box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await scrollTo([0, 500]);
+    await scrollTo([-500, 0]);
+    await pressC();
+    await type('about the second commit');
+    await escape();
+    expect(box()).toBeNull();
+    await scrollTo([0, 500]);
+    await pressC();
+    expect(box().value).toBe('');
+    await escape();
+    await scrollTo([-500, 0]);
+    await pressC();
+    expect(box().value).toBe('about the second commit');
+    await submit('sent');
+    for (const slot of slots) await slot.unmount();
+  });
+
+  test.skipIf(!hasDom)('tells the line comment box which diff of the file it is on', async () => {
+    const { slots } = await mountTwice(() => {});
+    const items = lastCodeViewProps?.initialItems as Array<{ id: string }>;
+    for (const index of [1, 0]) {
+      await act(async () => {
+        (lastCodeViewProps?.options as { onLineSelectionEnd: (range: SelectedLineRange, context: { item: typeof items[number] }) => void })
+          .onLineSelectionEnd({ start: 1, end: 1, side: 'additions' }, { item: items[index]! });
+      });
+      expect(lastToolbarProps?.fileOccurrence).toBe(index);
+    }
     for (const slot of slots) await slot.unmount();
   });
 

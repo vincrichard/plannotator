@@ -150,6 +150,22 @@ describe.if(hasDom)('header control visibility (DOM)', () => {
     expect(toggled).toBe(1);
   });
 
+  test('an unsent file comment stays with the diff it was typed on', async () => {
+    const open = async (fileOccurrence: number) => {
+      if (root) await act(async () => root!.unmount());
+      const el = await render(view({ fileOccurrence }, () => {}));
+      await act(async () => el.querySelector<HTMLButtonElement>('button[title="Add file-scoped comment"]')!.click());
+      return document.querySelector('textarea')!;
+    };
+    const box = await open(1);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'about the second commit');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect((await open(0)).value).toBe('');
+    expect((await open(1)).value).toBe('about the second commit');
+  });
+
   test('showViewedControls={false} hides only the Viewed button', async () => {
     const el = await render(view({ showViewedControls: false }, () => {}));
     expect(el.querySelector(VIEWED_BUTTON)).toBeNull();

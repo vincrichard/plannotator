@@ -28,6 +28,8 @@ export interface ToolbarHostHandle {
 interface ToolbarHostProps {
   patch: string;
   filePath: string;
+  /** See `fileOccurrences`. */
+  fileOccurrence?: number;
   isFocused: boolean;
   onLineSelection: (range: SelectedLineRange | null) => void;
   onAddAnnotation: (
@@ -64,6 +66,7 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(funct
   {
     patch,
     filePath,
+    fileOccurrence,
     isFocused,
     onLineSelection,
     onAddAnnotation,
@@ -81,6 +84,7 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(funct
   const toolbar = useAnnotationToolbar({
     patch,
     filePath,
+    fileOccurrence,
     isFocused,
     onLineSelection,
     onAddAnnotation,

@@ -222,6 +222,7 @@ jobs:
           packages/review-editor/dock/panels/ReviewCodeNavPanel.patch.test.tsx
           packages/review-editor/hooks/useReviewDiscussions.test.tsx
           packages/review-editor/hooks/useReviewLifecycle.test.tsx
+          packages/review-editor/hooks/useAnnotationToolbar.occurrence.test.tsx
           packages/review-editor/components/ReviewDiscussionThread.test.tsx
           packages/review-editor/hooks/useReviewSnapshot.test.tsx
           packages/review-editor/hooks/useReviewProgress.test.tsx

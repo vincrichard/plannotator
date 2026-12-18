@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { isLineRangeInPatch, parseDiffToFiles, patchFileOwners, splitPatchDiffs, stripPatchColor } from "./diff-files";
-import { trimFilePatch } from "./patch-hunks";
+import { displayPatch, trimFilePatch } from "./patch-hunks";
 
 const sha = "a".repeat(40);
 const quoted = "--- a/example.ts\n+++ b/example.ts\nnew file mode 100644\n@@ -6,12 +6,12 @@\n-wrong\n+unrelated\n";
@@ -38,6 +38,26 @@ describe("git log -p --abbrev-commit", () => {
     expect(splitPatchDiffs(files).map((diff) => diff.map(({ path }) => path))).toEqual([["a.ts"], ["moved.ts"]]);
     expect(patchFileOwners(files).get("a.ts")).toBe(files[0]!);
     expect(trimFilePatch(files[0]!.patch).trimEnd()).toBe(moved.trimEnd());
+  });
+});
+
+describe("the header of a commit with a short id, or on one line", () => {
+  const moved = "diff --git a/a.ts b/moved.ts\nsimilarity index 100%\nrename from a.ts\nrename to moved.ts\n";
+  const edit = "diff --git a/a.ts b/a.ts\nindex 1111111..2222222 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-before\n+after\n";
+  for (const header of ["commit abc1", "commit abc123 (HEAD -> main)", "abc1 edit", "abc1234 (HEAD -> main, tag: v1) edit", `${sha} edit`]) it(`ends the file before it: ${header}`, () => {
+    // A rename on both sides says nothing about the order: the header does.
+    const [first, second] = [moved.replaceAll("moved.ts", "b.ts").replaceAll("a.ts", "c.ts"), moved];
+    const files = parseDiffToFiles(`${header}\n${first}${header}\n${second}${header}\n${edit}${header}\n${edit}`);
+    expect(splitPatchDiffs(files).map((diff) => files.indexOf(diff[0]!))).toEqual([3, 2, 1, 0]);
+    for (const [i, text] of [first, second, edit, edit].entries()) expect(displayPatch(files[i]!.patch).trimEnd()).toBe(text.trimEnd());
+  });
+
+  it("is not any other line between two files", () => {
+    for (const line of [" a.ts | 2 +-", " 1 file changed", "Binary files a/x.png and b/x.png differ", "dead", "dead ", "bad idea", "added: a file", "12\t3\ta.ts", "---", ""]) {
+      const files = parseDiffToFiles(`${moved}${line}\n${next}`);
+      expect({ line, diffs: splitPatchDiffs(files).length }).toEqual({ line, diffs: 1 });
+      expect(trimFilePatch(files[0]!.patch)).toBe(files[0]!.patch);
+    }
   });
 });
 

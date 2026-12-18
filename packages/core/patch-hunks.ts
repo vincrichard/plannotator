@@ -19,8 +19,10 @@ export interface PatchHunk {
   end: number;
 }
 
-/** Outside a hunk: the next commit of `git log -p`, the next mail of `git format-patch`, or a mail's signature. */
-const NEXT_COMMIT = /^(?:commit [0-9a-f]{7,64}\b|From |-- $)/;
+/** Outside a hunk: the line a commit starts with in `git format-patch`, `git log -p` and `git log -p --oneline`. Ids may be cut to four digits. */
+export const COMMIT_HEADER = /^(?:(From|commit) [0-9a-f]{4,64}\b|[0-9a-f]{4,64} \S)/m;
+/** Outside a hunk: the next commit, or a mail's signature. */
+const NEXT_COMMIT = new RegExp(`${COMMIT_HEADER.source}|^(?:From |-- $)`, "m");
 
 /**
  * Reads each hunk by the line counts in its header, and nothing once the next
@@ -89,7 +91,7 @@ export function displayPatch(filePatch: string): string {
     }
     patch = lines.join("\n");
   }
-  return /^(?:commit |From |-- $)/m.test(patch) ? `${trimFilePatch(patch).replace(/\n+$/, "")}\n` : patch;
+  return NEXT_COMMIT.test(patch) ? `${trimFilePatch(patch).replace(/\n+$/, "")}\n` : patch;
 }
 
 /** Consecutive lines of one version of a file. */

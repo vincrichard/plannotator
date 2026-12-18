@@ -538,6 +538,41 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       });
     });
 
+    test.if(hasRipgrep)("definitions are found under a file's current name, however `git log` prints the commits", async () => {
+      const short = ["-c", "core.abbrev=6", "log", "-p", "--abbrev-commit", "-2"];
+      for (const log of [["log", "-p", "--oneline", "-2"], ["log", "-p", "--oneline", "--decorate=short", "-2"], short]) {
+        const { root, patch } = repoAndDiff({ "a.ts": "before();\n", "other.ts": "unrelated();\n" }, (git, write) => {
+          write("a.ts", "function marker() {}\n");
+          git("commit", "-qam", "edit");
+          git("mv", "a.ts", "moved.ts");
+          git("commit", "-qm", "move");
+          return git(...log);
+        });
+        const server = await start({ rawPatch: patch, patchBacking: await resolvePatchBacking(gitRuntime, patch, root) });
+        try {
+          const { definitions, unsearchedFiles = 0 } = await (await post(`${server.url}/api/code-nav/resolve`,
+            { symbol: "marker", filePath: "moved.ts", line: 1, charStart: 9, side: "new", language: "typescript" })).json();
+          expect({ log, found: definitions.map((hit: any) => `${hit.filePath}:${hit.line}`), unsearchedFiles }).toEqual({ log, found: ["moved.ts:1"], unsearchedFiles: 0 });
+        } finally {
+          server.stop();
+        }
+      }
+    }, 20_000);
+
+    test.if(hasRipgrep)("`git log -p --reverse` does not give a new file's code to the one that had its name", async () => {
+      const { root, patch } = repoAndDiff({ "a.ts": "function original() {}\n", "z.ts": "before();\n" }, (git, write) => {
+        const commit = (day: number) => { git("add", "-A"); git("commit", "-qm", `day ${day}`, `--date=2026-01-0${day}T10:00:00Z`); };
+        git("mv", "a.ts", "impl.ts");
+        commit(1);
+        write("a.ts", "function brandNew() {}\n");
+        commit(2);
+        write("z.ts", "after();\n");
+        commit(3);
+        return git("log", "-p", "-M", "--reverse", "-3");
+      });
+      await review(root, patch, async (find) => expect(await find("brandNew")).toEqual(["a.ts:1 definition function brandNew() {}"]));
+    });
+
     test("without a checkout there is no file to read", async () => {
       const server = await start();
       try {
