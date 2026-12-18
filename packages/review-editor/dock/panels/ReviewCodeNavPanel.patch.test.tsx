@@ -114,6 +114,21 @@ describe.if(hasDom)('References in a patch review', () => {
     expect([...twice.querySelectorAll('[role="status"]')].map((status) => status.textContent)).toEqual([]);
   });
 
+  test('a line an earlier commit wrote opens where it is now, beside the last commit\'s change', async () => {
+    const section = (hunk: string): DiffFile => ({
+      path: 'src/pay.ts', additions: 1, deletions: 1, status: 'modified',
+      patch: `diff --git a/src/pay.ts b/src/pay.ts\n--- a/src/pay.ts\n+++ b/src/pay.ts\n${hunk}`,
+    });
+    const files = [section('@@ -2 +2 @@\n-old\n+function charge() {}\n'), section('@@ -17 +17 @@\n-charge(22);\n+charge(23);\n')];
+    answerFileContent(() => Response.json({}, { status: 400 }));
+    const panel = await render({ files, codeNavTarget: { ...hit('src/pay.ts', 2, 'function charge() {}'), side: 'new' } }, 'patch');
+    expect([...panel.querySelectorAll('[role="status"]')].map((status) => status.textContent)).toEqual([]);
+    await act(async () => root!.unmount());
+    // A line neither shows is still refused.
+    const gone = await render({ files, codeNavTarget: { ...hit('src/pay.ts', 9, 'function charge() {}'), side: 'new' } }, 'patch');
+    expect(gone.querySelector('[role="status"]')?.textContent).toContain('could not be located');
+  });
+
   test('a file outside the patch is labelled as the working tree', async () => {
     answerFileContent(() => Response.json({ oldContent: 'charge();\n', newContent: 'charge();\n' }));
     const target = { ...hit('src/other.ts', 1, 'charge();'), side: 'new' as const };

@@ -367,7 +367,7 @@ export interface AllFilesCodeViewProps {
   // Only handle [/]/z/v/a/c/x keyboard nav when this surface is the active panel.
   isActive?: boolean;
   // AI props (optional — surfaced into the toolbar). File-aware variants: this
-  // surface owns which file the selection lives in (activeFilePath), so the
+  // surface owns which file the selection lives in (activeItemId), so the
   // index-based onAskAI/aiHistoryForSelection (which resolve the file from the
   // single-file panel's focus) must not be used here.
   aiAvailable?: boolean;
@@ -793,10 +793,8 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // The file CodeView last reported a selection / line-click in. The toolbar is
   // keyed off this file's path + patch, but the value is sourced from the
   // CodeView callback context (item.id) — never from geometry inference.
-  const [activeFilePath, setActiveFilePath] = useState<string | null>(null);
-  // Mirror ref so stable callbacks (Ask AI) read the active file at CALL time.
-  const activeFilePathRef = useRef(activeFilePath);
-  activeFilePathRef.current = activeFilePath;
+  // Held by item: several commits of a patch can each render a diff of one path.
+  const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [selectedLines, setSelectedLines] = useState<CodeViewLineSelection | null>(null);
   // A range whose toolbar must open only after the ToolbarHost remounts against
   // the newly-activated file (its patch/filePath props changed this render).
@@ -888,6 +886,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     [files, visualOrder, prUrl, prDiffScope, patchHashes, seedCollapsed, generatedKey],
   );
   const { filePathToItemId, filePathToItemIds, itemIdToFilePath, itemIdToFile } = identity;
+  const activeFile = activeItemId == null ? undefined : itemIdToFile.get(activeItemId);
+  const activeFilePath = activeFile?.path ?? null;
+  const activePatch = activeFile?.patch ?? '';
+  // Mirror ref so stable callbacks (Ask AI) read the active file at CALL time.
+  const activeFileRef = useRef(activeFile);
+  activeFileRef.current = activeFile;
 
   // Items whose header slot carries an image preview (#1598). Only these get a
   // measured header height; without `renderImagePreview` (the guide chain,
@@ -979,11 +983,6 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // Path -> DiffFile lookup for the on-demand content augmentation (P5). The
   // post-render callback resolves item.id -> path -> DiffFile to know which
   // file's patch/oldPath to fetch + reparse.
-  const activePatch = useMemo(
-    () => (activeFilePath ? files.find((f) => f.path === activeFilePath)?.patch ?? '' : ''),
-    [files, activeFilePath],
-  );
-
   // --- Search (P6) ------------------------------------------------------------
   // Group search matches by the CodeView item id that owns the file, so each
   // item's onPostRender (and the bulk reapply effect) can apply ONLY its own
@@ -1016,35 +1015,34 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // toolbar is already keyed to this file, open immediately; otherwise activate
   // the file first and defer until ToolbarHost remounts against its patch.
   const routeSelectionToToolbar = useCallback(
-    (range: SelectedLineRange, filePath: string) => {
+    (range: SelectedLineRange, itemId: string) => {
       range = normalizeSourceRange(range);
-      if (activeFilePath === filePath) {
+      if (activeItemId === itemId) {
         toolbarHostRef.current?.handleLineSelectionEnd(range);
       } else {
         pendingToolbarRange.current = range;
-        setActiveFilePath(filePath);
+        setActiveItemId(itemId);
         // Paint the highlight on the TARGET item directly. The mirror effect
         // below can't be trusted to do this: it no-ops on value-equal ranges
         // (so a text-drag selecting the same line numbers as the previous
         // file's selection would leave the highlight stranded there), and it
-        // pairs pendingSelection with activeFilePath, which hasn't committed
+        // pairs pendingSelection with activeItemId, which hasn't committed
         // yet.
-        const itemId = filePathToItemId.get(filePath);
-        if (itemId != null) setSelectedLines({ id: itemId, range });
+        setSelectedLines({ id: itemId, range });
         // Publish the new range alongside the new active file so the
         // pendingSelection mirror effect never sees the PREVIOUS file's range
-        // paired with the new activeFilePath (one-frame wrong highlight).
+        // paired with the new activeItemId (one-frame wrong highlight).
         // openToolbar re-publishes the same range when the deferred flush
         // runs — harmless duplicate.
         onLineSelection(range);
       }
     },
-    [activeFilePath, onLineSelection, filePathToItemId, normalizeSourceRange],
+    [activeItemId, onLineSelection, normalizeSourceRange],
   );
 
   // Once ToolbarHost has remounted against the newly-active file, flush the
   // deferred selection so the toolbar opens with the correct file + range.
-  // Keyed on activeFilePath AND activePatch: two different files can carry
+  // Keyed on activeItemId AND activePatch: two different files can carry
   // byte-identical patch text (two empty new files, the same one-line change),
   // in which case switching the active file does NOT change activePatch — and
   // a patch-only dependency would never flush, silently swallowing the
@@ -1054,7 +1052,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       toolbarHostRef.current?.handleLineSelectionEnd(pendingToolbarRange.current);
       pendingToolbarRange.current = null;
     }
-  }, [activeFilePath, activePatch]);
+  }, [activeItemId, activePatch]);
 
   const handleAddAnnotation = useCallback(
     (
@@ -1066,10 +1064,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       decorations?: ConventionalDecoration[],
       tokenMeta?: TokenAnnotationMeta,
     ) => {
-      if (!activeFilePath) return;
-      const file = files.find(file => file.path === activeFilePath);
+      if (!activeFile) return;
       onAddAnnotationForFile(
-        activeFilePath,
+        activeFile.path,
         type,
         text,
         suggestedCode,
@@ -1077,10 +1074,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         conventionalLabel,
         decorations,
         tokenMeta,
-        file && pendingSelection ? { file, range: normalizeSourceRange(pendingSelection) } : undefined,
+        pendingSelection ? { file: activeFile, range: normalizeSourceRange(pendingSelection) } : undefined,
       );
     },
-    [activeFilePath, onAddAnnotationForFile, files, pendingSelection, normalizeSourceRange],
+    [activeFile, onAddAnnotationForFile, pendingSelection, normalizeSourceRange],
   );
 
   // Ask AI + AI history routed by THIS surface's active file (the file the
@@ -1088,13 +1085,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const handleAskAIForActiveFile = useMemo(() => {
     if (!onAskAIForFile) return undefined;
     return (question: string) => {
-      const filePath = activeFilePathRef.current;
-      if (!filePath) return;
-      const file = files.find(file => file.path === filePath);
-      return onAskAIForFile(filePath, question,
-        file && pendingSelection ? { file, range: normalizeSourceRange(pendingSelection) } : undefined);
+      const file = activeFileRef.current;
+      if (!file) return;
+      return onAskAIForFile(file.path, question,
+        pendingSelection ? { file, range: normalizeSourceRange(pendingSelection) } : undefined);
     };
-  }, [onAskAIForFile, files, pendingSelection, normalizeSourceRange]);
+  }, [onAskAIForFile, pendingSelection, normalizeSourceRange]);
 
   const aiHistoryForActiveFile = useMemo(
     () => (getAIHistoryForFile && activeFilePath ? getAIHistoryForFile(activeFilePath) : []),
@@ -1188,7 +1184,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         });
       }
     }
-    setActiveFilePath(null);
+    setActiveItemId(null);
     setSelectedLines(null);
     pendingToolbarRange.current = null;
     visibleFileRef.current = null;
@@ -2244,7 +2240,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // each delta already paints `selectedLines` on the owning item (correct id)
   // AND publishes the range to App. So when pendingSelection matches the live
   // selection, this effect must do NOTHING: re-deriving the highlight from
-  // `activeFilePath` mid-drag would clear it (activeFilePath only updates at
+  // `activeItemId` mid-drag would clear it (activeItemId only updates at
   // pointer-up) or paint it on the previously-active file. It only acts on:
   //   1. pendingSelection cleared (annotation submitted / cancelled / AI done)
   //      → drop the highlight instead of leaving it stuck on the file.
@@ -2285,13 +2281,8 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // Selection originated inside CodeView — already on the right item.
       return;
     }
-    if (activeFilePath) {
-      const itemId = filePathToItemId.get(activeFilePath);
-      if (itemId != null) {
-        setSelectedLines({ id: itemId, range: pendingSelection });
-      }
-    }
-  }, [activeFilePath, pendingSelection, filePathToItemId]);
+    if (activeItemId != null) setSelectedLines({ id: activeItemId, range: pendingSelection });
+  }, [activeItemId, pendingSelection]);
 
   const handleLineSelectionInteraction = useStableCallback(
     (
@@ -2304,19 +2295,18 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // The file being edited owns its pointer interactions — opening the
       // annotation toolbar over an active editor would fight its focus.
       if (item.id === editSession.editingItemIdRef.current) return;
-      const filePath = itemIdToFilePath.get(item.id);
-      if (filePath == null) return;
+      if (!itemIdToFile.has(item.id)) return;
       if (resolveLineSelectionBehavior({
         source,
         compactTouchLayout: compactTouchLayout === true,
       }) === 'preserve-selection') {
         pendingToolbarRange.current = null;
-        setActiveFilePath(filePath);
+        setActiveItemId(item.id);
         setSelectedLines({ id: item.id, range });
         onLineSelection(range);
         return;
       }
-      routeSelectionToToolbar(range, filePath);
+      routeSelectionToToolbar(range, item.id);
     },
   );
 

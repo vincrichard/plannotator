@@ -401,6 +401,40 @@ describe('AllFilesCodeView excerpt actions', () => {
   });
 });
 
+describe('AllFilesCodeView with one file changed by two commits', () => {
+  test.skipIf(!hasDom)('asks and comments about the diff the selection was made in', async () => {
+    host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
+    const [first, second] = [2, 3].map((scale): DiffFile => ({ ...file, patch: file.patch.replace('+new', `+scale = ${scale}`) }));
+    const asks: unknown[][] = [], comments: unknown[][] = [];
+    function Harness() {
+      const [pendingSelection, setPendingSelection] = useState<React.ComponentProps<typeof AllFilesCodeView>['pendingSelection']>(null);
+      return view({ files, fileOrder: 'list', pendingSelection, onLineSelection: setPendingSelection,
+        onAskAIForFile: (...args) => { asks.push(args); }, onAddAnnotationForFile: (...args) => { comments.push(args); } });
+    }
+    const files = [first!, second!];
+    await act(async () => { root!.render(<Harness />); await new Promise((resolve) => setTimeout(resolve, 25)); });
+    const items = lastCodeViewProps?.initialItems as Array<{ id: string; type: 'diff' }>;
+    const range: SelectedLineRange = { start: 1, end: 1, side: 'additions' };
+    // The second, then the first at the very same lines: only the item tells them apart.
+    for (const [index, asked] of [[1, second], [0, first]] as const) {
+      await act(async () => {
+        (lastCodeViewProps?.options as { onLineSelectionEnd: (range: SelectedLineRange, context: { item: typeof items[number] }) => void })
+          .onLineSelectionEnd(range, { item: items[index]! });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(lastCodeViewProps?.selectedLines).toEqual({ id: items[index]!.id, range });
+      expect(lastToolbarProps?.patch).toBe(asked!.patch);
+      await act(async () => {
+        await (lastToolbarProps?.onAskAI as (text: string) => unknown)('Why this scale?');
+        (lastToolbarProps?.onAddAnnotation as (type: string, text: string) => void)('comment', 'Check');
+      });
+      expect((asks.at(-1)![2] as { file: DiffFile }).file).toBe(asked!);
+      expect((comments.at(-1)![8] as { file: DiffFile }).file).toBe(asked!);
+    }
+    expect(toolbarSelections).toEqual([range, range]);
+  });
+});
+
 describe('AllFilesCodeView readOnly (portable guide host)', () => {
   // The portable Guided Review viewer renders this component with no server
   // and no review state behind it (decision record D2/D4). These guard the

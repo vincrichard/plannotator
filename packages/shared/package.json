@@ -8,6 +8,8 @@
     "./annotate-bundle": "./annotate-bundle.ts",
     "./diff-files": "./diff-files.ts",
     "./source-line": "./source-line.ts",
+    "./patch-hunks": "./patch-hunks.ts",
+    "./patch-sections": "./patch-sections.ts",
     "./app-html": "./app-html.ts",
     "./compress": "./compress.ts",
     "./crypto": "./crypto.ts",

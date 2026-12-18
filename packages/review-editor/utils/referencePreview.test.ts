@@ -3,12 +3,43 @@ import { getSingularPatch } from '@pierre/diffs';
 import { parseDiffToFiles } from '@plannotator/shared/diff-files';
 import { readPatchLines } from './codeAnnotationAnchor';
 import { quoteSourceLine } from '@plannotator/shared/source-line';
-import { referenceLineInSnapshot, unchangedReferenceFile } from './referencePreview';
+import { describePatchFiles, shownLines } from '@plannotator/shared/patch-sections';
+import { patchPreviewFile, referenceLineInSnapshot, unchangedReferenceFile } from './referencePreview';
 
 test('a long line is found past another that reads like its shortened quote', () => {
   const line = `// ${'a'.repeat(197)} work()`;
   const { snippet, lineHash } = quoteSourceLine(line);
   expect(referenceLineInSnapshot(`${snippet}\n${line}`, 1, snippet, lineHash)).toBe(2);
+});
+
+describe('a file changed by several commits of a patch', () => {
+  const section = (hunks: string, header = '--- a/a.ts\n+++ b/a.ts\n') => `diff --git a/a.ts b/a.ts\n${header}${hunks}`;
+  const preview = (patch: string, path = 'a.ts') => {
+    const owner = describePatchFiles(parseDiffToFiles(patch)).owners.get(path)!;
+    return { owner, file: patchPreviewFile(owner) };
+  };
+
+  test.each([
+    ['apart from the last change', '@@ -2 +2 @@\n-x\n+def\n', '@@ -17 +17 @@\n-use 22\n+use 23\n', ['@@ -2,1 +2,1 @@', ' def', '@@ -17,1 +17,1 @@', '-use 22', '+use 23']],
+    ['next to it, moved by it', '@@ -2,3 +2,3 @@\n-x\n+def\n b\n c\n', '@@ -1,0 +2,2 @@\n+one\n+two\n@@ -3 +4,0 @@\n-b\n', ['@@ -2,3 +2,4 @@', '+one', '+two', ' def', '-b', ' c']],
+    ['with nothing left of the earlier change', '@@ -2 +2 @@\n-x\n+def\n', '@@ -2 +2 @@\n-def\n+other\n', ['@@ -2 +2 @@', '-def', '+other']],
+  ])('shows every line the patch search offers: %s', (_name, first, second, rows) => {
+    const { owner, file } = preview(section(first) + section(second));
+    expect(file.patch.trimEnd().split('\n').slice(3)).toEqual(rows);
+    expect(getSingularPatch(file.patch).hunks).toHaveLength(rows.filter((row) => row.startsWith('@@')).length);
+    for (const { start, lines } of shownLines(owner)) {
+      expect(readPatchLines(file.patch, 'new', start, start + lines.length - 1)).toBe(lines.join('\n'));
+    }
+  });
+
+  test('a file only moved by the last commit still shows what the one before wrote', () => {
+    const moved = 'diff --git a/a.ts b/b.ts\nsimilarity index 100%\nrename from a.ts\nrename to b.ts\n-- \n2.43.0\n\n';
+    const { file } = preview(`${section('@@ -2 +2 @@\n-x\n+def\n')}-- \n2.43.0\n\nFrom ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: move\n\n${moved}`, 'b.ts');
+    expect(file).toMatchObject({ path: 'b.ts', oldPath: 'a.ts' });
+    expect(parseDiffToFiles(file.patch)[0]).toMatchObject({ path: 'b.ts', oldPath: 'a.ts', status: 'renamed' });
+    expect(getSingularPatch(file.patch).hunks).toHaveLength(1);
+    expect(readPatchLines(file.patch, 'new', 2, 2)).toBe('def');
+  });
 });
 
 describe('unchanged reference files', () => {

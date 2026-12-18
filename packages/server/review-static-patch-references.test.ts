@@ -381,6 +381,28 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       }
     });
 
+    test.if(hasRipgrep)("a file that is not UTF-8 is searched with the rest", async () => {
+      const { root, patch } = repoAndDiff({ "a.py": "def marker(): return 0\n", "b.py": "" }, (git, write) => {
+        write("a.py", "def marker(): return 1\n");
+        return git("diff");
+      });
+      writeFileSync(join(root, "b.py"), Buffer.from("# coding: latin-1\nmarker() # caf\u00e9\n", "latin1"));
+      const server = await start({ rawPatch: patch, patchBacking: await resolvePatchBacking(gitRuntime, patch, root) });
+      try {
+        const ask = { symbol: "marker", filePath: "a.py", line: 1, charStart: 4, side: "new", language: "python" };
+        const resolved = await post(`${server.url}/api/code-nav/resolve`, ask);
+        expect(resolved.status).toBe(200);
+        const { definitions, references, searchScope } = await resolved.json();
+        expect(searchScope).toBe("head");
+        expect(definitions.map((hit: any) => `${hit.filePath}:${hit.line}`)).toEqual(["a.py:1"]);
+        expect(references.map((hit: any) => [hit.filePath, hit.line, hit.snippet])).toEqual([["b.py", 2, "marker() # caf\ufffd"]]);
+        const hover = await post(`${server.url}/api/code-nav/hover`, ask);
+        expect([hover.status, (await hover.json()).definition.filePath]).toEqual([200, "a.py"]);
+      } finally {
+        server.stop();
+      }
+    });
+
     test.if(hasRipgrep)("a hunk that points outside its file, or a file over the limit, costs only that file", async () => {
       const { root, patch } = repoAndDiff({ "a.ts": "const before = 1;\n" }, (git, write) => {
         write("a.ts", "const marker = 1;\n");

@@ -82,6 +82,8 @@ describe.if(typeof document !== 'undefined')('reference snapshot loading', () =>
       path: 'copied.ts', oldPath: 'original.ts', additions: 0, deletions: 0, status: 'renamed',
       patch: 'diff --git a/original.ts b/copied.ts\nsimilarity index 100%\ncopy from original.ts\ncopy to copied.ts\n',
     };
+    // The next mail's message is no part of it, whatever it looks like.
+    file.patch += `-- \n2.43.0\n\nFrom ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n@@ -1 +1 @@ is how a hunk starts\n`;
     await render(file.path, 'one', file);
     expect(preview.file).toMatchObject({ path: 'copied.ts', patch: expect.stringContaining('\n same\n') });
     expect(preview.isWholeFile).toBe(true);

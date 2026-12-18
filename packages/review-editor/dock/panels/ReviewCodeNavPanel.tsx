@@ -4,8 +4,9 @@ import { useReviewState } from '../ReviewStateContext';
 import { useCodeNavPreview } from '../../hooks/useCodeNavPreview';
 import { ReviewFileDiff } from './ReviewDiffPanel';
 import { patchFileOwners } from '@plannotator/shared/diff-files';
+import { describePatchFiles } from '@plannotator/shared/patch-sections';
 import { matchSourceLine } from '@plannotator/shared/source-line';
-import { referenceLineInSnapshot } from '../../utils/referencePreview';
+import { patchPreviewFile, referenceLineInSnapshot } from '../../utils/referencePreview';
 import { readPatchLines } from '../../utils/codeAnnotationAnchor';
 import type { SelectedLineRange } from '@plannotator/ui/types';
 import type { ReferenceTarget } from '../../hooks/useCodeNav';
@@ -41,20 +42,26 @@ function groupByFile(locations: CodeNavLocation[]): FileGroup[] {
 
 const CodePreview: React.FC<{ target: ReferenceTarget; isActive: boolean }> = ({ target, isActive }) => {
   const state = useReviewState();
-  const owners = useMemo(() => patchFileOwners(state.files), [state.files]);
-  const changedFile = owners.get(target.filePath);
+  // Only a caller's patch can hold several commits.
+  const section = useMemo(() => state.sourceKind === 'patch' ? describePatchFiles(state.files).owners.get(target.filePath) : undefined,
+    [state.files, state.sourceKind, target.filePath]);
+  const owner = useMemo(() => patchFileOwners(state.files).get(target.filePath), [state.files, target.filePath]);
+  const changedFile = section?.file ?? owner;
   const preview = useCodeNavPreview(changedFile?.path ?? target.filePath, changedFile, state.reviewBase, state.snapshotId);
+  // With no whole file to read, the patch shows more of it than its last change does.
+  const file = useMemo(() => section && preview.file === changedFile && preview.fileContents?.new == null ? patchPreviewFile(section) : preview.file,
+    [section, changedFile, preview.file, preview.fileContents]);
   const range = useMemo<SelectedLineRange | null>(() => {
     let line: number | null = target.line;
     if (target.snippet !== undefined) {
       const content = preview.fileContents?.new;
       line = content != null
         ? referenceLineInSnapshot(content, target.line, target.snippet, target.lineHash)
-        : changedFile && matchSourceLine(readPatchLines(changedFile.patch, 'new', target.line, target.line), { snippet: target.snippet, lineHash: target.lineHash })
+        : file && matchSourceLine(readPatchLines(file.patch, 'new', target.line, target.line), { snippet: target.snippet, lineHash: target.lineHash })
           ? target.line : null;
     }
     return line == null ? null : { start: line, end: line, side: target.side === 'old' ? 'deletions' : 'additions' };
-  }, [target, preview.fileContents, changedFile]);
+  }, [target, preview.fileContents, file]);
 
   return (
     <div className="h-full min-h-0 flex flex-col" data-reference-file={preview.file?.path ?? target.filePath}>
@@ -65,9 +72,9 @@ const CodePreview: React.FC<{ target: ReferenceTarget; isActive: boolean }> = ({
         </div>
       )}
       {!changedFile && preview.file && <div className="px-3 py-1 text-xs text-muted-foreground">Unchanged file · {state.sourceKind === 'patch' ? 'Working tree' : 'review snapshot'}</div>}
-      {!preview.loading && preview.file ? (
+      {!preview.loading && file ? (
         <div className="flex-1 min-h-0">
-          <ReviewFileDiff file={preview.file} reference={{ target: range, isActive, unchanged: preview.isWholeFile, fileContents: preview.fileContents }} />
+          <ReviewFileDiff file={file} reference={{ target: range, isActive, unchanged: preview.isWholeFile, fileContents: preview.fileContents }} />
         </div>
       ) : preview.loading && <div role="status" className="p-3 text-xs text-muted-foreground">Loading reviewed file…</div>}
     </div>

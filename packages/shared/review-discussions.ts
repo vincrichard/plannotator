@@ -211,12 +211,14 @@ export function createReviewDiscussions(options: Options) {
           const context = options.getContext();
           if (body.snapshotId !== context.snapshotId) return fail('The reviewed snapshot changed. Select the code again.', 409);
           if (body.codeContext !== undefined && (typeof body.codeContext !== 'string' || body.codeContext.length > 64_000)) return fail('Invalid code context');
+          if (body.fileOccurrence !== undefined && !Number.isSafeInteger(body.fileOccurrence)) return fail('Invalid file occurrence');
           if (body.guideContext !== undefined && (typeof body.guideContext !== 'string' || body.guideContext.length > 8_000)) return fail('Invalid guided review context');
           const files = parseDiffToFiles(context.patch);
           const excerptOf = (file: DiffFile) => anchor.scope !== 'general' && anchor.scope !== 'file' ? selectedDiffContext(file.patch, anchor) : '';
-          // Several commits of a patch can change one file: the browser's excerpt says which was asked about, else the last.
+          // Several commits of a patch can change one file: the browser says which was asked about, or its excerpt does, else it is the last.
           const sameFile = splitPatchDiffs(files).flat().filter(file => file.path === anchor.filePath);
-          const file = sameFile.length > 1 ? sameFile.find(file => excerptOf(file) === body.codeContext) ?? sameFile.at(-1) : sameFile[0];
+          const asked = files.filter(file => file.path === anchor.filePath)[Number(body.fileOccurrence)];
+          const file = asked ?? (sameFile.length > 1 ? sameFile.find(file => excerptOf(file) === body.codeContext) ?? sameFile.at(-1) : sameFile[0]);
           const selected = file ? excerptOf(file) : '';
           const sent = limitDiscussionContext(String(body.codeContext ?? anchor.selectedText ?? ''));
           // The patch shows only part of a selection that leaves its hunk; the browser had the whole file.

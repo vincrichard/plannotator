@@ -6,7 +6,8 @@
  */
 
 import { quoteSourceLine, type SourceLineQuote } from "@plannotator/core/source-line";
-import { readPatchSectionFiles, readPatchSections, shownLines, type PatchSection } from "./patch-backing";
+import { readPatchSectionFiles, readPatchSections } from "./patch-backing";
+import { shownLines, type PatchSection } from "./patch-sections";
 import type { ReviewGitRuntime } from "./review-core";
 
 function validateFilePath(filePath: string): void {
@@ -438,9 +439,12 @@ export function buildRgArgs(
 // rg JSON output parsing
 // ---------------------------------------------------------------------------
 
+/** ripgrep's spelling of text, or of base64 bytes where they are not UTF-8. */
+type RgText = { text: string } | { bytes: string };
+
 interface RgMatchData {
-  path: { text: string };
-  lines: { text: string };
+  path: RgText;
+  lines: RgText;
   line_number: number;
 }
 
@@ -507,10 +511,14 @@ export function parseRgJsonOutput(
     if (parsed.type !== "match") continue;
 
     const d = parsed.data;
+    // A name that is not UTF-8 cannot be asked for, here or by the browser.
+    if (!("text" in d.path)) continue;
     const filePath = repoPath(d.path.text);
 
     if (!isWanted(filePath)) continue;
-    const { kind } = classifyMatchDetailed(d.lines.text.trimEnd(), symbol, language);
+    // Decoded as the file itself is when it is opened, so the line is found there.
+    const text = "text" in d.lines ? d.lines.text : Buffer.from(d.lines.bytes, "base64").toString("utf8");
+    const { kind } = classifyMatchDetailed(text.trimEnd(), symbol, language);
     const file = perFile.get(filePath) ?? { definition: 0, reference: 0 };
     perFile.set(filePath, file);
     if (file[kind] >= MAX_MATCHES_PER_FILE) {
@@ -523,7 +531,7 @@ export function parseRgJsonOutput(
     }
     file[kind]++;
     total[kind]++;
-    locations.push(toLocation(filePath, d.line_number, d.lines.text, symbol, language));
+    locations.push(toLocation(filePath, d.line_number, text, symbol, language));
   }
 
   return { locations, capped };
@@ -799,8 +807,10 @@ async function searchPatch(
   const wanted = [...new Set(sections.owners.values())].filter(({ file }) =>
     file.status !== "deleted" && (!named || named.test(file.path)) && isCodeNavPathAllowed(file.path, request.filePath));
 
+  // Whatever goes wrong on disk, the patch can still answer for itself.
   const onDisk: RgSearch = checkout
     ? await searchCheckout(runtime, request, checkout, timeoutMs, (path) => !sections.owners.has(path))
+        .catch(() => ({ status: "failed", locations: [], capped: false }))
     : { status: "unavailable", locations: [], capped: false };
   const locations: CodeNavLocation[] = [];
   let capped = onDisk.capped;

@@ -53,7 +53,8 @@
     "./review-discussions": "./review-discussions.ts",
     "./review-discussion-context": "./review-discussion-context.ts",
     "./source-line": "./source-line.ts",
-    "./patch-hunks": "./patch-hunks.ts"
+    "./patch-hunks": "./patch-hunks.ts",
+    "./patch-sections": "./patch-sections.ts"
   },
   "files": [
     "**/*.ts",

@@ -545,6 +545,21 @@ rename to src/newName.ts`;
 // classifyMatchDetailed — the kind the classifier used to discard
 // ---------------------------------------------------------------------------
 
+describe("ripgrep matches that are not UTF-8", () => {
+  const base64 = (text: string) => Buffer.from(text, "latin1").toString("base64");
+  const match = (path: object, lines: object) => JSON.stringify({ type: "match", data: { path, lines, line_number: 2, submatches: [] } });
+
+  test("a Latin-1 line is listed as the file reads, and a name that cannot be spelled is left out", () => {
+    const output = [
+      match({ bytes: base64("caf\u00e9.py") }, { text: "marker()" }),
+      match({ text: "./b.py" }, { bytes: base64("marker() # caf\u00e9\n") }),
+      match({ text: "./c.py" }, { text: "marker()\n" }),
+    ].join("\n");
+    expect(parseRgJsonOutput(output, "marker", "python").locations.map(({ filePath, line, snippet }) => [filePath, line, snippet]))
+      .toEqual([["b.py", 2, "marker() # caf\ufffd"], ["c.py", 2, "marker()"]]);
+  });
+});
+
 describe("classifyMatchDetailed", () => {
   // One case per kind the tables can produce. A pattern-table edit that
   // silently reclassifies (splitting `const|let|var` the wrong way, dropping
@@ -1286,6 +1301,20 @@ describe("patch corpus", () => {
     const runtime = checkout([[String.raw`.\src\pay.ts`, 90, "function charge(old) {}"], [String.raw`.\src\other.ts`, 3, "charge(3);"]], {});
     const result = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "C:/repo" }, ["src/pay.ts"]);
     expect([places(result.definitions), places(result.references)]).toEqual([["src/pay.ts:12"], ["src/pay.ts:42", "src/other.ts:3"]]);
+  });
+
+  test("a search of the checkout that breaks down leaves the patch's own answer", async () => {
+    resetRgCache();
+    const runtime: CodeNavRuntime = {
+      runCommand: async (_command, args) => {
+        if (args[0] === "--version") return { stdout: "", stderr: "", exitCode: 0 };
+        throw new Error("spawn failed");
+      },
+    };
+    const result = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, []);
+    resetRgCache();
+    expect(result).toMatchObject({ backend: "search", searchScope: "patch" });
+    expect(places(result.definitions)).toEqual(["src/pay.ts:12"]);
   });
 
   test("without ripgrep a verified checkout still answers from the patch, and says that is all it searched", async () => {

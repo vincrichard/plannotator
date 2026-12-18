@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { DiffFile } from '../types';
 import { useFileContents } from './useFileContents';
+import { parsePatchHunks } from '@plannotator/shared/patch-hunks';
 import { unchangedReferenceFile } from '../utils/referencePreview';
 
 /** Mounted per path/snapshot by the References panel; never caches working-tree bytes. */
@@ -16,7 +17,7 @@ export function useCodeNavPreview(filePath: string, changedFile: DiffFile | unde
   });
   // A file moved, copied or given another mode has nothing in its patch to show either.
   const wholeFile = useMemo(() => {
-    if (changedFile && /^@@ /m.test(changedFile.patch)) return null;
+    if (changedFile && parsePatchHunks(changedFile.patch).length) return null;
     if (!fileContents || fileContents.new == null || fileContents.old !== fileContents.new) return null;
     if (fileContents.new.includes('\0')) return null;
     return unchangedReferenceFile(filePath, fileContents.new);

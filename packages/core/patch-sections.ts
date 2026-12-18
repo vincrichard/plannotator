@@ -1,0 +1,97 @@
+/**
+ * What a patch's sections say about each other: which file each one starts
+ * from, and what the patch alone shows of the version it leaves. Pure, so the
+ * browser previews exactly the lines the server searched.
+ */
+import { isSameBlobId, patchFileHeader, patchFileOwners, splitPatchDiffs, type DiffFile } from "./diff-files";
+import { carryLines, parsePatchHunks, trimFilePatch, type LineRun, type PatchHunk } from "./patch-hunks";
+
+/** One file of one diff in the patch. */
+export interface PatchSection {
+  file: DiffFile;
+  hunks: PatchHunk[];
+  /** Blob ids from git's `index` line, possibly abbreviated; null for a side that does not exist. */
+  blobs: { old: string | null; new: string | null } | null;
+  /** The content does not change: a pure rename, copy or mode change, which has no `index` line. */
+  sameContent: boolean;
+  /** A submodule pointer names a commit of another repository, not a file. */
+  isSubmodule: boolean;
+  /**
+   * The version this section starts from: what an earlier commit of the patch
+   * wrote, or else a file of the patch's base. Pure renames and copies on the
+   * way are followed, so `path` is the name the content had there.
+   */
+  from: { writer?: PatchSection; path: string };
+}
+
+export interface PatchSections {
+  all: PatchSection[];
+  /** See `patchFileOwners`: the section that has the last word on each path the patch names. */
+  owners: Map<string, PatchSection>;
+  /** Every path the patch takes from its base, with its blob id where a section names one. */
+  base: Map<string, string | undefined>;
+}
+
+/** The sections of a patch's files, which must be in the patch's own order. */
+export function describePatchFiles(files: DiffFile[]): PatchSections {
+  const all: PatchSection[] = [];
+  const base: PatchSections["base"] = new Map();
+  const writers = new Map<string, PatchSection>();
+  for (const diff of splitPatchDiffs(files)) {
+    // Files of one diff all start from the version before it.
+    const sections = diff.map((file) => {
+      const writer = writers.get(formerPath(file));
+      return describeSection(file, writer?.sameContent ? writer.from : { writer, path: formerPath(file) });
+    });
+    for (const section of sections) {
+      all.push(section);
+      if (section.file.status !== "deleted") writers.set(section.file.path, section);
+      const { writer, path } = section.from;
+      if (!writer && section.file.status !== "added") base.set(path, base.get(path) ?? section.blobs?.old ?? undefined);
+    }
+  }
+  const sectionOf = new Map(all.map((section) => [section.file, section]));
+  const owners = new Map([...patchFileOwners(files)].map(([path, file]) => [path, sectionOf.get(file)!]));
+  return { all, owners, base };
+}
+
+/**
+ * The lines the patch alone shows of the version a section leaves: its own
+ * hunks, and what earlier commits of the patch showed that is still there.
+ */
+export function shownLines(section: PatchSection): LineRun[] {
+  const steps: PatchSection[] = [];
+  for (let at: PatchSection | undefined = section; at; at = at.file.status === "added" ? undefined : at.from.writer) steps.unshift(at);
+  let lines: LineRun[] = [];
+  let left: string | null | undefined;
+  for (const { blobs, hunks, sameContent } of steps) {
+    if (sameContent) continue;
+    // Another version came in between, or the change itself is not shown.
+    if (!hunks.length || (left && blobs?.old && !isSameBlobId(left, blobs.old))) lines = [];
+    lines = carryLines(lines, hunks);
+    left = blobs?.new;
+  }
+  return lines;
+}
+
+/** The name a file had before its section. */
+const formerPath = (file: DiffFile) => file.oldPath ?? file.path;
+
+function describeSection(file: DiffFile, from: PatchSection["from"]): PatchSection {
+  const header = patchFileHeader(file.patch).join("\n");
+  const index = /^index ([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})(?: (\d+))?$/m.exec(header);
+  const id = (value: string) => (/^0+$/.test(value) ? null : value);
+  const hunks = parsePatchHunks(file.patch);
+  return {
+    file,
+    hunks,
+    blobs: index && {
+      old: file.status === "added" ? null : id(index[1]!),
+      new: file.status === "deleted" ? null : id(index[2]!),
+    },
+    sameContent: !index && !hunks.length && file.status !== "added" && file.status !== "deleted"
+      && !/^(?:Binary files |GIT binary patch)/m.test(trimFilePatch(file.patch)),
+    isSubmodule: index?.[3] === "160000" || /^(?:new|deleted) file mode 160000$/m.test(header),
+    from,
+  };
+}

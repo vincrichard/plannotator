@@ -122,8 +122,9 @@ export function carryLines(known: LineRun[], hunks: PatchHunk[]): LineRun[] {
   const runs: LineRun[] = [];
   for (const run of [...kept, ...shown].sort((a, b) => a.start - b.start)) {
     const last = runs.at(-1);
-    if (last && last.start + last.lines.length === run.start) last.lines = last.lines.concat(run.lines);
-    else if (run.lines.length) runs.push({ ...run });
+    // Into the run's own copy: joining thousands of hunks must not copy all that came before each time.
+    if (last && last.start + last.lines.length === run.start) for (const line of run.lines) last.lines.push(line);
+    else if (run.lines.length) runs.push({ start: run.start, lines: run.lines.slice() });
   }
   return runs;
 }

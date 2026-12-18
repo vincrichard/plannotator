@@ -161,6 +161,18 @@ describe('review discussions', () => {
       expect(first).not.toContain('+second');
     });
 
+    test('when both commits show the line asked about the same way, the browser says which diff it was', async () => {
+      const rows = Array.from({ length: 9 }, (_, i) => ` row ${i + 2}\n`).join('');
+      const twice = ['first', 'second'].map(text => `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,10 +1,10 @@\n-old\n+${text}\n${rows}`).join('');
+      const body = { anchor: { filePath: 'a.ts', lineStart: 8, lineEnd: 8, side: 'new' },
+        codeContext: 'old new | diff\n5 5 |  row 5\n6 6 |  row 6\n7 7 |  row 7\n8 8 |  row 8\n9 9 |  row 9\n10 10 |  row 10' };
+      for (const [fileOccurrence, own, other] of [[0, '+first', '+second'], [1, '+second', '+first']] as const) {
+        const prompt = await promptFor({ kind: 'none' }, { ...body, fileOccurrence }, twice);
+        expect(prompt).toContain(own);
+        expect(prompt).not.toContain(other);
+      }
+    });
+
     test('nothing of the next commit or mail is quoted as the file\'s code', async () => {
       const mail = (path: string, message: string) => `From ${'a'.repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: ${message}\n\n- ${message}\n---\n ${path} | 2 +-\n\ndiff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-${path} before\n+${path} after\n-- \n2.43.0\n\n`;
       const text = mail('a.ts', 'first message') + mail('b.ts', 'second message');

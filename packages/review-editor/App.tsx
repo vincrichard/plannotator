@@ -1766,13 +1766,20 @@ const ReviewApp: React.FC = () => {
     snapshotId,
   );
 
+  // A patch of several commits can hold several diffs of one path: the focused
+  // one is the one on screen.
+  const focusedOrFirstFile = useCallback((filePath: string) => {
+    const focused = files[activeFileIndex];
+    return focused?.path === filePath ? focused : files.find(f => f.path === filePath);
+  }, [files, activeFileIndex]);
+
   // File-aware Ask AI: the all-files surface resolves the owning file itself
   // (its toolbar selection lives in a file the single-file panel may never
   // have focused), so it must NOT go through activeFileIndex.
   const handleAskAIForFile = useCallback((filePath: string, question: string, selection?: FileAnnotationSelection) => {
     const selected = selection?.range ?? pendingSelection;
     if (!selected) return;
-    const file = selection?.file ?? files.find(f => f.path === filePath);
+    const file = selection?.file ?? focusedOrFirstFile(filePath);
     if (!file) return;
     const range = annotationRange(file.patch, selected);
     const lineStart = Math.min(range.start, range.end);
@@ -1785,7 +1792,9 @@ const ReviewApp: React.FC = () => {
       const wholeFile = selection?.contents?.[side];
       const fromFile = wholeFile && !isLineRangeInPatch(file.patch, lineStart, lineEnd, side) ? selectedFileContext(wholeFile, anchor) : '';
       const code = fromFile || selectedDiffContext(file.patch, anchor) || selectedCode;
-      return discussions.create(anchor, question, code || undefined, selection?.guideContext);
+      const sameFile = files.filter(f => f.path === filePath);
+      const occurrence = sameFile.length > 1 ? sameFile.indexOf(file) : -1;
+      return discussions.create(anchor, question, code || undefined, selection?.guideContext, undefined, occurrence === -1 ? undefined : occurrence);
     }
 
     askAI({
@@ -1796,7 +1805,7 @@ const ReviewApp: React.FC = () => {
       side,
       selectedCode: selectedCode || undefined,
     });
-  }, [askAI, files, pendingSelection, discussions.supported, discussions.create, withPRContext]);
+  }, [askAI, files, focusedOrFirstFile, pendingSelection, discussions.supported, discussions.create, withPRContext]);
 
   // Single-file surface: the focused file IS files[activeFileIndex].
   const handleAskAI = useCallback((question: string) => {
@@ -2383,7 +2392,7 @@ const ReviewApp: React.FC = () => {
   ) => {
     const selected = selection?.range ?? pendingSelection;
     if (!selected) return;
-    const file = selection?.file ?? files.find(f => f.path === filePath);
+    const file = selection?.file ?? focusedOrFirstFile(filePath);
     if (!file) return;
     const range = annotationRange(file.patch, selected);
     const lineStart = Math.min(range.start, range.end);
@@ -2411,7 +2420,7 @@ const ReviewApp: React.FC = () => {
     };
     addCodeAnnotationsWithHistory([withPRContext(newAnnotation, selection?.file)]);
     if (!selection) clearPendingSelection();
-  }, [pendingSelection, files, identity, withPRContext, clearPendingSelection, addCodeAnnotationsWithHistory]);
+  }, [pendingSelection, focusedOrFirstFile, identity, withPRContext, clearPendingSelection, addCodeAnnotationsWithHistory]);
 
   const handleAddCallFlowAnnotation = useCallback((
     targets: readonly CallFlowAnnotationTarget[],
