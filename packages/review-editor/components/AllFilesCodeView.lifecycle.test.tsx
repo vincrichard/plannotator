@@ -556,6 +556,33 @@ describe('AllFilesCodeView in a patch of several commits', () => {
     for (const slot of slots) await slot.unmount();
   });
 
+  test.skipIf(!hasDom)('dragging over the code of one diff comments on that diff, not another one of its file', async () => {
+    const { slots } = await mountTwice(() => {});
+    const items = lastCodeViewProps?.initialItems as Array<{ id: string }>;
+    const { onPostRender } = lastCodeViewProps?.options as { onPostRender: (...args: unknown[]) => void };
+    const viewport = host!.querySelector('.overflow-y-auto')!;
+    for (const index of [1, 0]) {
+      // What the viewer draws for an item: its lines, in a shadow root.
+      const container = viewport.appendChild(document.createElement('diffs-container'));
+      const shadow = container.shadowRoot ?? container.attachShadow({ mode: 'open' });
+      shadow.innerHTML = '<div data-line="1" data-line-type="change-addition">one</div><div data-line="2" data-line-type="change-addition">two</div>';
+      const [first, last] = [...shadow.children].map((line) => line.firstChild!);
+      const selection = { isCollapsed: false, anchorNode: first, focusNode: last, toString: () => 'one\ntwo', removeAllRanges() { this.isCollapsed = true; } };
+      Object.assign(shadow, { getSelection: () => selection });
+      await act(async () => {
+        onPostRender(container, {}, 'mount', { item: items[index]! });
+        container.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(toolbarSelections.at(-1)).toEqual({ start: 1, end: 2, side: 'additions', endSide: 'additions' });
+      expect(lastToolbarProps?.fileOccurrence).toBe(index);
+      expect(lastToolbarProps?.patch).toContain(`+scale = ${index + 2}`);
+      container.remove();
+    }
+    expect(toolbarSelections).toHaveLength(2);
+    for (const slot of slots) await slot.unmount();
+  });
+
   test.skipIf(!hasDom)('`c` still works on one diff after the other one of its file left the screen', async () => {
     const added: unknown[][] = [];
     const { slots, scrollTo, pressC, submit } = await mountTwice((...args) => { added.push(args); });

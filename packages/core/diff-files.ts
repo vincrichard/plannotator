@@ -25,6 +25,8 @@ export interface DiffFile {
   additions: number;
   deletions: number;
   status: DiffFileStatus;
+  /** On the patch's first file: what comes before it, such as the first commit's header. `patch` has those of the later ones. */
+  preamble?: string;
 }
 
 /** ANSI CSI sequences (SGR color/bold `\x1b[1;31m`, the bare reset `\x1b[m`, …). */
@@ -83,7 +85,9 @@ export function parseDiffToFiles(rawPatch: string): DiffFile[] {
   // A patch that arrived colorized would otherwise parse to 0 files and look
   // exactly like "no changes" (#1661). The VCS runners turn color off; this
   // covers patches from anywhere else (piped patch files, older servers).
-  for (const chunk of splitDiffChunks(stripPatchColor(rawPatch))) {
+  const plainPatch = stripPatchColor(rawPatch);
+  const preamble = plainPatch.slice(0, Math.max(0, plainPatch.search(/^diff --git /m)));
+  for (const chunk of splitDiffChunks(plainPatch)) {
     // `patch` keeps the next commit's header, which tells the commits apart.
     const lines = displayPatch(chunk).split("\n");
     const fromFileLines = parseDiffFilePathLines(lines);
@@ -108,6 +112,7 @@ export function parseDiffToFiles(rawPatch: string): DiffFile[] {
       additions,
       deletions,
       status: deriveStatus(lines, oldPath, newPath),
+      ...(preamble && !files.length && { preamble }),
     });
   }
 
@@ -201,7 +206,8 @@ function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
   if (backward !== forward) return backward > forward;
   if (!logged) return false;
   const dates = diffs.flat()
-    .flatMap((file) => [...file.patch.matchAll(/^Date:(.+)$/gm)].map((line) => Date.parse(line[1]!)))
+    .flatMap((file) => [file.preamble ?? "", file.patch])
+    .flatMap((text) => [...text.matchAll(/^Date:(.+)$/gm)].map((line) => Date.parse(line[1]!)))
     .filter((date) => !Number.isNaN(date));
   return dates.length < 2 || dates.some((date, i) => i > 0 && date <= dates[i - 1]!);
 }

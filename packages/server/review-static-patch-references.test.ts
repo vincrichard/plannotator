@@ -559,16 +559,21 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       }
     }, 20_000);
 
-    test.if(hasRipgrep)("`git log -p --reverse` does not give a new file's code to the one that had its name", async () => {
+    for (const [name, days, log] of [
+      ["`git log -p --reverse`", [1, 2, 3], ["--reverse", "-3"]],
+      ["`git log -p --reverse` of two commits", [2, 3], ["--reverse", "-2"]],
+      ["`git log -p` with a rebased commit's older date", [5, 3, 10], ["-3"]],
+    ] as const) test.if(hasRipgrep)(`${name} does not give a new file's code to the one that had its name`, async () => {
       const { root, patch } = repoAndDiff({ "a.ts": "function original() {}\n", "z.ts": "before();\n" }, (git, write) => {
-        const commit = (day: number) => { git("add", "-A"); git("commit", "-qm", `day ${day}`, `--date=2026-01-0${day}T10:00:00Z`); };
-        git("mv", "a.ts", "impl.ts");
-        commit(1);
-        write("a.ts", "function brandNew() {}\n");
-        commit(2);
-        write("z.ts", "after();\n");
-        commit(3);
-        return git("log", "-p", "-M", "--reverse", "-3");
+        const changes = [() => git("mv", "a.ts", "impl.ts"), () => write("a.ts", "function brandNew() {}\n"), () => write("z.ts", "after();\n")];
+        for (const [i, day] of days.entries()) {
+          changes[i]!();
+          // Only content that was there before ties a patch to its repository.
+          if (i === days.length - 1) changes[2]!();
+          git("add", "-A");
+          git("commit", "-qm", `change ${i}`, `--date=2026-01-${String(day).padStart(2, "0")}T10:00:00Z`);
+        }
+        return git("log", "-p", "-M", ...log);
       });
       await review(root, patch, async (find) => expect(await find("brandNew")).toEqual(["a.ts:1 definition function brandNew() {}"]));
     });

@@ -109,6 +109,24 @@ describe("patchFileOwners", () => {
     // Mails are in order, whenever their commits were written.
     const dated = (day: string) => mail().replace("Subject:", `Date: ${day} 2026 10:00:00 +0900\nSubject:`);
     expect(owned(commits[0] + dated("Sat, 3 Jan") + commits[1] + dated("Fri, 2 Jan") + commits[2])).toEqual(right);
+    // Also when the first mail's own date is there to compare, and the dates only go down.
+    expect(owned([dated("Sun, 4 Jan"), dated("Sat, 3 Jan"), dated("Fri, 2 Jan")].map((header, i) => header + commits[i]).join(""))).toEqual(right);
+  });
+
+  describe("the first commit's date counts, although it comes before any file", () => {
+    const log = (day: string) => `commit ${"b".repeat(40)}\nAuthor: A\nDate:   ${day} 10:00:00 2026 +0900\n\n    message\n\n`;
+    const moved = move("rename", "a.ts", "impl.ts");
+    const added = create("a.ts", "brandNew");
+    const right = { "a.ts": "a.ts brandNew", "impl.ts": "impl.ts renamed" };
+
+    test("it alone can rule out --reverse", () => {
+      expect(owned(`${log("Sat Jan 10")}${edit("z.ts", "two")}\n${log("Sat Jan 3")}${added}\n${log("Mon Jan 5")}${moved}`)).toEqual({ ...right, "z.ts": "z.ts two" });
+    });
+
+    test("two commits have two dates, whichever way they run", () => {
+      expect(owned(`${log("Fri Jan 2")}${moved}\n${log("Sat Jan 3")}${added}`)).toEqual(right);
+      expect(owned(`${log("Sat Jan 3")}${added}\n${log("Fri Jan 2")}${moved}`)).toEqual(right);
+    });
   });
 
   test("every former name follows the file's later changes, in time that grows with the patch", () => {

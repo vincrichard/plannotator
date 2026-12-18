@@ -1864,8 +1864,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       if (itemId == null) return;
       // Text drags inside an active editor are the editor's own selection.
       if (itemId === editSession.editingItemIdRef.current) return;
-      const filePath = itemIdToFilePath.get(itemId);
-      if (filePath == null) return;
+      if (!itemIdToFile.has(itemId)) return;
       routeSelectionToToolbar(
         {
           start: anchorLine,
@@ -1873,7 +1872,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
           side: getSideFromNode(selection.anchorNode),
           endSide: getSideFromNode(selection.focusNode),
         },
-        filePath,
+        itemId,
       );
       selection.removeAllRanges();
     });
