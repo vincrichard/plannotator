@@ -1,8 +1,8 @@
 /**
  * References-panel / hover-card exclusivity, pinned at source level (the
  * `iframeIsolation` and `live-proxy` suites' precedent, because the coupling
- * lives inside a 5000-line component whose only entry point is a full App
- * mount with a stubbed diff, worker pool, and SSE transport).
+ * lives between the App and its References hook, whose only entry point is a full
+ * App mount with a stubbed diff, worker pool, and SSE transport).
  *
  * The invariant: `handleCodeNavRequest` is the ONE funnel every route into the
  * References panel passes through — Cmd+click and Ctrl+click, the Alt+click
@@ -21,19 +21,20 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const APP = join(import.meta.dir, '..', 'App.tsx');
+const REFERENCE_PANEL = join(import.meta.dir, '..', 'hooks', 'useReferencePanel.ts');
 
 describe('References panel closes the hover surface', () => {
   test('handleCodeNavRequest closes the token hover before anything else', () => {
-    const source = readFileSync(APP, 'utf8');
+    const source = readFileSync(REFERENCE_PANEL, 'utf8');
 
     const start = source.indexOf('const handleCodeNavRequest = useCallback(');
     expect(start).toBeGreaterThan(0);
     const body = source.slice(start, source.indexOf('\n  }, [', start));
 
-    // First statement, ahead of the no-checkout early return: a click that
+    // First statement, ahead of the nothing-to-search early return: a click that
     // cannot resolve must still dismiss the card it was made on top of.
     expect(body).toContain('closeTokenHover();');
-    expect(body.indexOf('closeTokenHover();')).toBeLessThan(body.indexOf('if (!gitContext'));
+    expect(body.indexOf('closeTokenHover();')).toBeLessThan(body.indexOf('if (!hasReferenceSource'));
     expect(body.indexOf('closeTokenHover();')).toBeLessThan(body.indexOf('codeNav.resolve('));
   });
 
@@ -41,9 +42,10 @@ describe('References panel closes the hover surface', () => {
     const source = readFileSync(APP, 'utf8');
     // If a second producer ever calls codeNav.resolve directly it bypasses the
     // dismissal, so the funnel is part of the invariant.
-    const direct = source.match(/codeNav\.resolve\(/g) ?? [];
-    expect(direct).toHaveLength(1);
-    expect(source).toContain('onCodeNavRequest: canUseLiveWorkspaceActions ? handleCodeNavRequest : undefined');
+    const direct = (text: string) => text.match(/codeNav\.resolve\(/g) ?? [];
+    expect(direct(readFileSync(REFERENCE_PANEL, 'utf8'))).toHaveLength(1);
+    expect(direct(source)).toHaveLength(0);
+    expect(source).toContain('onCodeNavRequest: referencesAvailable ? handleCodeNavRequest : undefined');
   });
 
   test('the Alt+click alias shares the meta/ctrl branch in both diff views', () => {

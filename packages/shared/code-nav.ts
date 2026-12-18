@@ -5,6 +5,9 @@
  * CodeNavRuntime implementation to run subprocess commands.
  */
 
+import { parseDiffToFiles } from "@plannotator/core/diff-files";
+import { applyPatchHunks, matchesHunkSide, parsePatchHunks, type PatchHunk } from "./patch-hunks";
+
 function validateFilePath(filePath: string): void {
   if (filePath.includes("..") || filePath.startsWith("/")) {
     throw new Error("Invalid file path");
@@ -39,8 +42,18 @@ export interface CodeNavResponse {
   definitions: CodeNavLocation[];
   references: CodeNavLocation[];
   stats: { elapsedMs: number; capped: boolean };
-  searchScope: "head";
+  /** "patch": only the lines shown in a caller-supplied patch were searched. */
+  searchScope: "head" | "patch";
 }
+
+/** What a lookup searches. */
+export type CodeNavCorpus =
+  | { kind: "checkout"; cwd: string }
+  /**
+   * A caller-supplied patch. `checkout` is a repository verified to hold its
+   * base (`resolvePatchBacking`), where the patch may or may not be applied.
+   */
+  | { kind: "patch"; patch: string; checkout?: string };
 
 export interface CodeNavRuntime {
   runCommand: (
@@ -176,6 +189,19 @@ const RG_TYPE_MAP: Record<string, string> = {
   ruby: "ruby",
   cpp: "cpp",
   c: "c",
+};
+
+/** The file names ripgrep's type filter above admits, for lines searched in process. */
+const LANGUAGE_FILES: Record<string, RegExp> = {
+  typescript: /\.[cm]?tsx?$/,
+  javascript: /\.(?:[cm]?jsx?|vue)$/,
+  python: /\.pyi?$/,
+  go: /\.go$/,
+  rust: /\.rs$/,
+  java: /\.(?:java|jspx?|properties)$/,
+  ruby: /(?:\.(?:rb|gemspec)|(?:^|\/)(?:Gemfile|Rakefile))$/,
+  cpp: /\.(?:[ch]|[ch]pp|[ch]xx|cc|hh|inl)$/i,
+  c: /\.(?:c|h|cats)$/i,
 };
 
 // ---------------------------------------------------------------------------
@@ -404,6 +430,26 @@ interface RgMatchData {
 
 const PARSE_CAP = 500;
 
+function toLocation(
+  filePath: string,
+  line: number,
+  column: number,
+  text: string,
+  symbol: string,
+  language?: string,
+): CodeNavLocation {
+  const snippet = text.trimEnd();
+  const kind = classifyMatch(snippet, symbol, language);
+  return {
+    kind,
+    confidence: kind === "definition" ? "likely" : "possible",
+    filePath,
+    line,
+    column,
+    snippet: snippet.length > 200 ? snippet.slice(0, 200) + "…" : snippet,
+  };
+}
+
 export function parseRgJsonOutput(
   stdout: string,
   symbol: string,
@@ -426,21 +472,12 @@ export function parseRgJsonOutput(
     if (parsed.type !== "match") continue;
 
     const d = parsed.data;
-    const snippet = d.lines.text.trimEnd();
     const column = d.submatches?.[0]?.start ?? 0;
-    const kind = classifyMatch(snippet, symbol, language);
     const filePath = d.path.text.startsWith("./")
       ? d.path.text.slice(2)
       : d.path.text;
 
-    locations.push({
-      kind,
-      confidence: kind === "definition" ? "likely" : "possible",
-      filePath,
-      line: d.line_number,
-      column,
-      snippet: snippet.length > 200 ? snippet.slice(0, 200) + "…" : snippet,
-    });
+    locations.push(toLocation(filePath, d.line_number, column, d.lines.text, symbol, language));
   }
 
   return locations;
@@ -581,19 +618,17 @@ export function validateCodeNavRequest(
 
 let rgAvailable: boolean | null = null;
 
-export async function resolveCodeNav(
+interface RgSearch {
+  status: "ok" | "failed" | "unavailable";
+  locations: CodeNavLocation[];
+}
+
+async function searchCheckout(
   runtime: CodeNavRuntime,
   request: CodeNavRequest,
   cwd: string,
-  changedFiles: string[],
-  /**
-   * Additive: hover passes a shorter timeout than Cmd+click's 5s, because a
-   * 5s hover answer is useless. `/resolve` keeps the original default.
-   */
-  options?: { timeoutMs?: number },
-): Promise<CodeNavResponse> {
-  const start = Date.now();
-
+  timeoutMs: number,
+): Promise<RgSearch> {
   if (rgAvailable === null) {
     const check = await runtime.runCommand("rg", ["--version"], {
       cwd,
@@ -601,57 +636,220 @@ export async function resolveCodeNav(
     });
     rgAvailable = check.exitCode === 0;
   }
-
-  if (!rgAvailable) {
-    return {
-      backend: "unavailable",
-      complete: true,
-      definitions: [],
-      references: [],
-      searchScope: "head",
-      stats: { elapsedMs: Date.now() - start, capped: false },
-    };
-  }
+  if (!rgAvailable) return { status: "unavailable", locations: [] };
 
   const args = buildRgArgs(request.symbol, request.language, request.filePath);
-
-  const result = await runtime.runCommand("rg", args, {
-    cwd,
-    timeoutMs: options?.timeoutMs ?? 5000,
-  });
+  const result = await runtime.runCommand("rg", args, { cwd, timeoutMs });
 
   // Exit code 1 = no matches (normal), exit code 2 = error
-  if (result.exitCode === 2) {
+  if (result.exitCode === 2) return { status: "failed", locations: [] };
+
+  return {
+    status: "ok",
+    locations: parseRgJsonOutput(
+      result.stdout,
+      request.symbol,
+      request.language,
+    ).filter((loc) => isCodeNavPathAllowed(loc.filePath, request.filePath)),
+  };
+}
+
+/** Source lines holding a location, and its index in them. */
+type LinesAt = (loc: CodeNavLocation) => Promise<{ lines: string[]; index: number } | null>;
+
+interface CorpusSearch extends RgSearch {
+  searchScope: CodeNavResponse["searchScope"];
+  linesAt: LinesAt;
+}
+
+/** ripgrep's `--max-count`, for a file searched in process. */
+const MAX_MATCHES_PER_FILE = 50;
+
+function searchLines(
+  lines: string[],
+  firstLine: number,
+  filePath: string,
+  request: CodeNavRequest,
+): CodeNavLocation[] {
+  const word = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}]`;
+  const matcher = new RegExp(`(?<!${word})${escapeRegex(request.symbol)}(?!${word})`, "u");
+  const found: CodeNavLocation[] = [];
+  for (const [i, text] of lines.entries()) {
+    if (found.length >= MAX_MATCHES_PER_FILE) break;
+    // Cheap first: a patch can be very large and the symbol is usually rare.
+    if (!text.includes(request.symbol)) continue;
+    const match = matcher.exec(text);
+    if (match) found.push(toLocation(filePath, firstLine + i, match.index, text, request.symbol, request.language));
+  }
+  return found;
+}
+
+interface PatchedFile {
+  path: string;
+  /** Where an unapplied rename still has the file. */
+  renamedFrom?: string;
+  deleted: boolean;
+  hunks: PatchHunk[];
+}
+
+/**
+ * Searches the code a caller-supplied patch leads to: the new side of its own
+ * lines, plus the rest of a verified checkout.
+ *
+ * The checkout may hold a patched file before or after the patch, so raw hits
+ * there can name lines that moved or no longer exist. A patched file is
+ * therefore searched in its reviewed version (as it is on disk when the patch
+ * is applied, otherwise with the patch applied in memory), and ripgrep speaks
+ * only for the files the patch leaves alone.
+ */
+async function searchPatch(
+  runtime: CodeNavRuntime,
+  request: CodeNavRequest,
+  corpus: Extract<CodeNavCorpus, { kind: "patch" }>,
+  timeoutMs: number,
+): Promise<CorpusSearch> {
+  const files: PatchedFile[] = parseDiffToFiles(corpus.patch).map((file) => ({
+    path: file.path,
+    renamedFrom: /^copy from /m.test(file.patch) ? undefined : file.oldPath,
+    deleted: file.status === "deleted",
+    hunks: parsePatchHunks(file.patch),
+  }));
+  const named = request.language ? LANGUAGE_FILES[request.language] : undefined;
+  const searchable = (path: string) =>
+    (!named || named.test(path)) && isCodeNavPathAllowed(path, request.filePath);
+  const inPatch = files.map((file) =>
+    searchable(file.path)
+      ? file.hunks.flatMap((hunk) => searchLines(hunk.new, hunk.newStart, file.path, request))
+      : []);
+
+  const checkout = corpus.checkout;
+  const onDisk: RgSearch = checkout
+    ? await searchCheckout(runtime, request, checkout, timeoutMs)
+    : { status: "unavailable", locations: [] };
+  // Without ripgrep the patch's own lines are still a complete answer about the patch.
+  if (!checkout || onDisk.status !== "ok") {
     return {
-      backend: "search",
-      complete: true,
-      definitions: [],
-      references: [],
-      searchScope: "head",
-      stats: { elapsedMs: Date.now() - start, capped: false },
+      status: "ok",
+      locations: uniqueLocations(inPatch.flat()),
+      searchScope: "patch",
+      linesAt: async (loc) => hunkLinesAt(files, loc),
     };
   }
 
-  const locations = parseRgJsonOutput(
-    result.stdout,
-    request.symbol,
-    request.language,
-  ).filter((loc) => isCodeNavPathAllowed(loc.filePath, request.filePath));
+  const owner = new Map<string, PatchedFile>();
+  for (const file of files) if (file.renamedFrom) owner.set(file.renamedFrom, file);
+  for (const file of files) owner.set(file.path, file);
+  const onDiskByFile = new Map<PatchedFile, CodeNavLocation[]>();
+  const elsewhere: CodeNavLocation[] = [];
+  for (const loc of onDisk.locations) {
+    const file = owner.get(loc.filePath);
+    if (!file) elsewhere.push(loc);
+    else onDiskByFile.set(file, [...(onDiskByFile.get(file) ?? []), loc]);
+  }
 
-  const ranked = rankLocations(locations, {
+  const reviewed = new Map<string, string[]>();
+  const inPatched = await Promise.all(files.map(async (file, i) => {
+    const raw = onDiskByFile.get(file) ?? [];
+    if (file.deleted || (!raw.length && !inPatch[i]!.length)) return [];
+    const lines = await readReviewedLines(runtime, file, checkout);
+    // Neither version of the patch is on disk: keep what each search saw, the patch's word first.
+    if (!lines) return [...inPatch[i]!, ...raw];
+    reviewed.set(file.path, lines);
+    return searchLines(lines, 1, file.path, request);
+  }));
+
+  return {
+    status: "ok",
+    locations: uniqueLocations([...inPatched.flat(), ...elsewhere]),
+    searchScope: "head",
+    async linesAt(loc) {
+      const lines = reviewed.get(loc.filePath);
+      return lines ? { lines, index: loc.line - 1 } : hunkLinesAt(files, loc) ?? diskLinesAt(runtime, loc, checkout);
+    },
+  };
+}
+
+/** One hit per file and line; the first one given wins. */
+function uniqueLocations(locations: CodeNavLocation[]): CodeNavLocation[] {
+  const byLine = new Map<string, CodeNavLocation>();
+  for (const loc of locations) {
+    const key = `${loc.filePath}\0${loc.line}`;
+    if (!byLine.has(key)) byLine.set(key, loc);
+  }
+  return [...byLine.values()];
+}
+
+/** The new version of a patched file, whichever version the checkout holds. Null when it holds neither. */
+async function readReviewedLines(
+  runtime: CodeNavRuntime,
+  file: PatchedFile,
+  checkout: string,
+): Promise<string[] | null> {
+  const lines = await readSourceLines(runtime, file.path, checkout)
+    ?? (file.renamedFrom ? await readSourceLines(runtime, file.renamedFrom, checkout) : null);
+  if (!lines) return null;
+  return matchesHunkSide(lines, file.hunks, "new") ? lines : applyPatchHunks(lines, file.hunks);
+}
+
+/** Only the hunk itself: lines from another hunk are not next to this one in the file. */
+function hunkLinesAt(files: PatchedFile[], loc: CodeNavLocation): { lines: string[]; index: number } | null {
+  for (const file of files) {
+    if (file.path !== loc.filePath) continue;
+    for (const hunk of file.hunks) {
+      const index = loc.line - hunk.newStart;
+      if (index >= 0 && index < hunk.new.length) return { lines: hunk.new, index };
+    }
+  }
+  return null;
+}
+
+async function diskLinesAt(runtime: CodeNavRuntime, loc: CodeNavLocation, cwd: string) {
+  const lines = await readSourceLines(runtime, loc.filePath, cwd);
+  return lines && { lines, index: loc.line - 1 };
+}
+
+async function locate(
+  runtime: CodeNavRuntime,
+  request: CodeNavRequest,
+  corpus: CodeNavCorpus,
+  changedFiles: string[],
+  timeoutMs: number,
+): Promise<{ response: CodeNavResponse; linesAt: LinesAt }> {
+  const start = Date.now();
+  const search: CorpusSearch = corpus.kind === "patch"
+    ? await searchPatch(runtime, request, corpus, timeoutMs)
+    : {
+        ...await searchCheckout(runtime, request, corpus.cwd, timeoutMs),
+        searchScope: "head",
+        linesAt: (loc) => diskLinesAt(runtime, loc, corpus.cwd),
+      };
+
+  const ranked = rankLocations(search.locations, {
     sourceFilePath: request.filePath,
     changedFiles,
     isTestFile: isTestFile(request.filePath),
   });
 
   return {
-    backend: "search",
-    complete: true,
-    definitions: ranked.definitions,
-    references: ranked.references,
-    searchScope: "head",
-    stats: { elapsedMs: Date.now() - start, capped: ranked.capped },
+    response: {
+      backend: search.status === "unavailable" ? "unavailable" : "search",
+      complete: true,
+      definitions: ranked.definitions,
+      references: ranked.references,
+      searchScope: search.searchScope,
+      stats: { elapsedMs: Date.now() - start, capped: ranked.capped },
+    },
+    linesAt: search.linesAt,
   };
+}
+
+export async function resolveCodeNav(
+  runtime: CodeNavRuntime,
+  request: CodeNavRequest,
+  corpus: CodeNavCorpus,
+  changedFiles: string[],
+): Promise<CodeNavResponse> {
+  return (await locate(runtime, request, corpus, changedFiles, RESOLVE_TIMEOUT_MS)).response;
 }
 
 export function resetRgCache(): void {
@@ -665,8 +863,9 @@ export function resetRgCache(): void {
 /** Mirrors rg's own `--max-filesize 1M`: never read what rg would not search. */
 export const CODE_NAV_MAX_FILE_BYTES = 1024 * 1024;
 
-/** A hover answer that arrives after this is worse than no answer at all. */
+/** A hover answer that arrives after this is worse than no answer at all, so it waits less than a click. */
 const HOVER_RG_TIMEOUT_MS = 3000;
+const RESOLVE_TIMEOUT_MS = 5000;
 const HOVER_REFERENCE_LIMIT = 5;
 const SIGNATURE_MAX_CHARS = 300;
 const SIGNATURE_READ_AHEAD_LINES = 2;
@@ -902,7 +1101,7 @@ export function scanDocComment(
   }
 }
 
-async function readDefinitionFile(
+async function readSourceLines(
   runtime: CodeNavRuntime,
   filePath: string,
   cwd: string,
@@ -931,12 +1130,10 @@ async function readDefinitionFile(
 export async function resolveCodeNavHover(
   runtime: CodeNavRuntime,
   request: CodeNavRequest,
-  cwd: string,
+  corpus: CodeNavCorpus,
   changedFiles: string[],
 ): Promise<CodeNavHoverResponse> {
-  const resolved = await resolveCodeNav(runtime, request, cwd, changedFiles, {
-    timeoutMs: HOVER_RG_TIMEOUT_MS,
-  });
+  const { response: resolved, linesAt } = await locate(runtime, request, corpus, changedFiles, HOVER_RG_TIMEOUT_MS);
 
   const base = {
     source: "search" as const,
@@ -969,9 +1166,8 @@ export async function resolveCodeNavHover(
   let definition: CodeNavHoverDefinition | null = null;
 
   if (top) {
-    const fileLines = await readDefinitionFile(runtime, top.filePath, cwd);
-    const defLineIdx = top.line - 1;
-    const signature = fileLines ? buildSignature(fileLines, defLineIdx) : null;
+    const source = await linesAt(top);
+    const signature = source ? buildSignature(source.lines, source.index) : null;
 
     definition = {
       filePath: top.filePath,
@@ -985,8 +1181,8 @@ export async function resolveCodeNavHover(
       ).symbolKind,
       signature: signature?.text ?? null,
       signatureApproximate: signature !== null,
-      doc: fileLines
-        ? scanDocComment(fileLines, defLineIdx, request.language)
+      doc: source
+        ? scanDocComment(source.lines, source.index, request.language)
         : null,
       // Declared for a later tier, populated when a consumer exists: the card
       // renders the signature, so shipping source lines nothing reads is cost.

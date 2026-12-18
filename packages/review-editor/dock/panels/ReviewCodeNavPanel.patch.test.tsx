@@ -1,0 +1,102 @@
+/**
+ * The References panel in a `--patch-file` review. DOM-gated (DOM_TESTS=1).
+ *
+ * What the panel says must match what was searched and what is shown: a search
+ * of the patch alone says so, a file outside the patch is the working tree
+ * rather than "the review snapshot", and a patched file opens from the patch
+ * when the server has no file to read (`/api/file-content` answers 400).
+ */
+import { afterEach, describe, expect, mock, test } from 'bun:test';
+import React, { act } from 'react';
+import type { IDockviewPanelProps } from 'dockview-react';
+import { createRoot, type Root } from 'react-dom/client';
+import type { CodeNavResponse } from '@plannotator/shared/code-nav';
+import type { DiffFile } from '../../types';
+import type { ReviewState } from '../ReviewStateContext';
+
+// Vite-only virtual module (`?worker&inline`) that bun cannot resolve.
+mock.module('../../workerPool', () => ({
+  useIsWorkerPoolReadyOrDisabled: () => true,
+  useWorkerPoolThemeSync: () => {},
+}));
+
+const { ReviewStateProvider } = await import('../ReviewStateContext');
+const { ReviewCodeNavPanel } = await import('./ReviewCodeNavPanel');
+
+const hasDom = typeof document !== 'undefined';
+const originalFetch = globalThis.fetch;
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+const LONG_LINE = `export const charge = (${'amount, '.repeat(40)}) => 0;`;
+const changed: DiffFile = {
+  path: 'src/pay.ts', additions: 1, deletions: 1, status: 'modified',
+  patch: `diff --git a/src/pay.ts b/src/pay.ts\n--- a/src/pay.ts\n+++ b/src/pay.ts\n@@ -1,2 +1,2 @@\n const first = 1;\n-old\n+${LONG_LINE}\n`,
+};
+const hit = (filePath: string, line: number, snippet: string) =>
+  ({ kind: 'definition', confidence: 'likely', filePath, line, column: 0, snippet }) as const;
+
+async function render(overrides: Partial<ReviewState>, searchScope: CodeNavResponse['searchScope']) {
+  const state = {
+    files: [changed], sourceKind: 'patch', snapshotId: 'one', contextExpansionAvailable: false,
+    allAnnotations: [], aiMessages: [], activeFileSearchMatches: [], aiHistoryForSelection: [],
+    viewedFiles: new Set(), generatedFiles: new Set(), stagedFiles: new Set(),
+    diffStyle: 'unified', codeNavIsLoading: false, codeNavActiveSymbol: 'charge',
+    codeNavResult: { backend: 'search', complete: true, definitions: [], references: [], stats: { elapsedMs: 1, capped: false }, searchScope },
+    onSelectCodeNavTarget: () => {}, onSelectAnnotation: () => {}, onLineSelection: () => {},
+    ...overrides,
+  } as unknown as ReviewState;
+  const api = { isActive: true, onDidActiveChange: () => ({ dispose() {} }), setTitle() {}, updateParameters() {}, close() {} };
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => {
+    root!.render(
+      <ReviewStateProvider value={state}>
+        <ReviewCodeNavPanel {...({ api, params: {} } as unknown as IDockviewPanelProps)} />
+      </ReviewStateProvider>,
+    );
+  });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  return host;
+}
+
+afterEach(async () => {
+  if (root) await act(async () => root?.unmount());
+  root = null;
+  host?.remove();
+  host = null;
+  globalThis.fetch = originalFetch;
+});
+
+function answerFileContent(response: () => Response) {
+  globalThis.fetch = Object.assign(async () => response(), { preconnect: originalFetch.preconnect });
+}
+
+describe.if(hasDom)('References in a patch review', () => {
+  test('says when only the patch was searched, and stays quiet otherwise', async () => {
+    answerFileContent(() => Response.json({}, { status: 400 }));
+    const note = 'Searched only the lines in this patch';
+    expect((await render({ codeNavTarget: null }, 'patch')).textContent).toContain(note);
+    await act(async () => root!.unmount());
+    expect((await render({ codeNavTarget: null }, 'head')).textContent).not.toContain(note);
+  });
+
+  test('a patched file opens from the patch with no error when there is no file to read', async () => {
+    answerFileContent(() => Response.json({ error: 'unavailable' }, { status: 400 }));
+    const target = { ...hit('src/pay.ts', 2, `${LONG_LINE.slice(0, 200)}…`), side: 'new' as const };
+    const panel = await render({ codeNavTarget: target }, 'patch');
+    expect(panel.querySelector('[data-reference-file="src/pay.ts"]')).not.toBeNull();
+    expect(panel.querySelector('diffs-container')).not.toBeNull();
+    expect([...panel.querySelectorAll('[role="status"]')].map((status) => status.textContent)).toEqual([]);
+  });
+
+  test('a file outside the patch is labelled as the working tree', async () => {
+    answerFileContent(() => Response.json({ oldContent: 'charge();\n', newContent: 'charge();\n' }));
+    const target = { ...hit('src/other.ts', 1, 'charge();'), side: 'new' as const };
+    const patched = await render({ codeNavTarget: target }, 'head');
+    expect(patched.textContent).toContain('Unchanged file · Working tree');
+    await act(async () => root!.unmount());
+    expect((await render({ codeNavTarget: target, sourceKind: 'vcs' }, 'head')).textContent).toContain('Unchanged file · review snapshot');
+  });
+});

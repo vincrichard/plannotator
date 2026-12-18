@@ -79,6 +79,7 @@
     "./at-reference": "./at-reference.ts",
     "./code-nav": "./code-nav.ts",
     "./patch-backing": "./patch-backing.ts",
+    "./patch-hunks": "./patch-hunks.ts",
     "./token-hover": "./token-hover.ts",
     "./goal-setup": "./goal-setup.ts",
     "./question-block": "./question-block.ts",

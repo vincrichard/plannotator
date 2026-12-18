@@ -2796,7 +2796,8 @@ export function isBinaryPatchFile(patch: string, filePath: string): boolean {
 /**
  * The `static-patch` diff type: the session's content is caller-supplied
  * unified-diff bytes (`plannotator review --patch-file`), not something a VCS
- * computed. Nothing in the session may read the working tree.
+ * computed. The session may read a repository only through a verified
+ * `PatchBacking`, for reference lookups.
  */
 export const STATIC_PATCH_DIFF_TYPE = "static-patch";
 
@@ -2806,10 +2807,11 @@ export const STATIC_PATCH_DIFF_TYPE = "static-patch";
  * ABSENT reads as `"vcs"`, so an old server is unchanged and an old client
  * ignoring the field behaves exactly as it always has.
  *
- * `"patch"` means static-patch mode: there is no repository, no working tree
- * and no VCS behind the diff, so every affordance that would touch one
- * (staging, hunk-context expansion, open-in-app, code navigation, diff-type /
- * base switching, commit history, baseline freshness) is unavailable and the
- * corresponding endpoints answer 400.
+ * `"patch"` means static-patch mode: the diff is not a view of any working
+ * tree, so every affordance that would act on one (staging, hunk-context
+ * expansion, open-in-app, diff-type / base switching, commit history, baseline
+ * freshness) is unavailable and the corresponding endpoints answer 400. Code
+ * navigation searches the patch itself, plus the rest of the repository when
+ * the patch was verified to belong to it (`resolvePatchBacking`).
  */
 export type ReviewSourceKind = "vcs" | "patch";

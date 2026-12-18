@@ -3,6 +3,7 @@
  */
 
 import {
+  type CodeNavCorpus,
   type CodeNavRequest,
   type CodeNavRuntime,
   type CodeNavResponse,
@@ -14,7 +15,7 @@ import {
   extractChangedFiles,
 } from "@plannotator/shared/code-nav";
 
-export type { CodeNavRequest, CodeNavResponse, CodeNavHoverResponse };
+export type { CodeNavCorpus, CodeNavRequest, CodeNavResponse, CodeNavHoverResponse };
 
 const bunCodeNavRuntime: CodeNavRuntime = {
   async runCommand(command, args, options) {
@@ -59,7 +60,7 @@ const bunCodeNavRuntime: CodeNavRuntime = {
 
 export async function handleCodeNavResolve(
   req: Request,
-  cwd: string,
+  corpus: CodeNavCorpus,
   changedFiles: string[],
 ): Promise<Response> {
   try {
@@ -72,7 +73,7 @@ export async function handleCodeNavResolve(
     const result = await resolveCodeNav(
       bunCodeNavRuntime,
       body,
-      cwd,
+      corpus,
       changedFiles,
     );
 
@@ -92,7 +93,7 @@ export async function handleCodeNavResolve(
  */
 export async function handleCodeNavHover(
   req: Request,
-  cwd: string,
+  corpus: CodeNavCorpus,
   changedFiles: string[],
 ): Promise<Response> {
   try {
@@ -105,7 +106,7 @@ export async function handleCodeNavHover(
     const result = await resolveCodeNavHover(
       bunCodeNavRuntime,
       body,
-      cwd,
+      corpus,
       changedFiles,
     );
 

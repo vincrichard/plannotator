@@ -39,6 +39,13 @@ describe('working-tree reference coordinates against a review snapshot', () => {
     expect(referenceLineInSnapshot('header\ncall();\n', 8, 'call();')).toBe(2);
   });
 
+  test('finds a line too long for the search to quote whole, without matching a different long line', () => {
+    const long = `call(${'x'.repeat(300)});`;
+    const quoted = `${long.slice(0, 200)}…`;
+    expect(referenceLineInSnapshot(`header\n${long}\n`, 2, quoted)).toBe(2);
+    expect(referenceLineInSnapshot(`header\n${long.replace('x', 'y')}\n`, 2, quoted)).toBeNull();
+  });
+
   test('does not guess when a symbol is missing or the moved line is ambiguous', () => {
     expect(referenceLineInSnapshot('other();\n', 1, 'call();')).toBeNull();
     expect(referenceLineInSnapshot('call();\ncall();\n', 9, 'call();')).toBeNull();

@@ -10,7 +10,8 @@ interface Options {
   dockApi: DockviewApi | null;
   snapshotId?: string;
   sourcePanelId: string;
-  localCheckoutAvailable: boolean;
+  /** Something can answer a lookup: a local checkout, or the patch itself in a static patch review. */
+  hasReferenceSource: boolean;
   guideOpen: boolean;
   closeTokenHover(): void;
   onShowReferences(): void;
@@ -18,7 +19,7 @@ interface Options {
 
 /** Owns the References dock lifecycle; lookup and visit history stay in useCodeNav. */
 export function useReferencePanel({
-  dockApi, snapshotId, sourcePanelId, localCheckoutAvailable, guideOpen, closeTokenHover, onShowReferences,
+  dockApi, snapshotId, sourcePanelId, hasReferenceSource, guideOpen, closeTokenHover, onShowReferences,
 }: Options) {
   const codeNav = useCodeNav(snapshotId);
   const origin = useRef<{ panelId: string; width?: number } | null>(null);
@@ -50,7 +51,7 @@ export function useReferencePanel({
   const handleCodeNavRequest = useCallback((request: CodeNavRequest) => {
     // Cancel pending hover dwell as well as its card before opening References.
     closeTokenHover();
-    if (!localCheckoutAvailable) {
+    if (!hasReferenceSource) {
       toast('Code navigation requires a local checkout', {
         description: 'Re-run with --local for PR reviews',
         duration: 4000,
@@ -62,7 +63,7 @@ export function useReferencePanel({
     }
     void codeNav.resolve(request);
     showReferences(request.symbol);
-  }, [closeTokenHover, localCheckoutAvailable, dockApi, codeNav.resolve, showReferences]);
+  }, [closeTokenHover, hasReferenceSource, dockApi, codeNav.resolve, showReferences]);
 
   const canUseDockShortcut = (event: KeyboardEvent) => !event.defaultPrevented && !event.repeat
     && !isNativeHistoryOwner(event) && !hasActiveHistoryOverlay(document) && !guideOpen;

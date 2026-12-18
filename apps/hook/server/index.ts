@@ -97,6 +97,7 @@ import {
   startGoalSetupServer as startGoalSetupServerUnguarded,
   handleGoalSetupServerReady,
 } from "@plannotator/server/goal-setup";
+import { resolvePatchBacking, type PatchBacking } from "@plannotator/shared/patch-backing";
 import { type DiffType, detectManagedVcs, prepareLocalReviewDiff, gitRuntime } from "@plannotator/server/vcs";
 import { loadConfig, resolveDefaultDiffType, resolveSharingEnabled, resolveUpdateCheck } from "@plannotator/shared/config";
 import { formatIgnoredReviewWords, parseReviewArgs, resolveReviewTarget, withReviewDirectory, type ParsedReviewArgs } from "@plannotator/shared/review-args";
@@ -595,7 +596,7 @@ exitOnUnknownSubcommand(args);
 // Read a caller-supplied unified diff for static patch mode (`--patch-file`).
 // "-" means stdin; file paths resolve against the given cwd. A read failure
 // is a startup failure: exit 1 like every other review startup failure.
-async function readStaticPatch(patchFile: string, cwd: string): Promise<{ rawPatch: string; gitRef: string }> {
+async function readStaticPatch(patchFile: string, cwd: string): Promise<{ rawPatch: string; gitRef: string; backing: PatchBacking }> {
   try {
     const rawPatch = patchFile === "-"
       ? await Bun.stdin.text()
@@ -604,7 +605,11 @@ async function readStaticPatch(patchFile: string, cwd: string): Promise<{ rawPat
       console.error("Static patch review requires non-empty unified-diff content.");
       process.exit(1);
     }
-    return { rawPatch, gitRef: patchFile === "-" ? "stdin patch" : patchFile };
+    return {
+      rawPatch,
+      gitRef: patchFile === "-" ? "stdin patch" : patchFile,
+      backing: await resolvePatchBacking(gitRuntime, rawPatch, cwd),
+    };
   } catch (err) {
     console.error(`Failed to read patch file: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
@@ -1062,6 +1067,7 @@ if (args[0] === "sessions") {
   let prPatchIncomplete = false;
   let initialDiffType: DiffType | WorkspaceDiffType | undefined;
   let agentCwd: string | undefined;
+  let patchBacking: PatchBacking | undefined;
   let worktreePool: WorktreePool | undefined;
   let worktreeCleanup: (() => void | Promise<void>) | undefined;
   let workspace: Awaited<ReturnType<typeof buildLocalWorkspaceReview>> | undefined;
@@ -1071,6 +1077,7 @@ if (args[0] === "sessions") {
     rawPatch = patch.rawPatch;
     gitRef = patch.gitRef;
     initialDiffType = "static-patch";
+    patchBacking = patch.backing;
   } else if (isPRMode) {
     // --- PR Review Mode ---
     // The base comes from the pull request — the open-state flags always
@@ -1414,6 +1421,7 @@ if (args[0] === "sessions") {
     prPatchIncomplete,
     workspace,
     agentCwd,
+    patchBacking,
     worktreePool,
     sharingEnabled,
     shareBaseUrl,
@@ -2198,6 +2206,7 @@ if (args[0] === "sessions") {
   let prPatchIncomplete = false;
   let workspace: Awaited<ReturnType<typeof buildLocalWorkspaceReview>> | undefined;
   let agentCwd: string | undefined;
+  let patchBacking: PatchBacking | undefined;
 
   if (reviewArgs.patchFile) {
     if (reviewArgs.patchFile === "-") {
@@ -2210,6 +2219,7 @@ if (args[0] === "sessions") {
     rawPatch = patch.rawPatch;
     gitRef = patch.gitRef;
     userDiffType = "static-patch";
+    patchBacking = patch.backing;
   } else if (isPRMode) {
     await resolveCliReviewOpenState(reviewArgs, {
       isPRMode: true,
@@ -2338,6 +2348,7 @@ if (args[0] === "sessions") {
     prPatchIncomplete,
     workspace,
     agentCwd,
+    patchBacking,
     sharingEnabled: bridgeSharingEnabled,
     shareBaseUrl: bridgeShareBaseUrl,
     // Fail-closed approval-notes handshake: this branch's JSON record already

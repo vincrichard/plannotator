@@ -1303,7 +1303,7 @@ const ReviewApp: React.FC = () => {
   const { codeNav, showReferences, handleCodeNavRequest } = useReferencePanel({
     dockApi,
     snapshotId,
-    localCheckoutAvailable: !!(gitContext || agentCwd),
+    hasReferenceSource: isStaticPatch || !!(gitContext || agentCwd),
     closeTokenHover,
     guideOpen,
     onShowReferences: closeGuide,
@@ -1598,12 +1598,14 @@ const ReviewApp: React.FC = () => {
       snapshotId,
     };
   }, [activeDiffBase, diffData?.gitRef, committedBase, snapshotId]);
-  // A static patch has no working tree at all, so everything that reads one —
-  // open-in-app, code navigation, token hover cards, editor annotations —
-  // is off for the same reason a committed GitButler layer turns them off.
-  const canUseLiveWorkspaceActions = !isStaticPatch &&
-    !activeDiffBase.startsWith('gitbutler:stack:') &&
+  // References (Cmd/Ctrl+click, token hover cards, the References panel) need
+  // code that matches the diff on screen. A committed GitButler layer has
+  // none; a static patch does, because the server searches the patch itself.
+  const referencesAvailable = !activeDiffBase.startsWith('gitbutler:stack:') &&
     !activeDiffBase.startsWith('gitbutler:branch:');
+  // Open-in-app and editor annotations act on a working tree, and a static
+  // patch has none.
+  const canUseLiveWorkspaceActions = referencesAvailable && !isStaticPatch;
   const visibleEditorAnnotations = useMemo(
     () => canUseLiveWorkspaceActions ? editorAnnotations : [],
     [canUseLiveWorkspaceActions, editorAnnotations],
@@ -1611,7 +1613,7 @@ const ReviewApp: React.FC = () => {
   // Token hover cards ride the same gate as Cmd+click code navigation, plus
   // their own setting. Off means no handler props reach the diff views, so
   // there are no listeners, no requests and no card in the tree.
-  const tokenHoverEnabled = canUseLiveWorkspaceActions && tokenHoverTrigger !== 'off';
+  const tokenHoverEnabled = referencesAvailable && tokenHoverTrigger !== 'off';
   // Announcing a feature this session cannot run is noise, so a stack/branch
   // view skips it — and skips it WITHOUT consuming the cookie, so the next
   // ordinary review still shows it (same rule the guide intro uses for an
@@ -1619,7 +1621,7 @@ const ReviewApp: React.FC = () => {
   // reaches the dialog has, by construction, never chosen a trigger.
   //
   // Eligibility is LATCHED once the initial load clears:
-  // canUseLiveWorkspaceActions changes on mid-session diff switches, and a
+  // referencesAvailable changes on mid-session diff switches, and a
   // stack→ordinary switch must not pop the announcement over work in
   // progress, nor an ordinary→stack switch yank an open one away mid-read.
   //
@@ -1632,8 +1634,8 @@ const ReviewApp: React.FC = () => {
   const [tokenHoverAvailable, setTokenHoverAvailable] = useState<boolean | null>(null);
   useEffect(() => {
     if (isLoading) return;
-    setTokenHoverAvailable((current) => (current === null ? canUseLiveWorkspaceActions : current));
-  }, [isLoading, canUseLiveWorkspaceActions]);
+    setTokenHoverAvailable((current) => (current === null ? referencesAvailable : current));
+  }, [isLoading, referencesAvailable]);
   const tokenHoverIntroVisible = tokenHoverAnnouncementCanShow({
     announcementPending: tokenHoverIntroPending,
     isLoading,
@@ -1725,10 +1727,10 @@ const ReviewApp: React.FC = () => {
     [startTokenHover],
   );
   useEffect(() => {
-    if (canUseLiveWorkspaceActions) return;
+    if (referencesAvailable) return;
     codeNav.clear();
     dockApi?.getPanel(REVIEW_CODE_NAV_PANEL_ID)?.api.close();
-  }, [canUseLiveWorkspaceActions, codeNav.clear, dockApi]);
+  }, [referencesAvailable, codeNav.clear, dockApi]);
   // Turning cards off (or losing the workspace gate) with one already open
   // would otherwise leave it standing over the diff with nothing left to
   // close it: the handler props are gone, so no leave event can arrive.
@@ -3822,6 +3824,7 @@ const ReviewApp: React.FC = () => {
     prDiffScope,
     agentCwd,
     canUseLiveWorkspaceActions,
+    sourceKind,
     contextExpansionAvailable: !isStaticPatch,
     imagePreviewAvailable: imagePreviewSupported && !isStaticPatch,
     snapshotId,
@@ -3931,7 +3934,7 @@ const ReviewApp: React.FC = () => {
     callFlowInstall,
     openTourPanel: handleOpenTour,
     openGuide: handleOpenGuide,
-    onCodeNavRequest: canUseLiveWorkspaceActions ? handleCodeNavRequest : undefined,
+    onCodeNavRequest: referencesAvailable ? handleCodeNavRequest : undefined,
     onTokenHoverEnter: tokenHoverEnabled ? handleTokenHoverEnter : undefined,
     onTokenHoverLeave: tokenHoverEnabled ? tokenHover.onTokenHoverLeave : undefined,
     codeNavTarget: codeNav.target,
@@ -3942,7 +3945,7 @@ const ReviewApp: React.FC = () => {
   }), [
     files, diffData?.rawPatch, activeFileIndex, guideOpen, effectiveDiffStyle, handleDiffStyleChange, isCompactTouchLayout, diffOverflow, diffIndicators,
     diffLineDiffType, diffShowLineNumbers, diffShowBackground,
-    diffExpandUnchanged, diffFontFamily, diffFontSize, activeDiffBase, committedBase, feedbackDiffContext, prReviewScopeLabel, prDiffScope, agentCwd, canUseLiveWorkspaceActions, isStaticPatch, imagePreviewSupported, snapshotId, markdownPreview, handleAddMarkdownPreviewComment, handleAskAIForMarkdownPreview,
+    diffExpandUnchanged, diffFontFamily, diffFontSize, activeDiffBase, committedBase, feedbackDiffContext, prReviewScopeLabel, prDiffScope, agentCwd, canUseLiveWorkspaceActions, referencesAvailable, sourceKind, isStaticPatch, imagePreviewSupported, snapshotId, markdownPreview, handleAddMarkdownPreviewComment, handleAskAIForMarkdownPreview,
     diffAnnotations, externalAnnotations,
     visibleDescriptionAnnotations, selectedDescriptionAnnotationId, handleAddDescriptionAnnotation,
     handleSelectDescriptionAnnotation, handleDeleteDescriptionAnnotation, handleAskAIForDescription,

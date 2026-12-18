@@ -63,11 +63,16 @@ curl -s https://example.com/change.diff | plannotator review --patch-file -
 patch from an email, a paste, a CI artifact, or a remote agent — with no Git
 repo, no worktree and no VCS detection. Use `-` to read the patch from stdin.
 
-The patch is the whole session, so everything that would read a working tree is
-switched off: no staging, no hunk-context expansion, no "Open in editor" or code
-navigation, no diff-type or base switching, no Git status or commit panels, and
-no diff-staleness refresh. Annotating, Ask AI, Guided Review and submitting
-feedback all work as usual, and the header names the patch instead of a branch.
+The patch is the whole session, so everything that would act on a working tree is
+switched off: no staging, no hunk-context expansion, no "Open in editor", no
+diff-type or base switching, no Git status or commit panels, and no
+diff-staleness refresh. Annotating, asking the agent about a line, Guided Review
+and submitting feedback all work as usual, and the header names the patch instead
+of a branch.
+
+Code references search the lines in the patch. Run the command inside the
+repository the patch was made for and they also cover the files it does not
+touch, whether or not the patch is applied there.
 
 Because it replaces VCS detection entirely, `--patch-file` cannot be combined
 with a directory, a PR/MR URL, `--base`, `--diff-type`, `--git`/`--gitbutler`, or

@@ -43,6 +43,7 @@ import {
 } from "./generated/pr-provider.ts";
 import { parseRemoteUrl } from "./generated/repo.ts";
 import { fetchRef, createWorktree, removeWorktree, ensureObjectAvailable } from "./generated/worktree.ts";
+import { resolvePatchBacking, type PatchBacking } from "./generated/patch-backing.ts";
 import { loadConfig, resolveDefaultDiffType, resolveSharingEnabled } from "./generated/config.ts";
 import {
 	WorkspaceReviewSession,
@@ -466,6 +467,7 @@ async function createCodeReviewBrowserSession(
 	let prPatchIncomplete = false;
 	let diffType: DiffType | WorkspaceDiffType | undefined;
 	let agentCwd: string | undefined;
+	let patchBacking: PatchBacking | undefined;
 	let initialBase: string | undefined;
 	let initialBaseExplicit = false;
 	let initialFingerprint: string | undefined;
@@ -684,6 +686,7 @@ async function createCodeReviewBrowserSession(
 		}
 		gitRef = options.patchFile;
 		diffType = "static-patch";
+		patchBacking = await resolvePatchBacking(reviewRuntime, rawPatch, options.cwd ?? ctx.cwd);
 	} else {
 		// --- Local Review Mode ---
 		let cwd = options.cwd ?? ctx.cwd;
@@ -798,6 +801,7 @@ async function createCodeReviewBrowserSession(
 		prPatchIncomplete,
 		workspace,
 		agentCwd,
+		patchBacking,
 		worktreePool,
 		htmlContent: reviewHtmlContent,
 		sharingEnabled: resolveSharingEnabled(loadConfig()),

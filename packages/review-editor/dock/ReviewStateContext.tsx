@@ -9,6 +9,7 @@ import type { ReviewSearchMatch } from '../utils/reviewSearch';
 import type { PRMetadata, PRContext } from '@plannotator/shared/pr-types';
 import type { PRArtifact } from '../utils/prArtifacts';
 import type { PRDiffScope } from '@plannotator/shared/pr-stack';
+import type { ReviewSourceKind } from '@plannotator/shared/types';
 import type { FeedbackDiffContext } from '../utils/exportFeedback';
 import type { SuggestionHunk } from '../edit/deriveSuggestions';
 import type { EditSelectionComment } from '../edit/useEditSession';
@@ -73,6 +74,8 @@ export interface ReviewState {
   agentCwd?: string | null;
   /** Whether live-working-tree actions match the snapshot currently shown. */
   canUseLiveWorkspaceActions?: boolean;
+  /** 'patch' when the diff is caller-supplied bytes. Absent reads as 'vcs'. */
+  sourceKind?: ReviewSourceKind;
   /** False when hunk-context expansion has no source to expand from — a static
    *  patch review has no working tree, so `/api/file-content` answers 400 and
    *  the diff views must not ask. Absent means available (every VCS session). */

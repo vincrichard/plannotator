@@ -3,7 +3,7 @@ import type { IDockviewPanelProps } from 'dockview-react';
 import { useReviewState } from '../ReviewStateContext';
 import { useCodeNavPreview } from '../../hooks/useCodeNavPreview';
 import { ReviewFileDiff } from './ReviewDiffPanel';
-import { referenceLineInSnapshot } from '../../utils/referencePreview';
+import { isReferenceSnippet, referenceLineInSnapshot } from '../../utils/referencePreview';
 import { readPatchLines } from '../../utils/codeAnnotationAnchor';
 import type { SelectedLineRange } from '@plannotator/ui/types';
 import type { ReferenceTarget } from '../../hooks/useCodeNav';
@@ -47,7 +47,7 @@ const CodePreview: React.FC<{ target: ReferenceTarget; isActive: boolean }> = ({
       const content = preview.fileContents?.new;
       line = content != null
         ? referenceLineInSnapshot(content, target.line, target.snippet)
-        : changedFile && readPatchLines(changedFile.patch, 'new', target.line, target.line)?.trimEnd() === target.snippet.trimEnd()
+        : changedFile && isReferenceSnippet(readPatchLines(changedFile.patch, 'new', target.line, target.line), target.snippet)
           ? target.line : null;
     }
     return line == null ? null : { start: line, end: line, side: target.side === 'old' ? 'deletions' : 'additions' };
@@ -61,7 +61,7 @@ const CodePreview: React.FC<{ target: ReferenceTarget; isActive: boolean }> = ({
           This working-tree reference could not be located unambiguously in the review snapshot. Select a line in the reviewed code to comment.
         </div>
       )}
-      {!changedFile && preview.file && <div className="px-3 py-1 text-xs text-muted-foreground">Unchanged file · review snapshot</div>}
+      {!changedFile && preview.file && <div className="px-3 py-1 text-xs text-muted-foreground">Unchanged file · {state.sourceKind === 'patch' ? 'Working tree' : 'review snapshot'}</div>}
       {!preview.loading && preview.file ? (
         <div className="flex-1 min-h-0">
           <ReviewFileDiff file={preview.file} reference={{ target: range, isActive, unchanged: !changedFile, fileContents: preview.fileContents }} />
@@ -212,6 +212,9 @@ export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
           </div>
         ) : (
           <>
+            {codeNavResult?.searchScope === 'patch' && (
+              <div className="px-2 py-1 text-xs text-muted-foreground">Searched only the lines in this patch</div>
+            )}
             {definitions.length > 0 && <>
               <h3 className="px-2 py-1 text-xs font-medium">Definitions</h3>
               <ReferenceList groups={definitions} selectedLocation={selectedLocation} onSelect={handleSelect} />

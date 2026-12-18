@@ -19,7 +19,7 @@ import { createReviewTurnPins } from "@plannotator/shared/review-turn";
 import { basename, join } from "node:path";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { createReviewDiscussions } from "@plannotator/shared/review-discussions";
-import type { PatchBacking } from "@plannotator/shared/patch-backing";
+import { readPatchBackedFile, type PatchBacking } from "@plannotator/shared/patch-backing";
 import { createReadOnlyFork, discoverForkParent } from "./read-only-fork";
 import { existsSync } from "node:fs";
 import { reviewCheckpointStore } from "./review-checkpoint";
@@ -172,7 +172,7 @@ import { isWSL } from "./browser";
 import { getExtraMarkdownExtensions } from "@plannotator/shared/resolve-file";
 import { handleOpenInApps, handleOpenIn } from "./open-in";
 import type { LocalWorkspaceReview, WorkspaceDiffType } from "./review-workspace";
-import { handleCodeNavResolve, handleCodeNavHover, extractChangedFiles } from "./code-nav";
+import { type CodeNavCorpus, handleCodeNavResolve, handleCodeNavHover, extractChangedFiles } from "./code-nav";
 import { discoverCuratedSkills, resolveRequestedReviewProfile, listAllSkills, enableReviewSkill } from "./review-skill-loader";
 import { readGuideInstructions, writeGuideInstructions } from "@plannotator/shared/guide-instructions-store";
 import {
@@ -393,7 +393,11 @@ export async function startReviewServer(
   // that would otherwise resolve patch paths against whatever cwd the server
   // happens to run in.
   const isStaticPatchMode = options.diffType === STATIC_PATCH_DIFF_TYPE;
-  const patchBacking: PatchBacking = options.patchBacking ?? { kind: "none" };
+  const patchBacking: PatchBacking = isStaticPatchMode && options.patchBacking || { kind: "none" };
+  // A static patch is searchable by itself; a verified checkout adds the rest of its repository.
+  const staticPatchCorpus = (): CodeNavCorpus | null => isStaticPatchMode
+    ? { kind: "patch", patch: currentPatch, ...(patchBacking.kind === "checkout" ? { checkout: patchBacking.root } : {}) }
+    : null;
   // Image preview capability advert (#1598), beside approvalNotesSupported on
   // every diff payload. Off where nothing can be read: a static patch has
   // no repository, and P4 drops binary files from its patch entirely.
@@ -3680,9 +3684,9 @@ export async function startReviewServer(
 
           // API: Get file content for expandable diff context
           if (url.pathname === "/api/file-content" && req.method === "GET") {
-            // No working tree behind a static patch: the patch IS the whole
+            // No repository behind a static patch: the patch IS the whole
             // content of the session, so there is nothing to expand into.
-            if (isStaticPatchMode) {
+            if (isStaticPatchMode && patchBacking.kind === "none") {
               return Response.json(
                 { error: "File content is unavailable for a static patch review" },
                 { status: 400 },
@@ -3739,6 +3743,10 @@ export async function startReviewServer(
 
             if (isBinaryPatchFile(currentPatch, filePath)) {
               return Response.json({ oldContent: null, newContent: null });
+            }
+
+            if (patchBacking.kind === "checkout") {
+              return Response.json(await readPatchBackedFile(gitRuntime, patchBacking.root, currentPatch, filePath, oldPath));
             }
 
             if (workspace) {
@@ -3820,6 +3828,8 @@ export async function startReviewServer(
                 { status: 400 },
               );
             }
+            const patchCorpus = staticPatchCorpus();
+            if (patchCorpus) return handleCodeNavResolve(req, patchCorpus, extractChangedFiles(currentPatch));
             const hasCodeNavAccess = !!workspace || !!gitContext || !!options.agentCwd || !!options.worktreePool;
             if (!hasCodeNavAccess) {
               return Response.json(
@@ -3836,7 +3846,7 @@ export async function startReviewServer(
               return Response.json({ error: "Local checkout unavailable" }, { status: 400 });
             }
             const changedFiles = extractChangedFiles(currentPatch);
-            return handleCodeNavResolve(req, navCwd, changedFiles);
+            return handleCodeNavResolve(req, { kind: "checkout", cwd: navCwd }, changedFiles);
           }
 
           // API: Code navigation hover card (same guards as /resolve — the
@@ -3848,6 +3858,8 @@ export async function startReviewServer(
                 { status: 400 },
               );
             }
+            const patchCorpus = staticPatchCorpus();
+            if (patchCorpus) return handleCodeNavHover(req, patchCorpus, extractChangedFiles(currentPatch));
             const hasCodeNavAccess = !!workspace || !!gitContext || !!options.agentCwd || !!options.worktreePool;
             if (!hasCodeNavAccess) {
               return Response.json(
@@ -3864,7 +3876,7 @@ export async function startReviewServer(
               return Response.json({ error: "Local checkout unavailable" }, { status: 400 });
             }
             const changedFiles = extractChangedFiles(currentPatch);
-            return handleCodeNavHover(req, navCwd, changedFiles);
+            return handleCodeNavHover(req, { kind: "checkout", cwd: navCwd }, changedFiles);
           }
 
           // API: Code navigation file preview (read file from working tree)
@@ -3875,7 +3887,8 @@ export async function startReviewServer(
                 { status: 400 },
               );
             }
-            const hasCodeNavAccess = !!workspace || !!gitContext || !!options.agentCwd || !!options.worktreePool;
+            const hasCodeNavAccess = !!workspace || !!gitContext || !!options.agentCwd || !!options.worktreePool
+              || patchBacking.kind === "checkout";
             if (!hasCodeNavAccess) {
               return Response.json({ error: "Code navigation requires local access" }, { status: 400 });
             }
@@ -3885,6 +3898,12 @@ export async function startReviewServer(
             }
             try { validateFilePath(filePath); } catch {
               return Response.json({ error: "Invalid path" }, { status: 400 });
+            }
+            if (patchBacking.kind === "checkout") {
+              const { newContent } = await readPatchBackedFile(gitRuntime, patchBacking.root, currentPatch, filePath);
+              return newContent === null
+                ? Response.json({ error: "File not found" }, { status: 404 })
+                : Response.json({ content: newContent });
             }
             try {
               const navCwd = options.worktreePool && prMetadata

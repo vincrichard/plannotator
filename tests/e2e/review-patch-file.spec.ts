@@ -1,0 +1,124 @@
+/** `plannotator review --patch-file` in a real browser: references and discussion threads, with and without the patch's repository. */
+import { expect, test, type Page } from '@playwright/test';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? '.local/plannotator');
+const proofDir = resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? '.local/proof/patch-file');
+const parentId = '11111111-1111-4111-8111-111111111111';
+const forkId = '22222222-2222-4222-8222-222222222222';
+
+test.use({ viewport: { width: 1600, height: 1000 }, actionTimeout: 15_000, screenshot: 'only-on-failure' });
+test.beforeAll(() => mkdirSync(proofDir, { recursive: true }));
+
+async function reviewPatch(page: Page, launchFrom: 'repository' | 'elsewhere') {
+  const root = mkdtempSync(join(tmpdir(), 'plannotator-patch-file-'));
+  const repo = join(root, 'repo');
+  for (const dir of [repo, join(root, 'elsewhere'), join(root, 'bin')]) mkdirSync(dir);
+  const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (...args: string[]) => {
+    const result = spawnSync('git', ['-C', repo, '-c', 'user.name=Patch test', '-c', 'user.email=patch@example.invalid', ...args], { encoding: 'utf8', env: gitEnv });
+    expect(result.status, result.stderr).toBe(0);
+    return result.stdout;
+  };
+  git('init', '-b', 'main');
+  writeFileSync(join(repo, 'a-main.ts'), "import { widget } from './helper';\nexport const main = widget(0);\n");
+  writeFileSync(join(repo, 'helper.ts'), 'export function widget(value: number) {\n  return value * 2;\n}\n');
+  writeFileSync(join(repo, 'unchanged.ts'), 'export const outside = widget(9);\n');
+  git('add', '.');
+  git('commit', '-m', 'base');
+  writeFileSync(join(repo, 'a-main.ts'), "import { widget } from './helper';\nexport const main = widget(10);\n");
+  writeFileSync(join(repo, 'helper.ts'), '// Doubles.\nexport function widget(value: number, scale = 2) {\n  return value * scale;\n}\n');
+  const patch = join(root, 'change.patch');
+  writeFileSync(patch, git('diff'));
+  git('checkout', '--', '.'); // The patch is under review, not applied.
+  writeFileSync(join(root, 'bin', 'claude'), `#!/bin/sh\ncat > "${join(root, 'asked')}"\nprintf '%s\\n' '{"type":"system","subtype":"init","session_id":"${forkId}"}' '{"type":"result","subtype":"success","session_id":"${forkId}","result":"Because the scale is now a choice."}'\n`, { mode: 0o700 });
+
+  const ready = join(root, 'ready.jsonl');
+  const child = spawn(binary, ['review', '--patch-file', patch, '--json'], {
+    cwd: launchFrom === 'repository' ? repo : join(root, 'elsewhere'),
+    env: {
+      PATH: `${join(root, 'bin')}:${process.env.PATH}`,
+      PLANNOTATOR_DISCUSSION_PROVIDER: 'claude', PLANNOTATOR_DISCUSSION_SESSION_ID: parentId,
+      PLANNOTATOR_DATA_DIR: join(root, 'data'), PLANNOTATOR_READY_FILE: ready,
+      PLANNOTATOR_SKIP_BROWSER_OPEN: '1', PLANNOTATOR_REMOTE: '0', PLANNOTATOR_PORT: '0',
+      PLANNOTATOR_SHARE: 'disabled', PLANNOTATOR_UPDATE_CHECK: '0',
+      GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
+    },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.on('data', data => { stderr += data; });
+  const close = async () => {
+    if (child.exitCode === null) child.kill('SIGTERM'); // This test's own review child.
+    await expect.poll(() => child.exitCode !== null || child.signalCode !== null).toBe(true);
+    rmSync(root, { recursive: true, force: true });
+  };
+  try {
+    await expect.poll(() => existsSync(ready) ? readFileSync(ready, 'utf8') : stderr, { timeout: 30_000 }).toContain('"url"');
+    const url = JSON.parse(readFileSync(ready, 'utf8').trim().split('\n')[0]).url;
+    await page.context().addCookies([
+      ['plannotator-plan-look-choice-resolved', 'true'], ['plannotator-guide-intro-seen', '2'],
+      ['plannotator-edit-mode-announcement-seen', '3'], ['plannotator-token-hover-announcement-seen', '1'],
+      ['plannotator-announce-tui-herdr-seen', '1'], ['plannotator-announce-ask-session-seen', '1'],
+      ['plannotator-announce-agent-tool-seen', '1'],
+    ].map(([name, value]) => ({ name, value, url })));
+    await page.goto(url);
+    await expect(page.locator('diffs-container').first().locator('[data-line="2"]').first()).toBeVisible();
+    return { close, asked: () => readFileSync(join(root, 'asked'), 'utf8') };
+  } catch (error) { await close(); throw error; }
+}
+
+const changedCall = (page: Page) => page.locator('diffs-container').first()
+  .locator('[data-additions] [data-line="2"] [data-char]').filter({ hasText: /^widget$/ });
+const locations = (page: Page) => page.getByLabel('Symbol locations');
+const choose = (page: Page, name: string) => locations(page).getByRole('button', { name, exact: true }).click();
+const statuses = (page: Page) => page.getByLabel('References', { exact: true }).getByRole('status');
+
+test('away from its repository, a patch answers references and questions by itself', async ({ page }) => {
+  const session = await reviewPatch(page, 'elsewhere');
+  try {
+    await changedCall(page).hover();
+    await expect(page.locator('[data-token-hover-card]')).toContainText('export function widget(value: number, scale = 2) {');
+    await changedCall(page).click({ modifiers: ['ControlOrMeta'] });
+    await expect(locations(page)).toContainText('Searched only the lines in this patch');
+    await choose(page, ':2 export function widget(value: number, scale = 2) {');
+    await expect(page.locator('[data-reference-file="helper.ts"] [data-line="2"]').last()).toBeVisible();
+    await expect(statuses(page)).toHaveCount(0);
+    await expect(locations(page)).not.toContainText('unchanged.ts');
+
+    // The previewed definition takes a question, answered by the launching session.
+    const row = page.locator('[data-reference-file="helper.ts"] [data-additions]');
+    await row.locator('[data-column-number="2"]').last().click();
+    if (!await page.getByPlaceholder('Leave feedback...').isVisible()) {
+      await row.locator('[data-column-number="2"]').last().hover();
+      await row.locator('[data-column-number="2"] [data-utility-button]').click();
+    }
+    await page.getByPlaceholder('Leave feedback...').fill('Why a scale?');
+    await expect(page.locator('.review-toolbar').getByRole('button', { name: 'Ask AI' })).toHaveCount(0);
+    await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
+    await expect.poll(() => page.evaluate(async () => (await (await fetch('/api/review-discussions')).json()).threads[0]?.messages.at(-1)?.text))
+      .toBe('Because the scale is now a choice.');
+    expect(session.asked()).toContain('NOT the reviewed code');
+    await page.screenshot({ path: join(proofDir, 'elsewhere.png') });
+  } finally { await session.close(); }
+});
+
+test('from its repository, a patch also reaches the files it does not touch', async ({ page }) => {
+  const session = await reviewPatch(page, 'repository');
+  try {
+    await changedCall(page).click({ modifiers: ['ControlOrMeta'] });
+    await expect(locations(page).getByRole('heading', { name: 'Definitions', exact: true })).toBeVisible();
+    await expect(locations(page)).not.toContainText('Searched only');
+    // The definition the patch replaces is still on disk, and is not offered.
+    await expect(locations(page)).not.toContainText('widget(value: number) {');
+    await choose(page, ':1 export const outside = widget(9);');
+    await expect(page.locator('[data-reference-file="unchanged.ts"] [data-line="1"]').last()).toBeVisible();
+    await expect(page.getByText('Unchanged file · Working tree')).toBeVisible();
+    await expect(statuses(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Git Add/ })).toHaveCount(0);
+    await page.screenshot({ path: join(proofDir, 'repository.png') });
+  } finally { await session.close(); }
+});

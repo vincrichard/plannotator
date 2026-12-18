@@ -869,7 +869,7 @@ describe("resolveCodeNavHover", () => {
       { "src/pay.js": source },
     );
 
-    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, "/repo", []);
+    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
 
     expect(result.backend).toBe("search");
     expect(result.source).toBe("search");
@@ -897,7 +897,7 @@ describe("resolveCodeNavHover", () => {
       rgMatch("./src/pay.js", 2, "export function charge(amount, key) {", 16),
     );
 
-    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, "/repo", []);
+    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
 
     expect(result.definition!.line).toBe(2);
     expect(result.definition!.symbolKind).toBe("function");
@@ -915,7 +915,7 @@ describe("resolveCodeNavHover", () => {
         rgMatch("./src/legacy.js", 31, "function charge(a) {", 9),
       ].join("\n"),
     );
-    const twoResult = await resolveCodeNavHover(two, HOVER_REQUEST, "/repo", []);
+    const twoResult = await resolveCodeNavHover(two, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
     expect(twoResult.alternateDefinition).toEqual({
       filePath: "src/legacy.js",
       line: 31,
@@ -931,7 +931,7 @@ describe("resolveCodeNavHover", () => {
         rgMatch("./src/old.js", 7, "function charge(a) {", 9),
       ].join("\n"),
     );
-    const threeResult = await resolveCodeNavHover(three, HOVER_REQUEST, "/repo", []);
+    const threeResult = await resolveCodeNavHover(three, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
     expect(threeResult.definition).not.toBeNull();
     expect(threeResult.alternateDefinition).toBeNull();
     expect(threeResult.definition!.otherCandidateCount).toBe(2);
@@ -944,7 +944,7 @@ describe("resolveCodeNavHover", () => {
     );
     const runtime = stubRuntime(refs.join("\n"));
 
-    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, "/repo", []);
+    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
 
     expect(result.definition).toBeNull();
     expect(result.references).toHaveLength(5);
@@ -959,7 +959,7 @@ describe("resolveCodeNavHover", () => {
       },
     };
 
-    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, "/repo", []);
+    const result = await resolveCodeNavHover(runtime, HOVER_REQUEST, { kind: "checkout", cwd: "/repo" }, []);
 
     expect(result.backend).toBe("unavailable");
     expect(result.source).toBe("search");
@@ -1087,7 +1087,7 @@ describeRg("resolveCodeNav against real ripgrep (#1558)", () => {
         side: "new",
         language: "java",
       },
-      root,
+      { kind: "checkout", cwd: root },
       [],
     );
   };
@@ -1182,5 +1182,95 @@ describe("isCodeNavPathAllowed", () => {
     expect(isCodeNavPathAllowed("src/vendor")).toBe(true);
     expect(isCodeNavPathAllowed("./vendor/x.java")).toBe(false);
     expect(isCodeNavPathAllowed("vendor\\x.java")).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Caller-supplied patch as the corpus
+// ---------------------------------------------------------------------------
+
+describe("patch corpus", () => {
+  const patch = [
+    "diff --git a/src/pay.ts b/src/pay.ts",
+    "--- a/src/pay.ts",
+    "+++ b/src/pay.ts",
+    "@@ -10,3 +10,4 @@",
+    " const before = 1;",
+    "-export function charge(old: string) {",
+    "+// Charges the card.",
+    "+export function charge(amount: number) {",
+    " }",
+    "@@ -40,2 +41,3 @@",
+    " recharge(); discharge_all();",
+    "+charge(2);",
+    " done();",
+    "diff --git a/docs/pay.md b/docs/pay.md",
+    "--- a/docs/pay.md",
+    "+++ b/docs/pay.md",
+    "@@ -1 +1 @@",
+    "-x",
+    "+charge is documented here",
+    "",
+  ].join("\n");
+  const request = { symbol: "charge", filePath: "src/pay.ts", line: 42, charStart: 0, side: "new" as const, language: "typescript" };
+  const places = (hits: CodeNavLocation[]) => hits.map((hit) => `${hit.filePath}:${hit.line}`);
+  const noCommands: CodeNavRuntime = {
+    runCommand: async (command) => { throw new Error(`${command} must not run for a patch alone`); },
+  };
+
+  test("searches the patch's new side in process, as whole words, in files of the requested language", async () => {
+    const result = await resolveCodeNav(noCommands, request, { kind: "patch", patch }, []);
+    expect(result).toMatchObject({ backend: "search", searchScope: "patch" });
+    expect(places(result.definitions)).toEqual(["src/pay.ts:12"]);
+    expect(places(result.references)).toEqual(["src/pay.ts:42"]);
+    expect(result.definitions[0]).toMatchObject({ column: 16, snippet: "export function charge(amount: number) {" });
+
+    const anyLanguage = await resolveCodeNav(noCommands, { ...request, language: undefined }, { kind: "patch", patch }, []);
+    expect(places(anyLanguage.references)).toContain("docs/pay.md:1");
+  });
+
+  test("a symbol with regex characters is matched literally", async () => {
+    const dollars = patch.replace("+charge(2);", "+$store.charge$(2);");
+    const result = await resolveCodeNav(noCommands, { ...request, symbol: "$store" }, { kind: "patch", patch: dollars }, []);
+    expect(places(result.references)).toEqual(["src/pay.ts:42"]);
+  });
+
+  test("hover reads the definition's own hunk and never joins it to the next one", async () => {
+    const hover = (text: string) => resolveCodeNavHover(noCommands, request, { kind: "patch", patch: text }, []);
+    expect((await hover(patch)).definition).toMatchObject({
+      line: 12, symbolKind: "function", signature: "export function charge(amount: number) {", doc: "Charges the card.",
+    });
+    // The signature is cut by the end of the hunk; line 41 is not its next line.
+    const cut = patch.replace("@@ -10,3 +10,4 @@", "@@ -10,2 +10,3 @@").replace("(amount: number) {\n }\n", "(\n");
+    expect((await hover(cut)).definition).toMatchObject({ line: 12, signature: "export function charge(" });
+  });
+
+  /** A checkout whose ripgrep reports `hits` and whose files read as `files`. */
+  const checkout = (hits: [string, number, string][], files: Record<string, string>): CodeNavRuntime => ({
+    runCommand: async (_command, args) => args[0] === "--version"
+      ? { stdout: "", stderr: "", exitCode: 0 }
+      : { stdout: hits.map(([path, line, text]) => rgMatch(path, line, text, 0)).join("\n"), stderr: "", exitCode: 0 },
+    readFile: async (path) => files[path] ?? null,
+  });
+
+  test("a file on disk in neither version keeps both searches' hits, one per line, the patch's first", async () => {
+    resetRgCache();
+    const runtime = checkout(
+      [["./src/pay.ts", 12, "charge(drifted);"], ["./src/pay.ts", 90, "charge(90);"], ["./src/other.ts", 3, "charge(3);"]],
+      { "src/pay.ts": "rewritten since\n" },
+    );
+    const result = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, ["src/pay.ts"]);
+    expect(result.searchScope).toBe("head");
+    expect(result.definitions.map((hit) => [hit.line, hit.snippet])).toEqual([[12, "export function charge(amount: number) {"]]);
+    expect(places(result.references)).toEqual(["src/pay.ts:42", "src/pay.ts:90", "src/other.ts:3"]);
+  });
+
+  test("without ripgrep a verified checkout still answers from the patch, and says that is all it searched", async () => {
+    resetRgCache();
+    const runtime: CodeNavRuntime = { runCommand: async () => ({ stdout: "", stderr: "", exitCode: 1 }) };
+    const result = await resolveCodeNav(runtime, request, { kind: "patch", patch, checkout: "/repo" }, []);
+    resetRgCache();
+    expect(result).toMatchObject({ backend: "search", searchScope: "patch" });
+    expect(places(result.definitions)).toEqual(["src/pay.ts:12"]);
   });
 });

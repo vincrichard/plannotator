@@ -195,7 +195,9 @@ import {
 	WorkspaceReviewSession,
 	type WorkspaceDiffType,
 } from "../generated/review-workspace.ts";
+import { readPatchBackedFile, type PatchBacking } from "../generated/patch-backing.ts";
 import {
+	type CodeNavCorpus,
 	type CodeNavRequest,
 	type CodeNavRuntime,
 	CODE_NAV_MAX_FILE_BYTES,
@@ -411,6 +413,12 @@ export async function startReviewServer(options: {
 	project?: string;
 	/** Working directory for agent processes (e.g., --local worktree). Independent of diff pipeline. */
 	agentCwd?: string;
+	/**
+	 * The checkout verified to hold a static patch's base (`resolvePatchBacking`).
+	 * Read-only lookups only, never the session's `agentCwd`. Absent means none.
+	 * Mirrors packages/server/review.ts.
+	 */
+	patchBacking?: PatchBacking;
 	/** Local parent directory containing multiple child VCS repositories. */
 	workspace?: WorkspaceReviewSession;
 	/** Per-PR worktree pool. When set, pr-switch creates worktrees instead of checking out. */
@@ -1882,6 +1890,11 @@ export async function startReviewServer(options: {
 	// otherwise resolve the patch's paths against an unrelated cwd. Mirrors
 	// packages/server/review.ts.
 	const isStaticPatchMode = options.diffType === STATIC_PATCH_DIFF_TYPE;
+	const patchBacking: PatchBacking = isStaticPatchMode && options.patchBacking || { kind: "none" };
+	// A static patch is searchable by itself; a verified checkout adds the rest of its repository.
+	const codeNavCorpus = (): CodeNavCorpus => isStaticPatchMode
+		? { kind: "patch", patch: currentPatch, ...(patchBacking.kind === "checkout" ? { checkout: patchBacking.root } : {}) }
+		: { kind: "checkout", cwd: resolveAgentCwd() };
 	// Image preview capability advert (#1598), beside approvalNotesSupported on
 	// every diff payload. Off where nothing can be read: a static patch has
 	// no repository, and P4 drops binary files from its patch entirely.
@@ -3453,9 +3466,9 @@ export async function startReviewServer(options: {
 			res.writeHead(result.status, result.headers);
 			res.end(result.body ?? undefined);
 		} else if (url.pathname === "/api/file-content" && req.method === "GET") {
-			// No working tree behind a static patch: the patch IS the whole content
+			// No repository behind a static patch: the patch IS the whole content
 			// of the session, so there is nothing to expand into.
-			if (isStaticPatchMode) {
+			if (isStaticPatchMode && patchBacking.kind === "none") {
 				json(res, { error: "File content is unavailable for a static patch review" }, 400);
 				return;
 			}
@@ -3520,6 +3533,11 @@ export async function startReviewServer(options: {
 
 			if (isBinaryPatchFile(currentPatch, filePath)) {
 				json(res, { oldContent: null, newContent: null });
+				return;
+			}
+
+			if (patchBacking.kind === "checkout") {
+				json(res, await readPatchBackedFile(reviewRuntime, patchBacking.root, currentPatch, filePath, oldPath));
 				return;
 			}
 
@@ -3612,7 +3630,7 @@ export async function startReviewServer(options: {
 				json(res, { error: "Code navigation is unavailable for committed GitButler views" }, 400);
 				return;
 			}
-			const hasCodeNavAccess = !!workspace || !!options.gitContext || !!options.agentCwd || !!options.worktreePool;
+			const hasCodeNavAccess = !!workspace || !!options.gitContext || !!options.agentCwd || !!options.worktreePool || isStaticPatchMode;
 			if (!hasCodeNavAccess) {
 				json(res, { error: "Code navigation requires local access" }, 400);
 				return;
@@ -3624,9 +3642,8 @@ export async function startReviewServer(options: {
 					json(res, { error }, 400);
 					return;
 				}
-				const navCwd = resolveAgentCwd();
 				const changedFiles = extractChangedFiles(currentPatch);
-				const result = await resolveCodeNav(piCodeNavRuntime, body, navCwd, changedFiles);
+				const result = await resolveCodeNav(piCodeNavRuntime, body, codeNavCorpus(), changedFiles);
 				json(res, result);
 			} catch (err) {
 				json(res, { error: err instanceof Error ? err.message : "Code navigation failed" }, 500);
@@ -3638,7 +3655,7 @@ export async function startReviewServer(options: {
 				json(res, { error: "Code navigation is unavailable for committed GitButler views" }, 400);
 				return;
 			}
-			const hasCodeNavAccess = !!workspace || !!options.gitContext || !!options.agentCwd || !!options.worktreePool;
+			const hasCodeNavAccess = !!workspace || !!options.gitContext || !!options.agentCwd || !!options.worktreePool || isStaticPatchMode;
 			if (!hasCodeNavAccess) {
 				json(res, { error: "Code navigation requires local access" }, 400);
 				return;
@@ -3650,9 +3667,8 @@ export async function startReviewServer(options: {
 					json(res, { error }, 400);
 					return;
 				}
-				const navCwd = resolveAgentCwd();
 				const changedFiles = extractChangedFiles(currentPatch);
-				const result = await resolveCodeNavHover(piCodeNavRuntime, body, navCwd, changedFiles);
+				const result = await resolveCodeNavHover(piCodeNavRuntime, body, codeNavCorpus(), changedFiles);
 				json(res, result);
 			} catch (err) {
 				json(res, { error: err instanceof Error ? err.message : "Code navigation failed" }, 500);
@@ -3662,7 +3678,8 @@ export async function startReviewServer(options: {
 				json(res, { error: "Code navigation is unavailable for committed GitButler views" }, 400);
 				return;
 			}
-			const hasCodeNavAccess = !!workspace || !!options.gitContext || !!options.agentCwd || !!options.worktreePool;
+			const hasCodeNavAccess = !!workspace || !!options.gitContext || !!options.agentCwd || !!options.worktreePool
+				|| patchBacking.kind === "checkout";
 			if (!hasCodeNavAccess) {
 				json(res, { error: "Code navigation requires local access" }, 400);
 				return;
@@ -3674,6 +3691,12 @@ export async function startReviewServer(options: {
 			}
 			try { validateFilePath(filePath); } catch {
 				json(res, { error: "Invalid path" }, 400);
+				return;
+			}
+			if (patchBacking.kind === "checkout") {
+				const { newContent } = await readPatchBackedFile(reviewRuntime, patchBacking.root, currentPatch, filePath);
+				if (newContent === null) json(res, { error: "File not found" }, 404);
+				else json(res, { content: newContent });
 				return;
 			}
 			try {
