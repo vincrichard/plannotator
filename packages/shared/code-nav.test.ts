@@ -320,13 +320,6 @@ describe("buildRgArgs", () => {
     expect(args[patternIdx]).toContain("\\$scope");
   });
 
-  test("includes max-count", () => {
-    const args = buildRgArgs("x");
-    const idx = args.indexOf("--max-count");
-    expect(idx).toBeGreaterThan(-1);
-    expect(args[idx + 1]).toBe("50");
-  });
-
   test("searches from current directory", () => {
     const args = buildRgArgs("x");
     expect(args[args.length - 1]).toBe(".");
@@ -369,7 +362,7 @@ describe("parseRgJsonOutput", () => {
       JSON.stringify({ type: "summary", data: {} }),
     ].join("\n");
 
-    const result = parseRgJsonOutput(lines, "startServer", "typescript");
+    const { locations: result } = parseRgJsonOutput(lines, "startServer", "typescript");
     expect(result).toHaveLength(1);
     expect(result[0].filePath).toBe("src/server.ts");
     expect(result[0].line).toBe(42);
@@ -389,13 +382,13 @@ describe("parseRgJsonOutput", () => {
       },
     });
 
-    const result = parseRgJsonOutput(lines, "startServer", "typescript");
+    const { locations: result } = parseRgJsonOutput(lines, "startServer", "typescript");
     expect(result[0].kind).toBe("reference");
     expect(result[0].confidence).toBe("possible");
   });
 
   test("skips non-JSON lines", () => {
-    const result = parseRgJsonOutput("not json\n\n", "x");
+    const { locations: result } = parseRgJsonOutput("not json\n\n", "x");
     expect(result).toHaveLength(0);
   });
 
@@ -409,13 +402,13 @@ describe("parseRgJsonOutput", () => {
         submatches: [{ start: 2, end: 13, match: { text: "startServer" } }],
       },
     });
-    const result = parseRgJsonOutput(line, "startServer");
+    const { locations: result } = parseRgJsonOutput(line, "startServer");
     expect(result[0].filePath).toBe("src/server.ts");
   });
 
   test("skips non-match type lines", () => {
     const line = JSON.stringify({ type: "begin", data: { path: { text: "a.ts" } } });
-    const result = parseRgJsonOutput(line, "x");
+    const { locations: result } = parseRgJsonOutput(line, "x");
     expect(result).toHaveLength(0);
   });
 
@@ -430,7 +423,7 @@ describe("parseRgJsonOutput", () => {
         submatches: [{ start: 0, end: 1 }],
       },
     });
-    const result = parseRgJsonOutput(line, "x");
+    const { locations: result } = parseRgJsonOutput(line, "x");
     expect(result[0].snippet.length).toBeLessThanOrEqual(201);
   });
 });
@@ -1290,6 +1283,13 @@ describe("patch corpus", () => {
         .toEqual({ name, definitions: 1, references: 50, capped });
       expect({ name, signature: hover.definition?.signature, capped: hover.capped }).toEqual({ name, signature: "function charge() {}", capped });
     }
+  });
+
+  test("searches the same Ruby files as ripgrep", async () => {
+    const paths = ["lib/a.rb", "tasks/d.rake", "gui.rbw", "a.gemspec", ".irbrc", "config.ru", "Rakefile", "bin/config.ru"];
+    const text = [...paths, "config.run", "rake", "a.rake.txt"].map((path) => added(path, ["charge()"])).join("");
+    const result = await resolveCodeNav(noCommands, { ...request, language: "ruby" }, { kind: "patch", patch: text }, []);
+    expect(result.references.map((hit) => hit.filePath).sort()).toEqual([...paths].sort());
   });
 
   test("a symbol that starts or is a line break finds nothing and ends", async () => {

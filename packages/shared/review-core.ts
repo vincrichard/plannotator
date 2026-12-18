@@ -5,6 +5,8 @@
  * self-contained while review diff logic remains sourced from one module.
  */
 
+// The default import: browser bundles reach this module, and their stub has no named exports.
+import nodePath from "node:path";
 import {
   formatDiffMetadataPathToken,
   formatPatchPathToken,
@@ -2388,11 +2390,11 @@ export async function getFileContentsForDiff(
   };
 }
 
+/** Both paths canonical. By the platform's own rules: `\` is an ordinary character in a POSIX name. */
 function isPathInside(root: string, child: string): boolean {
-  const normalize = (value: string) => value.replace(/\\/g, "/").replace(/\/+$/, "");
-  const r = normalize(root);
-  const c = normalize(child);
-  return c === r || c.startsWith(`${r}/`);
+  const path = nodePath.relative(root, child);
+  // Absolute when the two are on different Windows drives.
+  return path !== ".." && !path.startsWith(`..${nodePath.sep}`) && !nodePath.isAbsolute(path);
 }
 
 /**
@@ -2833,8 +2835,10 @@ export const STATIC_PATCH_DIFF_TYPE = "static-patch";
  * `"patch"` means static-patch mode: the diff is not a view of any working
  * tree, so every affordance that would act on one (staging, hunk-context
  * expansion, open-in-app, diff-type / base switching, commit history, baseline
- * freshness) is unavailable and the corresponding endpoints answer 400. Code
- * navigation searches the patch itself, plus the rest of the repository when
- * the patch was verified to belong to it (`resolvePatchBacking`).
+ * freshness) is unavailable and the endpoints that act answer 400. Code
+ * navigation searches the patch itself. When the patch was verified to belong
+ * to a repository (`resolvePatchBacking`), navigation also covers the rest of
+ * it and `/api/file-content` serves its files for previews; without one,
+ * `/api/file-content` answers 400 too.
  */
 export type ReviewSourceKind = "vcs" | "patch";

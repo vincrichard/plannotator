@@ -6,7 +6,7 @@
  */
 
 import { quoteSourceLine, type SourceLineQuote } from "@plannotator/core/source-line";
-import { readPatchSections, readPatchedVersions, type PatchSection } from "./patch-backing";
+import { readPatchSectionFiles, readPatchSections, type PatchSection } from "./patch-backing";
 import type { ReviewGitRuntime } from "./review-core";
 
 function validateFilePath(filePath: string): void {
@@ -205,7 +205,7 @@ const LANGUAGE_FILES: Record<string, RegExp> = {
   go: /\.go$/,
   rust: /\.rs$/,
   java: /\.(?:java|jspx?|properties)$/,
-  ruby: /(?:\.(?:rb|gemspec)|(?:^|\/)(?:Gemfile|Rakefile))$/,
+  ruby: /(?:\.(?:rbw?|rake|gemspec)|(?:^|\/)(?:Gemfile|Rakefile|\.irbrc|config\.ru))$/,
   cpp: /\.(?:[ch]|[ch]pp|[ch]xx|cc|hh|inl)$/i,
   c: /\.(?:c|h|cats)$/i,
 };
@@ -379,13 +379,15 @@ export function buildRgArgs(
    * siblings even if the directory name looks like tool output.
    */
   originFilePath?: string,
+  /** Find only lines that look like a definition of the symbol. */
+  definitionsOnly = false,
 ): string[] {
   const args: string[] = [
     "--json",
     "--line-number",
     "--column",
     "--max-count",
-    "50",
+    String(RG_MAX_COUNT),
     "--max-filesize",
     "1M",
     "--no-messages",
@@ -418,7 +420,12 @@ export function buildRgArgs(
     if (rgType) args.push("--type", rgType);
   }
 
-  args.push("--word-regexp", "--", escapeRegex(symbol), ".");
+  if (definitionsOnly) {
+    for (const { matcher } of definitionMatchers(symbol, language)) args.push("--regexp", matcher.source);
+    args.push("--", ".");
+  } else {
+    args.push("--word-regexp", "--", escapeRegex(symbol), ".");
+  }
 
   return args;
 }
@@ -434,7 +441,12 @@ interface RgMatchData {
   submatches: Array<{ start: number; end: number }>;
 }
 
+/** Locations of each kind kept from a whole search. */
 const PARSE_CAP = 500;
+/** Locations of each kind kept per file. */
+const MAX_MATCHES_PER_FILE = 50;
+/** Lines ripgrep reports per file: one that reaches it has more than is kept of one kind or the other, so no cut goes unseen. */
+const RG_MAX_COUNT = 2 * MAX_MATCHES_PER_FILE + 1;
 
 function toLocation(
   filePath: string,
@@ -461,12 +473,14 @@ export function parseRgJsonOutput(
   language?: string,
   /** Hits in other files are dropped before they count toward the cap. */
   isWanted: (filePath: string) => boolean = () => true,
-): CodeNavLocation[] {
+): { locations: CodeNavLocation[]; capped: boolean } {
   const locations: CodeNavLocation[] = [];
+  const total = { definition: 0, reference: 0 };
+  const perFile = new Map<string, { definition: number; reference: number }>();
+  let capped = false;
   const lines = stdout.split("\n");
 
   for (const line of lines) {
-    if (locations.length >= PARSE_CAP) break;
     if (!line.trim()) continue;
 
     let parsed: { type: string; data: RgMatchData };
@@ -479,16 +493,35 @@ export function parseRgJsonOutput(
     if (parsed.type !== "match") continue;
 
     const d = parsed.data;
-    const column = d.submatches?.[0]?.start ?? 0;
     const filePath = d.path.text.startsWith("./")
       ? d.path.text.slice(2)
       : d.path.text;
 
     if (!isWanted(filePath)) continue;
-    locations.push(toLocation(filePath, d.line_number, column, d.lines.text, symbol, language));
+    const { kind } = classifyMatchDetailed(d.lines.text.trimEnd(), symbol, language);
+    const file = perFile.get(filePath) ?? { definition: 0, reference: 0 };
+    perFile.set(filePath, file);
+    if (file[kind] >= MAX_MATCHES_PER_FILE) {
+      capped = true;
+      continue;
+    }
+    if (total[kind] >= PARSE_CAP) {
+      capped = true;
+      break; // Every further line costs time, and a search can report hundreds of thousands.
+    }
+    file[kind]++;
+    total[kind]++;
+    locations.push(toLocation(filePath, d.line_number, symbolStart(d, symbol), d.lines.text, symbol, language));
   }
 
-  return locations;
+  return { locations, capped };
+}
+
+/** Where the symbol is in the line; a definition search matches the text around it too. */
+function symbolStart({ lines, submatches }: RgMatchData, symbol: string): number {
+  const start = submatches?.[0]?.start ?? 0;
+  const at = Buffer.from(lines.text).indexOf(symbol, start);
+  return at === -1 ? start : at;
 }
 
 // ---------------------------------------------------------------------------
@@ -652,19 +685,29 @@ async function searchCheckout(
   }
   if (!rgAvailable) return { status: "unavailable", locations: [], capped: false };
 
-  const args = buildRgArgs(request.symbol, request.language, request.filePath);
-  const result = await runtime.runCommand("rg", args, { cwd, timeoutMs });
+  const deadline = Date.now() + timeoutMs;
+  const search = async (definitionsOnly: boolean) => {
+    const args = buildRgArgs(request.symbol, request.language, request.filePath, definitionsOnly);
+    const result = await runtime.runCommand("rg", args, { cwd, timeoutMs: Math.max(1, deadline - Date.now()) });
+    // Exit code 1 = no matches (normal), exit code 2 = error
+    if (result.exitCode === 2) return null;
+    return parseRgJsonOutput(
+      result.stdout,
+      request.symbol,
+      request.language,
+      (path) => isCodeNavPathAllowed(path, request.filePath) && isWanted(path),
+    );
+  };
 
-  // Exit code 1 = no matches (normal), exit code 2 = error
-  if (result.exitCode === 2) return { status: "failed", locations: [], capped: false };
-
-  const locations = parseRgJsonOutput(
-    result.stdout,
-    request.symbol,
-    request.language,
-    (path) => isCodeNavPathAllowed(path, request.filePath) && isWanted(path),
-  );
-  return { status: "ok", locations, capped: locations.length >= PARSE_CAP };
+  const found = await search(false);
+  if (!found) return { status: "failed", locations: [], capped: false };
+  // Uses that were cut short may have hidden a definition after them.
+  const definitions = found.capped ? await search(true) : null;
+  if (!definitions) return { status: "ok", ...found };
+  const key = (location: CodeNavLocation) => `${location.line}:${location.filePath}`;
+  const known = new Set(found.locations.map(key));
+  const more = definitions.locations.filter((location) => location.kind === "definition" && !known.has(key(location)));
+  return { status: "ok", locations: [...found.locations, ...more], capped: true };
 }
 
 /** Source lines holding a location, and its index in them. */
@@ -674,9 +717,6 @@ interface CorpusSearch extends RgSearch {
   searchScope: CodeNavResponse["searchScope"];
   linesAt: LinesAt;
 }
-
-/** Uses kept per file searched in process, as ripgrep's `--max-count`; definitions have as much room of their own. */
-const MAX_MATCHES_PER_FILE = 50;
 
 /** A slice of a string keeps all of it in memory, and a hit must not keep its file. */
 const detached = (text: string) => Buffer.from(text, "utf16le").toString("utf16le");
@@ -759,11 +799,11 @@ async function searchPatch(
   }
 
   const { git } = runtime;
-  const versions = (files: PatchSection[]) => git ? readPatchedVersions(git, checkout, sections, files, CODE_NAV_MAX_FILE_BYTES, request.symbol) : [];
+  const versions = (files: PatchSection[]) => git ? readPatchSectionFiles(git, checkout, sections, files, CODE_NAV_MAX_FILE_BYTES, request.symbol) : [];
   if (!git) wanted.forEach(searchHunks);
-  for await (const { section, content } of versions(wanted)) {
-    if (content === null) searchHunks(section);
-    else add(searchText(content, 1, section.file.path, request));
+  for await (const { section, file } of versions(wanted)) {
+    if (file.newContent === null) searchHunks(section);
+    else add(searchText(file.newContent, 1, section.file.path, request));
   }
   locations.push(...onDisk.locations);
 
@@ -773,8 +813,8 @@ async function searchPatch(
       const section = sections.owners.get(loc.filePath);
       if (!section) return diskLinesAt(runtime, loc, checkout);
       // Read again rather than kept: only the chosen definition is ever needed.
-      for await (const { content } of versions([section])) {
-        if (content !== null) return { lines: content.split("\n"), index: loc.line - 1 };
+      for await (const { file } of versions([section])) {
+        if (file.newContent !== null) return { lines: file.newContent.split("\n"), index: loc.line - 1 };
       }
       return hunkLinesAt(section, loc);
     },

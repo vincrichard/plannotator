@@ -1,6 +1,6 @@
 /** Which file of a patch a path means: shared by the server's search and the browser's preview. */
 import { describe, expect, test } from "bun:test";
-import { parseDiffToFiles, patchFileOwners } from "./diff-files";
+import { parseDiffToFiles, patchFileOwners, splitPatchDiffs } from "./diff-files";
 
 const edit = (path: string, text: string) => `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+${text}\n`;
 const move = (verb: "rename" | "copy", from: string, to: string) => `diff --git a/${from} b/${to}\nsimilarity index 100%\n${verb} from ${from}\n${verb} to ${to}\n`;
@@ -31,6 +31,37 @@ describe("patchFileOwners", () => {
     expect(owned(move("rename", "a.ts", "b.ts") + mail() + edit("a.ts", "again"))).toEqual({ "a.ts": "a.ts again", "b.ts": "b.ts renamed" });
     // Within one diff both files are named after the same starting version, whatever their order.
     expect(owned(move("rename", "a.ts", "b.ts") + move("rename", "b.ts", "a.ts"))).toEqual({ "a.ts": "a.ts renamed", "b.ts": "b.ts renamed" });
+  });
+
+  describe("newest commit first", () => {
+    const version = (path: string, from: string, to: string, text: string) => edit(path, text).replace("1111111..2222222", `${from}..${to}`);
+    const log = `\ncommit ${"b".repeat(40)}\nAuthor: A\n\n    message\n\n`;
+    const newest = version("a.ts", "bbbbbbb", "ccccccc", "two");
+    const oldest = version("a.ts", "aaaaaaa", "bbbbbbb", "one");
+
+    test("the versions tell the order, whatever the commits' headers look like", () => {
+      for (const header of [log, mail(), ""]) {
+        expect({ header, owned: owned(newest + header + oldest) }).toEqual({ header, owned: { "a.ts": "a.ts two" } });
+        expect({ header, owned: owned(oldest + header + newest) }).toEqual({ header, owned: { "a.ts": "a.ts two" } });
+      }
+    });
+
+    test("with no version to go by, or one that fits both ways, it is git log's order", () => {
+      const moves = [move("rename", "b.ts", "c.ts"), move("rename", "a.ts", "b.ts")] as const;
+      const chained = { "a.ts": "c.ts renamed", "b.ts": "c.ts renamed", "c.ts": "c.ts renamed" };
+      expect(owned(moves[0] + log + moves[1])).toEqual(chained);
+      expect(owned(moves[1] + mail() + moves[0])).toEqual(chained);
+      const revert = version("a.ts", "bbbbbbb", "aaaaaaa", "reverted");
+      expect(owned(revert + log + oldest)).toEqual({ "a.ts": "a.ts reverted" });
+      expect(owned(oldest + mail() + revert)).toEqual({ "a.ts": "a.ts reverted" });
+    });
+  });
+
+  test("a symlink that becomes a file is one diff, and the file has the name", () => {
+    const created = `diff --git a/b.ts b/b.ts\nnew file mode 100644\nindex 0000000..3333333\n--- /dev/null\n+++ b/b.ts\n@@ -0,0 +1 @@\n+file\n`;
+    const files = parseDiffToFiles(edit("a.ts", "new") + drop("b.ts").replace("100644", "120000") + created + move("copy", "a.ts", "c.ts"));
+    expect(splitPatchDiffs(files)).toHaveLength(1);
+    expect(patchFileOwners(files).get("b.ts")).toBe(files[2]!);
   });
 
   test("a commit message is not read as a file's header", () => {

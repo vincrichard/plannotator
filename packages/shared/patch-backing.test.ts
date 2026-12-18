@@ -3,14 +3,15 @@
  * reading the reviewed version of its files. Real git repositories: every
  * answer here depends on what git does with the ids in a patch.
  */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runtime as git } from "../server/git";
 import { applyPatchHunks, parsePatchHunks } from "./patch-hunks";
-import { readPatchBackedFile, resolvePatchBacking } from "./patch-backing";
+import { readPatchBackedFile, readPatchSectionFiles, readPatchSections, resolvePatchBacking } from "./patch-backing";
+import type { ReviewGitRuntime } from "./review-core";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -126,6 +127,30 @@ describe("resolvePatchBacking ties the patch to its paths", () => {
     expect(await kindOf(patch, root)).toBe("none");
   });
 
+  test("holding what the patch produces is no proof: every repository can have the empty file", async () => {
+    const { patch } = repoWithPatch({ "a.ts": numbered(9) }, (dir) => write(dir, { "a.ts": "" }));
+    const { root } = repoWithPatch({ "a.ts": "", "different.ts": numbered(9) }, () => {});
+    expect(await kindOf(patch, root)).toBe("none");
+  });
+
+  test("accepts a base that only a merge produced, from a branch without it", async () => {
+    const { source } = repoWithPatch({ "a.ts": numbered(40) }, () => {});
+    const commit = (edits: Record<number, string>) => {
+      write(source, { "a.ts": numbered(40, edits) });
+      run(source, "commit", "-qam", "edit");
+    };
+    run(source, "checkout", "-qb", "side");
+    commit({ 35: "side" });
+    run(source, "checkout", "-q", "main");
+    commit({ 3: "main" });
+    run(source, "branch", "elsewhere");
+    run(source, "merge", "-q", "--no-edit", "side");
+    write(source, { "a.ts": numbered(40, { 3: "main", 35: "side", 20: "new" }) });
+    const patch = run(source, "diff");
+    run(source, "checkout", "-qf", "elsewhere");
+    expect(await kindOf(patch, source)).toBe("checkout");
+  });
+
   test("refuses a patch whose paths start below a folder, even when the root has a file of that name", async () => {
     for (const extra of [{}, { "a.ts": "another file\n" }]) {
       const { source, root, patch } = repoWithPatch(
@@ -171,7 +196,7 @@ describe("resolvePatchBacking ties the patch to its paths", () => {
 });
 
 describe("a patch of several commits", () => {
-  /** `steps` committed one after another, as `git format-patch --stdout` mails them. */
+  /** `steps` committed one after another, as `git format-patch --stdout` mails them and as `git log -p` prints them. */
   function series(base: Files, steps: ((root: string) => void)[]) {
     const { source, root } = repoWithPatch(base, () => {});
     for (const [i, step] of steps.entries()) {
@@ -179,8 +204,75 @@ describe("a patch of several commits", () => {
       run(source, "add", "-A");
       run(source, "commit", "-q", "-m", `step ${i}`);
     }
-    return { root, patch: run(source, "format-patch", "--stdout", "-M", "-C", `-${steps.length}`) };
+    return {
+      source, root,
+      patch: run(source, "format-patch", "--stdout", "-M", "-C", `-${steps.length}`),
+      log: run(source, "log", "-p", "-M", `-${steps.length}`),
+    };
   }
+  const move = (dir: string, from: string, to: string) => run(dir, "mv", from, to);
+
+  test("`git log -p` prints the newest commit first, and reads the same", async () => {
+    const newest = `top\n${numbered(30, { 3: "three", 20: "twenty" })}`;
+    const { source, root, patch, log } = series({ "a.ts": numbered(30), "b.ts": "I am B\n", "x.ts": "I am X\n" }, [
+      (dir) => { write(dir, { "a.ts": numbered(30, { 3: "three" }) }); move(dir, "b.ts", "c.ts"); },
+      (dir) => { write(dir, { "a.ts": newest }); move(dir, "x.ts", "b.ts"); },
+    ]);
+    for (const text of [patch, log]) for (const dir of [source, root]) {
+      expect((await resolvePatchBacking(git, text, dir)).kind).toBe("checkout");
+      const read = async (path: string) => (await readPatchBackedFile(git, dir, text, path)).newContent;
+      expect(await read("a.ts")).toBe(newest);
+      // On an unapplied checkout b.ts still is the file the first commit moves away.
+      expect([await read("b.ts"), await read("c.ts")]).toEqual(["I am X\n", "I am B\n"]);
+    }
+  });
+
+  test("a file renamed by one commit and edited by the next is traced to its name in the base", async () => {
+    const edited = numbered(30, { 5: "edit" });
+    const { root, patch } = series({ "a.ts": numbered(30) }, [
+      (dir) => move(dir, "a.ts", "b.ts"),
+      (dir) => move(dir, "b.ts", "c.ts"),
+      (dir) => write(dir, { "c.ts": edited }),
+    ]);
+    expect((await resolvePatchBacking(git, patch, root)).kind).toBe("checkout");
+    expect(await readPatchBackedFile(git, root, patch, "c.ts")).toEqual({ oldContent: numbered(30), newContent: edited });
+    // The old name must be where the content was: elsewhere it is another repository's file.
+    const { root: foreign } = repoWithPatch({ "b.ts": "else\n", "other.ts": numbered(30) }, () => {});
+    expect((await resolvePatchBacking(git, patch, foreign)).kind).toBe("none");
+  });
+
+  /** The git processes `use` starts. */
+  async function counting(use: (counted: ReviewGitRuntime) => Promise<void>): Promise<number> {
+    let calls = 0;
+    await use({
+      ...git,
+      runGit: (...args) => { calls++; return git.runGit(...args); },
+      runGitBytes: (...args) => { calls++; return git.runGitBytes!(...args); },
+    });
+    return calls;
+  }
+
+  test("git runs a handful of times, however many files and commits there are", async () => {
+    const files = (edit: string): Files => Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i}.ts`, `${numbered(9)}${edit}${i}\n`]));
+    const steps = Array.from({ length: 6 }, (_, step) => (dir: string) => write(dir, files(`step ${step} `)));
+    const { root, patch } = series(files("base "), steps);
+    const spaced = repoWithPatch(files("base "), (dir) => write(dir, Object.fromEntries(
+      Object.entries(files("after ")).map(([path, text]) => [path, text.replaceAll("line", " line")]))), ["-w"]);
+    for (const [name, dir, text, last] of [["series", root, patch, "step 5 3"], ["-w", spaced.source, spaced.patch, "after 3"]] as const) {
+      const calls = await counting(async (counted) => {
+        for (let pass = 0; pass < 2; pass++) {
+          const sections = readPatchSections(text);
+          const read = new Map<string, string | null>();
+          for await (const { section, file } of readPatchSectionFiles(counted, dir, sections, [...new Set(sections.owners.values())], 1e6)) {
+            read.set(section.file.path, file.newContent);
+          }
+          expect({ name, files: read.size, last: read.get("f3.ts")?.split("\n").at(-2) }).toEqual({ name, files: 12, last });
+        }
+      });
+      // One lookup for the ids (two for -w: the results as well), then one read a pass (two for -w).
+      expect({ name, calls }).toEqual({ name, calls: name === "-w" ? 6 : 3 });
+    }
+  });
 
   test("each file reads as its last commit leaves it, though the version in between exists nowhere", async () => {
     const first = numbered(30, { 3: "three" });
@@ -247,6 +339,21 @@ describe("readPatchBackedFile", () => {
     expect(await readPatchBackedFile(git, root, patch, "a.ts")).toEqual(reviewed);
   });
 
+  test("a version the repository lacked is found once it arrives", async () => {
+    const after = "if (x) {\n  run();\n}\nfinish\n";
+    const { root, patch } = repoWithPatch({ "a.ts": "if (x) {\nrun();\n}\nend\n" }, (dir) => write(dir, { "a.ts": after }), ["-w"]);
+    const read = async () => (await readPatchBackedFile(git, root, patch, "a.ts")).newContent;
+    try {
+      expect(await read()).toBeNull();
+      write(root, { "elsewhere.txt": after });
+      run(root, "hash-object", "-w", "elsewhere.txt");
+      setSystemTime(Date.now() + 60_000);
+      expect(await read()).toBe(after);
+    } finally {
+      setSystemTime();
+    }
+  });
+
   test("a patch edited by hand is not shown as the version the repository already holds", async () => {
     const { source, patch } = repoWithPatch({ "a.ts": "context\nbefore\nend\n" }, (dir) => write(dir, { "a.ts": "context\nafter\nend\n" }));
     const nothing = { oldContent: null, newContent: null };
@@ -282,6 +389,50 @@ describe("readPatchBackedFile", () => {
     }
   });
 
+  test("a pure rename never reads another file that has its new name", async () => {
+    const moved = (extra: Files = {}) => repoWithPatch({ "a.ts": numbered(9), "old.ts": "reviewed\n", ...extra }, (dir) => {
+      write(dir, { "a.ts": numbered(9, { 4: "changed" }) });
+      run(dir, "mv", "old.ts", "new.ts");
+    });
+    const { root, source, patch } = moved();
+    expect(patch).toContain("rename from old.ts");
+    const read = async (dir: string, text = patch, path = "new.ts") => (await readPatchBackedFile(git, dir, text, path)).newContent;
+    write(root, { "new.ts": "untracked\n" });
+    expect(await read(root)).toBe("reviewed\n");
+    run(source, "commit", "-qam", "applied");
+    write(source, { "new.ts": "edited since\n", "old.ts": "untracked\n" });
+    expect(await read(source)).toBe("reviewed\n");
+    // With neither state of the patch in HEAD, two candidates are one too many.
+    write(root, { "a.ts": "rewritten\n" });
+    run(root, "add", "-A");
+    run(root, "commit", "-qm", "both names taken");
+    expect(await read(root)).toBeNull();
+
+    const [x, y] = ["first ", "second "].map((word) => word.repeat(99).replaceAll(" ", "\n")) as [string, string];
+    const { root: before, source: applied, patch: swap } = repoWithPatch({ "a.ts": numbered(9), "x.ts": x, "y.ts": y }, (dir) => {
+      write(dir, { "a.ts": numbered(9, { 4: "changed" }), "x.ts": y, "y.ts": x });
+    }, ["-B"]);
+    expect(swap.match(/^rename from/gm)).toHaveLength(2);
+    run(applied, "commit", "-qam", "applied");
+    for (const dir of [before, applied]) expect([await read(dir, swap, "x.ts"), await read(dir, swap, "y.ts")]).toEqual([y, x]);
+  });
+
+  test("a copy made in the same commit as a symlink becoming a file is still taken before its source changed", async () => {
+    const { source } = repoWithPatch({ "a.txt": numbered(30) }, (dir) => symlinkSync("a.txt", join(dir, "b")));
+    run(source, "commit", "-qam", "link");
+    const root = join(tempDir(), "clone");
+    run(source, "clone", "-q", "--no-local", source, root);
+    rmSync(join(source, "b"));
+    write(source, { "a.txt": numbered(30, { 4: "CHANGED" }), b: "a file now\n", "c.txt": numbered(30) });
+    run(source, "add", "-A");
+    const patch = run(source, "diff", "--cached", "-C");
+    expect(patch).toContain("deleted file mode 120000");
+    expect(patch).toContain("copy from a.txt");
+    expect((await resolvePatchBacking(git, patch, root)).kind).toBe("checkout");
+    expect((await readPatchBackedFile(git, root, patch, "c.txt")).newContent).toBe(numbered(30));
+    expect((await readPatchBackedFile(git, root, patch, "b")).newContent).toBe("a file now\n");
+  });
+
   test("a file over the 5 MiB limit is not read, though the patch spells it out", async () => {
     const limit = 5 * 1024 * 1024;
     const { root, patch } = repoWithPatch({ "a.ts": "a\n" }, (dir) => write(dir, { "at.ts": "x".repeat(limit - 1) + "\n", "over.ts": "y".repeat(limit) + "\n" }));
@@ -298,6 +449,13 @@ describe("readPatchBackedFile", () => {
     for (const path of ["link.ts", "linked-folder/secret.ts", `../${outside.split("/").at(-1)}/secret.ts`, join(outside, "secret.ts"), "absent.ts"]) {
       expect({ path, file: await readPatchBackedFile(git, root, patch, path) }).toEqual({ path, file: { oldContent: null, newContent: null } });
     }
+  });
+
+  test.skipIf(process.platform === "win32")("a folder next to the repository whose name holds a backslash is not inside it", async () => {
+    const { root, patch } = fixture();
+    write(`${root}\\sibling`, { "secret.ts": "secret\n" });
+    symlinkSync(`${root}\\sibling`, join(root, "linked-folder"));
+    expect(await readPatchBackedFile(git, root, patch, "linked-folder/secret.ts")).toEqual({ oldContent: null, newContent: null });
   });
 });
 

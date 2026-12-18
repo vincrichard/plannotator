@@ -125,27 +125,71 @@ export function isCopiedFile(file: DiffFile): boolean {
   return patchFileHeader(file.patch).some((line) => line.startsWith("copy from "));
 }
 
+/** Whether two blob ids, each possibly abbreviated, can be the same one. */
+export const isSameBlobId = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
+
+/** Git shows a path that becomes another kind of file (a symlink, say) as deleted and then created, in one diff. */
+function isTypeChange(before: DiffFile | undefined, after: DiffFile): boolean {
+  const kind = (file: DiffFile) => /^(?:new|deleted) file mode (\d{3})/m.exec(patchFileHeader(file.patch).join("\n"))?.[1];
+  return before?.path === after.path && before.status === "deleted" && after.status === "added" && kind(before) !== kind(after);
+}
+
 /**
- * The diffs a patch is made of, in order: one for `git diff`, one per commit
- * for `git format-patch --stdout` or `git log -p`. Files of one diff all start
- * from the same version; those of the next start from its result.
+ * Whether the diffs run from the newest commit to the oldest, as `git log -p`
+ * prints them. The versions tell: going forward, a file starts from what an
+ * earlier diff made of it. Without a file that says so, `logged` decides.
+ */
+function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
+  const startedFrom = new Map<string, string>();
+  const ledTo = new Map<string, string>();
+  let forward = 0;
+  let backward = 0;
+  for (const diff of diffs) {
+    const versions = diff.flatMap((file) => {
+      const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/m.exec(patchFileHeader(file.patch).join("\n"));
+      return index ? [{ from: file.oldPath ?? file.path, to: file.path, old: index[1]!, new: index[2]! }] : [];
+    });
+    for (const version of versions) {
+      const follows = isSameBlobId(ledTo.get(version.from) ?? "-", version.old);
+      const precedes = isSameBlobId(startedFrom.get(version.to) ?? "-", version.new);
+      // A change and its revert fit both ways.
+      if (follows && !precedes) forward++;
+      if (precedes && !follows) backward++;
+    }
+    for (const version of versions) {
+      startedFrom.set(version.from, version.old);
+      ledTo.set(version.to, version.new);
+    }
+  }
+  return backward === forward ? logged : backward > forward;
+}
+
+/**
+ * The diffs a patch is made of, oldest first: one for `git diff`, one per
+ * commit for `git format-patch --stdout` or `git log -p`. Files of one diff all
+ * start from the same version; those of the next start from its result.
  */
 export function splitPatchDiffs<T extends DiffFile>(files: T[]): T[][] {
   const diffs: T[][] = [];
   let paths = new Set<string>();
   let startsCommit = true;
+  let logged = false;
+  let previous: T | undefined;
   for (const file of files) {
     // One diff names each file once.
-    if (startsCommit || paths.has(file.path)) {
+    if (startsCommit || (paths.has(file.path) && !isTypeChange(previous, file))) {
       diffs.push([]);
       paths = new Set();
     }
     diffs.at(-1)!.push(file);
     paths.add(file.path);
+    previous = file;
     // Content lines carry a marker, so this can only be the next commit's own header.
-    startsCommit = /^(?:From|commit) [0-9a-f]{40,64}\b/m.test(file.patch);
+    const header = /^(From|commit) [0-9a-f]{40,64}\b/m.exec(file.patch);
+    startsCommit = !!header;
+    logged ||= header?.[1] === "commit";
   }
-  return diffs;
+  return diffs.length > 1 && isNewestFirst(diffs, logged) ? diffs.reverse() : diffs;
 }
 
 /**

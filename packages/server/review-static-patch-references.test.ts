@@ -328,6 +328,30 @@ for (const [runtime, startServer] of [["Bun", startBunReviewServer], ["Pi", star
       });
     });
 
+    test.if(hasRipgrep)("a definition after more uses than ripgrep lists is still found in a file the patch leaves alone", async () => {
+      const uses = (symbol: string, count: number) => `${symbol}();\n`.repeat(count);
+      const { root, patch } = repoAndDiff({
+        "a.ts": "const before = 1;\n",
+        "all.ts": `${uses("fits", 50)}export function fits() {}\n`,
+        "cut.ts": `${uses("late", 51)}export function late() {}\n`,
+        "far.ts": `${uses("deep", 400)}/* é */ export function deep() {}\n`,
+      }, (git, write) => {
+        write("a.ts", "const after = 1;\n");
+        return git("diff");
+      });
+      const server = await start({ rawPatch: patch, patchBacking: await resolvePatchBacking(gitRuntime, patch, root) });
+      try {
+        const answers = await Promise.all(["fits", "late", "deep"].map(async (symbol) => {
+          const { definitions, references, stats } = await (await post(`${server.url}/api/code-nav/resolve`,
+            { symbol, filePath: "a.ts", line: 1, charStart: 0, side: "new", language: "typescript" })).json();
+          return [definitions.map((hit: any) => `${hit.filePath}:${hit.line}:${hit.column}`), references.length, stats.capped];
+        }));
+        expect(answers).toEqual([[["all.ts:51:16"], 50, false], [["cut.ts:52:16"], 50, true], [["far.ts:401:25"], 50, true]]);
+      } finally {
+        server.stop();
+      }
+    });
+
     test.if(hasRipgrep)("a hunk that points outside its file, or a file over the limit, costs only that file", async () => {
       const { root, patch } = repoAndDiff({ "a.ts": "const before = 1;\n" }, (git, write) => {
         write("a.ts", "const marker = 1;\n");

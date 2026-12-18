@@ -11,7 +11,7 @@
  * contacts a remote, whatever the review's remote-check setting.
  */
 import { createHash } from "node:crypto";
-import { isCopiedFile, parseDiffToFiles, patchFileHeader, patchFileOwners, splitPatchDiffs, type DiffFile } from "@plannotator/core/diff-files";
+import { isSameBlobId, parseDiffToFiles, patchFileHeader, patchFileOwners, splitPatchDiffs, type DiffFile } from "@plannotator/core/diff-files";
 import { applyPatchHunks, isPatchResultIgnoringSpace, parsePatchHunks, type PatchHunk } from "./patch-hunks";
 import { MAX_REVIEW_FILE_CONTENT_BYTES, readContainedFileBytes, type GitCommandOptions, type ReviewGitRuntime } from "./review-core";
 
@@ -30,6 +30,10 @@ const UNAVAILABLE: PatchBackedFile = { oldContent: null, newContent: null };
 const LOOKUP: GitCommandOptions = { interaction: "forbid", lazyFetch: "forbid", timeoutMs: 5_000 };
 /** Source text held at once while going through every file of a large patch. */
 const READ_BATCH_BYTES = 2 * 1024 * 1024;
+/** How long a blob the repository lacked is not looked for again; it may arrive with a fetch or a commit. */
+const MISSING_FOR_MS = 10_000;
+/** Files compared with HEAD to tell whether a checkout has the patch. */
+const STATE_PROBES = 50;
 
 /** One file of one diff in the patch. */
 export interface PatchSection {
@@ -41,27 +45,54 @@ export interface PatchSection {
   sameContent: boolean;
   /** A submodule pointer names a commit of another repository, not a file. */
   isSubmodule: boolean;
-  /** Which of the patch's diffs (commits) this belongs to. */
-  diff: number;
+  /**
+   * The version this section starts from: what an earlier commit of the patch
+   * wrote, or else a file of the patch's base. Pure renames and copies on the
+   * way are followed, so `path` is the name the content had there.
+   */
+  from: { writer?: PatchSection; path: string };
 }
 
 export interface PatchSections {
   all: PatchSection[];
   /** See `patchFileOwners`: the section that has the last word on each path the patch names. */
   owners: Map<string, PatchSection>;
+  /** Every path the patch takes from its base, with its blob id where a section names one. */
+  base: Map<string, string | undefined>;
 }
+
+/** A review asks about the same patch over and over. */
+let latest: { patch: string; sections: PatchSections } | undefined;
 
 export function readPatchSections(patch: string): PatchSections {
+  if (latest?.patch === patch) return latest.sections;
   const files = parseDiffToFiles(patch);
-  const all = splitPatchDiffs(files).flatMap((diff, i) => diff.map((file) => describeSection(file, i)));
+  const all: PatchSection[] = [];
+  const base: PatchSections["base"] = new Map();
+  const writers = new Map<string, PatchSection>();
+  for (const diff of splitPatchDiffs(files)) {
+    // Files of one diff all start from the version before it.
+    const sections = diff.map((file) => {
+      const writer = writers.get(formerPath(file));
+      return describeSection(file, writer?.sameContent ? writer.from : { writer, path: formerPath(file) });
+    });
+    for (const section of sections) {
+      all.push(section);
+      if (section.file.status !== "deleted") writers.set(section.file.path, section);
+      const { writer, path } = section.from;
+      if (!writer && section.file.status !== "added") base.set(path, base.get(path) ?? section.blobs?.old ?? undefined);
+    }
+  }
   const sectionOf = new Map(all.map((section) => [section.file, section]));
-  return {
-    all,
-    owners: new Map([...patchFileOwners(files)].map(([path, file]) => [path, sectionOf.get(file)!])),
-  };
+  const owners = new Map([...patchFileOwners(files)].map(([path, file]) => [path, sectionOf.get(file)!]));
+  latest = { patch, sections: { all, owners, base } };
+  return latest.sections;
 }
 
-function describeSection(file: DiffFile, diff: number): PatchSection {
+/** The name a file had before its section. */
+const formerPath = (file: DiffFile) => file.oldPath ?? file.path;
+
+function describeSection(file: DiffFile, from: PatchSection["from"]): PatchSection {
   const header = patchFileHeader(file.patch).join("\n");
   const index = /^index ([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})(?: (\d+))?$/m.exec(header);
   const id = (value: string) => (/^0+$/.test(value) ? null : value);
@@ -76,38 +107,76 @@ function describeSection(file: DiffFile, diff: number): PatchSection {
     sameContent: !index && !hunks.length && file.status !== "added" && file.status !== "deleted"
       && !/^(?:Binary files |GIT binary patch)/m.test(file.patch),
     isSubmodule: index?.[3] === "160000" || /^(?:new|deleted) file mode 160000$/m.test(header),
-    diff,
+    from,
   };
-}
-
-/** The name a section's file had before it. */
-const formerPath = (section: PatchSection) => section.file.oldPath ?? section.file.path;
-
-/** The last section of an earlier commit to write `path`. */
-function earlierSection(sections: PatchSections, path: string, diff: number): PatchSection | undefined {
-  return sections.all.filter((section) =>
-    section.diff < diff && section.file.path === path && section.file.status !== "deleted").at(-1);
 }
 
 interface BlobInfo { id: string; size: number }
 
-/** The blob each git object name resolves to in this repository, null when it is not one it holds. */
+/** The blob each git object name resolves to in this repository, null when it is not one it holds. Empty when git fails. */
 async function lookUpBlobs(git: ReviewGitRuntime, root: string, names: string[]): Promise<(BlobInfo | null)[]> {
+  // Names go to git one per line; a blank one resolves to nothing.
+  const lines = names.map((name) => (/[\r\n]/.test(name) ? "" : name));
   if (!names.length) return [];
   const result = await git.runGit(["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"], {
-    ...LOOKUP, cwd: root, stdin: names.map((name) => `${name}\n`).join(""),
+    ...LOOKUP, cwd: root, stdin: lines.map((line) => `${line}\n`).join(""),
   });
-  const lines = result.stdout.trimEnd().split("\n");
+  const answers = result.stdout.trimEnd().split("\n");
   // Answers are matched to names by position.
-  if (result.exitCode !== 0 || lines.length !== names.length) return names.map(() => null);
-  return lines.map((line) => {
-    const blob = /^([0-9a-f]{40,64}) blob (\d+)$/.exec(line);
+  if (result.exitCode !== 0 || answers.length !== names.length) return [];
+  return answers.map((answer) => {
+    const blob = /^([0-9a-f]{40,64}) blob (\d+)$/.exec(answer);
     return blob && { id: blob[1]!, size: Number(blob[2]) };
   });
 }
 
+/** Answers about a patch's own blob ids, for as long as its sections are kept. */
+const lookups = new WeakMap<PatchSections, {
+  git: ReviewGitRuntime; root: string; found: Map<string, BlobInfo>; missing: Map<string, number>;
+}>();
+
+/** Looks up every id not already known with one git process. */
+async function findBlobs(
+  git: ReviewGitRuntime,
+  root: string,
+  sections: PatchSections,
+  ids: (string | null | undefined)[],
+): Promise<(id: string) => BlobInfo | undefined> {
+  let known = lookups.get(sections);
+  if (known?.git !== git || known.root !== root) {
+    known = { git, root, found: new Map(), missing: new Map() };
+    lookups.set(sections, known);
+  }
+  const { found, missing } = known;
+  const now = Date.now();
+  const unknown = [...new Set(ids)].filter((id): id is string =>
+    !!id && !found.has(id) && now - (missing.get(id) ?? -Infinity) >= MISSING_FOR_MS);
+  for (const [i, blob] of (await lookUpBlobs(git, root, unknown)).entries()) {
+    if (blob) found.set(unknown[i]!, blob);
+    else missing.set(unknown[i]!, now);
+  }
+  return (id) => found.get(id);
+}
+
 /** Keeps a BOM, as the patch does, so the text stays comparable with the patch's lines and hashes back to its id. */
 const decodeText = (bytes: Uint8Array) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+
+/** Items in order, in runs of at most READ_BATCH_BYTES (or one item). */
+function* batched<T>(items: T[], sizeOf: (item: T) => number): Generator<T[]> {
+  let batch: T[] = [];
+  let bytes = 0;
+  for (const item of items) {
+    const size = sizeOf(item);
+    if (batch.length && bytes + size > READ_BATCH_BYTES) {
+      yield batch;
+      batch = [];
+      bytes = 0;
+    }
+    batch.push(item);
+    bytes += size;
+  }
+  if (batch.length) yield batch;
+}
 
 /** Reads blobs with one git process, by full id; the caller bounds how much that is. */
 async function readBlobs(git: ReviewGitRuntime, root: string, blobs: BlobInfo[]): Promise<Map<string, Uint8Array>> {
@@ -143,13 +212,12 @@ function holdsPatchText(content: string, hunks: PatchHunk[]): boolean | null {
   return comparable ? false : null;
 }
 
-const isId = (blob: string | undefined, id: string | null) => !!blob && !!id && blob.startsWith(id);
-
 /** The blobs each path has ever had, on any branch. Empty when the history cannot be read in time. */
 async function blobsInHistory(git: ReviewGitRuntime, root: string, paths: string[]): Promise<Map<string, Set<string>>> {
   const result = await git.runGit([
     "--literal-pathspecs", "log", "--stdin", "--full-history", "--format=", "--no-show-signature",
-    "--raw", "--no-abbrev", "--no-renames", "-z",
+    // A merge's own result is in no ordinary commit.
+    "--diff-merges=first-parent", "--raw", "--no-abbrev", "--no-renames", "-z",
   ], {
     ...LOOKUP, cwd: root, config: { "log.showRoot": "true" }, stdin: `--all\nHEAD\n--\n${paths.map((path) => `${path}\n`).join("")}`,
   });
@@ -165,13 +233,14 @@ async function blobsInHistory(git: ReviewGitRuntime, root: string, paths: string
 /**
  * Is the repository around `cwd` the one this patch was made for?
  *
- * Yes only when every file the patch changes is known there UNDER THAT PATH in
- * the version the patch starts from (or, once applied, the one it produces):
- * now, or at some point in its history when the checkout has moved on. An
- * object id alone proves nothing about where it belongs: an unrelated project
- * can hold the same file under another name, and `git diff --relative` names
- * paths that only exist below a folder. The patch's own text must also be
- * found in one of them, since every repository has the empty file.
+ * Yes only when every file the patch changes is known there UNDER ITS PATH in
+ * the version the patch starts from: now, or at some point in its history when
+ * the patch is applied or the checkout has moved on. An object id alone proves
+ * nothing about where it belongs: an unrelated project can hold the same file
+ * under another name, and `git diff --relative` names paths that only exist
+ * below a folder. Nor does holding what the patch produces, which may be the
+ * empty file every repository has. The patch's own text must also be found in
+ * one of them.
  *
  * Everything else (no git, a stale or unrelated clone, a plain `diff -u`, a
  * patch that only adds files) is `none`.
@@ -179,17 +248,16 @@ async function blobsInHistory(git: ReviewGitRuntime, root: string, paths: string
 export async function resolvePatchBacking(git: ReviewGitRuntime, patch: string, cwd: string): Promise<PatchBacking> {
   try {
     const sections = readPatchSections(patch);
-    const bases: { section: PatchSection; id: string }[] = [];
+    const bases: { section: PatchSection; id: string; path: string }[] = [];
     for (const section of sections.all) {
-      const { file, blobs, sameContent, isSubmodule, diff } = section;
+      const { file, blobs, sameContent, isSubmodule, from } = section;
       if (file.status === "added" || isSubmodule || sameContent) continue;
       if (!blobs) return NONE; // Changed content without an id cannot be checked.
       if (!blobs.old) continue;
       // A later commit of the patch starts from what an earlier one produces, which may exist nowhere yet.
-      const produced = earlierSection(sections, formerPath(section), diff)?.blobs?.new;
-      if (produced && (produced.startsWith(blobs.old) || blobs.old.startsWith(produced))) continue;
-      if (/[\r\n]/.test(file.path + formerPath(section))) return NONE;
-      bases.push({ section, id: blobs.old });
+      if (from.writer?.blobs?.new && isSameBlobId(from.writer.blobs.new, blobs.old)) continue;
+      if (/[\r\n]/.test(from.path)) return NONE;
+      bases.push({ section, id: blobs.old, path: from.path });
     }
     if (!bases.length) return NONE;
 
@@ -197,27 +265,21 @@ export async function resolvePatchBacking(git: ReviewGitRuntime, patch: string, 
     const root = top.exitCode === 0 ? top.stdout.trim() : "";
     if (!root) return NONE;
 
-    const perBase = 5;
-    const found = await lookUpBlobs(git, root, bases.flatMap(({ section, id }) => [
-      id, `HEAD:${formerPath(section)}`, `:0:${formerPath(section)}`, `HEAD:${section.file.path}`, `:0:${section.file.path}`,
-    ]));
-    const unplaced: typeof bases = [];
-    for (const [i, base] of bases.entries()) {
-      const [blob, ...here] = found.slice(i * perBase, (i + 1) * perBase).map((info) => info?.id);
-      if (!blob) return NONE;
-      const [oldInHead, oldInIndex, newInHead, newInIndex] = here;
-      const produced = base.section.blobs!.new;
-      if (oldInHead !== blob && oldInIndex !== blob && !isId(newInHead, produced) && !isId(newInIndex, produced)) unplaced.push(base);
+    const blobOf = await findBlobs(git, root, sections, bases.map(({ id }) => id));
+    if (!bases.every(({ id }) => blobOf(id))) return NONE;
+    let unplaced = bases;
+    // The index first: git finds a path there directly, but reads a whole folder of HEAD for each.
+    for (const tree of [":0", "HEAD"]) {
+      const here = await lookUpBlobs(git, root, unplaced.map(({ path }) => `${tree}:${path}`));
+      unplaced = unplaced.filter(({ id }, i) => here[i]?.id !== blobOf(id)!.id);
     }
     if (unplaced.length) {
-      const history = await blobsInHistory(git, root, [...new Set(unplaced.map(({ section }) => formerPath(section)))]);
-      for (const { section, id } of unplaced) {
-        if (![...history.get(formerPath(section)) ?? []].some((blob) => isId(blob, id))) return NONE;
-      }
+      const history = await blobsInHistory(git, root, [...new Set(unplaced.map(({ path }) => path))]);
+      if (!unplaced.every(({ id, path }) => history.get(path)?.has(blobOf(id)!.id))) return NONE;
     }
 
-    for (const [i, { section }] of bases.entries()) {
-      const blob = found[i * perBase]!;
+    for (const { section, id } of bases) {
+      const blob = blobOf(id)!;
       if (blob.size > MAX_REVIEW_FILE_CONTENT_BYTES || !section.hunks.some((hunk) => hunk.old.some((line) => line.trim()))) continue;
       const content = (await readBlobs(git, root, [blob])).get(blob.id);
       if (content === undefined) continue;
@@ -241,88 +303,192 @@ export async function readContainedText(git: ReviewGitRuntime, root: string, pat
   return read.kind === "ok" ? decodeText(read.bytes) : null;
 }
 
-/** Reads both sides of a patch's sections, each side at the version the patch names. */
-class SectionReader {
-  /** Blobs already read for the batch in hand, by the id the patch uses. */
-  prefetched = new Map<string, Uint8Array>();
+/** A pure rename or copy of a base file whose id the patch never names. */
+interface UnnamedSource { from: string; to: string }
 
-  constructor(
-    private git: ReviewGitRuntime,
-    private root: string,
-    private sections: PatchSections,
-    private maxBytes: number,
-  ) {}
+/** How to get the version a section starts from: a stored one, taken through what earlier commits did to it. */
+interface Origin {
+  stored: BlobInfo | "empty" | UnnamedSource;
+  steps: PatchSection[];
+}
 
-  private async blob(id: string): Promise<string | null> {
-    const ready = this.prefetched.get(id);
-    if (ready) return decodeText(ready);
-    const [blob] = await lookUpBlobs(this.git, this.root, [id]);
-    if (!blob || blob.size > this.maxBytes) return null;
-    const bytes = (await readBlobs(this.git, this.root, [blob])).get(blob.id);
-    return bytes ? decodeText(bytes) : null;
+/** Blob ids a section's origin may be found at, its own and those of every earlier commit that led to it. */
+function originIds(section: PatchSection, { base }: PatchSections): (string | null | undefined)[] {
+  const ids: (string | null | undefined)[] = [];
+  let at: PatchSection | undefined = section;
+  for (; at; at = at.from.writer) {
+    ids.push(at.blobs?.old);
+    if (at.sameContent && !at.from.writer) ids.push(base.get(at.from.path));
   }
+  return ids;
+}
 
-  private worktree(path: string): Promise<string | null> {
-    return readContainedText(this.git, this.root, path, this.maxBytes);
+function findOrigin(section: PatchSection, { base }: PatchSections, blobOf: (id: string) => BlobInfo | undefined): Origin | null {
+  const steps: PatchSection[] = [];
+  for (let at = section; !at.isSubmodule;) {
+    if (at.file.status === "added") return { stored: "empty", steps };
+    if (!at.blobs && !at.sameContent) return null;
+    const { writer, path } = at.from;
+    const id = at.blobs?.old ?? (writer ? undefined : base.get(path));
+    const blob = id ? blobOf(id) : undefined;
+    if (blob) return { stored: blob, steps };
+    if (!writer) return id ? null : { stored: { from: path, to: section.file.path }, steps };
+    steps.unshift(writer);
+    at = writer;
   }
+  return null;
+}
 
-  /** The version a section starts from; "" for a file it creates. */
-  private async before(section: PatchSection): Promise<string | null> {
-    const { file, blobs, sameContent, diff } = section;
-    if (file.status === "added") return "";
-    const name = formerPath(section);
-    const earlier = earlierSection(this.sections, name, diff);
-    if (blobs?.old) {
-      const stored = await this.blob(blobs.old);
-      if (stored !== null || !earlier) return stored;
-      const produced = (await this.read(earlier)).newContent;
-      return produced !== null && hasBlobId(produced, blobs.old) ? produced : null;
+/**
+ * The blobs behind pure renames and copies that carry no id. HEAD holds such a
+ * file under its old name or its new one depending on whether it has the
+ * patch, and the other name may be another file's. Only tracked content
+ * counts, and null means HEAD does not settle which file it is.
+ */
+async function findUnnamedSources(
+  git: ReviewGitRuntime,
+  root: string,
+  { owners, base }: PatchSections,
+  sources: UnnamedSource[],
+): Promise<(BlobInfo | null)[]> {
+  if (!sources.length) return [];
+  const before = [...base].flatMap(([path, id]) => {
+    const produced = owners.get(path)?.file.path === path ? owners.get(path)!.blobs?.new : undefined;
+    return id && !(produced && isSameBlobId(produced, id)) ? [{ path, id }] : [];
+  }).slice(0, STATE_PROBES);
+  const after = [...owners].flatMap(([path, { file, blobs }]) => {
+    const started = base.get(path);
+    return file.path !== path || !blobs?.new || (started && isSameBlobId(started, blobs.new)) ? [] : [{ path, id: blobs.new }];
+  }).slice(0, STATE_PROBES);
+
+  const names = [...before, ...after].map(({ path }) => `HEAD:${path}`);
+  const found = await lookUpBlobs(git, root, [...names, ...sources.flatMap(({ from, to }) => [`HEAD:${from}`, `HEAD:${to}`, `:0:${from}`])]);
+  const matches = (probes: { id: string }[], offset: number) => probes.some(({ id }, i) => found[offset + i]?.id.startsWith(id));
+  const hasBase = matches(before, 0);
+  const hasResult = matches(after, before.length);
+
+  return sources.map(({ from, to }, i) => {
+    const [oldName = null, newName = null, staged = null] = found.slice(names.length + i * 3);
+    const atOldName = oldName ?? (newName ? null : staged);
+    const owner = owners.get(from);
+    if (!owner || from === to) return atOldName; // The same file with or without the patch.
+    if (hasBase !== hasResult) return hasBase ? atOldName : newName;
+    // Neither state for certain: only a name that can be this file in one of them, and no other file's, tells.
+    const oldNameStays = owner.file.path === from && owner.file.status !== "deleted";
+    const otherAtNewName = base.has(to);
+    if (atOldName) return !oldNameStays && (!newName || otherAtNewName) ? atOldName : null;
+    return otherAtNewName ? null : newName;
+  });
+}
+
+/** What a section makes of `before`, when that is exactly the version the patch names. */
+function applySection(section: PatchSection, before: string, maxBytes: number): string | null {
+  const after = section.blobs?.new ? applyPatchHunks(before.split("\n"), section.hunks)?.join("\n") : undefined;
+  return after !== undefined && Buffer.byteLength(after) <= maxBytes && hasBlobId(after, section.blobs!.new!) ? after : null;
+}
+
+function rebuildStart(section: PatchSection, stored: string, steps: PatchSection[], maxBytes: number): string | null {
+  let content: string | null = stored;
+  for (const step of steps) {
+    content = applySection(step, content, maxBytes);
+    if (content === null) return null;
+  }
+  if (content.includes("\0") || (steps.length && section.blobs?.old && !hasBlobId(content, section.blobs.old))) return null;
+  return content;
+}
+
+/** Both sides of a section from the version it starts from, or null when only a copy of the result can tell. */
+function finishSection(section: PatchSection, before: string, maxBytes: number): PatchBackedFile | null {
+  const { file, hunks, blobs, sameContent } = section;
+  if (sameContent) return { oldContent: before, newContent: before };
+  if (file.status === "deleted") {
+    return applyPatchHunks(before.split("\n"), hunks) ? { oldContent: before, newContent: null } : UNAVAILABLE;
+  }
+  if (!blobs?.new) return UNAVAILABLE;
+  // An unapplied patch's new blob usually exists nowhere yet, but the old
+  // version plus the patch is that blob exactly when it hashes to its id.
+  const after = applySection(section, before, maxBytes);
+  return after === null ? null : sidesOf(section, before, after);
+}
+
+const sidesOf = ({ file }: PatchSection, before: string, after: string): PatchBackedFile =>
+  after.includes("\0") ? UNAVAILABLE : { oldContent: file.status === "added" ? null : before, newContent: after };
+
+/**
+ * Both sides of each wanted section, in order, each at the version the patch
+ * names; `UNAVAILABLE` where that cannot be verified. A side is null alone
+ * only when the file is added or deleted.
+ *
+ * Git runs a few times per READ_BATCH_BYTES of old versions, never per file or
+ * per commit, and only one such batch is in memory at once. With `mentioning`,
+ * a section whose new version cannot contain that text is left out, which its
+ * stored bytes and the patch's new lines decide without rebuilding it.
+ */
+export async function* readPatchSectionFiles(
+  git: ReviewGitRuntime,
+  root: string,
+  sections: PatchSections,
+  wanted: PatchSection[],
+  maxBytes: number,
+  mentioning?: string,
+): AsyncGenerator<{ section: PatchSection; file: PatchBackedFile }> {
+  const blobOf = await findBlobs(git, root, sections, wanted.flatMap((section) => originIds(section, sections)));
+  const origins = wanted.map((section) => findOrigin(section, sections, blobOf));
+  const unnamed = origins.map((origin) => origin?.stored).filter((stored): stored is UnnamedSource => typeof stored === "object" && "from" in stored);
+  const sources = new Map((await findUnnamedSources(git, root, sections, unnamed)).map((blob, i) => [unnamed[i]!, blob]));
+  const reads = wanted.map((section, i) => {
+    const { stored, steps = [] } = origins[i] ?? {};
+    const blob = typeof stored === "object" && "from" in stored ? sources.get(stored) : stored;
+    return { section, steps, stored: blob && blob !== "empty" && blob.size > maxBytes ? undefined : blob };
+  });
+  const sizeOf = (stored: BlobInfo | "empty" | null | undefined) => (stored && stored !== "empty" ? stored.size : 0);
+  const mentions = (section: PatchSection) => section.hunks.some((hunk) => hunk.new.some((line) => line.includes(mentioning!)));
+
+  for (const batch of batched(reads, ({ stored }) => sizeOf(stored))) {
+    const contents = await readBlobs(git, root, batch.flatMap(({ stored }) => (stored && stored !== "empty" ? [stored] : [])));
+    const files = new Map<PatchSection, PatchBackedFile>();
+    const unproven = new Map<PatchSection, string>();
+    for (const { section, stored, steps } of batch) {
+      const bytes = stored === "empty" ? new Uint8Array() : stored && contents.get(stored.id);
+      if (bytes && mentioning && !Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(mentioning)
+        && ![...steps, section].some(mentions)) continue;
+      const before = bytes ? rebuildStart(section, decodeText(bytes), steps, maxBytes) : null;
+      const file = before === null ? UNAVAILABLE : finishSection(section, before, maxBytes);
+      if (file === null) unproven.set(section, before!);
+      files.set(section, file ?? UNAVAILABLE);
     }
-    if (!sameContent) return null;
-    // The same commit may change a copy's source, and the copy was taken before that.
-    const changedSource = isCopiedFile(file)
-      ? this.sections.all.find((other) => other.diff === diff && other !== section && !isCopiedFile(other.file) && formerPath(other) === name)
-      : undefined;
-    if (changedSource) return (await this.read(changedSource)).oldContent;
-    if (earlier) return (await this.read(earlier)).newContent;
-    // With no id to check, this is as good as any file the patch leaves alone. Applied, it has its new name.
-    return await this.worktree(file.path) ?? (name === file.path ? null : await this.worktree(name));
-  }
-
-  /** Both sides or neither: a side is null alone only when the file is added or deleted. */
-  async read(section: PatchSection): Promise<PatchBackedFile> {
-    const { file, hunks, blobs, sameContent, isSubmodule } = section;
-    if (isSubmodule) return UNAVAILABLE;
-    const before = await this.before(section);
-    if (before === null || before.includes("\0")) return UNAVAILABLE;
-    if (sameContent) return { oldContent: before, newContent: before };
-    if (file.status === "deleted") {
-      return applyPatchHunks(before.split("\n"), hunks) ? { oldContent: before, newContent: null } : UNAVAILABLE;
+    for (const [section, after] of await readResults(git, root, sections, [...unproven.keys()], maxBytes)) {
+      // A patch made with `git diff -w` cannot produce its result, but the
+      // repository may hold it. One edited by hand cannot either, and then what
+      // the repository holds is not what is being reviewed.
+      const before = unproven.get(section)!;
+      if (isPatchResultIgnoringSpace(before, section.hunks, after)) files.set(section, sidesOf(section, before, after));
     }
-    if (!blobs?.new) return UNAVAILABLE;
-    const after = await this.after(section, before, blobs.new);
-    if (after === null || after.includes("\0")) return UNAVAILABLE;
-    return { oldContent: file.status === "added" ? null : before, newContent: after };
+    for (const [section, file] of files) yield { section, file };
   }
+}
 
-  private async after(section: PatchSection, before: string, id: string): Promise<string | null> {
-    // An unapplied patch's new blob usually exists nowhere yet, but the old
-    // version plus the patch is that blob exactly when it hashes to its id.
-    const applied = applyPatchHunks(before.split("\n"), section.hunks)?.join("\n");
-    if (applied !== undefined) {
-      if (Buffer.byteLength(applied) > this.maxBytes) return null;
-      if (hasBlobId(applied, id)) return applied;
+/** The version each section produces, where the repository or the working tree holds it. */
+async function readResults(git: ReviewGitRuntime, root: string, sections: PatchSections, wanted: PatchSection[], maxBytes: number): Promise<Map<PatchSection, string>> {
+  const results = new Map<PatchSection, string>();
+  const blobOf = await findBlobs(git, root, sections, wanted.map(({ blobs }) => blobs!.new));
+  const stored = wanted.flatMap((section) => {
+    const blob = blobOf(section.blobs!.new!);
+    return blob && blob.size <= maxBytes ? [{ section, blob }] : [];
+  });
+  for (const batch of batched(stored, ({ blob }) => blob.size)) {
+    const contents = await readBlobs(git, root, batch.map(({ blob }) => blob));
+    for (const { section, blob } of batch) {
+      const bytes = contents.get(blob.id);
+      if (bytes) results.set(section, decodeText(bytes));
     }
-    // A patch made with `git diff -w` cannot produce it, but the repository may
-    // hold it. One edited by hand cannot either, and then what the repository
-    // holds is not what is being reviewed.
-    const isReviewed = (content: string | null): content is string =>
-      content !== null && isPatchResultIgnoringSpace(before, section.hunks, content);
-    const stored = await this.blob(id);
-    if (stored !== null) return isReviewed(stored) ? stored : null;
-    const onDisk = await this.worktree(section.file.path);
-    return isReviewed(onDisk) && hasBlobId(onDisk, id) ? onDisk : null;
   }
+  for (const section of wanted) {
+    if (results.has(section)) continue;
+    const onDisk = await readContainedText(git, root, section.file.path, maxBytes);
+    if (onDisk !== null && hasBlobId(onDisk, section.blobs!.new!)) results.set(section, onDisk);
+  }
+  return results;
 }
 
 /**
@@ -343,52 +509,9 @@ export async function readPatchBackedFile(
 ): Promise<PatchBackedFile> {
   const sections = readPatchSections(patch);
   const section = sections.owners.get(filePath) ?? (oldPath === undefined ? undefined : sections.owners.get(oldPath));
-  if (section) return new SectionReader(git, root, sections, MAX_REVIEW_FILE_CONTENT_BYTES).read(section);
+  if (section) {
+    for await (const { file } of readPatchSectionFiles(git, root, sections, [section], MAX_REVIEW_FILE_CONTENT_BYTES)) return file;
+  }
   const content = await readContainedText(git, root, filePath, MAX_REVIEW_FILE_CONTENT_BYTES);
   return content === null || content.includes("\0") ? UNAVAILABLE : { oldContent: content, newContent: content };
-}
-
-/**
- * The new version of each wanted section, one at a time and in order, null
- * where it cannot be verified. Only one batch of old versions is in memory at
- * once, however many files the patch changes.
- *
- * With `mentioning`, a version that cannot contain that text is skipped, which
- * its old bytes and the patch's new lines decide without rebuilding it.
- */
-export async function* readPatchedVersions(
-  git: ReviewGitRuntime,
-  root: string,
-  sections: PatchSections,
-  wanted: PatchSection[],
-  maxBytes: number,
-  mentioning?: string,
-): AsyncGenerator<{ section: PatchSection; content: string | null }> {
-  const reader = new SectionReader(git, root, sections, maxBytes);
-  const ids = wanted.map((section) => section.blobs?.old ?? null);
-  const known = ids.filter((id) => id !== null);
-  const found = new Map((await lookUpBlobs(git, root, known)).map((blob, i) => [known[i]!, blob]));
-  for (let next = 0; next < wanted.length;) {
-    const batch = new Map<string, BlobInfo>();
-    const start = next;
-    for (let bytes = 0; next < wanted.length; next++) {
-      const id = ids[next];
-      const blob = id ? found.get(id) : null;
-      if (!blob || blob.size > maxBytes) continue;
-      if (batch.size && bytes + blob.size > READ_BATCH_BYTES) break;
-      bytes += blob.size;
-      batch.set(id!, blob);
-    }
-    const contents = await readBlobs(git, root, [...batch.values()]);
-    reader.prefetched = new Map([...batch].flatMap(([id, blob]) => {
-      const content = contents.get(blob.id);
-      return content === undefined ? [] : [[id, content] as const];
-    }));
-    for (const section of wanted.slice(start, next)) {
-      const old = section.blobs?.old ? reader.prefetched.get(section.blobs.old) : undefined;
-      if (mentioning && old && !Buffer.from(old.buffer, old.byteOffset, old.byteLength).includes(mentioning)
-        && !section.hunks.some((hunk) => hunk.new.some((line) => line.includes(mentioning)))) continue;
-      yield { section, content: (await reader.read(section)).newContent };
-    }
-  }
 }
