@@ -25,15 +25,19 @@ async function reviewPatch(page: Page, launchFrom: 'repository' | 'elsewhere') {
   };
   git('init', '-b', 'main');
   writeFileSync(join(repo, 'a-main.ts'), "import { widget } from './helper';\nexport const main = widget(0);\n");
-  writeFileSync(join(repo, 'helper.ts'), 'export function widget(value: number) {\n  return value * 2;\n}\n');
+  const below = `${'// filler\n'.repeat(12)}export const distant = widget(22);\n`;
+  writeFileSync(join(repo, 'helper.ts'), `export function widget(value: number) {\n  return value * 2;\n}\n${below}`);
+  writeFileSync(join(repo, 'original.ts'), 'export const original = widget(7);\n');
   writeFileSync(join(repo, 'unchanged.ts'), 'export const outside = widget(9);\n');
   git('add', '.');
   git('commit', '-m', 'base');
   writeFileSync(join(repo, 'a-main.ts'), "import { widget } from './helper';\nexport const main = widget(10);\n");
-  writeFileSync(join(repo, 'helper.ts'), '// Doubles.\nexport function widget(value: number, scale = 2) {\n  return value * scale;\n}\n');
+  writeFileSync(join(repo, 'helper.ts'), `// Doubles.\nexport function widget(value: number, scale = 2) {\n  return value * scale;\n}\n${below}`);
+  writeFileSync(join(repo, 'copied.ts'), 'export const original = widget(7);\n');
+  git('add', '.');
   const patch = join(root, 'change.patch');
-  writeFileSync(patch, git('diff'));
-  git('checkout', '--', '.'); // The patch is under review, not applied.
+  writeFileSync(patch, git('diff', '--cached', '-C', '--find-copies-harder'));
+  git('reset', '-q', '--hard'); // The patch is under review, not applied.
   writeFileSync(join(root, 'bin', 'claude'), `#!/bin/sh\ncat > "${join(root, 'asked')}"\nprintf '%s\\n' '{"type":"system","subtype":"init","session_id":"${forkId}"}' '{"type":"result","subtype":"success","session_id":"${forkId}","result":"Because the scale is now a choice."}'\n`, { mode: 0o700 });
 
   const ready = join(root, 'ready.jsonl');
@@ -114,6 +118,23 @@ test('from its repository, a patch also reaches the files it does not touch', as
     await expect(locations(page)).not.toContainText('Searched only');
     // The definition the patch replaces is still on disk, and is not offered.
     await expect(locations(page)).not.toContainText('widget(value: number) {');
+    // A line the patch moves but does not show, asked about from its preview: on disk it is at another number.
+    await choose(page, ':17 export const distant = widget(22);');
+    const distant = page.locator('[data-reference-file="helper.ts"] [data-additions]');
+    await distant.locator('[data-column-number="17"]').last().click();
+    if (!await page.getByPlaceholder('Leave feedback...').isVisible()) {
+      await distant.locator('[data-column-number="17"]').last().hover();
+      await distant.locator('[data-column-number="17"] [data-utility-button]').click();
+    }
+    await page.getByPlaceholder('Leave feedback...').fill('What value does this pass?');
+    await page.locator('.review-toolbar').getByRole('button', { name: 'Ask agent', exact: true }).click();
+    await expect.poll(() => { try { return session.asked(); } catch { return ''; } }).toContain('17 | export const distant = widget(22);');
+    expect(session.asked()).toContain('- a-main.ts');
+    // A copy is a file of its own: both are listed, and the source opens as itself.
+    await expect(locations(page).getByTitle('copied.ts', { exact: true })).toBeVisible();
+    await locations(page).locator('div').filter({ has: page.getByTitle('original.ts', { exact: true }) }).last()
+      .getByRole('button', { name: ':1 export const original = widget(7);', exact: true }).click();
+    await expect(page.locator('[data-reference-file="original.ts"] [data-line="1"]').last()).toBeVisible();
     await choose(page, ':1 export const outside = widget(9);');
     await expect(page.locator('[data-reference-file="unchanged.ts"] [data-line="1"]').last()).toBeVisible();
     await expect(page.getByText('Unchanged file · Working tree')).toBeVisible();

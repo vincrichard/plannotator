@@ -4,6 +4,7 @@ import type { MarkdownPreviewController } from '../hooks/useMarkdownPreview';
 import type { CommentAskAIHandler } from '@plannotator/ui/components/CommentPopover';
 import type { AgentJobInfo } from '@plannotator/ui/types';
 import type { DiffFile, AnnotationScrollTarget } from '../types';
+import type { ReviewFileContents } from '../hooks/useFileContents';
 import type { AIChatEntry } from '../hooks/useAIChat';
 import type { ReviewSearchMatch } from '../utils/reviewSearch';
 import type { PRMetadata, PRContext } from '@plannotator/shared/pr-types';
@@ -29,6 +30,8 @@ export interface FileAnnotationSelection {
   guideContext?: string;
   file: DiffFile;
   range: SelectedLineRange;
+  /** The whole file, when the viewer shows lines outside the patch's hunks. */
+  contents?: ReviewFileContents | null;
 }
 
 /**

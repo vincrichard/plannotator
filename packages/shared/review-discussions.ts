@@ -1,4 +1,4 @@
-import { parseDiffToFiles } from '@plannotator/core/diff-files';
+import { parseDiffToFiles, type DiffFile } from '@plannotator/core/diff-files';
 import { limitDiscussionContext, patchAroundAnchor, selectedDiffContext } from '@plannotator/core/review-discussion-context';
 import type { PatchBacking } from './patch-backing';
 import type { ReadOnlyFork } from './read-only-fork';
@@ -47,11 +47,23 @@ function anchorInput(value: unknown): ReviewDiscussionAnchor | null {
   return Object.fromEntries(keys.filter(k => fields[k] !== undefined).map(k => [k, fields[k]])) as unknown as ReviewDiscussionAnchor;
 }
 
-/** Where the reviewed code is, for an agent that would otherwise read whatever its directory holds. */
-function patchSourceNote(backing: PatchBacking): string {
-  return backing.kind === 'none'
-    ? 'This review shows a caller-supplied patch. Files on disk in the current directory are NOT the reviewed code: do not read them to answer. Answer strictly from the patch below and the parent conversation, and say so when they are not enough.'
-    : `This review shows a caller-supplied patch made for the repository at ${backing.root}. The patch may not be applied to the working tree there: where a file on disk differs from the patch below, the patch is the reviewed code.`;
+/** Paths on one line each, within a size the prompt can spare. */
+function listPaths(paths: string[], max = 2_000): string {
+  let size = 0;
+  const shown = paths.filter(path => (size += path.length + 3) <= max);
+  return [...shown.map(path => `- ${path}`), ...(shown.length < paths.length ? [`- and ${paths.length - shown.length} more`] : [])].join('\n');
+}
+
+/**
+ * Where the reviewed code is, for an agent that would otherwise read whatever
+ * its directory holds. `excerpt`: part of the patch follows in the prompt.
+ */
+function patchSourceNote(backing: PatchBacking, excerpt: boolean, otherPaths: string[]): string {
+  const source = backing.kind === 'none'
+    ? `This review shows a caller-supplied patch. Files on disk in the current directory are NOT the reviewed code: do not read them to answer. Answer strictly from ${excerpt ? 'the patch below' : 'the code included here'} and the parent conversation, and say so when they are not enough.`
+    : `This review shows a caller-supplied patch made for the repository at ${backing.root}. The patch may not be applied to the working tree there: ${excerpt ? 'where a file on disk differs from the patch below, the patch is the reviewed code.' : 'a file it changes may be out of date on disk.'}`;
+  if (!otherPaths.length) return source;
+  return `${source}\n${excerpt ? 'The patch also changes these files' : 'The patch changes these files'}${backing.kind === 'none' ? '' : ', so on disk they may not be the reviewed code either'}:\n${listPaths(otherPaths)}`;
 }
 
 /** Session-owned discussion store: ordinary annotation drafts never contain questions. */
@@ -199,21 +211,24 @@ export function createReviewDiscussions(options: Options) {
           if (body.snapshotId !== context.snapshotId) return fail('The reviewed snapshot changed. Select the code again.', 409);
           if (body.codeContext !== undefined && (typeof body.codeContext !== 'string' || body.codeContext.length > 64_000)) return fail('Invalid code context');
           if (body.guideContext !== undefined && (typeof body.guideContext !== 'string' || body.guideContext.length > 8_000)) return fail('Invalid guided review context');
-          const file = parseDiffToFiles(context.patch).find(file => file.path === anchor.filePath);
-          const selected = file && anchor.scope !== 'general' && anchor.scope !== 'file' ? selectedDiffContext(file.patch, anchor) : '';
+          const files = parseDiffToFiles(context.patch);
+          const excerptOf = (file: DiffFile) => anchor.scope !== 'general' && anchor.scope !== 'file' ? selectedDiffContext(file.patch, anchor) : '';
+          // Several commits of a patch can change one file: the browser's excerpt says which was asked about, else the last.
+          const sameFile = files.filter(file => file.path === anchor.filePath);
+          const file = sameFile.length > 1 ? sameFile.find(file => excerptOf(file) === body.codeContext) ?? sameFile.at(-1) : sameFile[0];
+          const selected = file ? excerptOf(file) : '';
           const code = selected || limitDiscussionContext(String(body.codeContext ?? anchor.selectedText ?? ''));
+          const reviewed = context.patchBacking ? file?.patch ?? (anchor.scope === 'general' ? context.patch : '') : '';
+          const otherPaths = [...new Set(files.map(file => file.path))].filter(path => path !== file?.path);
           const now = Date.now();
           const thread: StoredThread = {
             id: body.id, anchor, cwd: context.cwd, snapshotId: context.snapshotId, status: role === 'assistant' ? 'answered' : 'answering', createdAt: now, updatedAt: now,
             messages: [{ id: `${body.id}-question`, role, text: body.text, createdAt: now }],
-            context: `Plannotator review discussion.\nSnapshot: ${context.snapshotId}\nLocation: ${anchor.filePath || '(whole review)'}:${anchor.lineStart}-${anchor.lineEnd} (${anchor.side})${context.patchBacking ? `\n${patchSourceNote(context.patchBacking)}` : ''}${code ? `\nSelected diff/code from the reviewed snapshot:\n${code}` : ''}${body.guideContext ? `\nGuided review context:\n${limitDiscussionContext(String(body.guideContext), 4_000)}` : ''}`,
+            context: `Plannotator review discussion.\nSnapshot: ${context.snapshotId}\nLocation: ${anchor.filePath || '(whole review)'}:${anchor.lineStart}-${anchor.lineEnd} (${anchor.side})${context.patchBacking ? `\n${patchSourceNote(context.patchBacking, !!reviewed, otherPaths)}` : ''}${code ? `\nSelected diff/code from the reviewed snapshot:\n${code}` : ''}${body.guideContext ? `\nGuided review context:\n${limitDiscussionContext(String(body.guideContext), 4_000)}` : ''}`,
           };
           if (role === 'assistant') thread.context += `\n\nAgent opening message:\n${body.text}`;
           // Last, so the prompt's overall limit shortens the patch before anything above it.
-          if (context.patchBacking) {
-            const reviewed = file?.patch ?? (anchor.scope === 'general' ? context.patch : '');
-            if (reviewed) thread.context += `\n\nPatch under review${file ? ` (${file.path})` : ''}:\n${patchAroundAnchor(reviewed, anchor)}`;
-          }
+          if (reviewed) thread.context += `\n\nPatch under review${file ? ` (${file.path})` : ''}:\n${patchAroundAnchor(reviewed, anchor)}`;
           threads.push(thread);
           try { save(); } catch (error) { threads.pop(); throw error; }
           if (role === 'user') run(thread, body.text);

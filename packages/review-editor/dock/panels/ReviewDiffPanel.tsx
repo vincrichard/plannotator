@@ -145,7 +145,7 @@ export const ReviewFileDiff: React.FC<{
         }
         aiAvailable={state.aiAvailable}
         onAskAI={(question) => state.onAskAIForFile(file.path, question,
-          reference && selection ? { file, range: selection } : undefined)}
+          reference && selection ? { file, range: selection, contents: reference.fileContents } : undefined)}
         isAILoading={state.isAILoading}
         onViewAIResponse={state.onViewAIResponse}
         aiMessages={aiMessagesForFile}

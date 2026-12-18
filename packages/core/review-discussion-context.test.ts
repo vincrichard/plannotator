@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { selectedDiffContext } from './review-discussion-context';
+import { selectedDiffContext, selectedFileContext } from './review-discussion-context';
 
 const patch = 'diff --git a/old.ts b/new.ts\n--- a/old.ts\n+++ b/new.ts\n@@ -10,3 +20,3 @@\n before\n-old call\n+new call\n after\n@@ -100 +200 @@\n-unrelated old\n+unrelated new\n';
 for (const side of ['old', 'new'] as const) test(`selected ${side} code includes source coordinates and nearby replacement only`, () => {
@@ -20,4 +20,14 @@ test('a late selection in a 900-line addition stays small and includes the selec
   const broad = selectedDiffContext(patch, { ...anchor, lineStart: 1, lineEnd: 900 });
   expect(broad).toContain('shortened');
   expect(broad.split('\n').length).toBeLessThanOrEqual(82);
+});
+
+test('lines of a whole file keep their numbers and neighbours, within a limit', () => {
+  const file = Array.from({ length: 200 }, (_, i) => `row ${i + 1}`).join('\n');
+  expect(selectedFileContext(file, { lineStart: 17, lineEnd: 17 }).split('\n')).toEqual([
+    'line | reviewed file', ...[14, 15, 16, 17, 18, 19, 20].map(line => `${line} | row ${line}`),
+  ]);
+  expect(selectedFileContext(file, { lineStart: 1, lineEnd: 200 }).split('\n')).toHaveLength(82);
+  expect(selectedFileContext('x'.repeat(50_000), { lineStart: 1, lineEnd: 1 }).length).toBeLessThan(8_200);
+  expect(selectedFileContext(file, { lineStart: 300, lineEnd: 300 })).toBe('');
 });

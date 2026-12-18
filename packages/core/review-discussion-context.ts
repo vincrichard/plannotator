@@ -35,6 +35,20 @@ export function selectedDiffContext(patch: string, anchor: ReviewDiscussionAncho
 }
 
 /**
+ * Selected lines of a whole file, for a question about code outside the
+ * patch's hunks: the agent may have no file on disk that reads like this.
+ */
+export function selectedFileContext(content: string, anchor: Pick<ReviewDiscussionAnchor, 'lineStart' | 'lineEnd'>): string {
+  const lines = content.split('\n');
+  if (anchor.lineStart < 1 || anchor.lineStart > lines.length) return '';
+  const start = Math.max(1, anchor.lineStart - 3);
+  const end = Math.min(lines.length, anchor.lineEnd + 3);
+  const shown = lines.slice(start - 1, Math.min(end, start + 79)).map((text, i) => `${start + i} | ${text}`);
+  if (end - start >= 80) shown.push('[Excerpt shortened to 80 lines.]');
+  return limitDiscussionContext(`line | reviewed file\n${shown.join('\n')}`);
+}
+
+/**
  * A patch as context for a question, for reviews where the agent cannot read
  * the reviewed code from disk. A patch over `max` keeps the part around the
  * anchored lines, not its first lines.

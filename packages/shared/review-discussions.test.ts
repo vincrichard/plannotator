@@ -84,9 +84,9 @@ describe('review discussions', () => {
     const added = (path: string, count: number, text: (line: number) => string) =>
       `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${count} @@\n${Array.from({ length: count }, (_, i) => `+${text(i + 1)}\n`).join('')}`;
     const patch = added('big.ts', 8000, line => `const row${line} = ${line};`) + added('other-file.ts', 1, () => 'OTHER_FILE');
-    async function promptFor(patchBacking: PatchBacking | undefined, body: object = {}) {
+    async function promptFor(patchBacking: PatchBacking | undefined, body: object = {}, extraPatch = '') {
       const f = setup();
-      f.options.getContext = () => ({ snapshotId: 'review-one', patch, cwd: '/launch', patchBacking });
+      f.options.getContext = () => ({ snapshotId: 'review-one', patch: patch + extraPatch, cwd: '/launch', patchBacking });
       expect((await f.request('POST', '', { ...f.question, anchor, codeContext: undefined, ...body }))!.status).toBe(201);
       f.store.dispose();
       return f.calls[0].prompt;
@@ -109,6 +109,45 @@ describe('review discussions', () => {
       expect(prompt).toContain('/work/repo');
       expect(prompt).toContain('may not be applied to the working tree');
       expect(prompt).not.toContain('NOT the reviewed code');
+    });
+
+    test('names the other files the patch changes, within a limit, and no excerpt that is not there', async () => {
+      const backing = { kind: 'checkout', root: '/work/repo' } as const;
+      const about = await promptFor(backing);
+      expect(about).toContain('- other-file.ts');
+      expect(about).not.toContain('- big.ts');
+      expect(about).toContain('differs from the patch below');
+
+      const outside = { anchor: { filePath: 'unchanged.ts', lineStart: 3, lineEnd: 3, side: 'new' }, codeContext: '3 | big()' };
+      for (const none of [false, true]) {
+        const prompt = await promptFor(none ? { kind: 'none' } : backing, outside);
+        expect(prompt).toContain('3 | big()');
+        expect(prompt).toContain('- big.ts\n- other-file.ts');
+        expect(prompt).not.toContain('patch below');
+        expect(prompt).not.toContain('Patch under review');
+      }
+      const crowd = await promptFor(backing, {}, Array.from({ length: 3000 }, (_, i) => added(`packages/deep/folder/file-${i}.ts`, 1, () => 'x')).join(''));
+      expect(crowd).toMatch(/- and \d+ more/);
+      expect(crowd).toContain('+const row4000 = 4000;');
+      expect(crowd.length).toBeLessThan(20_000);
+    });
+
+    test('code outside the hunks reaches the agent as the browser read it', async () => {
+      const prompt = await promptFor({ kind: 'checkout', root: '/work/repo' }, {
+        anchor: { ...anchor, filePath: 'other-file.ts', lineStart: 17, lineEnd: 17 }, codeContext: 'line | reviewed file\n17 | widget(22);',
+      });
+      expect(prompt).toContain('17 | widget(22);');
+    });
+
+    test('a file changed by two commits is quoted from the one asked about, else from the last', async () => {
+      const twice = ['first', 'second'].map(text => `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+${text}\n`).join('');
+      const at = { filePath: 'a.ts', lineStart: 1, lineEnd: 1, side: 'new' };
+      const last = await promptFor({ kind: 'none' }, { anchor: at }, twice);
+      expect(last).toContain('+second');
+      expect(last).not.toContain('+first');
+      const first = await promptFor({ kind: 'none' }, { anchor: at, codeContext: 'old new | diff\n1 - | -old\n- 1 | +first' }, twice);
+      expect(first).toContain('+first');
+      expect(first).not.toContain('+second');
     });
 
     test('a question about the whole review carries the patch, and a repository review carries neither note nor patch', async () => {
