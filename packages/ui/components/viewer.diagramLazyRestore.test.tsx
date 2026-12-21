@@ -37,6 +37,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
+import { must } from "../test-setup/assert";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
@@ -47,11 +48,8 @@ const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.crossBlockRestore).
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer;
 const panelMod = hasDom ? await import("./annotation-panel") : null;
-const AnnotationPanel = panelMod?.AnnotationPanel;
 const mermaidMod = hasDom ? await import("./mermaid-block") : null;
-const setLoader = mermaidMod?.__setMermaidRuntimeLoaderForTests;
 
 const FIXTURES = join(
   import.meta.dir,
@@ -176,7 +174,7 @@ afterAll(() => {
   }
   svgProto.getBBox = saved.getBBox;
   svgProto.getScreenCTM = saved.getScreenCTM;
-  setLoader(undefined);
+  mermaidMod?.__setMermaidRuntimeLoaderForTests(undefined);
   restoreParser?.();
 });
 
@@ -244,15 +242,23 @@ describe.if(hasDom)(
   "Viewer: a diagram comment restored before the diagram mounts",
   () => {
     test("stays listed and unchipped while the engine is still loading, then gets its badge", async () => {
+      const { Viewer } = must(viewerMod, "viewerMod");
+      const { AnnotationPanel } = must(panelMod, "panelMod");
+      const { __setMermaidRuntimeLoaderForTests: setLoader } = must(
+        mermaidMod,
+        "mermaidMod"
+      );
       const engine = gatedRuntime();
       setLoader(engine.loader as never);
       const reports: AnnotationRestoreReport[] = [];
 
-      host = document.createElement("div");
-      document.body.append(host);
+      const el = document.createElement("div");
+      host = el;
+      document.body.append(el);
       await act(async () => {
-        root = createRoot(host);
-        root.render(
+        const r = createRoot(el);
+        root = r;
+        r.render(
           <>
             <Viewer
               blocks={BLOCKS}
@@ -279,14 +285,14 @@ describe.if(hasDom)(
       });
       // The lazy block chunk has resolved; its engine has not.
       await waitFor(() => {
-        expect(host.querySelector("[data-diagram-pending]")).not.toBeNull();
+        expect(el.querySelector("[data-diagram-pending]")).not.toBeNull();
       });
       await settle(60);
 
-      expect(host.querySelector("[data-diagram-svg] > svg")).toBeNull();
+      expect(el.querySelector("[data-diagram-svg] > svg")).toBeNull();
       // Listed: the panel is the comment's only home until the diagram arrives.
       expect(
-        host.querySelector(
+        el.querySelector(
           `[data-annotation-panel] [data-annotation-id="${RESTORED.id}"]`
         )
       ).not.toBeNull();
@@ -296,7 +302,7 @@ describe.if(hasDom)(
       engine.arrive();
       await waitFor(() => {
         expect(
-          host.querySelector(`[data-diagram-badge="${RESTORED.id}"]`)
+          el.querySelector(`[data-diagram-badge="${RESTORED.id}"]`)
         ).not.toBeNull();
       });
       await waitFor(() => {
@@ -306,12 +312,12 @@ describe.if(hasDom)(
       });
 
       expect(
-        host.querySelector(
+        el.querySelector(
           `[data-annotation-panel] [data-annotation-id="${RESTORED.id}"]`
         )
       ).not.toBeNull();
       expect(reports.flatMap((r) => r.unanchored)).not.toContain(RESTORED.id);
-      expect(host.querySelectorAll("[data-diagram-mark]")).toHaveLength(1);
+      expect(el.querySelectorAll("[data-diagram-mark]")).toHaveLength(1);
     });
   }
 );

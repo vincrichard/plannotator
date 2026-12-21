@@ -4,7 +4,7 @@ import { GitHubIcon } from "./git-hub-icon";
 import { GitLabIcon } from "./git-lab-icon";
 
 /** Bitbucket bucket mark (simple-icons, CC0). Uses currentColor. */
-export const BitbucketIcon: React.FC<{ className?: string }> = ({
+export const BitbucketIcon: React.FC<{ className?: string | undefined }> = ({
   className,
 }) => (
   <svg
@@ -20,13 +20,14 @@ export const BitbucketIcon: React.FC<{ className?: string }> = ({
 /** The mark of the platform a PR/MR lives on. Unknown platforms get GitHub's. */
 export const PRPlatformIcon: React.FC<{
   platform: string;
-  className?: string;
+  className?: string | undefined;
 }> = ({ platform, className }) => {
+  const iconProps = className !== undefined ? { className } : {};
   if (platform === "gitlab") {
-    return <GitLabIcon className={className} />;
+    return <GitLabIcon {...iconProps} />;
   }
   if (platform === "bitbucket") {
-    return <BitbucketIcon className={className} />;
+    return <BitbucketIcon {...iconProps} />;
   }
-  return <GitHubIcon className={className} />;
+  return <GitHubIcon {...iconProps} />;
 };

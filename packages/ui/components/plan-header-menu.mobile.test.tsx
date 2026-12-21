@@ -1,14 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+
+import { must } from "../test-setup/assert";
+import { PlanHeaderMenu } from "./plan-header-menu";
+import { ThemeProvider } from "./theme-provider";
 
 const hasDom = typeof document !== "undefined" && typeof window !== "undefined";
-const domClient = hasDom ? await import("react-dom/client") : null;
-const act = hasDom ? (await import("react")).act : null;
-const menuModule = await import("./plan-header-menu");
-const themeModule = await import("./theme-provider");
-const { PlanHeaderMenu } = menuModule;
-const { ThemeProvider } = themeModule;
 
 afterEach(() => {
   if (hasDom) {
@@ -41,7 +40,7 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
     const selected: string[] = [];
     const host = document.createElement("div");
     document.body.append(host);
-    const root = domClient.createRoot(host);
+    const root = createRoot(host);
 
     await act(async () => {
       root.render(
@@ -53,24 +52,32 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
               {
                 id: "annotations",
                 label: "Annotations",
-                onSelect: () => selected.push("annotations"),
+                onSelect: () => {
+                  selected.push("annotations");
+                },
               },
               {
                 id: "ai",
                 label: "Ask AI",
-                onSelect: () => selected.push("ai"),
+                onSelect: () => {
+                  selected.push("ai");
+                },
               },
               {
                 id: "review",
                 label: "Review and finish",
-                onSelect: () => selected.push("review"),
+                onSelect: () => {
+                  selected.push("review");
+                },
               },
             ]}
             compactDocumentActions={[
               {
                 id: "edit",
                 label: "Edit document",
-                onSelect: () => selected.push("edit"),
+                onSelect: () => {
+                  selected.push("edit");
+                },
               },
             ]}
           />
@@ -78,8 +85,9 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
       );
     });
 
-    const trigger = host.querySelector<HTMLButtonElement>(
-      'button[aria-label="Options"]'
+    const trigger = must(
+      host.querySelector<HTMLButtonElement>('button[aria-label="Options"]'),
+      "Options button"
     );
     expect(trigger.getAttribute("data-pn-touch-target")).not.toBeNull();
     expect(trigger.id).toBe("pn-compact-plan-options-trigger");
@@ -94,8 +102,11 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
     expect(host.textContent).toContain("Document");
     expect(host.textContent).toContain("Edit document");
 
-    const edit = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.includes("Edit document")
+    const edit = must(
+      [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
+        button.textContent?.includes("Edit document")
+      ),
+      "Edit document button"
     );
     await act(async () => {
       edit.click();
@@ -110,7 +121,7 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
   test("keeps compact-only decisions out of the desktop menu", async () => {
     const host = document.createElement("div");
     document.body.append(host);
-    const root = domClient.createRoot(host);
+    const root = createRoot(host);
 
     await act(async () => {
       root.render(
@@ -125,9 +136,10 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
       );
     });
     await act(async () => {
-      host
-        .querySelector<HTMLButtonElement>('button[aria-label="Options"]')
-        .click();
+      must(
+        host.querySelector<HTMLButtonElement>('button[aria-label="Options"]'),
+        "Options button"
+      ).click();
     });
 
     expect(host.textContent).not.toContain("Approve");

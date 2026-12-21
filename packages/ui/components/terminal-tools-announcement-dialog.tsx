@@ -295,6 +295,9 @@ function DemoSwitch({ active, onChange }: DemoSwitchProps) {
         (index + step + TERMINAL_TOOLS_DEMOS.length) %
           TERMINAL_TOOLS_DEMOS.length
       ];
+    if (!next) {
+      return;
+    }
     onChange(next.id);
     tabRefs.current[next.id]?.focus();
   };
@@ -403,6 +406,9 @@ export function TerminalToolsAnnouncementDialog({
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      if (!first || !last) {
+        return;
+      }
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -420,7 +426,7 @@ export function TerminalToolsAnnouncementDialog({
     };
   }, [isOpen]);
 
-  if (!isOpen) {
+  if (!isOpen || !activeDemo) {
     return null;
   }
 

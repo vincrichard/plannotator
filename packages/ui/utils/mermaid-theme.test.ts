@@ -19,6 +19,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { at, must } from "../test-setup/assert";
 import {
   compositeOver,
   contrastRatio,
@@ -68,13 +69,15 @@ function tokensFromCss(
 ): MermaidThemeTokens | undefined {
   const stripped = css.replaceAll(/\/\*[\s\S]*?\*\//g, "");
   for (const rule of stripped.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
-    const selectors = rule[1].split(",").map((sel) => sel.trim());
+    const selectors = at(rule, 1)
+      .split(",")
+      .map((sel) => sel.trim());
     if (!selectors.includes(selector)) {
       continue;
     }
     const tokens: Record<string, string> = {};
-    for (const m of rule[2].matchAll(/--([a-z-]+)\s*:\s*([^;]+);/g)) {
-      tokens[m[1]] = m[2].trim();
+    for (const m of at(rule, 2).matchAll(/--([a-z-]+)\s*:\s*([^;]+);/g)) {
+      tokens[at(m, 1)] = at(m, 2).trim();
     }
     return tokens;
   }
@@ -319,10 +322,10 @@ const NESTED_VARIABLES = {
   ],
 } as const;
 
-function rgb(value: unknown) {
+function rgb(value: unknown): RgbColor {
   expect(typeof value).toBe("string");
   expect(value as string).toMatch(HEX);
-  return parseCssColor(value as string);
+  return must(parseCssColor(value as string), `color ${String(value)}`);
 }
 
 function ratio(vars: Record<string, unknown>, a: string, b: string): number {
@@ -331,8 +334,10 @@ function ratio(vars: Record<string, unknown>, a: string, b: string): number {
 
 describe("buildMermaidThemeVariables", () => {
   test("sets every documented variable of every family as an opaque hex colour", () => {
-    const spec = buildMermaidThemeVariables(PLANNOTATOR_DARK, "dark");
-    expect(spec).not.toBeNull();
+    const spec = must(
+      buildMermaidThemeVariables(PLANNOTATOR_DARK, "dark"),
+      "dark theme spec"
+    );
     const vars = spec.themeVariables;
     for (const [family, names] of Object.entries(DOCUMENTED_VARIABLES)) {
       for (const name of names) {
@@ -357,8 +362,14 @@ describe("buildMermaidThemeVariables", () => {
   });
 
   test("base theme follows the resolved mode; the font follows the sans token", () => {
-    const dark = buildMermaidThemeVariables(PLANNOTATOR_DARK, "dark");
-    const light = buildMermaidThemeVariables(PLANNOTATOR_LIGHT, "light");
+    const dark = must(
+      buildMermaidThemeVariables(PLANNOTATOR_DARK, "dark"),
+      "dark spec"
+    );
+    const light = must(
+      buildMermaidThemeVariables(PLANNOTATOR_LIGHT, "light"),
+      "light spec"
+    );
     expect(dark.theme).toBe("dark");
     expect(light.theme).toBe("default");
     expect(light.themeVariables.darkMode).toBe(false);
@@ -366,7 +377,7 @@ describe("buildMermaidThemeVariables", () => {
     expect("fontFamily" in light.themeVariables).toBe(false);
     // Node fill is the card token, not a fixed slate, in both modes.
     expect(dark.themeVariables.nodeBkg).toBe(
-      toHex(parseCssColor(PLANNOTATOR_DARK.card))
+      toHex(must(parseCssColor(PLANNOTATOR_DARK.card), "card color"))
     );
     expect(dark.themeVariables.nodeBkg).not.toBe(
       MERMAID_CONFIG.themeVariables!.mainBkg
@@ -398,9 +409,12 @@ describe("buildMermaidThemeVariables", () => {
   });
 
   test("the two required tokens are enough; the rest are derived", () => {
-    const spec = buildMermaidThemeVariables(
-      { background: "#ffffff", foreground: "#111111" },
-      "light"
+    const spec = must(
+      buildMermaidThemeVariables(
+        { background: "#ffffff", foreground: "#111111" },
+        "light"
+      ),
+      "light spec"
     );
     expect(spec.themeVariables.nodeBkg).toBe("#ffffff");
     expect(
@@ -412,18 +426,24 @@ describe("buildMermaidThemeVariables", () => {
   });
 
   test("an alpha muted-foreground is composited, never passed through with alpha", () => {
-    const spec = buildMermaidThemeVariables(
-      {
-        background: "#000000",
-        foreground: "#ffffff",
-        "muted-foreground": "#ffffff99",
-      },
-      "dark"
+    const spec = must(
+      buildMermaidThemeVariables(
+        {
+          background: "#000000",
+          foreground: "#ffffff",
+          "muted-foreground": "#ffffff99",
+        },
+        "dark"
+      ),
+      "dark spec"
     );
     expect(spec.themeVariables.lineColor).toMatch(HEX);
     // #ffffff99 over black is #999999, a neutral grey; the guard may lift it
     // toward the foreground but never re-introduces alpha or a hue.
-    const c = parseCssColor(spec.themeVariables.lineColor as string);
+    const c = must(
+      parseCssColor(spec.themeVariables.lineColor as string),
+      "lineColor"
+    );
     expect(c.r).toBeCloseTo(c.g, 2);
     expect(c.g).toBeCloseTo(c.b, 2);
     expect(c.r).toBeGreaterThanOrEqual(0x99 / 255 - 0.01);
@@ -432,9 +452,9 @@ describe("buildMermaidThemeVariables", () => {
 
 describe("contrast guard", () => {
   test("repairs a failing pair by the smallest step toward the ink, and leaves a passing pair alone", () => {
-    const white = parseCssColor("#ffffff");
-    const black = parseCssColor("#000000");
-    const grey = parseCssColor("#cccccc");
+    const white = must(parseCssColor("#ffffff"), "white");
+    const black = must(parseCssColor("#000000"), "black");
+    const grey = must(parseCssColor("#cccccc"), "grey");
     const untouched = ensureContrast(black, white, 4.5, [black, white]);
     expect(untouched).toEqual({ ...black, a: 1 });
     const repaired = ensureContrast(grey, white, 4.5, [black, white]);
@@ -456,7 +476,10 @@ describe("contrast guard", () => {
       "muted-foreground": "#303030", // deliberately invisible on the page
       border: "#212121",
     };
-    const vars = buildMermaidThemeVariables(tokens, "dark").themeVariables;
+    const vars = must(
+      buildMermaidThemeVariables(tokens, "dark"),
+      "dark spec"
+    ).themeVariables;
     expect(ratio(vars, "lineColor", "background")).toBeGreaterThanOrEqual(
       MERMAID_LINE_CONTRAST_MIN
     );
@@ -526,8 +549,10 @@ describe("contrast guard", () => {
       const tokens = tokensFromCss(css, selector);
       test(`${id} / ${mode}: every text pair >= ${MERMAID_TEXT_CONTRAST_MIN}:1, every line pair >= ${MERMAID_LINE_CONTRAST_MIN}:1`, () => {
         expect(tokens, `${selector} block in ${file}`).toBeDefined();
-        const spec = buildMermaidThemeVariables(tokens, mode);
-        expect(spec).not.toBeNull();
+        const spec = must(
+          buildMermaidThemeVariables(tokens, mode),
+          `${id}/${mode} spec`
+        );
         const vars = spec.themeVariables;
         const failures: string[] = [];
         for (const [text, fill] of TEXT_PAIRS) {
@@ -657,9 +682,12 @@ describe("node shadow", () => {
   });
 
   test("amount 0 publishes no shadow at all, including the state dots", () => {
-    const spec = buildMermaidThemeVariables(PLANNOTATOR_DARK, "dark", {
-      shadowAmount: 0,
-    });
+    const spec = must(
+      buildMermaidThemeVariables(PLANNOTATOR_DARK, "dark", {
+        shadowAmount: 0,
+      }),
+      "dark spec"
+    );
     expect(spec.themeVariables.dropShadow).toBe(false);
     expect(spec.themeVariables.nodeShadow).toBe(false);
     expect(spec.shadowAmount).toBe(0);
@@ -683,10 +711,16 @@ describe("node shadow", () => {
       [PLANNOTATOR_DARK, "dark"],
       [PLANNOTATOR_LIGHT, "light"],
     ] as [MermaidThemeTokens, MermaidThemeMode][]) {
-      const off = buildMermaidThemeVariables(tokens, mode, {
-        shadowAmount: 0,
-      }).themeVariables;
-      const on = buildMermaidThemeVariables(tokens, mode).themeVariables;
+      const off = must(
+        buildMermaidThemeVariables(tokens, mode, {
+          shadowAmount: 0,
+        }),
+        "off spec"
+      ).themeVariables;
+      const on = must(
+        buildMermaidThemeVariables(tokens, mode),
+        "on spec"
+      ).themeVariables;
       expect(fingerprint(on)).toBe(fingerprint(off));
     }
   });
@@ -722,20 +756,26 @@ describe("node shadow", () => {
       const selector = mode === "dark" ? `.theme-${id}` : `.theme-${id}.light`;
       const tokens = tokensFromCss(css, selector);
       test(`${id} / ${mode}: a default shadow that differs from the ground in the readable direction`, () => {
-        expect(tokens, `${selector} block in ${file}`).toBeDefined();
-        const spec = buildMermaidThemeVariables(tokens, mode);
+        const resolvedTokens = must(tokens, `${selector} block in ${file}`);
+        const spec = must(
+          buildMermaidThemeVariables(resolvedTokens, mode),
+          `${id}/${mode} spec`
+        );
         expect(spec.shadowAmount).toBe(DEFAULT_MERMAID_SHADOW_AMOUNT);
         const filter = spec.themeVariables.dropShadow;
         expect(typeof filter).toBe("string");
         expect(filter as string).toStartWith(
           "drop-shadow(0.79px 1.58px 1.58px "
         );
-        const ground = compositeOver(parseCssColor(tokens.background), {
-          r: 1,
-          g: 1,
-          b: 1,
-          a: 1,
-        });
+        const ground = compositeOver(
+          must(parseCssColor(resolvedTokens.background), "background"),
+          {
+            r: 1,
+            g: 1,
+            b: 1,
+            a: 1,
+          }
+        );
         const { color, alpha } = shadowColor(filter as string);
         const groundL = relativeLuminance(ground);
         if (isDarkBackground(ground)) {
@@ -749,9 +789,12 @@ describe("node shadow", () => {
         // Never Mermaid's fixed grey: the tint comes from the palette.
         expect(filter as string).not.toContain("185, 185, 185");
         // Fills and labels are identical with the shadow off: paint only.
-        const off = buildMermaidThemeVariables(tokens, mode, {
-          shadowAmount: 0,
-        }).themeVariables;
+        const off = must(
+          buildMermaidThemeVariables(resolvedTokens, mode, {
+            shadowAmount: 0,
+          }),
+          "off spec"
+        ).themeVariables;
         expect(fingerprint(spec.themeVariables)).toBe(fingerprint(off));
       });
     }

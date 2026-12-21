@@ -84,20 +84,20 @@ function countLines(text: string): number {
 function trimmedLineRange(
   value: string,
   start: number
-): { start?: number; end?: number } {
+): { start: number; end: number } | undefined {
   const lines = value.split("\n");
   if (lines.length > 0 && lines[lines.length - 1] === "") {
     lines.pop();
   }
   let first = 0;
-  while (first < lines.length && lines[first].trim() === "") {
+  while (first < lines.length && (lines[first] ?? "").trim() === "") {
     first++;
   }
   if (first >= lines.length) {
-    return {};
+    return undefined;
   }
   let last = lines.length - 1;
-  while (last > first && lines[last].trim() === "") {
+  while (last > first && (lines[last] ?? "").trim() === "") {
     last--;
   }
   return { start: start + first, end: start + last };
@@ -108,7 +108,7 @@ function oldRange(
   start: number
 ): Pick<PlanDiffBlock, "oldStart" | "oldEnd"> {
   const r = trimmedLineRange(value, start);
-  return r.start === undefined ? {} : { oldStart: r.start, oldEnd: r.end };
+  return r === undefined ? {} : { oldStart: r.start, oldEnd: r.end };
 }
 
 function newRange(
@@ -116,7 +116,7 @@ function newRange(
   start: number
 ): Pick<PlanDiffBlock, "newStart" | "newEnd"> {
   const r = trimmedLineRange(value, start);
-  return r.start === undefined ? {} : { newStart: r.start, newEnd: r.end };
+  return r === undefined ? {} : { newStart: r.start, newEnd: r.end };
 }
 
 const INLINE_DIFFABLE_TYPES = new Set<Block["type"]>([
@@ -437,20 +437,27 @@ function restoreHyphens(value: string): string {
 // highlighting.
 const THIN_UNCHANGED_RE = /^[\s,.;:—–"'‘’“”]+$/;
 
-function isChangeToken(t: InlineDiffToken): boolean {
-  return t.type !== "unchanged";
+function isChangeToken(t: InlineDiffToken | undefined): boolean {
+  return t !== undefined && t.type !== "unchanged";
 }
 
-function isThinUnchangedToken(t: InlineDiffToken): boolean {
-  return t.type === "unchanged" && THIN_UNCHANGED_RE.test(t.value);
+function isThinUnchangedToken(t: InlineDiffToken | undefined): boolean {
+  return (
+    t !== undefined && t.type === "unchanged" && THIN_UNCHANGED_RE.test(t.value)
+  );
 }
 
 function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
   const out: InlineDiffToken[] = [];
   let i = 0;
   while (i < tokens.length) {
-    if (!isChangeToken(tokens[i])) {
-      out.push(tokens[i]);
+    const current = tokens[i];
+    if (!current) {
+      i++;
+      continue;
+    }
+    if (!isChangeToken(current)) {
+      out.push(current);
       i++;
       continue;
     }
@@ -487,6 +494,9 @@ function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
       let addedText = "";
       for (let j = i; j <= lastChangeEnd; j++) {
         const t = tokens[j];
+        if (!t) {
+          continue;
+        }
         if (t.type === "removed") {
           removedText += t.value;
         } else if (t.type === "added") {
@@ -504,7 +514,10 @@ function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
       }
     } else {
       for (let j = i; j <= lastChangeEnd; j++) {
-        out.push(tokens[j]);
+        const t = tokens[j];
+        if (t) {
+          out.push(t);
+        }
       }
     }
     i = lastChangeEnd + 1;
@@ -514,15 +527,20 @@ function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
 
 function wrapFromBlock(block: Block): InlineDiffWrap {
   if (block.type === "heading") {
-    return { type: "heading", level: block.level };
+    return {
+      type: "heading",
+      ...(block.level !== undefined ? { level: block.level } : {}),
+    };
   }
   if (block.type === "list-item") {
     return {
       type: "list-item",
-      ordered: block.ordered,
-      listLevel: block.level,
-      checked: block.checked,
-      orderedStart: block.orderedStart,
+      ...(block.ordered !== undefined ? { ordered: block.ordered } : {}),
+      ...(block.level !== undefined ? { listLevel: block.level } : {}),
+      ...(block.checked !== undefined ? { checked: block.checked } : {}),
+      ...(block.orderedStart !== undefined
+        ? { orderedStart: block.orderedStart }
+        : {}),
     };
   }
   return { type: "paragraph" };
@@ -547,6 +565,9 @@ export function computeInlineDiff(
 
   const [a] = oldBlocks;
   const [b] = newBlocks;
+  if (!a || !b) {
+    return null;
+  }
 
   if (!INLINE_DIFFABLE_TYPES.has(a.type)) {
     return null;
@@ -663,6 +684,9 @@ export function computePlanDiff(
 
   for (let i = 0; i < changes.length; i++) {
     const change = changes[i];
+    if (!change) {
+      continue;
+    }
     const next = changes[i + 1];
 
     if (change.removed && next?.added) {
@@ -802,7 +826,7 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
   let leadingBlank = 0;
   while (
     leadingBlank < contentLines.length &&
-    contentLines[leadingBlank].trim() === ""
+    (contentLines[leadingBlank] ?? "").trim() === ""
   ) {
     leadingBlank++;
   }
@@ -839,8 +863,9 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
     };
     // A heading piece begins at the heading itself (i > 0), or the first
     // piece's parsed block is the heading.
+    const firstParsed = parsed[0];
     const heading = headingByStart.get(
-      i === 0 ? parsed[0].startLine : startLine
+      i === 0 && firstParsed ? firstParsed.startLine : startLine
     );
     return heading === undefined ? { piece } : { piece, heading };
   });
@@ -852,26 +877,27 @@ function spanOf(
 ): Pick<PlanDiffBlock, "oldStart" | "oldEnd" | "newStart" | "newEnd"> {
   const withOld = pieces.filter((p) => p.oldStart !== undefined);
   const withNew = pieces.filter((p) => p.newStart !== undefined);
+  const firstOld = withOld[0];
+  const lastOld = withOld[withOld.length - 1];
+  const firstNew = withNew[0];
+  const lastNew = withNew[withNew.length - 1];
   return {
-    ...(withOld.length > 0
-      ? {
-          oldStart: withOld[0].oldStart,
-          oldEnd: withOld[withOld.length - 1].oldEnd,
-        }
+    ...(firstOld?.oldStart !== undefined
+      ? { oldStart: firstOld.oldStart }
       : {}),
-    ...(withNew.length > 0
-      ? {
-          newStart: withNew[0].newStart,
-          newEnd: withNew[withNew.length - 1].newEnd,
-        }
+    ...(lastOld?.oldEnd !== undefined ? { oldEnd: lastOld.oldEnd } : {}),
+    ...(firstNew?.newStart !== undefined
+      ? { newStart: firstNew.newStart }
       : {}),
+    ...(lastNew?.newEnd !== undefined ? { newEnd: lastNew.newEnd } : {}),
   };
 }
 
 /** Consecutive pieces as one unchanged block (kept together so list numbering stays continuous). */
 function joinPieces(pieces: PlanDiffBlock[]): PlanDiffBlock {
-  if (pieces.length === 1) {
-    return pieces[0];
+  const first = pieces[0];
+  if (pieces.length === 1 && first !== undefined) {
+    return first;
   }
   const content = pieces.map((p) => p.content).join("");
   return {

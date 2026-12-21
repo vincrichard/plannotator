@@ -266,7 +266,7 @@ export interface DraftEditedDocument {
   sessionOpenText: string;
   diskBaseline: string;
   currentText: string;
-  savedChange?: DraftSavedFileChange;
+  savedChange?: DraftSavedFileChange | undefined;
 }
 
 export interface DraftSavedFileChange {
@@ -275,8 +275,8 @@ export interface DraftSavedFileChange {
   basename: string;
   beforeText: string;
   afterText: string;
-  beforeHash?: string;
-  afterHash?: string;
+  beforeHash?: string | undefined;
+  afterHash?: string | undefined;
   sourceSave: DraftSourceSaveCapability;
 }
 
@@ -383,8 +383,10 @@ function parseDraftSavedFileChange(
     basename: change.basename,
     beforeText: change.beforeText,
     afterText: change.afterText,
-    beforeHash: change.beforeHash,
-    afterHash: change.afterHash,
+    ...(change.beforeHash !== undefined
+      ? { beforeHash: change.beforeHash }
+      : {}),
+    ...(change.afterHash !== undefined ? { afterHash: change.afterHash } : {}),
     sourceSave,
   };
 }

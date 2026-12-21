@@ -4,6 +4,7 @@ import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at } from "../test-setup/assert";
 import {
   TERMINAL_TOOLS_DEMOS,
   TerminalToolsAnnouncementDialog,
@@ -118,7 +119,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
         ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
       ].filter((button) => button.textContent?.trim() === "Got it");
       expect(completions).toHaveLength(1);
-      expect(document.activeElement).toBe(completions[0]);
+      expect(document.activeElement).toBe(at(completions, 0));
     }
   );
 
@@ -248,9 +249,8 @@ describe("TerminalToolsAnnouncementDialog", () => {
           root?.unmount();
         });
       }
-      host?.remove();
-      host = null;
       document.body.replaceChildren();
+      host = null;
 
       const onEscape = mock(() => {});
       await mountHarness(onEscape);
@@ -267,9 +267,8 @@ describe("TerminalToolsAnnouncementDialog", () => {
           root?.unmount();
         });
       }
-      host?.remove();
-      host = null;
       document.body.replaceChildren();
+      host = null;
 
       const onBackdrop = mock(() => {});
       await mountHarness(onBackdrop);
@@ -349,8 +348,8 @@ describe("TerminalToolsAnnouncementDialog", () => {
             `${DIALOG} button, ${DIALOG} [href]`
           ),
         ].filter((element) => element.getAttribute("tabindex") !== "-1");
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
+        const first = at(focusable, 0);
+        const last = at(focusable, focusable.length - 1);
 
         last.focus();
         await act(async () => {

@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { ExportModal } from "../components/export-modal";
+import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation, ImageAttachment } from "../types";
 import { fromShareable, loadFromPasteId } from "../utils/sharing";
@@ -75,7 +76,7 @@ function Harness({
   contentRevision: number;
   onResult: (result: SharingResult) => void;
   onControls: (controls: SharingControls) => void;
-  modal?: ModalOptions;
+  modal?: ModalOptions | undefined;
 }) {
   const [markdown, setMarkdown] = useState("");
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
@@ -161,7 +162,7 @@ async function waitForSharedPayload(
     });
   }
   expect(lastPayload ? predicate(lastPayload) : false).toBe(true);
-  return lastPayload;
+  return must(lastPayload, "lastPayload");
 }
 
 async function installIncomingPaste(
@@ -185,9 +186,10 @@ async function mountHarness(
   capture: HarnessCapture,
   modal?: ModalOptions
 ): Promise<void> {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
+  root = createRoot(el);
   await act(async () => {
     renderHarness(contentRevision, capture, modal);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -282,7 +284,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
 
     expect(displayedShortUrl()).toBe(incoming.incomingUrl);
     expect(service.uploads).toEqual([]);
-    const hydratedShareUrl = capture.result.shareUrl;
+    const hydratedShareUrl = must(capture.result, "result").shareUrl;
     expect(hydratedShareUrl.length).toBeLessThan(2048);
     await act(async () => {
       renderHarness(0, capture, modal);
@@ -302,8 +304,9 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
       ]);
     }
     await act(async () => {
-      capture.controls.setMarkdown(editedMarkdown);
-      capture.controls.setAnnotations((current) =>
+      const controls = must(capture.controls, "controls");
+      controls.setMarkdown(editedMarkdown);
+      controls.setAnnotations((current) =>
         current.map((annotation) => ({
           ...annotation,
           text: "Updated feedback",
@@ -315,7 +318,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
       () => capture.result?.shareUrl,
       (payload) => payload.p === editedMarkdown
     );
-    const fullUrl = host.querySelector("textarea").value;
+    const fullUrl = must(host?.querySelector("textarea"), "textarea").value;
     expect(fullUrl.length).toBeLessThan(2048);
     expectEditedDocument(
       (await decompress(new URL(fullUrl).hash.slice(1))) as SharePayload
@@ -328,23 +331,29 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     });
     expect(service.uploads).toEqual([]);
     await act(async () => {
-      createShortLinkButton().click();
+      must(createShortLinkButton(), "create short link button").click();
     });
     await waitFor(() => displayedShortUrl() !== "");
     const newUrl = new URL(displayedShortUrl());
     expect(newUrl.href).not.toBe(incoming.incomingUrl);
     expect(newUrl.pathname).toBe("/p/Local001");
     expect(service.uploads).toHaveLength(1);
-    const newCiphertext = service.pastes.get("Local001");
+    const newCiphertext = must(service.pastes.get("Local001"), "newCiphertext");
     expect(newCiphertext).not.toBe(originalCiphertext);
-    const newKey = new URLSearchParams(newUrl.hash.slice(1)).get("key");
+    const newKey = must(
+      new URLSearchParams(newUrl.hash.slice(1)).get("key"),
+      "newKey"
+    );
     expectEditedDocument(
       (await decompress(await decrypt(newCiphertext, newKey))) as SharePayload
     );
 
-    const originalKey = new URLSearchParams(
-      new URL(incoming.incomingUrl).hash.slice(1)
-    ).get("key");
+    const originalKey = must(
+      new URLSearchParams(new URL(incoming.incomingUrl).hash.slice(1)).get(
+        "key"
+      ),
+      "originalKey"
+    );
     expect(
       await loadFromPasteId(
         "AbCd1234",
@@ -367,9 +376,9 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
         capture.result?.isLoadingShared === false &&
         Boolean(capture.result?.shareUrl)
     );
-    const emptyPlanUrl = capture.result.shareUrl;
+    const emptyPlanUrl = must(capture.result, "result").shareUrl;
     await act(async () => {
-      capture.controls.setMarkdown("# Fresh small plan");
+      must(capture.controls, "controls").setMarkdown("# Fresh small plan");
     });
     await waitFor(
       () =>
@@ -378,7 +387,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     );
     expect(capture.result?.isSharedSession).toBe(false);
     expect(displayedShortUrl()).toBe("");
-    const fullUrl = host.querySelector("textarea").value;
+    const fullUrl = must(host?.querySelector("textarea"), "textarea").value;
     expect(fullUrl.length).toBeLessThan(2048);
     expect(await decompress(new URL(fullUrl).hash.slice(1))).toEqual({
       p: "# Fresh small plan",
@@ -391,15 +400,18 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     expect(service.uploads).toEqual([]);
 
     await act(async () => {
-      createShortLinkButton().click();
+      must(createShortLinkButton(), "create short link button").click();
     });
     await waitFor(() => displayedShortUrl() !== "");
     expect(service.uploads).toHaveLength(1);
     const url = new URL(displayedShortUrl());
-    const key = new URLSearchParams(url.hash.slice(1)).get("key");
+    const key = must(
+      new URLSearchParams(url.hash.slice(1)).get("key"),
+      "short url key"
+    );
     expect(
       await loadFromPasteId(
-        url.pathname.split("/").pop(),
+        must(url.pathname.split("/").pop(), "paste id"),
         "https://paste.example.test",
         key
       )
@@ -416,9 +428,9 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
         capture.result?.isLoadingShared === false &&
         Boolean(capture.result?.shareUrl)
     );
-    const emptyPlanUrl = capture.result.shareUrl;
+    const emptyPlanUrl = must(capture.result, "result").shareUrl;
     await act(async () => {
-      capture.controls.setMarkdown("# Private plan");
+      must(capture.controls, "controls").setMarkdown("# Private plan");
     });
     await waitFor(
       () =>
@@ -431,7 +443,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
       renderHarness(0, capture, { shortLinksSupported: false });
     });
     // Full URL sharing still works on a surface that has no paste-generation callback.
-    const fullUrl = host.querySelector("textarea").value;
+    const fullUrl = must(host?.querySelector("textarea"), "textarea").value;
     expect(await decompress(new URL(fullUrl).hash.slice(1))).toEqual({
       p: "# Private plan",
       a: [],
@@ -501,10 +513,12 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     );
     expect(annotatedSharePayload.a).toHaveLength(2);
 
-    let firstLocalUrl: string | null = null;
+    const firstLocalUrlRef: { current: string | null } = { current: null };
     await act(async () => {
-      firstLocalUrl = (await capture.result?.generateShortUrl()) ?? null;
+      firstLocalUrlRef.current =
+        (await capture.result?.generateShortUrl()) ?? null;
     });
+    const firstLocalUrl = must(firstLocalUrlRef.current, "firstLocalUrl");
     expect(firstLocalUrl).toContain("/p/Local001#key=");
     expect(capture.result?.shortShareUrl).toBe(firstLocalUrl);
 
@@ -563,10 +577,12 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     });
     await waitFor(() => Boolean(capture.result?.shareUrl));
 
-    let initialShortUrl: string | null = null;
+    const initialShortUrlRef: { current: string | null } = { current: null };
     await act(async () => {
-      initialShortUrl = (await capture.result?.generateShortUrl()) ?? null;
+      initialShortUrlRef.current =
+        (await capture.result?.generateShortUrl()) ?? null;
     });
+    const initialShortUrl = must(initialShortUrlRef.current, "initialShortUrl");
     expect(initialShortUrl).toContain("/p/LocalSuccess#key=");
     expect(capture.result?.shortShareUrl).toBe(initialShortUrl);
 

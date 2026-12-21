@@ -108,10 +108,10 @@ export interface ToolSpec<I = unknown, T = unknown> {
   description: string;
   inputSchema?: JsonSchema;
   annotations?: ModelContextToolAnnotations;
-  execute: (
+  execute(
     input: I,
     context: ModelContextExecuteContext
-  ) => ToolResult<T> | Promise<ToolResult<T>>;
+  ): ToolResult<T> | Promise<ToolResult<T>>;
 }
 
 /** Spec-level limits the catalog tests pin. */

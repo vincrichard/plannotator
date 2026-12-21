@@ -80,7 +80,7 @@ function remapWorkspaceStatusForDir(
     files[nextPath] = {
       ...change,
       path: nextPath,
-      oldPath: nextOldPath,
+      ...(nextOldPath !== undefined ? { oldPath: nextOldPath } : {}),
     };
   }
 
@@ -276,22 +276,26 @@ export function useFileBrowser(): UseFileBrowserReturn {
           const shouldSurfaceError =
             !options.quiet || isPermanentFileBrowserFetchError(res.status);
           setDirs((prev) =>
-            prev.map((d) =>
-              d.path === dirPath
-                ? shouldSurfaceError
-                  ? {
-                      ...d,
-                      tree: options.quiet ? [] : d.tree,
-                      workspaceStatus: options.quiet
-                        ? undefined
-                        : d.workspaceStatus,
-                      isLoading: false,
-                      hasLoadedTree: false,
-                      error,
-                    }
-                  : { ...d, isLoading: false, error: d.error }
-                : d
-            )
+            prev.map((d) => {
+              if (d.path !== dirPath) {
+                return d;
+              }
+              if (!shouldSurfaceError) {
+                return { ...d, isLoading: false, error: d.error };
+              }
+              const { workspaceStatus: existingStatus, ...rest } = d;
+              const nextStatus = options.quiet ? undefined : existingStatus;
+              return {
+                ...rest,
+                tree: options.quiet ? [] : d.tree,
+                ...(nextStatus !== undefined
+                  ? { workspaceStatus: nextStatus }
+                  : {}),
+                isLoading: false,
+                hasLoadedTree: false,
+                error,
+              };
+            })
           );
           return;
         }
@@ -301,18 +305,20 @@ export function useFileBrowser(): UseFileBrowserReturn {
           dirPath
         );
         setDirs((prev) =>
-          prev.map((d) =>
-            d.path === dirPath
-              ? {
-                  ...d,
-                  tree: data.tree,
-                  workspaceStatus,
-                  isLoading: false,
-                  hasLoadedTree: true,
-                  error: null,
-                }
-              : d
-          )
+          prev.map((d) => {
+            if (d.path !== dirPath) {
+              return d;
+            }
+            const { workspaceStatus: _prevStatus, ...rest } = d;
+            return {
+              ...rest,
+              tree: data.tree,
+              ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
+              isLoading: false,
+              hasLoadedTree: true,
+              error: null,
+            };
+          })
         );
 
         if (!options.quiet) {

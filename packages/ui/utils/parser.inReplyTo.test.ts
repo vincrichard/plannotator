@@ -21,6 +21,9 @@ function comment(
   extra: Partial<Annotation> = {}
 ): Annotation {
   const block = blocks.find((b) => b.content.includes(quote));
+  if (!block) {
+    throw new Error("block missing");
+  }
   return {
     id,
     blockId: block.id,

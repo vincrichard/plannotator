@@ -25,6 +25,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import {
   resetSkillCatalogCache,
   resetSkillCatalogTransport,
@@ -35,7 +36,6 @@ import type { SkillCatalogEntry } from "../utils/skill-references";
 const hasDom = typeof document !== "undefined";
 
 const popoverMod = hasDom ? await import("./comment-popover") : null;
-const CommentPopover = popoverMod?.CommentPopover;
 
 const catalog: SkillCatalogEntry[] = [
   {
@@ -50,11 +50,14 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 async function mountPopover() {
-  host = document.createElement("div");
-  document.body.append(host);
+  const { CommentPopover } = must(popoverMod, "popoverMod");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 100, 60, 20)}
         contextText="selected text"
@@ -78,8 +81,9 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -203,11 +207,13 @@ describe("composer overlay gutter", () => {
     "a resize that adds the scrollbar re-syncs without a keystroke",
     async () => {
       const realRO = globalThis.ResizeObserver;
-      const callbacks: ResizeObserverCallback[] = [];
+      const observers: FakeResizeObserver[] = [];
       let disconnected = 0;
       class FakeResizeObserver {
+        readonly cb: ResizeObserverCallback;
         constructor(cb: ResizeObserverCallback) {
-          callbacks.push(cb);
+          this.cb = cb;
+          observers.push(this);
         }
         observe() {}
         unobserve() {}
@@ -226,16 +232,16 @@ describe("composer overlay gutter", () => {
         // The panel narrows and the textarea grows a scrollbar — no keystroke,
         // no scroll event; only the observer can notice.
         stubBox(el, 12);
-        expect(callbacks.length).toBeGreaterThan(0);
+        expect(observers.length).toBeGreaterThan(0);
         await act(async () => {
-          for (const cb of callbacks) {
-            cb([], null);
+          for (const obs of observers) {
+            obs.cb([], obs);
           }
         });
         expect(overlay().style.paddingRight).toBe("16px");
 
         await act(async () => {
-          root.unmount();
+          must(root, "root").unmount();
           root = null;
         });
         expect(disconnected).toBeGreaterThan(0);

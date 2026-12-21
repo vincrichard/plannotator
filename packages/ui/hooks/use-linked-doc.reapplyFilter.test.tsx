@@ -111,8 +111,9 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   root = null;
@@ -130,12 +131,14 @@ describe("useLinkedDoc re-applies only text highlights", () => {
   test.skipIf(!hasDom)(
     "Back to the root skips diff-view comments and checkbox toggles",
     async () => {
-      host = document.createElement("div");
-      document.body.append(host);
-      root = createRoot(host);
+      const el = document.createElement("div");
+      host = el;
+      document.body.append(el);
+      const r = createRoot(el);
+      root = r;
       let latest: UseLinkedDocReturn | null = null;
       await act(async () => {
-        root.render(
+        r.render(
           <Harness
             onLatest={(v) => {
               latest = v;
@@ -143,7 +146,12 @@ describe("useLinkedDoc re-applies only text highlights", () => {
           />
         );
       });
-      const current = () => latest;
+      const current = (): UseLinkedDocReturn => {
+        if (!latest) {
+          throw new Error("useLinkedDoc did not mount");
+        }
+        return latest;
+      };
 
       await act(async () => {
         current().openLoaded(

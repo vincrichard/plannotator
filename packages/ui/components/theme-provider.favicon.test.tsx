@@ -31,9 +31,10 @@ async function mount(manageFavicon = true): Promise<void> {
   }
   host = document.createElement("div");
   document.body.append(host);
-  root = createRoot(host);
+  const r = createRoot(host);
+  root = r;
   await act(async () => {
-    root.render(
+    r.render(
       <ThemeProvider manageFavicon={manageFavicon}>
         <div>App</div>
       </ThemeProvider>
@@ -43,8 +44,9 @@ async function mount(manageFavicon = true): Promise<void> {
 
 async function unmount(): Promise<void> {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   root = null;

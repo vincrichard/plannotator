@@ -91,6 +91,9 @@ describe("direct edit feedback helpers", () => {
         afterText: "after\n",
       },
     ]);
+    if (!item) {
+      throw new Error("Expected saved file panel item");
+    }
 
     expect(item.id).toBe("saved:file:/repo/docs/a.md");
     expect(item.title).toBe("Edits");

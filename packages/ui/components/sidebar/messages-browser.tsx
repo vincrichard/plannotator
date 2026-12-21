@@ -18,7 +18,7 @@ interface MessagesBrowserProps {
   messages: PickerMessage[];
   selectedMessageId: string | null;
   onSelect: (messageId: string) => void;
-  annotationCounts?: Map<string, number>;
+  annotationCounts?: Map<string, number> | undefined;
 }
 
 // Hard cap for browsers where line-clamp is unavailable, and to avoid huge sidebar text nodes.

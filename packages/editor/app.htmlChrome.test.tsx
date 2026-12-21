@@ -112,24 +112,27 @@ const htmlAnnotatePlan = {
   serverConfig: {},
 };
 
-const annotateFetch: typeof fetch = async (input) => {
-  const rawUrl = input instanceof Request ? input.url : String(input);
-  if (rawUrl.startsWith("https://api.github.com/")) {
-    return new Response(null, { status: 404 });
-  }
+const annotateFetch: typeof fetch = Object.assign(
+  async (input: Parameters<typeof fetch>[0]) => {
+    const rawUrl = input instanceof Request ? input.url : String(input);
+    if (rawUrl.startsWith("https://api.github.com/")) {
+      return new Response(null, { status: 404 });
+    }
 
-  const url = new URL(rawUrl, "http://localhost");
-  if (url.pathname === "/api/plan") {
-    return Response.json(htmlAnnotatePlan);
-  }
-  if (url.pathname === "/api/ai/capabilities") {
-    return Response.json({ available: false, providers: [] });
-  }
-  if (url.pathname === "/api/draft") {
-    return Response.json({ error: "Not found" }, { status: 404 });
-  }
-  return Response.json({});
-};
+    const url = new URL(rawUrl, "http://localhost");
+    if (url.pathname === "/api/plan") {
+      return Response.json(htmlAnnotatePlan);
+    }
+    if (url.pathname === "/api/ai/capabilities") {
+      return Response.json({ available: false, providers: [] });
+    }
+    if (url.pathname === "/api/draft") {
+      return Response.json({ error: "Not found" }, { status: 404 });
+    }
+    return Response.json({});
+  },
+  { preconnect: originalFetch.preconnect }
+);
 
 // A session whose file has a saved previous version: /api/plan carries the
 // rendered diff, and the root's /api/doc read (what Refresh performs) carries
@@ -144,27 +147,30 @@ const versionedPlan = {
   previousPlan: "<h1>Rendered</h1><p>Body copy.</p>",
   versionInfo: { version: 2, totalVersions: 2, project: "test" },
 };
-const versionedFetch: typeof fetch = async (input) => {
-  const rawUrl = input instanceof Request ? input.url : String(input);
-  const url = new URL(rawUrl, "http://localhost");
-  if (url.pathname === "/api/plan") {
-    return Response.json(versionedPlan);
-  }
-  if (
-    url.pathname === "/api/doc" &&
-    url.searchParams.get("path") === htmlAnnotatePlan.filePath
-  ) {
-    return Response.json({
-      rawHtml: REFRESHED_HTML,
-      renderAs: "html",
-      filepath: htmlAnnotatePlan.filePath,
-      diffHtml: REFRESHED_DIFF_HTML,
-      previousPlan: versionedPlan.previousPlan,
-      versionInfo: versionedPlan.versionInfo,
-    });
-  }
-  return await annotateFetch(input);
-};
+const versionedFetch: typeof fetch = Object.assign(
+  async (input: Parameters<typeof fetch>[0]) => {
+    const rawUrl = input instanceof Request ? input.url : String(input);
+    const url = new URL(rawUrl, "http://localhost");
+    if (url.pathname === "/api/plan") {
+      return Response.json(versionedPlan);
+    }
+    if (
+      url.pathname === "/api/doc" &&
+      url.searchParams.get("path") === htmlAnnotatePlan.filePath
+    ) {
+      return Response.json({
+        rawHtml: REFRESHED_HTML,
+        renderAs: "html",
+        filepath: htmlAnnotatePlan.filePath,
+        diffHtml: REFRESHED_DIFF_HTML,
+        previousPlan: versionedPlan.previousPlan,
+        versionInfo: versionedPlan.versionInfo,
+      });
+    }
+    return await annotateFetch(input);
+  },
+  { preconnect: originalFetch.preconnect }
+);
 
 // A folder annotate session that happens to be rendering an HTML document.
 // Its file browser owns the left sidebar, which is why the sidebar/panel halves
@@ -175,14 +181,17 @@ const folderAnnotatePlan = {
   filePath: "/tmp/docs",
 };
 
-const folderFetch: typeof fetch = async (input) => {
-  const rawUrl = input instanceof Request ? input.url : String(input);
-  const url = new URL(rawUrl, "http://localhost");
-  if (url.pathname === "/api/plan") {
-    return Response.json(folderAnnotatePlan);
-  }
-  return await annotateFetch(input);
-};
+const folderFetch: typeof fetch = Object.assign(
+  async (input: Parameters<typeof fetch>[0]) => {
+    const rawUrl = input instanceof Request ? input.url : String(input);
+    const url = new URL(rawUrl, "http://localhost");
+    if (url.pathname === "/api/plan") {
+      return Response.json(folderAnnotatePlan);
+    }
+    return await annotateFetch(input);
+  },
+  { preconnect: originalFetch.preconnect }
+);
 
 function diffToggle(): HTMLButtonElement | undefined {
   return [...document.querySelectorAll("button")].find((button) =>
@@ -655,33 +664,36 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
     // refresh 1 must not survive a refresh 2 on which everything anchors.
     setStorageBackend(memoryBackend);
     seedAnnouncementsSeen();
-    const draftedFetch: typeof fetch = async (input) => {
-      const rawUrl = input instanceof Request ? input.url : String(input);
-      const url = new URL(rawUrl, "http://localhost");
-      if (
-        url.pathname === "/api/draft" &&
-        (!(input instanceof Request) || input.method === "GET")
-      ) {
-        return Response.json({
-          annotations: [
-            {
-              id: "X",
-              blockId: "",
-              startOffset: 0,
-              endOffset: 0,
-              type: "COMMENT",
-              text: "pinned note",
-              originalText: "Body copy.",
-              createdA: 1,
-              htmlAnchor: { selector: "p", tagName: "p", text: "Body copy." },
-            },
-          ],
-          codeAnnotations: [],
-          globalAttachments: [],
-        });
-      }
-      return await versionedFetch(input);
-    };
+    const draftedFetch: typeof fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        const rawUrl = input instanceof Request ? input.url : String(input);
+        const url = new URL(rawUrl, "http://localhost");
+        if (
+          url.pathname === "/api/draft" &&
+          (!(input instanceof Request) || input.method === "GET")
+        ) {
+          return Response.json({
+            annotations: [
+              {
+                id: "X",
+                blockId: "",
+                startOffset: 0,
+                endOffset: 0,
+                type: "COMMENT",
+                text: "pinned note",
+                originalText: "Body copy.",
+                createdA: 1,
+                htmlAnchor: { selector: "p", tagName: "p", text: "Body copy." },
+              },
+            ],
+            codeAnnotations: [],
+            globalAttachments: [],
+          });
+        }
+        return await versionedFetch(input);
+      },
+      { preconnect: originalFetch.preconnect }
+    );
     await mountHtmlAnnotate(draftedFetch);
     await settle();
     // The draft arrives behind the "Draft Recovered" dialog; restore it.

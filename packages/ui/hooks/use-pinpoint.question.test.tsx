@@ -20,6 +20,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { BlockRenderer } from "../components/block-renderer";
+import { must } from "../test-setup/assert";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
 import {
@@ -29,7 +30,6 @@ import {
 
 const hasDom = typeof document !== "undefined";
 const mod = hasDom ? await import("./use-pinpoint") : null;
-const usePinpoint = mod?.usePinpoint;
 
 const DOC = `:::question
 Where should conflicts live?
@@ -51,7 +51,7 @@ function Harness() {
   const index = indexQuestionBlocks(blocks);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   latest = annotations;
-  usePinpoint({
+  must(mod, "mod").usePinpoint({
     containerRef,
     inputMethod: "pinpoint",
     enabled: true,
@@ -96,8 +96,9 @@ let host: HTMLDivElement | null = null;
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   host?.remove();
@@ -108,26 +109,31 @@ afterEach(async () => {
 });
 
 async function mount() {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
+  const r = createRoot(el);
+  root = r;
   await act(async () => {
-    root.render(<Harness />);
+    r.render(<Harness />);
   });
-  return host;
+  return el;
 }
 
 const row = (el: HTMLElement, label: string) =>
-  [
-    ...el.querySelectorAll<HTMLLabelElement>("label[data-question-option]"),
-  ].find((l) => l.textContent?.includes(label));
+  must(
+    [
+      ...el.querySelectorAll<HTMLLabelElement>("label[data-question-option]"),
+    ].find((l) => l.textContent?.includes(label)),
+    `row ${label}`
+  );
 
 describe("usePinpoint over a question card", () => {
   test.skipIf(!hasDom)(
     "a click on option text pins it and does not pick the option",
     async () => {
       const el = await mount();
-      const text = row(el, "Server-side").querySelector("span");
+      const text = must(row(el, "Server-side").querySelector("span"), "span");
       await act(async () => {
         text.dispatchEvent(
           new MouseEvent("click", {
@@ -148,7 +154,7 @@ describe("usePinpoint over a question card", () => {
     "a click on the first choice pins that choice, not the prompt",
     async () => {
       const el = await mount();
-      const text = row(el, "Local only").querySelector("span");
+      const text = must(row(el, "Local only").querySelector("span"), "span");
       await act(async () => {
         text.dispatchEvent(
           new MouseEvent("click", {
@@ -167,11 +173,13 @@ describe("usePinpoint over a question card", () => {
     "the prompt and the context each pin themselves",
     async () => {
       const el = await mount();
-      const prompt = el.querySelector<HTMLElement>(
-        '[data-question-part="prompt"]'
+      const prompt = must(
+        el.querySelector<HTMLElement>('[data-question-part="prompt"]'),
+        "prompt"
       );
-      const context = el.querySelector<HTMLElement>(
-        '[data-question-part="context"] p'
+      const context = must(
+        el.querySelector<HTMLElement>('[data-question-part="context"] p'),
+        "context"
       );
       await act(async () => {
         prompt.dispatchEvent(
@@ -203,7 +211,7 @@ describe("usePinpoint over a question card", () => {
     async () => {
       const el = await mount();
       await act(async () => {
-        row(el, "Local only").querySelector("input").click();
+        must(row(el, "Local only").querySelector("input"), "radio").click();
       });
       expect(pinned).toEqual([]);
       expect(latest[0]?.questionAnswer?.selected).toEqual(["Local only"]);

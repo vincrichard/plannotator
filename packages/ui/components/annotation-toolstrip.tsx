@@ -9,40 +9,40 @@ export interface AnnotationToolstripProps {
   onInputMethodChange: (method: InputMethod) => void;
   mode: EditorMode;
   onModeChange: (mode: EditorMode) => void;
-  taterMode?: boolean;
+  taterMode?: boolean | undefined;
   /**
    * Compact mode: used inside the sticky header lane. Buttons only expand for
    * the active mode (no hover expansion), gap is tightened, and the help link
    * is hidden.
    */
-  compact?: boolean;
+  compact?: boolean | undefined;
   /**
    * Show the "how does this work?" help link. Default true; hidden on the
    * floating HTML toolstrip where space is tight.
    */
-  showHelpLink?: boolean;
+  showHelpLink?: boolean | undefined;
   /**
    * Icon-only mode: no button ever expands to show a label, even the active
    * one. Used in the sticky header lane on mobile so the toolstrip stays
    * narrow and leaves room for the diff badges.
    */
-  iconOnly?: boolean;
+  iconOnly?: boolean | undefined;
   /**
    * Hide the drag/pinpoint input group entirely. Live app sessions are
    * pinpoint-only, so the switch would be a dead control there.
    */
-  hideInputMethodSwitch?: boolean;
+  hideInputMethodSwitch?: boolean | undefined;
   /**
    * Omit only the Quick Label action. Defaults to false so existing consumers
    * retain the complete action-mode group.
    */
-  hideQuickLabel?: boolean;
+  hideQuickLabel?: boolean | undefined;
   /**
    * Omit only the Redline action. Defaults to false. For a host whose
    * composer is its own (the Inbox surface on a phone draws Select, Pinpoint,
    * Markup and Comment).
    */
-  hideRedline?: boolean;
+  hideRedline?: boolean | undefined;
 }
 
 /** Render the shared input-method and annotation-mode controls. */

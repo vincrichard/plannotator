@@ -119,7 +119,10 @@ export function threadReplies(
       return;
     }
     for (let i = replies.length - 1; i >= 0; i--) {
-      stack.push({ annotation: replies[i], isReply: true });
+      const reply = replies[i];
+      if (reply) {
+        stack.push({ annotation: reply, isReply: true });
+      }
     }
   };
   for (const a of sorted) {
@@ -139,48 +142,50 @@ export function threadReplies(
 
 interface DirectEditsPanelItem {
   id: string;
-  title?: string;
-  label?: string;
+  title?: string | undefined;
+  label?: string | undefined;
   added: number;
   removed: number;
   diffText: string;
-  description?: string;
-  onDiscard?: () => void;
+  description?: string | undefined;
+  onDiscard?: (() => void) | undefined;
 }
 
 interface PanelProps {
   /** The second line of the empty state. Default "Select text to annotate"; a host whose document is an image or code says how to comment there. */
-  emptyHint?: string;
+  emptyHint?: string | undefined;
   isOpen: boolean;
   annotations: Annotation[];
   blocks: Block[];
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
-  onEdit?: (id: string, updates: Partial<Annotation>) => void;
+  onEdit?: ((id: string, updates: Partial<Annotation>) => void) | undefined;
   selectedId: string | null;
-  codeAnnotations?: CodeAnnotation[];
-  onSelectCodeAnnotation?: (id: string) => void;
-  onDeleteCodeAnnotation?: (id: string) => void;
-  onEditCodeAnnotation?: (id: string, updates: Partial<CodeAnnotation>) => void;
-  sharingEnabled?: boolean;
-  width?: number | string;
-  editorAnnotations?: EditorAnnotation[];
-  onDeleteEditorAnnotation?: (id: string) => void;
-  onClose?: () => void;
+  codeAnnotations?: CodeAnnotation[] | undefined;
+  onSelectCodeAnnotation?: ((id: string) => void) | undefined;
+  onDeleteCodeAnnotation?: ((id: string) => void) | undefined;
+  onEditCodeAnnotation?:
+    | ((id: string, updates: Partial<CodeAnnotation>) => void)
+    | undefined;
+  sharingEnabled?: boolean | undefined;
+  width?: number | string | undefined;
+  editorAnnotations?: EditorAnnotation[] | undefined;
+  onDeleteEditorAnnotation?: ((id: string) => void) | undefined;
+  onClose?: (() => void) | undefined;
   /** Copy the full feedback payload. May resolve a success boolean; resolving
    *  `false` suppresses the "Copied" flash. A void resolution (existing hosts)
    *  is treated as success, preserving the original behavior. */
-  onQuickCopy?: () => Promise<void | boolean>;
-  onShare?: () => void;
-  otherFileAnnotations?: { count: number; files: number };
-  onOtherFileAnnotationsClick?: () => void;
+  onQuickCopy?: (() => Promise<void | boolean>) | undefined;
+  onShare?: (() => void) | undefined;
+  otherFileAnnotations?: { count: number; files: number } | undefined;
+  onOtherFileAnnotationsClick?: (() => void) | undefined;
   /** Committed direct edits to one or more documents. Rendered as pinned cards
    *  above the annotation timeline with expandable unified diffs. */
-  directEdits?: DirectEditsPanelItem[] | null;
+  directEdits?: DirectEditsPanelItem[] | null | undefined;
   /** Host slot rendered at the foot of each plan-annotation card (e.g. reply/
    *  resolve UI). The panel stays presentation-only; clicks inside the slot
    *  do not select the card. Default: nothing rendered. */
-  renderCardFooter?: (annotation: Annotation) => React.ReactNode;
+  renderCardFooter?: ((annotation: Annotation) => React.ReactNode) | undefined;
   /** Host slot rendered inside the header row of each plan-annotation card,
    *  after `author · time` and before the built-in edit/delete actions — the
    *  place for a status stamp (resolved, needs reply, a reviewer badge). Twin
@@ -188,27 +193,27 @@ interface PanelProps {
    *  the slot do not select the card, and it renders under `readOnly` too
    *  (a stamp is a read affordance). Default: nothing rendered, and no
    *  wrapper element exists at all. */
-  renderCardHeader?: (annotation: Annotation) => React.ReactNode;
+  renderCardHeader?: ((annotation: Annotation) => React.ReactNode) | undefined;
   /** Opt-in host capability: an `@` mention source for the EDIT box of each
    *  plan-annotation card, the same `MentionSource` `Viewer` and `HtmlViewer`
    *  take for their creation composers. Supplied → the edit textarea grows
    *  the `@` picker and a save that follows a pick carries the surviving ids
    *  as `Annotation.mentions`. Absent → the edit box is exactly what it was:
    *  no listener, no picker, no `mentions` key. */
-  mentionSource?: MentionSource;
+  mentionSource?: MentionSource | undefined;
   /** Hide every built-in mutation affordance (delete/edit, direct-edit
    *  discard). The host footer slot still renders: its contents are
    *  host-owned and may be read affordances (replies, links), so the host
    *  gates what belongs in it. Selection and scrolling still work.
    *  Default false — today's behavior. */
-  readOnly?: boolean;
+  readOnly?: boolean | undefined;
   /** Embed only the timeline body in a host-owned stage. The host owns the
    *  title, close control, visible-viewport geometry, and focus boundary. */
-  presentation?: "panel" | "embedded";
+  presentation?: "panel" | "embedded" | undefined;
   /** Ids of annotations with no live location in the document (e.g. the
    *  HTML viewer's onUnanchoredChange report after a refresh). Matching
    *  cards show a small "Unanchored" chip. Absent: no chip, DOM unchanged. */
-  unanchoredIds?: ReadonlySet<string>;
+  unanchoredIds?: ReadonlySet<string> | undefined;
   /**
    * Multi-document sessions (annotate folder sessions, and any session whose
    * linked documents carry feedback): which documents the timeline shows.
@@ -217,22 +222,20 @@ interface PanelProps {
    * them — as every host that has not opted in does — leaves the panel exactly
    * as it was, including the legacy `+N in M other files` affordance.
    */
-  annotationScope?: AnnotationScope;
-  onAnnotationScopeChange?: (scope: AnnotationScope) => void;
+  annotationScope?: AnnotationScope | undefined;
+  onAnnotationScopeChange?: ((scope: AnnotationScope) => void) | undefined;
   /** One group per document carrying feedback, open document first (see
    *  `groupAnnotationsByDocument`). Only read while the scope is `all`. */
-  documentGroups?: readonly AnnotationDocumentGroup[];
+  documentGroups?: readonly AnnotationDocumentGroup[] | undefined;
   /** Select/jump to an annotation by its owning document. A card in another
    *  document is the host's cue to navigate there first. */
-  onSelectInDocument?: (path: string, id: string) => void;
+  onSelectInDocument?: ((path: string, id: string) => void) | undefined;
   /** Delete an annotation from its owning document's store. */
-  onDeleteInDocument?: (path: string, id: string) => void;
+  onDeleteInDocument?: ((path: string, id: string) => void) | undefined;
   /** Edit an annotation in its owning document's store. */
-  onEditInDocument?: (
-    path: string,
-    id: string,
-    updates: Partial<Annotation>
-  ) => void;
+  onEditInDocument?:
+    | ((path: string, id: string, updates: Partial<Annotation>) => void)
+    | undefined;
   /**
    * `:::question` rows for the open document (`buildQuestionPanelRows`).
    * Supplied, a Questions section renders above a Comments section and the
@@ -240,9 +243,9 @@ interface PanelProps {
    * timeline; a row whose question is gone offers Remove through `onDelete`.
    * Absent, the panel is unchanged and answers list as comment cards.
    */
-  questionRows?: readonly QuestionPanelRow[];
+  questionRows?: readonly QuestionPanelRow[] | undefined;
   /** A Questions row was clicked (the host scrolls to the card). */
-  onSelectQuestion?: (row: QuestionPanelRow) => void;
+  onSelectQuestion?: ((row: QuestionPanelRow) => void) | undefined;
 }
 
 export const AnnotationPanel: React.FC<PanelProps> = ({
@@ -1043,13 +1046,13 @@ function formatTimestamp(ts: number): string {
  *  diff, and a two-step discard. Not part of the annotation timeline — edits
  *  are document state, not a selection-anchored note. */
 const DirectEditsCard: React.FC<{
-  title?: string;
-  label?: string;
+  title?: string | undefined;
+  label?: string | undefined;
   added: number;
   removed: number;
   diffText: string;
-  description?: string;
-  onDiscard?: () => void;
+  description?: string | undefined;
+  onDiscard?: (() => void) | undefined;
 }> = ({
   title = "Edits",
   label,
@@ -1188,14 +1191,14 @@ const AnnotationEditComposer: React.FC<{
   /** Save with the mention ids the body still tags (empty without a source). */
   onSave: (mentions: readonly string[]) => void;
   onCancel: () => void;
-  mentionSource?: MentionSource;
+  mentionSource?: MentionSource | undefined;
 }> = ({ value, onChange, onSave, onCancel, mentionSource }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mention = useMentionAutocomplete({
     text: value,
     setText: onChange,
     textareaRef,
-    source: mentionSource,
+    ...(mentionSource !== undefined ? { source: mentionSource } : {}),
   });
   const listboxId = `annotation-card-mentions-${useId().replaceAll(":", "")}`;
   const menuOpen = mention.menu !== null;
@@ -1283,15 +1286,15 @@ const AnnotationCard: React.FC<{
   isMe: boolean;
   onSelect: () => void;
   onDelete: () => void;
-  onEdit?: (updates: Partial<Annotation>) => void;
-  readOnly?: boolean;
-  footer?: React.ReactNode;
+  onEdit?: ((updates: Partial<Annotation>) => void) | undefined;
+  readOnly?: boolean | undefined;
+  footer?: React.ReactNode | undefined;
   /** Host slot in the card's header row (see `renderCardHeader`). */
-  header?: React.ReactNode;
+  header?: React.ReactNode | undefined;
   /** An `@` mention source for the edit box (see `mentionSource`). */
-  mentionSource?: MentionSource;
+  mentionSource?: MentionSource | undefined;
   /** The annotation has no live location in the document (host-reported). */
-  unanchored?: boolean;
+  unanchored?: boolean | undefined;
 }> = ({
   annotation,
   isSelected,
@@ -1528,8 +1531,8 @@ const CodeAnnotationCard: React.FC<{
   isMe: boolean;
   onSelect: () => void;
   onDelete: () => void;
-  onEdit?: (updates: Partial<CodeAnnotation>) => void;
-  readOnly?: boolean;
+  onEdit?: ((updates: Partial<CodeAnnotation>) => void) | undefined;
+  readOnly?: boolean | undefined;
 }> = ({
   annotation,
   isSelected,

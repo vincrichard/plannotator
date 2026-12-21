@@ -87,10 +87,11 @@ function setup(text = PLAN) {
     },
     updateAnnotation: (id, patch) => {
       const i = annotations.findIndex((a) => a.id === id);
-      if (i === -1) {
+      const existing = annotations[i];
+      if (i === -1 || !existing) {
         return false;
       }
-      annotations[i] = { ...annotations[i], ...patch };
+      annotations[i] = { ...existing, ...patch };
       return true;
     },
     removeAnnotation: (id) => {
@@ -196,11 +197,15 @@ describe("read_document questions", () => {
   test("an answer whose question left the document is listed as orphaned", async () => {
     const fx = setup();
     fx.answer(1, { selected: ["Local only"] });
-    const orphan = {
-      ...fx.annotations[0],
+    const firstAnn = fx.annotations[0];
+    if (!firstAnn || !firstAnn.questionAnswer) {
+      throw new Error("Expected seed question answer annotation");
+    }
+    const orphan: Annotation = {
+      ...firstAnn,
       id: "ann-question-q-deadbeef",
       questionAnswer: {
-        ...fx.annotations[0].questionAnswer!,
+        ...firstAnn.questionAnswer,
         key: "q-deadbeef",
         prompt: "An old prompt?",
       },
@@ -286,6 +291,9 @@ describe("read_document maps an answer saved under an older label", () => {
       ":::question\nHow should it be named?\n\n- **One per session:** each agent shows\n  as its own machine.\n- **One per person:** shared.\n:::\n";
     const blocks = parseMarkdownToBlocks(markdown);
     const [q] = indexQuestionBlocks(blocks);
+    if (!q) {
+      throw new Error("Expected indexed question");
+    }
     const ann = questionAnswerToAnnotation(q.blockId, {
       v: 1,
       key: q.question.key,
@@ -294,6 +302,9 @@ describe("read_document maps an answer saved under an older label", () => {
       selected: ["**One per session:** each agent shows"],
     });
     const [view] = questionViews(blocks, [ann], []);
+    if (!view) {
+      throw new Error("Expected question view");
+    }
     expect(view.answer?.selected).toEqual(["One per session"]);
     expect(view.status).toBe("answered");
   });

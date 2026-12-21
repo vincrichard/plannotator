@@ -82,7 +82,7 @@ export interface FeedbackSectionsInput {
    *  ride the primary section whichever document is open. */
   externalAnnotations: Annotation[];
   /** The root document's path (annotate file sessions); drives its parse. */
-  sourceFilePath?: string;
+  sourceFilePath?: string | undefined;
   sourceConverted: boolean;
   annotateSource: "file" | "message" | "folder" | null;
   /**
@@ -90,7 +90,7 @@ export interface FeedbackSectionsInput {
    * exported in this order (anything else, such as a linked document, after
    * them in the order it was opened) under the bundle heading.
    */
-  bundleOrder?: readonly string[] | null;
+  bundleOrder?: readonly string[] | null | undefined;
 }
 
 export interface FeedbackSections {
@@ -142,12 +142,17 @@ export function resolveFeedbackSections(
     : [...documents];
   const linkedDocuments = new Map<string, LinkedDocAnnotationEntry>();
   for (const [filepath, entry] of entries) {
-    linkedDocuments.set(
-      filepath,
-      entry.markdown
-        ? { ...entry, blocks: blocksForDocument(filepath, entry.markdown) }
-        : entry
-    );
+    linkedDocuments.set(filepath, {
+      annotations: entry.annotations,
+      globalAttachments: entry.globalAttachments,
+      ...(entry.markdown !== undefined ? { markdown: entry.markdown } : {}),
+      ...(entry.isConverted !== undefined
+        ? { isConverted: entry.isConverted }
+        : {}),
+      ...(entry.markdown
+        ? { blocks: blocksForDocument(filepath, entry.markdown) }
+        : {}),
+    });
   }
 
   return {

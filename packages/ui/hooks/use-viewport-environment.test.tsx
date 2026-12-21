@@ -323,8 +323,7 @@ describe("useViewportEnvironment", () => {
         if (originalViewport) {
           Object.defineProperty(window, "visualViewport", originalViewport);
         } else {
-          delete (window as Window & { visualViewport?: VisualViewport })
-            .visualViewport;
+          Reflect.deleteProperty(window, "visualViewport");
         }
         window.requestAnimationFrame = originalRequestAnimationFrame;
         window.cancelAnimationFrame = originalCancelAnimationFrame;

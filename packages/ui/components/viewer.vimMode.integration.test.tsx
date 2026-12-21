@@ -76,12 +76,12 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       act(() => {
         keydown(article, "w");
       });
-      let action: KeyboardEvent | null = null;
+      const actionRef: { current: KeyboardEvent | null } = { current: null };
       act(() => {
-        action = keydown(article, "d");
+        actionRef.current = keydown(article, "d");
       });
 
-      expect(action?.defaultPrevented).toBe(true);
+      expect(actionRef.current?.defaultPrevented).toBe(true);
       expect(annotations).toHaveLength(1);
       expect(annotations[0]?.originalText.trim().length).toBeGreaterThan(0);
       expect(
@@ -179,12 +179,12 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     act(() => {
       article.focus();
     });
-    let markupEvent: KeyboardEvent | null = null;
+    const markupRef: { current: KeyboardEvent | null } = { current: null };
     act(() => {
-      markupEvent = keydown(article, "m");
+      markupRef.current = keydown(article, "m");
     });
 
-    expect(markupEvent?.defaultPrevented).toBe(true);
+    expect(markupRef.current?.defaultPrevented).toBe(true);
     expect(article.dataset.vimPhase).toBe("action");
     expect(article.dataset.vimBlocked).toBe("true");
     expect(document.querySelector(".annotation-toolbar")).not.toBeNull();
@@ -677,17 +677,17 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       codeBlock.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     });
 
-    let nextEvent: KeyboardEvent | null = null;
-    let previousEvent: KeyboardEvent | null = null;
+    const nextRef: { current: KeyboardEvent | null } = { current: null };
+    const previousRef: { current: KeyboardEvent | null } = { current: null };
     act(() => {
-      nextEvent = keydown(article, "j");
+      nextRef.current = keydown(article, "j");
     });
     act(() => {
-      previousEvent = keydown(article, "k");
+      previousRef.current = keydown(article, "k");
     });
 
-    expect(nextEvent?.defaultPrevented).toBe(true);
-    expect(previousEvent?.defaultPrevented).toBe(true);
+    expect(nextRef.current?.defaultPrevented).toBe(true);
+    expect(previousRef.current?.defaultPrevented).toBe(true);
     expect(article.dataset.vimBlocked).toBe("false");
     expect(document.querySelector(".annotation-toolbar")).toBeNull();
     expect(document.querySelector('[data-comment-popover="true"]')).toBeNull();
@@ -702,11 +702,13 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       keydown(article, "j");
     });
     expect(article.dataset.vimTargetKey).toContain(":code");
-    let openActionsEvent: KeyboardEvent | null = null;
+    const openActionsRef: { current: KeyboardEvent | null } = {
+      current: null,
+    };
     act(() => {
-      openActionsEvent = keydown(article, "Enter");
+      openActionsRef.current = keydown(article, "Enter");
     });
-    expect(openActionsEvent?.defaultPrevented).toBe(true);
+    expect(openActionsRef.current?.defaultPrevented).toBe(true);
     expect(article.dataset.vimPhase).toBe("action");
     expect(article.dataset.vimBlocked).toBe("true");
     expect(document.querySelector(".annotation-toolbar")).not.toBeNull();

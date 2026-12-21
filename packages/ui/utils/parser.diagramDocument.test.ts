@@ -4,6 +4,7 @@ import {
   isGraphvizLanguage,
   isMermaidLanguage,
 } from "../components/diagram-languages";
+import { at } from "../test-setup/assert";
 import { diagramDocumentBlocks, parseMarkdownToBlocks } from "./parser";
 
 const SOURCE = [
@@ -14,15 +15,16 @@ const SOURCE = [
 
 describe("diagramDocumentBlocks", () => {
   test("produces one block whose language routes to the right engine", () => {
-    const [mermaid] = diagramDocumentBlocks(SOURCE, "mermaid");
-    expect(diagramDocumentBlocks(SOURCE, "mermaid")).toHaveLength(1);
+    const mermaidBlocks = diagramDocumentBlocks(SOURCE, "mermaid");
+    const mermaid = at(mermaidBlocks, 0);
+    expect(mermaidBlocks).toHaveLength(1);
     expect(mermaid.type).toBe("code");
     expect(mermaid.content).toBe(SOURCE);
     expect(isMermaidLanguage(mermaid.language)).toBe(true);
 
-    const [graphviz] = diagramDocumentBlocks(
-      "digraph G { a -> b }",
-      "graphviz"
+    const graphviz = at(
+      diagramDocumentBlocks("digraph G { a -> b }", "graphviz"),
+      0
     );
     expect(isGraphvizLanguage(graphviz.language)).toBe(true);
     expect(isMermaidLanguage(graphviz.language)).toBe(false);
@@ -35,7 +37,7 @@ describe("diagramDocumentBlocks", () => {
     // which sits one line ABOVE the diagram's first line — so a synthesized
     // "```mermaid\n" wrapper would report every diagram comment one line too
     // high. A diagram FILE has no fence: its first line is document line 1.
-    const [block] = diagramDocumentBlocks(SOURCE, "mermaid");
+    const block = at(diagramDocumentBlocks(SOURCE, "mermaid"), 0);
     expect(block.diagramSourceLineOffset).toBe(0);
 
     // The same content inside a fence: offset 1, and line 1 of the fence body
@@ -60,17 +62,17 @@ describe("diagramDocumentBlocks", () => {
     // Separate from the diagram offset above: the block's own span is what
     // exportAnnotations prints as `(lines a-b)`, and a 0-based span there read
     // as "lines 0-7" for a five-line file.
-    const [block] = diagramDocumentBlocks(SOURCE, "mermaid");
+    const block = at(diagramDocumentBlocks(SOURCE, "mermaid"), 0);
     expect(block.startLine).toBe(1);
     expect(block.sourceLineCount).toBe(3);
     // A trailing newline ends the last line rather than starting another.
     expect(
-      diagramDocumentBlocks(`${SOURCE}\n`, "mermaid")[0].sourceLineCount
+      at(diagramDocumentBlocks(`${SOURCE}\n`, "mermaid"), 0).sourceLineCount
     ).toBe(3);
   });
 
   test("an empty diagram file still yields the block the engine reports its error on", () => {
-    const [block] = diagramDocumentBlocks("", "mermaid");
+    const block = at(diagramDocumentBlocks("", "mermaid"), 0);
     expect(block.content).toBe("");
     expect(block.type).toBe("code");
   });

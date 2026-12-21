@@ -38,7 +38,7 @@ export type SourceDocumentReconcileEvent =
     };
 
 interface ReconcileSourceDocumentsOptions {
-  changedDir?: string;
+  changedDir?: string | undefined;
   documents: OpenSourceDocumentRecord[];
   sequenceByKey: Map<string, number>;
   getDocument: (key: string) => EditableDocumentRecord | null;

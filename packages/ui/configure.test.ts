@@ -283,8 +283,12 @@ describe("configurePlannotatorUI routing", () => {
     expect(loadFromBackend).toHaveBeenCalledTimes(1);
 
     // load-bearing order: storageBackend installed before loadFromBackend re-hydrates.
+    const loadOrder = loadFromBackend.mock.invocationCallOrder[0];
+    if (loadOrder === undefined) {
+      throw new Error("loadFromBackend was not called");
+    }
     expect(setStorageBackend.mock.invocationCallOrder[0]).toBeLessThan(
-      loadFromBackend.mock.invocationCallOrder[0]
+      loadOrder
     );
   });
 

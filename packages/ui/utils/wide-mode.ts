@@ -18,7 +18,7 @@ export interface WideModeExitOptions {
 export interface WideModeExitLayout {
   sidebarOpen: boolean;
   sidebarTab: SidebarTab | null;
-  panelOpen?: boolean;
+  panelOpen?: boolean | undefined;
 }
 
 export function canUseAnnotateWideMode(options: {

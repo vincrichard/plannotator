@@ -20,9 +20,16 @@ type ShareableImage = string | [string, string];
 
 // Minimal shareable annotation format: [type, originalText, text?, author?, images?, quickLabel?]
 export type ShareableAnnotation =
-  | ["D", string, string | null, ShareableImage[]?] // Deletion: type, original, author, images
-  | ["C", string, string, string | null, ShareableImage[]?, 1?] // Comment: type, original, comment, author, images, isQuickLabel
-  | ["G", string, string | null, ShareableImage[]?]; // Global Comment: type, comment, author, images
+  | ["D", string, string | null, (ShareableImage[] | undefined)?] // Deletion: type, original, author, images
+  | [
+      "C",
+      string,
+      string,
+      string | null,
+      (ShareableImage[] | undefined)?,
+      (1 | undefined)?,
+    ] // Comment: type, original, comment, author, images, isQuickLabel
+  | ["G", string, string | null, (ShareableImage[] | undefined)?]; // Global Comment: type, comment, author, images
 
 export interface SharePayload {
   p: string; // plan markdown
@@ -162,6 +169,7 @@ export function fromShareable(
       const text = item[1];
       const author = item[2];
       const rawImages = item[3];
+      const parsedImages = parseShareableImages(rawImages);
 
       return {
         id: `shared-${index}-${Date.now()}`,
@@ -169,11 +177,11 @@ export function fromShareable(
         startOffset: 0,
         endOffset: 0,
         type: AnnotationType.GLOBAL_COMMENT,
-        text: text || undefined,
+        ...(text ? { text } : {}),
         originalText: "",
         createdA: Date.now() + index,
-        author: author || undefined,
-        images: parseShareableImages(rawImages),
+        ...(author ? { author } : {}),
+        ...(parsedImages !== undefined ? { images: parsedImages } : {}),
         ...(sources?.[index] ? { source: sources[index] } : {}),
       };
     }
@@ -184,25 +192,31 @@ export function fromShareable(
     const text = type === "D" ? undefined : item[2];
     const author = type === "D" ? item[2] : item[3];
     const rawImages = type === "D" ? item[3] : item[4];
+    const parsedImages = parseShareableImages(rawImages);
     // Comment annotations may have isQuickLabel flag at index 5
     const isQuickLabel =
       type === "C" && item.length > 5 && item[5] === 1 ? true : undefined;
 
+    const diffContextRaw = diffContexts?.[index];
+    const diffContext =
+      diffContextRaw === "added" ||
+      diffContextRaw === "removed" ||
+      diffContextRaw === "modified"
+        ? diffContextRaw
+        : undefined;
     return {
       id: `shared-${index}-${Date.now()}`,
       blockId: "", // Will be populated during highlight restoration
       startOffset: 0,
       endOffset: 0,
-      type: typeMap[type],
-      text: text || undefined,
+      type: typeMap[type] ?? AnnotationType.COMMENT,
+      ...(text ? { text } : {}),
       originalText,
       createdA: Date.now() + index, // Preserve order
-      author: author || undefined,
-      images: parseShareableImages(rawImages),
+      ...(author ? { author } : {}),
+      ...(parsedImages !== undefined ? { images: parsedImages } : {}),
       ...(isQuickLabel ? { isQuickLabel } : {}),
-      ...(diffContexts?.[index]
-        ? { diffContext: diffContexts[index] as Annotation["diffContext"] }
-        : {}),
+      ...(diffContext !== undefined ? { diffContext } : {}),
       ...(sources?.[index] ? { source: sources[index] } : {}),
       // startMeta/endMeta will be set by web-highlighter
     };
@@ -239,12 +253,13 @@ export async function generateShareUrl(
   }
   const diffContexts = buildDiffContextArray(annotations);
   const sources = buildSourceArray(annotations);
+  const shareImages = globalAttachments?.length
+    ? toShareableImages(globalAttachments)
+    : undefined;
   const payload: SharePayload = {
     p: markdown,
     a: toShareable(annotations),
-    g: globalAttachments?.length
-      ? toShareableImages(globalAttachments)
-      : undefined,
+    ...(shareImages !== undefined ? { g: shareImages } : {}),
     ...(diffContexts ? { d: diffContexts } : {}),
     ...(sources ? { s: sources } : {}),
   };
@@ -325,12 +340,13 @@ export async function createShortShareUrl(
   try {
     const diffContexts = buildDiffContextArray(annotations);
     const sources = buildSourceArray(annotations);
+    const shareImages = globalAttachments?.length
+      ? toShareableImages(globalAttachments)
+      : undefined;
     const payload: SharePayload = {
       p: markdown,
       a: toShareable(annotations),
-      g: globalAttachments?.length
-        ? toShareableImages(globalAttachments)
-        : undefined,
+      ...(shareImages !== undefined ? { g: shareImages } : {}),
       ...(diffContexts ? { d: diffContexts } : {}),
       ...(sources ? { s: sources } : {}),
       ...(rawHtml ? { h: rawHtml, r: "html" as const } : {}),

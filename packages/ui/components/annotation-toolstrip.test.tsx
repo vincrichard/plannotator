@@ -68,7 +68,11 @@ async function mount(hideQuickLabel?: boolean): Promise<void> {
   root = createRoot(host);
 
   await act(async () => {
-    root?.render(<ControlledToolstrip hideQuickLabel={hideQuickLabel} />);
+    root?.render(
+      <ControlledToolstrip
+        {...(hideQuickLabel !== undefined ? { hideQuickLabel } : {})}
+      />
+    );
   });
 }
 

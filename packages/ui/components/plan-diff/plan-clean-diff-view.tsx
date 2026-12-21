@@ -66,41 +66,41 @@ const RenderBlockContext = createContext<PlanDiffBlockRenderer | null>(null);
 
 interface PlanCleanDiffViewProps {
   blocks: PlanDiffBlock[];
-  annotations?: Annotation[];
-  onAddAnnotation?: (ann: Annotation) => void;
-  onSelectAnnotation?: (id: string | null) => void;
-  selectedAnnotationId?: string | null;
-  mode?: EditorMode;
+  annotations?: Annotation[] | undefined;
+  onAddAnnotation?: ((ann: Annotation) => void) | undefined;
+  onSelectAnnotation?: ((id: string | null) => void) | undefined;
+  selectedAnnotationId?: string | null | undefined;
+  mode?: EditorMode | undefined;
   /**
    * When true (default), modified blocks that passed the qualification gate
    * render with inline word-level highlights. When false, every modified
    * block falls back to the stacked old-struck / new-green layout — the
    * "Classic" diff view exposed in the mode switcher.
    */
-  wordLevel?: boolean;
+  wordLevel?: boolean | undefined;
   /**
    * Optional: render each parsed markdown block (headings, paragraphs, code,
    * tables, …) with the host's renderer instead of the view's built-in
    * simple one. Not used for inline word-level modified blocks. Absent, the
    * view renders exactly as before.
    */
-  renderBlock?: PlanDiffBlockRenderer;
+  renderBlock?: PlanDiffBlockRenderer | undefined;
   /**
    * Optional: a left gutter on every block naming its source lines
    * ("11–12", "old 15–16"; a modified block shows both). Needs the line
    * ranges `computePlanDiff` fills. Absent, no gutter.
    */
-  lineGutter?: boolean;
+  lineGutter?: boolean | undefined;
   /**
    * Optional: fold long runs of unchanged sections behind a "N unchanged
    * sections" row that expands in place (see `foldUnchangedPlanDiff`).
    */
-  foldUnchanged?: boolean;
+  foldUnchanged?: boolean | undefined;
   /**
    * Optional: classes for unchanged blocks, replacing the default dimming
    * (`opacity-60 hover:opacity-100 transition-opacity`).
    */
-  unchangedClassName?: string;
+  unchangedClassName?: string | undefined;
 }
 
 const DEFAULT_UNCHANGED_CLASS =
@@ -259,12 +259,12 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
         startOffset: 0,
         endOffset: content.length,
         type,
-        text,
+        ...(text !== undefined ? { text } : {}),
         originalText: content,
         createdA: now,
         author: getIdentity(),
-        images,
-        diffContext,
+        ...(images !== undefined ? { images } : {}),
+        ...(diffContext !== undefined ? { diffContext } : {}),
         ...(isQuickLabel ? { isQuickLabel: true } : {}),
         ...(quickLabelTip ? { quickLabelTip } : {}),
       };
@@ -354,7 +354,7 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
     setCommentPopover({
       anchorEl: hoveredBlock.element,
       contextText: content.slice(0, 80),
-      initialText: initialChar,
+      ...(initialChar !== undefined ? { initialText: initialChar } : {}),
       block: hoveredBlock.block,
       index: hoveredBlock.index,
       diffContext: hoveredBlock.diffContext,
@@ -698,21 +698,19 @@ interface DiffBlockRendererProps {
   block: PlanDiffBlock;
   index: number;
   hoveredIndex: number | null;
-  hoveredDiffContext?: Annotation["diffContext"];
+  hoveredDiffContext?: Annotation["diffContext"] | undefined;
   isBlockAnnotated: (index: number) => boolean;
   /** When false, force block-level fallback even if inlineTokens is populated. */
   wordLevel: boolean;
   /** Replaces the default unchanged-block dimming classes when set. */
-  unchangedClassName?: string;
-  onHover?: (
-    element: HTMLElement,
-    diffContext: Annotation["diffContext"]
-  ) => void;
-  onLeave?: () => void;
-  onClick?: (
-    element: HTMLElement,
-    diffContext: Annotation["diffContext"]
-  ) => void;
+  unchangedClassName?: string | undefined;
+  onHover?:
+    | ((element: HTMLElement, diffContext: Annotation["diffContext"]) => void)
+    | undefined;
+  onLeave?: (() => void) | undefined;
+  onClick?:
+    | ((element: HTMLElement, diffContext: Annotation["diffContext"]) => void)
+    | undefined;
 }
 
 const DiffBlockRenderer: React.FC<DiffBlockRendererProps> = ({
@@ -815,7 +813,7 @@ const DiffBlockRenderer: React.FC<DiffBlockRendererProps> = ({
             className={`plan-diff-removed decoration-destructive/30 line-through opacity-60 transition-shadow ${ringClass("removed")}`}
             {...hoverProps("removed")}
           >
-            <MarkdownChunk content={block.oldContent} side="old" />
+            <MarkdownChunk content={block.oldContent ?? ""} side="old" />
           </div>
           <div
             className={`plan-diff-added transition-shadow ${ringClass("modified")}`}
@@ -860,10 +858,10 @@ interface InlineModifiedBlockProps {
   index: number;
   ringClass: string;
   hoverProps: {
-    onMouseEnter?: (e: React.MouseEvent<HTMLElement>) => void;
-    onMouseLeave?: () => void;
-    onClick?: (e: React.MouseEvent<HTMLElement>) => void;
-    style?: React.CSSProperties;
+    onMouseEnter?: ((e: React.MouseEvent<HTMLElement>) => void) | undefined;
+    onMouseLeave?: (() => void) | undefined;
+    onClick?: ((e: React.MouseEvent<HTMLElement>) => void) | undefined;
+    style?: React.CSSProperties | undefined;
   };
 }
 
@@ -972,7 +970,7 @@ const MarkdownChunk: React.FC<{ content: string; side?: PlanDiffSide }> = ({
       <>
         {blocks.map((block, i) => (
           <React.Fragment key={block.id}>
-            {renderBlock(block, orderedIndices[i], side)}
+            {renderBlock(block, orderedIndices[i] ?? null, side)}
           </React.Fragment>
         ))}
       </>
@@ -985,7 +983,7 @@ const MarkdownChunk: React.FC<{ content: string; side?: PlanDiffSide }> = ({
         <SimpleBlockRenderer
           key={block.id}
           block={block}
-          orderedIndex={orderedIndices[i]}
+          orderedIndex={orderedIndices[i] ?? null}
         />
       ))}
     </>
@@ -994,7 +992,7 @@ const MarkdownChunk: React.FC<{ content: string; side?: PlanDiffSide }> = ({
 
 const SimpleBlockRenderer: React.FC<{
   block: Block;
-  orderedIndex?: number | null;
+  orderedIndex?: number | null | undefined;
 }> = ({ block, orderedIndex }) => {
   switch (block.type) {
     case "heading": {
@@ -1058,7 +1056,8 @@ const SimpleBlockRenderer: React.FC<{
 
     case "table": {
       const lines = block.content.split("\n").filter((line) => line.trim());
-      if (lines.length === 0) {
+      const firstLine = lines[0];
+      if (firstLine === undefined) {
         return null;
       }
       const parseRow = (line: string): string[] =>
@@ -1067,10 +1066,14 @@ const SimpleBlockRenderer: React.FC<{
           .replace(/\|$/, "")
           .split(/(?<!\\)\|/)
           .map((cell) => cell.trim().replaceAll("\\|", "|"));
-      const headers = parseRow(lines[0]);
+      const headers = parseRow(firstLine);
       const rows: string[][] = [];
       for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
+        const rawLine = lines[i];
+        if (rawLine === undefined) {
+          continue;
+        }
+        const line = rawLine.trim();
         if (/^[\|\-:\s]+$/.test(line)) {
           continue;
         }
@@ -1186,7 +1189,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
     // so inline formatting inside a diff token (e.g., **bold** on an
     // added word) still renders.
     let match = /^<(ins|del)>([\s\S]+?)<\/\1>/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined && match[2] !== undefined) {
       const tag = match[1] as "ins" | "del";
       const className =
         tag === "ins" ? "plan-diff-word-added" : "plan-diff-word-removed";
@@ -1210,7 +1213,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
 
     // Bold: **text** ([\s\S]+? allows matching across hard line breaks)
     match = /^\*\*([\s\S]+?)\*\*/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       parts.push(
         <strong key={key++} className="font-semibold">
           <InlineMarkdown text={match[1]} />
@@ -1223,7 +1226,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
 
     // Italic: *text* or _text_ (avoid intraword underscores)
     match = /^\*([\s\S]+?)\*/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       parts.push(
         <em key={key++}>
           <InlineMarkdown text={match[1]} />
@@ -1237,7 +1240,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
     match = /\w/.test(previousChar)
       ? null
       : /^_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       parts.push(
         <em key={key++}>
           <InlineMarkdown text={match[1]} />
@@ -1249,7 +1252,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
     }
 
     match = /^`([^`]+)`/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       parts.push(
         <code
           key={key++}
@@ -1264,7 +1267,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
     }
 
     match = /^\[([^\]]+)\]\(([^)]+)\)/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined && match[2] !== undefined) {
       // Recursively parse the anchor text so <ins>/<del> diff tags (and
       // other inline markdown) inside the link render correctly instead of
       // showing up as literal HTML tag text. Sanitize the href: dangerous

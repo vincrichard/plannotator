@@ -543,12 +543,11 @@ export function buildCategoricalScale(
   }
   // A grey palette (no chromatic seed) still gets a scale: start from a
   // mid-chroma blue-violet so slices stay tellable apart.
-  const base: RgbColor = out.length
-    ? out[0]
-    : {
-        ...withOklchLightness(parseCssColor("#7c7cff") as RgbColor, targetL),
-        a: 1,
-      };
+  const firstOut = out[0];
+  const base: RgbColor = firstOut ?? {
+    ...withOklchLightness(parseCssColor("#7c7cff") as RgbColor, targetL),
+    a: 1,
+  };
   if (!out.length) {
     push(base);
   }
@@ -783,7 +782,7 @@ export function buildMermaidThemeVariables(
 
     // Pie
     pieTitleTextColor: h(fg),
-    pieSectionTextColor: h(text(scaleInk, scale[0])),
+    pieSectionTextColor: h(text(scaleInk, scale[0] ?? canvas)),
     pieLegendTextColor: h(fg),
     pieStrokeColor: h(canvas),
     pieOuterStrokeColor: h(nodeBorder),

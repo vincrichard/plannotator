@@ -59,20 +59,33 @@ function buildTrie<F extends DiffFileTreeFile>(
   const root: TrieNode<F> = { children: new Map() };
 
   for (let i = 0; i < files.length; i++) {
-    const segments = files[i].path.split("/").filter(Boolean);
+    const file = files[i];
+    if (!file) {
+      continue;
+    }
+    const segments = file.path.split("/").filter(Boolean);
+    const fileName = segments[segments.length - 1];
+    if (fileName === undefined) {
+      continue;
+    }
     let current = root;
 
     for (let j = 0; j < segments.length - 1; j++) {
-      if (!current.children.has(segments[j])) {
-        current.children.set(segments[j], { children: new Map() });
+      const seg = segments[j];
+      if (seg === undefined) {
+        continue;
       }
-      current = current.children.get(segments[j])!;
+      let next = current.children.get(seg);
+      if (!next) {
+        next = { children: new Map() };
+        current.children.set(seg, next);
+      }
+      current = next;
     }
 
-    const fileName = segments[segments.length - 1];
     const leaf: TrieNode<F> = {
       children: new Map(),
-      file: { index: i, data: files[i] },
+      file: { index: i, data: file },
     };
     current.children.set(fileName, leaf);
   }
@@ -134,12 +147,11 @@ function collapseSingleChild<F extends DiffFileTreeFile>(
     }
 
     let current = node;
-    while (
-      current.children &&
-      current.children.length === 1 &&
-      current.children[0].type === "folder"
-    ) {
+    while (current.children && current.children.length === 1) {
       const child = current.children[0];
+      if (!child || child.type !== "folder") {
+        break;
+      }
       current = {
         ...child,
         name: `${current.name}/${child.name}`,
@@ -147,11 +159,14 @@ function collapseSingleChild<F extends DiffFileTreeFile>(
       };
     }
 
+    if (!current.children) {
+      return current;
+    }
     return {
       ...current,
-      children: current.children
-        ? collapseSingleChild(fixDepths(current.children, node.depth + 1))
-        : undefined,
+      children: collapseSingleChild(
+        fixDepths(current.children, node.depth + 1)
+      ),
     };
   });
 }
@@ -160,11 +175,11 @@ function fixDepths<F extends DiffFileTreeFile>(
   nodes: DiffFileTreeNode<F>[],
   depth: number
 ): DiffFileTreeNode<F>[] {
-  return nodes.map((node) => ({
-    ...node,
-    depth,
-    children: node.children ? fixDepths(node.children, depth + 1) : undefined,
-  }));
+  return nodes.map((node) =>
+    node.children
+      ? { ...node, depth, children: fixDepths(node.children, depth + 1) }
+      : { ...node, depth }
+  );
 }
 
 export function buildDiffFileTree<F extends DiffFileTreeFile>(
@@ -179,12 +194,15 @@ export function buildDiffFileTree<F extends DiffFileTreeFile>(
   tree = collapseSingleChild(tree);
 
   // Flat fallback: if the tree is a single root folder with only file children, unwrap it
+  const onlyRoot = tree[0];
   if (
     tree.length === 1 &&
-    tree[0].type === "folder" &&
-    tree[0].children?.every((c) => c.type === "file")
+    onlyRoot &&
+    onlyRoot.type === "folder" &&
+    onlyRoot.children &&
+    onlyRoot.children.every((c) => c.type === "file")
   ) {
-    return fixDepths(tree[0].children!, 0);
+    return fixDepths(onlyRoot.children, 0);
   }
 
   return tree;

@@ -85,7 +85,7 @@ export function findSkillTrigger(
   }
 
   const trigger = text[start] as SkillTriggerChar;
-  const before = start === 0 ? "" : text[start - 1];
+  const before = start === 0 ? "" : (text[start - 1] ?? "");
   if (before !== "" && !/[\s(]/.test(before)) {
     return null;
   }
@@ -311,17 +311,25 @@ export function findSkillReferenceTokens(
     if (after === "/" || after === "\\") {
       continue;
     }
+    const [, prefix, triggerChar, rawName] = m;
+    if (
+      prefix === undefined ||
+      triggerChar === undefined ||
+      rawName === undefined
+    ) {
+      continue;
+    }
     // Markdown link destination: `[label](/name)` is a URL, not a reference.
-    if (m[1] === "(" && text[m.index - 1] === "]") {
+    if (prefix === "(" && text[m.index - 1] === "]") {
       continue;
     }
     // Sentence-final dots are punctuation, not part of the name ("use $humanizer.").
-    const name = m[3].toLowerCase();
-    const trimmed = m[3].replace(/\.+$/, "");
+    const name = rawName.toLowerCase();
+    const trimmed = rawName.replace(/\.+$/, "");
     const trimmedName = trimmed.toLowerCase();
     // `/run`-style well-known absolute paths never count (only for `/`).
     if (
-      m[2] === "/" &&
+      triggerChar === "/" &&
       (RESERVED_PATH_SEGMENTS.has(name) ||
         RESERVED_PATH_SEGMENTS.has(trimmedName))
     ) {
@@ -329,16 +337,19 @@ export function findSkillReferenceTokens(
     }
     // Prose guard (only for `/`): "GET /show" is a route, "could /simplify"
     // is an emphasized verb — never a skill reference.
-    if (m[2] === "/" && slashTokenReadsAsProse(text, m.index + m[1].length)) {
+    if (
+      triggerChar === "/" &&
+      slashTokenReadsAsProse(text, m.index + prefix.length)
+    ) {
       continue;
     }
-    const exact = lookup(m[3]);
+    const exact = lookup(rawName);
     const entry = exact ?? lookup(trimmed);
     if (!entry) {
       continue;
     }
-    const start = m.index + m[1].length;
-    const nameLen = exact ? m[3].length : trimmed.length;
+    const start = m.index + prefix.length;
+    const nameLen = exact ? rawName.length : trimmed.length;
     tokens.push({ start, end: start + 1 + nameLen, entry });
   }
   return tokens;

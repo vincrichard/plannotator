@@ -14,9 +14,7 @@ describe("parseAlertTitleLine", () => {
         "**Read before you deploy**\n\nThe env still names D1."
       )
     ).toEqual({
-      emoji: undefined,
       title: "Read before you deploy",
-      icon: undefined,
       rest: "The env still names D1.",
     });
   });
@@ -26,7 +24,6 @@ describe("parseAlertTitleLine", () => {
     expect(r).toEqual({
       emoji: "🧭",
       title: "Browser quirks",
-      icon: undefined,
       rest: "prose",
     });
   });
@@ -36,7 +33,6 @@ describe("parseAlertTitleLine", () => {
       "**Browser quirks** <!-- icon: compass -->\n\nprose"
     );
     expect(r).toEqual({
-      emoji: undefined,
       title: "Browser quirks",
       icon: "compass",
       rest: "prose",
@@ -46,16 +42,12 @@ describe("parseAlertTitleLine", () => {
   test("an emoji alone is a title line with no text", () => {
     expect(parseAlertTitleLine("🚧\n\nbody")).toEqual({
       emoji: "🚧",
-      title: undefined,
-      icon: undefined,
       rest: "body",
     });
   });
 
   test("an icon comment alone is a title line with no text", () => {
     expect(parseAlertTitleLine("<!-- icon: compass -->\n\nbody")).toEqual({
-      emoji: undefined,
-      title: undefined,
       icon: "compass",
       rest: "body",
     });
@@ -74,15 +66,11 @@ describe("parseAlertTitleLine", () => {
 
   test("a title line that ends the block has an empty rest", () => {
     expect(parseAlertTitleLine("**Only a title**")).toEqual({
-      emoji: undefined,
       title: "Only a title",
-      icon: undefined,
       rest: "",
     });
     expect(parseAlertTitleLine("**Only a title**\n")).toEqual({
-      emoji: undefined,
       title: "Only a title",
-      icon: undefined,
       rest: "",
     });
   });

@@ -14,6 +14,7 @@ import { EditorView } from "@codemirror/view";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { MarkdownDiff } from "./markdown-diff";
 import type { MarkdownDiffHandle, MarkdownDiffProps } from "./markdown-diff";
 import { wikiLinks } from "./markdown-editor";
@@ -123,12 +124,10 @@ describe("MarkdownDiff shim: frozen surface", () => {
     'the content DOM is contenteditable="false" and changes are navigable',
     async () => {
       const mounted = await mountDiff({});
-      const handle = mounted.handleRef.current;
-      expect(handle).not.toBeNull();
+      const handle = must(mounted.handleRef.current, "diff handle");
 
       // Frozen at the view boundary: CM6's content element must never be editable.
-      const content = handle.getContentDOM();
-      expect(content).not.toBeNull();
+      const content = must(handle.getContentDOM(), "content DOM");
       expect(content.getAttribute("contenteditable")).toBe("false");
 
       // The comparison is real: changed regions exist and the review cursor moves.
@@ -197,10 +196,10 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
     "ThemeProvider light mode reaches the themed wrapper",
     async () => {
       const mounted = await mountDiff({ defaultTheme: "light" });
-      const wrapper = mounted.host.querySelector(
-        ".pn-markdown-editor.pn-markdown-diff"
+      const wrapper = must(
+        mounted.host.querySelector(".pn-markdown-editor.pn-markdown-diff"),
+        "wrapper"
       );
-      expect(wrapper).not.toBeNull();
       expect(wrapper.getAttribute("data-theme")).toBe("light");
       await mounted.unmount();
     }
@@ -210,8 +209,9 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
     "an explicit mode prop overrides the provider (dark default)",
     async () => {
       const mounted = await mountDiff({ defaultTheme: "dark", mode: "light" });
-      const wrapper = mounted.host.querySelector(
-        ".pn-markdown-editor.pn-markdown-diff"
+      const wrapper = must(
+        mounted.host.querySelector(".pn-markdown-editor.pn-markdown-diff"),
+        "wrapper"
       );
       expect(wrapper.getAttribute("data-theme")).toBe("light");
       await mounted.unmount();
@@ -222,8 +222,9 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
     "dark mode leaves the wrapper unstamped (package default contract)",
     async () => {
       const mounted = await mountDiff({ defaultTheme: "dark" });
-      const wrapper = mounted.host.querySelector(
-        ".pn-markdown-editor.pn-markdown-diff"
+      const wrapper = must(
+        mounted.host.querySelector(".pn-markdown-editor.pn-markdown-diff"),
+        "wrapper"
       );
       expect(wrapper.getAttribute("data-theme")).toBeNull();
       await mounted.unmount();
@@ -237,14 +238,17 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
         className: "host-outer-probe",
         gridEnabled: true,
       });
-      const wrapper = mounted.host.querySelector(
-        ".pn-markdown-editor.pn-markdown-diff"
+      const wrapper = must(
+        mounted.host.querySelector(".pn-markdown-editor.pn-markdown-diff"),
+        "wrapper"
       );
       expect(wrapper.classList.contains("host-outer-probe")).toBe(true);
 
       // gridEnabled maps to the same design-system card chrome the editor uses.
-      const card = mounted.host.querySelector(".pn-markdown-editor-card");
-      expect(card).not.toBeNull();
+      const card = must(
+        mounted.host.querySelector(".pn-markdown-editor-card"),
+        "card"
+      );
       expect(card.classList.contains("shadow-xl")).toBe(true);
       await mounted.unmount();
     }

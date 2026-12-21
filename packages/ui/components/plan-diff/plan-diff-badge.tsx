@@ -22,10 +22,10 @@ interface PlanDiffBadgeProps {
    * muted suffix after the counts. Plan review passes nothing and renders
    * exactly as before.
    */
-  baselineLabel?: string;
+  baselineLabel?: string | undefined;
   /** Tooltip override for the inactive state, paired with `baselineLabel`
    *  (e.g. "Changes since you last reviewed this file"). */
-  baselineTooltip?: string;
+  baselineTooltip?: string | undefined;
 }
 
 export const PlanDiffBadge: React.FC<PlanDiffBadgeProps> = ({

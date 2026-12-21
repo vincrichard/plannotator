@@ -162,7 +162,9 @@ export function moveQuickLabel<T>(
     return next;
   }
   const [moved] = next.splice(from, 1);
-  next.splice(to, 0, moved);
+  if (moved !== undefined) {
+    next.splice(to, 0, moved);
+  }
   return next;
 }
 
@@ -202,7 +204,7 @@ export function parseQuickLabelEmoji(input: string): string | null {
     return null;
   }
   const [g] = graphemes;
-  if (WHITESPACE_OR_CONTROL.test(g)) {
+  if (g === undefined || WHITESPACE_OR_CONTROL.test(g)) {
     return null;
   }
   if (FLAG.test(g) || KEYCAP.test(g) || PICTOGRAPHIC.test(g)) {
@@ -225,13 +227,15 @@ export function emojiFromFieldInput(
   const graphemes = splitGraphemes(value.trim()).filter(
     (g) => !/^\s+$/u.test(g)
   );
-  if (graphemes.length === 1) {
-    return parseQuickLabelEmoji(graphemes[0]);
+  const first = graphemes[0];
+  if (graphemes.length === 1 && first !== undefined) {
+    return parseQuickLabelEmoji(first);
   }
   if (graphemes.length === 2) {
     const at = graphemes.indexOf(current);
-    if (at !== -1) {
-      return parseQuickLabelEmoji(graphemes[1 - at]);
+    const other = graphemes[1 - at];
+    if (at !== -1 && other !== undefined) {
+      return parseQuickLabelEmoji(other);
     }
   }
   return null;

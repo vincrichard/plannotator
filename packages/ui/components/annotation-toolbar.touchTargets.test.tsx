@@ -38,9 +38,10 @@ afterEach(async () => {
 
 describe.if(hasDom)("AnnotationToolbar touch targets", () => {
   test("every action carries the icon touch-target markers", async () => {
-    anchor = document.createElement("p");
-    anchor.textContent = "annotated paragraph";
-    document.body.append(anchor);
+    const anchorEl = document.createElement("p");
+    anchorEl.textContent = "annotated paragraph";
+    document.body.append(anchorEl);
+    anchor = anchorEl;
 
     host = document.createElement("div");
     document.body.append(host);
@@ -48,7 +49,7 @@ describe.if(hasDom)("AnnotationToolbar touch targets", () => {
     await act(async () => {
       root?.render(
         <AnnotationToolbar
-          element={anchor}
+          element={anchorEl}
           positionMode="center-above"
           onAnnotate={() => {}}
           onClose={() => {}}
@@ -77,9 +78,10 @@ describe.if(hasDom)("AnnotationToolbar touch targets", () => {
   });
 
   test("the actions still fire", async () => {
-    anchor = document.createElement("p");
-    anchor.textContent = "annotated paragraph";
-    document.body.append(anchor);
+    const anchorEl = document.createElement("p");
+    anchorEl.textContent = "annotated paragraph";
+    document.body.append(anchorEl);
+    anchor = anchorEl;
 
     const annotated: AnnotationType[] = [];
     let closes = 0;
@@ -89,7 +91,7 @@ describe.if(hasDom)("AnnotationToolbar touch targets", () => {
     await act(async () => {
       root?.render(
         <AnnotationToolbar
-          element={anchor}
+          element={anchorEl}
           positionMode="center-above"
           onAnnotate={(type) => {
             annotated.push(type);

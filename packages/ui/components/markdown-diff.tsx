@@ -62,7 +62,7 @@ export const MarkdownDiff: React.FC<MarkdownDiffProps> = ({
     <PackagedMarkdownDiff
       {...props}
       mode={mode ?? resolvedMode}
-      cardClassName={gridEnabled ? GRID_CARD_CLASSES : undefined}
+      {...(gridEnabled ? { cardClassName: GRID_CARD_CLASSES } : {})}
     />
   );
 };

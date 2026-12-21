@@ -16,12 +16,15 @@ export interface TerminalAskPromptParams {
   /** The reviewer's unsubmitted annotations as a plain list
    *  (`formatDraftAnnotationsForAsk`), only when the terminal agent has not
    *  seen this list yet; '' once to clear drafts it saw earlier. */
-  draftAnnotations?: string;
-  readableFilePath?: string | null;
-  inlineDocument?: {
-    label: string;
-    content: string;
-  } | null;
+  draftAnnotations?: string | undefined;
+  readableFilePath?: string | null | undefined;
+  inlineDocument?:
+    | {
+        label: string;
+        content: string;
+      }
+    | null
+    | undefined;
 }
 
 export function textKey(value: string): string {

@@ -88,12 +88,12 @@ describe("annotate approval submission", () => {
       createdA: 1,
       images: [{ path: "/tmp/retry.png", name: "retry-diagram" }],
     };
+    const { images: _droppedImages, ...annotationWithoutImages } = annotation;
     const linkedAnnotation: Annotation = {
-      ...annotation,
+      ...annotationWithoutImages,
       id: "linked-1",
       text: "Update the linked runbook.",
       originalText: "Runbook",
-      images: undefined,
     };
     const linkedDocuments = new Map<string, LinkedDocAnnotationEntry>([
       [

@@ -12,6 +12,7 @@ import { describe, expect, test } from "bun:test";
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 
+import { at } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import {
@@ -41,7 +42,9 @@ Describe the manual test.
 `;
 
 const blocks = parseMarkdownToBlocks(DOC);
-const [q1, q2] = indexQuestionBlocks(blocks);
+const indexed = indexQuestionBlocks(blocks);
+const q1 = at(indexed, 0);
+const q2 = at(indexed, 1);
 
 const answer = (q: typeof q1, over: Partial<QuestionAnswer>): Annotation =>
   questionAnswerToAnnotation(
@@ -60,7 +63,7 @@ const answer = (q: typeof q1, over: Partial<QuestionAnswer>): Annotation =>
 
 const comment: Annotation = {
   id: "c1",
-  blockId: blocks[1].id,
+  blockId: at(blocks, 1).id,
   startOffset: 0,
   endOffset: 10,
   type: AnnotationType.COMMENT,

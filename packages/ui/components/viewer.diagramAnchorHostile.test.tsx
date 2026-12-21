@@ -29,6 +29,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
@@ -39,11 +40,8 @@ const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.diagramLazyRestore).
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer;
 const panelMod = hasDom ? await import("./annotation-panel") : null;
-const AnnotationPanel = panelMod?.AnnotationPanel;
 const mermaidMod = hasDom ? await import("./mermaid-block") : null;
-const setLoader = mermaidMod?.__setMermaidRuntimeLoaderForTests;
 
 const FIXTURES = join(
   import.meta.dir,
@@ -179,11 +177,13 @@ beforeAll(() => {
       CAPTURED.find(([suffix]) => this.id.endsWith(suffix))?.[1].ctm ?? null
     );
   };
-  setLoader((async () => ({
-    initialize: noop,
-    render: (id: string) =>
-      Promise.resolve({ svg: SVG.replaceAll(CAPTURE_ID, id) }),
-  })) as never);
+  must(mermaidMod, "mermaidMod").__setMermaidRuntimeLoaderForTests(
+    (async () => ({
+      initialize: noop,
+      render: (id: string) =>
+        Promise.resolve({ svg: SVG.replaceAll(CAPTURE_ID, id) }),
+    })) as never
+  );
 });
 
 afterAll(() => {
@@ -192,7 +192,7 @@ afterAll(() => {
   }
   svgProto.getBBox = saved.getBBox;
   svgProto.getScreenCTM = saved.getScreenCTM;
-  setLoader(undefined);
+  mermaidMod?.__setMermaidRuntimeLoaderForTests(undefined);
   restoreParser?.();
 });
 
@@ -221,12 +221,16 @@ describe.if(hasDom)(
   "Viewer: an annotation carrying a malformed diagramAnchor",
   () => {
     test("renders the document and lists the row instead of throwing", async () => {
-      host = document.createElement("div");
-      document.body.append(host);
+      const { Viewer } = must(viewerMod, "viewerMod");
+      const { AnnotationPanel } = must(panelMod, "panelMod");
+      const el = document.createElement("div");
+      host = el;
+      document.body.append(el);
 
       await act(async () => {
-        root = createRoot(host);
-        root.render(
+        const r = createRoot(el);
+        root = r;
+        r.render(
           <>
             <Viewer
               blocks={BLOCKS}
@@ -254,12 +258,12 @@ describe.if(hasDom)(
 
       // The document is on screen — the crash blanked it entirely
       // (`document.body.innerText.length === 0`, root with no children).
-      expect(host.textContent).toContain(PROSE_AFTER);
-      expect(host.querySelector("[data-diagram-block]")).not.toBeNull();
+      expect(el.textContent).toContain(PROSE_AFTER);
+      expect(el.querySelector("[data-diagram-block]")).not.toBeNull();
       // Every hostile row is still readable in the panel.
       for (const ann of HOSTILE) {
         expect(
-          host.querySelector(
+          el.querySelector(
             `[data-annotation-panel] [data-annotation-id="${ann.id}"]`
           )
         ).not.toBeNull();

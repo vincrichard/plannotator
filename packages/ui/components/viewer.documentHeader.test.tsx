@@ -5,13 +5,11 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { ScrollViewportProvider } from "../hooks/use-scroll-viewport";
+import { must } from "../test-setup/assert";
 import type { Block, EditorMode, InputMethod } from "../types";
 
 const hasDom = typeof document !== "undefined";
 const viewerModule = hasDom ? await import("./viewer") : null;
-// SAFETY: The suite is skipped without a DOM; every executed test therefore
-// has the real module loaded before it renders Viewer.
-const Viewer = viewerModule?.Viewer;
 
 class FakeResizeObserver implements ResizeObserver {
   static readonly instances: FakeResizeObserver[] = [];
@@ -134,6 +132,7 @@ let host: HTMLElement | null = null;
 let viewport: HTMLElement | null = null;
 
 function ControlledViewer({ sticky = true }: { readonly sticky?: boolean }) {
+  const { Viewer } = must(viewerModule, "viewerModule");
   const [inputMethod, setInputMethod] = useState<InputMethod>("drag");
   const [mode, setMode] = useState<EditorMode>("selection");
 
@@ -246,6 +245,7 @@ afterEach(async () => {
 
 describe.if(hasDom)("Viewer annotationHeader", () => {
   test("keeps the legacy action bar unchanged when the opt-in prop is absent", async () => {
+    const { Viewer } = must(viewerModule, "viewerModule");
     await mount(
       <Viewer
         blocks={blocks}
@@ -273,6 +273,7 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
   // out around a sticky float's stuck position, collapsing long tables while
   // annotating them. Guards against re-floating the sticky legacy bar.
   test("pins the sticky legacy action bar without making a sticky float", async () => {
+    const { Viewer } = must(viewerModule, "viewerModule");
     await mount(
       <Viewer
         blocks={blocks}
@@ -407,6 +408,7 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
   });
 
   test("reattaches sticky observation when the header branch changes at runtime", async () => {
+    const { Viewer } = must(viewerModule, "viewerModule");
     await mount(<ControlledViewer />);
     const firstObserver = FakeIntersectionObserver.instances[0];
     expect(firstObserver?.observedCount).toBe(1);

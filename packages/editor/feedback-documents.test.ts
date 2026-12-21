@@ -534,8 +534,8 @@ describe("mergeExternalsIntoMessageEntries", () => {
         merged
       ).map((a) => a.id)
     ).toEqual(["x1"]);
-    expect(merged[1].annotations.map((a) => a.id)).toEqual(["x1"]);
-    expect(merged[0].annotations).toEqual([]);
+    expect(merged[1]?.annotations.map((a) => a.id)).toEqual(["x1"]);
+    expect(merged[0]?.annotations).toEqual([]);
   });
 
   test("a draft-restored copy of the same external is not exported twice", () => {
@@ -545,7 +545,7 @@ describe("mergeExternalsIntoMessageEntries", () => {
       "latest",
       [external("x1", "AGENT-NOTE")]
     );
-    expect(merged[0].annotations.map((a) => a.id)).toEqual(["x1"]);
+    expect(merged[0]?.annotations.map((a) => a.id)).toEqual(["x1"]);
   });
 
   test("with no current match the latest message carries them; no externals changes nothing", () => {
@@ -553,7 +553,7 @@ describe("mergeExternalsIntoMessageEntries", () => {
     expect(
       mergeExternalsIntoMessageEntries(entries, null, [
         external("x1", "N"),
-      ])[0].annotations.map((a) => a.id)
+      ])[0]?.annotations.map((a) => a.id)
     ).toEqual(["x1"]);
     expect(mergeExternalsIntoMessageEntries(entries, "older", [])).toBe(
       entries

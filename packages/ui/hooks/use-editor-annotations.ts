@@ -34,7 +34,7 @@ export function useEditorAnnotations(): UseEditorAnnotationsReturn {
       setAnnotations((prev) => {
         if (
           prev.length === incoming.length &&
-          prev.every((a, i) => a.id === incoming[i].id)
+          prev.every((a, i) => a.id === incoming[i]?.id)
         ) {
           return prev;
         }

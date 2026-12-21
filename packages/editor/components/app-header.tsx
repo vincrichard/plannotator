@@ -38,39 +38,39 @@ export const PLANNOTATOR_HTML_REFRESH_LABELS = {
 interface AppHeaderProps {
   /** Mobile document-scroll surfaces let Safari own the top edge and scroll
    * this header with the page. Desktop keeps the incumbent sticky header. */
-  sticky?: boolean;
+  sticky?: boolean | undefined;
   /** HTML annotate surface (raw HTML or live app): shows the pen toggle. */
-  htmlSurface?: boolean;
+  htmlSurface?: boolean | undefined;
   /** Interact/Annotate toggle for HTML and live-app surfaces: armed means
    *  clicks annotate; unarmed hands the page back its native interaction
    *  (text drag-selection commenting stays live either way). */
-  htmlAnnotateArmed?: boolean;
-  onToggleHtmlAnnotate?: () => void;
+  htmlAnnotateArmed?: boolean | undefined;
+  onToggleHtmlAnnotate?: (() => void) | undefined;
   /** Floating tools (sidebar tongue tabs + comment/attachments cluster) are
    *  fully removed from the DOM while hidden; this button is the way back. */
-  htmlToolsHidden?: boolean;
-  onToggleHtmlTools?: () => void;
-  canRefreshHtml?: boolean;
-  isRefreshingHtml?: boolean;
-  onRefreshHtml?: () => void;
+  htmlToolsHidden?: boolean | undefined;
+  onToggleHtmlTools?: (() => void) | undefined;
+  canRefreshHtml?: boolean | undefined;
+  isRefreshingHtml?: boolean | undefined;
+  onRefreshHtml?: (() => void) | undefined;
   /** Leave a linked HTML document. Passed only while one is open; the sidebar's
    *  own "Back to …" header is not reachable when the sidebar stays closed. */
-  onHtmlLinkedDocBack?: () => void;
+  onHtmlLinkedDocBack?: (() => void) | undefined;
   /** "Back to <root file name>" for the control's tooltip and accessible name. */
-  htmlLinkedDocBackDescription?: string;
+  htmlLinkedDocBackDescription?: string | undefined;
   /** Compact touch layouts replace the brand mark with a task-focused entry
    * into the full-stage document navigator. Desktop never receives it. */
-  compactTouchLayout?: boolean;
-  compactNavigatorAvailable?: boolean;
-  compactNavigatorOpen?: boolean;
-  onCompactNavigatorToggle?: () => void;
-  compactDocumentTitle?: string;
-  compactSessionActions?: CompactPlanAction[];
-  compactDocumentActions?: CompactPlanAction[];
+  compactTouchLayout?: boolean | undefined;
+  compactNavigatorAvailable?: boolean | undefined;
+  compactNavigatorOpen?: boolean | undefined;
+  onCompactNavigatorToggle?: (() => void) | undefined;
+  compactDocumentTitle?: string | undefined;
+  compactSessionActions?: CompactPlanAction[] | undefined;
+  compactDocumentActions?: CompactPlanAction[] | undefined;
   /** A review of several files: the "2 of 3 · mock.html ‹ ›" switcher beside
    *  the logo. Desktop only; the compact shell names the position in its
    *  title and offers previous/next in its Options menu. */
-  bundleSwitcher?: BundleSwitcherProps;
+  bundleSwitcher?: BundleSwitcherProps | undefined;
   // Mode flags (stable after mount)
   isApiMode: boolean;
   annotateMode: boolean;
@@ -98,26 +98,30 @@ interface AppHeaderProps {
   showAnnotationsWarning: boolean;
   /** `:::question` progress: the "N/M answered" chip beside the decision
    *  control. Absent (or total 0): no chip. */
-  questionProgress?: {
-    done: number;
-    total: number;
-    hasOpen: boolean;
-    onJump: () => void;
-  };
+  questionProgress?:
+    | {
+        done: number;
+        total: number;
+        hasOpen: boolean;
+        onJump: () => void;
+      }
+    | undefined;
   /** Plan review's primary feedback label ("Send Feedback" by default;
    *  "Send answers" when the only feedback is question answers). */
-  feedbackLabel?: string;
+  feedbackLabel?: string | undefined;
   /** The unified annotate decision control (spec + handlers + close title).
    *  App owns the spec derivation and every handler; the header only mounts
    *  the control beside the ghost Close. Absent outside annotate mode. */
-  annotateDecision?: {
-    spec: DecisionSpec;
-    handlers: Record<DecisionActionId, DecisionHandler>;
-    closeTitle: string;
-    /** Framed surfaces (raw-HTML srcdoc / live-app proxy): iframe focus
-     *  dismisses the popover since clicks never reach the parent document. */
-    dismissOnIframeFocus?: boolean;
-  };
+  annotateDecision?:
+    | {
+        spec: DecisionSpec;
+        handlers: Record<DecisionActionId, DecisionHandler>;
+        closeTitle: string;
+        /** Framed surfaces (raw-HTML srcdoc / live-app proxy): iframe focus
+         *  dismisses the popover since clicks never reach the parent document. */
+        dismissOnIframeFocus?: boolean | undefined;
+      }
+    | undefined;
 
   // Callback config (null when no bot callback)
   callbackConfig: CallbackConfig | null;
@@ -127,19 +131,19 @@ interface AppHeaderProps {
   mobileSettingsOpen: boolean;
   gitUser: string | undefined;
   /** Present when the server advertises the auto-update setting; Settings shows its switch. */
-  autoUpdateSetting?: { env?: boolean };
-  updateCheckSetting?: UpdateCheckSetting;
+  autoUpdateSetting?: { env?: boolean | undefined } | undefined;
+  updateCheckSetting?: UpdateCheckSetting | undefined;
   /** The `plannotator` agent tool switch (parseAgentToolSetting of serverConfig); Settings shows its row. */
-  agentToolSetting?: AgentToolSetting;
-  onAgentToolChange?: (enabled: boolean) => Promise<void>;
+  agentToolSetting?: AgentToolSetting | undefined;
+  onAgentToolChange?: ((enabled: boolean) => Promise<void>) | undefined;
   /** This session offers the Agent TUI, so Settings shows its Position row. */
   agentTerminalAvailable: boolean;
   /** The browser exposes WebMCP, so Settings shows the "Agent tools" opt-out.
    *  Nothing in the header renders for this alone. */
-  webmcpAvailable?: boolean;
+  webmcpAvailable?: boolean | undefined;
   /** A browser agent has completed at least one tool call in this session.
    *  Only then does the unobtrusive "Agent" indicator appear. */
-  agentConnected?: boolean;
+  agentConnected?: boolean | undefined;
 
   // Handlers — App owns all decision logic, header just calls these
   onCallbackFeedback: () => void;
@@ -170,8 +174,8 @@ interface AppHeaderProps {
 
   // PlanHeaderMenu config
   appVersion: string;
-  updateInfo?: UpdateInfo | null;
-  isWSL?: boolean;
+  updateInfo?: UpdateInfo | null | undefined;
+  isWSL?: boolean | undefined;
   agentInstructionsEnabled: boolean;
   obsidianConfigured: boolean;
   bearConfigured: boolean;

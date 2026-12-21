@@ -59,7 +59,7 @@ describe("SidebarContainer compact presentation", () => {
     const html = renderToStaticMarkup(<SidebarContainer {...baseProps} />);
 
     // Class order means nothing to CSS, and the formatter sorts it.
-    const railClasses = /<aside class="([^"]*)"/.exec(html)?.[1].split(" ");
+    const railClasses = /<aside class="([^"]*)"/.exec(html)?.[1]?.split(" ");
     expect(railClasses).toEqual(
       expect.arrayContaining([
         "hidden",
@@ -177,6 +177,9 @@ describe("SidebarContainer compact presentation", () => {
       });
       await act(async () => close?.dispatchEvent(reverseTab));
       expect(reverseTab.defaultPrevented).toBe(true);
+      if (!files) {
+        throw new Error("missing files element");
+      }
       expect(document.activeElement).toBe(files);
 
       const escape = new KeyboardEvent("keydown", {

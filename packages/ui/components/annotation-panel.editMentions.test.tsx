@@ -174,8 +174,12 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
     expect(enter.defaultPrevented).toBe(false);
     await press(el, "Enter", { metaKey: true });
     expect(edits.updates.length).toBe(1);
-    expect(Object.keys(edits.updates[0])).toEqual(["text"]);
-    expect(edits.updates[0].text).toBe("ping @ma");
+    const update = edits.updates[0];
+    if (!update) {
+      throw new Error("missing update");
+    }
+    expect(Object.keys(update)).toEqual(["text"]);
+    expect(update.text).toBe("ping @ma");
   });
 
   test("WITH a source: @ opens the people list and wires aria-controls while open", async () => {
@@ -238,8 +242,12 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
     await type(el, "just words");
     await press(el, "Enter", { metaKey: true });
     expect(edits.updates.length).toBe(1);
-    expect(Object.keys(edits.updates[0])).toEqual(["text"]);
-    expect("mentions" in edits.updates[0]).toBe(false);
+    const update = edits.updates[0];
+    if (!update) {
+      throw new Error("missing update");
+    }
+    expect(Object.keys(update)).toEqual(["text"]);
+    expect("mentions" in update).toBe(false);
   });
 
   test("deleting the token before save drops the id and saves { text }", async () => {

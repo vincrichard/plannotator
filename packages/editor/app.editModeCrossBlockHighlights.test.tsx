@@ -113,32 +113,38 @@ const DRAFT = {
 };
 
 function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
-  return async (input, init) => {
-    const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/")) {
-      return new Response(null, { status: 404 });
-    }
-    const url = new URL(rawUrl, "http://localhost");
-    const method = (
-      init?.method ?? (input instanceof Request ? input.method : "GET")
-    ).toUpperCase();
-    if (url.pathname === "/api/plan") {
-      return Response.json(plan);
-    }
-    if (url.pathname === "/api/archive/plans") {
-      return Response.json({ plans: [] });
-    }
-    if (url.pathname === "/api/ai/capabilities") {
-      return Response.json({ available: false, providers: [] });
-    }
-    if (url.pathname === "/api/draft") {
-      if (method === "GET") {
-        return Response.json(DRAFT);
+  return Object.assign(
+    async (
+      input: Parameters<typeof fetch>[0],
+      init?: Parameters<typeof fetch>[1]
+    ) => {
+      const rawUrl = input instanceof Request ? input.url : String(input);
+      if (rawUrl.startsWith("https://api.github.com/")) {
+        return new Response(null, { status: 404 });
       }
-      return Response.json({ ok: true });
-    }
-    return Response.json({});
-  };
+      const url = new URL(rawUrl, "http://localhost");
+      const method = (
+        init?.method ?? (input instanceof Request ? input.method : "GET")
+      ).toUpperCase();
+      if (url.pathname === "/api/plan") {
+        return Response.json(plan);
+      }
+      if (url.pathname === "/api/archive/plans") {
+        return Response.json({ plans: [] });
+      }
+      if (url.pathname === "/api/ai/capabilities") {
+        return Response.json({ available: false, providers: [] });
+      }
+      if (url.pathname === "/api/draft") {
+        if (method === "GET") {
+          return Response.json(DRAFT);
+        }
+        return Response.json({ ok: true });
+      }
+      return Response.json({});
+    },
+    { preconnect: originalFetch.preconnect }
+  );
 }
 
 let root: Root | null = null;

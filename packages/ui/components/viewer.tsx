@@ -192,20 +192,27 @@ export interface ViewerProps {
   onSelectAnnotation: (id: string | null) => void;
   selectedAnnotationId: string | null;
   mode: EditorMode;
-  inputMethod?: InputMethod;
+  inputMethod?: InputMethod | undefined;
   taterMode: boolean;
-  globalAttachments?: ImageAttachment[];
-  onAddGlobalAttachment?: (image: ImageAttachment) => void;
-  onRemoveGlobalAttachment?: (path: string) => void;
-  repoInfo?: { display: string; branch?: string; host?: string } | null;
+  globalAttachments?: ImageAttachment[] | undefined;
+  onAddGlobalAttachment?: ((image: ImageAttachment) => void) | undefined;
+  onRemoveGlobalAttachment?: ((path: string) => void) | undefined;
+  repoInfo?:
+    | {
+        display: string;
+        branch?: string | undefined;
+        host?: string | undefined;
+      }
+    | null
+    | undefined;
   /**
    * The repository bare `#123` / `@user` refs link into, WITHOUT the repo
    * badge `repoInfo` also draws (a host that renders many small documents,
    * such as the Inbox's messages). Wins over `repoInfo` for links only;
    * `null` and absent both fall back to `repoInfo`, as before.
    */
-  refRepo?: { display: string; host?: string } | null;
-  stickyActions?: boolean;
+  refRepo?: { display: string; host?: string | undefined } | null | undefined;
+  stickyActions?: boolean | undefined;
   /**
    * Render compact annotation controls and the existing document actions in
    * one measured, in-flow header owned by Viewer. The header reserves its
@@ -213,11 +220,11 @@ export interface ViewerProps {
    * Omit this prop to retain the legacy floating action bar exactly. Read-only
    * viewers suppress the annotation header rather than expose dead controls.
    */
-  annotationHeader?: ViewerAnnotationHeaderConfig;
+  annotationHeader?: ViewerAnnotationHeaderConfig | undefined;
   /** Render the plan as a floating card on a grid background (shadow/border/padding). Default false. */
-  gridEnabled?: boolean;
-  onOpenLinkedDoc?: (path: string) => void;
-  onOpenCodeFile?: (path: string) => void;
+  gridEnabled?: boolean | undefined;
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
   /**
    * Opt-in host capability: decide what a link to a local path does
    * (`[the mock](mock.html)`, markdown and raw-HTML `<a href>` alike; never
@@ -225,71 +232,77 @@ export interface ViewerProps {
    * to open it yourself, `{ kind: 'unavailable', title }` to draw it as
    * inert text, or null for the default. Absent → unchanged.
    */
-  resolveLocalLink?: LocalLinkResolver;
-  imageBaseDir?: string;
+  resolveLocalLink?: LocalLinkResolver | undefined;
+  imageBaseDir?: string | undefined;
   /** Directory the active document lives in — used by the code-path validator
    *  so out-of-tree relative references (e.g. `../foo.ts` in a linked doc)
    *  resolve against the doc's own directory rather than only cwd. */
-  codePathBaseDir?: string;
+  codePathBaseDir?: string | undefined;
   /** Opt out of `/api/doc/exists` code-path validation (host without that
    *  endpoint). Default undefined for Plannotator => validation stays on. */
-  disableCodePathValidation?: boolean;
-  linkedDocInfo?: LinkedDocBadgeInfo | null;
+  disableCodePathValidation?: boolean | undefined;
+  linkedDocInfo?: LinkedDocBadgeInfo | null | undefined;
   // Plan diff props
-  planDiffStats?: {
-    additions: number;
-    deletions: number;
-    modifications: number;
-  } | null;
-  isPlanDiffActive?: boolean;
-  onPlanDiffToggle?: () => void;
-  hasPreviousVersion?: boolean;
+  planDiffStats?:
+    | {
+        additions: number;
+        deletions: number;
+        modifications: number;
+      }
+    | null
+    | undefined;
+  isPlanDiffActive?: boolean | undefined;
+  onPlanDiffToggle?: (() => void) | undefined;
+  hasPreviousVersion?: boolean | undefined;
   /** Baseline suffix + tooltip for the plan-diff badge (see DocBadges) —
    *  annotate/folder sessions pass "since last review"; plan review omits. */
-  planDiffBaselineLabel?: string;
-  planDiffBaselineTooltip?: string;
+  planDiffBaselineLabel?: string | undefined;
+  planDiffBaselineTooltip?: string | undefined;
   /** Show amber "Demo" badge (portal mode, no shared content loaded) */
-  showDemoBadge?: boolean;
+  showDemoBadge?: boolean | undefined;
   /** Max width in px for the plan card; null removes the cap entirely. */
-  maxWidth?: number | null;
+  maxWidth?: number | null | undefined;
   /** Label for the copy button (default: "Copy plan") */
-  copyLabel?: string;
+  copyLabel?: string | undefined;
   /**
    * Compactness of the action button labels. See ActionsLabelMode in
    * types.ts. Defaults to 'full' to preserve the original look for
    * callers that don't measure plan-area width.
    */
-  actionsLabelMode?: ActionsLabelMode;
-  archiveInfo?: {
-    status: "approved" | "denied" | "unknown";
-    timestamp: string;
-    title: string;
-  } | null;
+  actionsLabelMode?: ActionsLabelMode | undefined;
+  archiveInfo?:
+    | {
+        status: "approved" | "denied" | "unknown";
+        timestamp: string;
+        title: string;
+      }
+    | null
+    | undefined;
   /** Source attribution for HTML/URL annotations (e.g. URL or filename) */
-  sourceInfo?: string;
+  sourceInfo?: string | undefined;
   /** Absolute path of the annotated source file for the Open-in-app control. */
-  openInAppPath?: string | null;
+  openInAppPath?: string | null | undefined;
   /**
    * Message picker affordance — annotate-last mode only. Shown as a button in
    * the sticky-top action bar so the user can switch to a different recent
    * assistant message. Clicking opens the full picker in the left sidebar's
    * Messages tab.
    */
-  messagePickerInfo?: { current: number; total: number; onOpen: () => void };
+  messagePickerInfo?:
+    | { current: number; total: number; onOpen: () => void }
+    | undefined;
   // Checkbox toggle props
-  onToggleCheckbox?: (blockId: string, checked: boolean) => void;
-  checkboxOverrides?: Map<string, boolean>;
+  onToggleCheckbox?: ((blockId: string, checked: boolean) => void) | undefined;
+  checkboxOverrides?: Map<string, boolean> | undefined;
   /** Answer handler for `:::question` blocks. The Viewer draws each answer
    *  from the `annotations` row carrying `questionAnswer` for that question's
    *  key; a change calls this with the next answer, or null when it became
    *  empty, and the host upserts or removes that annotation (see
    *  `upsertQuestionAnswerAnnotation` in `utils/question-answers`). Absent (or
    *  `readOnly`), question blocks render read-only. */
-  onAnswerQuestion?: (
-    blockId: string,
-    answer: QuestionAnswer | null,
-    key: string
-  ) => void;
+  onAnswerQuestion?:
+    | ((blockId: string, answer: QuestionAnswer | null, key: string) => void)
+    | undefined;
   /** Host-kept answers, keyed by the question's (de-duplicated) key from
    *  `indexQuestionBlocks` / `findQuestionBlocks`. When given, the cards read
    *  their answers from here and never from `annotations`; entries that fail
@@ -297,28 +310,33 @@ export interface ViewerProps {
    *  annotations carrying `questionAnswer` (Plannotator's own path). */
   questionAnswers?:
     | ReadonlyMap<string, QuestionAnswer>
-    | Readonly<Record<string, QuestionAnswer>>;
+    | Readonly<Record<string, QuestionAnswer>>
+    | undefined;
   /** Explicit save mode for question cards: edits stay a draft in the card,
    *  which shows Save answer and Cancel (and no Skip); Save calls this with
    *  the question's key and the answer, or null when the draft is empty. Return
    *  a promise to keep the draft until it settles (a rejection keeps it for a
    *  retry). Takes precedence over `onAnswerQuestion`. Ignored when
    *  `readOnly`. */
-  onSaveQuestionAnswer?: (
-    key: string,
-    answer: QuestionAnswer | null
-  ) => void | Promise<unknown>;
+  onSaveQuestionAnswer?:
+    | ((key: string, answer: QuestionAnswer | null) => void | Promise<unknown>)
+    | undefined;
   /** Label of the explicit-save-mode Save button, or a function of the
    *  question returning it. Default "Save answer"; never derived from
    *  `decisionOnAnswer` (only the host knows whether saving records one). */
-  saveQuestionAnswerLabel?: string | ((question: ParsedQuestion) => string);
+  saveQuestionAnswerLabel?:
+    | string
+    | ((question: ParsedQuestion) => string)
+    | undefined;
   /** Host actions at the right of a question card's footer (e.g. "Mark as
    *  decision"), given the indexed question and its saved answer. Rendered in
    *  read-only cards too; return null for none. */
-  renderQuestionFooter?: (
-    question: IndexedQuestion,
-    answer: QuestionAnswer | undefined
-  ) => React.ReactNode;
+  renderQuestionFooter?:
+    | ((
+        question: IndexedQuestion,
+        answer: QuestionAnswer | undefined
+      ) => React.ReactNode)
+    | undefined;
   /** Whether answering a question records a decision, per question. On a
    *  `Decision: when answered` question: false draws its "Records a
    *  decision" tag dimmed with a dotted outline and hides the "Answering this
@@ -327,61 +345,69 @@ export interface ViewerProps {
    *  `questionDecisionScope` is `'any'`; then a boolean adds the tag in that
    *  state (true also shows the row) and undefined adds nothing. Has no
    *  effect on a question whose decision is already recorded. */
-  questionDecisionRecording?: (
-    question: IndexedQuestion
-  ) => boolean | undefined;
+  questionDecisionRecording?:
+    | ((question: IndexedQuestion) => boolean | undefined)
+    | undefined;
   /** Which questions can carry the "Records a decision" tag (ui 0.52.1).
    *  `'when-answered'` (default, the 0.52.0 behaviour): only questions with
    *  `Decision: when answered`. `'any'`: also a question with no decision
    *  line, when `questionDecisionRecording` returns a boolean for it. */
-  questionDecisionScope?: "when-answered" | "any";
+  questionDecisionScope?: "when-answered" | "any" | undefined;
   /** Makes a question's "Records a decision" tag a toggle button
    *  (`aria-pressed`); a click calls this with the question's key and the
    *  next state, which the host stores and returns from
    *  `questionDecisionRecording`. Ignored when `readOnly`. */
-  onToggleQuestionDecisionRecording?: (key: string, next: boolean) => void;
+  onToggleQuestionDecisionRecording?:
+    | ((key: string, next: boolean) => void)
+    | undefined;
   /** Opens the host's decision card (ui 0.52.1): the tag splits into a
    *  diamond switch (the toggle above) and the words "Records a decision" as
    *  a button that calls this with the question's key and the words' element
    *  (anchor your popover to it). Offered on and off. Ignored when
    *  `readOnly`. */
-  onOpenQuestionDecision?: (key: string, anchor: HTMLElement) => void;
+  onOpenQuestionDecision?:
+    | ((key: string, anchor: HTMLElement) => void)
+    | undefined;
   /** Per question, true draws its decision tag as a plain tag: no switch and
    *  no opener, as under `readOnly`, while the other questions keep theirs
    *  (a host whose message holds one sent and one open question). Absent:
    *  every question follows `readOnly`. */
-  questionDecisionLocked?: (question: IndexedQuestion) => boolean;
+  questionDecisionLocked?: ((question: IndexedQuestion) => boolean) | undefined;
   /** `'none'` hides each question card's own status tag (Open / Answered /
    *  Settled / Skipped) so the host can draw its own; the decision tags stay.
    *  Default `'card'`. */
-  questionStatusTag?: "card" | "none";
+  questionStatusTag?: "card" | "none" | undefined;
   /** The host's own words for a question's status tag (ui seam, see
    *  `QuestionBlock` `statusLabel`): the Plannotator Inbox says "Not sent" for
    *  a saved, unsent pick. Absent: the card's own tags. */
-  questionStatusLabel?: QuestionBlockProps["statusLabel"];
+  questionStatusLabel?: QuestionBlockProps["statusLabel"] | undefined;
   /** A host's own card in place of a question's (ui seam for a question the
    *  host no longer lets anyone answer, such as the Plannotator Inbox's
    *  replaced questions). Called per question; a returned node is drawn
    *  instead of the answer card, inside a wrapper carrying the block's
    *  `data-block-id`; `undefined` keeps the answer card. Absent: every
    *  question draws its answer card (today's behaviour). */
-  renderQuestionCard?: (
-    question: IndexedQuestion,
-    answer: QuestionAnswer | undefined
-  ) => React.ReactNode | undefined;
+  renderQuestionCard?:
+    | ((
+        question: IndexedQuestion,
+        answer: QuestionAnswer | undefined
+      ) => React.ReactNode | undefined)
+    | undefined;
   /** Host content right under a question card's prompt, per question (e.g.
    *  "Replaces <an earlier question>"); null for none. Absent: nothing there. */
-  renderQuestionBelowPrompt?: (question: IndexedQuestion) => React.ReactNode;
-  onAskAI?: CommentAskAIHandler;
+  renderQuestionBelowPrompt?:
+    | ((question: IndexedQuestion) => React.ReactNode)
+    | undefined;
+  onAskAI?: CommentAskAIHandler | undefined;
   /** Whether comment popovers offer image attachments. Hosts without an
    *  uploadTransport pass false so the attach affordance never dead-ends.
    *  Default true — today's behavior. */
-  allowImages?: boolean;
+  allowImages?: boolean | undefined;
   /** View-only mode: suppresses every annotation-creation entry point
    *  (selection toolbar, comment popovers, quick labels, pinpoint, global
    *  comment, attachments, checkbox toggles). Existing annotations still
    *  render and remain selectable. Default false — today's behavior. */
-  readOnly?: boolean;
+  readOnly?: boolean | undefined;
   /**
    * Opt-in host capability: the document is read, not annotated. Every
    * annotation affordance is off exactly as under `readOnly` (selection and
@@ -391,18 +417,18 @@ export interface ViewerProps {
    * handlers. For a host that shows a message with answerable `:::question`
    * blocks and no comments on its text. Absent → unchanged.
    */
-  answerOnly?: boolean;
+  answerOnly?: boolean | undefined;
   /** Opt-in Vim-style keyboard selection. Default false for compatibility. */
-  vimModeEnabled?: boolean;
+  vimModeEnabled?: boolean | undefined;
   /** Replace the compact Vim badge with the live video-style key HUD. */
-  vimHudEnabled?: boolean;
+  vimHudEnabled?: boolean | undefined;
   /** Show the bottom-right key panel without affecting the HUD reticle. */
-  vimHudKeyPanelEnabled?: boolean;
+  vimHudKeyPanelEnabled?: boolean | undefined;
   /** Persist a user request to hide the bottom-right key panel. */
-  onVimHudKeyPanelChange?: (enabled: boolean) => void;
+  onVimHudKeyPanelChange?: ((enabled: boolean) => void) | undefined;
   /** Fires once per highlight-restore pass with what it tried and what it could
    *  not anchor, so a host can mark the leftovers in its annotation panel. */
-  onRestoreReport?: (report: AnnotationRestoreReport) => void;
+  onRestoreReport?: ((report: AnnotationRestoreReport) => void) | undefined;
   /**
    * Opt-in host capability: the composer handed to the host (see
    * `HostDraft`). A selection settling, a pinpoint tap or Comment mode reports
@@ -691,6 +717,9 @@ const ViewerDocumentHeader: React.FC<ViewerDocumentHeaderProps> = ({
       return;
     }
     const observer = new ResizeObserver(([entry]) => {
+      if (!entry) {
+        return;
+      }
       const next = snapCompactHeaderWidth(entry.contentRect.width);
       setHeaderWidth((current) => (current === next ? current : next));
     });
@@ -706,6 +735,9 @@ const ViewerDocumentHeader: React.FC<ViewerDocumentHeaderProps> = ({
       return;
     }
     const observer = new ResizeObserver(([entry]) => {
+      if (!entry) {
+        return;
+      }
       const next = snapCompactHeaderWidth(entry.contentRect.width);
       setActionsWidth((current) => (current === next ? current : next));
     });
@@ -1088,11 +1120,11 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
           startOffset: 0,
           endOffset: codeText.length,
           type,
-          text,
+          ...(text !== undefined ? { text } : {}),
           originalText: codeText,
           createdA: Date.now(),
           author: getIdentity(),
-          images,
+          ...(images !== undefined ? { images } : {}),
           // Host capability: present only when a mentionSource was supplied AND a
           // token survived, so a code-block comment without one is unchanged.
           ...(mentions && mentions.length > 0 ? { mentions } : {}),
@@ -1393,7 +1425,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
       }
       const observer = new IntersectionObserver(
         ([entry]) => {
-          setIsStuck(!entry.isIntersecting);
+          if (entry) {
+            setIsStuck(!entry.isIntersecting);
+          }
         },
         {
           root: getScrollViewportIntersectionRoot(scrollViewport),
@@ -1550,7 +1584,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
         },
         clearAllHighlights,
         applySharedAnnotations: applyAnnotations,
-        takeSelection,
+        ...(takeSelection !== undefined ? { takeSelection } : {}),
       }),
       [
         hookRemoveHighlight,
@@ -1611,7 +1645,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
         anchorEl: codeBlockToolbar.element,
         contextText: codeText.slice(0, 80),
         selectedText: codeText,
-        initialText: initialChar,
+        ...(initialChar !== undefined ? { initialText: initialChar } : {}),
         isGlobal: false,
         codeBlock: codeBlockToolbar,
       });
@@ -1641,7 +1675,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
           originalText: "",
           createdA: Date.now(),
           author: getIdentity(),
-          images,
+          ...(images !== undefined ? { images } : {}),
           ...(mentions && mentions.length > 0 ? { mentions } : {}),
         };
         onAddAnnotation(newAnnotation);
@@ -1965,7 +1999,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                   </>
                 )}
                 {!frontmatter &&
-                  blocks.length > 0 &&
+                  blocks[0] !== undefined &&
                   blocks[0].type !== "heading" && <div className="mt-4" />}
                 {groupBlocks(blocks).map((group) =>
                   group.type === "list-group" ? (

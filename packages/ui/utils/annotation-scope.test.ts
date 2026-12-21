@@ -14,6 +14,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { at } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import {
@@ -53,9 +54,9 @@ describe("groupAnnotationsByDocument", () => {
       "/repo/notes/alpha.md",
       "/repo/notes/middle.md",
     ]);
-    expect(groups[0].isCurrent).toBe(true);
+    expect(at(groups, 0).isCurrent).toBe(true);
     expect(groups.slice(1).every((g) => !g.isCurrent)).toBe(true);
-    expect(groups[2].annotations).toHaveLength(2);
+    expect(at(groups, 2).annotations).toHaveLength(2);
   });
 
   // A review of several files reads in the order the files were given: the
@@ -109,8 +110,8 @@ describe("groupAnnotationsByDocument", () => {
       ["C:\\repo"]
     );
 
-    expect(groups[0].isCurrent).toBe(true);
-    expect(groups[0].label).toBe("docs/a.md");
+    expect(at(groups, 0).isCurrent).toBe(true);
+    expect(at(groups, 0).label).toBe("docs/a.md");
   });
 });
 
@@ -130,8 +131,8 @@ describe("buildAnnotationDocumentGroups", () => {
     });
 
     expect(groups.map((g) => g.label)).toEqual(["(this plan)", "linked.md"]);
-    expect(groups[0].isCurrent).toBe(true);
-    expect(groups[0].annotations.map((a) => a.id)).toEqual(["p1", "p2"]);
+    expect(at(groups, 0).isCurrent).toBe(true);
+    expect(at(groups, 0).annotations.map((a) => a.id)).toEqual(["p1", "p2"]);
     // `isCurrent` is what routes edit/delete to the live host state rather than
     // to the cross-document store, which has no entry for a pathless document.
     expect(groups.filter((g) => g.isCurrent)).toHaveLength(1);
@@ -161,8 +162,11 @@ describe("buildAnnotationDocumentGroups", () => {
     });
 
     expect(groups).toHaveLength(1);
-    expect(groups[0].annotations.map((a) => a.id)).toEqual(["live1", "live2"]);
-    expect(groups[0].label).toBe("open.md");
+    expect(at(groups, 0).annotations.map((a) => a.id)).toEqual([
+      "live1",
+      "live2",
+    ]);
+    expect(at(groups, 0).label).toBe("open.md");
   });
 });
 

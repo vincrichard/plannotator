@@ -23,7 +23,8 @@ export function askAIAnnotationParams(options: {
   if (options.sessionBridge) {
     return { draftAnnotations: options.draftList() };
   }
-  return {
-    contextUpdate: options.hasSession ? options.feedbackExport : undefined,
-  };
+  if (options.hasSession && options.feedbackExport !== undefined) {
+    return { contextUpdate: options.feedbackExport };
+  }
+  return {};
 }

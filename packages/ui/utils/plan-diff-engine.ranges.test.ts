@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { at, must } from "../test-setup/assert";
 import { computePlanDiff, foldUnchangedPlanDiff } from "./plan-diff-engine";
 import type { PlanDiffBlock } from "./plan-diff-engine";
 
@@ -72,15 +73,17 @@ describe("computePlanDiff line ranges", () => {
     for (const block of blocks) {
       if (block.oldStart !== undefined) {
         const source =
-          block.type === "modified" ? block.oldContent : block.content;
-        expect(linesOf(oldText, block.oldStart, block.oldEnd)).toBe(
-          source.trim()
-        );
+          block.type === "modified"
+            ? must(block.oldContent, "oldContent")
+            : block.content;
+        expect(
+          linesOf(oldText, block.oldStart, must(block.oldEnd, "oldEnd"))
+        ).toBe(source.trim());
       }
       if (block.newStart !== undefined) {
-        expect(linesOf(newText, block.newStart, block.newEnd)).toBe(
-          block.content.trim()
-        );
+        expect(
+          linesOf(newText, block.newStart, must(block.newEnd, "newEnd"))
+        ).toBe(block.content.trim());
       }
     }
     expect(ranges(blocks)).toEqual([
@@ -186,7 +189,10 @@ describe("computePlanDiff line ranges", () => {
 
   test("an all-blank chunk has no range on either side", () => {
     const { blocks } = computePlanDiff("A\n", "A\n\n\n");
-    const blank = blocks.find((b) => b.type === "added");
+    const blank = must(
+      blocks.find((b) => b.type === "added"),
+      "added blank block"
+    );
     expect(blank.newStart).toBeUndefined();
     expect(blank.oldStart).toBeUndefined();
   });
@@ -230,16 +236,16 @@ describe("foldUnchangedPlanDiff", () => {
 
     // At the document start no context: everything before the last
     // section-pair piece next to the change folds.
-    expect(segments[0].kind).toBe("fold");
-    const fold = segments[0] as Extract<
-      (typeof segments)[number],
-      { kind: "fold" }
-    >;
+    const fold = at(segments, 0);
+    expect(fold.kind).toBe("fold");
+    if (fold.kind !== "fold") {
+      throw new Error("expected fold segment");
+    }
     expect(fold.headings).toEqual(["S1", "S2", "S3"]);
     expect(fold.sectionCount).toBe(fold.pieces.length);
     expect(fold.newStart).toBe(1);
     // The visible context piece directly before the change.
-    const context = segments[1];
+    const context = at(segments, 1);
     expect(context.kind).toBe("block");
     if (context.kind === "block") {
       expect(context.block.type).toBe("unchanged");
@@ -251,7 +257,7 @@ describe("foldUnchangedPlanDiff", () => {
     });
 
     // Pieces are the exact source text: fold + context concatenate back to the chunk.
-    const unchanged = blocks[0];
+    const unchanged = at(blocks, 0);
     const pieces = [
       ...fold.pieces.map((p) => p.content),
       context.kind === "block" ? context.block.content : "",
@@ -259,12 +265,20 @@ describe("foldUnchangedPlanDiff", () => {
     expect(pieces.join("")).toBe(unchanged.content);
     // Each piece's range points at its own lines.
     for (const piece of fold.pieces) {
-      expect(linesOf(newText, piece.newStart, piece.newEnd)).toBe(
-        piece.content.trim()
-      );
-      expect(linesOf(oldText, piece.oldStart, piece.oldEnd)).toBe(
-        piece.content.trim()
-      );
+      expect(
+        linesOf(
+          newText,
+          must(piece.newStart, "newStart"),
+          must(piece.newEnd, "newEnd")
+        )
+      ).toBe(piece.content.trim());
+      expect(
+        linesOf(
+          oldText,
+          must(piece.oldStart, "oldStart"),
+          must(piece.oldEnd, "oldEnd")
+        )
+      ).toBe(piece.content.trim());
     }
   });
 
@@ -293,8 +307,8 @@ describe("foldUnchangedPlanDiff", () => {
     const segments = foldUnchangedPlanDiff(blocks, { minHidden: 2 });
     // Two pieces before the change: one context, one hidden — under minHidden.
     expect(segments).toEqual([
-      { kind: "block", block: blocks[0], index: 0 },
-      { kind: "block", block: blocks[1], index: 1 },
+      { kind: "block", block: at(blocks, 0), index: 0 },
+      { kind: "block", block: at(blocks, 1), index: 1 },
     ]);
   });
 
@@ -306,7 +320,7 @@ describe("foldUnchangedPlanDiff", () => {
     expect(none[0]).toMatchObject({ kind: "fold", sectionCount: 8 });
     const three = foldUnchangedPlanDiff(blocks, { context: 3 });
     expect(three.map((s) => s.kind)).toEqual(["fold", "block", "block"]);
-    expect((three[0] as { sectionCount: number }).sectionCount).toBe(5);
+    expect(at(three, 0)).toMatchObject({ kind: "fold", sectionCount: 5 });
   });
 
   test("an unchanged document folds whole; a change at the start keeps context only after it", () => {
@@ -325,9 +339,11 @@ describe("foldUnchangedPlanDiff", () => {
     );
     const segments = foldUnchangedPlanDiff(blocks);
     expect(segments.map((s) => s.kind)).toEqual(["block", "block", "fold"]);
-    expect((segments[1] as { block: PlanDiffBlock }).block.content).toContain(
-      "## S1"
-    );
+    const second = at(segments, 1);
+    expect(second.kind).toBe("block");
+    if (second.kind === "block") {
+      expect(second.block.content).toContain("## S1");
+    }
   });
 
   test("fold keys are stable for the same diff", () => {

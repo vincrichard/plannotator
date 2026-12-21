@@ -88,8 +88,9 @@ export function useArchive(options: UseArchiveOptions): UseArchiveReturn {
   const init = useCallback((archivePlans: ArchivedPlan[]) => {
     setArchiveMode(true);
     setPlans(archivePlans);
-    if (archivePlans.length > 0) {
-      setSelectedFile(archivePlans[0].filename);
+    const firstPlan = archivePlans[0];
+    if (firstPlan) {
+      setSelectedFile(firstPlan.filename);
     }
   }, []);
 
@@ -163,8 +164,9 @@ export function useArchive(options: UseArchiveOptions): UseArchiveReturn {
       setPlans(data.plans);
       // In standalone archive mode, auto-select and load the first plan
       // so the viewer reflects the customPath results, not stale server data
-      if (archiveMode && data.plans.length > 0) {
-        const first = data.plans[0].filename;
+      const firstPlan = data.plans[0];
+      if (archiveMode && firstPlan) {
+        const first = firstPlan.filename;
         setSelectedFile(first);
         const fetchParams = new URLSearchParams({ filename: first });
         if (customPath) {

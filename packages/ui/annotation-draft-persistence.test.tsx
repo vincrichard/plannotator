@@ -40,6 +40,7 @@ import type {
   DraftEditedDocument,
   DraftSavedFileChange,
 } from "./hooks/use-annotation-draft";
+import { at, must } from "./test-setup/assert";
 import { AnnotationType } from "./types";
 import type { Annotation } from "./types";
 
@@ -158,7 +159,9 @@ function installFetchShim() {
           rawGeneration === null ? undefined : Number(rawGeneration);
         deleteDraft(
           DRAFT_KEY,
-          Number.isFinite(generation) && generation >= 0
+          generation !== undefined &&
+            Number.isFinite(generation) &&
+            generation >= 0
             ? generation
             : undefined
         );
@@ -227,9 +230,29 @@ function Harness({
 }
 
 interface Session {
-  result: { current: HookResult | null };
+  result: { readonly current: HookResult };
   rerender: (opts: HookOptions) => Promise<void>;
   unmount: () => Promise<void>;
+}
+
+function restoreFrom(session: Session): ReturnType<HookResult["restoreDraft"]> {
+  let restored: ReturnType<HookResult["restoreDraft"]> | undefined;
+  act(() => {
+    restored = session.result.current.restoreDraft();
+  });
+  return must(restored, "restored draft");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function loadDiskDraft(): Record<string, unknown> {
+  const raw: unknown = loadDraft(DRAFT_KEY);
+  if (!isRecord(raw)) {
+    throw new Error("Expected draft object on disk");
+  }
+  return raw;
 }
 
 const tick = (ms: number) =>
@@ -242,14 +265,17 @@ async function mountSession(opts: HookOptions): Promise<Session> {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
-  let root: Root;
+  const root = createRoot(host);
   await act(async () => {
-    root = createRoot(host);
     root.render(<Harness opts={opts} resultRef={resultRef} />);
   });
   await tick(0); // let the GET .then chain settle (sets hasMountedRef)
   return {
-    result: resultRef,
+    result: {
+      get current(): HookResult {
+        return must(resultRef.current, "hook result");
+      },
+    },
     rerender: async (next: HookOptions) => {
       await act(async () => {
         root.render(<Harness opts={next} resultRef={resultRef} />);
@@ -286,8 +312,7 @@ describe("direct-edit draft persistence", () => {
       await s1.unmount();
 
       // The bytes on disk are the contract between sessions.
-      const onDisk = loadDraft(DRAFT_KEY) as Record<string, unknown> | null;
-      expect(onDisk).not.toBeNull();
+      const onDisk = loadDiskDraft();
       expect(onDisk.annotations).toEqual([ANNOTATION]);
       expect(onDisk.editedMarkdown).toBe(EDITED);
       expect(typeof onDisk.ts).toBe("number");
@@ -300,10 +325,7 @@ describe("direct-edit draft persistence", () => {
         hasEdits: true,
       });
 
-      let restored: ReturnType<HookResult["restoreDraft"]>;
-      act(() => {
-        restored = s2.result.current.restoreDraft();
-      });
+      const restored = restoreFrom(s2);
       expect(restored.annotations).toEqual([ANNOTATION]);
       expect(restored.editedMarkdown).toBe(EDITED); // byte-identical
       expect(s2.result.current.draftBanner).toBeNull();
@@ -324,8 +346,7 @@ describe("direct-edit draft persistence", () => {
       await tick(DEBOUNCE_WAIT_MS);
       await s1.unmount();
 
-      const onDisk = loadDraft(DRAFT_KEY) as Record<string, unknown> | null;
-      expect(onDisk).not.toBeNull();
+      const onDisk = loadDiskDraft();
       expect(onDisk.annotations).toEqual([]);
       expect(onDisk.editedMarkdown).toBe(EDITED);
 
@@ -335,10 +356,7 @@ describe("direct-edit draft persistence", () => {
         timeAgo: "just now",
         hasEdits: true,
       });
-      let restored: ReturnType<HookResult["restoreDraft"]>;
-      act(() => {
-        restored = s2.result.current.restoreDraft();
-      });
+      const restored = restoreFrom(s2);
       expect(restored.editedMarkdown).toBe(EDITED);
       expect(restored.annotations).toEqual([]);
       await s2.unmount();
@@ -359,8 +377,7 @@ describe("direct-edit draft persistence", () => {
       await tick(DEBOUNCE_WAIT_MS);
       await s1.unmount();
 
-      const onDisk = loadDraft(DRAFT_KEY) as Record<string, unknown> | null;
-      expect(onDisk).not.toBeNull();
+      const onDisk = loadDiskDraft();
       expect(onDisk.savedFileChanges).toEqual([SAVED_FILE_CHANGE]);
       expect(onDisk.editedDocuments).toBeUndefined();
 
@@ -371,10 +388,7 @@ describe("direct-edit draft persistence", () => {
         hasEdits: true,
       });
 
-      let restored: ReturnType<HookResult["restoreDraft"]>;
-      act(() => {
-        restored = s2.result.current.restoreDraft();
-      });
+      const restored = restoreFrom(s2);
       expect(restored.savedFileChanges).toEqual([SAVED_FILE_CHANGE]);
       expect(restored.editedDocuments).toEqual([]);
       expect(restored.editedMarkdown).toBeNull();
@@ -407,10 +421,7 @@ describe("direct-edit draft persistence", () => {
       await s1.unmount();
 
       const s2 = await mountSession(options());
-      let restored: ReturnType<HookResult["restoreDraft"]>;
-      act(() => {
-        restored = s2.result.current.restoreDraft();
-      });
+      const restored = restoreFrom(s2);
 
       expect(restored.editedDocuments).toEqual([dirtyWithSavedChange]);
       expect(restored.savedFileChanges).toEqual([SAVED_FILE_CHANGE]);
@@ -437,10 +448,7 @@ describe("direct-edit draft persistence", () => {
       });
 
       const session = await mountSession(options());
-      let restored: ReturnType<HookResult["restoreDraft"]>;
-      act(() => {
-        restored = session.result.current.restoreDraft();
-      });
+      const restored = restoreFrom(session);
 
       expect(restored.editedDocuments).toEqual([
         {
@@ -477,10 +485,7 @@ describe("direct-edit draft persistence", () => {
       });
 
       const session = await mountSession(options());
-      let restored: ReturnType<HookResult["restoreDraft"]>;
-      act(() => {
-        restored = session.result.current.restoreDraft();
-      });
+      const restored = restoreFrom(session);
 
       expect(restored.editedDocuments).toEqual([
         {
@@ -565,15 +570,12 @@ describe("direct-edit draft persistence", () => {
         timeAgo: "just now",
         hasEdits: false,
       });
-      let restored: ReturnType<HookResult["restoreDraft"]>;
-      act(() => {
-        restored = session.result.current.restoreDraft();
-      });
+      const restored = restoreFrom(session);
       expect(restored.editedMarkdown).toBeNull();
       expect(restored.annotations).toHaveLength(1);
-      expect(restored.annotations[0].originalText).toBe("orig text");
-      expect(restored.annotations[0].text).toBe("a comment");
-      expect(restored.annotations[0].type).toBe(AnnotationType.COMMENT);
+      expect(at(restored.annotations, 0).originalText).toBe("orig text");
+      expect(at(restored.annotations, 0).text).toBe("a comment");
+      expect(at(restored.annotations, 0).type).toBe(AnnotationType.COMMENT);
       await session.unmount();
     }
   );
@@ -597,8 +599,7 @@ describe("direct-edit draft persistence", () => {
         window.dispatchEvent(new Event("pagehide"));
       });
       await tick(0); // immediate — far inside the 500ms window
-      const onDisk = loadDraft(DRAFT_KEY) as Record<string, unknown> | null;
-      expect(onDisk).not.toBeNull();
+      const onDisk = loadDiskDraft();
       expect(onDisk.editedMarkdown).toBe(EDITED);
       await session.unmount();
     }
@@ -650,8 +651,7 @@ describe("direct-edit draft persistence", () => {
       });
       await tick(DEBOUNCE_WAIT_MS);
 
-      const onDisk = loadDraft(DRAFT_KEY) as Record<string, unknown> | null;
-      expect(onDisk).not.toBeNull();
+      const onDisk = loadDiskDraft();
       expect(onDisk.draftGeneration).toBeGreaterThan(2);
       expect(onDisk.annotations).toEqual([ANNOTATION]);
       await session.unmount();
@@ -686,8 +686,7 @@ describe("direct-edit draft persistence", () => {
       });
       await tick(DEBOUNCE_WAIT_MS);
 
-      const onDisk = loadDraft(DRAFT_KEY) as Record<string, unknown> | null;
-      expect(onDisk).not.toBeNull();
+      const onDisk = loadDiskDraft();
       expect(onDisk.draftGeneration).toBeGreaterThan(3);
       expect(onDisk.annotations).toEqual([updated]);
       await session.unmount();

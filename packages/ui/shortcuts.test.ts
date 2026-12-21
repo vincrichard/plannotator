@@ -275,8 +275,12 @@ describe("shortcuts", () => {
           getShortcut(registry, "annotation-mode", actionId)?.bindings
         ).toEqual(bindings);
 
+        const firstBinding = bindings[0];
+        if (firstBinding === undefined) {
+          throw new Error(`missing binding for ${actionId}`);
+        }
         const claimants = listRegistryShortcuts(registry)
-          .filter((entry) => entry.bindings.includes(bindings[0]))
+          .filter((entry) => entry.bindings.includes(firstBinding))
           .map((entry) => `${entry.scopeId}.${entry.actionId}`);
         expect(claimants).toEqual([`annotation-mode.${actionId}`]);
       }

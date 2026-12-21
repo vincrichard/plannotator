@@ -9,12 +9,15 @@ import {
 const originalFetch = globalThis.fetch;
 
 function mockFetch(response: Response | Error) {
-  globalThis.fetch = (async () => {
-    if (response instanceof Error) {
-      throw response;
-    }
-    return response;
-  }) as typeof fetch;
+  globalThis.fetch = Object.assign(
+    async () => {
+      if (response instanceof Error) {
+        throw response;
+      }
+      return response;
+    },
+    { preconnect: originalFetch.preconnect }
+  );
 }
 
 afterEach(() => {

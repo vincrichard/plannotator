@@ -1,11 +1,11 @@
 import { motion } from "motion/react";
-import type { Transition } from "motion/react";
+import type { MotionStyle, Transition } from "motion/react";
 
 export interface BorderTrailProps {
   className?: string;
   size?: number;
   transition?: Transition;
-  style?: React.CSSProperties;
+  style?: MotionStyle;
 }
 
 export function BorderTrail({

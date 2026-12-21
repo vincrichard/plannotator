@@ -40,6 +40,9 @@ describe("fallback generator", () => {
       const name = generateIdentity();
       expect(name).toMatch(/^[a-z]+-[a-z]+-tater$/);
       const [adjective, noun] = name.split("-");
+      if (adjective === undefined || noun === undefined) {
+        throw new Error(`unexpected identity shape: ${name}`);
+      }
       expect(FALLBACK_IDENTITY_POOL.adjectives).toContain(adjective);
       expect(FALLBACK_IDENTITY_POOL.nouns).toContain(noun);
     }

@@ -266,7 +266,7 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
           >
             {openable &&
               grouped.map((group, gi) => (
-                <React.Fragment key={group[0].kind}>
+                <React.Fragment key={group[0]?.kind ?? gi}>
                   {gi > 0 && <DropdownMenuSeparator />}
                   {group.map((app) => (
                     <DropdownMenuItem

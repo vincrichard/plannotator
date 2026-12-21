@@ -30,26 +30,34 @@ interface DocumentAIChatPanelProps {
   messages: AIChatEntry[];
   isCreatingSession: boolean;
   isStreaming: boolean;
-  onAskGeneral?: (question: string) => void;
+  onAskGeneral?: ((question: string) => void) | undefined;
   /** Stop the in-flight answer. When provided, the input shows a Stop button while streaming. */
-  onStop?: () => void;
-  permissionRequests?: PendingPermission[];
-  onRespondToPermission?: (requestId: string, allow: boolean) => void;
-  aiProviders?: AIProviderOption[];
-  aiConfig?: {
-    providerId: string | null;
-    model: string | null;
-    reasoningEffort?: string | null;
-  };
-  onAIConfigChange?: (config: {
-    providerId?: string | null;
-    model?: string | null;
-    reasoningEffort?: string | null;
-  }) => void;
+  onStop?: (() => void) | undefined;
+  permissionRequests?: PendingPermission[] | undefined;
+  onRespondToPermission?:
+    | ((requestId: string, allow: boolean) => void)
+    | undefined;
+  aiProviders?: AIProviderOption[] | undefined;
+  aiConfig?:
+    | {
+        providerId: string | null;
+        model: string | null;
+        reasoningEffort?: string | null | undefined;
+      }
+    | undefined;
+  onAIConfigChange?:
+    | ((config: {
+        providerId?: string | null;
+        model?: string | null;
+        reasoningEffort?: string | null;
+      }) => void)
+    | undefined;
   /** "Ask this session": the reviewer's choice on a busy answer. */
-  onSessionAskAction?: (questionId: string, action: SessionAskAction) => void;
+  onSessionAskAction?:
+    | ((questionId: string, action: SessionAskAction) => void)
+    | undefined;
   /** Optional note under the provider bar on how to get "Ask this session" (askSessionSetupHint). */
-  askSessionSetupHint?: string | null;
+  askSessionSetupHint?: string | null | undefined;
 }
 
 function truncate(text: string, max = 180): string {
@@ -228,8 +236,10 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
 
 const DocumentQAPair = memo<{
   entry: AIChatEntry;
-  onSessionAskAction?: (questionId: string, action: SessionAskAction) => void;
-  canInterrupt?: boolean;
+  onSessionAskAction?:
+    | ((questionId: string, action: SessionAskAction) => void)
+    | undefined;
+  canInterrupt?: boolean | undefined;
 }>(({ entry, onSessionAskAction, canInterrupt }) => {
   const { question, response } = entry;
   const renderedResponse = useMemo(
@@ -360,10 +370,10 @@ const GeneralInput: React.FC<{
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
-  disabled?: boolean;
-  isStreaming?: boolean;
-  onStop?: () => void;
-  observationOnly?: boolean;
+  disabled?: boolean | undefined;
+  isStreaming?: boolean | undefined;
+  onStop?: (() => void) | undefined;
+  observationOnly?: boolean | undefined;
 }> = ({
   value,
   onChange,

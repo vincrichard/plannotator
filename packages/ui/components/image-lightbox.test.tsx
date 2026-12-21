@@ -32,6 +32,9 @@ async function mount(onClose: () => void) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
+  if (!lightboxModule) {
+    throw new Error("lightboxModule missing");
+  }
   const { ImageLightbox } = lightboxModule;
   await act(async () => {
     root.render(

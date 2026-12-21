@@ -9,6 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 
+import { at } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "./parser";
@@ -51,7 +52,7 @@ describe("upsertQuestionAnswerAnnotation", () => {
       KEY
     );
     expect(added.map((a) => a.id)).toEqual(["c1", `ann-question-${KEY}`]);
-    const { createdA } = added[1];
+    const { createdA } = at(added, 1);
 
     const replaced = upsertQuestionAnswerAnnotation(
       added,
@@ -60,8 +61,8 @@ describe("upsertQuestionAnswerAnnotation", () => {
       KEY
     );
     expect(replaced).toHaveLength(2);
-    expect(replaced[1].questionAnswer?.selected).toEqual(["B"]);
-    expect(replaced[1].createdA).toBe(createdA);
+    expect(at(replaced, 1).questionAnswer?.selected).toEqual(["B"]);
+    expect(at(replaced, 1).createdA).toBe(createdA);
 
     expect(
       upsertQuestionAnswerAnnotation(replaced, "block-1", answer({}), KEY)
@@ -81,12 +82,15 @@ describe("upsertQuestionAnswerAnnotation", () => {
 
 describe("collectQuestionAnswers", () => {
   test("keys valid answers and skips malformed ones", () => {
-    const good = upsertQuestionAnswerAnnotation(
-      [],
-      "block-1",
-      answer({ selected: ["A"] }),
-      KEY
-    )[0];
+    const good = at(
+      upsertQuestionAnswerAnnotation(
+        [],
+        "block-1",
+        answer({ selected: ["A"] }),
+        KEY
+      ),
+      0
+    );
     const bad = {
       ...other,
       id: "bad",
@@ -132,7 +136,7 @@ Fourth?
   const blocks = parseMarkdownToBlocks(DOC);
   const index = indexQuestionBlocks(blocks);
   const answerFor = (n: number, over: Partial<QuestionAnswer>) => {
-    const q = index[n];
+    const q = at(index, n);
     return questionAnswerToAnnotation(
       q.blockId,
       {
@@ -179,7 +183,7 @@ Fourth?
       [4, "open", null, false, false],
       [null, "answered", "Yes", false, true],
     ]);
-    expect(rows[4].annotationId).toBe(gone.id);
+    expect(at(rows, 4).annotationId).toBe(gone.id);
     // Answered and settled count as done; the orphan does not count.
     expect(questionProgress(rows)).toEqual({ done: 2, total: 4 });
   });
@@ -188,7 +192,9 @@ Fourth?
     const rows = buildQuestionPanelRows(blocks, [
       answerFor(2, { text: "done" }),
     ]);
-    const [q1, , , q4] = index.map((q) => q.question.key);
+    const keys = index.map((q) => q.question.key);
+    const q1 = at(keys, 0);
+    const q4 = at(keys, 3);
     expect(nextOpenQuestionKey(rows)).toBe(q1);
     expect(nextOpenQuestionKey(rows, q1)).toBe(q4);
     expect(nextOpenQuestionKey(rows, q4)).toBe(q1);

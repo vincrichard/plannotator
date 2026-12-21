@@ -11,6 +11,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at } from "../test-setup/assert";
 import { scrollKeyAction, useScrollKeyRouting } from "./use-scroll-key-routing";
 import type { ScrollKeyInput } from "./use-scroll-key-routing";
 
@@ -33,10 +34,10 @@ function makeViewport(): { el: HTMLElement; calls: ScrollCall[] } {
   Object.defineProperty(el, "clientHeight", { configurable: true, value: 800 });
   const calls: ScrollCall[] = [];
   el.scrollBy = ((options: ScrollToOptions) => {
-    calls.push({ top: options.top });
+    calls.push(options.top !== undefined ? { top: options.top } : {});
   }) as HTMLElement["scrollBy"];
   el.scrollTo = ((options: ScrollToOptions) => {
-    calls.push({ top: options.top });
+    calls.push(options.top !== undefined ? { top: options.top } : {});
   }) as HTMLElement["scrollTo"];
   const paragraph = document.createElement("p");
   paragraph.textContent = "Document text";
@@ -146,7 +147,7 @@ describe("useScrollKeyRouting", () => {
       key(document.body, { key: " ", shiftKey: true });
 
       expect(calls.map((c) => Math.sign(c.top ?? 0))).toEqual([1, 1, -1]);
-      expect(calls[0].top).toBeGreaterThan(calls[1].top ?? 0);
+      expect(at(calls, 0).top).toBeGreaterThan(at(calls, 1).top ?? 0);
     }
   );
 
@@ -222,7 +223,11 @@ describe("useScrollKeyRouting", () => {
 
       // A click in the document: the browser now scrolls <main> natively, so
       // routing too would move it twice.
-      pointerDown(el.querySelector("p"));
+      const p = el.querySelector("p");
+      if (!p) {
+        throw new Error("missing p");
+      }
+      pointerDown(p);
       expect(key(document.body, { key: "PageDown" }).defaultPrevented).toBe(
         false
       );

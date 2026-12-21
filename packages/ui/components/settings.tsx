@@ -125,64 +125,68 @@ type SettingsTab =
 interface SettingsProps {
   taterMode: boolean;
   onTaterModeChange: (enabled: boolean) => void;
-  onIdentityChange?: (oldIdentity: string, newIdentity: string) => void;
-  origin?: Origin | null;
-  mode?: "plan" | "annotate" | "review";
+  onIdentityChange?:
+    | ((oldIdentity: string, newIdentity: string) => void)
+    | undefined;
+  origin?: Origin | null | undefined;
+  mode?: "plan" | "annotate" | "review" | undefined;
   /**
    * `mode="annotate"` only: offer the document tabs plan review has (Display,
    * Saving, Labels, and the Obsidian / Bear / Octarine integrations) and hide
    * the plan-only OpenCode agent-switch row. Plannotator's annotate app passes
    * true; a host that omits it keeps the pre-parity annotate tab set.
    */
-  annotateParity?: boolean;
-  onUIPreferencesChange?: (prefs: UIPreferences) => void;
+  annotateParity?: boolean | undefined;
+  onUIPreferencesChange?: ((prefs: UIPreferences) => void) | undefined;
   /** Externally controlled open state (for mobile menu integration) */
-  externalOpen?: boolean;
-  onExternalClose?: () => void;
+  externalOpen?: boolean | undefined;
+  onExternalClose?: (() => void) | undefined;
   /** Available AI providers (from /api/ai/capabilities). */
-  aiProviders?: {
-    id: string;
-    name: string;
-    capabilities: Record<string, boolean>;
-    models?: { id: string; label: string; default?: boolean }[];
-  }[];
+  aiProviders?:
+    | {
+        id: string;
+        name: string;
+        capabilities: Record<string, boolean>;
+        models?: { id: string; label: string; default?: boolean }[];
+      }[]
+    | undefined;
   /** Git user name from `git config user.name`, for quick identity set */
-  gitUser?: string;
+  gitUser?: string | undefined;
   /** Present when the server advertises the auto-update setting (#1634);
    *  `env` is PLANNOTATOR_AUTO_UPDATE when it overrides the config file.
    *  Hosts that omit it get no toggle. */
-  autoUpdateSetting?: { env?: boolean };
+  autoUpdateSetting?: { env?: boolean | undefined } | undefined;
   /** Present when the server reports the update-notice switch (serverConfig.updateCheck,
    *  useUpdateCheckSetting); `env` is PLANNOTATOR_UPDATE_CHECK when it overrides the
    *  config file. Hosts that omit it get no row. */
-  updateCheckSetting?: UpdateCheckSetting;
+  updateCheckSetting?: UpdateCheckSetting | undefined;
   /** The `plannotator` agent tool switch, as the server reports it
    *  (parseAgentToolSetting of serverConfig: present only when the session's
    *  host registers the tool). Shown only together with onAgentToolChange;
    *  hosts that omit them get no row. */
-  agentToolSetting?: AgentToolSetting;
+  agentToolSetting?: AgentToolSetting | undefined;
   /** Saves the agent tool switch (saveAgentToolSetting); rejects with a
    *  readable Error, which the row shows. */
-  onAgentToolChange?: (enabled: boolean) => Promise<void>;
+  onAgentToolChange?: ((enabled: boolean) => Promise<void>) | undefined;
   /** Current session is a local git review where since-base ISN'T offered
    *  (base ref unresolvable) — the Git tab shows a note that the Git-status
    *  preference can't take effect in THIS repo. */
-  sinceBaseUnavailable?: boolean;
+  sinceBaseUnavailable?: boolean | undefined;
   /** The host is rendering its compact touch shell (review only). Display
    *  settings that the compact shell overrides for the session are hidden
    *  there instead of silently editing the desktop preference. */
-  isCompactTouchLayout?: boolean;
+  isCompactTouchLayout?: boolean | undefined;
   /** Override Obsidian vault detection (default = GET /api/obsidian/vaults). */
-  onDetectObsidianVaults?: () => Promise<string[]>;
+  onDetectObsidianVaults?: (() => Promise<string[]>) | undefined;
   /** This annotate session actually offers the Agent TUI, so its Position
    *  setting is worth showing. Default false: the setting is the only way back
    *  from a Hidden position, but offering it where no terminal can ever run
    *  would just be a dead control. */
-  agentTerminalAvailable?: boolean;
+  agentTerminalAvailable?: boolean | undefined;
   /** The browser exposes WebMCP (`document.modelContext`), so the "Agent
    *  tools" opt-out is worth showing. Default false: a browser without the
    *  API gets no row at all (the provider registers nothing there). */
-  webmcpAvailable?: boolean;
+  webmcpAvailable?: boolean | undefined;
 }
 
 // --- Review-mode Display tab (diff display options) ---
@@ -1082,8 +1086,12 @@ const CommentsTab: React.FC = () => {
   };
 
   const updateLabel = (index: number, updates: Partial<CCLabelConfig>) => {
+    const existing = labels[index];
+    if (!existing) {
+      return;
+    }
     const next = [...labels];
-    next[index] = { ...next[index], ...updates };
+    next[index] = { ...existing, ...updates };
     save(next);
   };
 
@@ -1517,8 +1525,9 @@ export const Settings: React.FC<SettingsProps> = ({
         .then((vaults: string[]) => {
           setDetectedVaults(vaults || []);
           // Auto-select first vault if none set
-          if (vaults?.length > 0 && !obsidian.vaultPath) {
-            handleObsidianChange({ vaultPath: vaults[0] });
+          const firstVault = vaults?.[0];
+          if (firstVault !== undefined && !obsidian.vaultPath) {
+            handleObsidianChange({ vaultPath: firstVault });
           }
         })
         .catch(() => {
@@ -2210,7 +2219,11 @@ export const Settings: React.FC<SettingsProps> = ({
 
                     {/* === GIT TAB === */}
                     {activeTab === "git" && mode === "review" && (
-                      <GitTab sinceBaseUnavailable={sinceBaseUnavailable} />
+                      <GitTab
+                        {...(sinceBaseUnavailable !== undefined
+                          ? { sinceBaseUnavailable }
+                          : {})}
+                      />
                     )}
 
                     {/* === DISPLAY TAB === */}
@@ -2394,6 +2407,9 @@ export const Settings: React.FC<SettingsProps> = ({
                               PLAN_WIDTH_OPTIONS.find(
                                 (o) => o.id === uiPrefs.planWidth
                               ) ?? PLAN_WIDTH_OPTIONS[0];
+                            if (!active) {
+                              return null;
+                            }
                             // Exaggerated proportions so the width difference is visually obvious in the small preview
                             const sidebarPct = 14;
                             const panelPct = 14;
@@ -3076,7 +3092,7 @@ export const Settings: React.FC<SettingsProps> = ({
                                         2,
                                         "0"
                                       ),
-                                      Mon: months[now.getMonth()],
+                                      Mon: months[now.getMonth()] ?? "",
                                       D: String(now.getDate()),
                                       HH: String(h24).padStart(2, "0"),
                                       h: String(h12),

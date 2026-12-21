@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { AnnotationToolbar } from "./annotation-toolbar";
 
 /**
@@ -40,16 +41,19 @@ async function mount(props: {
   withQuickLabels?: boolean;
   positionMode?: "center-above" | "top-right";
 }) {
-  anchor = document.createElement("p");
-  anchor.textContent = "annotated paragraph";
-  document.body.append(anchor);
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const anchorEl = document.createElement("p");
+  anchorEl.textContent = "annotated paragraph";
+  document.body.append(anchorEl);
+  anchor = anchorEl;
+  const hostEl = document.createElement("div");
+  document.body.append(hostEl);
+  host = hostEl;
+  const r = createRoot(hostEl);
+  root = r;
   await act(async () => {
-    root?.render(
+    r.render(
       <AnnotationToolbar
-        element={anchor}
+        element={anchorEl}
         positionMode={props.positionMode ?? "center-above"}
         onAnnotate={() => {}}
         onClose={() => {}}
@@ -71,7 +75,10 @@ async function mount(props: {
 describe.if(hasDom)("AnnotationToolbar commentOnly seam", () => {
   test("centered placement exposes its anchor without changing the existing transform or animation", async () => {
     await mount({});
-    const toolbar = document.querySelector<HTMLElement>(".annotation-toolbar");
+    const toolbar = must(
+      document.querySelector<HTMLElement>(".annotation-toolbar"),
+      "annotation toolbar"
+    );
     expect(toolbar.dataset.pnAnnotationToolbarCentered).toBe("true");
     expect(
       toolbar.style.getPropertyValue("--pn-annotation-toolbar-anchor-x")
@@ -84,7 +91,10 @@ describe.if(hasDom)("AnnotationToolbar commentOnly seam", () => {
 
   test("right-aligned placement does not opt into horizontal correction", async () => {
     await mount({ positionMode: "top-right" });
-    const toolbar = document.querySelector<HTMLElement>(".annotation-toolbar");
+    const toolbar = must(
+      document.querySelector<HTMLElement>(".annotation-toolbar"),
+      "annotation toolbar"
+    );
     expect(toolbar.hasAttribute("data-pn-annotation-toolbar-centered")).toBe(
       false
     );

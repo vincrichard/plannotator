@@ -16,6 +16,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation, Block } from "../types";
 import {
@@ -158,13 +159,15 @@ describe("version-diff comments in exported feedback", () => {
     for (let round = 0; round < 200; round += 1) {
       const count = 1 + rand(8);
       const annotations = Array.from({ length: count }, (_, i) =>
-        ann(`a${round}-${i}`, ids[rand(ids.length)], `TEXT-${round}-${i}`, {
+        ann(`a${round}-${i}`, at(ids, rand(ids.length)), `TEXT-${round}-${i}`, {
           startOffset: rand(5),
         })
       );
       // Every entry's text is unique, so its position in the output is its rank.
       const out = exportAnnotations(BLOCKS, annotations);
-      const expected = preFixSort(annotations, BLOCKS).map((a) => a.text);
+      const expected = preFixSort(annotations, BLOCKS).map((a) =>
+        must(a.text, "annotation text")
+      );
       for (const text of expected) {
         expect(out).toContain(text);
       }

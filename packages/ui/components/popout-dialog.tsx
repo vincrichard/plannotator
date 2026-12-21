@@ -16,11 +16,11 @@ interface PopoutDialogProps {
   open: boolean;
   onClose: () => void;
   title: string;
-  container?: HTMLElement | null;
-  className?: string;
+  container?: HTMLElement | null | undefined;
+  className?: string | undefined;
   children: React.ReactNode;
   /** Extra data attributes to spread onto the dialog popup */
-  dataAttributes?: Record<string, string>;
+  dataAttributes?: Record<string, string> | undefined;
 }
 
 export const PopoutDialog: React.FC<PopoutDialogProps> = ({

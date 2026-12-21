@@ -70,32 +70,38 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 function stubFetch(planResponse: PlanResponse): typeof fetch {
-  return async (input, init) => {
-    const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/")) {
-      return new Response(null, { status: 404 });
-    }
-    const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/plan") {
-      return Response.json(planResponse);
-    }
-    if (url.pathname === "/api/archive/plans") {
-      return Response.json({ plans: planResponse.archivePlans ?? [] });
-    }
-    if (url.pathname === "/api/archive/plan") {
-      return Response.json({
-        markdown: planResponse.plan,
-        filepath: "saved.md",
-      });
-    }
-    if (url.pathname === "/api/ai/capabilities") {
-      return Response.json({ available: false, providers: [] });
-    }
-    if (url.pathname === "/api/draft") {
-      return Response.json({ error: "Not found" }, { status: 404 });
-    }
-    return Response.json({});
-  };
+  return Object.assign(
+    async (
+      input: Parameters<typeof fetch>[0],
+      init?: Parameters<typeof fetch>[1]
+    ) => {
+      const rawUrl = input instanceof Request ? input.url : String(input);
+      if (rawUrl.startsWith("https://api.github.com/")) {
+        return new Response(null, { status: 404 });
+      }
+      const url = new URL(rawUrl, "http://localhost");
+      if (url.pathname === "/api/plan") {
+        return Response.json(planResponse);
+      }
+      if (url.pathname === "/api/archive/plans") {
+        return Response.json({ plans: planResponse.archivePlans ?? [] });
+      }
+      if (url.pathname === "/api/archive/plan") {
+        return Response.json({
+          markdown: planResponse.plan,
+          filepath: "saved.md",
+        });
+      }
+      if (url.pathname === "/api/ai/capabilities") {
+        return Response.json({ available: false, providers: [] });
+      }
+      if (url.pathname === "/api/draft") {
+        return Response.json({ error: "Not found" }, { status: 404 });
+      }
+      return Response.json({});
+    },
+    { preconnect: originalFetch.preconnect }
+  );
 }
 
 function useCompactTouchMedia(): void {

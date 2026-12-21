@@ -101,23 +101,23 @@ export interface DiagramBlockProps {
   block: Block;
   /** The document's annotations; the block keeps the ones anchored on this
    * fence (`diagramAnchor` + its `blockId`). */
-  annotations?: readonly Annotation[];
-  selectedAnnotationId?: string | null;
-  onSelectAnnotation?: (id: string | null) => void;
+  annotations?: readonly Annotation[] | undefined;
+  selectedAnnotationId?: string | null | undefined;
+  onSelectAnnotation?: ((id: string | null) => void) | undefined;
   /** A comment composed on a part becomes an annotation on the document. */
-  onAddAnnotation?: (annotation: Annotation) => void;
-  readOnly?: boolean;
+  onAddAnnotation?: ((annotation: Annotation) => void) | undefined;
+  readOnly?: boolean | undefined;
   /** The block's restore verdict after every render: its own comments as
    * `attempted`, the ones whose part is gone as `unanchored`, so the host's
    * panel shows the same "Unanchored" chip a text comment gets. */
-  onRestoreReport?: (report: AnnotationRestoreReport) => void;
+  onRestoreReport?: ((report: AnnotationRestoreReport) => void) | undefined;
   /** The document's Ask AI handler (the one the markdown composer takes).
    * With it the diagram composer offers "Ask AI", and the question carries
    * the part's identity and the bounded diagram source as `detail`. Absent:
    * no Ask AI, exactly as before. */
-  onAskAI?: CommentAskAIHandler;
+  onAskAI?: CommentAskAIHandler | undefined;
   /** The document's path, sent with an Ask AI question (`sourcePath`). */
-  askAISourcePath?: string;
+  askAISourcePath?: string | undefined;
 }
 
 const NO_ANNOTATIONS: readonly Annotation[] = [];
@@ -233,12 +233,18 @@ export const DiagramBlock: React.FC<
       const owner = claims.owner(ann.id);
       return owner === undefined || owner === block.id;
     });
-    return [...ownAnnotations, ...tried].map((ann) => ({
-      id: ann.id,
-      anchor: ann.diagramAnchor!,
-      text: ann.text ?? "",
-      author: ann.author,
-    }));
+    return [...ownAnnotations, ...tried].flatMap((ann) =>
+      ann.diagramAnchor
+        ? [
+            {
+              id: ann.id,
+              anchor: ann.diagramAnchor,
+              text: ann.text ?? "",
+              ...(ann.author !== undefined ? { author: ann.author } : {}),
+            },
+          ]
+        : []
+    );
   }, [block.id, claims, claimsVersion, ownAnnotations, unownedAnnotations]);
 
   const selectedCommentId = useMemo(
@@ -293,7 +299,9 @@ export const DiagramBlock: React.FC<
           additionalTargets,
           source: block.content,
           sourceLineOffset,
-          sourcePath: askAISourcePath,
+          ...(askAISourcePath !== undefined
+            ? { sourcePath: askAISourcePath }
+            : {}),
         })
       );
   }, [

@@ -18,8 +18,8 @@ export function askScopeFromContext(
   }
   return {
     kind: context.kind,
-    label: context.label,
-    text: context.text,
+    ...(context.label !== undefined ? { label: context.label } : {}),
+    ...(context.text !== undefined ? { text: context.text } : {}),
     sourcePath: context.sourcePath ?? options.documentPath,
     ...(context.detail ? { detail: context.detail } : {}),
     ...(context.lineStart != null && !options.sourceConverted

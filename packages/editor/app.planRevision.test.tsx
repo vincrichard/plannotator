@@ -319,7 +319,11 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
     });
     await waitUntil(() => server.decisions.length === 1);
 
-    expect("planRevision" in server.decisions[0].body).toBe(false);
+    const firstDecision = server.decisions[0];
+    if (!firstDecision) {
+      throw new Error("Expected a recorded decision");
+    }
+    expect("planRevision" in firstDecision.body).toBe(false);
     expect(server.revisionPolls).toBe(0);
   });
 });

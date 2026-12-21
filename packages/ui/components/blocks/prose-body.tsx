@@ -12,15 +12,15 @@ import { InlineMarkdown } from "../inline-markdown";
 // line-break handling still fires for `  \n` inside a callout body.
 export function renderProseBody(args: {
   body: string;
-  paragraphClassName?: string;
-  listClassName?: string;
-  imageBaseDir?: string;
-  onImageClick?: (src: string, alt: string) => void;
-  onOpenLinkedDoc?: (path: string) => void;
-  onOpenCodeFile?: (path: string) => void;
-  onNavigateAnchor?: (hash: string) => void;
-  githubRepo?: string;
-  repoHost?: string;
+  paragraphClassName?: string | undefined;
+  listClassName?: string | undefined;
+  imageBaseDir?: string | undefined;
+  onImageClick?: ((src: string, alt: string) => void) | undefined;
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
+  onNavigateAnchor?: ((hash: string) => void) | undefined;
+  githubRepo?: string | undefined;
+  repoHost?: string | undefined;
 }): React.ReactNode {
   const {
     body,
@@ -96,7 +96,7 @@ export function renderProseBody(args: {
       continue;
     }
     const listMatch = /^\s*(\*|-|\d+\.)\s+(.*)$/.exec(line);
-    if (listMatch) {
+    if (listMatch && listMatch[1] !== undefined && listMatch[2] !== undefined) {
       flushPara();
       const ordered = /\d/.test(listMatch[1]);
       if (!list || list.ordered !== ordered) {

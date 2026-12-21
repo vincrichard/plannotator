@@ -33,8 +33,9 @@ let root: Root | null = null;
 afterEach(() => {
   resetAlertIconRenderer();
   if (root) {
+    const r = root;
     act(() => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -50,7 +51,11 @@ async function render(body: string): Promise<HTMLElement> {
     root = createRoot(host);
     root.render(<AlertBlock blockId="b1" kind="tip" body={body} />);
   });
-  return host.querySelector<HTMLElement>(".alert-title");
+  const title = host.querySelector<HTMLElement>(".alert-title");
+  if (!title) {
+    throw new Error("missing .alert-title");
+  }
+  return title;
 }
 
 const TITLED = "**Browser quirks** <!-- icon: compass -->\n\nprose";

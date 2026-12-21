@@ -25,6 +25,9 @@ const blocks = parseMarkdownToBlocks(PLAN);
 
 function comment(quote: string, extra: Partial<Annotation> = {}): Annotation {
   const block = blocks.find((b) => b.content.includes(quote));
+  if (!block) {
+    throw new Error("block missing");
+  }
   return {
     id: "ann-1",
     blockId: block.id,

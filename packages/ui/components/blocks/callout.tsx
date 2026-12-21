@@ -9,13 +9,13 @@ interface CalloutProps {
   containerClassName: string;
   blockType: "alert" | "directive";
   kindAttribute: string;
-  onOpenLinkedDoc?: (path: string) => void;
-  onOpenCodeFile?: (path: string) => void;
-  imageBaseDir?: string;
-  onImageClick?: (src: string, alt: string) => void;
-  githubRepo?: string;
-  repoHost?: string;
-  onNavigateAnchor?: (hash: string) => void;
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
+  imageBaseDir?: string | undefined;
+  onImageClick?: ((src: string, alt: string) => void) | undefined;
+  githubRepo?: string | undefined;
+  repoHost?: string | undefined;
+  onNavigateAnchor?: ((hash: string) => void) | undefined;
 }
 
 export const Callout: React.FC<CalloutProps> = ({

@@ -122,7 +122,10 @@ import {
 } from "@plannotator/ui/hooks/use-is-mobile";
 import { useLatchedTrue } from "@plannotator/ui/hooks/use-latched-true";
 import { useLinkedDoc } from "@plannotator/ui/hooks/use-linked-doc";
-import type { LinkedDocSessionState } from "@plannotator/ui/hooks/use-linked-doc";
+import type {
+  LinkedDocLoadData,
+  LinkedDocSessionState,
+} from "@plannotator/ui/hooks/use-linked-doc";
 import { useOverlayViewport } from "@plannotator/ui/hooks/use-overlay-viewport";
 import { usePlanDiff } from "@plannotator/ui/hooks/use-plan-diff";
 import type {
@@ -496,7 +499,7 @@ interface NoteAutoSaveResults {
 interface MessageAnnotationState {
   messageId: string;
   text: string;
-  timestamp?: string;
+  timestamp?: string | undefined;
   linkedDocSession: LinkedDocSessionState;
   codeAnnotations: CodeAnnotation[];
   selectedCodeAnnotationId: string | null;
@@ -711,7 +714,7 @@ const App: React.FC = () => {
   const [sourceFileEditWarningAction, setSourceFileEditWarningAction] =
     useState<SourceFileEditWarningAction>("send-feedback");
   const sourceFileEditWarningContinuationRef = useRef<
-    (() => void | Promise<void>) | null
+    (() => void | Promise<unknown>) | null
   >(null);
   const [showAgentWarning, setShowAgentWarning] = useState(false);
   // The decision-control note flow (#1436 mechanism): the note is committed
@@ -1490,9 +1493,12 @@ const App: React.FC = () => {
       return;
     }
     window.setTimeout(() => {
-      document
-        .querySelector("#pn-compact-plan-navigator-trigger")
-        ?.focus({ preventScroll: true });
+      const target = document.querySelector(
+        "#pn-compact-plan-navigator-trigger"
+      );
+      if (target instanceof HTMLElement) {
+        target.focus({ preventScroll: true });
+      }
     }, 0);
   }, []);
 
@@ -1525,7 +1531,9 @@ const App: React.FC = () => {
         "#pn-compact-plan-options-trigger"
       );
       const focusTarget = trigger?.isConnected ? trigger : fallback;
-      focusTarget?.focus({ preventScroll: true });
+      if (focusTarget instanceof HTMLElement) {
+        focusTarget.focus({ preventScroll: true });
+      }
     }, 0);
   }, []);
 
@@ -1875,12 +1883,7 @@ const App: React.FC = () => {
   }, [editableDocuments]);
 
   const handleLinkedDocumentLoaded = useCallback(
-    (doc: {
-      markdown?: string;
-      filepath?: string;
-      renderAs?: "markdown" | "html";
-      sourceSave?: SourceSaveCapability;
-    }) => {
+    (doc: LinkedDocLoadData) => {
       if (annotateSource !== "folder") {
         if (activeEditableDocument?.sourceSave?.enabled) {
           suspendedRootEditableKeyRef.current = activeEditableDocument.key;
@@ -2813,9 +2816,14 @@ const App: React.FC = () => {
           (path: string) =>
             `/api/doc?path=${encodeURIComponent(path)}&base=${encodeURIComponent(dirPath)}&doc=1${convertHtml ? "&convert=1" : ""}`;
       fileBrowser.setActiveFile(absolutePath);
-      await linkedDocHook.open(absolutePath, buildUrl, "files", {
-        revealSidebar: selectOptions?.revealSidebar,
-      });
+      await linkedDocHook.open(
+        absolutePath,
+        buildUrl,
+        "files",
+        selectOptions?.revealSidebar !== undefined
+          ? { revealSidebar: selectOptions.revealSidebar }
+          : undefined
+      );
     },
     [
       editableDocuments,
@@ -3142,7 +3150,9 @@ const App: React.FC = () => {
   const [highlightedFiles, setHighlightedFiles] = useState<
     Set<string> | undefined
   >();
-  const flashTimerRef = React.useRef<ReturnType<typeof setTimeout>>();
+  const flashTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  );
   const handleFlashAnnotatedFiles = React.useCallback(() => {
     const filePaths = new Set(allAnnotationCounts.keys());
     if (filePaths.size === 0) {
@@ -3898,7 +3908,7 @@ const App: React.FC = () => {
   // Markdown edit mode: single consolidated gate. The editor only ever opens on
   // the main plan/file markdown — never on HTML surfaces, archive/goal-setup
   // views, linked docs, messages, folder pickers, diff view, or shared sessions.
-  const canEditMarkdown =
+  const canEditMarkdown = Boolean(
     // Diagram sources (.mmd/.dot) are excluded with HTML: the surface is the
     // diagram, not a text column, and Edit Mode would show a code editor over
     // a document that never renders as markdown.
@@ -3920,7 +3930,8 @@ const App: React.FC = () => {
     !isPlanDiffActive &&
     !isSharedSession &&
     annotateSource !== "message" &&
-    !submitted;
+    !submitted
+  );
 
   // Swap the document to `next` and re-resolve annotation block anchors against
   // the new parse so exported line labels don't point at stale content.
@@ -3960,11 +3971,10 @@ const App: React.FC = () => {
         }
         // Block moved: also strip startMeta/endMeta — fromStore() anchors by
         // positional parent index without validating text. Text-search is safe.
+        const { startMeta: _startMeta, endMeta: _endMeta, ...rest } = a;
         return {
-          ...a,
+          ...rest,
           blockId: blk?.id ?? "",
-          startMeta: undefined,
-          endMeta: undefined,
         };
       });
       setMarkdown(next);
@@ -4236,9 +4246,9 @@ const App: React.FC = () => {
       setGlobalAttachments(restoredGlobal);
     }
 
-    const nestedSavedFileChanges = editedDocuments
-      .map((doc) => doc.savedChange)
-      .filter((change): change is SavedFileChangeDraftData => !!change);
+    const nestedSavedFileChanges = editedDocuments.flatMap((doc) =>
+      doc.savedChange ? [doc.savedChange] : []
+    );
     const savedChangeCandidates = new Map<string, SavedFileChangeDraftData>();
     for (const change of [...savedFileChanges, ...nestedSavedFileChanges]) {
       savedChangeCandidates.set(change.key, change);
@@ -5003,8 +5013,8 @@ const App: React.FC = () => {
       }
 
       const handleReconcileEvent = (event: SourceDocumentReconcileEvent) => {
-        const { result } = event;
         if (event.type === "file-missing") {
+          const { result } = event;
           if (
             !result.alreadyMissing &&
             result.record.key === editableDocuments.getActiveKey()
@@ -5034,6 +5044,7 @@ const App: React.FC = () => {
         }
 
         if (event.type === "clean-updated") {
+          const { result } = event;
           if (result.record.key === editableDocuments.getActiveKey()) {
             const remapped = applyEditedDocument(result.record.currentText);
             repaintHighlights(remapped);
@@ -5048,6 +5059,7 @@ const App: React.FC = () => {
             });
           }
         } else if (event.type === "conflict") {
+          const { result } = event;
           if (result.record.key === editableDocuments.getActiveKey()) {
             setEditorDirty(true);
             setEditorDiffersFromBaseline(true);
@@ -5407,7 +5419,9 @@ const App: React.FC = () => {
           setAutoUpdateSetting(
             data.autoUpdateSupported === true &&
               typeof data.serverConfig?.autoUpdate === "boolean"
-              ? { env: data.serverConfig.autoUpdateEnv }
+              ? data.serverConfig.autoUpdateEnv !== undefined
+                ? { env: data.serverConfig.autoUpdateEnv }
+                : {}
               : undefined
           );
           initialPlanLoadRef.current.agentTool.adopt(data.serverConfig);
@@ -5526,15 +5540,16 @@ const App: React.FC = () => {
                   : "file"
             );
           }
+          const firstRecentMessage = data.recentMessages?.[0];
           if (
             data.mode === "annotate-last" &&
             data.recentMessages &&
-            data.recentMessages.length > 0
+            firstRecentMessage
           ) {
             messageStateCacheRef.current = new Map();
             setCachedMessageAnnotationCounts(new Map());
             setRecentMessages(data.recentMessages);
-            setSelectedMessageId(data.recentMessages[0].messageId);
+            setSelectedMessageId(firstRecentMessage.messageId);
           } else {
             messageStateCacheRef.current = new Map();
             setCachedMessageAnnotationCounts(new Map());
@@ -5953,13 +5968,17 @@ const App: React.FC = () => {
         if (annotateSource === "message") {
           return wrapFeedbackForClipboard(feedback, {
             mode: "annotate-message",
-            template: feedbackTemplates?.messageFeedback,
+            ...(feedbackTemplates?.messageFeedback !== undefined
+              ? { template: feedbackTemplates.messageFeedback }
+              : {}),
           });
         }
         const target = getAnnotateFeedbackTarget();
         return wrapFeedbackForClipboard(feedback, {
           mode: "annotate-file",
-          template: feedbackTemplates?.fileFeedback,
+          ...(feedbackTemplates?.fileFeedback !== undefined
+            ? { template: feedbackTemplates.fileFeedback }
+            : {}),
           filePath: target.filePath,
           fileHeader: target.fileHeader,
         });
@@ -6476,7 +6495,7 @@ const App: React.FC = () => {
   const confirmUnsavedSourceFileEdits = useCallback(
     (
       action: SourceFileEditWarningAction,
-      continueAction: () => void | Promise<void>
+      continueAction: () => void | Promise<unknown>
     ) => {
       sourceFileEditWarningContinuationRef.current = continueAction;
       setSourceFileEditWarningAction(action);
@@ -6488,7 +6507,7 @@ const App: React.FC = () => {
   const maybeConfirmUnsavedSourceFileEdits = useCallback(
     (
       action: SourceFileEditWarningAction,
-      continueAction: () => void | Promise<void>
+      continueAction: () => void | Promise<unknown>
     ): boolean => {
       if (!hasUnsavedSourceFileBuffers) {
         return false;
@@ -6736,6 +6755,7 @@ const App: React.FC = () => {
       if (documentReadOnly) {
         return;
       }
+      const displayName = configStore.get("displayName") || undefined;
       const annotation: CodeAnnotation = {
         id: generateId("code-ann"),
         type: "comment",
@@ -6745,10 +6765,10 @@ const App: React.FC = () => {
         lineEnd: input.lineEnd,
         side: "new",
         text: input.text,
-        images: input.images,
+        ...(input.images !== undefined ? { images: input.images } : {}),
         originalCode: input.originalCode,
         createdAt: Date.now(),
-        author: configStore.get("displayName") || undefined,
+        ...(displayName !== undefined ? { author: displayName } : {}),
       };
       const beforeSelection = selectionRef.current;
       const index = codeAnnotationsRef.current.length;
@@ -7083,7 +7103,9 @@ const App: React.FC = () => {
         ),
         current: {
           key: currentDocumentGroupKey,
-          label: currentDocumentGroupLabel,
+          ...(currentDocumentGroupLabel !== undefined
+            ? { label: currentDocumentGroupLabel }
+            : {}),
           annotations: allAnnotations,
         },
         roots: annotationDocumentRoots,
@@ -7431,7 +7453,8 @@ const App: React.FC = () => {
     : sourceConverted;
   // renderAs now tracks the active file (plan, linked doc, or folder file), so the AI
   // sees the current surface's mode — raw HTML for an .html file, markdown otherwise.
-  const aiRenderAs = renderAs;
+  const aiRenderAs: "markdown" | "html" =
+    renderAs === "html" ? "html" : "markdown";
   const aiDocumentMode = annotateMode || linkedDocHook.isActive;
   const hasAIDocumentContext =
     !aiDocumentMode ||
@@ -7454,10 +7477,12 @@ const App: React.FC = () => {
           content:
             aiRenderAs === "html" && rawHtml ? rawHtml : displayedMarkdown,
           filePath: aiDocumentPath,
-          sourceInfo: aiSourceInfo,
+          ...(aiSourceInfo !== undefined ? { sourceInfo: aiSourceInfo } : {}),
           sourceConverted: aiSourceConverted,
           renderAs: aiRenderAs,
-          annotations: aiAnnotationsContext,
+          ...(aiAnnotationsContext !== undefined
+            ? { annotations: aiAnnotationsContext }
+            : {}),
           // "annotating mock.html, file 2 of 3" in a review of several files.
           ...(bundleFiles && bundleIndex >= 0 && linkedDocHook.isActive
             ? {
@@ -7475,11 +7500,19 @@ const App: React.FC = () => {
       mode: "plan-review",
       plan: {
         plan: markdown,
-        previousPlan: previousPlan ?? undefined,
-        version: versionInfo?.version,
-        totalVersions: versionInfo?.totalVersions,
-        project: versionInfo?.project,
-        annotations: aiAnnotationsContext,
+        ...(previousPlan != null ? { previousPlan } : {}),
+        ...(versionInfo?.version !== undefined
+          ? { version: versionInfo.version }
+          : {}),
+        ...(versionInfo?.totalVersions !== undefined
+          ? { totalVersions: versionInfo.totalVersions }
+          : {}),
+        ...(versionInfo?.project !== undefined
+          ? { project: versionInfo.project }
+          : {}),
+        ...(aiAnnotationsContext !== undefined
+          ? { annotations: aiAnnotationsContext }
+          : {}),
       },
     };
   }, [

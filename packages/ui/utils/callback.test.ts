@@ -1,5 +1,6 @@
 import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
 
+import { must } from "../test-setup/assert";
 import { getCallbackConfig, executeCallback, CallbackAction } from "./callback";
 
 // --- getCallbackConfig ---
@@ -17,23 +18,27 @@ describe("getCallbackConfig", () => {
   });
 
   test("returns config with params before #", () => {
-    const result = getCallbackConfig(
-      loc(
-        "https://share.plannotator.ai/?cb=https%3A%2F%2Flocalhost%3A9456%2Fplannotator-cb&ct=tok-123#abc"
-      )
+    const result = must(
+      getCallbackConfig(
+        loc(
+          "https://share.plannotator.ai/?cb=https%3A%2F%2Flocalhost%3A9456%2Fplannotator-cb&ct=tok-123#abc"
+        )
+      ),
+      "callback config"
     );
-    expect(result).not.toBeNull();
     expect(result.callbackUrl).toBe("https://localhost:9456/plannotator-cb");
     expect(result.token).toBe("tok-123");
   });
 
   test("returns config with params after # fragment", () => {
-    const result = getCallbackConfig(
-      loc(
-        "https://share.plannotator.ai/#abc?cb=https%3A%2F%2Flocalhost%3A9456%2Fplannotator-cb&ct=tok-456"
-      )
+    const result = must(
+      getCallbackConfig(
+        loc(
+          "https://share.plannotator.ai/#abc?cb=https%3A%2F%2Flocalhost%3A9456%2Fplannotator-cb&ct=tok-456"
+        )
+      ),
+      "callback config"
     );
-    expect(result).not.toBeNull();
     expect(result.callbackUrl).toBe("https://localhost:9456/plannotator-cb");
     expect(result.token).toBe("tok-456");
   });
@@ -56,8 +61,11 @@ describe("getCallbackConfig", () => {
 
   test("decodes encoded callback URL", () => {
     const encoded = encodeURIComponent("https://bot.internal/plannotator-cb");
-    const result = getCallbackConfig(
-      loc(`https://share.plannotator.ai/?cb=${encoded}&ct=tok-abc#hash`)
+    const result = must(
+      getCallbackConfig(
+        loc(`https://share.plannotator.ai/?cb=${encoded}&ct=tok-abc#hash`)
+      ),
+      "callback config"
     );
     expect(result.callbackUrl).toBe("https://bot.internal/plannotator-cb");
   });
@@ -80,10 +88,13 @@ describe("getCallbackConfig", () => {
 
   test("K8s cluster URL (http) is accepted", () => {
     const k8sUrl = "http://plannotator-cb.svc.cluster.local:9456/callback";
-    const result = getCallbackConfig(
-      loc(
-        `https://share.plannotator.ai/?cb=${encodeURIComponent(k8sUrl)}&ct=k8s-tok-xyz`
-      )
+    const result = must(
+      getCallbackConfig(
+        loc(
+          `https://share.plannotator.ai/?cb=${encodeURIComponent(k8sUrl)}&ct=k8s-tok-xyz`
+        )
+      ),
+      "callback config"
     );
     expect(result.callbackUrl).toBe(k8sUrl);
     expect(result.token).toBe("k8s-tok-xyz");
@@ -109,12 +120,14 @@ describe("getCallbackConfig", () => {
   test("preserves percent-encoded chars in callback URL query params", () => {
     const presignedUrl =
       "https://s3.amazonaws.com/bucket/cb?X-Amz-Signature=abc%2Bdef%2Fghi%3D";
-    const result = getCallbackConfig(
-      loc(
-        `https://share.plannotator.ai/?cb=${encodeURIComponent(presignedUrl)}&ct=tok-presigned`
-      )
+    const result = must(
+      getCallbackConfig(
+        loc(
+          `https://share.plannotator.ai/?cb=${encodeURIComponent(presignedUrl)}&ct=tok-presigned`
+        )
+      ),
+      "callback config"
     );
-    expect(result).not.toBeNull();
     expect(result.callbackUrl).toBe(presignedUrl);
     expect(result.token).toBe("tok-presigned");
   });
@@ -211,22 +224,22 @@ describe("executeCallback", () => {
   });
 
   test("POSTs correct JSON body for approve", async () => {
-    let capturedBody: string | null = null;
+    const captured: { body: string | null } = { body: null };
     globalThis.fetch = mock(async (_url: string, init: RequestInit) => {
-      capturedBody = init.body as string;
+      captured.body = init.body as string;
       return new Response("{}", { status: 200 });
     }) as any;
     await executeCallback(CallbackAction.Approve, mockConfig, mockAnnotatedUrl);
-    const body = JSON.parse(capturedBody);
+    const body = JSON.parse(must(captured.body, "capturedBody"));
     expect(body.action).toBe("approve");
     expect(body.token).toBe("tok-test");
     expect(body.annotated_url).toBe(mockAnnotatedUrl);
   });
 
   test("POSTs correct JSON body for feedback", async () => {
-    let capturedBody: string | null = null;
+    const captured: { body: string | null } = { body: null };
     globalThis.fetch = mock(async (_url: string, init: RequestInit) => {
-      capturedBody = init.body as string;
+      captured.body = init.body as string;
       return new Response("{}", { status: 200 });
     }) as any;
     await executeCallback(
@@ -234,7 +247,7 @@ describe("executeCallback", () => {
       mockConfig,
       mockAnnotatedUrl
     );
-    const body = JSON.parse(capturedBody);
+    const body = JSON.parse(must(captured.body, "capturedBody"));
     expect(body.action).toBe("feedback");
     expect(body.token).toBe("tok-test");
     expect(body.annotated_url).toBe(mockAnnotatedUrl);

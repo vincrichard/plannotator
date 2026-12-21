@@ -124,9 +124,11 @@ describe("openAnnotateClientLeaseStream", () => {
     );
 
     expect(FakeEventSource.instances).toHaveLength(1);
-    expect(FakeEventSource.instances[0].url).toBe(
-      ANNOTATE_CLIENT_LEASE_STREAM_PATH
-    );
+    const first = FakeEventSource.instances[0];
+    if (!first) {
+      throw new Error("Expected EventSource instance");
+    }
+    expect(first.url).toBe(ANNOTATE_CLIENT_LEASE_STREAM_PATH);
 
     stream.close();
   });
@@ -137,6 +139,9 @@ describe("openAnnotateClientLeaseStream", () => {
       FakeEventSource as unknown as typeof EventSource
     );
     const instance = FakeEventSource.instances[0];
+    if (!instance) {
+      throw new Error("Expected EventSource instance");
+    }
 
     expect(instance.closed).toBe(false);
     stream.close();

@@ -195,15 +195,15 @@ export interface HtmlViewerProps {
   rawHtml: string;
   /** Live proxied-app mode: render `src` (no sandbox, no srcdoc) instead of
    *  rawHtml. The caller must also set `fullViewport` and `liveSession`. */
-  src?: string;
+  src?: string | undefined;
   /** Live session credentials paired with `src`: proxy origin + per-session
    *  token, validated on every inbound message and stamped on every post. */
-  liveSession?: HtmlLiveSession;
+  liveSession?: HtmlLiveSession | undefined;
   /** Current page (pathname + search) in a live multi-page session. Restore
    *  filters annotations to this page; changing it re-applies the filter. */
-  currentPageUrl?: string;
+  currentPageUrl?: string | undefined;
   /** Live-mode page navigation reports (ready pageUrl + page-change). */
-  onPageChange?: (pageUrl: string) => void;
+  onPageChange?: ((pageUrl: string) => void) | undefined;
   /** A link the framed srcdoc document swallowed rather than navigating to.
    *  A srcdoc document's base URL is the PARENT page's, so an unhandled
    *  `<a href="other.html">` would load the host app inside the frame; the
@@ -212,10 +212,10 @@ export interface HtmlViewerProps {
    *  see `resolveHtmlLinkIntent`. In-page `#fragment` links are scrolled by
    *  the bridge and never reported. Never fires in live (`src`) sessions,
    *  which navigate the proxied app for real. */
-  onOpenLink?: (href: string) => void;
+  onOpenLink?: ((href: string) => void) | undefined;
   /** Fragment to scroll to once this document's bridge is ready, for a
    *  linked document opened from a `#`-carrying link. Bare id, no `#`. */
-  initialFragment?: string;
+  initialFragment?: string | undefined;
   annotations: Annotation[];
   onAddAnnotation: (ann: Annotation) => void;
   onSelectAnnotation: (id: string | null) => void;
@@ -229,49 +229,49 @@ export interface HtmlViewerProps {
    *  drag-selection commenting stays live in BOTH modes, and committed
    *  markers stay visible and clickable in BOTH modes. Default true (armed)
    *  on both surface kinds. */
-  annotateModeActive?: boolean;
+  annotateModeActive?: boolean | undefined;
   /** Esc final rung (bridge-side or the parent-side listener here): the user
    *  asked to leave Annotate for Interact. The host owns the mode state. */
-  onAnnotateModeExit?: () => void;
+  onAnnotateModeExit?: (() => void) | undefined;
   /** Mod+Shift+A pressed while focus lived inside the iframe. */
-  onAnnotateModeToggle?: () => void;
+  onAnnotateModeToggle?: (() => void) | undefined;
   /** Mod+Shift+X pressed while focus lived inside the iframe: show/hide the
    *  host's floating tools over the page. The host owns that state. */
-  onToolsToggle?: () => void;
+  onToolsToggle?: (() => void) | undefined;
   /** A plain `]` (1) or `[` (-1) pressed inside the page while the surface is
    *  armed (Annotate) and the page's focus is not in a text field: the host's
    *  next / previous file (the Inbox steps through a thread's attachments).
    *  The bridge forwards nothing in Interact, and the page still gets the
    *  key. Honored only while the frame holds focus, and at most once per
    *  STEP_MESSAGE_MIN_INTERVAL_MS. Absent: the message is ignored, as before. */
-  onStep?: (dir: 1 | -1) => void;
+  onStep?: ((dir: 1 | -1) => void) | undefined;
   /** Opt-in Vim-style keyboard selection. Default false for compatibility. */
-  vimModeEnabled?: boolean;
+  vimModeEnabled?: boolean | undefined;
   /** Replace the iframe-local compact badge with the shared live key HUD. */
-  vimHudEnabled?: boolean;
+  vimHudEnabled?: boolean | undefined;
   /** Show the parent key panel without affecting the iframe HUD reticle. */
-  vimHudKeyPanelEnabled?: boolean;
+  vimHudKeyPanelEnabled?: boolean | undefined;
   /** Persist a user request to hide the parent key panel. */
-  onVimHudKeyPanelChange?: (enabled: boolean) => void;
-  globalAttachments?: ImageAttachment[];
-  onAddGlobalAttachment?: (image: ImageAttachment) => void;
-  onRemoveGlobalAttachment?: (path: string) => void;
-  maxWidth?: number | null;
+  onVimHudKeyPanelChange?: ((enabled: boolean) => void) | undefined;
+  globalAttachments?: ImageAttachment[] | undefined;
+  onAddGlobalAttachment?: ((image: ImageAttachment) => void) | undefined;
+  onRemoveGlobalAttachment?: ((path: string) => void) | undefined;
+  maxWidth?: number | null | undefined;
   /** Render edge-to-edge: fill the viewport, drop the card chrome + action bar,
    *  and let the iframe own the full height instead of auto-resizing to content. */
-  fullViewport?: boolean;
+  fullViewport?: boolean | undefined;
   /** Hide the floating doc-level controls (attachments + global comment) in
    *  full-viewport mode, so the user can read the page unobstructed. */
-  hideControls?: boolean;
+  hideControls?: boolean | undefined;
   /** A version diff (vs the previous version) is available to toggle. */
-  diffAvailable?: boolean;
+  diffAvailable?: boolean | undefined;
   /** Whether the diff-highlighted HTML is currently shown. */
-  diffActive?: boolean;
+  diffActive?: boolean | undefined;
   /** Toggle the diff-highlighted view on/off. */
-  onToggleDiff?: () => void;
-  onAskAI?: CommentAskAIHandler;
+  onToggleDiff?: (() => void) | undefined;
+  onAskAI?: CommentAskAIHandler | undefined;
   /** Disable every annotation mutation entry point while preserving reading and navigation. */
-  readOnly?: boolean;
+  readOnly?: boolean | undefined;
   /** Reports the full set of annotation ids with no live representation on
    *  the page (fail-closed anchors hide markers rather than guess). Called
    *  with the complete current set whenever it changes, including back to
@@ -280,30 +280,30 @@ export interface HtmlViewerProps {
    *  text, no element anchor) are reported even though the bridge never
    *  sees them, and an id this viewer minted for a local comment that the
    *  host swapped out of `annotations` for its own id is not reported. */
-  onUnanchoredChange?: (ids: string[]) => void;
+  onUnanchoredChange?: ((ids: string[]) => void) | undefined;
   /** Product cap on additional (shift-click) targets per comment, 0..16.
    *  Enforced at the trust boundary, on submit and on restore, and carried
    *  to the bridge so the in-page toggle stops at the same number. Default
    *  16 (the package cap); absent leaves every message unchanged. */
-  maxAdditionalTargets?: number;
+  maxAdditionalTargets?: number | undefined;
   /** Opt-in host capability, passed straight through to the selection
    *  toolbar: the host's own commands for the current selection, rendered as
    *  one wand button that opens the package's dropdown. Absent → unchanged. */
-  selectionActions?: SelectionAction[];
+  selectionActions?: SelectionAction[] | undefined;
   /** Opt-in host capability: the glyph on the `selectionActions` button.
    *  Absent → the package's own wand. */
-  selectionActionsIcon?: ReactNode;
+  selectionActionsIcon?: ReactNode | undefined;
   /** Opt-in host capability, forwarded to BOTH comment composers this viewer
    *  mounts (the pinpoint/selection composer and the global one): the `@`
    *  mention source for the composer's picker. The picked ids ride onto the
    *  created annotation as `Annotation.mentions`. Absent → unchanged. */
-  mentionSource?: MentionSource;
+  mentionSource?: MentionSource | undefined;
   /** scrollIntoView behavior when a selected annotation is scrolled into
    *  view inside the page. Default 'smooth'; pass 'auto' to carry the
    *  parent's reduced-motion preference across the iframe boundary. */
-  scrollBehavior?: "smooth" | "auto";
+  scrollBehavior?: "smooth" | "auto" | undefined;
   /** Accessible iframe title. */
-  title?: string;
+  title?: string | undefined;
   /**
    * Opt-in: load the annotation bridge into the srcdoc document through a
    * classic `<script src>` from this URL (the package's generated
@@ -512,7 +512,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         isLight: isLightTheme(),
         hostTheme,
         diffActive: !!diffActive,
-        bridgeScriptUrl: bridgeUrl,
+        ...(bridgeUrl !== undefined ? { bridgeScriptUrl: bridgeUrl } : {}),
       });
       return injectIntoHead(rawHtml, injection);
     }, [liveMode, rawHtml, hostTheme, diffActive, bridgeUrl]);
@@ -703,14 +703,14 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       selectedAnnotationId,
       mode,
       onResize: handleResize,
-      live: liveSession,
-      onPageChange,
-      onLinkClick: onOpenLink,
+      ...(liveSession !== undefined ? { live: liveSession } : {}),
+      ...(onPageChange !== undefined ? { onPageChange } : {}),
+      ...(onOpenLink !== undefined ? { onLinkClick: onOpenLink } : {}),
       onBridgePointer: handleBridgePointer,
       onUnanchoredChange: handleBridgeUnanchored,
-      maxAdditionalTargets,
-      scrollBehavior,
-      onHostDraft: readOnly ? undefined : onHostDraft,
+      ...(maxAdditionalTargets !== undefined ? { maxAdditionalTargets } : {}),
+      ...(scrollBehavior !== undefined ? { scrollBehavior } : {}),
+      ...(!readOnly && onHostDraft !== undefined ? { onHostDraft } : {}),
     });
     createdIdsRef.current = hook.createdAnnotationIds;
 
@@ -779,7 +779,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       }
       return hook.draftTargets.map((t) => ({
         key: t.key,
-        label: t.label,
+        ...(t.label !== undefined ? { label: t.label } : {}),
         excerpt: t.text.replaceAll(/\s+/g, " ").trim().slice(0, 80),
       }));
     }, [hook.draftTargets]);
@@ -830,7 +830,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
                     kind: "version-mismatch",
                     url,
                     expectedVersion: verdict.expected,
-                    reportedVersion: verdict.reported,
+                    ...(verdict.reported !== undefined
+                      ? { reportedVersion: verdict.reported }
+                      : {}),
                   }
             );
           }
@@ -1285,7 +1287,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           originalText: "",
           author: getIdentity(),
           createdA: Date.now(),
-          images,
+          ...(images !== undefined ? { images } : {}),
           ...(mentions && mentions.length > 0 ? { mentions } : {}),
         });
         setGlobalCommentPopover(null);

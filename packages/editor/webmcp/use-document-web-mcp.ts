@@ -2,7 +2,12 @@ import { getDocPreviewFetcher } from "@plannotator/ui/components/inline-markdown
 import type { ViewerHandle } from "@plannotator/ui/components/viewer";
 import type { CachedDocState } from "@plannotator/ui/hooks/use-linked-doc";
 import { AnnotationType } from "@plannotator/ui/types";
-import type { Annotation, Block, VaultNode } from "@plannotator/ui/types";
+import type {
+  Annotation,
+  Block,
+  DocumentRenderAs,
+  VaultNode,
+} from "@plannotator/ui/types";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import {
   getWebMcpPolicy,
@@ -56,7 +61,7 @@ export interface DocumentWebMcpInputs {
   archiveMode: boolean;
   gate: boolean;
   submitted: "approved" | "denied" | "done" | "exited" | null;
-  renderAs: "markdown" | "html";
+  renderAs: DocumentRenderAs;
   rawHtml: string;
   displayedMarkdown: string;
   blocks: Block[];

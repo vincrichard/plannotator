@@ -35,7 +35,12 @@ afterEach(async () => {
 });
 
 describe.if(hasDom)("link-click at the trust boundary", () => {
-  const parse = () => hookModule.parseBridgeMessage;
+  const parse = () => {
+    if (!hookModule) {
+      throw new Error("hookModule missing");
+    }
+    return hookModule.parseBridgeMessage;
+  };
 
   test("accepts a well-formed href and trims it", () => {
     expect(
@@ -71,6 +76,9 @@ describe.if(hasDom)("link-click at the trust boundary", () => {
 
 describe.if(hasDom)("HtmlViewer link delivery", () => {
   async function mountViewer(props: Record<string, unknown>) {
+    if (!htmlViewerModule) {
+      throw new Error("htmlViewerModule missing");
+    }
     const { HtmlViewer } = htmlViewerModule;
     const host = document.createElement("div");
     document.body.append(host);

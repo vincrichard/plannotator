@@ -44,7 +44,12 @@ export function useAIProviderConfig({
   available,
   origin,
 }: UseAIProviderConfigOptions) {
-  const [aiConfig, setAiConfig] = useState(() => {
+  const [aiConfig, setAiConfig] = useState<{
+    providerId: string | null;
+    model: string | null;
+    reasoningEffort: string | null;
+    reasoningEffortByModel: Record<string, string>;
+  }>(() => {
     const saved = getAIProviderSettings();
     const pid = saved.providerId;
     return {
@@ -78,7 +83,7 @@ export function useAIProviderConfig({
         }
       : resolveAIProviderSelection({
           providers,
-          origin,
+          ...(origin !== undefined ? { origin } : {}),
           settings: saved,
           serverDefaultProvider: defaultProvider,
         });
@@ -162,7 +167,7 @@ export function useAIProviderConfig({
           saveAIProviderSelection({
             providerId: next.providerId,
             model: config.model === undefined ? null : next.model,
-            origin,
+            ...(origin !== undefined ? { origin } : {}),
             settings: saved,
           });
         }

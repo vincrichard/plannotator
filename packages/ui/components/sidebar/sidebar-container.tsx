@@ -31,32 +31,34 @@ interface SidebarContainerProps {
   onTabChange: (tab: SidebarTab) => void;
   onClose: () => void;
   width: number | string;
-  showAgentTerminalButton?: boolean;
-  isAgentTerminalOpen?: boolean;
-  isAgentTerminalRunning?: boolean;
-  onToggleAgentTerminal?: () => void;
+  showAgentTerminalButton?: boolean | undefined;
+  isAgentTerminalOpen?: boolean | undefined;
+  isAgentTerminalRunning?: boolean | undefined;
+  onToggleAgentTerminal?: (() => void) | undefined;
   // TOC props
-  showContentsTab?: boolean;
+  showContentsTab?: boolean | undefined;
   blocks: Block[];
   annotations: Annotation[];
   activeSection: string | null;
   onTocNavigate: (blockId: string) => void;
-  linkedDocFilepath?: string | null;
-  onLinkedDocBack?: () => void;
-  backLabel?: string;
+  linkedDocFilepath?: string | null | undefined;
+  onLinkedDocBack?: (() => void) | undefined;
+  backLabel?: string | undefined;
   // File Browser props
-  showFilesTab?: boolean;
-  fileAnnotationCounts?: Map<string, number>;
-  highlightedFiles?: Set<string>;
-  fileEditStatuses?: Map<string, FileEditStatus>;
-  fileBrowser?: UseFileBrowserReturn;
-  onFilesSelectFile?: (absolutePath: string, dirPath: string) => void;
-  onFilesFetchAll?: () => void;
-  onFilesRetryVaultDir?: (vaultPath: string) => void;
+  showFilesTab?: boolean | undefined;
+  fileAnnotationCounts?: Map<string, number> | undefined;
+  highlightedFiles?: Set<string> | undefined;
+  fileEditStatuses?: Map<string, FileEditStatus> | undefined;
+  fileBrowser?: UseFileBrowserReturn | undefined;
+  onFilesSelectFile?:
+    | ((absolutePath: string, dirPath: string) => void)
+    | undefined;
+  onFilesFetchAll?: (() => void) | undefined;
+  onFilesRetryVaultDir?: ((vaultPath: string) => void) | undefined;
   /** Compact-only file activation feedback; desktop does not pass this. */
-  pendingFileLabel?: string | null;
+  pendingFileLabel?: string | null | undefined;
   // Version Browser props
-  showVersionsTab?: boolean;
+  showVersionsTab?: boolean | undefined;
   versionInfo: VersionInfo | null;
   versions: VersionEntry[];
   selectedBaseVersion: number | null;
@@ -69,18 +71,18 @@ interface SidebarContainerProps {
   fetchingVersion: number | null;
   onFetchVersions: () => void;
   // Annotation indicators
-  hasFileAnnotations?: boolean;
+  hasFileAnnotations?: boolean | undefined;
   // Archive Browser props
-  showArchiveTab?: boolean;
+  showArchiveTab?: boolean | undefined;
   archivePlans: ArchivedPlan[];
   selectedArchiveFile: string | null;
   onArchiveSelect: (filename: string) => void;
   isLoadingArchive: boolean;
-  showMessagesTab?: boolean;
-  messages?: PickerMessage[];
-  selectedMessageId?: string | null;
-  onSelectMessage?: (messageId: string) => void;
-  messageAnnotationCounts?: Map<string, number>;
+  showMessagesTab?: boolean | undefined;
+  messages?: PickerMessage[] | undefined;
+  selectedMessageId?: string | null | undefined;
+  onSelectMessage?: ((messageId: string) => void) | undefined;
+  messageAnnotationCounts?: Map<string, number> | undefined;
 }
 
 export const SidebarContainer: React.FC<SidebarContainerProps> = ({
@@ -339,7 +341,9 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
               </svg>
             }
             label="Files"
-            badge={hasFileAnnotations}
+            {...(hasFileAnnotations !== undefined
+              ? { badge: hasFileAnnotations }
+              : {})}
             touch={compact}
           />
         )}

@@ -11,8 +11,8 @@ import {
 
 interface CodeBlockProps {
   block: Block;
-  onHover?: (element: HTMLElement) => void;
-  onLeave?: () => void;
+  onHover?: ((element: HTMLElement) => void) | undefined;
+  onLeave?: (() => void) | undefined;
   isHovered: boolean;
 }
 

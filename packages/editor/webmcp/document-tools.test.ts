@@ -132,10 +132,11 @@ function fake(
         return false;
       }
       const i = annotations.findIndex((a) => a.id === id);
-      if (i === -1) {
+      const existing = annotations[i];
+      if (i === -1 || !existing) {
         return false;
       }
-      annotations[i] = { ...annotations[i], ...patch };
+      annotations[i] = { ...existing, ...patch };
       return true;
     },
     removeAnnotation: (id, path) => {
@@ -530,7 +531,7 @@ describe("add_comments anchoring cascade", () => {
     expect(again.results[0]).toMatchObject({
       ok: true,
       deduplicated: true,
-      annotation: { id: fx.annotations[0].id },
+      annotation: { id: fx.annotations[0]?.id },
     });
     expect(fx.annotations.length).toBe(1);
   });
@@ -583,11 +584,11 @@ describe("add_comments anchoring cascade", () => {
     );
     expect(data.results.map((r: any) => r.ok)).toEqual([true, false, true]);
     expect(data.results[0].anchoredBy).toBe("section");
-    expect(fx.annotations[0].originalText).toBe("Goal");
+    expect(fx.annotations[0]?.originalText).toBe("Goal");
     expect(data.results[1].error.code).toBe("not_found");
     expect(data.results[2].anchoredBy).toBe("document");
     expect(data.results[2].annotation.kind).toBe("note");
-    expect(fx.annotations[1].type).toBe(AnnotationType.GLOBAL_COMMENT);
+    expect(fx.annotations[1]?.type).toBe(AnnotationType.GLOBAL_COMMENT);
   });
 
   test("a reply to a diagram comment inherits the diagram anchor", async () => {
@@ -611,8 +612,8 @@ describe("add_comments anchoring cascade", () => {
         comments: [{ inReplyTo: parent.id, text: "Agreed." }],
       })
     );
-    expect(fx.annotations[1].diagramAnchor).toEqual(diagramAnchor);
-    expect(fx.annotations[1].blockId).toBe(parent.blockId);
+    expect(fx.annotations[1]?.diagramAnchor).toEqual(diagramAnchor);
+    expect(fx.annotations[1]?.blockId).toBe(parent.blockId);
   });
 
   test("inReplyTo inherits the parent anchor and threads under it", async () => {
@@ -627,6 +628,9 @@ describe("add_comments anchoring cascade", () => {
     );
     expect(data.results[0].anchoredBy).toBe("reply");
     const reply = fx.annotations[1];
+    if (!reply) {
+      throw new Error("Expected reply annotation");
+    }
     expect(reply).toMatchObject({
       inReplyTo: parent.id,
       blockId: parent.blockId,
@@ -662,7 +666,7 @@ describe("add_comments anchoring cascade", () => {
     expect(
       fx.annotations.every((a) => a.type !== AnnotationType.DELETION)
     ).toBe(true);
-    expect(fx.annotations[0].originalText).toBe("Ship behind a flag");
+    expect(fx.annotations[0]?.originalText).toBe("Ship behind a flag");
   });
 
   test("a live app accepts an unverified quote anchor and says so", async () => {
@@ -783,7 +787,7 @@ describe("ownership", () => {
       await fx.call("add_comments", { comments: [{ text: "agent note" }] })
     ).results[0].annotation;
     const removed = await fx.call("remove_comments", { ids: [mine.id] });
-    expect(removed.ok && removed.data.removed).toBe(1);
+    expect(removed.ok && dataOf(removed).removed).toBe(1);
     expect(removed.nudges.map((n) => n.code)).not.toContain(
       "annotations_removed"
     );

@@ -430,12 +430,16 @@ export function useAIChat({
       const question: AIQuestion = {
         id: questionId,
         prompt: params.prompt,
-        scope: params.scope,
-        filePath: params.filePath,
-        lineStart: params.lineStart,
-        lineEnd: params.lineEnd,
-        side: params.side,
-        selectedCode: params.selectedCode,
+        ...(params.scope !== undefined ? { scope: params.scope } : {}),
+        ...(params.filePath !== undefined ? { filePath: params.filePath } : {}),
+        ...(params.lineStart !== undefined
+          ? { lineStart: params.lineStart }
+          : {}),
+        ...(params.lineEnd !== undefined ? { lineEnd: params.lineEnd } : {}),
+        ...(params.side !== undefined ? { side: params.side } : {}),
+        ...(params.selectedCode !== undefined
+          ? { selectedCode: params.selectedCode }
+          : {}),
         createdAt: Date.now(),
       };
 
@@ -540,23 +544,19 @@ export function useAIChat({
 
               if (msg.type === "text_delta") {
                 updateMessages((prev) =>
-                  prev.map((m) =>
-                    m.question.id === questionId
-                      ? {
-                          ...m,
-                          response: m.response.status
-                            ? {
-                                ...m.response,
-                                text: m.response.text + msg.delta,
-                                status: undefined,
-                              }
-                            : {
-                                ...m.response,
-                                text: m.response.text + msg.delta,
-                              },
-                        }
-                      : m
-                  )
+                  prev.map((m) => {
+                    if (m.question.id !== questionId) {
+                      return m;
+                    }
+                    const { status: _dropStatus, ...restResponse } = m.response;
+                    return {
+                      ...m,
+                      response: {
+                        ...restResponse,
+                        text: m.response.text + msg.delta,
+                      },
+                    };
+                  })
                 );
               } else if (msg.type === "status") {
                 // "Ask this session": waiting on / interrupting a busy session.
@@ -565,11 +565,19 @@ export function useAIChat({
                     ? msg.status
                     : undefined;
                 updateMessages((prev) =>
-                  prev.map((m) =>
-                    m.question.id === questionId
-                      ? { ...m, response: { ...m.response, status } }
-                      : m
-                  )
+                  prev.map((m) => {
+                    if (m.question.id !== questionId) {
+                      return m;
+                    }
+                    const { status: _prevStatus, ...restResponse } = m.response;
+                    return {
+                      ...m,
+                      response:
+                        status !== undefined
+                          ? { ...restResponse, status }
+                          : restResponse,
+                    };
+                  })
                 );
               } else if (msg.type === "text") {
                 updateMessages((prev) =>
@@ -600,41 +608,46 @@ export function useAIChat({
                 // answered. The answer so far stands; the reason is a note under
                 // it, not an error that would replace it.
                 updateMessages((prev) =>
-                  prev.map((m) =>
-                    m.question.id === questionId
-                      ? {
-                          ...m,
-                          response: {
-                            ...m.response,
-                            notice:
-                              typeof msg.error === "string"
-                                ? msg.error
-                                : undefined,
-                            ...(m.response.status && { status: undefined }),
-                            isStreaming: false,
-                          },
-                        }
-                      : m
-                  )
+                  prev.map((m) => {
+                    if (m.question.id !== questionId) {
+                      return m;
+                    }
+                    const {
+                      status: _dropStatus,
+                      notice: _dropNotice,
+                      ...restResponse
+                    } = m.response;
+                    return {
+                      ...m,
+                      response: {
+                        ...restResponse,
+                        ...(typeof msg.error === "string"
+                          ? { notice: msg.error }
+                          : {}),
+                        isStreaming: false,
+                      },
+                    };
+                  })
                 );
               } else if (msg.type === "error") {
                 updateMessages((prev) =>
-                  prev.map((m) =>
-                    m.question.id === questionId
-                      ? {
-                          ...m,
-                          response: {
-                            ...m.response,
-                            error: msg.error,
-                            ...(typeof msg.code === "string" && {
-                              errorCode: msg.code,
-                            }),
-                            ...(m.response.status && { status: undefined }),
-                            isStreaming: false,
-                          },
-                        }
-                      : m
-                  )
+                  prev.map((m) => {
+                    if (m.question.id !== questionId) {
+                      return m;
+                    }
+                    const { status: _dropStatus, ...restResponse } = m.response;
+                    return {
+                      ...m,
+                      response: {
+                        ...restResponse,
+                        error: msg.error,
+                        ...(typeof msg.code === "string"
+                          ? { errorCode: msg.code }
+                          : {}),
+                        isStreaming: false,
+                      },
+                    };
+                  })
                 );
                 setError(msg.error);
               } else if (msg.type === "result") {
@@ -662,35 +675,39 @@ export function useAIChat({
         }
 
         updateMessages((prev) =>
-          prev.map((m) =>
-            m.question.id === questionId &&
-            (m.response.isStreaming || m.response.status)
-              ? {
-                  ...m,
-                  response: {
-                    ...m.response,
-                    isStreaming: false,
-                    ...(m.response.status && { status: undefined }),
-                  },
-                }
-              : m
-          )
+          prev.map((m) => {
+            if (
+              m.question.id !== questionId ||
+              (!m.response.isStreaming && !m.response.status)
+            ) {
+              return m;
+            }
+            const { status: _dropStatus, ...restResponse } = m.response;
+            return {
+              ...m,
+              response: {
+                ...restResponse,
+                isStreaming: false,
+              },
+            };
+          })
         );
       } catch (error_) {
         if (error_ instanceof Error && error_.name === "AbortError") {
           updateMessages((prev) =>
-            prev.map((m) =>
-              m.question.id === questionId
-                ? {
-                    ...m,
-                    response: {
-                      ...m.response,
-                      isStreaming: false,
-                      ...(m.response.status && { status: undefined }),
-                    },
-                  }
-                : m
-            )
+            prev.map((m) => {
+              if (m.question.id !== questionId) {
+                return m;
+              }
+              const { status: _dropStatus, ...restResponse } = m.response;
+              return {
+                ...m,
+                response: {
+                  ...restResponse,
+                  isStreaming: false,
+                },
+              };
+            })
           );
           return;
         }

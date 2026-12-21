@@ -29,12 +29,17 @@ const models = [
 async function renderBar(
   provider: AIProviderOption
 ): Promise<HTMLElement | null> {
+  if (!barModule) {
+    throw new Error("barModule missing");
+  }
   const { AIProviderBar } = barModule;
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
+  const r = createRoot(el);
+  root = r;
   await act(async () => {
-    root.render(
+    r.render(
       <AIProviderBar
         providers={[provider]}
         selectedProviderId={provider.id}

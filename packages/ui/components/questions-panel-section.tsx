@@ -67,10 +67,10 @@ const StateTag: React.FC<{ row: QuestionPanelRow }> = ({ row }) => {
 
 export interface QuestionsPanelSectionProps {
   rows: readonly QuestionPanelRow[];
-  onSelect?: (row: QuestionPanelRow) => void;
+  onSelect?: ((row: QuestionPanelRow) => void) | undefined;
   /** Remove an orphaned answer (its card is gone, so the panel is the only
    *  place to drop it). Absent: no remove control. */
-  onRemoveOrphan?: (row: QuestionPanelRow) => void;
+  onRemoveOrphan?: ((row: QuestionPanelRow) => void) | undefined;
 }
 
 export const QuestionsPanelSection: React.FC<QuestionsPanelSectionProps> = ({

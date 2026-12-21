@@ -14,6 +14,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import type { Annotation } from "../types";
 import type { MentionPerson, MentionSource } from "../utils/mentions";
 
@@ -64,17 +65,20 @@ async function mountViewer(
   mentionSource: MentionSource | undefined,
   added: Annotation[]
 ): Promise<HTMLElement> {
-  const { Viewer } = viewerModule;
-  host = document.createElement("div");
-  document.body.append(host);
+  const { Viewer } = must(viewerModule, "viewerModule");
+  const { parseMarkdownToBlocks } = must(parserModule, "parserModule");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <Viewer
-        blocks={parserModule.parseMarkdownToBlocks(MARKDOWN)}
+        blocks={parseMarkdownToBlocks(MARKDOWN)}
         markdown={MARKDOWN}
         annotations={[]}
-        onAddAnnotation={(ann) => added.push(ann)}
+        onAddAnnotation={(ann: Annotation) => added.push(ann)}
         onSelectAnnotation={() => {}}
         selectedAnnotationId={null}
         mode="comment"
@@ -83,11 +87,11 @@ async function mountViewer(
         stickyActions={false}
         disableCodePathValidation
         vimModeEnabled
-        mentionSource={mentionSource}
+        {...(mentionSource !== undefined ? { mentionSource } : {})}
       />
     );
   });
-  return host;
+  return el;
 }
 
 function keydown(

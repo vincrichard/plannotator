@@ -26,20 +26,32 @@ afterEach(() => {
 function mount(
   providers: AIProviderOption[] | undefined
 ): (id: string) => void {
+  if (!hookModule) {
+    throw new Error("hookModule missing");
+  }
   const { useAIProviderActivation } = hookModule;
-  let activate: ((id: string) => void) | null = null;
+  const activateRef: { current: ((id: string) => void) | null } = {
+    current: null,
+  };
   function Harness() {
-    activate = useAIProviderActivation({ providers, onCapabilities: () => {} });
+    activateRef.current = useAIProviderActivation({
+      ...(providers !== undefined ? { providers } : {}),
+      onCapabilities: () => {},
+    });
     return null;
   }
   host = document.createElement("div");
   document.body.append(host);
-  root = createRoot(host);
+  const r = createRoot(host);
+  root = r;
   act(() => {
-    root.render(<Harness />);
+    r.render(<Harness />);
   });
   return (id) => {
-    activate(id);
+    if (!activateRef.current) {
+      throw new Error("activate not mounted");
+    }
+    activateRef.current(id);
   };
 }
 

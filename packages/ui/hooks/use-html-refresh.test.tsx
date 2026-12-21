@@ -12,6 +12,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import { useHtmlRefresh } from "./use-html-refresh";
 import type {
   HtmlRefreshResult,
@@ -66,10 +67,12 @@ function Harness({
 }
 
 async function mount(initialKey: string | null) {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-  const api: { current: UseHtmlRefreshReturn | null } = { current: null };
+  const hostEl = document.createElement("div");
+  host = hostEl;
+  document.body.append(hostEl);
+  const r = createRoot(hostEl);
+  root = r;
+  const apiRef: { current: UseHtmlRefreshReturn | null } = { current: null };
   const pending: Deferred[] = [];
   const fetched: (string | null)[] = [];
   const snapshots: string[] = [];
@@ -82,14 +85,14 @@ async function mount(initialKey: string | null) {
     });
   const render = async (documentKey: string | null) => {
     await act(async () => {
-      root.render(
+      r.render(
         <Harness
           documentKey={documentKey}
           fetchSnapshot={fetchSnapshot}
           onSnapshot={(raw) => snapshots.push(raw)}
           onUnanchored={(ids) => unanchored.push(ids)}
-          onResult={(r) => results.push(r)}
-          api={api}
+          onResult={(res) => results.push(res)}
+          api={apiRef}
         />
       );
     });
@@ -100,9 +103,14 @@ async function mount(initialKey: string | null) {
     // runs several microtasks after the fetch resolves; a macrotask turn
     // keeps every resulting state update inside act.
     await act(async () => {
-      pending[index].resolve(value);
+      at(pending, index).resolve(value);
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+  };
+  const api = {
+    get current(): UseHtmlRefreshReturn {
+      return must(apiRef.current, "useHtmlRefresh api");
+    },
   };
   return { api, render, settle, fetched, snapshots, unanchored, results };
 }
@@ -194,30 +202,32 @@ describe.if(hasDom)("useHtmlRefresh (published)", () => {
   });
 
   test("a rejecting fetchSnapshot is an unavailable outcome, never an unhandled rejection", async () => {
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
+    const hostEl = document.createElement("div");
+    host = hostEl;
+    document.body.append(hostEl);
+    const r = createRoot(hostEl);
+    root = r;
     const api: { current: UseHtmlRefreshReturn | null } = { current: null };
     const results: HtmlRefreshResult[] = [];
     const snapshots: string[] = [];
     await act(async () => {
-      root.render(
+      r.render(
         <Harness
           documentKey="a.html"
           fetchSnapshot={() => Promise.reject(new Error("network down"))}
           onSnapshot={(raw) => snapshots.push(raw)}
           onUnanchored={() => {}}
-          onResult={(r) => results.push(r)}
+          onResult={(res) => results.push(res)}
           api={api}
         />
       );
     });
     await act(async () => {
-      await api.current.refresh();
+      await must(api.current, "api").refresh();
     });
     expect(results).toEqual(["unavailable"]);
     expect(snapshots).toEqual([]);
-    expect(api.current.isRefreshing).toBe(false);
+    expect(must(api.current, "api").isRefreshing).toBe(false);
   });
 
   test("canRefresh follows enabled and the document key", async () => {

@@ -208,10 +208,14 @@ describe("buildNudges", () => {
       },
     });
     // A quiet sibling (nothing new, no composer, not just opened) is silent.
+    const firstDoc = docs[0];
+    if (!firstDoc) {
+      throw new Error("missing firstDoc");
+    }
     expect(
       codes(
         buildNudges(
-          quiet({ otherDocuments: [{ ...docs[0], newSinceLastRead: 0 }] }),
+          quiet({ otherDocuments: [{ ...firstDoc, newSinceLastRead: 0 }] }),
           new AnnotationChangeTracker(),
           toolName
         )

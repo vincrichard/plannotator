@@ -89,7 +89,11 @@ describe("buildSyncNumbering", () => {
       "ann-b": "beta passage",
     };
     for (const entry of payload) {
-      expect(exportNumberOf(output, needleById[entry.id])).toBe(entry.number);
+      const needle = needleById[entry.id];
+      if (needle === undefined) {
+        throw new Error(`missing needle for ${entry.id}`);
+      }
+      expect(exportNumberOf(output, needle)).toBe(entry.number);
     }
   });
 
@@ -133,7 +137,11 @@ describe("buildSyncNumbering", () => {
       ext: "external passage",
     };
     for (const entry of payload) {
-      expect(exportNumberOf(output, needleById[entry.id])).toBe(entry.number);
+      const needle = needleById[entry.id];
+      if (needle === undefined) {
+        throw new Error(`missing needle for ${entry.id}`);
+      }
+      expect(exportNumberOf(output, needle)).toBe(entry.number);
     }
   });
 

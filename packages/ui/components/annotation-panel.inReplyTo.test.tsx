@@ -10,12 +10,12 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 
 const hasDom = typeof document !== "undefined";
 const panelModule = hasDom ? await import("./annotation-panel") : null;
-const AnnotationPanel = panelModule?.AnnotationPanel;
 
 function ann(
   id: string,
@@ -39,11 +39,14 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 async function render(annotations: Annotation[]) {
-  host = document.createElement("div");
-  document.body.append(host);
+  const { AnnotationPanel } = must(panelModule, "panelModule");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <AnnotationPanel
         isOpen
         annotations={annotations}
@@ -54,13 +57,14 @@ async function render(annotations: Annotation[]) {
       />
     );
   });
-  return host;
+  return el;
 }
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   host?.remove();
@@ -111,7 +115,9 @@ describe.skipIf(!hasDom)("AnnotationPanel inReplyTo threading", () => {
     ).toEqual(["x", "r", "y"]);
     const replies = el.querySelectorAll('[data-annotation-reply="true"]');
     expect(replies.length).toBe(1);
-    expect(replies[0].querySelector('[data-annotation-id="r"]')).not.toBeNull();
+    expect(
+      at(replies, 0).querySelector('[data-annotation-id="r"]')
+    ).not.toBeNull();
   });
 
   test("without replies there is no reply wrapper and the order is creation order", async () => {

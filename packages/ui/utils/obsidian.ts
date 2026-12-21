@@ -38,8 +38,8 @@ export interface ObsidianSettings {
   enabled: boolean;
   vaultPath: string; // Selected vault path OR '__custom__' sentinel
   folder: string;
-  customPath?: string; // User-entered path when vaultPath === '__custom__'
-  filenameFormat?: string; // Custom filename format (e.g. '{YYYY}-{MM}-{DD} - {title}')
+  customPath?: string | undefined; // User-entered path when vaultPath === '__custom__'
+  filenameFormat?: string | undefined; // Custom filename format (e.g. '{YYYY}-{MM}-{DD} - {title}')
   filenameSeparator: FilenameSeparator; // Replace spaces in filename with dash/underscore
   autoSave: boolean; // Auto-save to Obsidian on plan arrival
   vaultBrowserEnabled: boolean; // Show vault file browser in sidebar
@@ -152,7 +152,7 @@ export function extractTags(markdown: string): string[] {
   const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
     markdown
   );
-  if (h1Match) {
+  if (h1Match && h1Match[1] !== undefined) {
     const titleWords = h1Match[1]
       .toLowerCase()
       .replaceAll(/[^\w\s-]/g, " ") // Remove special chars except hyphens
@@ -169,6 +169,9 @@ export function extractTags(markdown: string): string[] {
   const seenLangs = new Set<string>();
 
   for (const [, lang] of langMatches) {
+    if (lang === undefined) {
+      continue;
+    }
     const normalizedLang = lang.toLowerCase();
     // Skip generic/config languages and duplicates
     if (

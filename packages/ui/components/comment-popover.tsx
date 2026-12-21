@@ -41,16 +41,16 @@ import { SparklesIcon } from "./sparkles-icon";
 
 export interface CommentAskAIContext {
   kind: "general" | "selection";
-  label?: string;
-  text?: string;
-  sourcePath?: string;
+  label?: string | undefined;
+  text?: string | undefined;
+  sourcePath?: string | undefined;
   /** Agent-facing identity of the selected element(s), for a pinpoint on a
    *  raw-HTML or live-app surface. Rides with the question; not displayed. */
-  detail?: string;
+  detail?: string | undefined;
   /** 1-based source lines of a markdown text selection (see
    *  `AIQuestion.scope.lineStart`). Rides with the question; not displayed. */
-  lineStart?: number;
-  lineEnd?: number;
+  lineStart?: number | undefined;
+  lineEnd?: number | undefined;
 }
 
 export type CommentAskAIHandler = (
@@ -70,17 +70,17 @@ export interface CommentTargetChip {
 /** Composer-yield stage while the user is shift-selecting (see composer-yield.ts). */
 export type CommentPopoverYieldState = "none" | "near" | "over";
 
-interface CommentPopoverProps {
+export interface CommentPopoverProps {
   /** Element to anchor the popover near (re-reads position on scroll) */
-  anchorEl?: HTMLElement;
+  anchorEl?: HTMLElement | undefined;
   /** Static viewport rect to anchor near when no stable DOM element exists */
-  anchorRect?: DOMRect;
+  anchorRect?: DOMRect | undefined;
   /** Truncated selected text shown in header, or empty for global */
   contextText: string;
   /** Whether this is a global comment */
   isGlobal: boolean;
   /** Pre-filled text (for type-to-comment) */
-  initialText?: string;
+  initialText?: string | undefined;
   /**
    * Called on submit with comment text and optional images. The third
    * argument carries the mention ids the body still tags, and is passed ONLY
@@ -102,46 +102,48 @@ interface CommentPopoverProps {
    * clears the `draftKey` draft and returns focus to the opener. The parent
    * owns annotation creation and closing. Absent renders nothing.
    */
-  onQuickLookGood?: () => void;
+  onQuickLookGood?: (() => void) | undefined;
   /** Optional live draft observer for submit paths outside the popover. */
-  onDraftChange?: (text: string, images?: ImageAttachment[]) => void;
+  onDraftChange?:
+    | ((text: string, images?: ImageAttachment[]) => void)
+    | undefined;
   /** Called when popover is closed/cancelled */
   onClose: () => void;
   /** Opt-in: persist text + images across close/reopen, keyed by this string. Cleared on submit. */
-  draftKey?: string;
+  draftKey?: string | undefined;
   /** Whether image attachments are available in this comment surface. */
-  allowImages?: boolean;
+  allowImages?: boolean | undefined;
   /** Whether submitting empty text is allowed, for editors that support clearing. */
-  allowEmptySubmit?: boolean;
+  allowEmptySubmit?: boolean | undefined;
   /** Optional Ask AI action. Absent by default so existing comment surfaces are unchanged. */
-  onAskAI?: CommentAskAIHandler;
-  askAIContext?: CommentAskAIContext;
-  askAIDisabled?: boolean;
+  onAskAI?: CommentAskAIHandler | undefined;
+  askAIContext?: CommentAskAIContext | undefined;
+  askAIDisabled?: boolean | undefined;
   /** Opt-in: `/` and `$` skill-reference autocomplete (document UI surfaces). Off by default. */
-  skillReferences?: boolean;
+  skillReferences?: boolean | undefined;
   /**
    * Opt-in host capability: an `@` mention source for this composer. Supplies
    * the people, an optional honest-empty notice, and optional callbacks for
    * the surviving mention ids and for a picked person the host blocks.
    * Absent → no listener, no picker, no extra DOM: byte-identical composer.
    */
-  mentionSource?: MentionSource;
+  mentionSource?: MentionSource | undefined;
   /** Opt-in (HTML multi-select): selected targets rendered as horizontally
    *  scrollable chips above the textarea. Absent → byte-identical composer. */
-  targetChips?: CommentTargetChip[];
+  targetChips?: CommentTargetChip[] | undefined;
   /** Remove a chip's target while composing. */
-  onRemoveTargetChip?: (key: string) => void;
+  onRemoveTargetChip?: ((key: string) => void) | undefined;
   /** Chip hover — host flashes the corresponding element in the page. */
-  onHoverTargetChip?: (key: string) => void;
+  onHoverTargetChip?: ((key: string) => void) | undefined;
   /** Opt-in: bump to return focus to the textarea (after a shift-click add/remove). */
-  refocusToken?: number;
+  refocusToken?: number | undefined;
   /** Opt-in: while open, a window-level printable keydown that would otherwise
    *  go nowhere (focus on <body>) routes into the textarea, so the first
    *  keystroke after a shift-click is never lost. */
-  captureStrayKeys?: boolean;
+  captureStrayKeys?: boolean | undefined;
   /** Opt-in composer yield while shift-selecting: 'near' fades the composer,
    *  'over' makes it near-invisible and click-through. Undefined → no-op. */
-  yieldState?: CommentPopoverYieldState;
+  yieldState?: CommentPopoverYieldState | undefined;
 }
 
 const MAX_POPOVER_WIDTH = 384;
@@ -611,7 +613,7 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
     text,
     setText,
     textareaRef,
-    source: mentionSource,
+    ...(mentionSource !== undefined ? { source: mentionSource } : {}),
   });
 
   // The mention half of the composer's highlight layer: present for the whole
@@ -622,7 +624,12 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
   const mentionChips: ComposerMentionChips | null = useMemo(
     () =>
       mentionSource
-        ? { people: mentionChipPeople, tokenClassName: mentionTokenClassName }
+        ? {
+            people: mentionChipPeople,
+            ...(mentionTokenClassName !== undefined
+              ? { tokenClassName: mentionTokenClassName }
+              : {}),
+          }
         : null,
     [mentionSource, mentionChipPeople, mentionTokenClassName]
   );
@@ -1345,7 +1352,7 @@ interface ComposerTextareaProps {
   /** ARIA relationship to the skill-reference listbox. */
   listboxId: string;
   listboxOpen: boolean;
-  activeOptionId?: string;
+  activeOptionId?: string | undefined;
 }
 
 /**

@@ -58,23 +58,26 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 function planFetch(plan: Record<string, unknown>): typeof fetch {
-  return async (input) => {
-    const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/")) {
-      return new Response(null, { status: 404 });
-    }
-    const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/plan") {
-      return Response.json(plan);
-    }
-    if (url.pathname === "/api/ai/capabilities") {
-      return Response.json({ available: false, providers: [] });
-    }
-    if (url.pathname === "/api/draft") {
-      return Response.json({ error: "Not found" }, { status: 404 });
-    }
-    return Response.json({});
-  };
+  return Object.assign(
+    async (input: Parameters<typeof fetch>[0]) => {
+      const rawUrl = input instanceof Request ? input.url : String(input);
+      if (rawUrl.startsWith("https://api.github.com/")) {
+        return new Response(null, { status: 404 });
+      }
+      const url = new URL(rawUrl, "http://localhost");
+      if (url.pathname === "/api/plan") {
+        return Response.json(plan);
+      }
+      if (url.pathname === "/api/ai/capabilities") {
+        return Response.json({ available: false, providers: [] });
+      }
+      if (url.pathname === "/api/draft") {
+        return Response.json({ error: "Not found" }, { status: 404 });
+      }
+      return Response.json({});
+    },
+    { preconnect: originalFetch.preconnect }
+  );
 }
 
 async function settle(): Promise<void> {

@@ -10,7 +10,7 @@ interface ImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   onImport: (url: string) => Promise<ImportResult>;
-  shareBaseUrl?: string;
+  shareBaseUrl?: string | undefined;
 }
 
 export const ImportModal: React.FC<ImportModalProps> = ({

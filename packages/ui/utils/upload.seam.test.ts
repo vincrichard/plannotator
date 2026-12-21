@@ -10,6 +10,7 @@
  */
 import { afterEach, describe, expect, it } from "bun:test";
 
+import { at } from "../test-setup/assert";
 import * as uploadModule from "./upload";
 
 const { setUploadTransport } = uploadModule;
@@ -37,7 +38,7 @@ describe("UploadTransport seam", () => {
     const result = await getUploadTransport().upload(makeFile("login.png"));
 
     expect(uploaded).toHaveLength(1);
-    expect(uploaded[0].name).toBe("login.png");
+    expect(at(uploaded, 0).name).toBe("login.png");
     expect(result.path).toBe("r2://workspace/abc123");
     expect(result.originalName).toBe("login.png");
   });

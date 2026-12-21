@@ -204,7 +204,7 @@ function clampPositionToSemanticTarget(
   return {
     blockId: position.blockId,
     textOffset: position.textOffset,
-    affinity: position.affinity,
+    ...(position.affinity !== undefined ? { affinity: position.affinity } : {}),
   };
 }
 

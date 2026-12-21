@@ -173,27 +173,27 @@ export interface HtmlSurfaceControlsProps {
   /** Whether Annotate is armed (pen pressed). */
   armed: boolean;
   /** Flip Annotate/Interact. The pen renders only when provided. */
-  onToggleArmed?: () => void;
+  onToggleArmed?: (() => void) | undefined;
   /** Whether the floating tools over the page are hidden (eye-off). */
-  toolsHidden?: boolean;
+  toolsHidden?: boolean | undefined;
   /** Flip the tools. The eye renders only when provided. */
-  onToggleTools?: () => void;
+  onToggleTools?: (() => void) | undefined;
   /** Whether a refresh is offered for this document. The refresh renders
    *  whenever this is true and `onRefresh` is passed, with or without the eye. */
-  canRefresh?: boolean;
-  onRefresh?: () => void;
-  isRefreshing?: boolean;
+  canRefresh?: boolean | undefined;
+  onRefresh?: (() => void) | undefined;
+  isRefreshing?: boolean | undefined;
   /** Leave the linked document for the one the session opened from. The back
    *  control renders only when provided — i.e. while a linked document is open. */
-  onBack?: () => void;
+  onBack?: (() => void) | undefined;
   /** Tooltip description and aria-label for back, e.g. "Back to index.html".
    *  Default: `labels.backTitle`. */
-  backDescription?: string;
+  backDescription?: string | undefined;
   /** Compact touch shells put these actions in a menu instead: render nothing. */
-  compact?: boolean;
-  labels?: HtmlSurfaceControlLabels;
+  compact?: boolean | undefined;
+  labels?: HtmlSurfaceControlLabels | undefined;
   /** Per-control keyboard shortcuts shown in the tooltips. */
-  shortcuts?: HtmlSurfaceControlShortcuts;
+  shortcuts?: HtmlSurfaceControlShortcuts | undefined;
 }
 
 export function HtmlSurfaceControls({

@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "types": ["bun-types"],
+    "paths": {
+      "@plannotator/core": ["../core/index.ts"],
+      "@plannotator/core/*": ["../core/*"],
+      "react": ["../ui/node_modules/@types/react/index.d.ts"],
+      "react/jsx-runtime": ["../ui/node_modules/@types/react/jsx-runtime.d.ts"],
+      "react/jsx-dev-runtime": [
+        "../ui/node_modules/@types/react/jsx-dev-runtime.d.ts"
+      ],
+      "react-dom": ["../ui/node_modules/@types/react-dom/index.d.ts"],
+      "react-dom/client": ["../ui/node_modules/@types/react-dom/client.d.ts"],
+      "react-dom/server": ["../ui/node_modules/@types/react-dom/server.d.ts"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../ui/components/types.d.ts"],
+  "exclude": ["node_modules", "dist"]
+}

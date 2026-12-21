@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { configStore } from "../config/config-store";
+import { at, must } from "../test-setup/assert";
 import { resetStorageBackend, setStorageBackend } from "../utils/storage";
 import {
   BUILT_IN_THEMES,
@@ -69,7 +70,7 @@ function themeState(): ReturnType<typeof useTheme> {
 
 /** Every palette card in the grid — the only buttons carrying color swatches. */
 function paletteButtons(): HTMLButtonElement[] {
-  return [...host.querySelectorAll("button")].filter((button) =>
+  return [...must(host, "host").querySelectorAll("button")].filter((button) =>
     button.querySelector(".rounded-full")
   );
 }
@@ -89,7 +90,7 @@ function palette(name: string): HTMLButtonElement {
 }
 
 function button(label: string): HTMLButtonElement {
-  const found = [...host.querySelectorAll("button")].find(
+  const found = [...must(host, "host").querySelectorAll("button")].find(
     (candidate) => candidate.textContent?.trim() === label
   );
   if (!found) {
@@ -99,8 +100,8 @@ function button(label: string): HTMLButtonElement {
 }
 
 function summaryButton(prefix: string): HTMLButtonElement {
-  const found = [...host.querySelectorAll("button")].find((candidate) =>
-    candidate.textContent?.trim().startsWith(prefix)
+  const found = [...must(host, "host").querySelectorAll("button")].find(
+    (candidate) => candidate.textContent?.trim().startsWith(prefix)
   );
   if (!found) {
     throw new Error(`summary button "${prefix}" did not render`);
@@ -203,11 +204,13 @@ async function mountTheme(children?: React.ReactNode): Promise<void> {
 
 /** Mount WITHOUT pre-seeding the store, i.e. what a cookie-less visit hits. */
 async function mountThemeFresh(children?: React.ReactNode): Promise<void> {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
+  const r = createRoot(el);
+  root = r;
   await act(async () => {
-    root.render(
+    r.render(
       <ThemeProvider>
         <Probe />
         {children}
@@ -218,8 +221,9 @@ async function mountThemeFresh(children?: React.ReactNode): Promise<void> {
 
 async function unmountTheme(): Promise<void> {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   root = null;
@@ -491,9 +495,10 @@ describe("ThemeProvider", () => {
       await mountTheme(<ThemeTab />);
       expect(themeState().colorTheme).toBe("dracula");
 
-      const modeButtons = [...host.querySelectorAll("button")].filter(
-        (button) =>
-          ["Light", "Dark", "System"].includes(button.textContent?.trim() ?? "")
+      const modeButtons = [
+        ...must(host, "host").querySelectorAll("button"),
+      ].filter((button) =>
+        ["Light", "Dark", "System"].includes(button.textContent?.trim() ?? "")
       );
       expect(modeButtons.length).toBe(3);
       expect(modeButtons.some((button) => button.disabled)).toBe(false);
@@ -574,8 +579,8 @@ describe("ThemeProvider", () => {
       expect(themeState().colorTheme).toBe("tinacious");
 
       // The summary names both halves and jumps the grid back to the light one.
-      expect(host.textContent).toContain("Tinacious");
-      expect(host.textContent).toContain("Dracula");
+      expect(must(host, "host").textContent).toContain("Tinacious");
+      expect(must(host, "host").textContent).toContain("Dracula");
       await act(async () => {
         clickButton(summaryButton("Light:"));
       });
@@ -590,11 +595,13 @@ describe("ThemeProvider", () => {
       stored.set("host-palette", "kanagawa-wave");
       installMatchMedia(false);
 
-      host = document.createElement("div");
-      document.body.append(host);
-      root = createRoot(host);
+      const el = document.createElement("div");
+      host = el;
+      document.body.append(el);
+      const r = createRoot(el);
+      root = r;
       await act(async () => {
-        root.render(
+        r.render(
           <ThemeProvider
             storageKey="host-mode"
             colorThemeStorageKey="host-palette"
@@ -694,7 +701,7 @@ describe("ThemeProvider server write-back", () => {
       await afterServerSyncDebounce();
 
       expect(posts.length).toBe(1);
-      expect(JSON.parse(posts[0])).toEqual({
+      expect(JSON.parse(at(posts, 0))).toEqual({
         theme: { mode: "dark", light: DEFAULT_COLOR_THEME, dark: "vesper" },
       });
     }

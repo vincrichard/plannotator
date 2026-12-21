@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { at, must } from "../test-setup/assert";
 import {
   buildDiffFileTree,
   getAllFolderPaths,
@@ -48,10 +49,16 @@ describe("buildDiffFileTree", () => {
       "0:f:README.md",
     ]);
     // A merged folder keeps its full path, which is what expansion state keys on.
-    expect(tree[0].path).toBe("packages/app/src");
-    expect(tree[0].children[0].children[0].path).toBe(
-      "packages/app/src/components/deep/nested"
-    );
+    expect(at(tree, 0).path).toBe("packages/app/src");
+    expect(
+      at(
+        must(
+          at(must(at(tree, 0).children, "root children"), 0).children,
+          "child children"
+        ),
+        0
+      ).path
+    ).toBe("packages/app/src/components/deep/nested");
   });
 
   test("folders sort before files, each group by name", () => {
@@ -89,9 +96,13 @@ describe("buildDiffFileTree", () => {
       f("a/two.ts", { additions: 2, deletions: 4 }),
       f("c.ts", { additions: 7 }),
     ]);
-    const a = tree.find((n) => n.name === "a");
+    const a = must(
+      tree.find((n) => n.name === "a"),
+      "folder a"
+    );
     expect([a.additions, a.deletions]).toEqual([5, 5]);
-    expect([a.children[0].additions, a.children[0].deletions]).toEqual([3, 1]);
+    const aFirst = at(must(a.children, "a children"), 0);
+    expect([aFirst.additions, aFirst.deletions]).toEqual([3, 1]);
   });
 
   test("file nodes carry the caller object and its input index", () => {
@@ -104,7 +115,7 @@ describe("buildDiffFileTree", () => {
       ["a.ts", 1],
       ["b.ts", 0],
     ]);
-    expect(tree[0].file).toBe(files[1]);
+    expect(at(tree, 0).file).toBe(files[1]);
     expect(getVisualFileOrder(tree)).toEqual([1, 0]);
   });
 

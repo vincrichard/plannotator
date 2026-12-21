@@ -30,6 +30,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
@@ -39,7 +40,6 @@ const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.crossBlockRestore).
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer;
 
 const ALERT = [
   "> [!TIP]",
@@ -71,13 +71,16 @@ interface ViewerHandle {
   applySharedAnnotations: (annotations: Annotation[]) => void;
 }
 
-async function mount(): Promise<React.RefObject<ViewerHandle | null>> {
-  host = document.createElement("div");
-  document.body.append(host);
+async function mount(): Promise<{ readonly current: ViewerHandle }> {
+  const { Viewer } = must(viewerMod, "viewerMod");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   const ref = React.createRef<ViewerHandle>();
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <Viewer
         ref={ref as never}
         blocks={parseMarkdownToBlocks(MARKDOWN)}
@@ -92,13 +95,18 @@ async function mount(): Promise<React.RefObject<ViewerHandle | null>> {
       />
     );
   });
-  return ref;
+  return {
+    get current(): ViewerHandle {
+      return must(ref.current, "viewer handle");
+    },
+  };
 }
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }

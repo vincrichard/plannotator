@@ -78,10 +78,18 @@ async function mount(props: MountProps) {
           selectedAnnotationId={null}
           mode="selection"
           inputMethod="pinpoint"
-          bridgeScriptUrl={next.bridgeScriptUrl}
-          bridgeReadyTimeoutMs={next.bridgeReadyTimeoutMs}
-          onBridgeUnavailable={next.onBridgeUnavailable}
-          bridgeErrorDisplay={next.bridgeErrorDisplay}
+          {...(next.bridgeScriptUrl !== undefined
+            ? { bridgeScriptUrl: next.bridgeScriptUrl }
+            : {})}
+          {...(next.bridgeReadyTimeoutMs !== undefined
+            ? { bridgeReadyTimeoutMs: next.bridgeReadyTimeoutMs }
+            : {})}
+          {...(next.onBridgeUnavailable !== undefined
+            ? { onBridgeUnavailable: next.onBridgeUnavailable }
+            : {})}
+          {...(next.bridgeErrorDisplay !== undefined
+            ? { bridgeErrorDisplay: next.bridgeErrorDisplay }
+            : {})}
         />
       );
     });
@@ -194,7 +202,6 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
         kind: "version-mismatch",
         url: ASSET_URL,
         expectedVersion: BRIDGE_PROTOCOL_VERSION,
-        reportedVersion: undefined,
       },
     ]);
     // Not a refusal: the parent still configures the older bridge.
@@ -283,7 +290,7 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     );
     expect(dismiss).not.toBeNull();
     await act(async () => {
-      dismiss.click();
+      dismiss?.click();
     });
     expect(banner()).toBeNull();
     // Dismissing hides the strip only: the host was told exactly once.

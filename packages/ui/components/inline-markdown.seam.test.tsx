@@ -17,6 +17,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at } from "../test-setup/assert";
 import * as InlineMarkdownModule from "./inline-markdown";
 
 // Capture real function references at import time (before configure.test.ts's
@@ -42,7 +43,7 @@ describe("DocPreviewFetcher seam", () => {
   test.skipIf(!hasDom)(
     "fake fetcher is called with the code-file path on hover",
     async () => {
-      const calls: { path: string; base?: string }[] = [];
+      const calls: { path: string; base?: string | undefined }[] = [];
       const fakeFetcher = async (path: string, base?: string) => {
         calls.push({ path, base });
         return { contents: "// fake content", filepath: path };
@@ -82,7 +83,7 @@ describe("DocPreviewFetcher seam", () => {
 
       // The fake fetcher must have been invoked with the code path.
       expect(calls.length).toBeGreaterThan(0);
-      expect(calls[0].path).toContain("src/index.ts");
+      expect(at(calls, 0).path).toContain("src/index.ts");
     }
   );
 

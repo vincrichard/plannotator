@@ -427,16 +427,21 @@ export function parseBridgeMessage(value: unknown): BridgeMessage | null {
       if (typeof value.text !== "string" || !rect) {
         return null;
       }
+      const modeOverride = parseEditorMode(value.modeOverride);
+      const anchor = parseHtmlElementAnchor(value.anchor);
+      const targetKey = parseTargetKey(value.targetKey);
+      const targetLabel = parseTargetLabel(value.targetLabel);
+      const context = parseHtmlElementContext(value.context);
       return {
         type: value.type,
         text: capSelectionText(value.text),
         rect,
-        modeOverride: parseEditorMode(value.modeOverride),
-        anchor: parseHtmlElementAnchor(value.anchor) ?? undefined,
+        ...(modeOverride !== undefined ? { modeOverride } : {}),
+        ...(anchor !== null ? { anchor } : {}),
         pinpoint: value.pinpoint === true,
-        targetKey: parseTargetKey(value.targetKey) ?? undefined,
-        targetLabel: parseTargetLabel(value.targetLabel),
-        context: parseHtmlElementContext(value.context),
+        ...(targetKey !== null ? { targetKey } : {}),
+        ...(targetLabel !== undefined ? { targetLabel } : {}),
+        ...(context !== undefined ? { context } : {}),
       };
     }
     case `${PREFIX}multi-target-added`: {
@@ -444,13 +449,16 @@ export function parseBridgeMessage(value: unknown): BridgeMessage | null {
       if (!key || typeof value.text !== "string") {
         return null;
       }
+      const label = parseTargetLabel(value.label);
+      const anchor = parseHtmlElementAnchor(value.anchor);
+      const context = parseHtmlElementContext(value.context);
       return {
         type: value.type,
         key,
-        label: parseTargetLabel(value.label),
+        ...(label !== undefined ? { label } : {}),
         text: capSelectionText(value.text),
-        anchor: parseHtmlElementAnchor(value.anchor) ?? undefined,
-        context: parseHtmlElementContext(value.context),
+        ...(anchor !== null ? { anchor } : {}),
+        ...(context !== undefined ? { context } : {}),
       };
     }
     case `${PREFIX}multi-target-removed`: {
@@ -692,14 +700,16 @@ export function useHtmlAnnotation({
         // Primary removed — promote the next target: the comment's quoted
         // text and restoration anchor now belong to it.
         const next = remaining[0];
-        pendingTextRef.current = next.text;
-        pendingAnchorRef.current = next.anchor;
-        pendingContextRef.current = next.context ?? null;
-        setCommentPopover((prev) =>
-          prev
-            ? { ...prev, contextText: next.text, selectedText: next.text }
-            : prev
-        );
+        if (next) {
+          pendingTextRef.current = next.text;
+          pendingAnchorRef.current = next.anchor;
+          pendingContextRef.current = next.context ?? null;
+          setCommentPopover((prev) =>
+            prev
+              ? { ...prev, contextText: next.text, selectedText: next.text }
+              : prev
+          );
+        }
       }
       setDraftTargets(remaining);
       setComposerFocusToken((t) => t + 1);
@@ -803,11 +813,17 @@ export function useHtmlAnnotation({
               originalText: message.text,
               author: getIdentity(),
               createdA: Date.now(),
-              htmlAnchor: message.anchor,
-              elementContext: message.context,
+              ...(message.anchor !== undefined
+                ? { htmlAnchor: message.anchor }
+                : {}),
+              ...(message.context !== undefined
+                ? { elementContext: message.context }
+                : {}),
             },
             intent: message.pinpoint ? "compose" : "selection",
-            label: message.targetLabel,
+            ...(message.targetLabel !== undefined
+              ? { label: message.targetLabel }
+              : {}),
             cancel: () => {
               if (hostDraftIdRef.current !== id) {
                 return;
@@ -867,10 +883,14 @@ export function useHtmlAnnotation({
             setDraftTargets([
               {
                 key: message.targetKey,
-                label: message.targetLabel,
+                ...(message.targetLabel !== undefined
+                  ? { label: message.targetLabel }
+                  : {}),
                 text: message.text,
                 anchor: message.anchor ?? null,
-                context: message.context,
+                ...(message.context !== undefined
+                  ? { context: message.context }
+                  : {}),
               },
             ]);
             post({
@@ -903,10 +923,12 @@ export function useHtmlAnnotation({
             ...targets,
             {
               key: message.key,
-              label: message.label,
+              ...(message.label !== undefined ? { label: message.label } : {}),
               text: message.text,
               anchor: message.anchor ?? null,
-              context: message.context,
+              ...(message.context !== undefined
+                ? { context: message.context }
+                : {}),
             },
           ]);
           setComposerFocusToken((t) => t + 1);
@@ -1071,8 +1093,12 @@ export function useHtmlAnnotation({
         originalText: text,
         author: getIdentity(),
         createdA: Date.now(),
-        htmlAnchor: pendingAnchorRef.current ?? undefined,
-        elementContext: pendingContextRef.current ?? undefined,
+        ...(pendingAnchorRef.current !== null
+          ? { htmlAnchor: pendingAnchorRef.current }
+          : {}),
+        ...(pendingContextRef.current !== null
+          ? { elementContext: pendingContextRef.current }
+          : {}),
       });
 
       setToolbarState(null);
@@ -1098,7 +1124,7 @@ export function useHtmlAnnotation({
         anchorEl: anchor,
         contextText: text,
         selectedText: text,
-        initialText: initialChar,
+        ...(initialChar !== undefined ? { initialText: initialChar } : {}),
         draftKey: htmlCommentDraftKey(text, pendingAnchorRef.current),
       });
     },
@@ -1134,9 +1160,9 @@ export function useHtmlAnnotation({
       const additionalTargets: HtmlAnnotationTarget[] | undefined =
         targets.length > 1
           ? targets.slice(1, 1 + maxTargetsRef.current).map((t) => ({
-              label: t.label,
+              ...(t.label !== undefined ? { label: t.label } : {}),
               text: t.text,
-              anchor: t.anchor ?? undefined,
+              ...(t.anchor !== null ? { anchor: t.anchor } : {}),
               ...(t.context ? { context: t.context } : {}),
             }))
           : undefined;
@@ -1154,9 +1180,15 @@ export function useHtmlAnnotation({
         author: getIdentity(),
         createdA: Date.now(),
         ...body,
-        htmlAnchor: pendingAnchorRef.current ?? undefined,
-        elementContext: pendingContextRef.current ?? undefined,
-        htmlAdditionalTargets: additionalTargets,
+        ...(pendingAnchorRef.current !== null
+          ? { htmlAnchor: pendingAnchorRef.current }
+          : {}),
+        ...(pendingContextRef.current !== null
+          ? { elementContext: pendingContextRef.current }
+          : {}),
+        ...(additionalTargets !== undefined
+          ? { htmlAdditionalTargets: additionalTargets }
+          : {}),
       });
 
       setCommentPopover(null);
@@ -1176,7 +1208,7 @@ export function useHtmlAnnotation({
     ) => {
       commitComposerDraft({
         text: comment,
-        images,
+        ...(images !== undefined ? { images } : {}),
         // Host capability: present only when a mentionSource was supplied AND
         // a token survived, so a comment without one is unchanged.
         ...(mentions && mentions.length > 0 ? { mentions } : {}),
@@ -1194,7 +1226,9 @@ export function useHtmlAnnotation({
     commitComposerDraft({
       text: THUMBS_UP_LABEL.text,
       isQuickLabel: true,
-      quickLabelTip: THUMBS_UP_LABEL.tip,
+      ...(THUMBS_UP_LABEL.tip !== undefined
+        ? { quickLabelTip: THUMBS_UP_LABEL.tip }
+        : {}),
     });
   }, [commitComposerDraft]);
 
@@ -1253,11 +1287,15 @@ export function useHtmlAnnotation({
         text: label.text,
         originalText: text,
         isQuickLabel: true,
-        quickLabelTip: label.tip,
+        ...(label.tip !== undefined ? { quickLabelTip: label.tip } : {}),
         author: getIdentity(),
         createdA: Date.now(),
-        htmlAnchor: pendingAnchorRef.current ?? undefined,
-        elementContext: pendingContextRef.current ?? undefined,
+        ...(pendingAnchorRef.current !== null
+          ? { htmlAnchor: pendingAnchorRef.current }
+          : {}),
+        ...(pendingContextRef.current !== null
+          ? { elementContext: pendingContextRef.current }
+          : {}),
       });
       clearState();
       pendingTextRef.current = "";

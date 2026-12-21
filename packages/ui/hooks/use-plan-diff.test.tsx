@@ -53,14 +53,16 @@ async function mountHolder(props: HarnessProps): Promise<{
   current: () => UsePlanDiffReturn;
   update: (p: HarnessProps) => Promise<void>;
 }> {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
+  const r = createRoot(el);
+  root = r;
   let latest: UsePlanDiffReturn | null = null;
 
   const render = async (p: HarnessProps) => {
     await act(async () => {
-      root.render(
+      r.render(
         <HarnessHolder
           {...p}
           onLatest={(v) => {
@@ -86,8 +88,9 @@ async function mountHolder(props: HarnessProps): Promise<{
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   root = null;
@@ -375,9 +378,9 @@ describe("usePlanDiff — baseline survives a live-reload-style text update", ()
       // version, not reset just because the current text moved.
       expect(session.current().diffBasePlan).toBe("# Doc\n\nprevious text\n");
       // But the diff itself recomputed against the new current text.
-      expect(session.current().diffBlocks).not.toBeNull();
       const blocks = session.current().diffBlocks;
-      const hasReloadedText = blocks.some((b) =>
+      expect(blocks).not.toBeNull();
+      const hasReloadedText = (blocks ?? []).some((b) =>
         (b.content ?? "").includes("reloaded text from disk")
       );
       expect(hasReloadedText).toBe(true);
@@ -389,10 +392,10 @@ describe("usePlanDiff — per-document fetchers", () => {
   test.skipIf(!hasDom)(
     "selectBaseVersion uses the provided fetchVersion instead of the bare-endpoint default",
     async () => {
-      let calledWith: number | null = null;
+      const called: { with: number | null } = { with: null };
       const fetchers: PlanDiffFetchers = {
         fetchVersion: async (version) => {
-          calledWith = version;
+          called.with = version;
           return { plan: "fetched via custom fetcher", version };
         },
       };
@@ -420,7 +423,7 @@ describe("usePlanDiff — per-document fetchers", () => {
           await session.current().selectBaseVersion(1);
         });
 
-        expect(calledWith).toBe(1);
+        expect(called.with).toBe(1);
         expect(session.current().diffBasePlan).toBe(
           "fetched via custom fetcher"
         );

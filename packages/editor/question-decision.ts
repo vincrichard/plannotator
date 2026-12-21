@@ -125,8 +125,9 @@ export const describeFeedbackLoss = (
   if (parts.length === 0) {
     return "feedback";
   }
-  if (parts.length === 1) {
-    return parts[0];
+  const firstPart = parts[0];
+  if (parts.length === 1 && firstPart !== undefined) {
+    return firstPart;
   }
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 };

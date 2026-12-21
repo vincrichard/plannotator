@@ -76,7 +76,7 @@ async function mountHarness(): Promise<() => UseLinkedDocReturn> {
 
   let latest: UseLinkedDocReturn | null = null;
   await act(async () => {
-    root.render(
+    root?.render(
       <LinkedDocHarness
         onLatest={(v) => {
           latest = v;
@@ -95,8 +95,9 @@ async function mountHarness(): Promise<() => UseLinkedDocReturn> {
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   root = null;

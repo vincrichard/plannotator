@@ -39,6 +39,9 @@ function blocks(): Block[] {
 describe("exportAnnotations: diagram anchors", () => {
   test("a diagram comment prints the location line under its heading", () => {
     const fence = blocks().find((b) => b.type === "code");
+    if (!fence) {
+      throw new Error("missing code block");
+    }
     const ann: Annotation = {
       id: "d1",
       blockId: fence.id,
@@ -67,6 +70,9 @@ describe("exportAnnotations: diagram anchors", () => {
 
   test("a malformed anchor is skipped and a text comment is byte-identical to before", () => {
     const fence = blocks().find((b) => b.type === "code");
+    if (!fence) {
+      throw new Error("missing code block");
+    }
     const base: Annotation = {
       id: "t1",
       blockId: fence.id,
@@ -112,6 +118,9 @@ describe("the other two export paths carry the location line too", () => {
   test("exportLinkedDocAnnotations", () => {
     const docBlocks = blocks();
     const fence = docBlocks.find((b) => b.type === "code");
+    if (!fence) {
+      throw new Error("missing code block");
+    }
     const out = exportLinkedDocAnnotations(
       new Map([
         [

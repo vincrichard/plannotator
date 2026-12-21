@@ -4,6 +4,7 @@ import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import type { EditorMode } from "../types";
 
 const hasDom = typeof document !== "undefined";
@@ -30,7 +31,7 @@ function VimHarness({
   const articleRef = useRef<HTMLElement | null>(null);
   const vim = hookModule.useVimSelection({
     containerRef: articleRef,
-    scrollViewport,
+    ...(scrollViewport !== undefined ? { scrollViewport } : {}),
     enabled,
     hudEnabled,
     blocked,
@@ -166,7 +167,7 @@ describe.if(hasDom)("useVimSelection", () => {
   });
 
   test("creates a Visual range and routes an action through the shared range callback", () => {
-    const actions: { text: string; mode?: EditorMode }[] = [];
+    const actions: { text: string; mode?: EditorMode | undefined }[] = [];
     const { article, root } = mountHarness({
       enabled: true,
       onRange: (text, mode) => actions.push({ text, mode }),
@@ -184,11 +185,11 @@ describe.if(hasDom)("useVimSelection", () => {
     expect(article.dataset.phase).toBe("visual");
     expect(window.getSelection()?.toString()).toBe("Alpha ");
 
-    let actionEvent: KeyboardEvent | null = null;
+    const eventRef: { current: KeyboardEvent | null } = { current: null };
     act(() => {
-      actionEvent = keydown(article, "d");
+      eventRef.current = keydown(article, "d");
     });
-    expect(actionEvent?.defaultPrevented).toBe(true);
+    expect(eventRef.current?.defaultPrevented).toBe(true);
     expect(actions).toEqual([{ text: "Alpha ", mode: "redline" }]);
     expect(article.dataset.phase).toBe("text");
     act(() => {
@@ -197,7 +198,7 @@ describe.if(hasDom)("useVimSelection", () => {
   });
 
   test("enters Action state for the existing annotation toolbar without stealing its keys", () => {
-    const actions: { text: string; mode?: EditorMode }[] = [];
+    const actions: { text: string; mode?: EditorMode | undefined }[] = [];
     const props: VimHarnessProps = {
       enabled: true,
       onRange: (text, mode) => actions.push({ text, mode }),
@@ -221,11 +222,11 @@ describe.if(hasDom)("useVimSelection", () => {
 
     const toolbarKey = keydown(article, "x");
     expect(toolbarKey.defaultPrevented).toBe(false);
-    let escape: KeyboardEvent | null = null;
+    const escapeRef: { current: KeyboardEvent | null } = { current: null };
     act(() => {
-      escape = keydown(article, "Escape");
+      escapeRef.current = keydown(article, "Escape");
     });
-    expect(escape.defaultPrevented).toBe(false);
+    expect(must(escapeRef.current, "escape").defaultPrevented).toBe(false);
     expect(article.dataset.phase).toBe("action");
 
     act(() => {
@@ -242,7 +243,7 @@ describe.if(hasDom)("useVimSelection", () => {
   });
 
   test("opens the annotation toolbar with both m and Space overrides", () => {
-    const actions: { text: string; mode?: EditorMode }[] = [];
+    const actions: { text: string; mode?: EditorMode | undefined }[] = [];
     const first = mountHarness({
       enabled: true,
       onRange: (text, mode) => actions.push({ text, mode }),
@@ -251,11 +252,11 @@ describe.if(hasDom)("useVimSelection", () => {
     act(() => {
       first.article.focus();
     });
-    let markupEvent: KeyboardEvent | null = null;
+    const markupRef: { current: KeyboardEvent | null } = { current: null };
     act(() => {
-      markupEvent = keydown(first.article, "m");
+      markupRef.current = keydown(first.article, "m");
     });
-    expect(markupEvent?.defaultPrevented).toBe(true);
+    expect(markupRef.current?.defaultPrevented).toBe(true);
     expect(actions).toEqual([
       { text: "Alpha bravo charlie", mode: "selection" },
     ]);
@@ -272,11 +273,11 @@ describe.if(hasDom)("useVimSelection", () => {
     act(() => {
       second.article.focus();
     });
-    let menuEvent: KeyboardEvent | null = null;
+    const menuRef: { current: KeyboardEvent | null } = { current: null };
     act(() => {
-      menuEvent = keydown(second.article, " ");
+      menuRef.current = keydown(second.article, " ");
     });
-    expect(menuEvent?.defaultPrevented).toBe(true);
+    expect(menuRef.current?.defaultPrevented).toBe(true);
     expect(actions).toEqual([
       { text: "Alpha bravo charlie", mode: "selection" },
       { text: "Alpha bravo charlie", mode: "selection" },
@@ -318,13 +319,13 @@ describe.if(hasDom)("useVimSelection", () => {
       });
       expect(window.getSelection()?.toString()).toBe("Alpha ");
 
-      let copyEvent: KeyboardEvent | null = null;
+      const copyRef: { current: KeyboardEvent | null } = { current: null };
       await act(async () => {
-        copyEvent = keydown(article, "y");
+        copyRef.current = keydown(article, "y");
         await Promise.resolve();
       });
 
-      expect(copyEvent?.defaultPrevented).toBe(true);
+      expect(copyRef.current?.defaultPrevented).toBe(true);
       expect(copied).toEqual(["Alpha "]);
       expect(article.dataset.phase).toBe("text");
       expect(document.activeElement).toBe(article);
@@ -336,7 +337,7 @@ describe.if(hasDom)("useVimSelection", () => {
       if (clipboardDescriptor) {
         Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
       } else {
-        delete (navigator as Navigator & { clipboard?: Clipboard }).clipboard;
+        Reflect.deleteProperty(navigator, "clipboard");
       }
     }
   });
@@ -443,7 +444,7 @@ describe.if(hasDom)("useVimSelection", () => {
   });
 
   test("starts with block focus, refines through inline to text, and preserves controls", () => {
-    const actions: { text: string; mode?: EditorMode }[] = [];
+    const actions: { text: string; mode?: EditorMode | undefined }[] = [];
     const { article, root, host } = mountHarness({
       enabled: true,
       onRange: (text, mode) => actions.push({ text, mode }),
@@ -503,7 +504,7 @@ describe.if(hasDom)("useVimSelection", () => {
   });
 
   test("walks blocks with j/k and extends a whole-block Visual selection", () => {
-    const actions: { text: string; mode?: EditorMode }[] = [];
+    const actions: { text: string; mode?: EditorMode | undefined }[] = [];
     const { article, root } = mountHarness({
       enabled: true,
       hudEnabled: true,

@@ -40,6 +40,7 @@ import {
   setDraftTransport,
 } from "./hooks/use-annotation-draft";
 import { useCodeAnnotationDraft } from "./hooks/use-code-annotation-draft";
+import { must } from "./test-setup/assert";
 import type { CodeAnnotation } from "./types";
 
 const hasDom = typeof document !== "undefined";
@@ -103,7 +104,9 @@ function installFetchShim() {
           rawGeneration === null ? undefined : Number(rawGeneration);
         deleteDraft(
           DRAFT_KEY,
-          Number.isFinite(generation) && generation >= 0
+          generation !== undefined &&
+            Number.isFinite(generation) &&
+            generation >= 0
             ? generation
             : undefined
         );
@@ -172,7 +175,7 @@ function Harness({
 }
 
 interface Session {
-  result: { current: HookResult | null };
+  result: { readonly current: HookResult };
   rerender: (opts: HookOptions) => Promise<void>;
   unmount: () => Promise<void>;
 }
@@ -186,14 +189,17 @@ async function mountSession(opts: HookOptions): Promise<Session> {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
-  let root: Root;
+  const root = createRoot(host);
   await act(async () => {
-    root = createRoot(host);
     root.render(<Harness opts={opts} resultRef={resultRef} />);
   });
   await tick(0); // let the on-mount GET .then chain settle (sets hasMountedRef)
   return {
-    result: resultRef,
+    result: {
+      get current(): HookResult {
+        return must(resultRef.current, "hook result");
+      },
+    },
     rerender: async (next: HookOptions) => {
       await act(async () => {
         root.render(<Harness opts={next} resultRef={resultRef} />);
@@ -225,10 +231,13 @@ describe("code-review annotation draft persistence", () => {
       expect(s.result.current.draftBanner).toBeNull();
       await s.rerender(options({ persistViewedFiles: true }));
       expect(s.result.current.draftBanner?.viewedCount).toBe(1);
-      let restored: ReturnType<HookResult["restoreDraft"]>;
+      const restoredRef: {
+        current: ReturnType<HookResult["restoreDraft"]> | null;
+      } = { current: null };
       await act(async () => {
-        restored = s.result.current.restoreDraft();
+        restoredRef.current = s.result.current.restoreDraft();
       });
+      const restored = must(restoredRef.current, "restored");
       expect(restored.viewedFiles).toEqual(["a.ts"]);
       expect(restored.autoViewSuppressed).toEqual(["b.ts"]);
       await s.unmount();
@@ -246,10 +255,13 @@ describe("code-review annotation draft persistence", () => {
       });
       const s = await mountSession(options({ persistViewedFiles: false }));
       expect(s.result.current.draftBanner?.viewedCount).toBe(0);
-      let restored: ReturnType<HookResult["restoreDraft"]>;
+      const restoredRef: {
+        current: ReturnType<HookResult["restoreDraft"]> | null;
+      } = { current: null };
       await act(async () => {
-        restored = s.result.current.restoreDraft();
+        restoredRef.current = s.result.current.restoreDraft();
       });
+      const restored = must(restoredRef.current, "restored");
       expect(restored.annotations).toHaveLength(1);
       expect(restored.viewedFiles).toEqual([]);
       expect(restored.autoViewSuppressed).toEqual([]);
@@ -261,11 +273,12 @@ describe("code-review annotation draft persistence", () => {
         })
       );
       await tick(DEBOUNCE_WAIT_MS);
-      expect(loadDraft(DRAFT_KEY)).toMatchObject({
+      const saved = loadDraft(DRAFT_KEY);
+      expect(saved).toMatchObject({
         codeAnnotations: [ANNOTATION],
       });
       expect(
-        (loadDraft(DRAFT_KEY) as { viewedFiles?: string[] }).viewedFiles
+        (must(saved, "saved") as { viewedFiles?: string[] }).viewedFiles
       ).toBeUndefined();
       await s.unmount();
     }
@@ -279,10 +292,12 @@ describe("code-review annotation draft persistence", () => {
       const s1 = await mountSession(options());
       await s1.rerender(options({ annotations: [ANNOTATION] }));
       await tick(DEBOUNCE_WAIT_MS);
-      const afterSave = loadDraft(DRAFT_KEY) as {
-        codeAnnotations?: unknown[];
-      } | null;
-      expect(afterSave).not.toBeNull();
+      const afterSave = must(
+        loadDraft(DRAFT_KEY) as {
+          codeAnnotations?: unknown[];
+        } | null,
+        "afterSave"
+      );
       expect(afterSave.codeAnnotations).toHaveLength(1);
 
       // User deletes the last annotation -> list empty. Pre-fix the autosave
@@ -355,10 +370,12 @@ describe("code-review annotation draft persistence", () => {
       await tick(DEBOUNCE_WAIT_MS);
 
       // The unrestored draft survives — the banner can still offer it.
-      const stillThere = loadDraft(DRAFT_KEY) as {
-        codeAnnotations?: unknown[];
-      } | null;
-      expect(stillThere).not.toBeNull();
+      const stillThere = must(
+        loadDraft(DRAFT_KEY) as {
+          codeAnnotations?: unknown[];
+        } | null,
+        "stillThere"
+      );
       expect(stillThere.codeAnnotations).toHaveLength(1);
       await s.unmount();
     }
@@ -380,9 +397,12 @@ describe("code-review annotation draft persistence", () => {
         })
       );
       await tick(DEBOUNCE_WAIT_MS);
-      const saved = loadDraft(DRAFT_KEY) as {
-        autoViewSuppressed?: string[];
-      } | null;
+      const saved = must(
+        loadDraft(DRAFT_KEY) as {
+          autoViewSuppressed?: string[];
+        } | null,
+        "saved"
+      );
       expect(saved.autoViewSuppressed).toEqual(["src/b.ts"]);
       await s1.unmount();
 
@@ -454,10 +474,13 @@ describe("PR draft served for a changed patch (#1590)", () => {
       });
       const s = await mountSession(options());
       expect(s.result.current.draftBanner).not.toBeNull();
-      let restored: ReturnType<HookResult["restoreDraft"]> | null = null;
+      const restoredRef: {
+        current: ReturnType<HookResult["restoreDraft"]> | null;
+      } = { current: null };
       await act(async () => {
-        restored = s.result.current.restoreDraft();
+        restoredRef.current = s.result.current.restoreDraft();
       });
+      const restored = must(restoredRef.current, "restored");
       expect(restored.patchChanged).toBe(true);
       expect(restored.annotations).toHaveLength(1);
       await s.unmount();
@@ -469,11 +492,13 @@ describe("PR draft served for a changed patch (#1590)", () => {
         ts: Date.now(),
       });
       const s2 = await mountSession(options());
-      let plain: ReturnType<HookResult["restoreDraft"]> | null = null;
+      const plainRef: {
+        current: ReturnType<HookResult["restoreDraft"]> | null;
+      } = { current: null };
       await act(async () => {
-        plain = s2.result.current.restoreDraft();
+        plainRef.current = s2.result.current.restoreDraft();
       });
-      expect(plain.patchChanged).toBe(false);
+      expect(must(plainRef.current, "plain").patchChanged).toBe(false);
       await s2.unmount();
     }
   );
@@ -483,7 +508,7 @@ describe("in-place switch onto another draft target (#1590)", () => {
   // A host that behaves like the review App: it owns the annotation list,
   // appends whatever the hook auto-merges after a switch, and can be edited.
   interface Host {
-    result: { current: HookResult | null };
+    result: { readonly current: HookResult };
     ids: () => string[];
     setAnnotations: (next: CodeAnnotation[]) => Promise<void>;
     setViewed: (next: Set<string>) => Promise<void>;
@@ -528,28 +553,31 @@ describe("in-place switch onto another draft target (#1590)", () => {
       );
       return null;
     }
-    let root: Root;
+    const root = createRoot(host);
     await act(async () => {
-      root = createRoot(host);
       root.render(<MergingHost />);
     });
     await tick(0);
     return {
-      result: resultRef,
+      result: {
+        get current(): HookResult {
+          return must(resultRef.current, "hook result");
+        },
+      },
       ids: () => control.annotations.map((a) => a.id),
       setAnnotations: async (next) => {
         await act(async () => {
-          control.setAnnotations(next);
+          must(control.setAnnotations, "setAnnotations")(next);
         });
       },
       setViewed: async (next) => {
         await act(async () => {
-          control.setViewed(next);
+          must(control.setViewed, "setViewed")(next);
         });
       },
       adopt: async (state) => {
         await act(async () => {
-          resultRef.current.adoptDraftTarget(state);
+          must(resultRef.current, "hook result").adoptDraftTarget(state);
         });
       },
       unmount: async () => {
@@ -584,7 +612,10 @@ describe("in-place switch onto another draft target (#1590)", () => {
       await h.adopt({ found: false, draftGeneration: 40 });
       await h.setAnnotations([ann("new-after-switch")]);
       await tick(DEBOUNCE_WAIT_MS);
-      const saved = loadDraft(DRAFT_KEY) as { draftGeneration?: number } | null;
+      const saved = must(
+        loadDraft(DRAFT_KEY) as { draftGeneration?: number } | null,
+        "saved"
+      );
       expect(diskIds()).toEqual(["new-after-switch"]);
       expect(saved.draftGeneration).toBeGreaterThan(40);
       await h.unmount();
@@ -748,7 +779,8 @@ describe("in-place switch onto another draft target (#1590)", () => {
         await tick(0);
         await h.adopt({ found: true, draftGeneration: 5 }); // B
         await h.adopt({ found: true, draftGeneration: 7 }); // C
-        const [bLoad, cLoad] = [t.loads.shift(), t.loads.shift()];
+        const bLoad = must(t.loads.shift(), "bLoad");
+        const cLoad = must(t.loads.shift(), "cLoad");
         await act(async () => {
           cLoad({
             data: { codeAnnotations: [ann("on-c")], draftGeneration: 7, ts: 1 },

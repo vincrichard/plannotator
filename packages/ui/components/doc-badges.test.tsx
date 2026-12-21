@@ -48,7 +48,7 @@ async function renderBadges(props: Partial<DocBadgesProps>): Promise<void> {
   root = createRoot(host);
 
   await act(async () => {
-    root.render(<DocBadges layout="column" {...props} />);
+    root?.render(<DocBadges layout="column" {...props} />);
   });
   await act(async () => {
     await Promise.resolve();
@@ -83,8 +83,9 @@ describe("DocBadges open-in placement", () => {
 
   afterEach(async () => {
     if (root) {
+      const r = root;
       await act(async () => {
-        root.unmount();
+        r.unmount();
       });
     }
     root = null;

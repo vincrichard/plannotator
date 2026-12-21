@@ -110,7 +110,11 @@ function parseBlockScalar(
   for (; j < lines.length; j++) {
     // CRLF sources split on '\n' leave a trailing '\r' that would otherwise
     // survive into the folded value (every other parser path trims lines).
-    const bodyLine = lines[j].replace(/\r$/, "");
+    const rawBodyLine = lines[j];
+    if (rawBodyLine === undefined) {
+      break;
+    }
+    const bodyLine = rawBodyLine.replace(/\r$/, "");
     if (bodyLine.trim() === "") {
       body.push("");
       continue;
@@ -207,7 +211,11 @@ export function extractFrontmatter(markdown: string): {
 
   const lines = frontmatterRaw.split("\n");
   for (let i = 0; i < lines.length; i++) {
-    const rawLine = lines[i].replace(/\r$/, "");
+    const lineEntry = lines[i];
+    if (lineEntry === undefined) {
+      continue;
+    }
+    const rawLine = lineEntry.replace(/\r$/, "");
     const trimmedLine = rawLine.trim();
 
     if (!trimmedLine) {
@@ -230,7 +238,7 @@ export function extractFrontmatter(markdown: string): {
         pendingKey = null;
         while (
           arrayStack.length > 0 &&
-          arrayStack[arrayStack.length - 1].indent > lineIndent
+          (arrayStack[arrayStack.length - 1]?.indent ?? -Infinity) > lineIndent
         ) {
           arrayStack.pop();
         }
@@ -238,13 +246,12 @@ export function extractFrontmatter(markdown: string): {
 
       while (
         mapStack.length > 1 &&
-        mapStack[mapStack.length - 1].indent >= lineIndent
+        (mapStack[mapStack.length - 1]?.indent ?? -Infinity) >= lineIndent
       ) {
         mapStack.pop();
       }
 
-      const targetArray =
-        arrayStack.length > 0 ? arrayStack[arrayStack.length - 1].array : null;
+      const targetArray = arrayStack[arrayStack.length - 1]?.array ?? null;
 
       if (kv) {
         const blockScalar = kv.value.match(/^([|>])[+-]?$/);
@@ -302,18 +309,18 @@ export function extractFrontmatter(markdown: string): {
 
       while (
         arrayStack.length > 0 &&
-        arrayStack[arrayStack.length - 1].indent >= lineIndent
+        (arrayStack[arrayStack.length - 1]?.indent ?? -Infinity) >= lineIndent
       ) {
         arrayStack.pop();
       }
       while (
         mapStack.length > 1 &&
-        mapStack[mapStack.length - 1].indent >= lineIndent
+        (mapStack[mapStack.length - 1]?.indent ?? -Infinity) >= lineIndent
       ) {
         mapStack.pop();
       }
 
-      const parentMap = mapStack[mapStack.length - 1].map;
+      const parentMap = mapStack[mapStack.length - 1]?.map ?? frontmatter;
 
       // Block scalar: `|` or `>`
       const blockScalar = kv.value.match(/^([|>])[+-]?$/);
@@ -436,6 +443,9 @@ export const parseMarkdownToBlocks = (
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
     const trimmed = line.trim();
     const currentLineNum = i + contentStartLine;
     const prevLineWasBlank = lastLineWasBlank;
@@ -445,7 +455,7 @@ export const parseMarkdownToBlocks = (
     // (CommonMark ATX). `#123 fixed`, `#hashtag` and `#!/bin/sh` are text,
     // so an issue ref that starts a line keeps its link.
     const headingMatch = trimmed.match(/^(#{1,6})(?:\s|$)/);
-    if (headingMatch) {
+    if (headingMatch && headingMatch[1] !== undefined) {
       flush();
       const level = headingMatch[1].length;
       blocks.push({
@@ -483,9 +493,10 @@ export const parseMarkdownToBlocks = (
       const listLevel = Math.floor(spaceCount / 2);
 
       // Distinguish numeric markers (\d+.) from bullet markers (* / -)
-      const ordered = listMatch[2] !== undefined;
+      const orderedMatch = listMatch[2];
+      const ordered = orderedMatch !== undefined;
       const orderedStart = ordered
-        ? Number.parseInt(listMatch[2]!, 10)
+        ? Number.parseInt(orderedMatch, 10)
         : undefined;
 
       // Remove list marker
@@ -494,7 +505,7 @@ export const parseMarkdownToBlocks = (
       // Check for checkbox syntax: [ ] or [x] or [X]
       let checked: boolean | undefined;
       const checkboxMatch = content.match(/^\[([ xX])\]\s*/);
-      if (checkboxMatch) {
+      if (checkboxMatch && checkboxMatch[1] !== undefined) {
         checked = checkboxMatch[1].toLowerCase() === "x";
         content = content.replace(/^\[([ xX])\]\s*/, "");
       }
@@ -504,9 +515,9 @@ export const parseMarkdownToBlocks = (
         type: "list-item",
         content,
         level: listLevel,
-        checked,
-        ordered: ordered || undefined,
-        orderedStart,
+        ...(checked !== undefined ? { checked } : {}),
+        ...(ordered ? { ordered: true } : {}),
+        ...(orderedStart !== undefined ? { orderedStart } : {}),
         order: currentId,
         startLine: currentLineNum,
       });
@@ -538,7 +549,7 @@ export const parseMarkdownToBlocks = (
       let runEnd = i;
       while (
         runEnd + 1 < lines.length &&
-        lines[runEnd + 1].trim().startsWith(">")
+        (lines[runEnd + 1] ?? "").trim().startsWith(">")
       ) {
         runEnd++;
       }
@@ -548,7 +559,21 @@ export const parseMarkdownToBlocks = (
       const alertMatch = trimmed
         .replace(/^>\s*/, "")
         .match(/^\[!(NOTE|TIP|WARNING|CAUTION|IMPORTANT)\]\s*$/i);
-      if (alertMatch) {
+      const alertKindMap: Record<
+        string,
+        "note" | "tip" | "warning" | "caution" | "important"
+      > = {
+        note: "note",
+        tip: "tip",
+        warning: "warning",
+        caution: "caution",
+        important: "important",
+      };
+      const matchedAlertKind =
+        alertMatch && alertMatch[1] !== undefined
+          ? alertKindMap[alertMatch[1].toLowerCase()]
+          : undefined;
+      if (matchedAlertKind !== undefined) {
         const body = run.slice(1).reduce((acc, raw) => {
           const stripped = raw.trim().replace(/^>\s*/, "");
           return acc ? `${acc}\n${stripped}` : stripped;
@@ -557,12 +582,7 @@ export const parseMarkdownToBlocks = (
           id: `block-${currentId++}`,
           type: "blockquote",
           content: body,
-          alertKind: alertMatch[1].toLowerCase() as
-            | "note"
-            | "tip"
-            | "warning"
-            | "caution"
-            | "important",
+          alertKind: matchedAlertKind,
           order: currentId,
           startLine: quoteStartLine,
         });
@@ -602,7 +622,7 @@ export const parseMarkdownToBlocks = (
         id: `block-${currentId++}`,
         type: "code",
         content: codeContent.join("\n"),
-        language,
+        ...(language !== undefined ? { language } : {}),
         order: currentId,
         startLine: codeStartLine,
       });
@@ -651,11 +671,15 @@ export const parseMarkdownToBlocks = (
 
       // Collect all consecutive table lines
       while (i + 1 < lines.length) {
-        const nextLine = lines[i + 1].trim();
+        const nextRaw = lines[i + 1];
+        if (nextRaw === undefined) {
+          break;
+        }
+        const nextLine = nextRaw.trim();
         // Continue if line starts with | (table row or separator)
         if (nextLine.startsWith("|")) {
           i++;
-          tableLines.push(lines[i]);
+          tableLines.push(nextRaw);
         } else {
           break;
         }
@@ -675,7 +699,7 @@ export const parseMarkdownToBlocks = (
     // restricted to simple identifiers (letters, digits, hyphens). Body is
     // accumulated verbatim and rendered with inline markdown.
     const directiveOpen = trimmed.match(DIRECTIVE_OPEN_RE);
-    if (directiveOpen) {
+    if (directiveOpen && directiveOpen[1] !== undefined) {
       flush();
       const directiveStartLine = currentLineNum;
       const kind = directiveOpen[1].toLowerCase();
@@ -726,14 +750,14 @@ export const parseMarkdownToBlocks = (
     // List continuation: indented line after a list item merges into it.
     // Tight (no blank line): 1+ whitespace, joined with \n (same paragraph).
     // Loose (after blank line): 2+ spaces, joined with \n\n (new paragraph within the item).
+    const prevBlock = blocks[blocks.length - 1];
     if (
       buffer.length === 0 &&
-      blocks.length > 0 &&
-      blocks[blocks.length - 1].type === "list-item" &&
+      prevBlock?.type === "list-item" &&
       (prevLineWasBlank ? /^\s{2,}/ : /^\s+/).test(line)
     ) {
       const sep = prevLineWasBlank ? "\n\n" : "\n";
-      blocks[blocks.length - 1].content += sep + trimmed;
+      prevBlock.content += sep + trimmed;
       continue;
     }
 
@@ -803,19 +827,28 @@ export function groupBlocks(blocks: Block[]): RenderGroup[] {
   const groups: RenderGroup[] = [];
   let i = 0;
   while (i < blocks.length) {
-    if (blocks[i].type === "list-item") {
+    const current = blocks[i];
+    if (!current) {
+      i++;
+      continue;
+    }
+    if (current.type === "list-item") {
       const listBlocks: Block[] = [];
-      while (i < blocks.length && blocks[i].type === "list-item") {
-        listBlocks.push(blocks[i]);
+      while (i < blocks.length) {
+        const next = blocks[i];
+        if (!next || next.type !== "list-item") {
+          break;
+        }
+        listBlocks.push(next);
         i++;
       }
       groups.push({
         type: "list-group",
         blocks: listBlocks,
-        key: `list-${listBlocks[0].id}`,
+        key: `list-${current.id}`,
       });
     } else {
-      groups.push({ type: "single", block: blocks[i] });
+      groups.push({ type: "single", block: current });
       i++;
     }
   }
@@ -1156,8 +1189,9 @@ export const elementIdentityForAskAI = (
   if (blocks.length === 0) {
     return "";
   }
-  if (blocks.length === 1) {
-    return blocks[0].lines;
+  const firstBlock = blocks[0];
+  if (blocks.length === 1 && firstBlock !== undefined) {
+    return firstBlock.lines;
   }
   return blocks
     .map(
@@ -1683,9 +1717,9 @@ export const exportAnnotations = (
 export interface LinkedDocAnnotationEntry {
   annotations: Annotation[];
   globalAttachments: ImageAttachment[];
-  markdown?: string;
-  blocks?: Block[];
-  isConverted?: boolean;
+  markdown?: string | undefined;
+  blocks?: Block[] | undefined;
+  isConverted?: boolean | undefined;
 }
 
 /** Section heading for exportLinkedDocAnnotations. The default describes
@@ -2023,12 +2057,12 @@ export const formatDraftAnnotationsForAsk = (
 export interface MessageAnnotationEntry {
   messageId: string;
   text: string;
-  timestamp?: string;
+  timestamp?: string | undefined;
   annotations: Annotation[];
   globalAttachments: ImageAttachment[];
-  blocks?: Block[];
-  linkedDocs?: Map<string, LinkedDocAnnotationEntry>;
-  codeAnnotations?: CodeAnnotation[];
+  blocks?: Block[] | undefined;
+  linkedDocs?: Map<string, LinkedDocAnnotationEntry> | undefined;
+  codeAnnotations?: CodeAnnotation[] | undefined;
 }
 
 const MESSAGE_EXCERPT_MAX_CHARS = 1200;

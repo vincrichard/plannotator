@@ -90,8 +90,10 @@ async function render(extra: {
   webmcpAvailable?: boolean;
   agentConnected?: boolean;
 }) {
-  globalThis.fetch = (async () =>
-    new Response("{}", { status: 200 })) as typeof fetch;
+  globalThis.fetch = Object.assign(
+    async () => new Response("{}", { status: 200 }),
+    { preconnect: originalFetch.preconnect }
+  );
   host = document.createElement("div");
   document.body.append(host);
   const { AppHeader } = headerModule!;

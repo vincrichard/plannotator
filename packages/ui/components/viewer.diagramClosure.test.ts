@@ -89,15 +89,19 @@ beforeAll(async () => {
     });
   }
   const entry = outputs.find(
-    (output) => output.type === "chunk" && output.isEntry === true
+    (output: Record<string, unknown>) =>
+      output.type === "chunk" && output.isEntry === true
   );
   expect(entry).toBeDefined();
+  if (!entry || typeof entry.fileName !== "string") {
+    throw new Error("entry chunk not found");
+  }
 
   const reached = new Set<string>();
-  const queue = [entry!.fileName as string];
+  const queue = [entry.fileName];
   while (queue.length > 0) {
     const current = queue.pop();
-    if (reached.has(current)) {
+    if (current === undefined || reached.has(current)) {
       continue;
     }
     reached.add(current);

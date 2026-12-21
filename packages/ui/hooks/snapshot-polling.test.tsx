@@ -13,8 +13,9 @@ const originalEventSource = globalThis.EventSource;
 let root: Root | undefined;
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   root = undefined;
@@ -69,9 +70,10 @@ describe.if(hasDom)("idle snapshot polling", () => {
       }
       const host = document.createElement("div");
       document.body.append(host);
-      root = createRoot(host);
+      const r = createRoot(host);
+      root = r;
       await act(async () => {
-        root.render(kind === "jobs" ? <Jobs /> : <Annotations />);
+        r.render(kind === "jobs" ? <Jobs /> : <Annotations />);
       });
       const tick = async () => {
         await act(async () => {

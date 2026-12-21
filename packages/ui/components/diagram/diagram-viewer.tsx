@@ -88,58 +88,62 @@ export interface DiagramViewerProps {
   readonly theme: DiagramTheme;
   readonly comments: readonly DiagramComment[];
   /** A comment composed on a part. Absent: clicks open nothing. */
-  readonly onCreateComment?: DiagramCreateComment;
+  readonly onCreateComment?: DiagramCreateComment | undefined;
   /** Opt-in host capability: the composer handed to the host. A click on a
    * part reports it here (null when the draft closes) and no composer is
    * drawn; the host saves the comment and passes it back in `comments`.
    * Absent: unchanged. */
-  readonly onHostDraft?: (draft: DiagramHostDraft | null) => void;
+  readonly onHostDraft?: ((draft: DiagramHostDraft | null) => void) | undefined;
   /** Ask AI from the composer. Absent: the composer offers no Ask AI. */
-  readonly onAskAI?: DiagramAskAI;
+  readonly onAskAI?: DiagramAskAI | undefined;
   /** Save the pane's text. Absent: there is no Source pane. */
-  readonly onSave?: (source: string) => Promise<SaveResult>;
+  readonly onSave?: ((source: string) => Promise<SaveResult>) | undefined;
   /** With `onSave`: show the pane read-only (no edit access). */
-  readonly readOnlySource?: boolean;
+  readonly readOnlySource?: boolean | undefined;
   /** Whether the Source pane is open (the host owns the toggle). */
-  readonly sourceOpen?: boolean;
-  readonly selectedCommentId?: string | null;
-  readonly onSelectComment?: (id: string | null) => void;
+  readonly sourceOpen?: boolean | undefined;
+  readonly selectedCommentId?: string | null | undefined;
+  readonly onSelectComment?: ((id: string | null) => void) | undefined;
   /** The comments whose part is gone from the current render, once per
    * membership change, after every render. */
-  readonly onUnanchoredChange?: (ids: ReadonlySet<string>) => void;
+  readonly onUnanchoredChange?:
+    | ((ids: ReadonlySet<string>) => void)
+    | undefined;
   /** Every comment's verdict (true: its part is in this render), whenever
    * a verdict or the comment list changes. */
-  readonly onResolutionChange?: (
-    resolution: ReadonlyMap<string, boolean>
-  ) => void;
+  readonly onResolutionChange?:
+    | ((resolution: ReadonlyMap<string, boolean>) => void)
+    | undefined;
   /** Escape with no composer open and nothing selected: a popout closes. */
-  readonly onDismiss?: () => void;
+  readonly onDismiss?: (() => void) | undefined;
   /** A stable prefix for the rendered element ids; two viewers over one
    * document need two. */
-  readonly renderId?: string;
+  readonly renderId?: string | undefined;
   /** Lines to add so a comment's `sourceLine` names DOCUMENT lines: 0 when
    * the document is the diagram, the fence's opening line for a fence. */
-  readonly sourceLineOffset?: number;
+  readonly sourceLineOffset?: number | undefined;
   /** Shift-click targets one comment may also cover. Default 0: a comment
    * covers one part. */
-  readonly maxAdditionalTargets?: number;
+  readonly maxAdditionalTargets?: number | undefined;
   /** Commenting is off, and this is why (shown in place of the composer). */
-  readonly commentingDisabledReason?: string;
+  readonly commentingDisabledReason?: string | undefined;
   /** Bumped by the host's Retry after a failed engine load. */
-  readonly retryToken?: number;
+  readonly retryToken?: number | undefined;
   /** Every render state change (the host sizes itself, shows its own
    * pending or error chrome). */
-  readonly onRenderState?: (state: DiagramRenderState) => void;
+  readonly onRenderState?: ((state: DiagramRenderState) => void) | undefined;
   /** What to show while there is no svg yet (the first render pending, or
    * the first render failed). Default: a quiet status line. */
-  readonly renderFallback?: (state: DiagramRenderState) => ReactNode;
+  readonly renderFallback?:
+    | ((state: DiagramRenderState) => ReactNode)
+    | undefined;
   /** Take the keyboard on mount (a popout). */
-  readonly autoFocus?: boolean;
-  readonly className?: string;
+  readonly autoFocus?: boolean | undefined;
+  readonly className?: string | undefined;
   /** Classes for the canvas host. The canvas lets a finger scroll the page
    * past it (`touch-action: pan-y`); a viewer that owns the whole screen
    * passes `touch-none`. */
-  readonly canvasClassName?: string;
+  readonly canvasClassName?: string | undefined;
 }
 
 export function DiagramViewer({
@@ -183,9 +187,13 @@ export function DiagramViewer({
   const savedSource = hasPane ? draft.baseline : source;
   const sourceDirty = hasPane && draft.dirty;
 
-  const render = useDiagramRender(kind, renderId, rendered, theme, {
-    retryToken,
-  });
+  const render = useDiagramRender(
+    kind,
+    renderId,
+    rendered,
+    theme,
+    retryToken !== undefined ? { retryToken } : {}
+  );
   useEffect(() => {
     onRenderState?.(render);
   }, [onRenderState, render]);
@@ -334,10 +342,14 @@ export function DiagramViewer({
               sourceDirty={sourceDirty}
               submitting={commentsState.submitting}
               error={commentsState.submitError}
-              disabledReason={commentingDisabledReason}
+              {...(commentingDisabledReason !== undefined
+                ? { disabledReason: commentingDisabledReason }
+                : {})}
               onSubmit={(text) => void commentsState.submit(text)}
               onCancel={commentsState.cancel}
-              onAskAI={askFromComposer}
+              {...(askFromComposer !== undefined
+                ? { onAskAI: askFromComposer }
+                : {})}
             />
           )
         }
@@ -411,14 +423,16 @@ export function DiagramViewer({
             svgNode={render.svgNode}
             targetSelector={finder.targetSelector}
             pickTarget={commentsState.pickTarget}
-            className={canvasClassName}
+            {...(canvasClassName !== undefined
+              ? { className: canvasClassName }
+              : {})}
             dimmed={render.error !== null}
             onSvgRoot={onSvgRoot}
             onHoverElement={commentsState.setHoverElement}
             onClickElement={commentsState.clickElement}
             onEscape={onEscape}
             overlay={overlay}
-            autoFocus={autoFocus}
+            {...(autoFocus !== undefined ? { autoFocus } : {})}
           >
             {render.error !== null && (
               <div

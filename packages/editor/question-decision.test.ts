@@ -94,6 +94,9 @@ describe("questionAnswerRemapper (Edit Mode)", () => {
     `# Plan\n\nIntro.\n\n:::question\n${prompt}\n\n- [ ] A\n- [ ] B\n:::\n`;
   const blocks = parseMarkdownToBlocks(doc("Pick one?"));
   const [q] = indexQuestionBlocks(blocks);
+  if (!q || !blocks[1]) {
+    throw new Error("Expected indexed question and intro block");
+  }
   const answer = questionAnswerToAnnotation(
     q.blockId,
     {
@@ -121,6 +124,9 @@ describe("questionAnswerRemapper (Edit Mode)", () => {
       `# Plan\n\nA new paragraph.\n\n${doc("Pick one?").slice("# Plan\n\n".length)}`
     );
     const [moved] = indexQuestionBlocks(edited);
+    if (!moved) {
+      throw new Error("Expected moved question block");
+    }
     expect(moved.blockId).not.toBe(q.blockId);
     const remapped = questionAnswerRemapper(edited)(answer);
     expect(remapped.blockId).toBe(moved.blockId);

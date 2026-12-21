@@ -10,6 +10,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import * as useAIChatModule from "./use-ai-chat";
 import type { AITransport } from "./use-ai-chat";
 
@@ -50,8 +51,9 @@ let host: HTMLDivElement | null = null;
 afterEach(async () => {
   resetAITransport();
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   host?.remove();
@@ -59,15 +61,21 @@ afterEach(async () => {
   host = null;
 });
 
-async function mount(): Promise<{ current: HookResult | null }> {
-  host = document.createElement("div");
-  document.body.append(host);
+async function mount(): Promise<{ readonly current: HookResult }> {
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   const resultRef: { current: HookResult | null } = { current: null };
   await act(async () => {
-    root = createRoot(host);
-    root.render(<Harness resultRef={resultRef} />);
+    const r = createRoot(el);
+    root = r;
+    r.render(<Harness resultRef={resultRef} />);
   });
-  return resultRef;
+  return {
+    get current(): HookResult {
+      return must(resultRef.current, "useAIChat result");
+    },
+  };
 }
 
 describe.if(hasDom)("useAIChat — Ask this session", () => {
@@ -116,7 +124,7 @@ describe.if(hasDom)("useAIChat — Ask this session", () => {
     await act(async () => {
       await chat.current.ask({ prompt: "why?" });
     });
-    const busy = chat.current.messages[0];
+    const busy = at(chat.current.messages, 0);
     expect(busy.response.errorCode).toBe("agent_busy");
 
     await act(async () => {
@@ -128,7 +136,7 @@ describe.if(hasDom)("useAIChat — Ask this session", () => {
       busyPolicy: "wait",
     });
     expect(chat.current.messages).toHaveLength(1);
-    const answered = chat.current.messages[0].response;
+    const answered = at(chat.current.messages, 0).response;
     expect(answered.text).toBe("answer");
     expect(answered.error).toBeUndefined();
     expect(answered.status).toBeUndefined();
@@ -151,7 +159,7 @@ describe.if(hasDom)("useAIChat — Ask this session", () => {
     await act(async () => {
       await chat.current.ask({ prompt: "why?" });
     });
-    const { response } = chat.current.messages[0];
+    const { response } = at(chat.current.messages, 0);
     expect(response.text).toBe("Because ");
     expect(response.notice).toBe("NOTE-SENTINEL");
     expect(response.error).toBeUndefined();
@@ -181,7 +189,7 @@ describe.if(hasDom)("useAIChat — Ask this session", () => {
     await act(async () => {
       await chat.current.ask({ prompt: "q" });
     });
-    const questionId = chat.current.messages[0].question.id;
+    const questionId = at(chat.current.messages, 0).question.id;
     await act(async () => {
       await chat.current.retry(questionId, { providerId: "pi-sdk" });
     });
@@ -190,7 +198,7 @@ describe.if(hasDom)("useAIChat — Ask this session", () => {
       "session-bridge",
       "pi-sdk",
     ]);
-    expect(queries[1].sessionId).toBe("s2");
+    expect(at(queries, 1).sessionId).toBe("s2");
     expect(chat.current.sessionId).toBe("s2");
     expect(chat.current.messages.map((m) => m.response.text)).toEqual([
       "from pi-sdk",

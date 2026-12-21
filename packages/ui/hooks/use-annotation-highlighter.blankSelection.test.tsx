@@ -28,6 +28,7 @@ import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 
@@ -36,7 +37,6 @@ const hasDom = typeof document !== "undefined";
 // web-highlighter reads `window` at module-eval time; import lazily (the same
 // pattern every DOM-gated sibling of this hook uses).
 const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const useAnnotationHighlighter = mod?.useAnnotationHighlighter;
 type Report = import("./use-annotation-highlighter").AnnotationRestoreReport;
 
 const FIRST = "First paragraph alpha.";
@@ -63,6 +63,7 @@ function Harness({
   onReport?: (report: Report) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const { useAnnotationHighlighter } = must(mod, "mod");
   const hook = useAnnotationHighlighter({
     containerRef,
     annotations,
@@ -86,8 +87,9 @@ let errorListener: ((event: Event) => void) | null = null;
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -106,7 +108,7 @@ interface Mounted {
   container: HTMLElement;
   added: Annotation[];
   uncaught: string[];
-  hook: { current: HookHandle | null };
+  hook: { readonly current: HookHandle };
   reports: Report[];
 }
 
@@ -114,25 +116,27 @@ async function mount(
   mode: "redline" | "selection" | "comment",
   annotations: Annotation[] = []
 ): Promise<Mounted> {
-  host = document.createElement("div");
-  document.body.append(host);
+  const hostEl = document.createElement("div");
+  host = hostEl;
+  document.body.append(hostEl);
   const added: Annotation[] = [];
   const reports: Report[] = [];
-  const hook: { current: HookHandle | null } = { current: null };
-  root = createRoot(host);
+  const hookRef: { current: HookHandle | null } = { current: null };
+  const r = createRoot(hostEl);
+  root = r;
   await act(async () => {
-    root.render(
+    r.render(
       <Harness
         mode={mode}
         onAdd={(ann) => added.push(ann)}
-        hookRef={hook}
+        hookRef={hookRef}
         annotations={annotations}
-        onReport={(r) => reports.push(r)}
+        onReport={(report) => reports.push(report)}
       />
     );
   });
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((resolve) => setTimeout(resolve, 20));
   });
 
   // happy-dom reports an exception thrown inside a dispatched listener as an
@@ -148,17 +152,21 @@ async function mount(
   window.addEventListener("error", errorListener);
 
   return {
-    container: host.firstElementChild as HTMLElement,
+    container: hostEl.firstElementChild as HTMLElement,
     added,
     uncaught,
-    hook,
+    hook: {
+      get current(): HookHandle {
+        return must(hookRef.current, "hook");
+      },
+    },
     reports,
   };
 }
 
 const paragraphs = (container: HTMLElement) => ({
-  first: container.children[0] as HTMLElement,
-  second: container.children[1] as HTMLElement,
+  first: must(container.children[0], "first paragraph"),
+  second: must(container.children[1], "second paragraph"),
 });
 
 const select = (
@@ -170,7 +178,7 @@ const select = (
   const range = document.createRange();
   range.setStart(start, startOffset);
   range.setEnd(end, endOffset);
-  const selection = window.getSelection();
+  const selection = must(window.getSelection(), "selection");
   selection.removeAllRanges();
   selection.addRange(range);
   return selection;
@@ -196,9 +204,9 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       // non-collapsed selection that starts at the end of one block's text and
       // ends at the start of the next one's, carrying only the break between.
       const selection = select(
-        first.firstChild,
+        must(first.firstChild, "first text"),
         FIRST.length,
-        second.firstChild,
+        must(second.firstChild, "second text"),
         0
       );
       expect(selection.isCollapsed).toBe(false);
@@ -223,7 +231,12 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       // path from the boundary gesture to a stored `originalText: "\n"`.
       const { container, added, uncaught } = await mount("redline");
       const { first, second } = paragraphs(container);
-      select(first.firstChild, FIRST.length, second.firstChild, 0);
+      select(
+        must(first.firstChild, "first text"),
+        FIRST.length,
+        must(second.firstChild, "second text"),
+        0
+      );
 
       await pointerEnd(container);
 
@@ -242,7 +255,7 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       // `endOffset === childNodes.length` is legal in the DOM and is what a
       // browser reports for a double-click at the end of the last block.
       const selection = select(
-        first.firstChild,
+        must(first.firstChild, "first text"),
         0,
         first,
         first.childNodes.length
@@ -268,10 +281,10 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       const { container, added, uncaught } = await mount("selection");
       const { second } = paragraphs(container);
       const outside = document.createElement("div");
-      container.parentElement.append(outside);
+      must(container.parentElement, "parentElement").append(outside);
       expect(container.contains(outside)).toBe(false);
 
-      select(second.firstChild, SECOND.length, outside, 0);
+      select(must(second.firstChild, "second text"), SECOND.length, outside, 0);
       await pointerEnd(container);
 
       expect(uncaught).toEqual([]);
@@ -288,12 +301,13 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       // of a whole-paragraph selection, unchanged by this fix.
       const { container, added, uncaught } = await mount("redline");
       const { first } = paragraphs(container);
-      select(first.firstChild, 0, first.firstChild, FIRST.length);
+      const firstText = must(first.firstChild, "first text");
+      select(firstText, 0, firstText, FIRST.length);
 
       await pointerEnd(container);
 
       expect(added.length).toBe(1);
-      const ann = added[0];
+      const ann = at(added, 0);
       expect(ann.originalText).toBe(FIRST);
       expect(ann.type).toBe(AnnotationType.DELETION);
       expect(ann.blockId).toBe("block-1");
@@ -325,7 +339,12 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       // drop those everyday selections.
       const { container, added, uncaught } = await mount("redline");
       const { first, second } = paragraphs(container);
-      const selection = select(first.firstChild, 0, second, 0);
+      const selection = select(
+        must(first.firstChild, "first text"),
+        0,
+        second,
+        0
+      );
       expect(selection.isCollapsed).toBe(false);
       // Read before the gesture: committing in redline mode clears the selection.
       const quote = selection.toString();
@@ -334,7 +353,7 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       await pointerEnd(container);
 
       expect(added.length).toBe(1);
-      expect(added[0].originalText).toBe(quote);
+      expect(at(added, 0).originalText).toBe(quote);
       expect(uncaught).toEqual([]);
     }
   );
@@ -379,8 +398,7 @@ describe("useAnnotationHighlighter: restoring a stored blank quote (#881)", () =
         await new Promise((r) => setTimeout(r, 20));
       });
 
-      const last = reports[reports.length - 1];
-      expect(last).toBeDefined();
+      const last = must(reports[reports.length - 1], "last report");
       expect(last.attempted).not.toContain(BLANK_ROW.id);
       expect(last.unanchored).not.toContain(BLANK_ROW.id);
       expect(

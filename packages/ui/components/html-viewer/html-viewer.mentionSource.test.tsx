@@ -13,6 +13,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../../test-setup/assert";
 import type { Annotation } from "../../types";
 import type { MentionPerson, MentionSource } from "../../utils/mentions";
 
@@ -69,16 +70,18 @@ async function mountViewer(
   mentionSource: MentionSource | undefined,
   added: Annotation[]
 ) {
-  const { HtmlViewer } = htmlViewerModule;
-  host = document.createElement("div");
-  document.body.append(host);
+  const { HtmlViewer } = must(htmlViewerModule, "htmlViewerModule");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <HtmlViewer
         rawHtml="<html><body><p>Pinpoint target</p></body></html>"
         annotations={[]}
-        onAddAnnotation={(ann) => added.push(ann)}
+        onAddAnnotation={(ann: Annotation) => added.push(ann)}
         onSelectAnnotation={() => {}}
         selectedAnnotationId={null}
         mode="selection"
@@ -87,7 +90,7 @@ async function mountViewer(
       />
     );
   });
-  const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+  const iframe = el.querySelector<HTMLIFrameElement>("iframe");
   if (!iframe?.contentWindow) {
     throw new Error("HTML iframe missing");
   }
@@ -103,7 +106,7 @@ async function mountViewer(
       });
     },
     async openGlobalComposer() {
-      const button = host.querySelector<HTMLButtonElement>(
+      const button = el.querySelector<HTMLButtonElement>(
         'button[title="Add global comment"]'
       );
       if (!button) {

@@ -27,6 +27,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { at, must } from "../test-setup/assert";
 import { parseInertSvg } from "../test-setup/diagram-svg";
 import {
   DIAGRAM_TARGET_SELECTOR,
@@ -187,13 +188,16 @@ describe.if(hasDom)(
       });
       // Through the real element walk: a minimal flowchart svg in the
       // runtime's own id grammar.
-      const svg = parseInertSvg(
-        '<svg aria-roledescription="flowchart-v2">' +
-          '<g class="nodes"><g id="diagram-us-flowchart-user_login-0" class="node"><span class="nodeLabel">Login</span></g>' +
-          '<g id="diagram-us-flowchart-check_auth-1" class="node"><span class="nodeLabel">Auth?</span></g></g>' +
-          '<g class="edgePaths"><path id="diagram-us-L_user_login_check_auth_0" class="flowchart-link"/></g></svg>'
+      const svg = must(
+        parseInertSvg(
+          '<svg aria-roledescription="flowchart-v2">' +
+            '<g class="nodes"><g id="diagram-us-flowchart-user_login-0" class="node"><span class="nodeLabel">Login</span></g>' +
+            '<g id="diagram-us-flowchart-check_auth-1" class="node"><span class="nodeLabel">Auth?</span></g></g>' +
+            '<g class="edgePaths"><path id="diagram-us-L_user_login_check_auth_0" class="flowchart-link"/></g></svg>'
+        ),
+        "flowchart svg"
       );
-      const edge = svg.querySelector("path");
+      const edge = must(svg.querySelector("path"), "edge path");
       expect(targetFromElement(svg, edge, "diagram-us")).toEqual({
         family: "flowchart",
         kind: "edge",
@@ -298,8 +302,14 @@ describe.if(hasDom)("the other id-bearing families", () => {
     // or a message's text and its line are two targets.
     const svg = loadSvg("11-sequence-diagram");
     expect(diagramFamilyOf(svg)).toBe("sequence");
-    const top = svg.querySelector('rect.actor-top[name="H"]');
-    const bottom = svg.querySelector('rect.actor-bottom[name="H"]');
+    const top = must(
+      svg.querySelector('rect.actor-top[name="H"]'),
+      "actor top"
+    );
+    const bottom = must(
+      svg.querySelector('rect.actor-bottom[name="H"]'),
+      "actor bottom"
+    );
     const hook: DiagramTarget = {
       family: "sequence",
       kind: "node",
@@ -311,7 +321,12 @@ describe.if(hasDom)("the other id-bearing families", () => {
     expect(
       targetFromElement(
         svg,
-        bottom.parentElement.querySelector("text.actor"),
+        must(
+          must(bottom.parentElement, "bottom parent").querySelector(
+            "text.actor"
+          ),
+          "actor text"
+        ),
         RENDER_ID
       )
     ).toEqual(hook);
@@ -327,13 +342,17 @@ describe.if(hasDom)("the other id-bearing families", () => {
       to: "H",
       label: "ExitPlanMode",
     };
-    expect(targetFromElement(svg, lines[0], RENDER_ID)).toEqual(first);
+    expect(targetFromElement(svg, at(lines, 0), RENDER_ID)).toEqual(first);
     // The message TEXT is the same message: it is what a person clicks.
-    expect(targetFromElement(svg, texts[0], RENDER_ID)).toEqual(first);
-    expect(findDiagramTarget(svg, first, RENDER_ID)).toBe(lines[0]);
+    expect(targetFromElement(svg, at(texts, 0), RENDER_ID)).toEqual(first);
+    expect(findDiagramTarget(svg, first, RENDER_ID)).toBe(at(lines, 0));
 
     expect(
-      targetFromElement(svg, svg.querySelector("rect.note"), RENDER_ID)
+      targetFromElement(
+        svg,
+        must(svg.querySelector("rect.note"), "note rect"),
+        RENDER_ID
+      )
     ).toEqual({
       family: "sequence",
       kind: "node",
@@ -341,7 +360,11 @@ describe.if(hasDom)("the other id-bearing families", () => {
       label: "server stops on decision",
     });
     expect(
-      targetFromElement(svg, svg.querySelector("line.loopLine"), RENDER_ID)
+      targetFromElement(
+        svg,
+        must(svg.querySelector("line.loopLine"), "loopLine"),
+        RENDER_ID
+      )
     ).toEqual({
       family: "sequence",
       kind: "cluster",
@@ -349,7 +372,11 @@ describe.if(hasDom)("the other id-bearing families", () => {
       label: "alt [approved]",
     });
     expect(
-      targetFromElement(svg, svg.querySelector("rect.activation0"), RENDER_ID)
+      targetFromElement(
+        svg,
+        must(svg.querySelector("rect.activation0"), "activation0"),
+        RENDER_ID
+      )
     ).toBeNull();
   });
 
@@ -369,7 +396,7 @@ describe.if(hasDom)("the other id-bearing families", () => {
         },
         RENDER_ID
       )
-    ).toBe(lines[2]);
+    ).toBe(at(lines, 2));
     // The text was edited in place: nothing carries the label, the ordinal stands.
     expect(
       findDiagramTarget(
@@ -382,7 +409,7 @@ describe.if(hasDom)("the other id-bearing families", () => {
         },
         RENDER_ID
       )
-    ).toBe(lines[1]);
+    ).toBe(at(lines, 1));
     expect(
       findDiagramTarget(
         svg,
@@ -414,17 +441,20 @@ describe.if(hasDom)("the other id-bearing families", () => {
 
 describe.if(hasDom)("scrubDiagramSvg (the belt over the engine output)", () => {
   test("drops script elements, handler attributes, javascript: and data: references, and every anchor target", () => {
-    const svg = parseInertSvg(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="window.pwned=1">' +
-        "<script>window.pwned = 1</script>" +
-        '<a href="https://example.com/away" target="_blank"><g id="x-flowchart-B-1" class="node"><rect width="4" height="4"/></g></a>' +
-        '<g id="x-flowchart-A-0" class="node" onclick="window.pwned=1"><rect width="4" height="4"/></g>' +
-        '<a href="javascript:alert(1)"><text>t</text></a>' +
-        '<a href="#x-flowchart-A-0"><text>u</text></a>' +
-        '<image href="data:text/html,x" width="1" height="1"/>' +
-        '<image href="https://example.com/a.png" width="1" height="1"/>' +
-        '<iframe src="https://example.com"></iframe>' +
-        "</svg>"
+    const svg = must(
+      parseInertSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="window.pwned=1">' +
+          "<script>window.pwned = 1</script>" +
+          '<a href="https://example.com/away" target="_blank"><g id="x-flowchart-B-1" class="node"><rect width="4" height="4"/></g></a>' +
+          '<g id="x-flowchart-A-0" class="node" onclick="window.pwned=1"><rect width="4" height="4"/></g>' +
+          '<a href="javascript:alert(1)"><text>t</text></a>' +
+          '<a href="#x-flowchart-A-0"><text>u</text></a>' +
+          '<image href="data:text/html,x" width="1" height="1"/>' +
+          '<image href="https://example.com/a.png" width="1" height="1"/>' +
+          '<iframe src="https://example.com"></iframe>' +
+          "</svg>"
+      ),
+      "scrub svg"
     );
     scrubDiagramSvg(svg);
     const markup = svg.outerHTML;
@@ -444,8 +474,10 @@ describe.if(hasDom)("scrubDiagramSvg (the belt over the engine output)", () => {
     // the data: one before it lost its href.
     const images = [...svg.querySelectorAll("image")];
     expect(images).toHaveLength(2);
-    expect(images[0].hasAttribute("href")).toBe(false);
-    expect(images[1].getAttribute("href")).toBe("https://example.com/a.png");
+    expect(at(images, 0).hasAttribute("href")).toBe(false);
+    expect(at(images, 1).getAttribute("href")).toBe(
+      "https://example.com/a.png"
+    );
   });
 
   test("leaves a real fixture whole (no element, id or label is lost)", () => {
@@ -453,8 +485,8 @@ describe.if(hasDom)("scrubDiagramSvg (the belt over the engine output)", () => {
       join(FIXTURES, "06-flowchart-review-decision.svg"),
       "utf-8"
     );
-    const raw = parseInertSvg(markup);
-    const clean = parseInertSvg(markup);
+    const raw = must(parseInertSvg(markup), "raw svg");
+    const clean = must(parseInertSvg(markup), "clean svg");
     scrubDiagramSvg(clean);
     expect(clean.querySelectorAll("foreignObject").length).toBeGreaterThan(0);
     expect(clean.querySelectorAll("*").length).toBe(
@@ -473,10 +505,12 @@ describe.if(hasDom)("scrubDiagramSvg (the belt over the engine output)", () => {
 describe.if(hasDom)("edge labels, duplicate labels, and the hit layer", () => {
   test("an edge LABEL resolves to its edge (it is painted over the edge, and is where a person clicks it)", () => {
     const svg = loadSvg("06-flowchart-review-decision");
-    const label = [...svg.querySelectorAll("g.edgeLabel")].find((g) =>
-      g.textContent?.includes("Yes")
+    const label = must(
+      [...svg.querySelectorAll("g.edgeLabel")].find((g) =>
+        g.textContent?.includes("Yes")
+      ),
+      "Yes edge label"
     );
-    expect(label).toBeDefined();
     expect(targetFromElement(svg, label, RENDER_ID)).toEqual({
       family: "flowchart",
       kind: "edge",
@@ -495,11 +529,14 @@ describe.if(hasDom)("edge labels, duplicate labels, and the hit layer", () => {
   });
 
   test("the label fallback is skipped when two nodes carry the label (the first match is the wrong node half the time)", () => {
-    const svg = parseInertSvg(
-      '<svg xmlns="http://www.w3.org/2000/svg" aria-roledescription="flowchart-v2"><g class="nodes">' +
-        '<g id="r-flowchart-A-0" class="node"><text>Retry</text></g>' +
-        '<g id="r-flowchart-B-1" class="node"><text>Retry</text></g>' +
-        '<g id="r-flowchart-C-2" class="node"><text>Done</text></g></g></svg>'
+    const svg = must(
+      parseInertSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" aria-roledescription="flowchart-v2"><g class="nodes">' +
+          '<g id="r-flowchart-A-0" class="node"><text>Retry</text></g>' +
+          '<g id="r-flowchart-B-1" class="node"><text>Retry</text></g>' +
+          '<g id="r-flowchart-C-2" class="node"><text>Done</text></g></g></svg>'
+      ),
+      "dup label svg"
     );
     expect(
       findDiagramTarget(
@@ -527,13 +564,14 @@ describe.if(hasDom)("edge labels, duplicate labels, and the hit layer", () => {
     widenEdgeHitAreas(svg); // idempotent
     const layers = svg.querySelectorAll("[data-diagram-hit-layer]");
     expect(layers.length).toBe(1);
-    expect(svg.lastElementChild).toBe(layers[0]);
+    expect(svg.lastElementChild).toBe(at(layers, 0));
     const edges = [...svg.querySelectorAll("path.flowchart-link")];
-    const hits = [...layers[0].children];
+    const hits = [...at(layers, 0).children];
     expect(hits.length).toBe(edges.length);
     hits.forEach((hit, index) => {
-      expect(diagramHitSource(hit)).toBe(edges[index]);
-      expect(hit.getAttribute("d")).toBe(edges[index].getAttribute("d"));
+      const edge = at(edges, index);
+      expect(diagramHitSource(hit)).toBe(edge);
+      expect(hit.getAttribute("d")).toBe(edge.getAttribute("d"));
       const names = [...hit.attributes].map((a) => a.name).sort();
       expect(names.filter((n) => n.startsWith("data-"))).toEqual([
         "data-diagram-hit",
@@ -548,14 +586,17 @@ describe.if(hasDom)("edge labels, duplicate labels, and the hit layer", () => {
     expect(svg.querySelectorAll('[data-id="L_D_M_0"]').length).toBe(
       dataIdBefore
     );
-    expect(diagramHitSource(edges[0])).toBeNull();
+    expect(diagramHitSource(at(edges, 0))).toBeNull();
   });
 
   test("a hit path in a nested group carries every ancestor transform, outermost first", () => {
-    const svg = parseInertSvg(
-      '<svg xmlns="http://www.w3.org/2000/svg"><g transform="translate(10,20)"><g class="root" transform="translate(5,5)">' +
-        '<g class="edgePaths"><path class="flowchart-link" d="M0,0L10,10" transform="scale(2)"/></g></g></g>' +
-        '<g class="edge"><path d="M0,0L1,1"/></g></svg>'
+    const svg = must(
+      parseInertSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg"><g transform="translate(10,20)"><g class="root" transform="translate(5,5)">' +
+          '<g class="edgePaths"><path class="flowchart-link" d="M0,0L10,10" transform="scale(2)"/></g></g></g>' +
+          '<g class="edge"><path d="M0,0L1,1"/></g></svg>'
+      ),
+      "nested hit svg"
     );
     widenEdgeHitAreas(svg);
     const hits = [...svg.querySelectorAll("[data-diagram-hit]")];
@@ -587,15 +628,21 @@ describe.if(hasDom)(
     });
 
     test("the scrub applies it to the mounted tree, and every rule Mermaid itself emitted survives", () => {
-      const hostile = parseInertSvg(
-        '<svg xmlns="http://www.w3.org/2000/svg" id="d1"><style>@import url(//evil.example/x.css); #victim{color:red!important} #d1 .node{fill:red}</style><g class="node"/></svg>'
+      const hostile = must(
+        parseInertSvg(
+          '<svg xmlns="http://www.w3.org/2000/svg" id="d1"><style>@import url(//evil.example/x.css); #victim{color:red!important} #d1 .node{fill:red}</style><g class="node"/></svg>'
+        ),
+        "hostile svg"
       );
       scrubDiagramSvg(hostile);
       expect(hostile.querySelector("style")?.textContent).toBe(
         "#d1 .node{fill:red}"
       );
-      const onlyHostile = parseInertSvg(
-        '<svg xmlns="http://www.w3.org/2000/svg" id="d2"><style>#victim{color:red}</style></svg>'
+      const onlyHostile = must(
+        parseInertSvg(
+          '<svg xmlns="http://www.w3.org/2000/svg" id="d2"><style>#victim{color:red}</style></svg>'
+        ),
+        "onlyHostile svg"
       );
       scrubDiagramSvg(onlyHostile);
       expect(onlyHostile.querySelector("style")).toBeNull();
@@ -609,9 +656,15 @@ describe.if(hasDom)(
         "15-requirement-diagram",
       ]) {
         const svg = loadSvg(name);
-        const before = svg.querySelector("style").textContent;
+        const before = must(
+          svg.querySelector("style")?.textContent,
+          `${name} style before`
+        );
         scrubDiagramSvg(svg);
-        const after = svg.querySelector("style").textContent;
+        const after = must(
+          svg.querySelector("style")?.textContent,
+          `${name} style after`
+        );
         const rules = (text: string) => (text.match(/\{/gu) ?? []).length;
         expect(rules(after)).toBe(rules(before));
         expect(after.replaceAll(/\s+/gu, "")).toBe(

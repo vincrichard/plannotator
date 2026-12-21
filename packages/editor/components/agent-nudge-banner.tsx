@@ -11,7 +11,7 @@ export interface AgentNudgeBannerProps {
   message: string;
   onDismiss: () => void;
   /** Offered when the agent has comments in the panel and it is closed. */
-  onShowComments?: () => void;
+  onShowComments?: (() => void) | undefined;
 }
 
 export const AgentNudgeBanner: React.FC<AgentNudgeBannerProps> = ({

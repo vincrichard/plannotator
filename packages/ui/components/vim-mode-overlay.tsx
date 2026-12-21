@@ -29,7 +29,7 @@ export interface VimModeOverlayProps {
   activeTarget: SemanticTarget | null;
   helpOpen: boolean;
   onHelpOpenChange: (open: boolean) => void;
-  onKeyPanelHide?: () => void;
+  onKeyPanelHide?: (() => void) | undefined;
   onHudFocusLeave: () => void;
 }
 

@@ -162,8 +162,8 @@ export const DiffFileTreeFileRowContent: React.FC<{
       {leading}
       <ChangeTypeLetter
         status={file.status}
-        oldPath={file.oldPath}
-        untracked={untracked}
+        {...(file.oldPath !== undefined ? { oldPath: file.oldPath } : {})}
+        {...(untracked !== undefined ? { untracked } : {})}
       />
       <span className="truncate">{name}</span>
       {afterName}
@@ -331,26 +331,34 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
 
       if (e.key === "j" || e.key === "ArrowDown") {
         e.preventDefault();
-        if (pos < filesInOrder.length - 1) {
-          selectFile(filesInOrder[pos + 1]);
+        const nextFile = filesInOrder[pos + 1];
+        if (nextFile !== undefined) {
+          selectFile(nextFile);
         }
         return;
       }
       if (e.key === "k" || e.key === "ArrowUp") {
         e.preventDefault();
-        if (pos > 0) {
-          selectFile(filesInOrder[pos - 1]);
+        const prevFile = filesInOrder[pos - 1];
+        if (pos > 0 && prevFile !== undefined) {
+          selectFile(prevFile);
         }
         return;
       }
       if (e.key === "Home") {
         e.preventDefault();
-        selectFile(filesInOrder[0]);
+        const firstFile = filesInOrder[0];
+        if (firstFile !== undefined) {
+          selectFile(firstFile);
+        }
         return;
       }
       if (e.key === "End") {
         e.preventDefault();
-        selectFile(filesInOrder[filesInOrder.length - 1]);
+        const lastFile = filesInOrder[filesInOrder.length - 1];
+        if (lastFile !== undefined) {
+          selectFile(lastFile);
+        }
         return;
       }
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") {

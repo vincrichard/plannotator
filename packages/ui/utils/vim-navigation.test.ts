@@ -252,7 +252,11 @@ describe.if(hasDom)("canonical semantic target graph", () => {
     const inlineTarget = resolveSemanticTargetAtPoint(graph, strong);
     expect(inlineTarget?.key).toBe("intro:inline:0");
     expect(resolveSemanticTargetAtPoint(graph, intro)?.key).toBe("intro:block");
-    expect(inlineTarget).toBe(graph.byKey.get("intro:inline:0"));
+    const expectedInline = graph.byKey.get("intro:inline:0");
+    if (!expectedInline) {
+      throw new Error("expected intro:inline:0");
+    }
+    expect(inlineTarget).toBe(expectedInline);
     expect(
       inlineTarget && createSemanticTargetRange(inlineTarget)?.toString()
     ).toBe("bravo");

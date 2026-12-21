@@ -7,6 +7,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { at } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { fromShareable, toShareable } from "./sharing";
@@ -38,8 +39,8 @@ describe("sharing and inReplyTo", () => {
     expect(JSON.stringify(shareable)).not.toContain("inReplyTo");
     const restored = fromShareable(shareable);
     expect(restored.length).toBe(2);
-    expect(restored[1].originalText).toBe("quote");
-    expect(restored[1].text).toBe("Reply");
-    expect(restored[1].inReplyTo).toBeUndefined();
+    expect(at(restored, 1).originalText).toBe("quote");
+    expect(at(restored, 1).text).toBe("Reply");
+    expect(at(restored, 1).inReplyTo).toBeUndefined();
   });
 });

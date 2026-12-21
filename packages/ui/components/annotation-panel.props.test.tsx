@@ -33,18 +33,21 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement): Promise<void> {
-  host = document.createElement("div");
-  document.body.append(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(ui);
+    const r = createRoot(el);
+    root = r;
+    r.render(ui);
   });
 }
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -148,7 +151,7 @@ describe("AnnotationPanel consumer props", () => {
         '[data-annotation-card-footer="true"]'
       );
       expect(slot).not.toBeNull();
-      expect(slot.textContent).toContain("reply to a1");
+      expect(slot?.textContent).toContain("reply to a1");
 
       const replyBtn = document.querySelector(
         '[data-testid="reply"]'

@@ -925,8 +925,12 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     if (!capabilities || availableModes.length === 0) {
       return;
     }
-    if (!selectedMode || !availableModes.includes(selectedMode)) {
-      setSelectedMode(availableModes[0]);
+    const firstMode = availableModes[0];
+    if (
+      (!selectedMode || !availableModes.includes(selectedMode)) &&
+      firstMode
+    ) {
+      setSelectedMode(firstMode);
     }
     if (firstAvailableReviewEngine && !reviewEngineAvailable(reviewEngine)) {
       setReviewEngine(firstAvailableReviewEngine);
@@ -1711,7 +1715,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
         {pendingLaunch && (
           <PendingLaunchCard
             label={pendingLaunch.label}
-            provider={pendingLaunch.provider}
+            {...(pendingLaunch.provider !== undefined
+              ? { provider: pendingLaunch.provider }
+              : {})}
             startedAt={pendingLaunch.startedAt}
           />
         )}
@@ -1741,20 +1747,20 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
               onToggle={() => {
                 setExpandedJobId(expandedJobId === job.id ? null : job.id);
               }}
-              onViewDetails={
-                onOpenJobDetail
-                  ? () => {
+              {...(onOpenJobDetail
+                ? {
+                    onViewDetails: () => {
                       onOpenJobDetail(job.id);
-                    }
-                  : undefined
-              }
-              onOpenGuide={
-                onOpenGuide && (canOpenGuideJob?.(job) ?? true)
-                  ? () => {
+                    },
+                  }
+                : {})}
+              {...(onOpenGuide && (canOpenGuideJob?.(job) ?? true)
+                ? {
+                    onOpenGuide: () => {
                       onOpenGuide(job.id);
-                    }
-                  : undefined
-              }
+                    },
+                  }
+                : {})}
             />
           ))
         )}

@@ -19,6 +19,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
@@ -28,7 +29,6 @@ const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.consumer.test).
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer;
 
 const MARKDOWN = [
   "> [!TIP]",
@@ -48,13 +48,16 @@ interface ViewerHandle {
   applySharedAnnotations: (annotations: Annotation[]) => void;
 }
 
-async function mount(): Promise<React.RefObject<ViewerHandle | null>> {
-  host = document.createElement("div");
-  document.body.append(host);
+async function mount(): Promise<{ readonly current: ViewerHandle }> {
+  const { Viewer } = must(viewerMod, "viewerMod");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   const ref = React.createRef<ViewerHandle>();
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <Viewer
         ref={ref as never}
         blocks={parseMarkdownToBlocks(MARKDOWN)}
@@ -69,13 +72,18 @@ async function mount(): Promise<React.RefObject<ViewerHandle | null>> {
       />
     );
   });
-  return ref;
+  return {
+    get current(): ViewerHandle {
+      return must(ref.current, "viewer handle");
+    },
+  };
 }
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -112,7 +120,7 @@ function preUpgradeDraft(): Annotation {
     throw new Error("Alert body paragraph did not render");
   }
   const drifted = paragraphs[index + 1];
-  const textOffset = (paragraphs[index].textContent ?? "").indexOf(QUOTE);
+  const textOffset = (at(paragraphs, index).textContent ?? "").indexOf(QUOTE);
   // The stale index must land on real, longer text, or the restore would fail
   // for want of a target rather than because it resolved onto the wrong one.
   if (

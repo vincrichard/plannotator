@@ -22,6 +22,7 @@ import React, { useState, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../../test-setup/assert";
 import { parseMarkdownToBlocks } from "../../utils/parser";
 import { BlockRenderer } from "../block-renderer";
 
@@ -135,17 +136,19 @@ let host: HTMLDivElement | null = null;
 async function mount(node: React.ReactElement) {
   host = document.createElement("div");
   document.body.append(host);
-  root = createRoot(host);
+  const nextRoot = createRoot(host);
+  root = nextRoot;
   await act(async () => {
-    root.render(node);
+    nextRoot.render(node);
   });
   return host;
 }
 
 afterEach(async () => {
   if (root) {
+    const activeRoot = root;
     await act(async () => {
-      root.unmount();
+      activeRoot.unmount();
     });
   }
   host?.remove();
@@ -154,22 +157,37 @@ afterEach(async () => {
   saves = [];
 });
 
-const cards = (el: HTMLElement) => [
-  ...el.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]"),
-];
+const cards = (
+  el: HTMLElement
+): [HTMLFieldSetElement, HTMLFieldSetElement, HTMLFieldSetElement] => {
+  const found = [
+    ...el.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]"),
+  ];
+  return [at(found, 0), at(found, 1), at(found, 2)];
+};
 const button = (card: HTMLElement, label: string) =>
   [...card.querySelectorAll("button")].find((b) => b.textContent === label);
 const radio = (card: HTMLElement, label: string) =>
-  [...card.querySelectorAll("label")]
-    .find((l) => l.textContent?.includes(label))
-    .querySelector("input");
+  must(
+    must(
+      [...card.querySelectorAll("label")].find((l) =>
+        l.textContent?.includes(label)
+      ),
+      `label "${label}"`
+    ).querySelector("input"),
+    `input for "${label}"`
+  );
 const checkedLabel = (card: HTMLElement) =>
   card.querySelector<HTMLInputElement>("input:checked")?.closest("label")
     ?.textContent ?? null;
 
-async function click(el: Element) {
+async function click(el: Element | null | undefined) {
+  const target = must(el, "click target");
+  if (!(target instanceof HTMLElement)) {
+    throw new Error("Expected HTMLElement click target");
+  }
   await act(async () => {
-    (el as HTMLElement).click();
+    target.click();
   });
 }
 
@@ -194,8 +212,11 @@ describe("QuestionBlock decision lines", () => {
       const el = await mount(<Harness />);
       const linked = cards(el)[1];
       expect(linked.dataset.questionDecision).toBe("recorded");
-      const a = linked.querySelector<HTMLAnchorElement>(
-        "[data-question-decision-row] a"
+      const a = must(
+        linked.querySelector<HTMLAnchorElement>(
+          "[data-question-decision-row] a"
+        ),
+        "decision link"
       );
       expect(a.getAttribute("href")).toBe("https://ws.example/decisions/dec_1");
       expect(a.target).toBe("_blank");
@@ -219,7 +240,7 @@ describe("QuestionBlock footer slot", () => {
           </button>
         ) : null;
       };
-      const [first] = indexQuestionBlocks(parseMarkdownToBlocks(DOC));
+      const first = at(indexQuestionBlocks(parseMarkdownToBlocks(DOC)), 0);
       const saved: QuestionAnswer = {
         v: 1,
         key: first.question.key,
@@ -236,7 +257,7 @@ describe("QuestionBlock footer slot", () => {
       );
       const [card, second] = cards(el);
       expect(seen).toContainEqual([first.question.key, ["Server"]]);
-      const action = button(card, "host-action");
+      const action = must(button(card, "host-action"), "host-action button");
       expect(action.disabled).toBe(false);
       await click(action);
       expect(clicked).toBe(1);
@@ -262,8 +283,10 @@ describe("QuestionBlock explicit save mode", () => {
 
       await click(button(card, "Save answer"));
       expect(saves).toHaveLength(1);
-      expect(saves[0][0]).toBe(card.dataset.questionKey);
-      expect(saves[0][1]?.selected).toEqual(["No"]);
+      expect(at(saves, 0)[0]).toBe(
+        must(card.dataset.questionKey, "questionKey")
+      );
+      expect(at(saves, 0)[1]?.selected).toEqual(["No"]);
       // Saved: the save bar goes away and the host's answer is what shows.
       expect(button(cards(el)[2], "Save answer")).toBeUndefined();
       expect(checkedLabel(cards(el)[2])).toContain("No");
@@ -271,7 +294,7 @@ describe("QuestionBlock explicit save mode", () => {
   );
 
   test.skipIf(!hasDom)("Cancel returns to the host answer", async () => {
-    const [, , plain] = indexQuestionBlocks(parseMarkdownToBlocks(DOC));
+    const plain = at(indexQuestionBlocks(parseMarkdownToBlocks(DOC)), 2);
     const saved: QuestionAnswer = {
       v: 1,
       key: plain.question.key,
@@ -303,7 +326,7 @@ describe("QuestionBlock explicit save mode", () => {
       await click(radio(cards(el)[2], "Yes"));
       await click(button(cards(el)[2], "Save answer"));
       expect(checkedLabel(cards(el)[2])).toContain("Yes");
-      const retry = button(cards(el)[2], "Save answer");
+      const retry = must(button(cards(el)[2], "Save answer"), "retry button");
       expect(retry.disabled).toBe(false);
       fail = false;
       await click(retry);
@@ -325,12 +348,14 @@ describe("QuestionBlock explicit save mode", () => {
       const el = await mount(<Harness save={() => {}} saveLabel={saveLabel} />);
       const card = cards(el)[2];
       await click(radio(card, "No"));
-      const { prompt } = indexQuestionBlocks(parseMarkdownToBlocks(DOC))[2]
-        .question;
+      const { prompt } = at(
+        indexQuestionBlocks(parseMarkdownToBlocks(DOC)),
+        2
+      ).question;
       const saveButton = button(cards(el)[2], `host-save:${prompt}`);
       expect(saveButton).toBeDefined();
       expect(button(cards(el)[2], "Save answer")).toBeUndefined();
-      expect(asked).toContain(card.dataset.questionKey);
+      expect(asked).toContain(must(card.dataset.questionKey, "questionKey"));
       await click(saveButton);
       expect(saves).toHaveLength(1);
     }

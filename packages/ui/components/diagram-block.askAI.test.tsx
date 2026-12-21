@@ -30,6 +30,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import type { Annotation, Block } from "../types";
 import {
@@ -175,12 +176,18 @@ function fence(): Block {
   return block;
 }
 
+function getHost(): HTMLElement {
+  return must(host, "host");
+}
+
 async function mount(element: React.ReactElement): Promise<void> {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const nextHost = document.createElement("div");
+  host = nextHost;
+  document.body.append(nextHost);
+  const nextRoot = createRoot(nextHost);
+  root = nextRoot;
   await act(async () => {
-    root.render(element);
+    nextRoot.render(element);
   });
 }
 
@@ -220,8 +227,8 @@ function pointer(type: string, target: Element): void {
   );
 }
 
-async function clickNodeD(scope: ParentNode): Promise<void> {
-  const node = scope.querySelector('[id$="-flowchart-D-1"]');
+async function clickNodeD(scope: ParentNode | null): Promise<void> {
+  const node = must(scope, "scope").querySelector('[id$="-flowchart-D-1"]');
   if (node === null) {
     throw new Error("no node D");
   }
@@ -231,24 +238,26 @@ async function clickNodeD(scope: ParentNode): Promise<void> {
   });
 }
 
-function typeText(scope: ParentNode, text: string): Promise<void> {
-  const textarea = scope.querySelector<HTMLTextAreaElement>(
+function typeText(scope: ParentNode | null, text: string): Promise<void> {
+  const textarea = must(scope, "scope").querySelector<HTMLTextAreaElement>(
     "[data-diagram-composer] textarea"
   );
   if (textarea === null) {
     throw new Error("no composer");
   }
+  const setter = must(
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
+      ?.set,
+    "textarea value setter"
+  );
   return act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value"
-    ).set.call(textarea, text);
+    setter.call(textarea, text);
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 
-function askButton(scope: ParentNode): HTMLButtonElement | null {
-  return scope.querySelector<HTMLButtonElement>(
+function askButton(scope: ParentNode | null): HTMLButtonElement | null {
+  return must(scope, "scope").querySelector<HTMLButtonElement>(
     "[data-diagram-composer] [data-diagram-ask-ai]"
   );
 }
@@ -276,22 +285,22 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
       />
     );
     await waitFor(() => {
-      expect(host.querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
+      expect(getHost().querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
     });
-    await clickNodeD(host);
+    await clickNodeD(getHost());
     await waitFor(() => {
-      expect(askButton(host)).not.toBeNull();
+      expect(askButton(getHost())).not.toBeNull();
     });
-    expect(askButton(host).disabled).toBe(true);
-    await typeText(host, "Why does Revise loop back?");
-    expect(askButton(host).disabled).toBe(false);
+    expect(must(askButton(getHost()), "ask button").disabled).toBe(true);
+    await typeText(getHost(), "Why does Revise loop back?");
+    expect(must(askButton(getHost()), "ask button").disabled).toBe(false);
     await act(async () => {
-      askButton(host).click();
+      must(askButton(getHost()), "ask button").click();
     });
     await waitFor(() => {
       expect(asked).toHaveLength(1);
     });
-    const { question, context } = asked[0];
+    const { question, context } = at(asked, 0);
     expect(question).toBe("Why does Revise loop back?");
     expect(context.kind).toBe("selection");
     expect(context.text).toBe("Approve?");
@@ -303,7 +312,7 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
     expect(context.detail).toContain("U([Reviewer]) --> D{Approve?}");
     // Asked, not saved: no comment lands, and the composer closes.
     await waitFor(() => {
-      expect(host.querySelector("[data-diagram-composer]")).toBeNull();
+      expect(getHost().querySelector("[data-diagram-composer]")).toBeNull();
     });
     expect(added).toEqual([]);
   });
@@ -319,21 +328,21 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
       />
     );
     await waitFor(() => {
-      expect(host.querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
+      expect(getHost().querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
     });
-    await clickNodeD(host);
+    await clickNodeD(getHost());
     await waitFor(() => {
-      expect(askButton(host)).not.toBeNull();
+      expect(askButton(getHost())).not.toBeNull();
     });
-    await typeText(host, "still here?");
+    await typeText(getHost(), "still here?");
     await act(async () => {
-      askButton(host).click();
+      must(askButton(getHost()), "ask button").click();
     });
     await settle();
     expect(
-      host.querySelector<HTMLTextAreaElement>(
+      getHost().querySelector<HTMLTextAreaElement>(
         "[data-diagram-composer] textarea"
-      ).value
+      )?.value
     ).toBe("still here?");
   });
 
@@ -354,23 +363,29 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
       />
     );
     await waitFor(() => {
-      expect(host.querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
+      expect(getHost().querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
     });
-    await clickNodeD(host);
+    await clickNodeD(getHost());
     await waitFor(() => {
-      expect(askButton(host)).not.toBeNull();
+      expect(askButton(getHost())).not.toBeNull();
     });
-    await typeText(host, "pending question");
+    await typeText(getHost(), "pending question");
     await act(async () => {
-      askButton(host).click();
+      must(askButton(getHost()), "ask button").click();
     });
-    const composer = host.querySelector("[data-diagram-composer]");
-    const comment = [...composer.querySelectorAll("button")].find(
-      (b) => b.textContent === "Comment"
+    const composer = must(
+      getHost().querySelector("[data-diagram-composer]"),
+      "composer"
+    );
+    const comment = must(
+      [...composer.querySelectorAll("button")].find(
+        (b) => b.textContent === "Comment"
+      ),
+      "Comment button"
     );
     expect(comment.disabled).toBe(true);
     await act(async () => {
-      composer.querySelector("textarea").dispatchEvent(
+      must(composer.querySelector("textarea"), "textarea").dispatchEvent(
         new KeyboardEvent("keydown", {
           key: "Enter",
           bubbles: true,
@@ -394,13 +409,13 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
       <MermaidBlock block={block} annotations={[]} onAddAnnotation={noop} />
     );
     await waitFor(() => {
-      expect(host.querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
+      expect(getHost().querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
     });
-    await clickNodeD(host);
+    await clickNodeD(getHost());
     await waitFor(() => {
-      expect(host.querySelector("[data-diagram-composer]")).not.toBeNull();
+      expect(getHost().querySelector("[data-diagram-composer]")).not.toBeNull();
     });
-    expect(askButton(host)).toBeNull();
+    expect(askButton(getHost())).toBeNull();
   });
 
   test("asking from the popout closes it, so the answer is not hidden behind it", async () => {
@@ -417,29 +432,37 @@ describe.if(hasDom)("DiagramBlock: Ask AI from a diagram comment", () => {
       />
     );
     await waitFor(() => {
-      expect(host.querySelector("[data-diagram-expand]")).not.toBeNull();
+      expect(getHost().querySelector("[data-diagram-expand]")).not.toBeNull();
     });
     await act(async () => {
-      host.querySelector<HTMLButtonElement>("[data-diagram-expand]").click();
+      must(
+        getHost().querySelector<HTMLButtonElement>("[data-diagram-expand]"),
+        "expand button"
+      ).click();
     });
     await waitFor(() => {
       expect(
         document.querySelector('[data-diagram-popout] [id$="-flowchart-D-1"]')
       ).not.toBeNull();
     });
-    const popout = document.querySelector("[data-diagram-popout]");
+    const popout = must(
+      document.querySelector("[data-diagram-popout]"),
+      "popout"
+    );
     await clickNodeD(popout);
     await waitFor(() => {
       expect(askButton(popout)).not.toBeNull();
     });
     await typeText(popout, "from the popout");
     await act(async () => {
-      askButton(popout).click();
+      must(askButton(popout), "popout ask button").click();
     });
     await waitFor(() => {
       expect(asked).toHaveLength(1);
     });
-    expect(asked[0].context.detail).toContain(`(D), line ${D_DOCUMENT_LINE}`);
+    expect(at(asked, 0).context.detail).toContain(
+      `(D), line ${D_DOCUMENT_LINE}`
+    );
     await waitFor(() => {
       expect(document.querySelector("[data-diagram-popout]")).toBeNull();
     });

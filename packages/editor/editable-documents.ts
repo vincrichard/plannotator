@@ -21,35 +21,37 @@ export interface SavedFileChange {
   basename: string;
   beforeText: string;
   afterText: string;
-  beforeHash?: string;
-  afterHash?: string;
+  beforeHash?: string | undefined;
+  afterHash?: string | undefined;
 }
 
 export interface EditableDocumentRecord {
   key: string;
-  path?: string;
+  path?: string | undefined;
   basename: string;
   sourceSave: SourceSaveCapability | null;
   sessionOpenText: string;
-  sessionOpenHash?: string;
+  sessionOpenHash?: string | undefined;
   diskBaseline: string;
   currentText: string;
   editMountText: string;
   saveStatus: EditableDocumentSaveStatus;
-  lastKnownHash?: string;
-  lastKnownMtimeMs?: number;
-  savedChange?: SavedFileChange;
-  missingOnDisk?: boolean;
-  diskConflict?: {
-    text: string;
-    sourceSave: EnabledSourceSaveCapability;
-  };
-  error?: string;
+  lastKnownHash?: string | undefined;
+  lastKnownMtimeMs?: number | undefined;
+  savedChange?: SavedFileChange | undefined;
+  missingOnDisk?: boolean | undefined;
+  diskConflict?:
+    | {
+        text: string;
+        sourceSave: EnabledSourceSaveCapability;
+      }
+    | undefined;
+  error?: string | undefined;
 }
 
 export interface EditableDocumentStatus {
   key: string;
-  path?: string;
+  path?: string | undefined;
   status: EditableDocumentSaveStatus;
   dirty: boolean;
   conflict: boolean;
@@ -61,7 +63,7 @@ export interface EditableDocumentDraftData {
   sessionOpenText: string;
   diskBaseline: string;
   currentText: string;
-  savedChange?: SavedFileChangeDraftData;
+  savedChange?: SavedFileChangeDraftData | undefined;
 }
 
 export interface SavedFileChangeDraftData extends SavedFileChange {
@@ -78,8 +80,8 @@ export interface MarkSavedInput {
   key: string;
   text: string;
   sourceSave: EnabledSourceSaveCapability;
-  savedChangeBaseText?: string;
-  savedChangeBaseHash?: string;
+  savedChangeBaseText?: string | undefined;
+  savedChangeBaseHash?: string | undefined;
 }
 
 export interface DiskSnapshotInput {

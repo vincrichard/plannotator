@@ -41,7 +41,7 @@ function override(target: object, key: string, value: unknown): void {
 
 afterEach(() => {
   while (restorers.length > 0) {
-    restorers.pop()();
+    restorers.pop()?.();
   }
 });
 
@@ -217,7 +217,7 @@ describe("copyTextToClipboard", () => {
       override(navigator, "clipboard", undefined);
       // Simulate a real execCommand('copy'): dispatch a copy event so the
       // helper's listener runs, then report success only if it set data.
-      let captured: string | null = null;
+      const captured: { value: string | null } = { value: null };
       const execCommand = mock((command: string) => {
         if (command !== "copy") {
           return false;
@@ -226,17 +226,17 @@ describe("copyTextToClipboard", () => {
         Object.defineProperty(event, "clipboardData", {
           value: {
             setData: (_type: string, data: string) => {
-              captured = data;
+              captured.value = data;
             },
           },
         });
         document.dispatchEvent(event);
-        return captured !== null;
+        return captured.value !== null;
       });
       override(document, "execCommand", execCommand);
 
       await expect(copyTextToClipboard("payload text")).resolves.toBe(true);
-      expect(captured).toBe("payload text");
+      expect(captured.value).toBe("payload text");
     }
   );
 });

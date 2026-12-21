@@ -13,6 +13,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at } from "../../test-setup/assert";
 import type { Annotation } from "../../types";
 
 const hasDom = typeof document !== "undefined";
@@ -42,6 +43,9 @@ function Harness({
   onAdd: (a: Annotation) => void;
 }) {
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
+  if (!hookModule) {
+    throw new Error("hookModule missing");
+  }
   const result = hookModule.useHtmlAnnotation({
     iframeRef,
     enabled: true,
@@ -67,7 +71,7 @@ function mount(
   root = createRoot(host);
   return new Promise((resolve) => {
     act(() => {
-      root.render(
+      root?.render(
         <Harness
           onAdd={onAdd}
           onResult={(result, iframe) => {
@@ -103,7 +107,7 @@ describe.if(hasDom)("useHtmlAnnotation minted ids", () => {
       first.result.handleCommentSubmit("minted");
     });
     expect(added.length).toBe(1);
-    expect(first.result.createdAnnotationIds.has(added[0].id)).toBe(true);
+    expect(first.result.createdAnnotationIds.has(at(added, 0).id)).toBe(true);
 
     act(() => {
       root?.unmount();

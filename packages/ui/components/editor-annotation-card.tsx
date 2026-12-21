@@ -16,8 +16,8 @@ type EditorAnnotationVariant = "plan" | "code-review";
 interface EditorAnnotationCardProps {
   annotation: EditorAnnotation;
   /** Omit to render the card read-only (no delete affordance). */
-  onDelete?: () => void;
-  variant?: EditorAnnotationVariant;
+  onDelete?: (() => void) | undefined;
+  variant?: EditorAnnotationVariant | undefined;
 }
 
 export const EditorAnnotationCard: React.FC<EditorAnnotationCardProps> = ({

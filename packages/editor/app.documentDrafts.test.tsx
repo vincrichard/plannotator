@@ -92,7 +92,7 @@ interface Recorded {
   method: string;
   path: string;
   search: string;
-  body?: string;
+  body?: string | undefined;
 }
 const requests: Recorded[] = [];
 
@@ -102,56 +102,62 @@ let documentCopy: { status: number; body: unknown } = {
   body: { found: true, annotations: [SAVED_COMMENT], globalAttachments: [] },
 };
 
-const fakeFetch: typeof fetch = async (input, init) => {
-  const rawUrl = input instanceof Request ? input.url : String(input);
-  if (rawUrl.startsWith("https://api.github.com/")) {
-    return new Response(null, { status: 404 });
-  }
-  const url = new URL(rawUrl, "http://localhost");
-  const method = (init?.method ?? "GET").toUpperCase();
-  requests.push({
-    method,
-    path: url.pathname,
-    search: url.search,
-    body: typeof init?.body === "string" ? init.body : undefined,
-  });
-  if (url.pathname === "/api/plan") {
-    return Response.json({
-      plan: "# Index\n\nSee [the other doc](other.md) for details.\n",
-      origin: "claude-code",
-      mode: "annotate",
-      filePath: ROOT_PATH,
-      documentDrafts: true,
-      sharingEnabled: false,
-      serverConfig: {},
+const fakeFetch: typeof fetch = Object.assign(
+  async (
+    input: Parameters<typeof fetch>[0],
+    init?: Parameters<typeof fetch>[1]
+  ) => {
+    const rawUrl = input instanceof Request ? input.url : String(input);
+    if (rawUrl.startsWith("https://api.github.com/")) {
+      return new Response(null, { status: 404 });
+    }
+    const url = new URL(rawUrl, "http://localhost");
+    const method = (init?.method ?? "GET").toUpperCase();
+    requests.push({
+      method,
+      path: url.pathname,
+      search: url.search,
+      body: typeof init?.body === "string" ? init.body : undefined,
     });
-  }
-  if (url.pathname === "/api/doc") {
-    return Response.json({
-      markdown: "# Other\n\nOther body text.\n",
-      filepath: LINKED_PATH,
-      renderAs: "markdown",
-    });
-  }
-  if (url.pathname === "/api/draft/document" && method === "GET") {
-    return Response.json(documentCopy.body, { status: documentCopy.status });
-  }
-  if (url.pathname === "/api/draft" && method === "GET") {
-    return Response.json({
-      annotations: [ROOT_COMMENT],
-      globalAttachments: [],
-      draftGeneration: 1,
-      ts: 1,
-    });
-  }
-  if (url.pathname === "/api/archive/plans") {
-    return Response.json({ plans: [] });
-  }
-  if (url.pathname === "/api/ai/capabilities") {
-    return Response.json({ available: false, providers: [] });
-  }
-  return Response.json({ ok: true });
-};
+    if (url.pathname === "/api/plan") {
+      return Response.json({
+        plan: "# Index\n\nSee [the other doc](other.md) for details.\n",
+        origin: "claude-code",
+        mode: "annotate",
+        filePath: ROOT_PATH,
+        documentDrafts: true,
+        sharingEnabled: false,
+        serverConfig: {},
+      });
+    }
+    if (url.pathname === "/api/doc") {
+      return Response.json({
+        markdown: "# Other\n\nOther body text.\n",
+        filepath: LINKED_PATH,
+        renderAs: "markdown",
+      });
+    }
+    if (url.pathname === "/api/draft/document" && method === "GET") {
+      return Response.json(documentCopy.body, { status: documentCopy.status });
+    }
+    if (url.pathname === "/api/draft" && method === "GET") {
+      return Response.json({
+        annotations: [ROOT_COMMENT],
+        globalAttachments: [],
+        draftGeneration: 1,
+        ts: 1,
+      });
+    }
+    if (url.pathname === "/api/archive/plans") {
+      return Response.json({ plans: [] });
+    }
+    if (url.pathname === "/api/ai/capabilities") {
+      return Response.json({ available: false, providers: [] });
+    }
+    return Response.json({ ok: true });
+  },
+  { preconnect: originalFetch.preconnect }
+);
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;

@@ -11,6 +11,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { AnnotationPanel } from "./annotation-panel";
@@ -35,19 +36,22 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement): Promise<HTMLElement> {
-  host = document.createElement("div");
-  document.body.append(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(ui);
+    const r = createRoot(el);
+    root = r;
+    r.render(ui);
   });
-  return host;
+  return el;
 }
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -73,7 +77,7 @@ describe.if(hasDom)("AnnotationPanel unanchoredIds", () => {
   test("absent prop renders exactly today's DOM (no chip, byte-identical to an empty set)", async () => {
     const absent = (await mount(<AnnotationPanel {...baseProps} />)).innerHTML;
     await act(async () => {
-      root.unmount();
+      must(root, "root").unmount();
     });
     root = null;
     host?.remove();
@@ -94,22 +98,24 @@ describe.if(hasDom)("AnnotationPanel unanchoredIds", () => {
     const chips = [...el.querySelectorAll("[data-annotation-unanchored]")];
     expect(chips.length).toBe(1);
     expect(
-      chips[0]
-        .closest("[data-annotation-id]")
-        .getAttribute("data-annotation-id")
+      must(
+        at(chips, 0).closest("[data-annotation-id]"),
+        "closest card"
+      ).getAttribute("data-annotation-id")
     ).toBe("a2");
 
     await act(async () => {
-      root.render(
+      must(root, "root").render(
         <AnnotationPanel {...baseProps} unanchoredIds={new Set(["a1"])} />
       );
     });
     const after = [...el.querySelectorAll("[data-annotation-unanchored]")];
     expect(after.length).toBe(1);
     expect(
-      after[0]
-        .closest("[data-annotation-id]")
-        .getAttribute("data-annotation-id")
+      must(
+        at(after, 0).closest("[data-annotation-id]"),
+        "closest card"
+      ).getAttribute("data-annotation-id")
     ).toBe("a1");
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { at, must } from "../test-setup/assert";
 import { parseMarkdownToBlocks } from "./parser";
 import { computePlanDiff, computeInlineDiff } from "./plan-diff-engine";
 import type { InlineDiffToken } from "./plan-diff-engine";
@@ -9,7 +10,7 @@ describe("computePlanDiff — block-level behavior", () => {
     const plan = "# Plan\n\nOne line.\n";
     const { blocks, stats } = computePlanDiff(plan, plan);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("unchanged");
+    expect(at(blocks, 0).type).toBe("unchanged");
     expect(stats).toEqual({ additions: 0, deletions: 0, modifications: 0 });
   });
 
@@ -17,7 +18,7 @@ describe("computePlanDiff — block-level behavior", () => {
     const { blocks, stats } = computePlanDiff("A\n", "A\nB\n");
     const added = blocks.filter((b) => b.type === "added");
     expect(added).toHaveLength(1);
-    expect(added[0].content).toContain("B");
+    expect(at(added, 0).content).toContain("B");
     expect(stats.additions).toBe(1);
     expect(stats.deletions).toBe(0);
   });
@@ -34,8 +35,8 @@ describe("computePlanDiff — block-level behavior", () => {
     const { blocks, stats } = computePlanDiff("old line\n", "new line\n");
     const mods = blocks.filter((b) => b.type === "modified");
     expect(mods).toHaveLength(1);
-    expect(mods[0].oldContent).toContain("old");
-    expect(mods[0].content).toContain("new");
+    expect(at(mods, 0).oldContent).toContain("old");
+    expect(at(mods, 0).content).toContain("new");
     expect(stats.modifications).toBe(1);
   });
 });
@@ -55,11 +56,15 @@ describe("computePlanDiff — a quote holding a code fence diffs as one unit", (
     const { blocks } = computePlanDiff(OLD, NEW);
     const changed = blocks.filter((b) => b.type !== "unchanged");
     expect(changed).toHaveLength(1);
-    expect(changed[0].type).toBe("modified");
-    for (const side of [changed[0].oldContent, changed[0].content]) {
+    const firstChanged = at(changed, 0);
+    expect(firstChanged.type).toBe("modified");
+    for (const side of [
+      must(firstChanged.oldContent, "oldContent"),
+      firstChanged.content,
+    ]) {
       const parsed = parseMarkdownToBlocks(side, { frontmatter: false });
       expect(parsed.map((b) => b.type)).toEqual(["blockquote"]);
-      const inner = parseMarkdownToBlocks(parsed[0].content, {
+      const inner = parseMarkdownToBlocks(at(parsed, 0).content, {
         frontmatter: false,
       });
       expect(inner.map((b) => b.type)).toEqual([
@@ -95,18 +100,19 @@ describe("computePlanDiff — a quote holding a code fence diffs as one unit", (
 
 describe("computeInlineDiff — qualification gate", () => {
   test("paragraph → paragraph with word edit qualifies", () => {
-    const result = computeInlineDiff(
-      "The quick brown fox.\n",
-      "The slow brown fox.\n"
+    const result = must(
+      computeInlineDiff("The quick brown fox.\n", "The slow brown fox.\n"),
+      "inline diff"
     );
-    expect(result).not.toBeNull();
     expect(result.wrap.type).toBe("paragraph");
     expect(result.tokens.length).toBeGreaterThan(0);
   });
 
   test("heading h2 → heading h2 qualifies", () => {
-    const result = computeInlineDiff("## Title\n", "## New Title\n");
-    expect(result).not.toBeNull();
+    const result = must(
+      computeInlineDiff("## Title\n", "## New Title\n"),
+      "inline diff"
+    );
     expect(result.wrap.type).toBe("heading");
     expect(result.wrap.level).toBe(2);
   });
@@ -117,8 +123,10 @@ describe("computeInlineDiff — qualification gate", () => {
   });
 
   test("list-item → list-item same kind qualifies", () => {
-    const result = computeInlineDiff("- first item\n", "- first entry\n");
-    expect(result).not.toBeNull();
+    const result = must(
+      computeInlineDiff("- first item\n", "- first entry\n"),
+      "inline diff"
+    );
     expect(result.wrap.type).toBe("list-item");
     expect(result.wrap.ordered).toBeUndefined();
   });
@@ -154,11 +162,10 @@ describe("computeInlineDiff — qualification gate", () => {
     // Changed code spans are replaced with internal sentinels before the
     // word diff and restored afterwards, so the final tokens contain the
     // original `backtick-wrapped` text — not raw sentinel placeholders.
-    const result = computeInlineDiff(
-      "Call `foo()` here.\n",
-      "Call `bar()` here.\n"
+    const result = must(
+      computeInlineDiff("Call `foo()` here.\n", "Call `bar()` here.\n"),
+      "inline diff"
     );
-    expect(result).not.toBeNull();
     const serialized = result.tokens.map((t) => t.value).join("");
     // Sentinels must not leak through
     expect(serialized).not.toMatch(/PLDIFFCODE/);
@@ -178,11 +185,10 @@ describe("computeInlineDiff — qualification gate", () => {
 
 describe("computeInlineDiff — token content", () => {
   test("single word swap produces one removed + one added token surrounded by unchanged", () => {
-    const result = computeInlineDiff(
-      "The quick brown fox.\n",
-      "The slow brown fox.\n"
+    const result = must(
+      computeInlineDiff("The quick brown fox.\n", "The slow brown fox.\n"),
+      "inline diff"
     );
-    expect(result).not.toBeNull();
     const added = result.tokens.filter((t) => t.type === "added");
     const removed = result.tokens.filter((t) => t.type === "removed");
     expect(added.map((t) => t.value.trim())).toContain("slow");
@@ -196,11 +202,10 @@ describe("computeInlineDiff — token content", () => {
     // `**<del>important</del>...**`. Visual render is equivalent because
     // `<del>` recurses into `InlineMarkdown` and the inner `**…**` parses
     // as bold.
-    const result = computeInlineDiff(
-      "**important** text\n",
-      "**critical** text\n"
+    const result = must(
+      computeInlineDiff("**important** text\n", "**critical** text\n"),
+      "inline diff"
     );
-    expect(result).not.toBeNull();
     const unified = result.tokens
       .map((t) => {
         if (t.type === "added") {
@@ -220,9 +225,9 @@ describe("computeInlineDiff — token content", () => {
 
 // Helper to build a unified <ins>/<del>-wrapped string from a computeInlineDiff
 // result for readable assertions in tests below.
-function unify(result: { tokens: InlineDiffToken[] }) {
-  return result.tokens
-    .map((t) => {
+function unify(result: { tokens: InlineDiffToken[] } | null) {
+  return must(result, "inline diff")
+    .tokens.map((t) => {
       if (t.type === "added") {
         return `<ins>${t.value}</ins>`;
       }
@@ -557,8 +562,10 @@ describe("computeInlineDiff — broader integration", () => {
   });
 
   test("heading modification populates inlineTokens with heading wrap", () => {
-    const r = computeInlineDiff("## **Plan** v1\n", "## **Plan** v2\n");
-    expect(r).not.toBeNull();
+    const r = must(
+      computeInlineDiff("## **Plan** v1\n", "## **Plan** v2\n"),
+      "inline diff"
+    );
     expect(r.wrap.type).toBe("heading");
     expect(r.wrap.level).toBe(2);
     const u = unify(r);
@@ -573,10 +580,12 @@ describe("computeInlineDiff — broader integration", () => {
     const neu =
       "Review the **final analysis** of load testing results today.\n";
     const { blocks } = computePlanDiff(old, neu);
-    const mod = blocks.find((b) => b.type === "modified");
-    expect(mod).toBeDefined();
-    expect(mod.inlineTokens).toBeDefined();
-    const u = mod.inlineTokens
+    const mod = must(
+      blocks.find((b) => b.type === "modified"),
+      "modified block"
+    );
+    const tokens = must(mod.inlineTokens, "inlineTokens");
+    const u = tokens
       .map((t) =>
         t.type === "added"
           ? `<ins>${t.value}</ins>`
@@ -597,8 +606,10 @@ describe("computePlanDiff — modified blocks populate inlineTokens when qualifi
       "The quick brown fox.\n",
       "The slow brown fox.\n"
     );
-    const mod = blocks.find((b) => b.type === "modified");
-    expect(mod).toBeDefined();
+    const mod = must(
+      blocks.find((b) => b.type === "modified"),
+      "modified block"
+    );
     expect(mod.inlineTokens).toBeDefined();
     expect(mod.inlineWrap?.type).toBe("paragraph");
   });
@@ -628,27 +639,28 @@ describe("computePlanDiff — reference-link definition edits (PR #1168)", () =>
     const newText =
       "Read the [docs][ref] for details.\n\n[ref]: https://new.example.com/docs\n";
     const { blocks } = computePlanDiff(oldText, newText);
-    const modified = blocks.find((b) => b.type === "modified");
-    expect(modified).toBeDefined();
+    const modified = must(
+      blocks.find((b) => b.type === "modified"),
+      "modified block"
+    );
+    const oldContent = must(modified.oldContent, "oldContent");
     expect(modified.content.trim().length).toBeGreaterThan(0);
-    expect(modified.oldContent.trim().length).toBeGreaterThan(0);
+    expect(oldContent.trim().length).toBeGreaterThan(0);
     // The isolated chunk must render as at least one visible block on each
     // side — this is exactly what PlanCleanDiffView's MarkdownChunk uses to
     // draw the change; zero blocks here is the "non-empty edit renders as
     // empty" bug.
-    expect(parseMarkdownToBlocks(modified.oldContent).length).toBeGreaterThan(
-      0
-    );
+    expect(parseMarkdownToBlocks(oldContent).length).toBeGreaterThan(0);
     expect(parseMarkdownToBlocks(modified.content).length).toBeGreaterThan(0);
     // The isolated chunk resolves to a single paragraph on each side (no
     // co-located reference to consume the definition), so it qualifies for
     // word-level inline diffing and the URL change is actually visible.
-    expect(modified.inlineTokens).toBeDefined();
-    const removedText = modified.inlineTokens
+    const inlineTokens = must(modified.inlineTokens, "inlineTokens");
+    const removedText = inlineTokens
       .filter((t) => t.type === "removed")
       .map((t) => t.value)
       .join("");
-    const addedText = modified.inlineTokens
+    const addedText = inlineTokens
       .filter((t) => t.type === "added")
       .map((t) => t.value)
       .join("");

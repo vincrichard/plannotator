@@ -13,6 +13,7 @@ import {
   useHistoryShortcuts,
   useImageAnnotatorShortcuts,
 } from "../shortcuts";
+import { must } from "../test-setup/assert";
 import { hasActiveHistoryOverlay, isNativeHistoryOwner } from "./undo-history";
 
 const hasDom = typeof document !== "undefined";
@@ -98,12 +99,16 @@ const ImageShortcutOwner: React.FC<{ calls: string[] }> = ({ calls }) => {
 };
 
 let renderCount = 0;
-let historyApi: UndoHistoryApi<string> | null = null;
+const historyApiRef: { current: UndoHistoryApi<string> | null } = {
+  current: null,
+};
+const getHistoryApi = (): UndoHistoryApi<string> =>
+  must(historyApiRef.current, "undo history");
 const appliedHistory: string[] = [];
 
 const UndoHistoryHarness: React.FC<{ context: string }> = ({ context }) => {
   renderCount += 1;
-  historyApi = useUndoHistory({
+  historyApiRef.current = useUndoHistory({
     context,
     apply: (action, direction) => appliedHistory.push(`${direction}:${action}`),
   });
@@ -240,7 +245,7 @@ describe("undo shortcut ownership", () => {
     "updates history imperatively without rerendering its owner",
     async () => {
       renderCount = 0;
-      historyApi = null;
+      historyApiRef.current = null;
       appliedHistory.length = 0;
       host = document.createElement("div");
       document.body.append(host);
@@ -250,10 +255,7 @@ describe("undo shortcut ownership", () => {
           React.createElement(UndoHistoryHarness, { context: "document:a" })
         );
       });
-      const api = historyApi;
-      if (!api) {
-        throw new Error("undo history did not mount");
-      }
+      const api = getHistoryApi();
       const rendersAfterMount = renderCount;
 
       api.record("add");
@@ -268,10 +270,7 @@ describe("undo shortcut ownership", () => {
           React.createElement(UndoHistoryHarness, { context: "document:b" })
         );
       });
-      const nextApi = historyApi;
-      if (!nextApi) {
-        throw new Error("undo history did not update");
-      }
+      const nextApi = getHistoryApi();
       expect(nextApi.canUndo).toBe(false);
       expect(nextApi.canRedo).toBe(false);
 

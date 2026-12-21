@@ -26,19 +26,22 @@ interface PlanDiffViewerProps {
   diffMode: PlanDiffMode;
   onDiffModeChange: (mode: PlanDiffMode) => void;
   onPlanDiffToggle: () => void;
-  repoInfo?: { display: string; branch?: string } | null;
-  baseVersionLabel?: string;
-  baseVersion?: number;
-  maxWidth?: number;
+  repoInfo?:
+    | { display: string; branch?: string | undefined }
+    | null
+    | undefined;
+  baseVersionLabel?: string | undefined;
+  baseVersion?: number | undefined;
+  maxWidth?: number | undefined;
   // Annotation props
-  annotations?: Annotation[];
-  onAddAnnotation?: (ann: Annotation) => void;
-  onSelectAnnotation?: (id: string | null) => void;
-  selectedAnnotationId?: string | null;
-  mode?: EditorMode;
-  onOpenVscodeDiff?: (
-    baseVersion: number
-  ) => Promise<{ ok?: boolean; error?: string }>;
+  annotations?: Annotation[] | undefined;
+  onAddAnnotation?: ((ann: Annotation) => void) | undefined;
+  onSelectAnnotation?: ((id: string | null) => void) | undefined;
+  selectedAnnotationId?: string | null | undefined;
+  mode?: EditorMode | undefined;
+  onOpenVscodeDiff?:
+    | ((baseVersion: number) => Promise<{ ok?: boolean; error?: string }>)
+    | undefined;
 }
 
 const defaultOpenVscodeDiff = async (

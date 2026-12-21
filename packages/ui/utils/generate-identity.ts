@@ -68,8 +68,8 @@ export const FALLBACK_IDENTITY_POOL: {
   nouns: FALLBACK_NOUNS,
 };
 
-function pick<T>(list: readonly T[]): T {
-  return list[Math.floor(Math.random() * list.length)];
+function pick<T>(list: readonly [T, ...T[]]): T {
+  return list[Math.floor(Math.random() * list.length)] ?? list[0];
 }
 
 /** Built-in generator: same shape as the dictionary one, from a 16 x 16 pool. */

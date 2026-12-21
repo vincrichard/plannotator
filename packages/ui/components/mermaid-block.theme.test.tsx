@@ -112,9 +112,10 @@ async function mount(
 ): Promise<void> {
   host = document.createElement("div");
   document.body.append(host);
-  root = createRoot(host);
+  const r = createRoot(host);
+  root = r;
   await act(async () => {
-    root.render(
+    r.render(
       withProvider ? (
         <ThemeProvider defaultTheme="dark" defaultColorTheme="github">
           <ModeHandle />
@@ -166,8 +167,9 @@ describe("MermaidBlock theming", () => {
       return;
     }
     if (root) {
+      const r = root;
       await act(async () => {
-        root.unmount();
+        r.unmount();
       });
     }
     root = null;
@@ -216,7 +218,7 @@ describe("MermaidBlock theming", () => {
       expect(dark.themeVariables.nodeBkg).toBe("#1f2428");
 
       await act(async () => {
-        setModeFromTest("light");
+        setModeFromTest?.("light");
       });
       await settle();
 

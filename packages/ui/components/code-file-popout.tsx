@@ -33,16 +33,18 @@ interface CodeFilePopoutProps {
   onClose: () => void;
   filepath: string;
   contents: string;
-  prerenderedHTML?: string;
-  error?: string;
-  requestedPath?: string;
-  annotations?: CodeAnnotation[];
-  selectedAnnotationId?: string | null;
-  onAddAnnotation?: (annotation: CodeFileAnnotationInput) => void;
-  onEditAnnotation?: (id: string, updates: Partial<CodeAnnotation>) => void;
-  onDeleteAnnotation?: (id: string) => void;
-  onSelectAnnotation?: (id: string | null) => void;
-  container?: HTMLElement | null;
+  prerenderedHTML?: string | undefined;
+  error?: string | undefined;
+  requestedPath?: string | undefined;
+  annotations?: CodeAnnotation[] | undefined;
+  selectedAnnotationId?: string | null | undefined;
+  onAddAnnotation?: ((annotation: CodeFileAnnotationInput) => void) | undefined;
+  onEditAnnotation?:
+    | ((id: string, updates: Partial<CodeAnnotation>) => void)
+    | undefined;
+  onDeleteAnnotation?: ((id: string) => void) | undefined;
+  onSelectAnnotation?: ((id: string | null) => void) | undefined;
+  container?: HTMLElement | null | undefined;
 }
 
 interface PendingComment {
@@ -474,14 +476,17 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
     ) => {
       const start = Math.min(range.start, range.end);
       const end = Math.max(range.start, range.end);
+      const resolvedAnchorRect =
+        anchorRect ??
+        anchorEl?.getBoundingClientRect() ??
+        lastPointerRectRef.current ??
+        undefined;
       setPendingComment({
         range: { start, end },
-        anchorEl,
-        anchorRect:
-          anchorRect ??
-          anchorEl?.getBoundingClientRect() ??
-          lastPointerRectRef.current ??
-          undefined,
+        ...(anchorEl !== undefined ? { anchorEl } : {}),
+        ...(resolvedAnchorRect !== undefined
+          ? { anchorRect: resolvedAnchorRect }
+          : {}),
         contextText: `${relativePath} ${lineLabel(start, end)}`,
         originalCode: getLineSlice(contents, start, end),
       });
@@ -526,9 +531,15 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
         <CodeInlineAnnotation
           annotation={annotation.metadata}
           isSelected={selectedAnnotationId === annotation.metadata.id}
-          onSelect={onSelectAnnotation}
-          onEdit={onEditAnnotation}
-          onDelete={onDeleteAnnotation}
+          {...(onSelectAnnotation !== undefined
+            ? { onSelect: onSelectAnnotation }
+            : {})}
+          {...(onEditAnnotation !== undefined
+            ? { onEdit: onEditAnnotation }
+            : {})}
+          {...(onDeleteAnnotation !== undefined
+            ? { onDelete: onDeleteAnnotation }
+            : {})}
         />
       );
     },
@@ -626,7 +637,9 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
               ? { name: displayName, contents, lang }
               : { name: displayName, contents }
           }
-          prerenderedHTML={effectivePrerenderedHTML}
+          {...(effectivePrerenderedHTML !== undefined
+            ? { prerenderedHTML: effectivePrerenderedHTML }
+            : {})}
           className="h-full"
           lineAnnotations={lineAnnotations}
           selectedLines={selectedLines}
@@ -667,7 +680,7 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
               lineStart: pendingComment.range.start,
               lineEnd: pendingComment.range.end,
               text,
-              images,
+              ...(images !== undefined ? { images } : {}),
               originalCode: pendingComment.originalCode,
             });
             setPendingComment(null);
@@ -825,13 +838,15 @@ export const CodeFilePopout: React.FC<CodeFilePopoutProps> = ({
       <CodeFileView
         filepath={filepath}
         contents={contents}
-        prerenderedHTML={prerenderedHTML}
+        {...(prerenderedHTML !== undefined ? { prerenderedHTML } : {})}
         annotations={annotations}
-        selectedAnnotationId={selectedAnnotationId}
-        onAddAnnotation={onAddAnnotation}
-        onEditAnnotation={onEditAnnotation}
-        onDeleteAnnotation={onDeleteAnnotation}
-        onSelectAnnotation={onSelectAnnotation}
+        {...(selectedAnnotationId !== undefined
+          ? { selectedAnnotationId }
+          : {})}
+        {...(onAddAnnotation !== undefined ? { onAddAnnotation } : {})}
+        {...(onEditAnnotation !== undefined ? { onEditAnnotation } : {})}
+        {...(onDeleteAnnotation !== undefined ? { onDeleteAnnotation } : {})}
+        {...(onSelectAnnotation !== undefined ? { onSelectAnnotation } : {})}
       />
     </PopoutDialog>
   );

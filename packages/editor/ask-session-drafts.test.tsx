@@ -143,13 +143,18 @@ function serverWithSession(): { received: string[] } {
     authorizeSessionBridgeRequest: (req) => new URL(req.url).host === HOST,
     pullBridge: pull,
   }) as Record<string, (req: Request) => Promise<Response>>;
-  const call = (path: string, init: RequestInit = {}) =>
-    endpoints[path](
+  const call = (path: string, init: RequestInit = {}) => {
+    const handler = endpoints[path];
+    if (!handler) {
+      throw new Error(`Missing AI endpoint ${path}`);
+    }
+    return handler(
       new Request(`http://${HOST}${path}`, {
         ...init,
         headers: { host: HOST, ...(init.headers as Record<string, string>) },
       })
     );
+  };
   const post = (path: string, body: unknown) =>
     call(path, {
       method: "POST",
@@ -269,7 +274,11 @@ describe.if(hasDom)("Ask this session: unsubmitted annotations (#1748)", () => {
     );
 
     // A draft removed: the current list replaces the earlier one.
-    await ask("Better now?", [DRAFTS[0]]);
+    const firstDraft = DRAFTS[0];
+    if (!firstDraft) {
+      throw new Error("Expected seed draft");
+    }
+    await ask("Better now?", [firstDraft]);
     expect(received[2]).toBe(
       [
         SESSION_ASK_HEADER,
@@ -407,7 +416,7 @@ describe("separate AI and the agent terminal", () => {
         feedbackExport: exportText,
         draftList: () => "x",
       })
-    ).toEqual({ contextUpdate: undefined });
+    ).toEqual({});
   });
 
   test("the agent terminal gets the same read-only frame, not the export", () => {

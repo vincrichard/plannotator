@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { at, must } from "../test-setup/assert";
 import { buildDecisionSpec } from "./decision-spec";
 import type { DecisionSpec, DecisionSpecInput } from "./decision-spec";
 
@@ -50,9 +51,9 @@ describe("buildDecisionSpec state matrix", () => {
     // "Done with a note…" / "Request changes…" pair differed only by framing
     // on the same transport and must not come back. Label is free prose.
     expect(itemIds(spec)).toEqual(["request-changes"]);
-    expect(spec.items[0].composer).toBeDefined();
-    expect(spec.items[0].composer?.tone).toBe("primary");
-    expect(spec.items[0].dividerBefore).toBe(false);
+    expect(at(spec.items, 0).composer).toBeDefined();
+    expect(at(spec.items, 0).composer?.tone).toBe("primary");
+    expect(at(spec.items, 0).dividerBefore).toBe(false);
   });
 
   it("annotate, no feedback, gate → Approve; approve-note item only with the capability", () => {
@@ -68,7 +69,7 @@ describe("buildDecisionSpec state matrix", () => {
     expect(itemIds(withCap)).toEqual(["note-with-approval", "request-changes"]);
     // Free prose except the verb: the gate's positive-note item must speak of
     // approving, not finishing.
-    expect(withCap.items[0].label).toContain("Approve");
+    expect(at(withCap.items, 0).label).toContain("Approve");
 
     const withoutCap = buildDecisionSpec({
       app: "annotate",
@@ -78,7 +79,7 @@ describe("buildDecisionSpec state matrix", () => {
       approvalNotesSupported: false,
     });
     expect(itemIds(withoutCap)).toEqual(["request-changes"]);
-    expect(withoutCap.items[0].dividerBefore).toBe(false);
+    expect(at(withoutCap.items, 0).dividerBefore).toBe(false);
   });
 
   it("annotate, feedback (n) → Send Feedback + note/(approve-with-notes)/discard", () => {
@@ -98,9 +99,9 @@ describe("buildDecisionSpec state matrix", () => {
       "discard-and-finish",
     ]);
     // Label is free prose; the data is the flow verb and the live count.
-    expect(nonGate.items[1].label).toContain("Done,");
-    expect(nonGate.items[1].label).toContain("3");
-    expect(nonGate.items[1].confirm?.confirmText).toBe("Discard & finish"); // frozen copy
+    expect(at(nonGate.items, 1).label).toContain("Done,");
+    expect(at(nonGate.items, 1).label).toContain("3");
+    expect(at(nonGate.items, 1).confirm?.confirmText).toBe("Discard & finish"); // frozen copy
 
     const gate = buildDecisionSpec({
       app: "annotate",
@@ -114,10 +115,10 @@ describe("buildDecisionSpec state matrix", () => {
       "approve-with-notes",
       "discard-and-finish",
     ]);
-    expect(gate.items[1].label).toBe("Approve with notes"); // frozen copy, maintainer-approved
-    expect(gate.items[2].label).toContain("Approve,");
-    expect(gate.items[2].label).toContain("3");
-    expect(gate.items[2].confirm?.confirmText).toBe("Discard & approve"); // frozen copy
+    expect(at(gate.items, 1).label).toBe("Approve with notes"); // frozen copy, maintainer-approved
+    expect(at(gate.items, 2).label).toContain("Approve,");
+    expect(at(gate.items, 2).label).toContain("3");
+    expect(at(gate.items, 2).confirm?.confirmText).toBe("Discard & approve"); // frozen copy
 
     const gateNoCap = buildDecisionSpec({
       app: "annotate",
@@ -175,7 +176,7 @@ describe("buildDecisionSpec state matrix", () => {
       approvalNotesSupported: true,
     });
     expect(itemIds(phase2)).toEqual(["note-with-approval", "request-changes"]);
-    expect(phase2.items[0].label).toContain("Approve");
+    expect(at(phase2.items, 0).label).toContain("Approve");
   });
 
   it("review, feedback (n) → Send Feedback + note/(approve-with-notes)/discard", () => {
@@ -205,7 +206,7 @@ describe("buildDecisionSpec state matrix", () => {
       "note-with-feedback",
       "discard-and-finish",
     ]);
-    expect(phase1.items[1].dividerBefore).toBe(true);
+    expect(at(phase1.items, 1).dividerBefore).toBe(true);
   });
 });
 
@@ -274,7 +275,9 @@ describe("buildDecisionSpec invariants", () => {
                 label: "GitHub",
                 mrLabel: "PR",
                 selfAuthored,
-                requestChangesSupported,
+                ...(requestChangesSupported !== undefined
+                  ? { requestChangesSupported }
+                  : {}),
               },
             })
           )
@@ -347,8 +350,9 @@ describe("buildDecisionSpec invariants", () => {
       "note-with-feedback",
       "approve-with-notes",
     ]);
-    const approveWithNotes = zeroGate.items.find(
-      (item) => item.id === "approve-with-notes"
+    const approveWithNotes = must(
+      zeroGate.items.find((item) => item.id === "approve-with-notes"),
+      "approve-with-notes"
     );
     expect(approveWithNotes.subtitle).not.toContain("0");
     // Without the capability the cell keeps no approve-carrying item.
@@ -370,11 +374,12 @@ describe("buildDecisionSpec invariants", () => {
     });
     expect("count" in three.primary).toBe(false);
     expect(three.primary.label).toBe("Send Feedback");
-    const discard = three.items.find(
-      (item) => item.id === "discard-and-finish"
+    const discard = must(
+      three.items.find((item) => item.id === "discard-and-finish"),
+      "discard-and-finish"
     );
     expect(discard.label).toContain("3");
-    expect(discard.confirm.title).toContain("3");
+    expect(must(discard.confirm, "discard confirm").title).toContain("3");
 
     const one = buildDecisionSpec({
       app: "annotate",
@@ -383,8 +388,9 @@ describe("buildDecisionSpec invariants", () => {
       hasFeedback: true,
       approvalNotesSupported: false,
     });
-    const discardOne = one.items.find(
-      (item) => item.id === "discard-and-finish"
+    const discardOne = must(
+      one.items.find((item) => item.id === "discard-and-finish"),
+      "discardOne"
     );
     // The singular form is the data here, not the sentence around it.
     expect(discardOne.label).toContain("1 annotation…");

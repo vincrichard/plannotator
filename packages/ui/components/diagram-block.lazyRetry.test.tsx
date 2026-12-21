@@ -29,6 +29,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import type { Block } from "../types";
 import { GraphvizBlock, __setVizLoaderForTests } from "./graphviz-block";
@@ -95,8 +96,9 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -107,13 +109,15 @@ afterEach(async () => {
 });
 
 async function mount(element: React.ReactElement): Promise<HTMLElement> {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
+  const r = createRoot(el);
+  root = r;
   await act(async () => {
-    root.render(element);
+    r.render(element);
   });
-  return host;
+  return el;
 }
 
 async function settle(ms: number): Promise<void> {
@@ -174,11 +178,11 @@ describe("Mermaid pending state", () => {
   test.skipIf(!hasDom)(
     "shows the source under a rendering status until the runtime lands, never the error panel",
     async () => {
-      let release: (() => void) | null = null;
+      const releaseRef: { current: (() => void) | null } = { current: null };
       __setMermaidRuntimeLoaderForTests(
         () =>
           new Promise((resolve) => {
-            release = () => {
+            releaseRef.current = () => {
               resolve(fakeMermaid);
             };
           }),
@@ -194,7 +198,7 @@ describe("Mermaid pending state", () => {
       expect(el.innerHTML).not.toContain('data-sentinel="diagram"');
 
       await act(async () => {
-        release();
+        must(releaseRef.current, "release")();
       });
       await settle(RETRY_DELAY_MS * 3);
 
@@ -243,10 +247,12 @@ describe.each(cases)(
         expect(el.textContent).toContain(source);
         expect(el.innerHTML).not.toContain('data-sentinel="diagram"');
 
-        const retry = el.querySelector<HTMLButtonElement>(
-          'button[title="Retry loading the diagram renderer"]'
+        const retry = must(
+          el.querySelector<HTMLButtonElement>(
+            'button[title="Retry loading the diagram renderer"]'
+          ),
+          "retry button"
         );
-        expect(retry).not.toBeNull();
 
         healthy = true;
         await act(async () => {
@@ -281,15 +287,18 @@ describe.each(cases)(
           </>
         );
         await settle(RETRY_DELAY_MS * 5);
-        const a = el.querySelector("#a");
-        const b = el.querySelector("#b");
+        const a = must(el.querySelector("#a"), "#a");
+        const b = must(el.querySelector("#b"), "#b");
         expect(a.textContent).toContain(errorTitle);
         expect(b.textContent).toContain(errorTitle);
 
         healthy = true;
         const callsBeforeRetry = calls;
-        const retry = a.querySelector<HTMLButtonElement>(
-          'button[title="Retry loading the diagram renderer"]'
+        const retry = must(
+          a.querySelector<HTMLButtonElement>(
+            'button[title="Retry loading the diagram renderer"]'
+          ),
+          "retry button"
         );
         await act(async () => {
           retry.click();

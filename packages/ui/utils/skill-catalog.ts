@@ -306,8 +306,9 @@ export async function primeSkillContentsForExport(
     // generation once.
     let changed = false;
     for (let i = 0; i < nameList.length; i++) {
-      if (results[i] && !reportedContentNames.has(nameList[i])) {
-        reportedContentNames.add(nameList[i]);
+      const name = nameList[i];
+      if (results[i] && name !== undefined && !reportedContentNames.has(name)) {
+        reportedContentNames.add(name);
         changed = true;
       }
     }

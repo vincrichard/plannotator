@@ -154,12 +154,23 @@ export const GoalSetupSurface = React.forwardRef<
 ));
 GoalSetupSurface.displayName = "GoalSetupSurface";
 
+function emptyQuestionAnswer(questionId: string): GoalSetupQuestionAnswer {
+  return {
+    questionId,
+    selectedOptionIds: [],
+    customAnswer: "",
+    note: "",
+    answer: "",
+    completed: false,
+  };
+}
+
 const InterviewSurface = React.forwardRef<
   GoalSetupSurfaceHandle,
   {
     bundle: GoalSetupInterviewBundle;
-    onSubmitted?: () => void;
-    onActionStateChange?: (state: GoalSetupActionState) => void;
+    onSubmitted?: (() => void) | undefined;
+    onActionStateChange?: ((state: GoalSetupActionState) => void) | undefined;
   }
 >(({ bundle, onSubmitted, onActionStateChange }, ref) => {
   const [answers, setAnswers] = useState<
@@ -168,14 +179,7 @@ const InterviewSurface = React.forwardRef<
     Object.fromEntries(
       bundle.questions.map((question) => [
         question.id,
-        {
-          questionId: question.id,
-          selectedOptionIds: [],
-          customAnswer: "",
-          note: "",
-          answer: "",
-          completed: false,
-        },
+        emptyQuestionAnswer(question.id),
       ])
     )
   );
@@ -227,7 +231,7 @@ const InterviewSurface = React.forwardRef<
   const answerList = useMemo(
     () =>
       bundle.questions.map((question) => {
-        const answer = answers[question.id];
+        const answer = answers[question.id] ?? emptyQuestionAnswer(question.id);
         const completed = hasAnswer(question, answer);
         return {
           ...answer,
@@ -258,7 +262,7 @@ const InterviewSurface = React.forwardRef<
       bundle.questions.filter(
         (q) =>
           q.required !== false &&
-          !hasAnswer(q, answers[q.id]) &&
+          !hasAnswer(q, answers[q.id] ?? emptyQuestionAnswer(q.id)) &&
           !skippedIds.has(q.id)
       ),
     [bundle.questions, answers, skippedIds]
@@ -266,7 +270,9 @@ const InterviewSurface = React.forwardRef<
   const skippedQuestions = useMemo(
     () =>
       bundle.questions.filter(
-        (q) => skippedIds.has(q.id) && !hasAnswer(q, answers[q.id])
+        (q) =>
+          skippedIds.has(q.id) &&
+          !hasAnswer(q, answers[q.id] ?? emptyQuestionAnswer(q.id))
       ),
     [bundle.questions, answers, skippedIds]
   );
@@ -280,7 +286,7 @@ const InterviewSurface = React.forwardRef<
       setAnswers((current) => ({
         ...current,
         [questionId]: {
-          ...current[questionId],
+          ...(current[questionId] ?? emptyQuestionAnswer(questionId)),
           ...patch,
         },
       }));
@@ -367,6 +373,9 @@ const InterviewSurface = React.forwardRef<
             : ids.length - 1
           : Math.max(0, Math.min(ids.length - 1, currentIndex + delta));
       const nextId = ids[nextIndex];
+      if (nextId === undefined) {
+        return;
+      }
       setActiveQuestionId(nextId);
       focusQuestionControl(nextId, { scroll: true });
     },
@@ -498,7 +507,11 @@ const InterviewSurface = React.forwardRef<
       event.preventDefault();
 
       const option = activeQuestion.options[digit - 1];
-      const current = answers[activeQuestionId];
+      if (!option) {
+        return;
+      }
+      const current =
+        answers[activeQuestionId] ?? emptyQuestionAnswer(activeQuestionId);
       if (isMulti) {
         updateAnswer(activeQuestionId, {
           selectedOptionIds: current.selectedOptionIds.includes(option.id)
@@ -603,7 +616,8 @@ const InterviewSurface = React.forwardRef<
           </div>
         )}
         {bundle.questions.map((question) => {
-          const answer = answers[question.id];
+          const answer =
+            answers[question.id] ?? emptyQuestionAnswer(question.id);
           const isActive = activeQuestionId === question.id;
           const complete = hasAnswer(question, answer);
           const skipped = skippedIds.has(question.id) && !complete;
@@ -802,10 +816,15 @@ const QuestionAnswerControls: React.FC<{
     const hasRecommendedOptions = Boolean(
       question.recommendedOptionIds?.length && supportsOptions
     );
-    if (question.recommendedOptionIds?.length && supportsOptions) {
+    const firstRecommendedOption = question.recommendedOptionIds?.[0];
+    if (
+      question.recommendedOptionIds?.length &&
+      firstRecommendedOption !== undefined &&
+      supportsOptions
+    ) {
       patch.selectedOptionIds = isMulti
         ? question.recommendedOptionIds
-        : [question.recommendedOptionIds[0]];
+        : [firstRecommendedOption];
       if (!isMulti) {
         patch.customAnswer = "";
       }
@@ -858,7 +877,7 @@ const QuestionAnswerControls: React.FC<{
               <RecommendedBadge label="Recommended" />
               <p className="text-muted-foreground mt-1 text-[13px] leading-relaxed">
                 {question.recommendedAnswer ||
-                  question.recommendedOptionIds
+                  (question.recommendedOptionIds ?? [])
                     .map(
                       (id) =>
                         question.options?.find((o) => o.id === id)?.label ?? id
@@ -1075,8 +1094,8 @@ const FactsSurface = React.forwardRef<
   GoalSetupSurfaceHandle,
   {
     bundle: GoalSetupFactsBundle;
-    onSubmitted?: () => void;
-    onActionStateChange?: (state: GoalSetupActionState) => void;
+    onSubmitted?: (() => void) | undefined;
+    onActionStateChange?: ((state: GoalSetupActionState) => void) | undefined;
   }
 >(({ bundle, onSubmitted, onActionStateChange }, ref) => {
   // Product choice: facts stay visible after acceptance so later review passes keep context.
@@ -1087,9 +1106,14 @@ const FactsSurface = React.forwardRef<
       text: fact.text,
       accepted: fact.accepted,
       removed: fact.removed,
-      comment: fact.comment,
+      ...(fact.comment !== undefined ? { comment: fact.comment } : {}),
       automatedVerification: fact.automatedVerification,
-      recommendedAutomatedVerification: fact.recommendedAutomatedVerification,
+      ...(fact.recommendedAutomatedVerification !== undefined
+        ? {
+            recommendedAutomatedVerification:
+              fact.recommendedAutomatedVerification,
+          }
+        : {}),
     }))
   );
   const [editingId, setEditingId] = useState<string | null>(null);

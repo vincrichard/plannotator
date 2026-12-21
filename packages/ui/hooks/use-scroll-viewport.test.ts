@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { must } from "../test-setup/assert";
 import {
   addScrollViewportListener,
   getDocumentScrollViewport,
@@ -12,10 +13,12 @@ const hasDom = typeof document !== "undefined";
 
 describe.skipIf(!hasDom)("document scroll viewport", () => {
   test("distinguishes the page scroller from an element scroller", () => {
-    const documentViewport = getDocumentScrollViewport();
+    const documentViewport = must(
+      getDocumentScrollViewport(),
+      "document viewport"
+    );
     const elementViewport = document.createElement("main");
 
-    expect(documentViewport).not.toBeNull();
     expect(isDocumentScrollViewport(documentViewport)).toBe(true);
     expect(isDocumentScrollViewport(elementViewport)).toBe(false);
     expect(getScrollViewportIntersectionRoot(documentViewport)).toBeNull();
@@ -33,8 +36,10 @@ describe.skipIf(!hasDom)("document scroll viewport", () => {
   });
 
   test("uses Visual Viewport geometry for the page instead of the full document rect", () => {
-    const documentViewport = getDocumentScrollViewport();
-    expect(documentViewport).not.toBeNull();
+    const documentViewport = must(
+      getDocumentScrollViewport(),
+      "document viewport"
+    );
     const previous = Object.getOwnPropertyDescriptor(window, "visualViewport");
     Object.defineProperty(window, "visualViewport", {
       configurable: true,
@@ -63,15 +68,16 @@ describe.skipIf(!hasDom)("document scroll viewport", () => {
       if (previous) {
         Object.defineProperty(window, "visualViewport", previous);
       } else {
-        delete (window as Window & { visualViewport?: VisualViewport })
-          .visualViewport;
+        Reflect.deleteProperty(window, "visualViewport");
       }
     }
   });
 
   test("listens to window scrolling for the page viewport", () => {
-    const documentViewport = getDocumentScrollViewport();
-    expect(documentViewport).not.toBeNull();
+    const documentViewport = must(
+      getDocumentScrollViewport(),
+      "document viewport"
+    );
 
     let calls = 0;
     const remove = addScrollViewportListener(documentViewport, () => {

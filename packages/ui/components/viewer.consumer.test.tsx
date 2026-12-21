@@ -11,6 +11,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Block } from "../types";
 // CI uses this consumer contract as the entry point for the scoped DOM suite.
@@ -27,11 +28,8 @@ const hasDom = typeof document !== "undefined";
 // `bun test`. Import lazily so this file loads cleanly when DOM tests are
 // skipped; DOM_TESTS=1 supplies a real DOM and the real modules.
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer;
 const popoverMod = hasDom ? await import("./comment-popover") : null;
-const CommentPopover = popoverMod?.CommentPopover;
 const htmlViewerMod = hasDom ? await import("./html-viewer/html-viewer") : null;
-const HtmlViewer = htmlViewerMod?.HtmlViewer;
 
 const blocks: Block[] = [
   {
@@ -58,18 +56,21 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement): Promise<void> {
-  host = document.createElement("div");
-  document.body.append(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(ui);
+    const r = createRoot(el);
+    root = r;
+    r.render(ui);
   });
 }
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -101,6 +102,7 @@ describe("Viewer consumer props", () => {
   test.skipIf(!hasDom)(
     "default renders the global-comment composer entry (today’s behavior)",
     async () => {
+      const { Viewer } = must(viewerMod, "viewerMod");
       await mount(
         <Viewer
           {...viewerProps}
@@ -119,6 +121,7 @@ describe("Viewer consumer props", () => {
   test.skipIf(!hasDom)(
     "readOnly hides composer entry points but still renders the document",
     async () => {
+      const { Viewer } = must(viewerMod, "viewerMod");
       await mount(
         <Viewer
           {...viewerProps}
@@ -136,6 +139,7 @@ describe("Viewer consumer props", () => {
   test.skipIf(!hasDom)(
     "readOnly fenced code never opens composers or mutates the rendered code",
     async () => {
+      const { Viewer } = must(viewerMod, "viewerMod");
       const additions: unknown[] = [];
       await mount(
         <Viewer
@@ -230,6 +234,7 @@ describe("HtmlViewer consumer props", () => {
   test.skipIf(!hasDom)(
     "default remains writable for raw-HTML annotate surfaces",
     async () => {
+      const { HtmlViewer } = must(htmlViewerMod, "htmlViewerMod");
       await mount(<HtmlViewer {...htmlViewerProps} />);
       expect(globalCommentButton()).not.toBeNull();
       expect(
@@ -246,6 +251,7 @@ describe("HtmlViewer consumer props", () => {
   test.skipIf(!hasDom)(
     "readOnly hides raw-HTML mutation controls and ignores selection composers",
     async () => {
+      const { HtmlViewer } = must(htmlViewerMod, "htmlViewerMod");
       const additions: unknown[] = [];
       await mount(
         <HtmlViewer
@@ -284,6 +290,7 @@ describe("CommentPopover allowImages", () => {
   };
 
   test.skipIf(!hasDom)("default shows the attach affordance", async () => {
+    const { CommentPopover } = must(popoverMod, "popoverMod");
     await mount(<CommentPopover {...popoverProps} anchorEl={makeAnchor()} />);
     expect(
       document.querySelector('button[title="Attachments"]')
@@ -293,6 +300,7 @@ describe("CommentPopover allowImages", () => {
   test.skipIf(!hasDom)(
     "allowImages={false} hides the attach affordance",
     async () => {
+      const { CommentPopover } = must(popoverMod, "popoverMod");
       await mount(
         <CommentPopover
           {...popoverProps}
@@ -307,6 +315,7 @@ describe("CommentPopover allowImages", () => {
   test.skipIf(!hasDom)(
     "submit with allowImages={false} never reports images",
     async () => {
+      const { CommentPopover } = must(popoverMod, "popoverMod");
       const submitted: unknown[] = [];
       await mount(
         <CommentPopover

@@ -30,9 +30,10 @@ describe("Settings Analysis tab", () => {
     async () => {
       host = document.createElement("div");
       document.body.append(host);
-      root = createRoot(host);
+      const r = createRoot(host);
+      root = r;
       await act(async () => {
-        root.render(
+        r.render(
           <Settings
             taterMode={false}
             onTaterModeChange={() => {}}

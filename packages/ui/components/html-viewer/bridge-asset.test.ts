@@ -195,7 +195,10 @@ describe("srcdoc bridge script tag", () => {
     for (const bridgeScriptUrl of [undefined, "/assets/bridge.js"]) {
       const doc = injectIntoHead(
         page,
-        buildSrcdocInjection({ ...base, bridgeScriptUrl })
+        buildSrcdocInjection({
+          ...base,
+          ...(bridgeScriptUrl !== undefined ? { bridgeScriptUrl } : {}),
+        })
       );
       expect(doc).not.toMatch(/<meta[^>]*http-equiv/i);
     }
@@ -272,6 +275,9 @@ describe("bridge protocol version", () => {
         (m as { type?: unknown }).type === "plannotator-bridge-ready"
     ) as { protocolVersion?: unknown } | undefined;
     expect(ready).toBeDefined();
+    if (!ready) {
+      throw new Error("ready message missing");
+    }
     expect(ready.protocolVersion).toBe(BRIDGE_PROTOCOL_VERSION);
     // The parent's check accepts the real bridge's ready as-is.
     expect(checkBridgeProtocolVersion(ready).ok).toBe(true);

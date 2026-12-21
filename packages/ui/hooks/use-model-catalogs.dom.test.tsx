@@ -4,6 +4,7 @@ import React, { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import type { AgentCapabilities } from "../types";
 import type { ModelCatalogs } from "./use-model-catalogs";
 
@@ -20,7 +21,9 @@ const capabilities: AgentCapabilities = {
 };
 
 function Harness({ engine }: { engine: string }) {
-  const catalogs = hookModule.useModelCatalogs(capabilities);
+  const catalogs = must(hookModule, "hookModule").useModelCatalogs(
+    capabilities
+  );
   useEffect(() => {
     catalogs.load(engine);
   }, [catalogs.load, engine]);
@@ -49,12 +52,13 @@ describe.if(hasDom)("useModelCatalogs", () => {
       return Response.json({ available: true, providers: [] });
     }) as typeof fetch;
 
-    root = createRoot(document.createElement("div"));
+    const r = createRoot(document.createElement("div"));
+    root = r;
     await act(async () => {
-      root.render(<Harness engine="claude" />);
+      r.render(<Harness engine="claude" />);
     });
     await act(async () => {
-      root.render(<Harness engine="cursor" />);
+      r.render(<Harness engine="cursor" />);
     });
     expect(urls).toEqual(["/api/ai/capabilities?activate=claude-agent-sdk"]);
   });
@@ -62,7 +66,9 @@ describe.if(hasDom)("useModelCatalogs", () => {
   test("carries the server's list source and tool version to the launchers' hint", async () => {
     const seen: ModelCatalogs[] = [];
     function Probe() {
-      const catalogs = hookModule.useModelCatalogs(capabilities);
+      const catalogs = must(hookModule, "hookModule").useModelCatalogs(
+        capabilities
+      );
       seen.push(catalogs);
       useEffect(() => {
         catalogs.load("codex");
@@ -82,15 +88,17 @@ describe.if(hasDom)("useModelCatalogs", () => {
         ],
       })) as unknown as typeof fetch;
 
-    root = createRoot(document.createElement("div"));
+    const r = createRoot(document.createElement("div"));
+    root = r;
     await act(async () => {
-      root.render(<Probe />);
+      r.render(<Probe />);
     });
-    const { codex } = seen[seen.length - 1];
+    const last = at(seen, seen.length - 1);
+    const { codex } = last;
     expect(codex.settled).toBe(true);
     expect(codex.modelsSource).toBe("discovered");
     expect(codex.toolVersion).toBe("0.155.1");
     // Claude was never loaded: no source claimed for it.
-    expect(seen[seen.length - 1].claude.toolVersion).toBeUndefined();
+    expect(last.claude.toolVersion).toBeUndefined();
   });
 });

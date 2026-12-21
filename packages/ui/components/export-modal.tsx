@@ -45,29 +45,31 @@ interface ExportModalProps {
   shareUrl: string;
   shareUrlSize: string;
   /** Short share URL from the paste service (empty string when unavailable) */
-  shortShareUrl?: string;
+  shortShareUrl?: string | undefined;
   /** Whether the short URL is currently being generated */
-  isGeneratingShortUrl?: boolean;
+  isGeneratingShortUrl?: boolean | undefined;
   /** Error from the last short URL generation attempt (empty string = no error) */
-  shortUrlError?: string;
+  shortUrlError?: string | undefined;
   /** Generate a short URL on demand (user clicks "Create short link") */
-  onGenerateShortUrl?: () => void | Promise<unknown>;
+  onGenerateShortUrl?: (() => void | Promise<unknown>) | undefined;
   annotationsOutput: string;
   annotationCount: number;
-  taterSprite?: React.ReactNode;
-  sharingEnabled?: boolean;
-  markdown?: string;
-  isApiMode?: boolean;
-  initialTab?: Tab;
+  taterSprite?: React.ReactNode | undefined;
+  sharingEnabled?: boolean | undefined;
+  markdown?: string | undefined;
+  isApiMode?: boolean | undefined;
+  initialTab?: Tab | undefined;
   /** Override the save-to-notes wire. Default: POST /api/save-notes (today's behavior). */
-  onSaveToNotes?: (payload: SaveToNotesPayload) => Promise<SaveToNotesResult>;
+  onSaveToNotes?:
+    | ((payload: SaveToNotesPayload) => Promise<SaveToNotesResult>)
+    | undefined;
   /**
    * Wrap the annotations output for the clipboard Copy button. Annotate
    * sessions pass a mode-aware wrapper so Copy matches Send Feedback instead
    * of the plan-deny framing (#1107). Default: plan-deny wrap (today's
    * plan-review behavior).
    */
-  wrapCopiedAnnotations?: (feedback: string) => string;
+  wrapCopiedAnnotations?: ((feedback: string) => string) | undefined;
 }
 
 type Tab = "share" | "annotations" | "notes";

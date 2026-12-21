@@ -122,7 +122,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     <PackagedMarkdownEditor
       {...props}
       mode={mode ?? resolvedMode}
-      cardClassName={gridEnabled ? GRID_CARD_CLASSES : undefined}
+      {...(gridEnabled ? { cardClassName: GRID_CARD_CLASSES } : {})}
     />
   );
 };

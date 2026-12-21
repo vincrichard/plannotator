@@ -16,6 +16,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at } from "../test-setup/assert";
 import { CommentPopover } from "./comment-popover";
 import type { CommentTargetChip } from "./comment-popover";
 
@@ -26,8 +27,9 @@ let host: HTMLDivElement | null = null;
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -43,9 +45,10 @@ type PopoverProps = Partial<React.ComponentProps<typeof CommentPopover>>;
 async function mountPopover(props: PopoverProps = {}) {
   host = document.createElement("div");
   document.body.append(host);
-  root = createRoot(host);
+  const r = createRoot(host);
+  root = r;
   await act(async () => {
-    root.render(
+    r.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 100, 50, 20)}
         contextText="Selected text"
@@ -60,7 +63,7 @@ async function mountPopover(props: PopoverProps = {}) {
 
 async function remount(props: PopoverProps) {
   await act(async () => {
-    root.render(
+    root?.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 100, 50, 20)}
         contextText="Selected text"
@@ -116,18 +119,22 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
       ...document.querySelectorAll<HTMLElement>("[data-target-chip]"),
     ];
     expect(chips.length).toBe(2);
-    expect(chips[0].getAttribute("data-target-chip-primary")).toBe("true");
-    expect(chips[0].textContent).toContain("Paragraph");
-    expect(chips[1].textContent).toContain("Create");
+    expect(at(chips, 0).getAttribute("data-target-chip-primary")).toBe("true");
+    expect(at(chips, 0).textContent).toContain("Paragraph");
+    expect(at(chips, 1).textContent).toContain("Create");
 
     await act(async () => {
-      chips[1].dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
+      at(chips, 1).dispatchEvent(
+        new MouseEvent("mouseenter", { bubbles: false })
+      );
     });
     // React attaches mouseenter via its own delegation of mouseout/mouseover;
     // fall back to mouseover which React maps for onMouseEnter in tests.
     if (hovered.length === 0) {
       await act(async () => {
-        chips[1].dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        at(chips, 1).dispatchEvent(
+          new MouseEvent("mouseover", { bubbles: true })
+        );
       });
     }
     expect(hovered).toContain("t2");

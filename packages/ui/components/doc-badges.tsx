@@ -26,38 +26,44 @@ export interface LinkedDocBadgeInfo {
   filepath: string;
   /** Leave the document. Optional for `folder-file`: absent shows no Close
    *  (a file of a review of several files, which the switcher moves between). */
-  onBack?: () => void;
-  label?: string;
-  backLabel?: string;
-  variant?: "breadcrumb" | "folder-file";
+  onBack?: (() => void) | undefined;
+  label?: string | undefined;
+  backLabel?: string | undefined;
+  variant?: "breadcrumb" | "folder-file" | undefined;
 }
 
 export interface DocBadgesProps {
   layout: "column" | "row" | "header";
-  repoInfo?: { display: string; branch?: string } | null;
-  planDiffStats?: PlanDiffStats | null;
-  isPlanDiffActive?: boolean;
-  hasPreviousVersion?: boolean;
-  onPlanDiffToggle?: () => void;
+  repoInfo?:
+    | { display: string; branch?: string | undefined }
+    | null
+    | undefined;
+  planDiffStats?: PlanDiffStats | null | undefined;
+  isPlanDiffActive?: boolean | undefined;
+  hasPreviousVersion?: boolean | undefined;
+  onPlanDiffToggle?: (() => void) | undefined;
   /** Baseline suffix + tooltip for the plan-diff badge — annotate/folder
    *  sessions pass "since last review" so the badge's numbers read against
    *  the right baseline. See PlanDiffBadge. Plan review passes nothing. */
-  planDiffBaselineLabel?: string;
-  planDiffBaselineTooltip?: string;
-  showDemoBadge?: boolean;
-  archiveInfo?: {
-    status: "approved" | "denied" | "unknown";
-    timestamp: string;
-    title: string;
-  } | null;
-  linkedDocInfo?: LinkedDocBadgeInfo | null;
+  planDiffBaselineLabel?: string | undefined;
+  planDiffBaselineTooltip?: string | undefined;
+  showDemoBadge?: boolean | undefined;
+  archiveInfo?:
+    | {
+        status: "approved" | "denied" | "unknown";
+        timestamp: string;
+        title: string;
+      }
+    | null
+    | undefined;
+  linkedDocInfo?: LinkedDocBadgeInfo | null | undefined;
   /** Source attribution for HTML/URL annotations (e.g. "https://..." or "index.html") */
-  sourceInfo?: string;
+  sourceInfo?: string | undefined;
   /**
    * Absolute on-disk path of the annotated source file, used by the
    * Open-in-app control. Omitted (or an https:// URL) -> no control rendered.
    */
-  openInAppPath?: string | null;
+  openInAppPath?: string | null | undefined;
 }
 
 export const DocBadges: React.FC<DocBadgesProps> = ({

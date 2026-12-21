@@ -58,13 +58,13 @@ export interface DecisionControlProps {
   busy: boolean;
   /** Spinner on the primary only. */
   isLoading: boolean;
-  labelBreakpoint?: "md" | "lg";
+  labelBreakpoint?: "md" | "lg" | undefined;
   /** The host says the surface is framed (raw-HTML srcdoc / live-app proxy):
    *  clicks inside the iframe never reach the parent document, so iframe
    *  focus dismisses the popover instead. */
-  dismissOnIframeFocus?: boolean;
+  dismissOnIframeFocus?: boolean | undefined;
   /** Confirm surface override; defaults to the ui ConfirmDialog. */
-  confirmDialog?: React.ComponentType<ConfirmDialogProps>;
+  confirmDialog?: React.ComponentType<ConfirmDialogProps> | undefined;
 }
 
 const NOTE_MAX_HEIGHT_PX = 144;

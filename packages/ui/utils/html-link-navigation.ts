@@ -72,25 +72,25 @@ export type HtmlLinkIgnoreReason =
 
 export interface HtmlLinkContext {
   /** Directory of the document the click happened in. */
-  baseDir?: string | null;
+  baseDir?: string | null | undefined;
   /**
    * Directory the session was opened from. Server-absolute paths
    * (`/01-entry-point.html`, and the same path spelled with the server's own
    * origin) resolve against this, because that is the site root the author
    * meant when they wrote a root-relative link.
    */
-  rootDir?: string | null;
+  rootDir?: string | null | undefined;
   /** The Plannotator server's own origin, e.g. `http://localhost:19601`. */
   serverOrigin: string;
   /** The session's `--markdown` preference: HTML is Turndowned by `/api/doc`,
    *  so an `.html` target renders as markdown rather than as an HTML surface. */
-  convertHtml?: boolean;
+  convertHtml?: boolean | undefined;
   /**
    * The current page's asset root: the directory its `/api/html-assets`
    * token was minted for, and that token's route (`/api/html-assets/<t>/`).
    * Image links open in the lightbox only from inside `dir`.
    */
-  assetRoot?: { dir: string; url: string } | null;
+  assetRoot?: { dir: string; url: string } | null | undefined;
 }
 
 /** Control characters never appear in a real href; they are how structure gets smuggled. */

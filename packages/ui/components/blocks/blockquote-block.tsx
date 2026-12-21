@@ -59,14 +59,14 @@ export const MAX_QUOTE_DEPTH = 12;
 const QuoteDepthContext = createContext(0);
 
 export interface BlockquoteBlockProps {
-  block: Block;
-  onOpenLinkedDoc?: (path: string) => void;
-  onOpenCodeFile?: (path: string) => void;
-  imageBaseDir?: string;
-  onImageClick?: (src: string, alt: string) => void;
-  githubRepo?: string;
-  repoHost?: string;
-  onNavigateAnchor?: (hash: string) => void;
+  block: Omit<Block, "id"> & { id?: string | undefined };
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
+  imageBaseDir?: string | undefined;
+  onImageClick?: ((src: string, alt: string) => void) | undefined;
+  githubRepo?: string | undefined;
+  repoHost?: string | undefined;
+  onNavigateAnchor?: ((hash: string) => void) | undefined;
 }
 
 /**

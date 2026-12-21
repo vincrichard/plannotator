@@ -10,6 +10,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { at } from "../test-setup/assert";
 import {
   mentionTokenRanges,
   mergeTokenRanges,
@@ -66,8 +67,9 @@ describe("mentionTokenRanges", () => {
     const text = "Nice catch @Marcus Chen thanks";
     const ranges = mentions(text, [person("u1", "Marcus Chen")]);
     expect(painted(text, ranges)).toEqual(["@Marcus Chen"]);
-    expect(ranges[0].start).toBe(11);
-    expect(ranges[0].kind === "mention" && ranges[0].person.id).toBe("u1");
+    const first = at(ranges, 0);
+    expect(first.start).toBe(11);
+    expect(first.kind === "mention" && first.person.id).toBe("u1");
   });
 
   test("several people, and the same person twice, each get their own chip", () => {
@@ -92,7 +94,7 @@ describe("mentionTokenRanges", () => {
       person("u2", "Dana Ruiz"),
     ]);
     expect(painted(text, ranges)).toEqual(["@Dana Ruiz", "@Marcus Chen"]);
-    expect(ranges[0].end).toBe(ranges[1].start);
+    expect(at(ranges, 0).end).toBe(at(ranges, 1).start);
   });
 
   test("a token at the very start and one at the very end are both chipped", () => {
@@ -102,8 +104,8 @@ describe("mentionTokenRanges", () => {
       person("u2", "Dana Ruiz"),
     ]);
     expect(painted(text, ranges)).toEqual(["@Dana Ruiz", "@Marcus Chen"]);
-    expect(ranges[0].start).toBe(0);
-    expect(ranges[1].end).toBe(text.length);
+    expect(at(ranges, 0).start).toBe(0);
+    expect(at(ranges, 1).end).toBe(text.length);
   });
 
   test("a deleted token is no longer a chip", () => {
@@ -124,7 +126,8 @@ describe("mentionTokenRanges", () => {
       person("u2", "Marcus Chen"),
     ]);
     expect(painted(text, ranges)).toEqual(["@Marcus Chen"]);
-    expect(ranges[0].kind === "mention" && ranges[0].person.id).toBe("u2");
+    const first = at(ranges, 0);
+    expect(first.kind === "mention" && first.person.id).toBe("u2");
   });
 
   test("duplicate labels: the first person listed owns every occurrence", () => {
@@ -166,7 +169,7 @@ describe("mergeTokenRanges with both sources", () => {
       mentionTokenRanges(text, people),
     ]);
     expect(ranges.length).toBe(1);
-    expect(ranges[0].kind).toBe("skill");
+    expect(at(ranges, 0).kind).toBe("skill");
   });
 
   test("a range that begins inside a kept range is dropped, never nested", () => {
@@ -176,7 +179,7 @@ describe("mergeTokenRanges with both sources", () => {
       skillTokenRanges([skill(7, 12, "arcus")]),
     ]);
     expect(ranges.length).toBe(1);
-    expect(ranges[0].kind).toBe("mention");
+    expect(at(ranges, 0).kind).toBe("mention");
   });
 
   test("stale ranges for an older, longer text are dropped", () => {

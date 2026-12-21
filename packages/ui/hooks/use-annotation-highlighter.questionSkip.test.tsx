@@ -15,13 +15,13 @@ import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 
 import { BlockRenderer } from "../components/block-renderer";
+import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
 
 const hasDom = typeof document !== "undefined";
 const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const useAnnotationHighlighter = mod?.useAnnotationHighlighter;
 type Report = import("./use-annotation-highlighter").AnnotationRestoreReport;
 
 const ANSWER: Annotation = {
@@ -41,13 +41,13 @@ const ANSWER: Annotation = {
     selected: ["Local only"],
   },
 };
+const { questionAnswer: _qa, ...ANSWER_BASE } = ANSWER;
 const TEXT: Annotation = {
-  ...ANSWER,
+  ...ANSWER_BASE,
   id: "t1",
   blockId: "block-1",
   text: "hm",
   originalText: "the plan",
-  questionAnswer: undefined,
 };
 
 function Harness({
@@ -59,6 +59,7 @@ function Harness({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const annotations = [ANSWER, TEXT];
+  const { useAnnotationHighlighter } = must(mod, "mod");
   const hook = useAnnotationHighlighter({
     containerRef,
     annotations,
@@ -98,8 +99,7 @@ describe("useAnnotationHighlighter: question answers", () => {
         applyRef.current?.();
         await new Promise((r) => setTimeout(r, 30));
       });
-      const last = reports[reports.length - 1];
-      expect(last).toBeDefined();
+      const last = must(reports[reports.length - 1], "last report");
       expect(last.attempted).toContain("t1");
       expect(last.attempted).not.toContain(ANSWER.id);
       expect(last.unanchored).not.toContain(ANSWER.id);
@@ -119,7 +119,7 @@ describe("useAnnotationHighlighter: question answers", () => {
     async () => {
       const md = ":::question-text\nDescribe the test.\n:::\n";
       const blocks = parseMarkdownToBlocks(md);
-      const [q] = indexQuestionBlocks(blocks);
+      const q = at(indexQuestionBlocks(blocks), 0);
       const typed = "Two phones, one offline";
       const answer: Annotation = {
         ...ANSWER,
@@ -136,21 +136,18 @@ describe("useAnnotationHighlighter: question answers", () => {
           note: "Note words here",
         },
       };
+      const { startMeta: _s, endMeta: _e, ...textBase } = TEXT;
       const quoteTyped: Annotation = {
-        ...TEXT,
+        ...textBase,
         id: "t-typed",
         blockId: q.blockId,
         originalText: typed,
-        startMeta: undefined,
-        endMeta: undefined,
       };
       const quoteNote: Annotation = {
-        ...TEXT,
+        ...textBase,
         id: "t-note",
         blockId: q.blockId,
         originalText: "Note words",
-        startMeta: undefined,
-        endMeta: undefined,
       };
       const reports: Report[] = [];
       function CardHarness({
@@ -160,6 +157,7 @@ describe("useAnnotationHighlighter: question answers", () => {
       }) {
         const containerRef = useRef<HTMLDivElement | null>(null);
         const annotations = [answer, quoteTyped, quoteNote];
+        const { useAnnotationHighlighter } = must(mod, "mod");
         const hook = useAnnotationHighlighter({
           containerRef,
           annotations,
@@ -174,7 +172,7 @@ describe("useAnnotationHighlighter: question answers", () => {
         return (
           <div ref={containerRef}>
             <BlockRenderer
-              block={blocks[0]}
+              block={at(blocks, 0)}
               question={q}
               questionTotal={1}
               questionAnswer={answer.questionAnswer}

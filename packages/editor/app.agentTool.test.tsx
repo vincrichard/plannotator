@@ -481,7 +481,7 @@ describe.if(hasDom)("agent tool switch in plan and annotate Settings", () => {
     test(`${surface}: the switch reads and writes the next session's value`, async () => {
       await mountApp({
         origin: "claude-code",
-        mode,
+        ...(mode !== undefined ? { mode } : {}),
         agentTool: {
           agentTool: true,
           agentToolConfigured: false,
@@ -503,7 +503,7 @@ describe.if(hasDom)("agent tool switch in plan and annotate Settings", () => {
     test(`${surface}: locked under PLANNOTATOR_AGENT_TOOL`, async () => {
       await mountApp({
         origin: "pi",
-        mode,
+        ...(mode !== undefined ? { mode } : {}),
         agentTool: {
           ...offByDefault("pi"),
           agentToolEnv: true,
@@ -520,7 +520,10 @@ describe.if(hasDom)("agent tool switch in plan and annotate Settings", () => {
     });
 
     test(`${surface}: absent where the server reports no tool host`, async () => {
-      await mountApp({ origin: "opencode", mode });
+      await mountApp({
+        origin: "opencode",
+        ...(mode !== undefined ? { mode } : {}),
+      });
       await openSettings();
       // Settings itself is open (its tab list rendered), only this row is missing.
       expect(

@@ -85,64 +85,67 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 function stubFetch(session: Session): typeof fetch {
-  return async (input) => {
-    const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://")) {
-      return new Response(null, { status: 404 });
-    }
-    const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/plan") {
-      return Response.json({
-        plan: "# Session document\n\nA paragraph to review.",
-        origin: session.origin,
-        sharingEnabled: false,
-        serverConfig: {},
-        ...(session.mode === "archive"
-          ? {
-              mode: "archive",
-              archivePlans: [
-                {
-                  filename: "saved.md",
-                  status: "approved",
-                  timestamp: "2026-07-31T00:00:00.000Z",
-                  title: "Session document",
-                },
-              ],
-            }
-          : {}),
-      });
-    }
-    if (url.pathname === "/api/archive/plans") {
-      return Response.json({ plans: [] });
-    }
-    if (url.pathname === "/api/ai/capabilities") {
-      if (capabilitiesGate) {
-        await capabilitiesGate;
+  return Object.assign(
+    async (input: Parameters<typeof fetch>[0]) => {
+      const rawUrl = input instanceof Request ? input.url : String(input);
+      if (rawUrl.startsWith("https://")) {
+        return new Response(null, { status: 404 });
       }
-      if (session.ai === "off") {
-        return Response.json({ available: false, providers: [] });
+      const url = new URL(rawUrl, "http://localhost");
+      if (url.pathname === "/api/plan") {
+        return Response.json({
+          plan: "# Session document\n\nA paragraph to review.",
+          origin: session.origin,
+          sharingEnabled: false,
+          serverConfig: {},
+          ...(session.mode === "archive"
+            ? {
+                mode: "archive",
+                archivePlans: [
+                  {
+                    filename: "saved.md",
+                    status: "approved",
+                    timestamp: "2026-07-31T00:00:00.000Z",
+                    title: "Session document",
+                  },
+                ],
+              }
+            : {}),
+        });
       }
-      const providers =
-        session.ai === "bridge"
-          ? [sessionBridge(session.origin, "ready")]
-          : session.ai === "gone"
-            ? [sessionBridge(session.origin, "gone")]
-            : [SDK_PROVIDER];
-      return Response.json({
-        available: true,
-        providers,
-        defaultProvider: null,
-      });
-    }
-    if (url.pathname === "/api/approve" || url.pathname === "/api/deny") {
-      decisions.push(url.pathname);
-      return Response.json({ ok: true });
-    }
-    if (url.pathname === "/api/draft") {
-      return Response.json({ error: "Not found" }, { status: 404 });
-    }
-    return Response.json({});
-  };
+      if (url.pathname === "/api/archive/plans") {
+        return Response.json({ plans: [] });
+      }
+      if (url.pathname === "/api/ai/capabilities") {
+        if (capabilitiesGate) {
+          await capabilitiesGate;
+        }
+        if (session.ai === "off") {
+          return Response.json({ available: false, providers: [] });
+        }
+        const providers =
+          session.ai === "bridge"
+            ? [sessionBridge(session.origin, "ready")]
+            : session.ai === "gone"
+              ? [sessionBridge(session.origin, "gone")]
+              : [SDK_PROVIDER];
+        return Response.json({
+          available: true,
+          providers,
+          defaultProvider: null,
+        });
+      }
+      if (url.pathname === "/api/approve" || url.pathname === "/api/deny") {
+        decisions.push(url.pathname);
+        return Response.json({ ok: true });
+      }
+      if (url.pathname === "/api/draft") {
+        return Response.json({ error: "Not found" }, { status: 404 });
+      }
+      return Response.json({});
+    },
+    { preconnect: originalFetch.preconnect }
+  );
 }
 
 function useCompactTouchMedia(): void {

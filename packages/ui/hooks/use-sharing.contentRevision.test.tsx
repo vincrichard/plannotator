@@ -103,7 +103,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
         resolvePaste = resolve;
       })) as unknown as typeof fetch;
 
-    let latest: SharingResult | null = null;
+    const latest: { current: SharingResult | null } = { current: null };
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -112,7 +112,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
         <Harness
           revision={0}
           onResult={(result) => {
-            latest = result;
+            latest.current = result;
           }}
         />
       );
@@ -120,29 +120,29 @@ describe.if(hasDom)("useSharing request invalidation", () => {
 
     let pendingShortUrl: Promise<string | null> | null = null;
     await act(async () => {
-      pendingShortUrl = latest?.generateShortUrl() ?? null;
+      pendingShortUrl = latest.current?.generateShortUrl() ?? null;
       await waitForPasteRequest(() => resolvePaste !== null);
     });
-    expect(latest?.isGeneratingShortUrl).toBe(true);
+    expect(latest.current?.isGeneratingShortUrl).toBe(true);
 
     await act(async () => {
       root?.render(
         <Harness
           revision={1}
           onResult={(result) => {
-            latest = result;
+            latest.current = result;
           }}
         />
       );
     });
-    expect(latest?.isGeneratingShortUrl).toBe(false);
-    expect(latest?.shortShareUrl).toBe("");
+    expect(latest.current?.isGeneratingShortUrl).toBe(false);
+    expect(latest.current?.shortShareUrl).toBe("");
 
     await act(async () => {
       resolvePaste?.(Response.json({ id: "stale1" }));
       expect(await pendingShortUrl).toBeNull();
     });
-    expect(latest?.shortShareUrl).toBe("");
+    expect(latest.current?.shortShareUrl).toBe("");
   });
 
   test("discards an in-flight short link when annotations change", async () => {
@@ -152,7 +152,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
         resolvePaste = resolve;
       })) as unknown as typeof fetch;
 
-    let latest: SharingResult | null = null;
+    const latest: { current: SharingResult | null } = { current: null };
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -161,7 +161,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
         <Harness
           revision={0}
           onResult={(result) => {
-            latest = result;
+            latest.current = result;
           }}
         />
       );
@@ -169,7 +169,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
 
     let pendingShortUrl: Promise<string | null> | null = null;
     await act(async () => {
-      pendingShortUrl = latest?.generateShortUrl() ?? null;
+      pendingShortUrl = latest.current?.generateShortUrl() ?? null;
       await waitForPasteRequest(() => resolvePaste !== null);
     });
 
@@ -179,7 +179,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
           revision={0}
           annotationText="Current feedback"
           onResult={(result) => {
-            latest = result;
+            latest.current = result;
           }}
         />
       );
@@ -189,7 +189,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
       resolvePaste?.(Response.json({ id: "stale2" }));
       expect(await pendingShortUrl).toBeNull();
     });
-    expect(latest?.shortShareUrl).toBe("");
+    expect(latest.current?.shortShareUrl).toBe("");
   });
 
   // Guards the failure where the resolver's own success invalidated the
@@ -258,7 +258,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
       return null;
     }
 
-    let latest: SharingResult | null = null;
+    const latest: { current: SharingResult | null } = { current: null };
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -266,7 +266,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
       root?.render(
         <CachingResolverHarness
           onResult={(result) => {
-            latest = result;
+            latest.current = result;
           }}
         />
       );
@@ -277,7 +277,8 @@ describe.if(hasDom)("useSharing request invalidation", () => {
     // the ordering a real network round-trip always produces.
     let pendingShortUrl: Promise<string | null> = Promise.resolve(null);
     await act(async () => {
-      pendingShortUrl = latest?.generateShortUrl() ?? Promise.resolve(null);
+      pendingShortUrl =
+        latest.current?.generateShortUrl() ?? Promise.resolve(null);
       await waitForPasteRequest(() => resolvePaste !== null);
     });
 
@@ -288,6 +289,6 @@ describe.if(hasDom)("useSharing request invalidation", () => {
     });
 
     expect(shortUrl).not.toBeNull();
-    expect(latest?.isGeneratingShortUrl).toBe(false);
+    expect(latest.current?.isGeneratingShortUrl).toBe(false);
   });
 });

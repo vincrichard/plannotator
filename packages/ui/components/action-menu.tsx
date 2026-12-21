@@ -3,9 +3,9 @@ import React, { useCallback, useRef, useState } from "react";
 import { useDismissablePopover } from "../hooks/use-dismissable-popover";
 
 interface ActionMenuProps {
-  className?: string;
-  panelClassName?: string;
-  panelWidth?: "default" | "wide";
+  className?: string | undefined;
+  panelClassName?: string | undefined;
+  panelWidth?: "default" | "wide" | undefined;
   renderTrigger: (props: {
     isOpen: boolean;
     toggleMenu: () => void;
@@ -70,15 +70,15 @@ interface ActionMenuItemProps {
   onClick: () => void;
   icon: React.ReactNode;
   label: string;
-  subtitle?: string;
-  badge?: React.ReactNode;
-  disabled?: boolean;
+  subtitle?: string | undefined;
+  badge?: React.ReactNode | undefined;
+  disabled?: boolean | undefined;
   /** ARIA menu semantics for hosts that render a real `role="menu"` popover
    *  (DecisionControl). Default undefined so existing consumers are unchanged. */
-  role?: "menuitem";
+  role?: "menuitem" | undefined;
   /** Appended to the row's classes (e.g. a tone token). Default undefined so
    *  existing consumers are byte-identical. */
-  className?: string;
+  className?: string | undefined;
 }
 
 export const ActionMenuItem: React.FC<ActionMenuItemProps> = ({

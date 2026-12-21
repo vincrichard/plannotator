@@ -16,15 +16,16 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import type { MentionPerson, MentionSource } from "../utils/mentions";
 import type { SkillCatalogEntry } from "../utils/skill-references";
+import type { CommentPopoverProps } from "./comment-popover";
 
 const hasDom = typeof document !== "undefined";
 
 // CommentPopover imports DOM-reading modules; load lazily so this file stays
 // inert in the DOM-less default `bun test` run.
 const popoverMod = hasDom ? await import("./comment-popover") : null;
-const CommentPopover = popoverMod?.CommentPopover;
 const catalogMod = hasDom ? await import("../utils/skill-catalog") : null;
 
 const person = (
@@ -52,8 +53,9 @@ beforeEach(() => {
   if (!hasDom) {
     return;
   }
-  catalogMod.resetSkillCatalogCache();
-  catalogMod.setSkillCatalogTransport(async () => CATALOG);
+  const cat = must(catalogMod, "catalogMod");
+  cat.resetSkillCatalogCache();
+  cat.setSkillCatalogTransport(async () => CATALOG);
 });
 
 afterEach(async () => {
@@ -70,14 +72,15 @@ afterEach(async () => {
   }
 });
 
-async function mountPopover(
-  props: Partial<React.ComponentProps<typeof CommentPopover>> = {}
-) {
-  host = document.createElement("div");
-  document.body.append(host);
+async function mountPopover(props: Partial<CommentPopoverProps> = {}) {
+  const { CommentPopover } = must(popoverMod, "popoverMod");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 400, 60, 20)}
         contextText="selected text"
@@ -169,11 +172,11 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     // The overlay's lifetime is the composer's, so the first pick never swaps
     // the textarea element under the caret.
     await mountPopover({ mentionSource: { people: PEOPLE } });
-    expect(overlay()).not.toBeNull();
+    const ov = must(overlay(), "overlay");
     expect(chips()).toEqual([]);
     // It is presentation only and names no skill-reference layer.
-    expect(overlay().getAttribute("aria-hidden")).toBe("true");
-    expect(overlay().getAttribute("data-skill-ref-overlay")).toBeNull();
+    expect(ov.getAttribute("aria-hidden")).toBe("true");
+    expect(ov.getAttribute("data-skill-ref-overlay")).toBeNull();
   });
 
   test("a pick renders ONE chip whose text is exactly the inserted token", async () => {
@@ -184,12 +187,12 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
 
     const painted = chips();
     expect(painted.length).toBe(1);
-    expect(painted[0].getAttribute("data-mention-token")).toBe("user_1");
-    expect(painted[0].getAttribute("data-mention-kind")).toBe("user");
+    expect(at(painted, 0).getAttribute("data-mention-token")).toBe("user_1");
+    expect(at(painted, 0).getAttribute("data-mention-kind")).toBe("user");
     // Exactly the token — not the trailing space, not the words before it.
-    expect(painted[0].textContent).toBe("@Marcus Chen");
+    expect(at(painted, 0).textContent).toBe("@Marcus Chen");
     // And the overlay still paints the whole value, chip included.
-    expect(overlay().textContent).toBe(`${el.value}\n`);
+    expect(must(overlay(), "overlay").textContent).toBe(`${el.value}\n`);
   });
 
   test("two picks chip both, in document order", async () => {
@@ -226,7 +229,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     expect(chips()).toEqual([]);
     expect(seen.at(-1)).toEqual([]);
     // The text is still painted in full; only the highlight went away.
-    expect(overlay().textContent).toBe("ping @Marcus Chn \n");
+    expect(must(overlay(), "overlay").textContent).toBe("ping @Marcus Chn \n");
   });
 
   test("skill-reference tokens and mention chips coexist in one overlay", async () => {
@@ -242,12 +245,13 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
       "[data-pn-mobile-editable-mirror]"
     );
     expect(layers.length).toBe(1); // ONE overlay, two sources
-    expect(document.querySelector("[data-skill-ref-token]").textContent).toBe(
-      "$humanizer"
-    );
+    expect(
+      must(document.querySelector("[data-skill-ref-token]"), "skill ref token")
+        .textContent
+    ).toBe("$humanizer");
     expect(chips().map((c) => c.textContent)).toEqual(["@Marcus Chen"]);
     // Document order inside the single layer: skill token first.
-    const spans = [...layers[0].querySelectorAll("span")];
+    const spans = [...at(layers, 0).querySelectorAll("span")];
     expect(spans.map((s) => s.textContent)).toEqual([
       "$humanizer",
       "@Marcus Chen",
@@ -259,7 +263,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
       mentionSource: { people: PEOPLE, tokenClassName: "host-chip" },
     });
     await pick(textarea(), "ping @ma");
-    const cls = chips()[0].className;
+    const cls = at(chips(), 0).className;
     expect(cls.split(/\s+/)).toContain("host-chip");
     expect(cls.split(/\s+/)).toContain("bg-primary/15");
   });
@@ -268,7 +272,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     await mountPopover({ mentionSource: { people: PEOPLE } });
     const el = textarea();
     await pick(el, "ping @ma");
-    expect(overlay().style.visibility).toBe("");
+    expect(must(overlay(), "overlay").style.visibility).toBe("");
     expect(el.className).not.toContain("pn-ref-composing");
 
     await act(async () => {
@@ -276,7 +280,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
         new CompositionEvent("compositionstart", { bubbles: true })
       );
     });
-    expect(overlay().style.visibility).toBe("hidden");
+    expect(must(overlay(), "overlay").style.visibility).toBe("hidden");
     expect(el.className).toContain("pn-ref-composing");
 
     await act(async () => {
@@ -284,16 +288,18 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
         new CompositionEvent("compositionend", { bubbles: true })
       );
     });
-    expect(overlay().style.visibility).toBe("");
+    expect(must(overlay(), "overlay").style.visibility).toBe("");
     expect(chips().length).toBe(1);
   });
 
   test("the expanded (dialog) composer chips through the same component", async () => {
     await mountPopover({ mentionSource: { people: PEOPLE } });
-    const expand = [...document.querySelectorAll("button")].find(
-      (b) => b.getAttribute("title") === "Expand"
+    const expand = must(
+      [...document.querySelectorAll("button")].find(
+        (b) => b.getAttribute("title") === "Expand"
+      ),
+      "Expand button"
     );
-    expect(expand).toBeTruthy();
     await act(async () => {
       expand.click();
     });
@@ -306,7 +312,7 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     expect(chips().map((c) => c.getAttribute("data-mention-token"))).toEqual([
       "user_2",
     ]);
-    expect(chips()[0].textContent).toBe("@Dana Ruiz");
+    expect(at(chips(), 0).textContent).toBe("@Dana Ruiz");
   });
 
   test("Mod+Enter still submits the body with the surviving ids", async () => {
@@ -319,8 +325,8 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     await pick(el, "ping @ma");
     await press(el, "Enter", { metaKey: true });
     expect(submitted.length).toBe(1);
-    expect(submitted[0][0]).toBe("ping @Marcus Chen ");
-    expect(submitted[0][2]).toEqual(["user_1"]);
+    expect(at(submitted, 0)[0]).toBe("ping @Marcus Chen ");
+    expect(at(submitted, 0)[2]).toEqual(["user_1"]);
   });
 });
 
@@ -334,7 +340,7 @@ describe.if(hasDom)(
       const source: MentionSource = { people: PEOPLE, heading: "People here" };
       await mountPopover({ mentionSource: source, isGlobal: true });
       await pick(textarea(), "ping @dan");
-      expect(chips()[0].getAttribute("data-mention-token")).toBe("user_2");
+      expect(at(chips(), 0).getAttribute("data-mention-token")).toBe("user_2");
     });
   }
 );

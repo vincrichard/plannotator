@@ -23,7 +23,7 @@ export type AgentSwitchOption = string;
 
 export interface AgentSwitchSettings {
   switchTo: AgentSwitchOption;
-  customName?: string;
+  customName?: string | undefined;
 }
 
 // Fallback options when API is unavailable or for non-OpenCode origins

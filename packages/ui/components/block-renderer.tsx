@@ -30,50 +30,54 @@ const standaloneQuestion = (block: Block): IndexedQuestion | undefined => {
 
 export const BlockRenderer: React.FC<{
   block: Block;
-  onOpenLinkedDoc?: (path: string) => void;
-  onOpenCodeFile?: (path: string) => void;
-  imageBaseDir?: string;
-  onImageClick?: (src: string, alt: string) => void;
-  onToggleCheckbox?: (blockId: string, checked: boolean) => void;
-  checkboxOverrides?: Map<string, boolean>;
-  orderedIndex?: number | null;
-  githubRepo?: string;
-  repoHost?: string;
-  headingAnchorId?: string;
-  onNavigateAnchor?: (hash: string) => void;
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
+  imageBaseDir?: string | undefined;
+  onImageClick?: ((src: string, alt: string) => void) | undefined;
+  onToggleCheckbox?: ((blockId: string, checked: boolean) => void) | undefined;
+  checkboxOverrides?: Map<string, boolean> | undefined;
+  orderedIndex?: number | null | undefined;
+  githubRepo?: string | undefined;
+  repoHost?: string | undefined;
+  headingAnchorId?: string | undefined;
+  onNavigateAnchor?: ((hash: string) => void) | undefined;
   /** `:::question` blocks: this block's entry in the document's question
    *  index (numbering, key, prompt line) and the document's question count.
    *  Absent, a question block is parsed on its own and shows no "N of M". */
-  question?: IndexedQuestion;
-  questionTotal?: number;
+  question?: IndexedQuestion | undefined;
+  questionTotal?: number | undefined;
   /** The answer to draw (from the annotation carrying `questionAnswer`). */
-  questionAnswer?: QuestionAnswer;
+  questionAnswer?: QuestionAnswer | undefined;
   /** Absent: question blocks render read-only. */
-  onAnswerQuestion?: (
-    blockId: string,
-    answer: QuestionAnswer | null,
-    key: string
-  ) => void;
+  onAnswerQuestion?:
+    | ((blockId: string, answer: QuestionAnswer | null, key: string) => void)
+    | undefined;
   /** Explicit save mode for question cards (see `QuestionBlock`). */
-  onSaveQuestionAnswer?: QuestionBlockProps["onSaveAnswer"];
+  onSaveQuestionAnswer?: QuestionBlockProps["onSaveAnswer"] | undefined;
   /** Label of the explicit-save-mode Save button (see `QuestionBlock`). */
-  saveQuestionAnswerLabel?: QuestionBlockProps["saveLabel"];
+  saveQuestionAnswerLabel?: QuestionBlockProps["saveLabel"] | undefined;
   /** Host actions in a question card's footer (see `QuestionBlock`). */
-  renderQuestionFooter?: QuestionBlockProps["renderFooter"];
+  renderQuestionFooter?: QuestionBlockProps["renderFooter"] | undefined;
   /** Whether answering this question records a decision (see `QuestionBlock`). */
-  questionDecisionRecording?: QuestionBlockProps["decisionRecording"];
+  questionDecisionRecording?:
+    | QuestionBlockProps["decisionRecording"]
+    | undefined;
   /** `'any'` lets a question without a decision line carry the tag (see `QuestionBlock`). */
-  questionDecisionScope?: QuestionBlockProps["decisionScope"];
+  questionDecisionScope?: QuestionBlockProps["decisionScope"] | undefined;
   /** Makes the "Records a decision" tag a toggle (see `QuestionBlock`). */
-  onToggleQuestionDecisionRecording?: QuestionBlockProps["onToggleDecisionRecording"];
+  onToggleQuestionDecisionRecording?:
+    | QuestionBlockProps["onToggleDecisionRecording"]
+    | undefined;
   /** Opens the host's decision card from the tag's words (see `QuestionBlock`). */
-  onOpenQuestionDecision?: QuestionBlockProps["onOpenDecision"];
+  onOpenQuestionDecision?: QuestionBlockProps["onOpenDecision"] | undefined;
   /** `'none'` hides the card's own status tag (see `QuestionBlock`). */
-  questionStatusTag?: QuestionBlockProps["statusTag"];
+  questionStatusTag?: QuestionBlockProps["statusTag"] | undefined;
   /** The host's words for a question's status tag (see `QuestionBlock`). */
-  questionStatusLabel?: QuestionBlockProps["statusLabel"];
+  questionStatusLabel?: QuestionBlockProps["statusLabel"] | undefined;
   /** Host content under a question's prompt (see `QuestionBlock`). */
-  renderQuestionBelowPrompt?: QuestionBlockProps["renderBelowPrompt"];
+  renderQuestionBelowPrompt?:
+    | QuestionBlockProps["renderBelowPrompt"]
+    | undefined;
 }> = ({
   block,
   onOpenLinkedDoc,

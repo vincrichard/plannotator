@@ -23,7 +23,7 @@ interface AIProvider extends AIProviderOption {
 interface AISettingsTabProps {
   providers: AIProvider[];
   selectedProviderId: string | null;
-  origin?: Origin | null;
+  origin?: Origin | null | undefined;
   onProviderChange: (providerId: string | null) => void;
 }
 

@@ -23,6 +23,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import {
   fetchSkillCatalog,
   resetSkillCatalogCache,
@@ -30,13 +31,13 @@ import {
   setSkillCatalogTransport,
 } from "../utils/skill-catalog";
 import type { SkillCatalogEntry } from "../utils/skill-references";
+import type { CommentPopoverProps } from "./comment-popover";
 
 const hasDom = typeof document !== "undefined";
 
 // CommentPopover imports DOM-reading modules; load lazily so this file stays
 // inert in the DOM-less default `bun test` run.
 const popoverMod = hasDom ? await import("./comment-popover") : null;
-const CommentPopover = popoverMod?.CommentPopover;
 
 const catalog: SkillCatalogEntry[] = [
   {
@@ -54,15 +55,16 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 let closed = 0;
 
-async function mountPopover(
-  props: Partial<React.ComponentProps<typeof CommentPopover>> = {}
-) {
-  host = document.createElement("div");
-  document.body.append(host);
+async function mountPopover(props: Partial<CommentPopoverProps> = {}) {
+  const { CommentPopover } = must(popoverMod, "popoverMod");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   closed = 0;
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 100, 60, 20)}
         contextText="selected text"
@@ -90,8 +92,9 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -172,7 +175,7 @@ function assertOpenAutocompleteTextbox(el: HTMLTextAreaElement): Element {
   expect(el.getAttribute("aria-owns")).toBe(controls);
   const listbox = document.querySelector(`#${controls}`);
   expect(listbox?.getAttribute("role")).toBe("listbox");
-  return listbox;
+  return must(listbox, "listbox");
 }
 
 describe("CommentPopover skill references — no-preselection keyboard state machine", () => {
@@ -245,10 +248,10 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       expect(el.hasAttribute("aria-activedescendant")).toBe(false);
 
       await press(el, "ArrowDown");
-      const active = activeRow();
-      expect(active?.getAttribute("role")).toBe("option");
-      expect(active?.getAttribute("aria-selected")).toBe("true");
-      expect(el.getAttribute("aria-activedescendant")).toBe(active?.id);
+      const active = must(activeRow(), "active row");
+      expect(active.getAttribute("role")).toBe("option");
+      expect(active.getAttribute("aria-selected")).toBe("true");
+      expect(el.getAttribute("aria-activedescendant")).toBe(active.id);
 
       await press(el, "Escape");
       expect(el.hasAttribute("aria-expanded")).toBe(false);
@@ -366,7 +369,10 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       await mountPopover();
       const el = textarea();
       await type(el, "This costs $");
-      const row = document.querySelector('[data-skill-item="animate"]');
+      const row = must(
+        document.querySelector('[data-skill-item="animate"]'),
+        "animate row"
+      );
       await act(async () => {
         row.dispatchEvent(new Event("pointermove", { bubbles: true }));
         row.dispatchEvent(new Event("pointerenter", { bubbles: true }));
@@ -383,7 +389,10 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
     await mountPopover();
     const el = textarea();
     await type(el, "use $");
-    const row = document.querySelector('[data-skill-item="humanizer"]');
+    const row = must(
+      document.querySelector('[data-skill-item="humanizer"]'),
+      "humanizer row"
+    );
     await act(async () => {
       row.dispatchEvent(
         new Event("pointerdown", { bubbles: true, cancelable: true })
@@ -472,17 +481,22 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       await type(el, "$a"); // animate, annotate-helper, humanizer, plannotator-review
       expect(menu()).not.toBeNull();
       expect(document.querySelector("[data-skill-menu-disclosure]")).toBeNull();
-      const humanOnlyRow = document.querySelector(
-        '[data-skill-item="plannotator-review"]'
+      const humanOnlyRow = must(
+        document.querySelector('[data-skill-item="plannotator-review"]'),
+        "humanOnlyRow"
       );
-      const plainRow = document.querySelector('[data-skill-item="animate"]');
+      const plainRow = must(
+        document.querySelector('[data-skill-item="animate"]'),
+        "plainRow"
+      );
       expect(humanOnlyRow.hasAttribute("data-skill-item-human-only")).toBe(
         false
       );
       expect(humanOnlyRow.hasAttribute("aria-describedby")).toBe(false);
       expect(humanOnlyRow.className).toBe(plainRow.className);
-      expect(menu().textContent).not.toContain("human-only");
-      expect(menu().textContent).not.toContain("cannot be invoked");
+      const menuText = must(menu(), "menu").textContent;
+      expect(menuText).not.toContain("human-only");
+      expect(menuText).not.toContain("cannot be invoked");
     }
   );
 
@@ -492,10 +506,13 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       await mountPopover();
       const el = textarea();
       await type(el, "This costs $");
-      const menuEl = menu() as HTMLElement;
+      const menuEl = must(menu(), "menu");
       const before = menuEl.outerHTML;
       for (const name of ["plannotator-review", "animate"]) {
-        const row = document.querySelector(`[data-skill-item="${name}"]`);
+        const row = must(
+          document.querySelector(`[data-skill-item="${name}"]`),
+          `row ${name}`
+        );
         await act(async () => {
           row.dispatchEvent(new Event("pointermove", { bubbles: true }));
           row.dispatchEvent(new Event("pointerover", { bubbles: true }));
@@ -504,13 +521,13 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
         // Hover must not change ANY rendered output — no class flip, no new
         // element, no style change — so the menu cannot grow, re-measure, or
         // shift the row out from under the pointer.
-        expect((menu() as HTMLElement).outerHTML).toBe(before);
+        expect(must(menu(), "menu").outerHTML).toBe(before);
         expect(activeRow()).toBeNull(); // and it still never arms Enter
         await act(async () => {
           row.dispatchEvent(new Event("pointerout", { bubbles: true }));
           row.dispatchEvent(new Event("pointerleave", { bubbles: true }));
         });
-        expect((menu() as HTMLElement).outerHTML).toBe(before);
+        expect(must(menu(), "menu").outerHTML).toBe(before);
       }
       const enter = await press(el, "Enter");
       expect(enter.defaultPrevented).toBe(false);
@@ -527,15 +544,19 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       await press(el, "ArrowDown");
       await press(el, "Enter");
       expect(el.value).toBe("use $humanizer ");
-      const token = document.querySelector("[data-skill-ref-token]");
-      expect(token).not.toBeNull();
+      const token = must(
+        document.querySelector("[data-skill-ref-token]"),
+        "token"
+      );
       expect(token.getAttribute("data-skill-ref-token")).toBe("humanizer");
       expect(token.textContent).toBe("$humanizer");
       // Model-invocable tokens carry no human-only marker.
       expect(token.hasAttribute("data-skill-ref-human-only")).toBe(false);
       // The overlay is presentation-only and must never intercept the pointer.
-      const overlay = document.querySelector("[data-skill-ref-overlay]");
-      expect(overlay).not.toBeNull();
+      const overlay = must(
+        document.querySelector("[data-skill-ref-overlay]"),
+        "overlay"
+      );
       expect(overlay.getAttribute("aria-hidden")).toBe("true");
     }
   );
@@ -567,23 +588,24 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
     "the human-only notice renders as a quiet native disclosure with the full explanation inside",
     async () => {
       await mountPopover({ initialText: "use $plannotator-review please" });
-      const notice = document.querySelector("[data-skill-human-only-notice]");
-      expect(notice).not.toBeNull();
+      const notice = must(
+        document.querySelector("[data-skill-human-only-notice]"),
+        "notice"
+      );
       // A native <details> disclosure: reachable by pointer, keyboard, and AT
       // alike, collapsed to a single quiet summary line at rest.
       expect(notice.tagName.toLowerCase()).toBe("details");
-      const summary = notice.querySelector("summary");
-      expect(summary).not.toBeNull();
+      const summary = must(notice.querySelector("summary"), "summary");
       expect(summary.textContent).toContain("Includes skill instructions");
       // The accurate full sentence is the disclosed content.
       expect(notice.textContent).toContain("plannotator-review");
       expect(notice.textContent).toContain("cannot be invoked by a model");
       expect(notice.textContent).toContain("included with your feedback");
       // The token itself carries the quiet inline marker.
-      const token = document.querySelector(
-        '[data-skill-ref-token="plannotator-review"]'
+      const token = must(
+        document.querySelector('[data-skill-ref-token="plannotator-review"]'),
+        "token"
       );
-      expect(token).not.toBeNull();
       expect(token.getAttribute("data-skill-ref-human-only")).toBe("true");
     }
   );

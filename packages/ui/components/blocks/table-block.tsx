@@ -5,15 +5,15 @@ import { InlineMarkdown } from "../inline-markdown";
 
 interface TableBlockProps {
   block: Block;
-  onHover?: (element: HTMLElement) => void;
-  onLeave?: () => void;
-  onOpenLinkedDoc?: (path: string) => void;
-  onOpenCodeFile?: (path: string) => void;
-  onNavigateAnchor?: (hash: string) => void;
-  imageBaseDir?: string;
-  onImageClick?: (src: string, alt: string) => void;
-  githubRepo?: string;
-  repoHost?: string;
+  onHover?: ((element: HTMLElement) => void) | undefined;
+  onLeave?: (() => void) | undefined;
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
+  onNavigateAnchor?: ((hash: string) => void) | undefined;
+  imageBaseDir?: string | undefined;
+  onImageClick?: ((src: string, alt: string) => void) | undefined;
+  githubRepo?: string | undefined;
+  repoHost?: string | undefined;
 }
 
 // Parse pipe-delimited markdown table content into headers + rows.
@@ -23,7 +23,8 @@ export const parseTableContent = (
   content: string
 ): { headers: string[]; rows: string[][] } => {
   const lines = content.split("\n").filter((line) => line.trim());
-  if (lines.length === 0) {
+  const firstLine = lines[0];
+  if (firstLine === undefined) {
     return { headers: [], rows: [] };
   }
 
@@ -34,10 +35,14 @@ export const parseTableContent = (
       .split(/(?<!\\)\|/)
       .map((cell) => cell.trim().replaceAll("\\|", "|"));
 
-  const headers = parseRow(lines[0]);
+  const headers = parseRow(firstLine);
   const rows: string[][] = [];
   for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
+    const rawLine = lines[i];
+    if (rawLine === undefined) {
+      continue;
+    }
+    const line = rawLine.trim();
     if (/^[\|\-:\s]+$/.test(line)) {
       continue;
     } // separator row

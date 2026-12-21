@@ -91,63 +91,69 @@ interface Recorded {
   method: string;
   path: string;
   search: URLSearchParams;
-  body?: string;
+  body?: string | undefined;
 }
 const requests: Recorded[] = [];
 
-const fakeFetch: typeof fetch = async (input, init) => {
-  const rawUrl = input instanceof Request ? input.url : String(input);
-  if (rawUrl.startsWith("https://api.github.com/")) {
-    return new Response(null, { status: 404 });
-  }
-  const url = new URL(rawUrl, "http://localhost");
-  const method = (init?.method ?? "GET").toUpperCase();
-  requests.push({
-    method,
-    path: url.pathname,
-    search: url.searchParams,
-    body: typeof init?.body === "string" ? init.body : undefined,
-  });
-  if (url.pathname === "/api/plan") {
-    return Response.json({
-      plan: "",
-      origin: "claude-code",
-      mode: "annotate-bundle",
-      bundle: [
-        { path: BETA, renderAs: "markdown" },
-        { path: ALPHA, renderAs: "markdown" },
-      ],
-      filePath: ROOT,
-      projectRoot: ROOT,
-      documentDrafts: true,
-      sharingEnabled: false,
-      serverConfig: {},
+const fakeFetch: typeof fetch = Object.assign(
+  async (
+    input: Parameters<typeof fetch>[0],
+    init?: Parameters<typeof fetch>[1]
+  ) => {
+    const rawUrl = input instanceof Request ? input.url : String(input);
+    if (rawUrl.startsWith("https://api.github.com/")) {
+      return new Response(null, { status: 404 });
+    }
+    const url = new URL(rawUrl, "http://localhost");
+    const method = (init?.method ?? "GET").toUpperCase();
+    requests.push({
+      method,
+      path: url.pathname,
+      search: url.searchParams,
+      body: typeof init?.body === "string" ? init.body : undefined,
     });
-  }
-  if (url.pathname === "/api/doc") {
-    const path = url.searchParams.get("path") ?? "";
-    return Response.json({
-      markdown: TEXT[path] ?? "",
-      filepath: path,
-      renderAs: "markdown",
-    });
-  }
-  if (url.pathname === "/api/draft/document" && method === "GET") {
-    const path = url.searchParams.get("path") ?? "";
-    return Response.json({
-      found: true,
-      annotations: [savedComment(path)],
-      globalAttachments: [],
-    });
-  }
-  if (url.pathname === "/api/draft" && method === "GET") {
-    return Response.json({ found: false }, { status: 404 });
-  }
-  if (url.pathname === "/api/ai/capabilities") {
-    return Response.json({ available: false, providers: [] });
-  }
-  return Response.json({ ok: true });
-};
+    if (url.pathname === "/api/plan") {
+      return Response.json({
+        plan: "",
+        origin: "claude-code",
+        mode: "annotate-bundle",
+        bundle: [
+          { path: BETA, renderAs: "markdown" },
+          { path: ALPHA, renderAs: "markdown" },
+        ],
+        filePath: ROOT,
+        projectRoot: ROOT,
+        documentDrafts: true,
+        sharingEnabled: false,
+        serverConfig: {},
+      });
+    }
+    if (url.pathname === "/api/doc") {
+      const path = url.searchParams.get("path") ?? "";
+      return Response.json({
+        markdown: TEXT[path] ?? "",
+        filepath: path,
+        renderAs: "markdown",
+      });
+    }
+    if (url.pathname === "/api/draft/document" && method === "GET") {
+      const path = url.searchParams.get("path") ?? "";
+      return Response.json({
+        found: true,
+        annotations: [savedComment(path)],
+        globalAttachments: [],
+      });
+    }
+    if (url.pathname === "/api/draft" && method === "GET") {
+      return Response.json({ found: false }, { status: 404 });
+    }
+    if (url.pathname === "/api/ai/capabilities") {
+      return Response.json({ available: false, providers: [] });
+    }
+    return Response.json({ ok: true });
+  },
+  { preconnect: originalFetch.preconnect }
+);
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -298,8 +304,9 @@ async function startRealBundle(): Promise<RealBundle> {
       `${server.url}${url.pathname}${url.search}`,
       {
         method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body,
+        ...(body
+          ? { headers: { "Content-Type": "application/json" }, body }
+          : {}),
       }
     );
     return new Response(await answer.text(), {

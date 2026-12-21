@@ -61,6 +61,13 @@ export function parseAlertTitleLine(body: string): AlertTitleLine | null {
     return null;
   }
 
+  const trimmedTitle = title?.trim();
+  const fields: Omit<AlertTitleLine, "rest"> = {
+    ...(emoji !== undefined ? { emoji } : {}),
+    ...(trimmedTitle !== undefined ? { title: trimmedTitle } : {}),
+    ...(icon !== undefined ? { icon } : {}),
+  };
+
   // The next line must be empty, or the block must end.
   if (after !== "") {
     const secondBreak = after.indexOf("\n");
@@ -69,7 +76,7 @@ export function parseAlertTitleLine(body: string): AlertTitleLine | null {
       return null;
     }
     const rest = secondBreak === -1 ? "" : after.slice(secondBreak + 1);
-    return { emoji, title: title?.trim(), icon, rest };
+    return { ...fields, rest };
   }
-  return { emoji, title: title?.trim(), icon, rest: "" };
+  return { ...fields, rest: "" };
 }

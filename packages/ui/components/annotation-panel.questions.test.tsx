@@ -14,6 +14,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
@@ -40,7 +41,7 @@ Describe the test.
 :::
 `;
 const blocks = parseMarkdownToBlocks(DOC);
-const [q1] = indexQuestionBlocks(blocks);
+const q1 = at(indexQuestionBlocks(blocks), 0);
 const answer = questionAnswerToAnnotation(
   q1.blockId,
   {
@@ -65,7 +66,7 @@ const orphan = questionAnswerToAnnotation(
 );
 const comment: Annotation = {
   id: "c1",
-  blockId: blocks[0].id,
+  blockId: at(blocks, 0).id,
   startOffset: 0,
   endOffset: 4,
   type: AnnotationType.COMMENT,
@@ -78,19 +79,22 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement): Promise<HTMLElement> {
-  host = document.createElement("div");
-  document.body.append(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(ui);
+    const r = createRoot(el);
+    root = r;
+    r.render(ui);
   });
-  return host;
+  return el;
 }
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -129,14 +133,14 @@ describe("AnnotationPanel Questions section", () => {
         "answered",
         "open",
       ]);
-      expect(rowEls[0].textContent).toContain("Local only");
-      expect(rowEls[1].textContent).toContain("Not answered yet");
+      expect(at(rowEls, 0).textContent).toContain("Local only");
+      expect(at(rowEls, 1).textContent).toContain("Not answered yet");
       // The comment stays a card; the answer does not become one.
       expect(cardIds(el)).toEqual(["c1"]);
       await act(async () => {
-        rowEls[1].click();
+        at(rowEls, 1).click();
       });
-      expect(selected.map((r) => r.key)).toEqual([rows[1].key]);
+      expect(selected.map((r) => r.key)).toEqual([at(rows, 1).key]);
     }
   );
 
@@ -156,17 +160,21 @@ describe("AnnotationPanel Questions section", () => {
           questionRows={buildQuestionPanelRows(blocks, annotations)}
         />
       );
-      const orphanRow = el.querySelector<HTMLElement>(
-        '[data-question-row="q-deadbeef"]'
+      const orphanRow = must(
+        el.querySelector<HTMLElement>('[data-question-row="q-deadbeef"]'),
+        "orphan row"
       );
       expect(
         orphanRow.querySelector("[data-annotation-unanchored]")
       ).not.toBeNull();
       expect(orphanRow.textContent).toContain("An old question?");
       await act(async () => {
-        [...orphanRow.querySelectorAll("button")]
-          .find((b) => b.textContent === "Remove answer")
-          .click();
+        must(
+          [...orphanRow.querySelectorAll("button")].find(
+            (b) => b.textContent === "Remove answer"
+          ),
+          "Remove answer button"
+        ).click();
       });
       expect(deleted).toEqual([orphan.id]);
     }

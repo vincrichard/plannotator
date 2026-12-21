@@ -18,6 +18,7 @@ import { describe, expect, test } from "bun:test";
 
 import { ELEMENT_CONTEXT_SHED_ORDER } from "@plannotator/core/html-anchor";
 
+import { at } from "../../test-setup/assert";
 import { BRIDGE_SCRIPT } from "./bridge-script";
 
 // Failure to catch: the bridge and the parent's validator shedding different
@@ -29,7 +30,9 @@ describe("element context shed order", () => {
     if (!match) {
       throw new Error("bridge no longer defines CTX_SHED_ORDER");
     }
-    const bridgeOrder = JSON.parse(match[1].replaceAll("'", '"')) as string[];
+    const bridgeOrder = JSON.parse(
+      at(match, 1).replaceAll("'", '"')
+    ) as string[];
     expect(bridgeOrder).toEqual([...ELEMENT_CONTEXT_SHED_ORDER]);
     expect(bridgeOrder).toContain("sourceName");
   });

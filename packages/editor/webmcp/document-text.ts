@@ -52,7 +52,7 @@ export function sectionRangeAt(
   let end = blocks.length;
   for (let i = headingIndex + 1; i < blocks.length; i++) {
     const block = blocks[i];
-    if (block.type === "heading" && (block.level ?? 1) <= level) {
+    if (block && block.type === "heading" && (block.level ?? 1) <= level) {
       end = i;
       break;
     }
@@ -123,7 +123,11 @@ export function sectionForBlock(
   if (headingIndex < 0) {
     return null;
   }
-  const headingId = blocks[headingIndex].id;
+  const headingBlock = blocks[headingIndex];
+  if (!headingBlock) {
+    return null;
+  }
+  const headingId = headingBlock.id;
   return outline.find((entry) => entry.blockId === headingId) ?? null;
 }
 
@@ -155,17 +159,17 @@ export function sectionSlice(
   if (headingIndex === -1) {
     return { text: "", offset: 0 };
   }
+  const headingBlock = blocks[headingIndex];
+  if (!headingBlock) {
+    return { text: "", offset: 0 };
+  }
   const range = sectionRangeAt(blocks, headingIndex);
   const offsets = lineStartOffsets(text);
-  const start = offsetOfLine(
-    offsets,
-    blocks[headingIndex].startLine,
-    text.length
-  );
-  const end =
-    range.end < blocks.length
-      ? offsetOfLine(offsets, blocks[range.end].startLine, text.length)
-      : text.length;
+  const start = offsetOfLine(offsets, headingBlock.startLine, text.length);
+  const endBlock = blocks[range.end];
+  const end = endBlock
+    ? offsetOfLine(offsets, endBlock.startLine, text.length)
+    : text.length;
   return { text: text.slice(start, end), offset: start };
 }
 
@@ -318,7 +322,7 @@ export function resolveQuote(
   const matches: QuoteMatch[] = [];
   for (let i = start; i < end; i++) {
     const block = blocks[i];
-    if (!SEARCHABLE.has(block.type)) {
+    if (!block || !SEARCHABLE.has(block.type)) {
       continue;
     }
     const hit = findInContent(block.content, trimmed);
@@ -334,11 +338,12 @@ export function resolveQuote(
       context: contextAround(block.content, hit.start, hit.end),
     });
   }
-  if (matches.length === 0) {
+  const onlyMatch = matches[0];
+  if (!onlyMatch) {
     return { status: "not_found" };
   }
   if (matches.length === 1) {
-    return { status: "found", match: matches[0] };
+    return { status: "found", match: onlyMatch };
   }
   return { status: "ambiguous", candidates: matches };
 }

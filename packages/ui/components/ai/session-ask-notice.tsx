@@ -53,8 +53,8 @@ const buttonClass =
  */
 export const SessionAskActions: React.FC<{
   response: AIResponse;
-  onAction?: (action: SessionAskAction) => void;
-  canInterrupt?: boolean;
+  onAction?: ((action: SessionAskAction) => void) | undefined;
+  canInterrupt?: boolean | undefined;
 }> = ({ response, onAction, canInterrupt = true }) => {
   if (!response.errorCode) {
     return null;

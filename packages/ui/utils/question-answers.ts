@@ -260,7 +260,7 @@ export const nextOpenQuestionKey = (
   const start = afterKey ? live.findIndex((r) => r.key === afterKey) : -1;
   for (let step = 1; step <= live.length; step++) {
     const row = live[(start + step) % live.length];
-    if (row.status === "open") {
+    if (row && row.status === "open") {
       return row.key;
     }
   }

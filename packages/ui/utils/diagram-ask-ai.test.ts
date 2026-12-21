@@ -158,6 +158,9 @@ describe("diagramAskAIContext", () => {
     expect(body).toContain("  N64[");
     expect(body.length).toBeLessThanOrEqual(MAX_ASK_AI_DIAGRAM_SOURCE_CHARS);
     const range = /document lines (\d+)–(\d+)/.exec(detail);
+    if (!range) {
+      throw new Error("missing line range in detail");
+    }
     const [first, last] = [Number(range[1]), Number(range[2])];
     // Symmetric: the part sits in the middle of what was kept.
     expect(65 - first).toBeGreaterThan(0);

@@ -137,9 +137,10 @@ export function useQuestionAnswers<TAction>({
         return;
       }
       const afterIndex = next.findIndex((a) => a.id === id);
-      if (afterIndex !== -1 && !next[afterIndex].author) {
+      const afterEntry = afterIndex === -1 ? undefined : next[afterIndex];
+      if (afterEntry && !afterEntry.author) {
         next = [...next];
-        next[afterIndex] = { ...next[afterIndex], author: getIdentity() };
+        next[afterIndex] = { ...afterEntry, author: getIdentity() };
       }
       const after: Located = {
         annotation: afterIndex === -1 ? undefined : next[afterIndex],

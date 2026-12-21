@@ -120,9 +120,11 @@ export interface SettingDef<T> {
   fromCookie: () => T | undefined;
   toCookie: (value: T) => void;
   /** If set, this setting syncs to server via POST /api/config */
-  serverKey?: string;
-  fromServer?: (serverConfig: Record<string, unknown>) => T | undefined;
-  toServer?: (value: T) => Record<string, unknown>;
+  serverKey?: string | undefined;
+  fromServer?:
+    | ((serverConfig: Record<string, unknown>) => T | undefined)
+    | undefined;
+  toServer?: ((value: T) => Record<string, unknown>) | undefined;
 }
 
 /** Typed registry of persisted UI settings and their storage codecs. */

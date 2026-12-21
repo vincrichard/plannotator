@@ -27,11 +27,11 @@ import React from "react";
  */
 interface ListMarkerProps {
   level: number;
-  ordered?: boolean;
-  orderedIndex?: number | null;
-  checked?: boolean; // undefined = not a checkbox
-  interactive?: boolean;
-  onToggle?: () => void;
+  ordered?: boolean | undefined;
+  orderedIndex?: number | null | undefined;
+  checked?: boolean | undefined; // undefined = not a checkbox
+  interactive?: boolean | undefined;
+  onToggle?: (() => void) | undefined;
 }
 
 const BULLET_BY_LEVEL = ["\u2022", "\u2022", "\u2022"];

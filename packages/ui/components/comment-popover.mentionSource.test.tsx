@@ -14,6 +14,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import type { MentionPerson, MentionSource } from "../utils/mentions";
 
 const hasDom = typeof document !== "undefined";
@@ -21,7 +22,6 @@ const hasDom = typeof document !== "undefined";
 // CommentPopover imports DOM-reading modules; load lazily so this file stays
 // inert in the DOM-less default `bun test` run.
 const popoverMod = hasDom ? await import("./comment-popover") : null;
-const CommentPopover = popoverMod?.CommentPopover;
 
 const person = (
   over: Partial<MentionPerson> & { id: string; label: string }
@@ -63,11 +63,14 @@ async function mountPopover(
   mentionSource: MentionSource | undefined,
   submitted: Submitted
 ) {
-  host = document.createElement("div");
-  document.body.append(host);
+  const { CommentPopover } = must(popoverMod, "popoverMod");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 400, 60, 20)}
         contextText="selected text"
@@ -133,7 +136,7 @@ function picker(): Element | null {
   return document.querySelector("[data-mention-picker]");
 }
 
-function options(): string[] {
+function options(): (string | null)[] {
   return [...document.querySelectorAll("[data-mention-option]")].map((b) =>
     b.getAttribute("data-mention-option")
   );
@@ -251,8 +254,10 @@ describe.if(hasDom)("CommentPopover mentionSource seam", () => {
       submitted
     );
     await type(textarea(), "ping @");
-    const heading = document.querySelector("[data-mention-heading]");
-    expect(heading).not.toBeNull();
+    const heading = must(
+      document.querySelector("[data-mention-heading]"),
+      "heading"
+    );
     expect(heading.textContent).toBe("People in this workspace");
     expect(options()).toEqual(["user_1", "user_2", "user_3"]);
   });
@@ -296,18 +301,22 @@ describe.if(hasDom)("CommentPopover mentionSource seam", () => {
           ?.getAttribute("data-mention-avatar")
       )
     ).toEqual(["image", "initials", "initials"]);
-    expect(rows[0].querySelector("img").getAttribute("src")).toBe(
-      "https://example.test/m.png"
+    expect(
+      must(at(rows, 0).querySelector("img"), "avatar img").getAttribute("src")
+    ).toBe("https://example.test/m.png");
+    const dana = must(
+      at(rows, 1).querySelector<HTMLElement>("[data-mention-avatar]"),
+      "dana avatar"
     );
-    const dana = rows[1].querySelector<HTMLElement>("[data-mention-avatar]");
     expect(dana.textContent).toBe("DR");
     expect(dana.style.backgroundColor).toBe("rgb(10, 20, 30)");
     // No initials given: the first letter of the label, uppercased.
-    expect(rows[2].querySelector("[data-mention-avatar]").textContent).toBe(
-      "P"
-    );
+    expect(
+      must(at(rows, 2).querySelector("[data-mention-avatar]"), "priya avatar")
+        .textContent
+    ).toBe("P");
     // The avatar precedes the label in DOM order.
-    const first = rows[0].firstElementChild;
+    const first = must(at(rows, 0).firstElementChild, "first child");
     expect(first.getAttribute("data-mention-avatar")).toBe("image");
   });
 
@@ -352,11 +361,12 @@ describe.if(hasDom)("CommentPopover mentionSource seam", () => {
     const el = textarea();
     await type(el, "ping @dan");
     await act(async () => {
-      document
-        .querySelector('[data-mention-option="user_2"]')
-        .dispatchEvent(
-          new MouseEvent("mousedown", { bubbles: true, cancelable: true })
-        );
+      must(
+        document.querySelector('[data-mention-option="user_2"]'),
+        "user_2 option"
+      ).dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, cancelable: true })
+      );
     });
     expect(el.value).toBe("ping @Dana Ruiz ");
   });

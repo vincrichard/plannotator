@@ -18,6 +18,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import * as useAnnotationDraftModule from "./use-annotation-draft";
@@ -81,19 +82,22 @@ function Harness({
 }
 
 async function mountHook(opts: HookOptions): Promise<{
-  result: { current: HookResult | null };
+  result: { readonly current: HookResult };
   unmount: () => Promise<void>;
 }> {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
-  let root: Root;
+  const root = createRoot(host);
   await act(async () => {
-    root = createRoot(host);
     root.render(<Harness opts={opts} resultRef={resultRef} />);
   });
   return {
-    result: resultRef,
+    result: {
+      get current(): HookResult {
+        return must(resultRef.current, "useAnnotationDraft result");
+      },
+    },
     unmount: async () => {
       await act(async () => {
         root.unmount();
@@ -240,7 +244,7 @@ describe("DraftTransport seam", () => {
       await tick(600);
       expect(state.saved.length).toBeGreaterThanOrEqual(1);
       const savedBody = state.saved.at(-1) as { annotations: Annotation[] };
-      expect(savedBody.annotations[0].htmlAdditionalTargets).toEqual(
+      expect(at(savedBody.annotations, 0).htmlAdditionalTargets).toEqual(
         MULTI_ANNOTATION.htmlAdditionalTargets
       );
       await session.unmount();
@@ -269,7 +273,7 @@ describe("DraftTransport seam", () => {
       await tick(50);
       expect(restoreSession.result.current.draftBanner?.count).toBe(1);
       const restored = restoreSession.result.current.restoreDraft();
-      expect(restored.annotations[0].htmlAdditionalTargets).toEqual(
+      expect(at(restored.annotations, 0).htmlAdditionalTargets).toEqual(
         MULTI_ANNOTATION.htmlAdditionalTargets
       );
       await restoreSession.unmount();

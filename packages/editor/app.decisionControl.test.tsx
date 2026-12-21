@@ -34,6 +34,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { ANNOTATE_NO_FEEDBACK_SENTENCE } from "./annotate-submission";
+import { must } from "./testing/helpers";
 
 const hasDom = typeof document !== "undefined";
 
@@ -338,7 +339,7 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
 
     expect(submissions).toHaveLength(1);
-    const body = submissions[0];
+    const body = must(submissions[0], "submission");
     expect(body.endpoint).toBe("feedback"); // NEVER /api/approve (spec §5.3)
     expect(body.feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
     expect(body.annotations).toEqual([]);
@@ -365,8 +366,8 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
 
     expect(submissions).toHaveLength(1);
-    expect(submissions[0].endpoint).toBe("feedback");
-    expect(submissions[0].feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
+    expect(submissions[0]?.endpoint).toBe("feedback");
+    expect(submissions[0]?.feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
   });
 
   test("Send a note… posts one GLOBAL_COMMENT without approval framing", async () => {
@@ -379,11 +380,11 @@ describe.if(hasDom)("annotate decision control", () => {
     await pressNoteKey("Enter", { metaKey: true });
 
     expect(submissions).toHaveLength(1);
-    const body = submissions[0];
+    const body = must(submissions[0], "submission");
     expect(body.endpoint).toBe("feedback");
     const notes = globalComments(body);
     expect(notes).toHaveLength(1);
-    expect(notes[0].text).toBe("tighten the intro");
+    expect(notes[0]?.text).toBe("tighten the intro");
     expect(body.feedback).toContain("tighten the intro");
     expect(body.feedback!.startsWith(ANNOTATE_NO_FEEDBACK_SENTENCE)).toBe(
       false
@@ -436,15 +437,15 @@ describe.if(hasDom)("annotate decision control", () => {
     await pressNoteKey("Enter", { metaKey: true });
 
     expect(submissions).toHaveLength(1);
-    const annotations = submissions[0].annotations ?? [];
+    const annotations = submissions[0]?.annotations ?? [];
     expect(annotations.some((a) => a.text === "existing finding")).toBe(true);
     expect(
       annotations.some(
         (a) => a.type === "GLOBAL_COMMENT" && a.text === "also: ship it"
       )
     ).toBe(true);
-    expect(submissions[0].feedback).toContain("existing finding");
-    expect(submissions[0].feedback).toContain("also: ship it");
+    expect(submissions[0]?.feedback).toContain("existing finding");
+    expect(submissions[0]?.feedback).toContain("also: ship it");
   });
 
   test("gate: the empty primary approves through /api/approve", async () => {
@@ -458,7 +459,7 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
 
     expect(submissions).toHaveLength(1);
-    expect(submissions[0].endpoint).toBe("approve");
+    expect(submissions[0]?.endpoint).toBe("approve");
   });
 
   test("discard confirm drops the annotations from the posted body", async () => {
@@ -508,7 +509,7 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
 
     expect(submissions).toHaveLength(1);
-    const body = submissions[0];
+    const body = must(submissions[0], "submission");
     expect(body.endpoint).toBe("feedback");
     expect(body.feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
     expect(body.annotations).toEqual([]);
@@ -553,8 +554,8 @@ describe.if(hasDom)("annotate decision control", () => {
     // First attempt: captured decision posted, but the POST failed — no
     // completion overlay, the session stays reviewable.
     expect(submissions).toHaveLength(1);
-    expect(submissions[0].endpoint).toBe("feedback");
-    expect(submissions[0].feedback).toContain("hold the line");
+    expect(submissions[0]?.endpoint).toBe("feedback");
+    expect(submissions[0]?.feedback).toContain("hold the line");
     const primary = primaryButton();
     expect(primary).not.toBeNull(); // still reviewable, not submitted
 
@@ -566,12 +567,12 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
 
     expect(submissions).toHaveLength(2);
-    const retry = submissions[1];
+    const retry = must(submissions[1], "retry submission");
     expect(retry.endpoint).toBe("feedback");
     expect(retry.feedback).toContain("hold the line");
     const notes = globalComments(retry);
     expect(notes).toHaveLength(1);
-    expect(notes[0].text).toBe("hold the line");
+    expect(notes[0]?.text).toBe("hold the line");
   });
 
   // The HTML pinpoint Esc ladder must still receive Escape when the popover
@@ -644,7 +645,12 @@ describe.if(hasDom)("annotate decision control", () => {
     );
 
     await act(async () => {
-      document.querySelector("#pn-compact-plan-review-trigger")!.click();
+      must(
+        document.querySelector<HTMLButtonElement>(
+          "#pn-compact-plan-review-trigger"
+        ),
+        "compact review trigger"
+      ).click();
     });
     await settle();
 
@@ -658,9 +664,9 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
 
     expect(submissions).toHaveLength(1);
-    expect(submissions[0].endpoint).toBe("feedback");
-    expect(submissions[0].feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
-    expect(submissions[0].annotations).toEqual([]);
+    expect(submissions[0]?.endpoint).toBe("feedback");
+    expect(submissions[0]?.feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
+    expect(submissions[0]?.annotations).toEqual([]);
   });
 });
 
@@ -736,7 +742,7 @@ describe.if(hasDom)("annotate completion screen", () => {
 
     await clickPrimary();
 
-    expect(submissions[0].nothingToSend).toBe(true);
+    expect(submissions[0]?.nothingToSend).toBe(true);
     expect(completionState()).toBe("done");
     // Deliberate label: the title names the decision the reviewer made.
     expect(completionTitle()).toBe("Done");
@@ -753,7 +759,7 @@ describe.if(hasDom)("annotate completion screen", () => {
     await typeNote("tighten the intro");
     await pressNoteKey("Enter", { metaKey: true });
 
-    expect(submissions[0].nothingToSend).toBeUndefined();
+    expect(submissions[0]?.nothingToSend).toBeUndefined();
     expect(completionState()).toBe("denied");
     expect(completionTitle()).toBe("Feedback Sent");
     // Something was sent, so the footer still says so (this also proves the
@@ -838,7 +844,7 @@ describe.if(hasDom)("annotate completion screen", () => {
     await clickPrimary();
 
     expect(submissions).toHaveLength(1);
-    const body = submissions[0];
+    const body = must(submissions[0], "submission");
     expect(body.endpoint).toBe("feedback");
     expect(body.feedback).toContain("alpha needs work");
     expect(body.nothingToSend).toBeUndefined();
@@ -894,7 +900,7 @@ describe.if(hasDom)("annotate completion screen", () => {
 
     await clickPrimary();
 
-    expect(submissions[0].endpoint).toBe("approve");
+    expect(submissions[0]?.endpoint).toBe("approve");
     expect(completionState()).toBe("approved");
   });
 
@@ -905,7 +911,7 @@ describe.if(hasDom)("annotate completion screen", () => {
 
     await clickPrimary();
 
-    expect(submissions[0].nothingToSend).toBe(true);
+    expect(submissions[0]?.nothingToSend).toBe(true);
     expect(completionState()).toBe("done");
     expectNoSentClaim();
   });
@@ -922,7 +928,7 @@ describe.if(hasDom)("annotate completion screen", () => {
 
     await clickPrimary();
 
-    expect(submissions[0].nothingToSend).toBe(true);
+    expect(submissions[0]?.nothingToSend).toBe(true);
     expect(completionState()).toBe("done");
     expectNoSentClaim();
   });

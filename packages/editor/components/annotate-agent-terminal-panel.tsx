@@ -220,7 +220,7 @@ export const AnnotateAgentTerminalPanel = forwardRef<
 
       return {
         ...terminalTheme.terminalOptions,
-        fontFamily,
+        ...(fontFamily !== undefined ? { fontFamily } : {}),
         fontSize: displaySettings.fontSize,
         fontWeight: weight.fontWeight,
         fontWeightBold: weight.fontWeightBold,
@@ -233,8 +233,12 @@ export const AnnotateAgentTerminalPanel = forwardRef<
       if (!session) {
         return;
       }
-      session.terminal.options.theme = terminalOptions.theme;
-      session.terminal.options.fontFamily = terminalOptions.fontFamily;
+      if (terminalOptions.theme !== undefined) {
+        session.terminal.options.theme = terminalOptions.theme;
+      }
+      if (terminalOptions.fontFamily !== undefined) {
+        session.terminal.options.fontFamily = terminalOptions.fontFamily;
+      }
       session.terminal.options.fontWeight = terminalOptions.fontWeight;
       session.terminal.options.fontWeightBold = terminalOptions.fontWeightBold;
       session.terminal.options.lineHeight = terminalOptions.lineHeight;
@@ -432,9 +436,13 @@ export const AnnotateAgentTerminalPanel = forwardRef<
                   className="h-full border-0"
                   onReady={(session) => {
                     sessionRef.current = session;
-                    session.terminal.options.theme = terminalOptions.theme;
-                    session.terminal.options.fontFamily =
-                      terminalOptions.fontFamily;
+                    if (terminalOptions.theme !== undefined) {
+                      session.terminal.options.theme = terminalOptions.theme;
+                    }
+                    if (terminalOptions.fontFamily !== undefined) {
+                      session.terminal.options.fontFamily =
+                        terminalOptions.fontFamily;
+                    }
                     session.terminal.options.fontWeight =
                       terminalOptions.fontWeight;
                     session.terminal.options.fontWeightBold =
@@ -882,7 +890,7 @@ function resolveDisplayWeight(fontWeight: AgentTerminalFontWeight): {
 } {
   return (
     FONT_WEIGHT_OPTIONS.find((item) => item.value === fontWeight) ??
-    FONT_WEIGHT_OPTIONS[1]
+    FONT_WEIGHT_OPTIONS[1] ?? { fontWeight: 500, fontWeightBold: 600 }
   );
 }
 

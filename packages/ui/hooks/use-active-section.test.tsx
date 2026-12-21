@@ -20,8 +20,9 @@ const original = hasDom ? globalThis.IntersectionObserver : undefined;
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   host?.remove();
@@ -65,9 +66,10 @@ describe.if(hasDom)("useActiveSection", () => {
     }
     host = document.createElement("div");
     document.body.append(host);
-    root = createRoot(host);
+    const r = createRoot(host);
+    root = r;
     await act(async () => {
-      root.render(<Doc />);
+      r.render(<Doc />);
     });
     expect(observed.map((el) => el.textContent)).toEqual(["Plan"]);
   });

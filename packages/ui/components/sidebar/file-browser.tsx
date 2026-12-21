@@ -27,17 +27,17 @@ interface FileBrowserProps {
   onSelectFile: (absolutePath: string, dirPath: string) => void;
   activeFile: string | null;
   onFetchAll: () => void;
-  onRetryVaultDir?: (vaultPath: string) => void;
-  annotationCounts?: Map<string, number>;
-  highlightedFiles?: Set<string>;
-  editStatuses?: Map<string, FileEditStatus>;
+  onRetryVaultDir?: ((vaultPath: string) => void) | undefined;
+  annotationCounts?: Map<string, number> | undefined;
+  highlightedFiles?: Set<string> | undefined;
+  editStatuses?: Map<string, FileEditStatus> | undefined;
   /** Prevent competing destination changes while a document is activating. */
-  selectionPending?: boolean;
+  selectionPending?: boolean | undefined;
 }
 
 export interface FileEditStatus {
-  key?: string;
-  path?: string;
+  key?: string | undefined;
+  path?: string | undefined;
   status:
     | "clean"
     | "dirty"
@@ -47,7 +47,7 @@ export interface FileEditStatus {
     | "error"
     | "missing";
   dirty: boolean;
-  conflict?: boolean;
+  conflict?: boolean | undefined;
 }
 
 interface AggregateWorkspaceChange {
@@ -153,10 +153,10 @@ function getPathMapValue<T>(
   for (let index = 0; index < candidates.length; index += 1) {
     const path = candidates[index];
     const normalized = normalizedCandidates[index];
-    if (map.has(path)) {
+    if (path !== undefined && map.has(path)) {
       return map.get(path);
     }
-    if (map.has(normalized)) {
+    if (normalized !== undefined && map.has(normalized)) {
       return map.get(normalized);
     }
   }
@@ -178,9 +178,11 @@ function pathSetHas(
   const candidatePaths = Array.isArray(candidates) ? candidates : [candidates];
   const normalizedCandidates = candidatePaths.map(normalizePathForLookup);
   for (let index = 0; index < candidatePaths.length; index += 1) {
+    const candidate = candidatePaths[index];
+    const normalized = normalizedCandidates[index];
     if (
-      paths.has(candidatePaths[index]) ||
-      paths.has(normalizedCandidates[index])
+      (candidate !== undefined && paths.has(candidate)) ||
+      (normalized !== undefined && paths.has(normalized))
     ) {
       return true;
     }
@@ -220,7 +222,9 @@ function normalizeWorkspaceStatus(
     files[normalizedPath] = {
       ...change,
       path: normalizedPath,
-      oldPath: normalizedOldPath,
+      ...(normalizedOldPath !== undefined
+        ? { oldPath: normalizedOldPath }
+        : {}),
     };
   }
   return {
@@ -272,8 +276,11 @@ export function getWorkspaceChange(
   );
   const normalizedCandidates = candidates.map(normalizePathForLookup);
   for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index];
+    const normalized = normalizedCandidates[index];
     const direct =
-      files[candidates[index]] ?? files[normalizedCandidates[index]];
+      (candidate !== undefined ? files[candidate] : undefined) ??
+      (normalized !== undefined ? files[normalized] : undefined);
     if (direct) {
       return direct;
     }
@@ -335,12 +342,12 @@ const TreeNode: React.FC<{
   onToggleFolder: (key: string) => void;
   onSelectFile: (absolutePath: string, dirPath: string) => void;
   activeFile: string | null;
-  annotationCounts?: Map<string, number>;
-  highlightedFiles?: Set<string>;
-  editStatuses?: Map<string, FileEditStatus>;
-  workspaceStatus?: WorkspaceStatusPayload;
-  forceExpandFolders?: boolean;
-  selectionPending?: boolean;
+  annotationCounts?: Map<string, number> | undefined;
+  highlightedFiles?: Set<string> | undefined;
+  editStatuses?: Map<string, FileEditStatus> | undefined;
+  workspaceStatus?: WorkspaceStatusPayload | undefined;
+  forceExpandFolders?: boolean | undefined;
+  selectionPending?: boolean | undefined;
 }> = ({
   node,
   depth,
@@ -610,11 +617,11 @@ const DirSection: React.FC<{
   onSelectFile: (absolutePath: string, dirPath: string) => void;
   activeFile: string | null;
   onRetry: () => void;
-  annotationCounts?: Map<string, number>;
-  highlightedFiles?: Set<string>;
-  editStatuses?: Map<string, FileEditStatus>;
-  forceExpandFolders?: boolean;
-  selectionPending?: boolean;
+  annotationCounts?: Map<string, number> | undefined;
+  highlightedFiles?: Set<string> | undefined;
+  editStatuses?: Map<string, FileEditStatus> | undefined;
+  forceExpandFolders?: boolean | undefined;
+  selectionPending?: boolean | undefined;
 }> = ({
   dir,
   expandedFolders,

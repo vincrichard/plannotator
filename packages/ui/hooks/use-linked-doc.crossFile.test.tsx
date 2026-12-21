@@ -24,6 +24,7 @@ import type { Root } from "react-dom/client";
 
 import { AnnotationPanel } from "../components/annotation-panel";
 import type { ViewerHandle } from "../components/viewer";
+import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
 import { groupAnnotationsByDocument } from "../utils/annotation-scope";
@@ -139,10 +140,15 @@ const Harness: React.FC = () => {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
+function getApi() {
+  return must(api, "api");
+}
+
 afterEach(async () => {
   if (root) {
+    const activeRoot = root;
     await act(async () => {
-      root.unmount();
+      activeRoot.unmount();
     });
     root = null;
   }
@@ -156,29 +162,34 @@ afterEach(async () => {
 
 /** Root document has a1; after this the other document is open with b1, b2. */
 async function mountWithTwoAnnotatedDocuments(): Promise<void> {
-  host = document.createElement("div");
-  document.body.append(host);
+  const nextHost = document.createElement("div");
+  host = nextHost;
+  document.body.append(nextHost);
   await act(async () => {
-    root = createRoot(host);
-    root.render(<Harness />);
+    const nextRoot = createRoot(nextHost);
+    root = nextRoot;
+    nextRoot.render(<Harness />);
   });
   await act(async () => {
-    api.linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
+    getApi().linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
   });
   await act(async () => {
-    api.setAnnotations([row("b1"), row("b2")]);
+    getApi().setAnnotations([row("b1"), row("b2")]);
   });
   await act(async () => {
-    api.setScope("all");
+    getApi().setScope("all");
   });
 }
 
-function deleteButtonOf(id: string): HTMLButtonElement | undefined {
+function deleteButtonOf(id: string): HTMLButtonElement {
   const card = document.querySelector<HTMLElement>(
     `[data-annotation-id="${id}"]`
   );
-  return [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (b) => b.getAttribute("title") === "Delete annotation"
+  return must(
+    [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
+      (b) => b.getAttribute("title") === "Delete annotation"
+    ),
+    `delete button for ${id}`
   );
 }
 
@@ -197,8 +208,8 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
   test("deleting another document's card removes it from THAT document's store", async () => {
     await mountWithTwoAnnotatedDocuments();
     expect(
-      api.linkedDoc
-        .getDocAnnotations()
+      getApi()
+        .linkedDoc.getDocAnnotations()
         .get(ROOT_PATH)
         ?.annotations.map((a) => a.id)
     ).toEqual(["a1"]);
@@ -209,12 +220,12 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
 
     // The stored document lost it — this map is what the export reads.
     expect(
-      api.linkedDoc.getDocAnnotations().get(ROOT_PATH)?.annotations
+      getApi().linkedDoc.getDocAnnotations().get(ROOT_PATH)?.annotations
     ).toEqual([]);
     // The open document is untouched.
     expect(
-      api.linkedDoc
-        .getDocAnnotations()
+      getApi()
+        .linkedDoc.getDocAnnotations()
         .get(OTHER_PATH)
         ?.annotations.map((a) => a.id)
     ).toEqual(["b1", "b2"]);
@@ -224,21 +235,21 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
 
   test("a cross-file delete lowers the session total; the scope toggle never does", async () => {
     await mountWithTwoAnnotatedDocuments();
-    expect(api.sessionTotal).toBe(3);
+    expect(getApi().sessionTotal).toBe(3);
 
     await act(async () => {
-      api.setScope("current");
+      getApi().setScope("current");
     });
-    expect(api.sessionTotal).toBe(3);
+    expect(getApi().sessionTotal).toBe(3);
     await act(async () => {
-      api.setScope("all");
+      getApi().setScope("all");
     });
-    expect(api.sessionTotal).toBe(3);
+    expect(getApi().sessionTotal).toBe(3);
 
     await act(async () => {
       deleteButtonOf("a1").click();
     });
-    expect(api.sessionTotal).toBe(2);
+    expect(getApi().sessionTotal).toBe(2);
   });
 
   test("a stored document is reached by its normalized spelling (Windows cache keys)", async () => {
@@ -248,27 +259,29 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     // raw lookup missed every time: Edit and Delete on a cross-file card were
     // silent no-ops and the comment still shipped in the export.
     const WIN_RAW = "C:\\repo\\docs\\win.md";
-    host = document.createElement("div");
-    document.body.append(host);
+    const nextHost = document.createElement("div");
+    host = nextHost;
+    document.body.append(nextHost);
     await act(async () => {
-      root = createRoot(host);
-      root.render(<Harness />);
+      const nextRoot = createRoot(nextHost);
+      root = nextRoot;
+      nextRoot.render(<Harness />);
     });
     // Open the Windows-spelled document, annotate it, then leave it: that is
     // what puts it in the cache under its raw key.
     await act(async () => {
-      api.linkedDoc.openLoaded({ filepath: WIN_RAW, markdown: "# win" });
+      getApi().linkedDoc.openLoaded({ filepath: WIN_RAW, markdown: "# win" });
     });
     await act(async () => {
-      api.setAnnotations([row("w1"), row("w2")]);
+      getApi().setAnnotations([row("w1"), row("w2")]);
     });
     await act(async () => {
-      api.linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
+      getApi().linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
     });
 
     let accepted = false;
     await act(async () => {
-      accepted = api.linkedDoc.updateStoredAnnotations(
+      accepted = getApi().linkedDoc.updateStoredAnnotations(
         "C:/repo/docs/win.md",
         (anns) => anns.filter((a) => a.id !== "w1")
       );
@@ -276,8 +289,8 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
 
     expect(accepted).toBe(true);
     expect(
-      api.linkedDoc
-        .getDocAnnotations()
+      getApi()
+        .linkedDoc.getDocAnnotations()
         .get(WIN_RAW)
         ?.annotations.map((a) => a.id)
     ).toEqual(["w2"]);
@@ -289,12 +302,15 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     let accepted = false;
     await act(async () => {
       // Same path as ROOT_PATH, differently spelled.
-      accepted = api.linkedDoc.updateStoredAnnotations("/repo//a.md", () => []);
+      accepted = getApi().linkedDoc.updateStoredAnnotations(
+        "/repo//a.md",
+        () => []
+      );
     });
 
     expect(accepted).toBe(true);
     expect(
-      api.linkedDoc.getDocAnnotations().get(ROOT_PATH)?.annotations
+      getApi().linkedDoc.getDocAnnotations().get(ROOT_PATH)?.annotations
     ).toEqual([]);
   });
 
@@ -303,25 +319,27 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
   // open document twice. getFeedbackDocuments() is the export's split: each
   // document once, the root apart from the others.
   test("the feedback split holds the root once and every other document once", async () => {
-    host = document.createElement("div");
-    document.body.append(host);
+    const nextHost = document.createElement("div");
+    host = nextHost;
+    document.body.append(nextHost);
     await act(async () => {
-      root = createRoot(host);
-      root.render(<Harness />);
+      const nextRoot = createRoot(nextHost);
+      root = nextRoot;
+      nextRoot.render(<Harness />);
     });
     // Root active: its annotations are the host's live state, so no root entry.
-    let split = api.linkedDoc.getFeedbackDocuments();
+    let split = getApi().linkedDoc.getFeedbackDocuments();
     expect(split.root).toBeNull();
     expect([...split.documents.keys()]).toEqual([]);
 
     await act(async () => {
-      api.linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
+      getApi().linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
     });
     await act(async () => {
-      api.setAnnotations([row("b1"), row("b2")]);
+      getApi().setAnnotations([row("b1"), row("b2")]);
     });
 
-    split = api.linkedDoc.getFeedbackDocuments();
+    split = getApi().linkedDoc.getFeedbackDocuments();
     expect(split.root?.annotations.map((a) => a.id)).toEqual(["a1"]);
     expect([...split.documents.keys()]).toEqual([OTHER_PATH]);
     expect(
@@ -330,9 +348,9 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
 
     // Back on the root: the visited document is stored, the root is live again.
     await act(async () => {
-      api.linkedDoc.back();
+      getApi().linkedDoc.back();
     });
-    split = api.linkedDoc.getFeedbackDocuments();
+    split = getApi().linkedDoc.getFeedbackDocuments();
     expect(split.root).toBeNull();
     expect([...split.documents.keys()]).toEqual([OTHER_PATH]);
   });
@@ -342,27 +360,29 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
   // open yet, so it becomes a separate copy with its own comments. Those
   // must reach the export, matching the count the decision control shows.
   test("comments on a self-opened copy of the root are exported, not dropped", async () => {
-    host = document.createElement("div");
-    document.body.append(host);
+    const nextHost = document.createElement("div");
+    host = nextHost;
+    document.body.append(nextHost);
     await act(async () => {
-      root = createRoot(host);
-      root.render(<Harness />);
+      const nextRoot = createRoot(nextHost);
+      root = nextRoot;
+      nextRoot.render(<Harness />);
     });
     await act(async () => {
-      api.linkedDoc.openLoaded({ filepath: ROOT_PATH, markdown: "# a" });
+      getApi().linkedDoc.openLoaded({ filepath: ROOT_PATH, markdown: "# a" });
     });
     await act(async () => {
-      api.setAnnotations([row("s1")]);
+      getApi().setAnnotations([row("s1")]);
     });
     await act(async () => {
-      api.linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
+      getApi().linkedDoc.openLoaded({ filepath: OTHER_PATH, markdown: "# b" });
     });
     await act(async () => {
-      api.linkedDoc.back();
+      getApi().linkedDoc.back();
     });
 
-    expect(api.linkedDoc.docAnnotationCount).toBe(1);
-    const split = api.linkedDoc.getFeedbackDocuments();
+    expect(getApi().linkedDoc.docAnnotationCount).toBe(1);
+    const split = getApi().linkedDoc.getFeedbackDocuments();
     const exported = [...split.documents.values()].flatMap((d) =>
       d.annotations.map((a) => a.id)
     );
@@ -378,7 +398,10 @@ describe.if(hasDom)("cross-file annotation mutations", () => {
     // active document outright so a mis-route cannot write a doomed copy.
     let accepted = true;
     await act(async () => {
-      accepted = api.linkedDoc.updateStoredAnnotations(OTHER_PATH, () => []);
+      accepted = getApi().linkedDoc.updateStoredAnnotations(
+        OTHER_PATH,
+        () => []
+      );
     });
     expect(accepted).toBe(false);
     expect(document.querySelector('[data-annotation-id="b1"]')).not.toBeNull();

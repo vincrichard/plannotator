@@ -128,6 +128,9 @@ describe("ExternalAnnotationTransport seam", () => {
       const session = await mountHook();
 
       await act(async () => {
+        if (!session.result.current) {
+          throw new Error("hook result missing");
+        }
         session.result.current.deleteExternalAnnotation("annotation-id-1");
       });
 

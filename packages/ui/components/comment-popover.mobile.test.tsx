@@ -4,9 +4,10 @@ import React, { useRef, useState, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
+
 const hasDom = typeof document !== "undefined";
 const popoverModule = hasDom ? await import("./comment-popover") : null;
-const CommentPopover = popoverModule?.CommentPopover;
 
 let host: HTMLElement | null = null;
 let root: Root | null = null;
@@ -84,6 +85,7 @@ describe("CommentPopover mobile composition", () => {
   test.skipIf(!hasDom)(
     "uses the bounded expanded surface without raising the keyboard on selection",
     async () => {
+      const { CommentPopover } = must(popoverModule, "popoverModule");
       const trigger = document.createElement("button");
       trigger.textContent = "Comment";
       document.body.append(trigger);
@@ -131,6 +133,7 @@ describe("CommentPopover mobile composition", () => {
   test.skipIf(!hasDom)(
     "keeps the token mirror on the same mobile type contract",
     async () => {
+      const { CommentPopover } = must(popoverModule, "popoverModule");
       await mount(
         <CommentPopover
           anchorRect={new DOMRect(100, 100, 60, 20)}
@@ -154,6 +157,7 @@ describe("CommentPopover mobile composition", () => {
   test.skipIf(!hasDom)(
     "preserves a non-empty draft across backdrop dismissal and restores its trigger",
     async () => {
+      const { CommentPopover } = must(popoverModule, "popoverModule");
       function Harness() {
         const triggerRef = useRef<HTMLButtonElement>(null);
         const [open, setOpen] = useState(false);
@@ -184,17 +188,26 @@ describe("CommentPopover mobile composition", () => {
       }
 
       await mount(<Harness />);
-      const trigger = document.querySelector<HTMLButtonElement>("button");
+      const trigger = must(
+        document.querySelector<HTMLButtonElement>("button"),
+        "trigger button"
+      );
       await act(async () => {
         trigger.click();
       });
-      const textarea = document.querySelector<HTMLTextAreaElement>(
-        "[data-pn-mobile-editable]"
+      const textarea = must(
+        document.querySelector<HTMLTextAreaElement>(
+          "[data-pn-mobile-editable]"
+        ),
+        "textarea"
       );
       await enterText(textarea, "Keep this draft");
 
-      const backdrop = document.querySelector<HTMLButtonElement>(
-        'button[aria-label="Dismiss comment"]'
+      const backdrop = must(
+        document.querySelector<HTMLButtonElement>(
+          'button[aria-label="Dismiss comment"]'
+        ),
+        "backdrop button"
       );
       await act(async () => {
         backdrop.click();
@@ -222,6 +235,7 @@ describe("CommentPopover mobile composition", () => {
   test.skipIf(!hasDom)(
     "keeps focus on a newly tapped outside target",
     async () => {
+      const { CommentPopover } = must(popoverModule, "popoverModule");
       // SAFETY: The test double implements the MediaQueryList surface consumed by the component.
       window.matchMedia = (query: string): MediaQueryList => ({
         ...coarseMatchMedia(query),
@@ -288,7 +302,7 @@ describe("CommentPopover mobile composition", () => {
       });
 
       expect(document.querySelector("[data-comment-popover]")).toBeNull();
-      expect(document.activeElement).toBe(nextTarget);
+      expect(document.activeElement).toBe(must(nextTarget, "nextTarget"));
     }
   );
 });

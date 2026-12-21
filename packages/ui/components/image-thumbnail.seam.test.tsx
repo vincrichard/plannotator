@@ -49,7 +49,7 @@ describe("ImageSrcResolver seam", () => {
   });
 
   test("fake resolver receives the base parameter when provided", () => {
-    const calls: { path: string; base?: string }[] = [];
+    const calls: { path: string; base?: string | undefined }[] = [];
     const fake = (p: string, b?: string) => {
       calls.push({ path: p, base: b });
       return `https://cdn.example.com/${p}`;

@@ -12,9 +12,9 @@ export interface BundleSwitcherProps {
   index: number;
   total: number;
   /** File name of the open bundle file; ignored when `index` is 0. */
-  name?: string;
+  name?: string | undefined;
   /** Full path, for the tooltip. */
-  title?: string;
+  title?: string | undefined;
   onPrevious: () => void;
   onNext: () => void;
 }

@@ -13,15 +13,15 @@ interface AIProviderBarProps {
   providers: AIProviderOption[];
   selectedProviderId: string | null;
   selectedModel: string | null;
-  selectedReasoningEffort?: string | null;
+  selectedReasoningEffort?: string | null | undefined;
   onProviderChange: (providerId: string) => void;
   onModelChange: (model: string) => void;
-  onReasoningEffortChange?: (effort: string | null) => void;
+  onReasoningEffortChange?: ((effort: string | null) => void) | undefined;
   /**
    * Optional muted line under the bar saying how to get "Ask this session"
    * (see askSessionSetupHint). Absent: the bar renders exactly as before.
    */
-  setupHint?: string | null;
+  setupHint?: string | null | undefined;
 }
 
 export const AIProviderBar: React.FC<AIProviderBarProps> = ({

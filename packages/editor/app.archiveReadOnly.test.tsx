@@ -138,75 +138,81 @@ function findButtonContaining(label: string): HTMLButtonElement | undefined {
 }
 
 function responseFor(planResponse: PlanResponse): typeof fetch {
-  return async (input, init) => {
-    const rawUrl = input instanceof Request ? input.url : String(input);
-    const method =
-      input instanceof Request ? input.method : (init?.method ?? "GET");
-    if (rawUrl.startsWith("https://api.github.com/")) {
-      return new Response(null, { status: 404 });
-    }
+  return Object.assign(
+    async (
+      input: Parameters<typeof fetch>[0],
+      init?: Parameters<typeof fetch>[1]
+    ) => {
+      const rawUrl = input instanceof Request ? input.url : String(input);
+      const method =
+        input instanceof Request ? input.method : (init?.method ?? "GET");
+      if (rawUrl.startsWith("https://api.github.com/")) {
+        return new Response(null, { status: 404 });
+      }
 
-    const url = new URL(rawUrl, "http://localhost");
-    requestedRoutes.push(`${method} ${url.pathname}`);
-    if (url.pathname === "/api/plan") {
-      return Response.json(planResponse);
-    }
-    if (url.pathname === "/api/archive/plans") {
-      return Response.json({ plans: planResponse.archivePlans ?? [] });
-    }
-    if (url.pathname === "/api/archive/plan") {
-      return Response.json({
-        markdown: planResponse.plan,
-        filepath: "saved.md",
-      });
-    }
-    if (url.pathname === "/api/ai/capabilities") {
-      return Response.json(
-        aiCapabilitiesAvailable
-          ? {
-              available: true,
-              defaultProvider: "codex",
-              providers: [{ id: "codex", name: "Codex", models: [] }],
-            }
-          : { available: false, providers: [] }
-      );
-    }
-    if (url.pathname === "/api/open-in/apps") {
-      return Response.json({
-        available: true,
-        apps: [
-          {
-            id: "reveal",
-            label: "Finder",
-            kind: "file-manager",
-            icon: "finder",
+      const url = new URL(rawUrl, "http://localhost");
+      requestedRoutes.push(`${method} ${url.pathname}`);
+      if (url.pathname === "/api/plan") {
+        return Response.json(planResponse);
+      }
+      if (url.pathname === "/api/archive/plans") {
+        return Response.json({ plans: planResponse.archivePlans ?? [] });
+      }
+      if (url.pathname === "/api/archive/plan") {
+        return Response.json({
+          markdown: planResponse.plan,
+          filepath: "saved.md",
+        });
+      }
+      if (url.pathname === "/api/ai/capabilities") {
+        return Response.json(
+          aiCapabilitiesAvailable
+            ? {
+                available: true,
+                defaultProvider: "codex",
+                providers: [{ id: "codex", name: "Codex", models: [] }],
+              }
+            : { available: false, providers: [] }
+        );
+      }
+      if (url.pathname === "/api/open-in/apps") {
+        return Response.json({
+          available: true,
+          apps: [
+            {
+              id: "reveal",
+              label: "Finder",
+              kind: "file-manager",
+              icon: "finder",
+            },
+          ],
+        });
+      }
+      if (url.pathname === "/api/draft") {
+        return Response.json({ error: "Not found" }, { status: 404 });
+      }
+      if (url.pathname === "/api/doc") {
+        await documentLoadGate;
+        const filepath = url.searchParams.get("path");
+        return Response.json({
+          markdown: "# Selected file\n\nLoaded from the compact navigator.",
+          filepath,
+          renderAs: "markdown",
+        });
+      }
+      if (url.pathname === "/api/save-notes") {
+        return Response.json({
+          results: {
+            obsidian: { success: true },
+            bear: { success: true },
+            octarine: { success: true },
           },
-        ],
-      });
-    }
-    if (url.pathname === "/api/draft") {
-      return Response.json({ error: "Not found" }, { status: 404 });
-    }
-    if (url.pathname === "/api/doc") {
-      await documentLoadGate;
-      const filepath = url.searchParams.get("path");
-      return Response.json({
-        markdown: "# Selected file\n\nLoaded from the compact navigator.",
-        filepath,
-        renderAs: "markdown",
-      });
-    }
-    if (url.pathname === "/api/save-notes") {
-      return Response.json({
-        results: {
-          obsidian: { success: true },
-          bear: { success: true },
-          octarine: { success: true },
-        },
-      });
-    }
-    return Response.json({});
-  };
+        });
+      }
+      return Response.json({});
+    },
+    { preconnect: originalFetch.preconnect }
+  );
 }
 
 async function mountApp(planResponse: PlanResponse): Promise<void> {

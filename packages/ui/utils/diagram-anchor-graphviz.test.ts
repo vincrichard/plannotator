@@ -27,6 +27,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
+import { must } from "../test-setup/assert";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import { buildDiagramAnchorValue, parseDiagramAnchor } from "./diagram-anchor";
 import {
@@ -278,7 +279,7 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
       "diagram-gv-theme"
     );
     expect(svg.querySelector('g.graph > polygon[fill="white"]')).toBeNull();
-    const a = titled(svg, "g.node", "A");
+    const a = must(titled(svg, "g.node", "A"), "node A");
     expect(a.querySelector("ellipse")?.getAttribute("fill")).toBe(
       "var(--card)"
     );
@@ -288,11 +289,11 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
     expect(a.querySelector("text")?.getAttribute("fill")).toBe(
       "var(--foreground)"
     );
-    const b = titled(svg, "g.node", "B");
+    const b = must(titled(svg, "g.node", "B"), "node B");
     expect(b.querySelector("ellipse")?.getAttribute("fill")).toBe("#fde68a");
     expect(b.querySelector("ellipse")?.getAttribute("stroke")).toBe("red");
     expect(b.querySelector("text")?.getAttribute("fill")).toBe("blue");
-    const c = titled(svg, "g.node", "C");
+    const c = must(titled(svg, "g.node", "C"), "node C");
     expect(c.querySelector("ellipse")?.getAttribute("fill")).toBe(
       "var(--muted)"
     );

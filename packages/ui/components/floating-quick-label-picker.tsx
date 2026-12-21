@@ -8,7 +8,7 @@ import { QuickLabelDropdown } from "./quick-label-dropdown";
 interface FloatingQuickLabelPickerProps {
   anchorEl: HTMLElement;
   /** Mouse coordinates at the moment of selection — picker appears here */
-  cursorHint?: { x: number; y: number };
+  cursorHint?: { x: number; y: number } | undefined;
   onSelect: (label: QuickLabel) => void;
   onDismiss: () => void;
 }
@@ -88,8 +88,9 @@ export const FloatingQuickLabelPicker: React.FC<
         e.preventDefault();
         const digit = Number.parseInt(e.code.slice(5), 10);
         const index = quickLabelIndexForDigit(digit);
-        if (index < quickLabels.length) {
-          onSelect(quickLabels[index]);
+        const label = quickLabels[index];
+        if (label) {
+          onSelect(label);
         }
       }
     };

@@ -507,18 +507,18 @@ export interface AIQuestion {
   prompt: string;
   scope?: {
     kind: "general" | "selection";
-    label?: string;
-    text?: string;
-    sourcePath?: string;
+    label?: string | undefined;
+    text?: string | undefined;
+    sourcePath?: string | undefined;
     /** Agent-facing identity of the selected element(s) (raw-HTML / live-app
      *  pinpoints): sent with the question, never shown in the chat. */
-    detail?: string;
+    detail?: string | undefined;
     /** 1-based source lines of a text selection in a markdown document (the
      *  enclosing block's span, or first to last block for a selection over
      *  several). `buildDefaultPrompt` appends them to the `Source:` line
      *  (`, line 41` / `, lines 41–44`). Optional: absent prints no lines. */
-    lineStart?: number;
-    lineEnd?: number;
+    lineStart?: number | undefined;
+    lineEnd?: number | undefined;
   };
   /** undefined = general question (no file scope) */
   filePath?: string;

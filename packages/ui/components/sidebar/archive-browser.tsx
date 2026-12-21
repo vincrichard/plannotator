@@ -66,7 +66,7 @@ export const ArchiveBrowser: React.FC<ArchiveBrowserProps> = ({
     <div className="p-2">
       <div className="space-y-0.5">
         {plans.map((plan, i) => {
-          const showDateHeader = i === 0 || plan.date !== plans[i - 1].date;
+          const showDateHeader = i === 0 || plan.date !== plans[i - 1]?.date;
 
           const isSelected = selectedFile === plan.filename;
 

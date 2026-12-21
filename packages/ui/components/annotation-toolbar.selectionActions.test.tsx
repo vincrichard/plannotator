@@ -20,6 +20,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import type { QuickLabel } from "../utils/quick-labels";
 import type {
   SelectionAction,
@@ -152,8 +153,11 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       document.querySelectorAll("[data-selection-actions-picker]").length
     ).toBe(0);
     // No stray attributes on the buttons the seam touched.
-    const zap = [...toolbar().querySelectorAll("button")].find(
-      (b) => b.title === "Quick label"
+    const zap = must(
+      [...toolbar().querySelectorAll("button")].find(
+        (b) => b.title === "Quick label"
+      ),
+      "Quick label button"
     );
     expect(zap.getAttributeNames().sort()).toEqual([
       "class",
@@ -200,8 +204,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       selectionActions: [{ id: "a", label: "A", onSelect: () => {} }],
       selectionActionsIcon: <span data-host-icon="true">W</span>,
     });
-    const button = wand();
-    expect(button).not.toBeNull();
+    const button = must(wand(), "wand");
     expect(button.querySelector("[data-host-icon]")).not.toBeNull();
     expect(button.querySelector("svg")).toBeNull();
     expect(button.title).toBe("Actions");
@@ -212,8 +215,8 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
     await mount({
       selectionActions: [{ id: "a", label: "A", onSelect: () => {} }],
     });
-    expect(wand().querySelector("svg")).not.toBeNull();
-    expect(wand().querySelector("[data-host-icon]")).toBeNull();
+    expect(must(wand(), "wand").querySelector("svg")).not.toBeNull();
+    expect(must(wand(), "wand").querySelector("[data-host-icon]")).toBeNull();
   });
 
   test("with both, the wand sits immediately left of the Zap", async () => {
@@ -247,9 +250,11 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       })),
     });
 
-    await click(wand());
-    const picker = document.querySelector("[data-selection-actions-picker]");
-    expect(picker).not.toBeNull();
+    await click(must(wand(), "wand"));
+    const picker = must(
+      document.querySelector("[data-selection-actions-picker]"),
+      "picker"
+    );
     expect(
       [...picker.querySelectorAll("[data-selection-action]")].map((b) =>
         b.getAttribute("data-selection-action")
@@ -263,11 +268,11 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
     await press("Enter");
 
     expect(seen).toHaveLength(1);
-    expect(seen[0].text).toBe("SELECTED");
-    expect(seen[0].blockId).toBe("block-7");
-    expect(seen[0].startOffset).toBe("lead in ".length);
-    expect(seen[0].endOffset).toBe("lead in ".length + "SELECTED".length);
-    expect(seen[0].element).toBe(anchor);
+    expect(at(seen, 0).text).toBe("SELECTED");
+    expect(at(seen, 0).blockId).toBe("block-7");
+    expect(at(seen, 0).startOffset).toBe("lead in ".length);
+    expect(at(seen, 0).endOffset).toBe("lead in ".length + "SELECTED".length);
+    expect(at(seen, 0).element).toBe(anchor);
     // Selecting an item closes the toolbar, exactly as a quick label does.
     expect(closed).toBe(1);
     expect(
@@ -286,8 +291,13 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
         },
       ],
     });
-    await click(wand());
-    await click(document.querySelector('[data-selection-action="only"]'));
+    await click(must(wand(), "wand"));
+    await click(
+      must(
+        document.querySelector('[data-selection-action="only"]'),
+        "only action"
+      )
+    );
     expect(seen).toEqual(["SELECTED"]);
   });
 
@@ -299,7 +309,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       },
       selectionActions: [{ id: "only", label: "Explain", onSelect: () => {} }],
     });
-    await click(wand());
+    await click(must(wand(), "wand"));
     expect(
       document.querySelector("[data-selection-actions-picker]")
     ).not.toBeNull();
@@ -322,7 +332,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       },
       selectionActions: [{ id: "only", label: "Explain", onSelect: () => {} }],
     });
-    await click(wand());
+    await click(must(wand(), "wand"));
     expect(
       document.querySelector("[data-selection-actions-picker]")
     ).not.toBeNull();

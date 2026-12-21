@@ -49,7 +49,9 @@ export function buildSessionReviewIdentity(review: {
   for (const match of (review.patch ?? "").matchAll(
     /^diff --git a\/.+? b\/(.+)$/gm
   )) {
-    files.push(match[1]);
+    if (match[1] !== undefined) {
+      files.push(match[1]);
+    }
   }
   const lines: string[] = [];
   if (review.diffType) {

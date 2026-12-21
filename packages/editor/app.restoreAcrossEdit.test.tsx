@@ -267,10 +267,11 @@ async function sendFeedback(): Promise<FeedbackBody> {
   ) {
     await settle(10);
   }
-  if (submissions.length !== 1) {
+  const submission = submissions[0];
+  if (!submission) {
     throw new Error(`expected one feedback post, saw ${submissions.length}`);
   }
-  return submissions[0];
+  return submission;
 }
 
 /** The numbered entry heading that quotes `quote`. */
@@ -397,8 +398,12 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
       throw new Error("task block did not parse");
     }
     const checkboxId = `ann-checkbox-${task.id}-1`;
+    const firstDraft = DRAFT_ANNOTATIONS[0];
+    if (!firstDraft) {
+      throw new Error("expected seed draft annotation");
+    }
     draftAnnotations = [
-      DRAFT_ANNOTATIONS[0],
+      firstDraft,
       {
         id: checkboxId,
         blockId: task.id,

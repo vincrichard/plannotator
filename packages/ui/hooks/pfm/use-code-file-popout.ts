@@ -4,11 +4,11 @@ import { useState, useCallback } from "react";
 interface CodeFileState {
   filepath: string;
   contents: string;
-  prerenderedHTML?: string;
-  error?: string;
-  requestedPath?: string;
-  line?: number;
-  lineEnd?: number;
+  prerenderedHTML?: string | undefined;
+  error?: string | undefined;
+  requestedPath?: string | undefined;
+  line?: number | undefined;
+  lineEnd?: number | undefined;
 }
 
 interface UseCodeFilePopoutOptions {
@@ -24,11 +24,11 @@ export interface UseCodeFilePopoutReturn {
     onClose: () => void;
     filepath: string;
     contents: string;
-    prerenderedHTML?: string;
-    error?: string;
-    requestedPath?: string;
-    line?: number;
-    lineEnd?: number;
+    prerenderedHTML?: string | undefined;
+    error?: string | undefined;
+    requestedPath?: string | undefined;
+    line?: number | undefined;
+    lineEnd?: number | undefined;
   } | null;
 }
 

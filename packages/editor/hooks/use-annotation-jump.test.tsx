@@ -31,7 +31,7 @@ let api: Api | null = null;
 let navigate = mock((_path: string) => {});
 let select = mock((_id: string) => {});
 
-const Harness: React.FC<{ commitTimeoutMs?: number }> = ({
+const Harness: React.FC<{ commitTimeoutMs?: number | undefined }> = ({
   commitTimeoutMs,
 }) => {
   const [currentPath, setCurrentPath] = useState<string | null>(OPEN);
@@ -44,7 +44,7 @@ const Harness: React.FC<{ commitTimeoutMs?: number }> = ({
       select(id);
     },
     selectAfterCommitMs: 0,
-    commitTimeoutMs,
+    ...(commitTimeoutMs !== undefined ? { commitTimeoutMs } : {}),
   });
   api = { jump, setCurrentPath };
   return null;

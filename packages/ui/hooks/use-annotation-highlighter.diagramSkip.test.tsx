@@ -14,6 +14,7 @@ import { describe, expect, test } from "bun:test";
 import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 
@@ -21,7 +22,6 @@ const hasDom = typeof document !== "undefined";
 
 // web-highlighter reads `window` at module-eval time (see the sibling test).
 const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const useAnnotationHighlighter = mod?.useAnnotationHighlighter;
 type Report = import("./use-annotation-highlighter").AnnotationRestoreReport;
 
 const DIAGRAM: Annotation = {
@@ -97,6 +97,7 @@ function Harness({
   annotations?: Annotation[];
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const { useAnnotationHighlighter } = must(mod, "mod");
   const hook = useAnnotationHighlighter({
     containerRef,
     annotations,
@@ -148,8 +149,7 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
         applyRef.current?.();
         await new Promise((r) => setTimeout(r, 30));
       });
-      const last = reports[reports.length - 1];
-      expect(last).toBeDefined();
+      const last = must(reports[reports.length - 1], "last report");
       expect(last.attempted).not.toContain("d1");
       expect(last.unanchored).not.toContain("d1");
       // The text row went through the pass as usual; the diagram row's label
@@ -162,7 +162,9 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
       // Text restore never enters a diagram: no <mark> is ever wrapped into
       // the svg, whatever the row's quote is.
       expect(host.querySelector("[data-diagram-block] mark")).toBeNull();
-      expect(host.querySelector("svg").innerHTML).not.toContain("mark");
+      expect(must(host.querySelector("svg"), "svg").innerHTML).not.toContain(
+        "mark"
+      );
       await act(async () => {
         root.unmount();
       });
@@ -197,8 +199,7 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
         applyRef.current?.();
         await new Promise((r) => setTimeout(r, 30));
       });
-      const last = reports[reports.length - 1];
-      expect(last).toBeDefined();
+      const last = must(reports[reports.length - 1], "last report");
       expect(last.attempted).not.toContain("d2");
       expect(last.unanchored).not.toContain("d2");
       expect(

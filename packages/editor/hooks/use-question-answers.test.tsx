@@ -125,12 +125,19 @@ afterEach(async () => {
 const cards = () => [
   ...host!.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]"),
 ];
+const cardAt = (n: number): HTMLFieldSetElement => {
+  const card = cards()[n];
+  if (!card) {
+    throw new Error(`Expected question card at index ${n}`);
+  }
+  return card;
+};
 const rowText = (card: HTMLElement, label: string) =>
   [...card.querySelectorAll("label")]
     .find((l) => l.textContent?.includes(label))!
     .querySelector("span")!;
 const answerAt = (n: number) =>
-  latest.find((a) => a.questionAnswer?.key === cards()[n].dataset.questionKey)
+  latest.find((a) => a.questionAnswer?.key === cardAt(n).dataset.questionKey)
     ?.questionAnswer;
 
 async function type(
@@ -186,7 +193,13 @@ describe("useQuestionAnswers: undo history", () => {
     "a typing burst is one entry: undo clears it, redo brings it back",
     async () => {
       await mount();
-      const box = () => cards()[1].querySelector("textarea")!;
+      const box = () => {
+        const el = cardAt(1).querySelector("textarea");
+        if (!el) {
+          throw new Error("missing textarea");
+        }
+        return el;
+      };
       await type(box(), "T", 0);
       await type(box(), "Tw", 200);
       await type(box(), "Two phones", 400);
@@ -201,7 +214,13 @@ describe("useQuestionAnswers: undo history", () => {
 
   test.skipIf(!hasDom)("a pause starts a new entry", async () => {
     await mount();
-    const box = () => cards()[1].querySelector("textarea")!;
+    const box = () => {
+      const el = cardAt(1).querySelector("textarea");
+      if (!el) {
+        throw new Error("missing textarea");
+      }
+      return el;
+    };
     await type(box(), "Two phones", 0);
     await type(
       box(),
@@ -218,14 +237,18 @@ describe("useQuestionAnswers: undo history", () => {
     "each pick is its own entry, even in quick succession; a note after a pick is separate",
     async () => {
       await mount();
-      await clickRow(rowText(cards()[0], "Local only"), 0);
-      await clickRow(rowText(cards()[0], "Server-side"), 100);
+      await clickRow(rowText(cardAt(0), "Local only"), 0);
+      await clickRow(rowText(cardAt(0), "Server-side"), 100);
       await act(async () => {
-        [...cards()[0].querySelectorAll("button")]
+        [...cardAt(0).querySelectorAll("button")]
           .find((b) => b.textContent === "Add note")!
           .click();
       });
-      await type(cards()[0].querySelector("textarea")!, "Per user", 200);
+      const noteBox = cardAt(0).querySelector("textarea");
+      if (!noteBox) {
+        throw new Error("missing note textarea");
+      }
+      await type(noteBox, "Per user", 200);
       expect(answerAt(0)).toMatchObject({
         selected: ["Server-side"],
         note: "Per user",
@@ -244,11 +267,11 @@ describe("useQuestionAnswers: undo history", () => {
     "double-clicking a word in an option leaves no pick and no history entry",
     async () => {
       await mount();
-      const text = rowText(cards()[0], "Server-side");
+      const text = rowText(cardAt(0), "Server-side");
       await clickRow(text, 0, 1);
       await clickRow(text, 50, 2);
       expect(answerAt(0)).toBeUndefined();
-      expect(cards()[0].querySelectorAll("input:checked")).toHaveLength(0);
+      expect(cardAt(0).querySelectorAll("input:checked")).toHaveLength(0);
       expect(history!.canUndo).toBe(false);
     }
   );
@@ -257,8 +280,8 @@ describe("useQuestionAnswers: undo history", () => {
     "double-clicking after an earlier answer restores that answer",
     async () => {
       await mount();
-      await clickRow(rowText(cards()[0], "Local only"), 0);
-      const text = rowText(cards()[0], "Server-side");
+      await clickRow(rowText(cardAt(0), "Local only"), 0);
+      const text = rowText(cardAt(0), "Server-side");
       await clickRow(text, 5000, 1);
       await clickRow(text, 5050, 2);
       expect(answerAt(0)?.selected).toEqual(["Local only"]);

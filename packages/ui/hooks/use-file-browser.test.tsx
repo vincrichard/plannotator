@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import type { VaultNode } from "../types";
 import { useFileBrowser } from "./use-file-browser";
 import type { UseFileBrowserReturn } from "./use-file-browser";
@@ -74,8 +75,8 @@ function deferred<T>(): {
   resolve: (value: T) => void;
   reject: (reason?: unknown) => void;
 } {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
+  let resolve: (value: T) => void = () => {};
+  let reject: (reason?: unknown) => void = () => {};
   const promise = new Promise<T>((res, rej) => {
     resolve = res;
     reject = rej;
@@ -93,19 +94,22 @@ function Harness({
 }
 
 async function mountHook(): Promise<{
-  result: { current: UseFileBrowserReturn | null };
+  result: { readonly current: UseFileBrowserReturn };
   unmount: () => Promise<void>;
 }> {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: UseFileBrowserReturn | null } = { current: null };
-  let root: Root;
+  const root = createRoot(host);
   await act(async () => {
-    root = createRoot(host);
     root.render(<Harness resultRef={resultRef} />);
   });
   return {
-    result: resultRef,
+    result: {
+      get current(): UseFileBrowserReturn {
+        return must(resultRef.current, "useFileBrowser result");
+      },
+    },
     unmount: async () => {
       await act(async () => {
         root.unmount();
@@ -336,8 +340,8 @@ describe("useFileBrowser", () => {
       await fetchTree(session.result.current, dirPath);
       await tick(0);
 
-      const source = MockEventSource.instances[0];
-      expect(source?.url).toContain("/api/reference/files/stream?");
+      const source = at(MockEventSource.instances, 0);
+      expect(source.url).toContain("/api/reference/files/stream?");
       expect(session.result.current.dirs[0]?.tree).toEqual(initialTree);
       expect(calls).toHaveLength(1);
 

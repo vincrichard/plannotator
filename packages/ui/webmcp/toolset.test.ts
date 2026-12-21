@@ -46,7 +46,8 @@ function fakeContext(): FakeContext {
             // Spec: abort steps unregister synchronously and reject the registration.
             tools.delete(tool.name);
             reject(
-              options.signal.reason ?? new DOMException("aborted", "AbortError")
+              options?.signal?.reason ??
+                new DOMException("aborted", "AbortError")
             );
           },
           { once: true }

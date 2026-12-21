@@ -30,17 +30,18 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import {
   resetSkillCatalogCache,
   resetSkillCatalogTransport,
   setSkillCatalogTransport,
 } from "../utils/skill-catalog";
 import type { SkillCatalogEntry } from "../utils/skill-references";
+import type { CommentPopoverProps } from "./comment-popover";
 
 const hasDom = typeof document !== "undefined";
 
 const popoverMod = hasDom ? await import("./comment-popover") : null;
-const CommentPopover = popoverMod?.CommentPopover;
 
 // 12 filterable entries: `$` shows all 12 (natural height 480 under the 40px
 // row stub, so the 256px cap engages), `$zeb` narrows to exactly one. `zebra`
@@ -67,14 +68,15 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 const originalInnerHeight = hasDom ? window.innerHeight : 0;
 
-async function mountPopover(
-  props: Partial<React.ComponentProps<typeof CommentPopover>> = {}
-) {
-  host = document.createElement("div");
-  document.body.append(host);
+async function mountPopover(props: Partial<CommentPopoverProps> = {}) {
+  const { CommentPopover } = must(popoverMod, "popoverMod");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 300, 60, 20)}
         contextText="selected text"
@@ -99,8 +101,9 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -200,7 +203,7 @@ function setInnerHeight(value: number) {
  * filtering shrinks it the way real layout would).
  */
 function stubGeometry(wrapper: { top: number; bottom: number }) {
-  const wrapperEl = menu().parentElement;
+  const wrapperEl = must(menu().parentElement, "menu parent");
   wrapperEl.getBoundingClientRect = () => makeRect(wrapper.top, wrapper.bottom);
   const listEl = list();
   Object.defineProperty(listEl, "scrollHeight", {
@@ -233,7 +236,10 @@ function assertMenuInsideViewport(): {
   expect(Number.isFinite(maxListHeight)).toBe(true);
   const natural = listEl.querySelectorAll("[data-skill-item]").length * ROW;
   const menuHeight = Math.min(natural, maxListHeight); // chrome is 0 in happy-dom
-  const wrapperRect = menuEl.parentElement.getBoundingClientRect();
+  const wrapperRect = must(
+    menuEl.parentElement,
+    "menu parent"
+  ).getBoundingClientRect();
   const top =
     direction === "above"
       ? wrapperRect.top - GAP - menuHeight
@@ -415,8 +421,9 @@ describe("SkillReferenceMenu adaptive placement", () => {
       setInnerHeight(768);
       // Anchor near the viewport bottom: spaceBelow < 280 flips the popover.
       await mountPopover({ anchorRect: new DOMRect(100, 700, 60, 20) });
-      const popoverEl = document.querySelector<HTMLElement>(
-        "[data-comment-popover]"
+      const popoverEl = must(
+        document.querySelector<HTMLElement>("[data-comment-popover]"),
+        "comment popover"
       );
       expect(popoverEl?.style.transform).toContain("translateY(-100%)");
       const el = textarea();
@@ -450,7 +457,10 @@ describe("SkillReferenceMenu adaptive placement", () => {
       const before = menuEl.outerHTML;
       const placementBefore = assertMenuInsideViewport();
       for (const name of ["zebra", "alpha-00"]) {
-        const row = document.querySelector(`[data-skill-item="${name}"]`);
+        const row = must(
+          document.querySelector(`[data-skill-item="${name}"]`),
+          `row ${name}`
+        );
         await act(async () => {
           row.dispatchEvent(new Event("pointermove", { bubbles: true }));
           row.dispatchEvent(new Event("pointerover", { bubbles: true }));
@@ -490,8 +500,9 @@ describe("SkillReferenceMenu adaptive placement", () => {
 
       // Drag by the header: pointerdown on the handle, then document-level
       // pointermove past the 3px threshold, then pointerup (useDraggable).
-      const popoverEl = document.querySelector<HTMLElement>(
-        "[data-comment-popover]"
+      const popoverEl = must(
+        document.querySelector<HTMLElement>("[data-comment-popover]"),
+        "comment popover"
       );
       const header = popoverEl.querySelector<HTMLElement>('div[style*="grab"]');
       if (!header) {

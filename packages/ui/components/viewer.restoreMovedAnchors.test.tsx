@@ -25,6 +25,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
+import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
@@ -34,7 +35,6 @@ const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.consumer.test).
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer;
 
 interface ViewerHandle {
   applySharedAnnotations: (annotations: Annotation[]) => void;
@@ -47,13 +47,16 @@ async function restore(
   markdown: string,
   annotations: Annotation[]
 ): Promise<AnnotationRestoreReport[]> {
+  const { Viewer } = must(viewerMod, "viewerMod");
   const reports: AnnotationRestoreReport[] = [];
-  host = document.createElement("div");
-  document.body.append(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   const ref = React.createRef<ViewerHandle>();
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <Viewer
         ref={ref as never}
         blocks={parseMarkdownToBlocks(markdown)}
@@ -70,15 +73,16 @@ async function restore(
     );
   });
   await act(async () => {
-    ref.current.applySharedAnnotations(annotations);
+    must(ref.current, "viewer ref").applySharedAnnotations(annotations);
   });
   return reports;
 }
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -108,26 +112,36 @@ const blockIdOf = (markdown: string, needle: string): string => {
 };
 
 /** Made on ORIGINAL: "The retry loop" in its block, the first `<p>`. */
-const retry = (overrides: Partial<Annotation> = {}): Annotation => ({
-  id: "annRetry",
-  blockId: blockIdOf(ORIGINAL, "The retry loop"),
-  startOffset: 0,
-  endOffset: 14,
-  type: AnnotationType.COMMENT,
-  text: "exponential?",
-  originalText: "The retry loop",
-  createdA: 1,
-  startMeta: { parentTagName: "P", parentIndex: 0, textOffset: 0 },
-  endMeta: { parentTagName: "P", parentIndex: 0, textOffset: 14 },
-  ...overrides,
-});
+const retry = (
+  overrides: Partial<Annotation> = {},
+  options: { stripMeta?: boolean } = {}
+): Annotation => {
+  const base: Annotation = {
+    id: "annRetry",
+    blockId: blockIdOf(ORIGINAL, "The retry loop"),
+    startOffset: 0,
+    endOffset: 14,
+    type: AnnotationType.COMMENT,
+    text: "exponential?",
+    originalText: "The retry loop",
+    createdA: 1,
+    ...(options.stripMeta
+      ? {}
+      : {
+          startMeta: { parentTagName: "P", parentIndex: 0, textOffset: 0 },
+          endMeta: { parentTagName: "P", parentIndex: 0, textOffset: 14 },
+        }),
+    ...overrides,
+  };
+  return base;
+};
 
 describe.skipIf(!hasDom)("restore report: moved anchors", () => {
   test("an unchanged document reports nothing moved", async () => {
     const reports = await restore(ORIGINAL, [retry()]);
     expect(reports).toHaveLength(1);
-    expect(reports[0].unanchored).toEqual([]);
-    expect(reports[0].moved).toBeUndefined();
+    expect(at(reports, 0).unanchored).toEqual([]);
+    expect(at(reports, 0).moved).toBeUndefined();
   });
 
   test("a heading inserted above shifts the block id; the verified positions are kept", async () => {
@@ -143,7 +157,7 @@ describe.skipIf(!hasDom)("restore report: moved anchors", () => {
       "Cache keys collide.",
     ].join("\n");
     const reports = await restore(edited, [retry()]);
-    expect(reports[0].moved).toEqual([
+    expect(at(reports, 0).moved).toEqual([
       {
         id: "annRetry",
         blockId: blockIdOf(edited, "The retry loop"),
@@ -162,8 +176,8 @@ describe.skipIf(!hasDom)("restore report: moved anchors", () => {
       "Now: The retry loop is slow.",
     ].join("\n");
     const reports = await restore(edited, [retry()]);
-    expect(reports[0].unanchored).toEqual([]);
-    expect(reports[0].moved).toEqual([
+    expect(at(reports, 0).unanchored).toEqual([]);
+    expect(at(reports, 0).moved).toEqual([
       {
         id: "annRetry",
         blockId: blockIdOf(edited, "The retry loop"),
@@ -175,11 +189,9 @@ describe.skipIf(!hasDom)("restore report: moved anchors", () => {
 
   test("a comment with no positions whose text is gone is unanchored and moved to no block", async () => {
     const edited = ["# Notes", "", "Everything was rewritten."].join("\n");
-    const reports = await restore(edited, [
-      retry({ startMeta: undefined, endMeta: undefined }),
-    ]);
-    expect(reports[0].unanchored).toEqual(["annRetry"]);
-    expect(reports[0].moved).toEqual([
+    const reports = await restore(edited, [retry({}, { stripMeta: true })]);
+    expect(at(reports, 0).unanchored).toEqual(["annRetry"]);
+    expect(at(reports, 0).moved).toEqual([
       { id: "annRetry", blockId: "", positionsStale: true },
     ]);
   });
@@ -195,31 +207,29 @@ describe.skipIf(!hasDom)("restore report: moved anchors", () => {
       "The retry loop, second.",
     ].join("\n");
     const reports = await restore(doc, [
-      retry({
-        blockId: blockIdOf(doc, "second"),
-        startMeta: undefined,
-        endMeta: undefined,
-      }),
+      retry({ blockId: blockIdOf(doc, "second") }, { stripMeta: true }),
     ]);
-    expect(reports[0].moved).toBeUndefined();
+    expect(at(reports, 0).moved).toBeUndefined();
   });
 
   test("diff-view comments and checkbox toggles are skipped, never reported", async () => {
-    const diffComment = retry({
-      id: "diffComment",
-      blockId: ["diff", "block", 0].join("-"),
-      diffContext: "removed",
-      originalText: "Text only in the old version",
-      startMeta: undefined,
-      endMeta: undefined,
-    });
-    const checkbox = retry({
-      id: ["ann", "checkbox", blockIdOf(ORIGINAL, "Cache"), "1"].join("-"),
-      blockId: blockIdOf(ORIGINAL, "Cache"),
-      originalText: "- [ ] raw markdown",
-      startMeta: undefined,
-      endMeta: undefined,
-    });
+    const diffComment = retry(
+      {
+        id: "diffComment",
+        blockId: ["diff", "block", 0].join("-"),
+        diffContext: "removed",
+        originalText: "Text only in the old version",
+      },
+      { stripMeta: true }
+    );
+    const checkbox = retry(
+      {
+        id: ["ann", "checkbox", blockIdOf(ORIGINAL, "Cache"), "1"].join("-"),
+        blockId: blockIdOf(ORIGINAL, "Cache"),
+        originalText: "- [ ] raw markdown",
+      },
+      { stripMeta: true }
+    );
     const reports = await restore(ORIGINAL, [diffComment, checkbox]);
     // Nothing a highlighter restore owns: no pass is reported at all.
     expect(reports).toEqual([]);

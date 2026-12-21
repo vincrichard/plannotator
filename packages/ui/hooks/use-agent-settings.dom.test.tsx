@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import type { ModelCatalogs } from "./use-model-catalogs";
 
 const hasDom = typeof document !== "undefined";
@@ -32,7 +33,7 @@ const catalogs: ModelCatalogs = {
 
 let latest: Settings | null = null;
 function Harness() {
-  latest = hookModule.useAgentSettings(catalogs);
+  latest = must(hookModule, "hookModule").useAgentSettings(catalogs);
   return null;
 }
 
@@ -50,36 +51,38 @@ describe.if(hasDom)("useAgentSettings Codex setters", () => {
   test("the Fast toggle applies when the saved model was replaced by the catalog default", async () => {
     // Saved pick is a model the catalog dropped; the picker shows gpt-6-sol.
     const memory = new Map<string, string>();
-    storage.setStorageBackend({
+    const store = must(storage, "storage");
+    store.setStorageBackend({
       getItem: (k) => memory.get(k) ?? null,
       setItem: (k, v) => void memory.set(k, v),
       removeItem: (k) => void memory.delete(k),
     });
-    storage.setItem(
+    store.setItem(
       "plannotator.agents",
       JSON.stringify({
         codex: { model: "gpt-5.3-codex", perModel: {} },
         tourCodex: { model: "gpt-5.3-codex", perModel: {} },
       })
     );
-    root = createRoot(document.createElement("div"));
+    const r = createRoot(document.createElement("div"));
+    root = r;
     await act(async () => {
-      root.render(<Harness />);
+      r.render(<Harness />);
     });
-    expect(latest.codexModel).toBe("gpt-6-sol");
-    expect(latest.codexFast).toBe(false);
+    expect(must(latest, "latest").codexModel).toBe("gpt-6-sol");
+    expect(must(latest, "latest").codexFast).toBe(false);
 
     await act(async () => {
-      latest.setCodexFast(true);
+      must(latest, "latest").setCodexFast(true);
     });
     // Before the fix the toggle wrote perModel['gpt-5.3-codex'] and did nothing.
-    expect(latest.codexFast).toBe(true);
-    expect(latest.codexModel).toBe("gpt-6-sol");
+    expect(must(latest, "latest").codexFast).toBe(true);
+    expect(must(latest, "latest").codexModel).toBe("gpt-6-sol");
 
     await act(async () => {
-      latest.setTourCodexFast(true);
+      must(latest, "latest").setTourCodexFast(true);
     });
-    expect(latest.tourCodexFast).toBe(true);
+    expect(must(latest, "latest").tourCodexFast).toBe(true);
   });
 });
 
@@ -98,24 +101,26 @@ describe.if(hasDom)("useAgentSettings guide Codex default", () => {
   });
   let current: Settings | null = null;
   function GuideHarness({ c }: { c: ModelCatalogs }) {
-    current = hookModule.useAgentSettings(c);
+    current = must(hookModule, "hookModule").useAgentSettings(c);
     return null;
   }
   const render = async (c: ModelCatalogs, saved?: Record<string, unknown>) => {
     const memory = new Map<string, string>();
-    storage.setStorageBackend({
+    const store = must(storage, "storage");
+    store.setStorageBackend({
       getItem: (k) => memory.get(k) ?? null,
       setItem: (k, v) => void memory.set(k, v),
       removeItem: (k) => void memory.delete(k),
     });
     if (saved) {
-      storage.setItem("plannotator.agents", JSON.stringify(saved));
+      store.setItem("plannotator.agents", JSON.stringify(saved));
     }
-    root = createRoot(document.createElement("div"));
+    const r = createRoot(document.createElement("div"));
+    root = r;
     await act(async () => {
-      root.render(<GuideHarness c={c} />);
+      r.render(<GuideHarness c={c} />);
     });
-    return current;
+    return must(current, "current");
   };
 
   test("a user with no pick gets gpt-6-luna for guides when Codex offers it; review and tour keep Codex default", async () => {

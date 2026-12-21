@@ -15,6 +15,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must, mustHtml } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { AnnotationPanel } from "./annotation-panel";
@@ -53,19 +54,22 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement) {
-  host = document.createElement("div");
-  document.body.append(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(ui);
+    const r = createRoot(el);
+    root = r;
+    r.render(ui);
   });
   await act(async () => {});
 }
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   root = null;
@@ -121,10 +125,10 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
       "a3",
     ]);
     for (const card of cards) {
-      const slot = card.querySelector<HTMLElement>(
-        "[data-annotation-card-header]"
+      const slot = must(
+        card.querySelector<HTMLElement>("[data-annotation-card-header]"),
+        "card header slot"
       );
-      expect(slot).not.toBeNull();
       expect(
         slot.querySelector(
           `[data-test-stamp="${card.getAttribute("data-annotation-id")}"]`
@@ -133,7 +137,7 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
       // The header row is the card's FIRST element child (type word, chips,
       // author · time). A slot rendered anywhere else would still be "in the
       // card" while looking nothing like a stamp.
-      const headerRow = card.firstElementChild as HTMLElement;
+      const headerRow = mustHtml(card.firstElementChild, "headerRow");
       expect(slot.parentElement).toBe(headerRow);
       // Deliberately after the timestamp: the stamp reads as part of the meta
       // line, and the built-in actions keep the right edge (ml-auto).
@@ -151,16 +155,18 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
         renderCardHeader={stamp}
       />
     );
-    const button = document.querySelector<HTMLButtonElement>(
-      '[data-test-stamp="a1"]'
+    const button = must(
+      document.querySelector<HTMLButtonElement>('[data-test-stamp="a1"]'),
+      "stamp button"
     );
     await act(async () => {
       button.click();
     });
     expect(selected).toEqual([]);
     // The card itself still selects, so the stopPropagation is scoped.
-    const card = document.querySelector<HTMLElement>(
-      '[data-annotation-id="a1"]'
+    const card = must(
+      document.querySelector<HTMLElement>('[data-annotation-id="a1"]'),
+      "card a1"
     );
     await act(async () => {
       card.click();
@@ -195,13 +201,13 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
             path: "",
             label: "notes.md",
             isCurrent: true,
-            annotations: [CARDS[0]],
+            annotations: [at(CARDS, 0)],
           },
           {
             path: "other.md",
             label: "other.md",
             isCurrent: false,
-            annotations: [CARDS[1]],
+            annotations: [at(CARDS, 1)],
           },
         ]}
         onSelectInDocument={() => {}}

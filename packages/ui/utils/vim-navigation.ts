@@ -220,6 +220,9 @@ export function resolveTextPosition(
   }
 
   const lastNode = nodes[nodes.length - 1];
+  if (!lastNode) {
+    return null;
+  }
   return { node: lastNode, offset: lastNode.length };
 }
 
@@ -481,16 +484,16 @@ export function moveTextPosition(
   const blocks = getBlockElements(container).filter(
     (block) => getBlockText(block).length > 0
   );
-  if (blocks.length === 0) {
+  const firstBlock = blocks[0];
+  const lastBlock = blocks[blocks.length - 1];
+  if (!firstBlock || !lastBlock) {
     return position;
   }
   if (motion === "document-start") {
-    return getPositionAtBlockBoundary(blocks[0], "start") ?? position;
+    return getPositionAtBlockBoundary(firstBlock, "start") ?? position;
   }
   if (motion === "document-end") {
-    return (
-      getPositionAtBlockBoundary(blocks[blocks.length - 1], "end") ?? position
-    );
+    return getPositionAtBlockBoundary(lastBlock, "end") ?? position;
   }
 
   const blockIndex = blocks.indexOf(currentBlock);
@@ -501,6 +504,9 @@ export function moveTextPosition(
     const delta = motion === "block-backward" ? -1 : 1;
     const nextBlock =
       blocks[Math.max(0, Math.min(blocks.length - 1, blockIndex + delta))];
+    if (!nextBlock) {
+      return position;
+    }
     return getPositionAtBlockBoundary(nextBlock, "start") ?? position;
   }
 

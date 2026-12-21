@@ -69,16 +69,20 @@ export function parseCssColor(
   if (value.startsWith("#")) {
     return parseHex(value);
   }
-  if (value in NAMED_COLORS) {
-    return parseHex(NAMED_COLORS[value]);
+  const namedHex = NAMED_COLORS[value];
+  if (namedHex !== undefined) {
+    return parseHex(namedHex);
   }
 
   const fn = /^([a-z-]+)\((.*)\)$/s.exec(value);
   if (!fn) {
     return undefined;
   }
-  const name = fn[1];
-  const body = fn[2].trim();
+  const [, name, rawBody] = fn;
+  if (name === undefined || rawBody === undefined) {
+    return undefined;
+  }
+  const body = rawBody.trim();
 
   switch (name) {
     case "rgb":
@@ -120,11 +124,11 @@ function parseHex(value: string): RgbColor | undefined {
   let b: number;
   let a = 255;
   if (hex.length === 3 || hex.length === 4) {
-    r = Number.parseInt(hex[0] + hex[0], 16);
-    g = Number.parseInt(hex[1] + hex[1], 16);
-    b = Number.parseInt(hex[2] + hex[2], 16);
+    r = Number.parseInt(hex.charAt(0) + hex.charAt(0), 16);
+    g = Number.parseInt(hex.charAt(1) + hex.charAt(1), 16);
+    b = Number.parseInt(hex.charAt(2) + hex.charAt(2), 16);
     if (hex.length === 4) {
-      a = Number.parseInt(hex[3] + hex[3], 16);
+      a = Number.parseInt(hex.charAt(3) + hex.charAt(3), 16);
     }
   } else if (hex.length === 6 || hex.length === 8) {
     r = Number.parseInt(hex.slice(0, 2), 16);
@@ -142,7 +146,7 @@ function parseHex(value: string): RgbColor | undefined {
 /** Split a function body into channel tokens and an optional `/ alpha`. */
 function splitChannels(
   body: string
-): { parts: string[]; alpha: string | undefined } | undefined {
+): { parts: [string, string, string]; alpha: string | undefined } | undefined {
   let main = body;
   let alpha: string | undefined;
   const slash = body.indexOf("/");
@@ -158,10 +162,16 @@ function splitChannels(
     // legacy `rgba(r, g, b, a)` / `hsla(h, s, l, a)`
     alpha = parts.pop();
   }
-  if (parts.length !== 3) {
+  const [p0, p1, p2] = parts;
+  if (
+    parts.length !== 3 ||
+    p0 === undefined ||
+    p1 === undefined ||
+    p2 === undefined
+  ) {
     return undefined;
   }
-  return { parts, alpha };
+  return { parts: [p0, p1, p2], alpha };
 }
 
 function parseNumber(token: string, scale = 1): number | undefined {
@@ -169,7 +179,7 @@ function parseNumber(token: string, scale = 1): number | undefined {
     return 0;
   }
   const m = /^(-?\d*\.?\d+(?:e[-+]?\d+)?)(%|deg|rad|grad|turn)?$/.exec(token);
-  if (!m) {
+  if (!m || m[1] === undefined) {
     return undefined;
   }
   const n = Number.parseFloat(m[1]);
@@ -352,7 +362,7 @@ function parseLchFunction(body: string): RgbColor | undefined {
 
 function parseColorFunction(body: string): RgbColor | undefined {
   const m = /^([a-z0-9-]+)\s+(.*)$/s.exec(body);
-  if (!m) {
+  if (!m || m[1] === undefined || m[2] === undefined) {
     return undefined;
   }
   const space = m[1];
@@ -379,11 +389,13 @@ function parseColorFunction(body: string): RgbColor | undefined {
       };
     }
     case "display-p3": {
-      const lin = [srgbToLinear(x), srgbToLinear(y), srgbToLinear(z)];
+      const lin0 = srgbToLinear(x);
+      const lin1 = srgbToLinear(y);
+      const lin2 = srgbToLinear(z);
       // display-p3 (linear) -> XYZ D65
-      const X = 0.4865709 * lin[0] + 0.2656677 * lin[1] + 0.1982173 * lin[2];
-      const Y = 0.2289746 * lin[0] + 0.6917385 * lin[1] + 0.0792869 * lin[2];
-      const Z = 0 * lin[0] + 0.0451134 * lin[1] + 1.0439444 * lin[2];
+      const X = 0.4865709 * lin0 + 0.2656677 * lin1 + 0.1982173 * lin2;
+      const Y = 0.2289746 * lin0 + 0.6917385 * lin1 + 0.0792869 * lin2;
+      const Z = 0 * lin0 + 0.0451134 * lin1 + 1.0439444 * lin2;
       return { ...xyzToRgb({ X, Y, Z }), a };
     }
     default: {

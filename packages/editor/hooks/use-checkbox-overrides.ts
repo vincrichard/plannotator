@@ -138,8 +138,9 @@ export function useCheckboxOverrides({
           const blockIdx = blocks.indexOf(block);
           let sectionHeading = "";
           for (let i = blockIdx - 1; i >= 0; i--) {
-            if (blocks[i].type === "heading") {
-              sectionHeading = blocks[i].content;
+            const candidate = blocks[i];
+            if (candidate && candidate.type === "heading") {
+              sectionHeading = candidate.content;
               break;
             }
           }

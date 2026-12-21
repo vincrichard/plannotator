@@ -4,6 +4,7 @@ import { shouldStripFrontmatter } from "@plannotator/core/annotatable";
 import { parseHtmlElementContext as coreParseHtmlElementContext } from "@plannotator/core/html-anchor";
 
 import { parseHtmlElementContext as uiParseHtmlElementContext } from "../components/html-viewer/use-html-annotation";
+import { at, must } from "../test-setup/assert";
 import type { Block } from "../types";
 import { AnnotationType } from "../types";
 import {
@@ -22,8 +23,8 @@ const li = (level: number, ordered: boolean, orderedStart?: number): Block => ({
   type: "list-item",
   content: "",
   level,
-  ordered: ordered || undefined,
-  orderedStart,
+  ...(ordered ? { ordered: true } : {}),
+  ...(orderedStart !== undefined ? { orderedStart } : {}),
   order: 0,
   startLine: 1,
 });
@@ -381,9 +382,9 @@ describe("parseMarkdownToBlocks — code fences", () => {
     const md = "```js\nconsole.log('hi');\n```";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("code");
-    expect(blocks[0].language).toBe("js");
-    expect(blocks[0].content).toBe("console.log('hi');");
+    expect(at(blocks, 0).type).toBe("code");
+    expect(at(blocks, 0).language).toBe("js");
+    expect(at(blocks, 0).content).toBe("console.log('hi');");
   });
 
   /**
@@ -395,8 +396,8 @@ describe("parseMarkdownToBlocks — code fences", () => {
     const md = "````md\n```js\ncode\n```\n````";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("code");
-    expect(blocks[0].content).toBe("```js\ncode\n```");
+    expect(at(blocks, 0).type).toBe("code");
+    expect(at(blocks, 0).content).toBe("```js\ncode\n```");
   });
 
   /**
@@ -407,7 +408,7 @@ describe("parseMarkdownToBlocks — code fences", () => {
     const md = "````markdown\nhello\n````";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].language).toBe("markdown");
+    expect(at(blocks, 0).language).toBe("markdown");
   });
 
   /**
@@ -418,8 +419,8 @@ describe("parseMarkdownToBlocks — code fences", () => {
     const md = "`````\n````\n```\n`````";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("code");
-    expect(blocks[0].content).toBe("````\n```");
+    expect(at(blocks, 0).type).toBe("code");
+    expect(at(blocks, 0).content).toBe("````\n```");
   });
 
   /**
@@ -431,7 +432,7 @@ describe("parseMarkdownToBlocks — code fences", () => {
     const md = "````\ncontent\n`````";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].content).toBe("content");
+    expect(at(blocks, 0).content).toBe("content");
   });
 
   /**
@@ -443,7 +444,7 @@ describe("parseMarkdownToBlocks — code fences", () => {
     const blocks = parseMarkdownToBlocks(md);
     const types = blocks.map((b) => b.type);
     expect(types).toEqual(["paragraph", "code", "paragraph"]);
-    expect(blocks[1].content).toBe("```\nnested\n```");
+    expect(at(blocks, 1).content).toBe("```\nnested\n```");
   });
 
   /**
@@ -454,9 +455,9 @@ describe("parseMarkdownToBlocks — code fences", () => {
     const md = "```js\nconst x = 1;";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("code");
-    expect(blocks[0].language).toBe("js");
-    expect(blocks[0].content).toBe("const x = 1;");
+    expect(at(blocks, 0).type).toBe("code");
+    expect(at(blocks, 0).language).toBe("js");
+    expect(at(blocks, 0).content).toBe("const x = 1;");
   });
 
   /**
@@ -467,9 +468,9 @@ describe("parseMarkdownToBlocks — code fences", () => {
     const md = "```ts";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("code");
-    expect(blocks[0].language).toBe("ts");
-    expect(blocks[0].content).toBe("");
+    expect(at(blocks, 0).type).toBe("code");
+    expect(at(blocks, 0).language).toBe("ts");
+    expect(at(blocks, 0).content).toBe("");
   });
 
   /**
@@ -484,8 +485,8 @@ describe("parseMarkdownToBlocks — code fences", () => {
     const blocks = parseMarkdownToBlocks(md);
     const types = blocks.map((b) => b.type);
     expect(types).toEqual(["list-item", "code", "list-item"]);
-    expect(blocks[1].content).toBe("  const x = 1;");
-    expect(blocks[2].content).toBe("Next item");
+    expect(at(blocks, 1).content).toBe("  const x = 1;");
+    expect(at(blocks, 2).content).toBe("Next item");
   });
 
   /**
@@ -497,20 +498,20 @@ describe("parseMarkdownToBlocks — code fences", () => {
     const md = "```js\nconst x = 1;\n``` this is ignored\nafter";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("code");
-    expect(blocks[0].content).toBe("const x = 1;");
-    expect(blocks[1].type).toBe("paragraph");
-    expect(blocks[1].content).toBe("after");
+    expect(at(blocks, 0).type).toBe("code");
+    expect(at(blocks, 0).content).toBe("const x = 1;");
+    expect(at(blocks, 1).type).toBe("paragraph");
+    expect(at(blocks, 1).content).toBe("after");
   });
 
   test("deeply indented fence closes correctly", () => {
     const md = "    ```py\n    print('hi')\n    ```\nafter";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[0].type).toBe("code");
-    expect(blocks[0].language).toBe("py");
-    expect(blocks[0].content).toBe("    print('hi')");
-    expect(blocks[1].type).toBe("paragraph");
-    expect(blocks[1].content).toBe("after");
+    expect(at(blocks, 0).type).toBe("code");
+    expect(at(blocks, 0).language).toBe("py");
+    expect(at(blocks, 0).content).toBe("    print('hi')");
+    expect(at(blocks, 1).type).toBe("paragraph");
+    expect(at(blocks, 1).content).toBe("after");
   });
 });
 
@@ -519,10 +520,10 @@ describe("parseMarkdownToBlocks — display math", () => {
     const md = "$$\n\\int_0^1 x^2 dx = \\frac{1}{3}\n$$";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("math");
-    expect(blocks[0].content).toBe("\\int_0^1 x^2 dx = \\frac{1}{3}");
-    expect(blocks[0].startLine).toBe(1);
-    expect(blocks[0].sourceLineCount).toBe(3);
+    expect(at(blocks, 0).type).toBe("math");
+    expect(at(blocks, 0).content).toBe("\\int_0^1 x^2 dx = \\frac{1}{3}");
+    expect(at(blocks, 0).startLine).toBe(1);
+    expect(at(blocks, 0).sourceLineCount).toBe(3);
   });
 
   test("single-line $$ block produces a math block", () => {
@@ -532,16 +533,16 @@ describe("parseMarkdownToBlocks — display math", () => {
       "math",
       "paragraph",
     ]);
-    expect(blocks[1].content).toBe("E = mc^2");
-    expect(blocks[1].startLine).toBe(3);
-    expect(blocks[1].sourceLineCount).toBe(1);
+    expect(at(blocks, 1).content).toBe("E = mc^2");
+    expect(at(blocks, 1).startLine).toBe(3);
+    expect(at(blocks, 1).sourceLineCount).toBe(1);
   });
 
   test("display math does not swallow following paragraphs", () => {
     const md = "$$\na^2 + b^2 = c^2\n$$\n\nText after.";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks.map((b) => b.type)).toEqual(["math", "paragraph"]);
-    expect(blocks[1].content).toBe("Text after.");
+    expect(at(blocks, 1).content).toBe("Text after.");
   });
 
   test("unclosed display math does NOT swallow the rest of the document", () => {
@@ -580,18 +581,18 @@ describe("parseMarkdownToBlocks — display math", () => {
   test("empty single-line display math does not swallow following content", () => {
     const blocks = parseMarkdownToBlocks("$$$$\n\nAfter");
     expect(blocks.map((b) => b.type)).toEqual(["math", "paragraph"]);
-    expect(blocks[0].content).toBe("");
-    expect(blocks[1].content).toBe("After");
+    expect(at(blocks, 0).content).toBe("");
+    expect(at(blocks, 1).content).toBe("After");
   });
 
   test("multi-line \\[ block produces a math block", () => {
     const md = "\\[\n\\int_0^1 x^2 dx = \\frac{1}{3}\n\\]";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("math");
-    expect(blocks[0].content).toBe("\\int_0^1 x^2 dx = \\frac{1}{3}");
-    expect(blocks[0].startLine).toBe(1);
-    expect(blocks[0].sourceLineCount).toBe(3);
+    expect(at(blocks, 0).type).toBe("math");
+    expect(at(blocks, 0).content).toBe("\\int_0^1 x^2 dx = \\frac{1}{3}");
+    expect(at(blocks, 0).startLine).toBe(1);
+    expect(at(blocks, 0).sourceLineCount).toBe(3);
   });
 
   test("single-line \\[ block produces a math block", () => {
@@ -601,9 +602,9 @@ describe("parseMarkdownToBlocks — display math", () => {
       "math",
       "paragraph",
     ]);
-    expect(blocks[1].content).toBe("E = mc^2");
-    expect(blocks[1].startLine).toBe(3);
-    expect(blocks[1].sourceLineCount).toBe(1);
+    expect(at(blocks, 1).content).toBe("E = mc^2");
+    expect(at(blocks, 1).startLine).toBe(3);
+    expect(at(blocks, 1).sourceLineCount).toBe(1);
   });
 
   // Regression: the closing $$ was only recognized when it was the last thing
@@ -618,17 +619,17 @@ describe("parseMarkdownToBlocks — display math", () => {
       "heading",
       "paragraph",
     ]);
-    expect(blocks[0].content).toBe("E = mc^2");
-    expect(blocks[1].content).toBe(".");
-    expect(blocks[2].content).toBe("Next");
+    expect(at(blocks, 0).content).toBe("E = mc^2");
+    expect(at(blocks, 1).content).toBe(".");
+    expect(at(blocks, 2).content).toBe("Next");
   });
 
   test("$$ closing with trailing words keeps the trailing text as a paragraph", () => {
     const md = "$$E = mc^2$$ where E is energy.\n\n## Deploy";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks.map((b) => b.type)).toEqual(["math", "paragraph", "heading"]);
-    expect(blocks[0].content).toBe("E = mc^2");
-    expect(blocks[1].content).toBe("where E is energy.");
+    expect(at(blocks, 0).content).toBe("E = mc^2");
+    expect(at(blocks, 1).content).toBe("where E is energy.");
   });
 
   test("multi-line $$ whose closing line has trailing text does not swallow", () => {
@@ -639,9 +640,9 @@ describe("parseMarkdownToBlocks — display math", () => {
       "paragraph",
       "paragraph",
     ]);
-    expect(blocks[0].content).toBe("a + b\n= c ");
-    expect(blocks[1].content).toBe("done");
-    expect(blocks[2].content).toBe("Next.");
+    expect(at(blocks, 0).content).toBe("a + b\n= c ");
+    expect(at(blocks, 1).content).toBe("done");
+    expect(at(blocks, 2).content).toBe("Next.");
   });
 
   test("\\[ closing with a trailing period does not swallow following content", () => {
@@ -653,9 +654,9 @@ describe("parseMarkdownToBlocks — display math", () => {
       "heading",
       "paragraph",
     ]);
-    expect(blocks[0].content).toBe("a^2 + b^2 = c^2");
-    expect(blocks[1].content).toBe(".");
-    expect(blocks[2].content).toBe("Next");
+    expect(at(blocks, 0).content).toBe("a^2 + b^2 = c^2");
+    expect(at(blocks, 1).content).toBe(".");
+    expect(at(blocks, 2).content).toBe("Next");
   });
 });
 
@@ -664,7 +665,7 @@ describe("parseMarkdownToBlocks — tables", () => {
     const md = "| A | B |\n|---|---|\n| 1 | 2 |";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("table");
+    expect(at(blocks, 0).type).toBe("table");
   });
 
   /**
@@ -677,15 +678,15 @@ describe("parseMarkdownToBlocks — tables", () => {
       "The type is `'scroll' | 'wrap'` and supports `'a' | 'b' | 'c'` values.";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("paragraph");
-    expect(blocks[0].content).toBe(md);
+    expect(at(blocks, 0).type).toBe("paragraph");
+    expect(at(blocks, 0).content).toBe(md);
   });
 
   test("paragraph with multiple pipes in prose is not a table", () => {
     const md = "Use option A | B | C depending on context.";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("paragraph");
+    expect(at(blocks, 0).type).toBe("paragraph");
   });
 
   test("real-world plan: prose with union types is not a table", () => {
@@ -693,7 +694,7 @@ describe("parseMarkdownToBlocks — tables", () => {
       "`@pierre/diffs` supports `overflow: 'scroll' | 'wrap'` plus options, but Plannotator doesn't expose any of them.";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("paragraph");
+    expect(at(blocks, 0).type).toBe("paragraph");
   });
 });
 
@@ -721,10 +722,10 @@ describe("parseMarkdownToBlocks — real-world plan regression", () => {
       "list-item", // - **Update**
       "heading", // ### 6. Update DiffViewer
     ]);
-    expect(blocks[3].type).toBe("code");
-    expect(blocks[3].language).toBe("ts");
-    expect(blocks[4].type).toBe("list-item");
-    expect(blocks[5].type).toBe("heading");
+    expect(at(blocks, 3).type).toBe("code");
+    expect(at(blocks, 3).language).toBe("ts");
+    expect(at(blocks, 4).type).toBe("list-item");
+    expect(at(blocks, 5).type).toBe("heading");
   });
 });
 
@@ -733,82 +734,84 @@ describe("parseMarkdownToBlocks — list continuation lines", () => {
     const md = "- First item with text\n  that continues here\n- Second item";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[0].content).toBe("First item with text\nthat continues here");
-    expect(blocks[1].type).toBe("list-item");
-    expect(blocks[1].content).toBe("Second item");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 0).content).toBe(
+      "First item with text\nthat continues here"
+    );
+    expect(at(blocks, 1).type).toBe("list-item");
+    expect(at(blocks, 1).content).toBe("Second item");
   });
 
   test("multiple continuation lines merge into one list item", () => {
     const md = "- Line one\n  line two\n  line three\n- Next";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[0].content).toBe("Line one\nline two\nline three");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 0).content).toBe("Line one\nline two\nline three");
   });
 
   test("non-indented line after list item starts a new paragraph", () => {
     const md = "- Item\nNot indented";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[1].type).toBe("paragraph");
-    expect(blocks[1].content).toBe("Not indented");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 1).type).toBe("paragraph");
+    expect(at(blocks, 1).content).toBe("Not indented");
   });
 
   test("blank line between list item and indented text merges as loose continuation", () => {
     const md = "- Item\n\n  Indented paragraph";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[0].content).toBe("Item\n\nIndented paragraph");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 0).content).toBe("Item\n\nIndented paragraph");
   });
 
   test("loose continuation with multiple paragraphs", () => {
     const md = "- Item\n\n  Para one\n\n  Para two";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[0].content).toBe("Item\n\nPara one\n\nPara two");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 0).content).toBe("Item\n\nPara one\n\nPara two");
   });
 
   test("loose continuation stops at non-indented line", () => {
     const md = "- Item\n\n  Indented\n\nNot indented";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[0].content).toBe("Item\n\nIndented");
-    expect(blocks[1].type).toBe("paragraph");
-    expect(blocks[1].content).toBe("Not indented");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 0).content).toBe("Item\n\nIndented");
+    expect(at(blocks, 1).type).toBe("paragraph");
+    expect(at(blocks, 1).content).toBe("Not indented");
   });
 
   test("loose continuation stops at next list item", () => {
     const md = "- First\n\n  Body of first\n\n- Second";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[0].content).toBe("First\n\nBody of first");
-    expect(blocks[1].type).toBe("list-item");
-    expect(blocks[1].content).toBe("Second");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 0).content).toBe("First\n\nBody of first");
+    expect(at(blocks, 1).type).toBe("list-item");
+    expect(at(blocks, 1).content).toBe("Second");
   });
 
   test("loose continuation works with ordered lists", () => {
     const md = "1. First\n\n   Body of first\n\n2. Second";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[0].ordered).toBe(true);
-    expect(blocks[0].content).toBe("First\n\nBody of first");
-    expect(blocks[1].type).toBe("list-item");
-    expect(blocks[1].content).toBe("Second");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 0).ordered).toBe(true);
+    expect(at(blocks, 0).content).toBe("First\n\nBody of first");
+    expect(at(blocks, 1).type).toBe("list-item");
+    expect(at(blocks, 1).content).toBe("Second");
   });
 
   test("loose continuation with mixed tight and loose lines", () => {
     const md = "- Item\n\n  Para one\n  still para one\n\n  Para two";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[0].content).toBe(
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 0).content).toBe(
       "Item\n\nPara one\nstill para one\n\nPara two"
     );
   });
@@ -817,20 +820,20 @@ describe("parseMarkdownToBlocks — list continuation lines", () => {
     const md = "- Item\n\n Barely indented";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[1].type).toBe("paragraph");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 1).type).toBe("paragraph");
   });
 
   test("continuation does not swallow nested list items", () => {
     const md = "- Parent\n  - Child\n- Sibling";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(3);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[0].content).toBe("Parent");
-    expect(blocks[1].type).toBe("list-item");
-    expect(blocks[1].content).toBe("Child");
-    expect(blocks[2].type).toBe("list-item");
-    expect(blocks[2].content).toBe("Sibling");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 0).content).toBe("Parent");
+    expect(at(blocks, 1).type).toBe("list-item");
+    expect(at(blocks, 1).content).toBe("Child");
+    expect(at(blocks, 2).type).toBe("list-item");
+    expect(at(blocks, 2).content).toBe("Sibling");
   });
 
   test("continuation works when list item follows a blank line", () => {
@@ -838,9 +841,9 @@ describe("parseMarkdownToBlocks — list continuation lines", () => {
       "Some paragraph\n\n- Item with continuation\n  that continues here";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("paragraph");
-    expect(blocks[1].type).toBe("list-item");
-    expect(blocks[1].content).toBe(
+    expect(at(blocks, 0).type).toBe("paragraph");
+    expect(at(blocks, 1).type).toBe("list-item");
+    expect(at(blocks, 1).content).toBe(
       "Item with continuation\nthat continues here"
     );
   });
@@ -849,8 +852,8 @@ describe("parseMarkdownToBlocks — list continuation lines", () => {
     const md = "- Item\n# Heading";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[1].type).toBe("heading");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 1).type).toBe("heading");
   });
 });
 
@@ -859,91 +862,91 @@ describe("parseMarkdownToBlocks — ordered lists", () => {
     const md = "1. first\n2. second";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("list-item");
-    expect(blocks[0].ordered).toBe(true);
-    expect(blocks[0].orderedStart).toBe(1);
-    expect(blocks[0].content).toBe("first");
-    expect(blocks[1].ordered).toBe(true);
-    expect(blocks[1].orderedStart).toBe(2);
-    expect(blocks[1].content).toBe("second");
+    expect(at(blocks, 0).type).toBe("list-item");
+    expect(at(blocks, 0).ordered).toBe(true);
+    expect(at(blocks, 0).orderedStart).toBe(1);
+    expect(at(blocks, 0).content).toBe("first");
+    expect(at(blocks, 1).ordered).toBe(true);
+    expect(at(blocks, 1).orderedStart).toBe(2);
+    expect(at(blocks, 1).content).toBe("second");
   });
 
   test("ordered list can start at an arbitrary number", () => {
     const md = "5. five\n6. six";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].orderedStart).toBe(5);
-    expect(blocks[1].orderedStart).toBe(6);
+    expect(at(blocks, 0).orderedStart).toBe(5);
+    expect(at(blocks, 1).orderedStart).toBe(6);
   });
 
   test("bullet markers stay unordered (no ordered flag)", () => {
     const md = "- a\n* b";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].ordered).toBeUndefined();
-    expect(blocks[0].orderedStart).toBeUndefined();
-    expect(blocks[1].ordered).toBeUndefined();
+    expect(at(blocks, 0).ordered).toBeUndefined();
+    expect(at(blocks, 0).orderedStart).toBeUndefined();
+    expect(at(blocks, 1).ordered).toBeUndefined();
   });
 
   test("mixed bullet/numeric/bullet run preserves per-item ordered flag", () => {
     const md = "- a\n1. b\n- c";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(3);
-    expect(blocks[0].ordered).toBeUndefined();
-    expect(blocks[1].ordered).toBe(true);
-    expect(blocks[1].orderedStart).toBe(1);
-    expect(blocks[2].ordered).toBeUndefined();
+    expect(at(blocks, 0).ordered).toBeUndefined();
+    expect(at(blocks, 1).ordered).toBe(true);
+    expect(at(blocks, 1).orderedStart).toBe(1);
+    expect(at(blocks, 2).ordered).toBeUndefined();
   });
 
   test("nested ordered item inside an unordered parent keeps its ordered flag", () => {
     const md = "- parent\n  1. child\n  2. child two";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(3);
-    expect(blocks[0].ordered).toBeUndefined();
-    expect(blocks[0].level).toBe(0);
-    expect(blocks[1].ordered).toBe(true);
-    expect(blocks[1].level).toBe(1);
-    expect(blocks[1].orderedStart).toBe(1);
-    expect(blocks[2].ordered).toBe(true);
-    expect(blocks[2].level).toBe(1);
-    expect(blocks[2].orderedStart).toBe(2);
+    expect(at(blocks, 0).ordered).toBeUndefined();
+    expect(at(blocks, 0).level).toBe(0);
+    expect(at(blocks, 1).ordered).toBe(true);
+    expect(at(blocks, 1).level).toBe(1);
+    expect(at(blocks, 1).orderedStart).toBe(1);
+    expect(at(blocks, 2).ordered).toBe(true);
+    expect(at(blocks, 2).level).toBe(1);
+    expect(at(blocks, 2).orderedStart).toBe(2);
   });
 
   test("continuation line on an ordered item merges into content and preserves ordered flag", () => {
     const md = "1. first item\n   continuation\n2. second";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].ordered).toBe(true);
-    expect(blocks[0].content).toBe("first item\ncontinuation");
-    expect(blocks[1].ordered).toBe(true);
-    expect(blocks[1].orderedStart).toBe(2);
+    expect(at(blocks, 0).ordered).toBe(true);
+    expect(at(blocks, 0).content).toBe("first item\ncontinuation");
+    expect(at(blocks, 1).ordered).toBe(true);
+    expect(at(blocks, 1).orderedStart).toBe(2);
   });
 
   test("numeric checkbox sets both ordered and checked", () => {
     const md = "1. [ ] todo task\n2. [x] done task";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].ordered).toBe(true);
-    expect(blocks[0].checked).toBe(false);
-    expect(blocks[0].content).toBe("todo task");
-    expect(blocks[1].ordered).toBe(true);
-    expect(blocks[1].checked).toBe(true);
-    expect(blocks[1].content).toBe("done task");
+    expect(at(blocks, 0).ordered).toBe(true);
+    expect(at(blocks, 0).checked).toBe(false);
+    expect(at(blocks, 0).content).toBe("todo task");
+    expect(at(blocks, 1).ordered).toBe(true);
+    expect(at(blocks, 1).checked).toBe(true);
+    expect(at(blocks, 1).content).toBe("done task");
   });
 
   test("'1.5 second' is not parsed as a list item (no whitespace after the dot)", () => {
     const md = "1.5 second response time";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("paragraph");
-    expect(blocks[0].ordered).toBeUndefined();
+    expect(at(blocks, 0).type).toBe("paragraph");
+    expect(at(blocks, 0).ordered).toBeUndefined();
   });
 
   test("heading branch wins over list branch for '### 1. Foo'", () => {
     const md = "### 1. Foo";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("heading");
+    expect(at(blocks, 0).type).toBe("heading");
   });
 });
 
@@ -958,7 +961,7 @@ describe("parseMarkdownToBlocks — heading rule (CommonMark ATX)", () => {
   });
 
   test("seven hashes are text", () => {
-    expect(types("####### seven")[0][0]).toBe("paragraph");
+    expect(at(at(types("####### seven"), 0), 0)).toBe("paragraph");
   });
 
   test("one to six hashes with a space, or alone, are headings", () => {
@@ -969,7 +972,9 @@ describe("parseMarkdownToBlocks — heading rule (CommonMark ATX)", () => {
 
   test("inside a quote the same rule applies", () => {
     const [quote] = parseMarkdownToBlocks("> #123 fixed\n> # Title");
-    const inner = parseMarkdownToBlocks(quote.content, { frontmatter: false });
+    const inner = parseMarkdownToBlocks(must(quote, "quote").content, {
+      frontmatter: false,
+    });
     expect(inner.map((b) => [b.type, b.content])).toEqual([
       ["paragraph", "#123 fixed"],
       ["heading", "Title"],
@@ -982,54 +987,53 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
     const md = "> line one\n> line two\n> line three";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("blockquote");
-    expect(blocks[0].content).toBe("line one\nline two\nline three");
+    expect(at(blocks, 0).type).toBe("blockquote");
+    expect(at(blocks, 0).content).toBe("line one\nline two\nline three");
   });
 
   test("blank line between '>' lines starts a new blockquote block", () => {
     const md = "> first\n\n> second";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("blockquote");
-    expect(blocks[0].content).toBe("first");
-    expect(blocks[1].type).toBe("blockquote");
-    expect(blocks[1].content).toBe("second");
+    expect(at(blocks, 0).type).toBe("blockquote");
+    expect(at(blocks, 0).content).toBe("first");
+    expect(at(blocks, 1).type).toBe("blockquote");
+    expect(at(blocks, 1).content).toBe("second");
   });
 
   test("blockquote followed by paragraph does not absorb the paragraph", () => {
     const md = "> quote\nparagraph";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("blockquote");
-    expect(blocks[0].content).toBe("quote");
-    expect(blocks[1].type).toBe("paragraph");
+    expect(at(blocks, 0).type).toBe("blockquote");
+    expect(at(blocks, 0).content).toBe("quote");
+    expect(at(blocks, 1).type).toBe("paragraph");
   });
 
   test("paragraph followed by blockquote does not merge", () => {
     const md = "intro\n> quote";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("paragraph");
-    expect(blocks[1].type).toBe("blockquote");
-    expect(blocks[1].content).toBe("quote");
+    expect(at(blocks, 0).type).toBe("paragraph");
+    expect(at(blocks, 1).type).toBe("blockquote");
+    expect(at(blocks, 1).content).toBe("quote");
   });
 
   test("single-line blockquote still produces one block", () => {
     const md = "> just one";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("blockquote");
-    expect(blocks[0].content).toBe("just one");
+    expect(at(blocks, 0).type).toBe("blockquote");
+    expect(at(blocks, 0).content).toBe("just one");
   });
 
   // A run of `>` lines is ONE quote whose content is the quote's own
   // markdown (the `>` and one space stripped per line, one content line per
   // source line); the renderer parses it again for the blocks inside.
-  const quoteBody = (block: { content: string }) =>
-    parseMarkdownToBlocks(block.content, { frontmatter: false }).map((b) => [
-      b.type,
-      b.content,
-    ]);
+  const quoteBody = (block: { content: string } | undefined) =>
+    parseMarkdownToBlocks(must(block, "quote block").content, {
+      frontmatter: false,
+    }).map((b) => [b.type, b.content]);
 
   test("a code fence inside a quote stays inside one quote block (the reported case)", () => {
     const md = [
@@ -1043,8 +1047,8 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
     ].join("\n");
     const blocks = parseMarkdownToBlocks(md, { frontmatter: false });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("blockquote");
-    expect(blocks[0].startLine).toBe(1);
+    expect(at(blocks, 0).type).toBe("blockquote");
+    expect(at(blocks, 0).startLine).toBe(1);
     expect(quoteBody(blocks[0])).toEqual([
       ["paragraph", "Thanks for reporting this. It works:"],
       ["code", "omp plugin install @plannotator/pi-extension"],
@@ -1055,7 +1059,10 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
   test("the export labels a quote with its full source span", () => {
     const md = "intro\n\n> one\n>\n> ```\n> code\n> ```\n\nafter";
     const blocks = parseMarkdownToBlocks(md);
-    const quote = blocks.find((b) => b.type === "blockquote");
+    const quote = must(
+      blocks.find((b) => b.type === "blockquote"),
+      "blockquote"
+    );
     const out = exportAnnotations(blocks, [
       {
         id: "a",
@@ -1080,21 +1087,21 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
     const md = "> ```ts\n> function f() {\n>   return 1;\n> }\n> ```";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    const inner = parseMarkdownToBlocks(blocks[0].content, {
+    const inner = parseMarkdownToBlocks(at(blocks, 0).content, {
       frontmatter: false,
     });
     expect(inner).toHaveLength(1);
-    expect(inner[0].type).toBe("code");
-    expect(inner[0].language).toBe("ts");
-    expect(inner[0].content).toBe("function f() {\n  return 1;\n}");
+    expect(at(inner, 0).type).toBe("code");
+    expect(at(inner, 0).language).toBe("ts");
+    expect(at(inner, 0).content).toBe("function f() {\n  return 1;\n}");
   });
 
   test("quoted ordered list: one quote holding the list", () => {
     const md = "> 1. First item\n> 2. Second item\n> 3. Third item";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("blockquote");
-    const inner = parseMarkdownToBlocks(blocks[0].content, {
+    expect(at(blocks, 0).type).toBe("blockquote");
+    const inner = parseMarkdownToBlocks(at(blocks, 0).content, {
       frontmatter: false,
     });
     expect(inner.map((b) => [b.type, b.ordered, b.content])).toEqual([
@@ -1108,7 +1115,7 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
     const md = "> - First\n>   - Nested\n> - Second";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    const inner = parseMarkdownToBlocks(blocks[0].content, {
+    const inner = parseMarkdownToBlocks(at(blocks, 0).content, {
       frontmatter: false,
     });
     expect(inner.map((b) => [b.type, b.level, b.content])).toEqual([
@@ -1133,10 +1140,10 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
     const md = "> outer quote\n> > nested quote\n> back to outer";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].content).toBe(
+    expect(at(blocks, 0).content).toBe(
       "outer quote\n> nested quote\nback to outer"
     );
-    const inner = parseMarkdownToBlocks(blocks[0].content, {
+    const inner = parseMarkdownToBlocks(at(blocks, 0).content, {
       frontmatter: false,
     });
     expect(inner.map((b) => [b.type, b.content])).toEqual([
@@ -1159,8 +1166,8 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
       "> This is a long quoted paragraph\n> that wraps across several\n> source lines for readability.";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("blockquote");
-    expect(blocks[0].content).toBe(
+    expect(at(blocks, 0).type).toBe("blockquote");
+    expect(at(blocks, 0).content).toBe(
       "This is a long quoted paragraph\nthat wraps across several\nsource lines for readability."
     );
   });
@@ -1181,17 +1188,17 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
     const md = "para\n\n>\n> body\n>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[1].type).toBe("blockquote");
-    expect(blocks[1].content).toBe("body");
-    expect(blocks[1].startLine).toBe(4);
+    expect(at(blocks, 1).type).toBe("blockquote");
+    expect(at(blocks, 1).content).toBe("body");
+    expect(at(blocks, 1).startLine).toBe(4);
   });
 
   test("a quote followed at once by a paragraph line ends there (no lazy continuation)", () => {
     const md = "> one\n> ```\n> x\n> ```\nnot quoted";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks.map((b) => b.type)).toEqual(["blockquote", "paragraph"]);
-    expect(blocks[1].content).toBe("not quoted");
-    expect(blocks[1].startLine).toBe(5);
+    expect(at(blocks, 1).content).toBe("not quoted");
+    expect(at(blocks, 1).startLine).toBe(5);
   });
 
   test("an unclosed fence inside a quote ends with the quote", () => {
@@ -1218,9 +1225,9 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
     const md = "> first paragraph\n>\n> second paragraph";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("blockquote");
-    expect(blocks[0].content).toBe("first paragraph\n\nsecond paragraph");
-    expect(blocks[0].content.split(/\n\n+/)).toEqual([
+    expect(at(blocks, 0).type).toBe("blockquote");
+    expect(at(blocks, 0).content).toBe("first paragraph\n\nsecond paragraph");
+    expect(at(blocks, 0).content.split(/\n\n+/)).toEqual([
       "first paragraph",
       "second paragraph",
     ]);
@@ -1232,15 +1239,15 @@ describe("parseMarkdownToBlocks — GitHub alerts", () => {
     const md = "> [!NOTE]\n> Useful information.";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("blockquote");
-    expect(blocks[0].alertKind).toBe("note");
-    expect(blocks[0].content).toBe("Useful information.");
+    expect(at(blocks, 0).type).toBe("blockquote");
+    expect(at(blocks, 0).alertKind).toBe("note");
+    expect(at(blocks, 0).content).toBe("Useful information.");
   });
 
   test("detects each GitHub alert kind, case-insensitive", () => {
     for (const kind of ["NOTE", "TIP", "WARNING", "CAUTION", "IMPORTANT"]) {
       const blocks = parseMarkdownToBlocks(`> [!${kind}]\n> body`);
-      expect(blocks[0].alertKind).toBe(
+      expect(at(blocks, 0).alertKind).toBe(
         kind.toLowerCase() as
           | "note"
           | "tip"
@@ -1250,45 +1257,45 @@ describe("parseMarkdownToBlocks — GitHub alerts", () => {
       );
     }
     const lower = parseMarkdownToBlocks("> [!note]\n> body");
-    expect(lower[0].alertKind).toBe("note");
+    expect(at(lower, 0).alertKind).toBe("note");
   });
 
   test("alert marker alone (no body) still tags the block", () => {
     const md = "> [!TIP]";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[0].alertKind).toBe("tip");
-    expect(blocks[0].content).toBe("");
+    expect(at(blocks, 0).alertKind).toBe("tip");
+    expect(at(blocks, 0).content).toBe("");
   });
 
   test("blockquote without marker has no alertKind", () => {
     const blocks = parseMarkdownToBlocks("> just a quote");
-    expect(blocks[0].alertKind).toBeUndefined();
+    expect(at(blocks, 0).alertKind).toBeUndefined();
   });
 
   test("alert body absorbs a list, producing one block with list-formatted content", () => {
     const md = "> [!NOTE]\n> - first\n> - second";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("blockquote");
-    expect(blocks[0].alertKind).toBe("note");
-    expect(blocks[0].content).toBe("- first\n- second");
+    expect(at(blocks, 0).type).toBe("blockquote");
+    expect(at(blocks, 0).alertKind).toBe("note");
+    expect(at(blocks, 0).content).toBe("- first\n- second");
   });
 
   test("alert body absorbs a code fence", () => {
     const md = "> [!WARNING]\n> ```\n> danger\n> ```";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].alertKind).toBe("warning");
-    expect(blocks[0].content).toBe("```\ndanger\n```");
+    expect(at(blocks, 0).alertKind).toBe("warning");
+    expect(at(blocks, 0).content).toBe("```\ndanger\n```");
   });
 
   test("blank line ends an alert", () => {
     const md = "> [!TIP]\n> body line\n\nafter";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[0].type).toBe("blockquote");
-    expect(blocks[0].alertKind).toBe("tip");
-    expect(blocks[0].content).toBe("body line");
-    expect(blocks[1].type).toBe("paragraph");
+    expect(at(blocks, 0).type).toBe("blockquote");
+    expect(at(blocks, 0).alertKind).toBe("tip");
+    expect(at(blocks, 0).content).toBe("body line");
+    expect(at(blocks, 1).type).toBe("paragraph");
   });
 
   test("alert with several paragraphs keeps one body, blank line inside", () => {
@@ -1296,22 +1303,22 @@ describe("parseMarkdownToBlocks — GitHub alerts", () => {
       "> [!IMPORTANT]\n> first paragraph\n>\n> second paragraph\n\nafter";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks.map((b) => b.type)).toEqual(["blockquote", "paragraph"]);
-    expect(blocks[0].alertKind).toBe("important");
-    expect(blocks[0].content).toBe("first paragraph\n\nsecond paragraph");
-    expect(blocks[0].startLine).toBe(1);
+    expect(at(blocks, 0).alertKind).toBe("important");
+    expect(at(blocks, 0).content).toBe("first paragraph\n\nsecond paragraph");
+    expect(at(blocks, 0).startLine).toBe(1);
   });
 
   test("alert body keeps skipping blank lines right after the marker", () => {
     const blocks = parseMarkdownToBlocks("> [!NOTE]\n>\n> body");
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].content).toBe("body");
+    expect(at(blocks, 0).content).toBe("body");
   });
 
   test("marker-like text mid-quote is not treated as alert", () => {
     const md = "> intro\n> [!NOTE]";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[0].alertKind).toBeUndefined();
-    expect(blocks[0].content).toBe("intro\n[!NOTE]");
+    expect(at(blocks, 0).alertKind).toBeUndefined();
+    expect(at(blocks, 0).content).toBe("intro\n[!NOTE]");
   });
 });
 
@@ -1320,22 +1327,22 @@ describe("parseMarkdownToBlocks — directive containers", () => {
     const md = ":::note\nBody line.\n:::";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("directive");
-    expect(blocks[0].directiveKind).toBe("note");
-    expect(blocks[0].content).toBe("Body line.");
+    expect(at(blocks, 0).type).toBe("directive");
+    expect(at(blocks, 0).directiveKind).toBe("note");
+    expect(at(blocks, 0).content).toBe("Body line.");
   });
 
   test("supports arbitrary kinds (info, success, danger)", () => {
     for (const kind of ["info", "success", "danger", "warning"]) {
       const blocks = parseMarkdownToBlocks(`:::${kind}\nbody\n:::`);
-      expect(blocks[0].directiveKind).toBe(kind);
+      expect(at(blocks, 0).directiveKind).toBe(kind);
     }
   });
 
   test("multi-paragraph body keeps blank-line separator", () => {
     const md = ":::tip\npara 1\n\npara 2\n:::";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[0].content).toBe("para 1\n\npara 2");
+    expect(at(blocks, 0).content).toBe("para 1\n\npara 2");
   });
 
   test("unterminated directive absorbs rest of document", () => {
@@ -1343,15 +1350,15 @@ describe("parseMarkdownToBlocks — directive containers", () => {
     const md = ":::note\nbody\nmore body";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("directive");
-    expect(blocks[0].content).toBe("body\nmore body");
+    expect(at(blocks, 0).type).toBe("directive");
+    expect(at(blocks, 0).content).toBe("body\nmore body");
   });
 
   test(":::kind with extra spaces still parses", () => {
     const md = "::: note \nbody\n:::";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[0].type).toBe("directive");
-    expect(blocks[0].directiveKind).toBe("note");
+    expect(at(blocks, 0).type).toBe("directive");
+    expect(at(blocks, 0).directiveKind).toBe("note");
   });
 });
 
@@ -1360,44 +1367,44 @@ describe("parseMarkdownToBlocks — raw HTML blocks", () => {
     const md = "<details>\n<summary>Title</summary>\nBody text\n</details>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[0].content).toBe(md);
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 0).content).toBe(md);
   });
 
   test("blank line terminates the HTML block", () => {
     const md = "<details>\n<summary>T</summary>\n</details>\n\nAfter paragraph";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[0].content).toBe(
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 0).content).toBe(
       "<details>\n<summary>T</summary>\n</details>"
     );
-    expect(blocks[1].type).toBe("paragraph");
-    expect(blocks[1].content).toBe("After paragraph");
+    expect(at(blocks, 1).type).toBe("paragraph");
+    expect(at(blocks, 1).content).toBe("After paragraph");
   });
 
   test("EOF terminates the HTML block", () => {
     const md = "<details>\n<summary>T</summary>\n</details>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("html");
+    expect(at(blocks, 0).type).toBe("html");
   });
 
   test("paragraph before HTML block is separated correctly", () => {
     const md = "Some intro\n\n<details>\n<summary>T</summary>\n</details>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("paragraph");
-    expect(blocks[0].content).toBe("Some intro");
-    expect(blocks[1].type).toBe("html");
+    expect(at(blocks, 0).type).toBe("paragraph");
+    expect(at(blocks, 0).content).toBe("Some intro");
+    expect(at(blocks, 1).type).toBe("html");
   });
 
   test("non-allowlisted tag (<xyz>) falls through to paragraph — preserves prior behavior", () => {
     const md = "<xyz>not a block</xyz>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("paragraph");
-    expect(blocks[0].content).toBe("<xyz>not a block</xyz>");
+    expect(at(blocks, 0).type).toBe("paragraph");
+    expect(at(blocks, 0).content).toBe("<xyz>not a block</xyz>");
   });
 
   test("inline HTML in the middle of a paragraph is NOT a block", () => {
@@ -1405,7 +1412,7 @@ describe("parseMarkdownToBlocks — raw HTML blocks", () => {
     const md = "Press <kbd>Ctrl</kbd> to submit";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("paragraph");
+    expect(at(blocks, 0).type).toBe("paragraph");
   });
 
   test("nested tags stay in one block", () => {
@@ -1413,15 +1420,15 @@ describe("parseMarkdownToBlocks — raw HTML blocks", () => {
       "<details>\n<summary>Outer</summary>\n<details>\n<summary>Inner</summary>\nnested\n</details>\n</details>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[0].content).toBe(md);
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 0).content).toBe(md);
   });
 
   test("case-insensitive tag detection", () => {
     const md = "<DETAILS>\n<SUMMARY>T</SUMMARY>\n</DETAILS>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("html");
+    expect(at(blocks, 0).type).toBe("html");
   });
 
   test("multiple HTML blocks separated by blank lines produce multiple blocks", () => {
@@ -1429,23 +1436,23 @@ describe("parseMarkdownToBlocks — raw HTML blocks", () => {
       "<details>\n<summary>A</summary>\n</details>\n\n<details>\n<summary>B</summary>\n</details>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[1].type).toBe("html");
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 1).type).toBe("html");
   });
 
   test("startLine points to first line of the HTML block", () => {
     const md = "intro\n\n<details>\n<summary>T</summary>\n</details>";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[1].type).toBe("html");
-    expect(blocks[1].startLine).toBe(3);
+    expect(at(blocks, 1).type).toBe("html");
+    expect(at(blocks, 1).startLine).toBe(3);
   });
 
   test("single-line inline HTML block (open + close on one line) is captured", () => {
     const md = "<details><summary>T</summary>body</details>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[0].content).toBe(md);
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 0).content).toBe(md);
   });
 
   test("blank line inside <details> does NOT terminate the block (GitHub-flavored)", () => {
@@ -1453,8 +1460,8 @@ describe("parseMarkdownToBlocks — raw HTML blocks", () => {
       "<details>\n<summary>Title</summary>\n\nBody across blanks.\n\n</details>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[0].content).toBe(md);
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 0).content).toBe(md);
   });
 
   test("nested same-tag open/close is balanced (not terminated by first close)", () => {
@@ -1462,8 +1469,8 @@ describe("parseMarkdownToBlocks — raw HTML blocks", () => {
       "<details>\n<summary>Outer</summary>\n<details>\n<summary>Inner</summary>\n</details>\nouter tail\n</details>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[0].content).toBe(md);
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 0).content).toBe(md);
   });
 
   test("trailing paragraph after closed <details> is a separate block", () => {
@@ -1471,9 +1478,9 @@ describe("parseMarkdownToBlocks — raw HTML blocks", () => {
       "<details>\n<summary>T</summary>\n\nBody\n\n</details>\n\nAfter paragraph";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[1].type).toBe("paragraph");
-    expect(blocks[1].content).toBe("After paragraph");
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 1).type).toBe("paragraph");
+    expect(at(blocks, 1).content).toBe("After paragraph");
   });
 });
 
@@ -1531,8 +1538,11 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — unclosed-HTML-opener
 
     // parseMarkdownToBlocks: the real <details> block is captured whole,
     // undisturbed by the decoys before it, followed by its own paragraph.
-    const detailsBlock = blocks.find(
-      (b) => b.type === "html" && b.content.startsWith("<details>")
+    const detailsBlock = must(
+      blocks.find(
+        (b) => b.type === "html" && b.content.startsWith("<details>")
+      ),
+      "details block"
     );
     expect(detailsBlock).toBeDefined();
     expect(detailsBlock.content).toBe(
@@ -1572,12 +1582,12 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — long valid HTML bloc
 
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[0].content).toBe(
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 0).content).toBe(
       `<details>\n<summary>Big</summary>\n${inner}\n</details>`
     );
-    expect(blocks[1].type).toBe("paragraph");
-    expect(blocks[1].content).toBe("After.");
+    expect(at(blocks, 1).type).toBe("paragraph");
+    expect(at(blocks, 1).content).toBe("After.");
   });
 
   test("a raw HTML <table> block with its closing tag more than 2000 lines below the opener stays one whole html block", () => {
@@ -1590,10 +1600,10 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — long valid HTML bloc
 
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[0].content).toBe(`<table>\n${rows}\n</table>`);
-    expect(blocks[1].type).toBe("paragraph");
-    expect(blocks[1].content).toBe("After table.");
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 0).content).toBe(`<table>\n${rows}\n</table>`);
+    expect(at(blocks, 1).type).toBe("paragraph");
+    expect(at(blocks, 1).content).toBe("After table.");
   });
 
   test("a link definition inside a long (>2000-line) <details> block stays protected by resolveReferenceLinks, and never wins over a real outside definition", () => {
@@ -1658,8 +1668,11 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — long valid HTML bloc
     const elapsed = performance.now() - start;
     expect(elapsed).toBeLessThan(TIME_BOUND_MS);
 
-    const detailsBlock = blocks.find(
-      (b) => b.type === "html" && b.content.startsWith("<details>")
+    const detailsBlock = must(
+      blocks.find(
+        (b) => b.type === "html" && b.content.startsWith("<details>")
+      ),
+      "details block"
     );
     expect(detailsBlock).toBeDefined();
     expect(detailsBlock.content).toBe(
@@ -1707,8 +1720,8 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — linear matching-clos
         .slice(0, N - 1)
         .every((b) => b.type === "html" && b.content === "<div>")
     ).toBe(true);
-    expect(blocks[N - 1].type).toBe("html");
-    expect(blocks[N - 1].content).toBe("<div>\n</div>");
+    expect(at(blocks, N - 1).type).toBe("html");
+    expect(at(blocks, N - 1).content).toBe("<div>\n</div>");
   });
 
   test("resolveReferenceLinks stays fast and agrees with the parser on the same N-openers-plus-one-close document", () => {
@@ -1732,8 +1745,8 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — linear matching-clos
       "<details>\n<summary>Outer</summary>\n<details>\n<summary>Inner</summary>\n</details>\nouter tail\n</details>";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[0].content).toBe(md);
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 0).content).toBe(md);
   });
 
   test("mixed tag types nest independently — a <table> inside a <details> does not confuse the details/details matcher", () => {
@@ -1741,11 +1754,11 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — linear matching-clos
       "<details>\n<summary>Notes</summary>\n<table>\n<tr><td>1</td></tr>\n</table>\nafter table\n</details>\n\nAfter.";
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].type).toBe("html");
-    expect(blocks[0].content).toBe(
+    expect(at(blocks, 0).type).toBe("html");
+    expect(at(blocks, 0).content).toBe(
       "<details>\n<summary>Notes</summary>\n<table>\n<tr><td>1</td></tr>\n</table>\nafter table\n</details>"
     );
-    expect(blocks[1].content).toBe("After.");
+    expect(at(blocks, 1).content).toBe("After.");
   });
 
   test("a valid >2000-line <details> block still survives (no truncating cap reintroduced)", () => {
@@ -1757,7 +1770,7 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — linear matching-clos
     const md = `<details>\n<summary>Big</summary>\n${inner}\n</details>\n\nAfter.`;
     const blocks = parseMarkdownToBlocks(md);
     expect(blocks).toHaveLength(2);
-    expect(blocks[0].content).toBe(
+    expect(at(blocks, 0).content).toBe(
       `<details>\n<summary>Big</summary>\n${inner}\n</details>`
     );
   });
@@ -1849,7 +1862,8 @@ describe("computeListIndices", () => {
   });
 
   test("single ordered item with no orderedStart defaults to 1", () => {
-    const blocks = [{ ...li(0, true), orderedStart: undefined }];
+    const { orderedStart: _dropped, ...item } = li(0, true);
+    const blocks: Block[] = [item];
     expect(computeListIndices(blocks)).toEqual([1]);
   });
 });
@@ -2148,34 +2162,34 @@ describe("parseMarkdownToBlocks — startLine accuracy", () => {
   test("basic blocks get correct startLine", () => {
     const md = "# Heading\n\nParagraph\n\n- Item";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[0].startLine).toBe(1); // # Heading
-    expect(blocks[1].startLine).toBe(3); // Paragraph
-    expect(blocks[2].startLine).toBe(5); // - Item
+    expect(at(blocks, 0).startLine).toBe(1); // # Heading
+    expect(at(blocks, 1).startLine).toBe(3); // Paragraph
+    expect(at(blocks, 2).startLine).toBe(5); // - Item
   });
 
   test("code block startLine points to the opening fence", () => {
     const md = "intro\n\n```ts\nconst x = 1;\nconst y = 2;\n```\n\noutro";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[0].startLine).toBe(1); // intro
-    expect(blocks[1].startLine).toBe(3); // ```ts
-    expect(blocks[1].type).toBe("code");
-    expect(blocks[2].startLine).toBe(8); // outro
+    expect(at(blocks, 0).startLine).toBe(1); // intro
+    expect(at(blocks, 1).startLine).toBe(3); // ```ts
+    expect(at(blocks, 1).type).toBe("code");
+    expect(at(blocks, 2).startLine).toBe(8); // outro
   });
 
   test("frontmatter shifts all startLines", () => {
     const md = "---\ntitle: test\n---\n\n# Heading\n\nParagraph";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[0].type).toBe("heading");
-    expect(blocks[0].startLine).toBe(5);
-    expect(blocks[1].type).toBe("paragraph");
-    expect(blocks[1].startLine).toBe(7);
+    expect(at(blocks, 0).type).toBe("heading");
+    expect(at(blocks, 0).startLine).toBe(5);
+    expect(at(blocks, 1).type).toBe("paragraph");
+    expect(at(blocks, 1).startLine).toBe(7);
   });
 
   test("table gets correct startLine", () => {
     const md = "# Title\n\n| A | B |\n|---|---|\n| 1 | 2 |";
     const blocks = parseMarkdownToBlocks(md);
-    expect(blocks[1].type).toBe("table");
-    expect(blocks[1].startLine).toBe(3);
+    expect(at(blocks, 1).type).toBe("table");
+    expect(at(blocks, 1).startLine).toBe(3);
   });
 });
 
@@ -2187,7 +2201,7 @@ describe("exportAnnotations — line labels", () => {
   test("single-line block shows 'line N'", () => {
     const anns = [
       {
-        blockId: blocks[0].id,
+        blockId: at(blocks, 0).id,
         type: "COMMENT",
         text: "fix this",
         originalText: "Heading",
@@ -2199,7 +2213,10 @@ describe("exportAnnotations — line labels", () => {
   });
 
   test("multi-line code block shows line range", () => {
-    const codeBlock = blocks.find((b) => b.type === "code");
+    const codeBlock = must(
+      blocks.find((b) => b.type === "code"),
+      "code block"
+    );
     const anns = [
       {
         blockId: codeBlock.id,
@@ -2230,7 +2247,7 @@ describe("exportAnnotations — line labels", () => {
   test("diff-context annotation shows label instead of line number", () => {
     const anns = [
       {
-        blockId: blocks[0].id,
+        blockId: at(blocks, 0).id,
         type: "COMMENT",
         text: "change",
         originalText: "Heading",
@@ -2248,7 +2265,7 @@ describe("exportAnnotations — line labels", () => {
       blocks,
       [
         {
-          blockId: blocks[0].id,
+          blockId: at(blocks, 0).id,
           type: "COMMENT",
           text: "ok",
           originalText: "Heading",
@@ -2266,7 +2283,7 @@ describe("exportAnnotations — line labels", () => {
   test("no sourceConverted means no caveat", () => {
     const output = exportAnnotations(blocks, [
       {
-        blockId: blocks[0].id,
+        blockId: at(blocks, 0).id,
         type: "COMMENT",
         text: "ok",
         originalText: "Heading",
@@ -2278,7 +2295,10 @@ describe("exportAnnotations — line labels", () => {
 
   test("math block line labels cover source fences", () => {
     const mathBlocks = parseMarkdownToBlocks("Intro\n\n$$\nx + y\n$$");
-    const math = mathBlocks.find((b) => b.type === "math");
+    const math = must(
+      mathBlocks.find((b) => b.type === "math"),
+      "math block"
+    );
     const anns = [
       {
         blockId: math.id,
@@ -2539,7 +2559,7 @@ describe("parseMarkdownToBlocks — non-markdown plain text (#1029)", () => {
     expect(joined).toContain("kind: ConfigMap");
     expect(joined).toContain("kind: Secret");
     // First real content line keeps its original line number (nothing consumed).
-    expect(blocks[0].startLine).toBe(1);
+    expect(at(blocks, 0).startLine).toBe(1);
   });
 
   test("default parse still strips markdown frontmatter", () => {

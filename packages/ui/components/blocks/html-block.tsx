@@ -18,10 +18,10 @@ import type { LocalLinkResolver } from "../local-link-context";
 
 interface HtmlBlockProps {
   block: Block;
-  imageBaseDir?: string;
-  onOpenLinkedDoc?: (path: string) => void;
-  onOpenCodeFile?: (path: string) => void;
-  onNavigateAnchor?: (hash: string) => void;
+  imageBaseDir?: string | undefined;
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
+  onNavigateAnchor?: ((hash: string) => void) | undefined;
 }
 
 function unavailableMedia(

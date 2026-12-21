@@ -19,6 +19,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import * as useAIChatModule from "./use-ai-chat";
 import type { AITransport } from "./use-ai-chat";
 
@@ -83,19 +84,22 @@ function makeAbortableSseResponse(signal: AbortSignal): Response {
 }
 
 async function mountHook(context: AIContext | null): Promise<{
-  result: { current: HookResult | null };
+  result: { readonly current: HookResult };
   unmount: () => Promise<void>;
 }> {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
-  let root: Root;
+  const root = createRoot(host);
   await act(async () => {
-    root = createRoot(host);
     root.render(<Harness resultRef={resultRef} context={context} />);
   });
   return {
-    result: resultRef,
+    result: {
+      get current(): HookResult {
+        return must(resultRef.current, "useAIChat result");
+      },
+    },
     unmount: async () => {
       await act(async () => {
         root.unmount();

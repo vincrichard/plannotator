@@ -9,6 +9,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { must } from "../test-setup/assert";
 import {
   compositeOver,
   contrastRatio,
@@ -20,7 +21,8 @@ import {
   withOklchLightness,
 } from "./css-color";
 
-const hex = (value: string): string => toHex(parseCssColor(value));
+const parse = (value: string) => must(parseCssColor(value), value);
+const hex = (value: string): string => toHex(parse(value));
 
 describe("parseCssColor", () => {
   test("reads every syntax the palettes and browsers emit", () => {
@@ -28,7 +30,7 @@ describe("parseCssColor", () => {
     expect(hex("#AABBCC")).toBe("#aabbcc");
     expect(hex("rgb(255, 0, 0)")).toBe("#ff0000");
     expect(hex("rgb(255 0 0 / 50%)")).toBe("#ff0000");
-    expect(parseCssColor("rgb(255 0 0 / 50%)").a).toBeCloseTo(0.5, 5);
+    expect(parse("rgb(255 0 0 / 50%)").a).toBeCloseTo(0.5, 5);
     expect(hex("rgba(0, 0, 255, 0.5)")).toBe("#0000ff");
     expect(hex("hsl(120 100% 50%)")).toBe("#00ff00");
     expect(hex("white")).toBe("#ffffff");
@@ -39,7 +41,7 @@ describe("parseCssColor", () => {
     expect(hex("oklch(0 0 0)")).toBe("#000000");
     // Plannotator's own dark background; the round trip through OKLab must
     // land within one 8-bit step of what Chrome computes for it.
-    const plannotatorBg = parseCssColor("oklch(0.15 0.02 260)");
+    const plannotatorBg = parse("oklch(0.15 0.02 260)");
     const backAgain = rgbToOklch(plannotatorBg);
     expect(backAgain.L).toBeCloseTo(0.15, 2);
     expect(backAgain.H).toBeCloseTo(260, 0);
@@ -47,13 +49,16 @@ describe("parseCssColor", () => {
   });
 
   test("alpha hex keeps its alpha and composites over a backdrop", () => {
-    const parsed = parseCssColor("#ffffff99");
+    const parsed = parse("#ffffff99");
     expect(parsed.a).toBeCloseTo(0x99 / 255, 5);
-    const over = parseOpaqueColor("#ffffff99", parseCssColor("#000000"));
+    const over = must(
+      parseOpaqueColor("#ffffff99", parse("#000000")),
+      "opaque #ffffff99"
+    );
     expect(over.a).toBe(1);
     expect(toHex(over)).toBe("#999999");
     expect(
-      toHex(compositeOver({ r: 1, g: 0, b: 0, a: 0 }, parseCssColor("#123456")))
+      toHex(compositeOver({ r: 1, g: 0, b: 0, a: 0 }, parse("#123456")))
     ).toBe("#123456");
   });
 
@@ -71,18 +76,18 @@ describe("parseCssColor", () => {
 
 describe("contrast and mixing", () => {
   test("WCAG anchors", () => {
-    const white = parseCssColor("#ffffff");
-    const black = parseCssColor("#000000");
+    const white = parse("#ffffff");
+    const black = parse("#000000");
     expect(contrastRatio(white, black)).toBeCloseTo(21, 5);
     expect(contrastRatio(black, white)).toBeCloseTo(21, 5);
     expect(contrastRatio(white, white)).toBeCloseTo(1, 5);
     // #767676 on white is the canonical 4.54:1 AA boundary.
-    expect(contrastRatio(parseCssColor("#767676"), white)).toBeCloseTo(4.54, 1);
+    expect(contrastRatio(parse("#767676"), white)).toBeCloseTo(4.54, 1);
   });
 
   test("mixOklab is anchored at its endpoints and monotone in lightness", () => {
-    const a = parseCssColor("#202020");
-    const b = parseCssColor("#e0e0e0");
+    const a = parse("#202020");
+    const b = parse("#e0e0e0");
     expect(toHex(mixOklab(a, b, 0))).toBe("#202020");
     expect(toHex(mixOklab(a, b, 1))).toBe("#e0e0e0");
     const quarter = rgbToOklch(mixOklab(a, b, 0.25)).L;
@@ -92,7 +97,7 @@ describe("contrast and mixing", () => {
   });
 
   test("withOklchLightness keeps hue and lands on the requested lightness", () => {
-    const blue = parseCssColor("#3b82f6");
+    const blue = parse("#3b82f6");
     const lifted = withOklchLightness(blue, 0.8);
     expect(rgbToOklch(lifted).L).toBeCloseTo(0.8, 1);
     // Lifting a saturated blue clips against the sRGB gamut, which bends hue a

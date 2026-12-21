@@ -20,9 +20,10 @@ let root: Root | null = null;
 async function openDisplayTab(isCompactTouchLayout: boolean): Promise<void> {
   host = document.createElement("div");
   document.body.append(host);
-  root = createRoot(host);
+  const r = createRoot(host);
+  root = r;
   await act(async () => {
-    root.render(
+    r.render(
       <Settings
         taterMode={false}
         onTaterModeChange={() => {}}

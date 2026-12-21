@@ -54,9 +54,9 @@ export interface StickyHeaderLaneProps {
   onInputMethodChange: (method: InputMethod) => void;
   mode: EditorMode;
   onModeChange: (mode: EditorMode) => void;
-  taterMode?: boolean;
+  taterMode?: boolean | undefined;
   /** Omit the Quick Label tool in the compact toolstrip (mirrors AnnotationToolstripProps.hideQuickLabel). */
-  hideQuickLabel?: boolean;
+  hideQuickLabel?: boolean | undefined;
 
   /**
    * Show the lane only after it sticks, or keep it visible at rest too.
@@ -64,32 +64,38 @@ export interface StickyHeaderLaneProps {
    * Hosts using `'always'` must reserve a clear header-height region because
    * the lane remains zero-height and absolutely positioned over its sibling.
    */
-  visibility?: StickyHeaderLaneVisibility;
+  visibility?: StickyHeaderLaneVisibility | undefined;
   /**
    * Keep the lane pinned while its scroll viewport moves. Pass the same value
    * to `Viewer.stickyActions` so both measured header lanes share one policy.
    * Defaults to true. Pair false with `visibility="always"`; the default
    * stuck-only visibility cannot become visible when stickiness is disabled.
    */
-  sticky?: boolean;
+  sticky?: boolean | undefined;
 
   // Badge state
-  repoInfo?: { display: string; branch?: string } | null;
-  planDiffStats?: PlanDiffStats | null;
-  isPlanDiffActive?: boolean;
-  hasPreviousVersion?: boolean;
-  onPlanDiffToggle?: () => void;
+  repoInfo?:
+    | { display: string; branch?: string | undefined }
+    | null
+    | undefined;
+  planDiffStats?: PlanDiffStats | null | undefined;
+  isPlanDiffActive?: boolean | undefined;
+  hasPreviousVersion?: boolean | undefined;
+  onPlanDiffToggle?: (() => void) | undefined;
   /** Baseline suffix + tooltip for the plan-diff badge (see DocBadges). */
-  planDiffBaselineLabel?: string;
-  planDiffBaselineTooltip?: string;
-  archiveInfo?: {
-    status: "approved" | "denied" | "unknown";
-    timestamp: string;
-    title: string;
-  } | null;
+  planDiffBaselineLabel?: string | undefined;
+  planDiffBaselineTooltip?: string | undefined;
+  archiveInfo?:
+    | {
+        status: "approved" | "denied" | "unknown";
+        timestamp: string;
+        title: string;
+      }
+    | null
+    | undefined;
 
   // Layout
-  maxWidth?: number | null;
+  maxWidth?: number | null | undefined;
 
   // Re-query token for the [data-sticky-actions] ResizeObserver. When the
   // Viewer remounts (e.g., toggling a linked doc), its `data-sticky-actions`
@@ -97,7 +103,7 @@ export interface StickyHeaderLaneProps {
   // its observer would otherwise stay attached to the now-detached old
   // node and freeze `actionsWidth`. Pass a string that changes whenever
   // Viewer remounts and the effect re-runs against the fresh DOM.
-  remountToken?: string;
+  remountToken?: string | undefined;
 }
 
 /** Render the shared, measured header lane beside the Viewer's action cluster. */
@@ -148,6 +154,9 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
       return;
     }
     const ro = new ResizeObserver(([entry]) => {
+      if (!entry) {
+        return;
+      }
       const next = snapCompactHeaderWidth(entry.contentRect.width);
       setWrapperWidth((prev) => (prev === next ? prev : next));
     });
@@ -175,6 +184,9 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
       return;
     }
     const ro = new ResizeObserver(([entry]) => {
+      if (!entry) {
+        return;
+      }
       const next = snapCompactHeaderWidth(entry.contentRect.width);
       setActionsWidth((prev) => (prev === next ? prev : next));
     });
@@ -202,7 +214,9 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
     }
     const observer = new IntersectionObserver(
       ([entry]) => {
-        setIsStuck(!entry.isIntersecting);
+        if (entry) {
+          setIsStuck(!entry.isIntersecting);
+        }
       },
       {
         root: getScrollViewportIntersectionRoot(scrollViewport),

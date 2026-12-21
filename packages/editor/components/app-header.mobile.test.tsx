@@ -38,6 +38,7 @@ const headerProps: React.ComponentProps<typeof AppHeader> = {
   taterMode: false,
   mobileSettingsOpen: false,
   gitUser: undefined,
+  agentTerminalAvailable: false,
   onCallbackFeedback: noop,
   onCallbackApprove: noop,
   onAnnotateExit: noop,

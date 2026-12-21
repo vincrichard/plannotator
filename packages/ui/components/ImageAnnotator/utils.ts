@@ -13,17 +13,27 @@ const STROKE_OPTIONS = {
  * Convert perfect-freehand output to SVG path data
  */
 function getSvgPathFromStroke(stroke: number[][]): string {
-  if (!stroke.length) {
+  const first = stroke[0];
+  if (!first) {
     return "";
   }
 
-  const d = stroke.reduce(
-    (acc, [x0, y0], i, arr) => {
-      const [x1, y1] = arr[(i + 1) % arr.length];
-      acc.push(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
+  const d: (string | number)[] = stroke.reduce<(string | number)[]>(
+    (acc, point, i, arr) => {
+      const next = arr[(i + 1) % arr.length];
+      const [x0, y0] = point;
+      const [x1, y1] = next ?? [];
+      if (
+        x0 !== undefined &&
+        y0 !== undefined &&
+        x1 !== undefined &&
+        y1 !== undefined
+      ) {
+        acc.push(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
+      }
       return acc;
     },
-    ["M", ...stroke[0], "Q"]
+    ["M", ...first, "Q"]
   );
 
   d.push("Z");
@@ -143,7 +153,9 @@ export function renderStroke(
   stroke: Stroke,
   scale = 1
 ) {
-  if (stroke.points.length < 2) {
+  const first = stroke.points[0];
+  const last = stroke.points[stroke.points.length - 1];
+  if (stroke.points.length < 2 || !first || !last) {
     return;
   }
 
@@ -153,25 +165,11 @@ export function renderStroke(
       break;
     }
     case "arrow": {
-      renderArrow(
-        ctx,
-        stroke.points[0],
-        stroke.points[stroke.points.length - 1],
-        stroke.color,
-        stroke.size,
-        scale
-      );
+      renderArrow(ctx, first, last, stroke.color, stroke.size, scale);
       break;
     }
     case "circle": {
-      renderCircle(
-        ctx,
-        stroke.points[0],
-        stroke.points[stroke.points.length - 1],
-        stroke.color,
-        stroke.size,
-        scale
-      );
+      renderCircle(ctx, first, last, stroke.color, stroke.size, scale);
       break;
     }
   }

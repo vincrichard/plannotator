@@ -25,6 +25,7 @@ import {
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { at, must } from "../../test-setup/assert";
 import type { Annotation } from "../../types";
 import { BRIDGE_PROTOCOL_VERSION } from "./bridge-script";
 
@@ -32,6 +33,8 @@ const hasDom = typeof document !== "undefined";
 const hookModule = hasDom ? await import("./use-html-annotation") : null;
 const htmlViewerModule = hasDom ? await import("./html-viewer") : null;
 const bridgeModule = hasDom ? await import("./bridge-script") : null;
+const getHook = () => must(hookModule, "hookModule");
+const getBridge = () => must(bridgeModule, "bridgeModule");
 
 const LIVE_ORIGIN = "http://127.0.0.1:4567";
 const LIVE_TOKEN = "live-token-1234";
@@ -53,7 +56,7 @@ afterEach(async () => {
 describe.if(hasDom)("page-change message validation (trust boundary)", () => {
   test("accepts a bounded pageUrl string", () => {
     expect(
-      hookModule.parseBridgeMessage({
+      getHook().parseBridgeMessage({
         type: "plannotator-bridge-page-change",
         pageUrl: "/settings?tab=git",
       })
@@ -62,34 +65,34 @@ describe.if(hasDom)("page-change message validation (trust boundary)", () => {
       pageUrl: "/settings?tab=git",
     });
     expect(
-      hookModule.parseBridgeMessage({
+      getHook().parseBridgeMessage({
         type: "plannotator-bridge-page-change",
-        pageUrl: "x".repeat(hookModule.MAX_PAGE_URL_LENGTH),
+        pageUrl: "x".repeat(getHook().MAX_PAGE_URL_LENGTH),
       })
     ).not.toBeNull();
   });
 
   test("rejects oversize, empty, and non-string pageUrls", () => {
     expect(
-      hookModule.parseBridgeMessage({
+      getHook().parseBridgeMessage({
         type: "plannotator-bridge-page-change",
-        pageUrl: "x".repeat(hookModule.MAX_PAGE_URL_LENGTH + 1),
+        pageUrl: "x".repeat(getHook().MAX_PAGE_URL_LENGTH + 1),
       })
     ).toBeNull();
     expect(
-      hookModule.parseBridgeMessage({
+      getHook().parseBridgeMessage({
         type: "plannotator-bridge-page-change",
         pageUrl: "",
       })
     ).toBeNull();
     expect(
-      hookModule.parseBridgeMessage({
+      getHook().parseBridgeMessage({
         type: "plannotator-bridge-page-change",
         pageUrl: 42,
       })
     ).toBeNull();
     expect(
-      hookModule.parseBridgeMessage({
+      getHook().parseBridgeMessage({
         type: "plannotator-bridge-page-change",
       })
     ).toBeNull();
@@ -98,18 +101,18 @@ describe.if(hasDom)("page-change message validation (trust boundary)", () => {
   test("rejectsLiveMessage keys on exact origin and token", () => {
     const live = { origin: LIVE_ORIGIN, token: LIVE_TOKEN };
     expect(
-      hookModule.rejectsLiveMessage(live, LIVE_ORIGIN, { token: LIVE_TOKEN })
+      getHook().rejectsLiveMessage(live, LIVE_ORIGIN, { token: LIVE_TOKEN })
     ).toBe(false);
     expect(
-      hookModule.rejectsLiveMessage(live, "http://evil.example", {
+      getHook().rejectsLiveMessage(live, "http://evil.example", {
         token: LIVE_TOKEN,
       })
     ).toBe(true);
     expect(
-      hookModule.rejectsLiveMessage(live, LIVE_ORIGIN, { token: "wrong" })
+      getHook().rejectsLiveMessage(live, LIVE_ORIGIN, { token: "wrong" })
     ).toBe(true);
-    expect(hookModule.rejectsLiveMessage(live, LIVE_ORIGIN, {})).toBe(true);
-    expect(hookModule.rejectsLiveMessage(live, LIVE_ORIGIN, null)).toBe(true);
+    expect(getHook().rejectsLiveMessage(live, LIVE_ORIGIN, {})).toBe(true);
+    expect(getHook().rejectsLiveMessage(live, LIVE_ORIGIN, null)).toBe(true);
   });
 });
 
@@ -343,7 +346,9 @@ describe.if(hasDom)(
       );
       expect(syncs.length).toBeGreaterThan(0);
       expect(
-        (syncs.at(-1).data.annotations as { id: string }[]).map((a) => a.id)
+        (must(syncs.at(-1), "sync").data.annotations as { id: string }[]).map(
+          (a) => a.id
+        )
       ).toEqual(["on-home", "on-about"]);
     });
 
@@ -475,7 +480,7 @@ describe.if(hasDom)(
           (p) => p.data.type === "plannotator-bridge-set-annotate-mode"
         );
       expect(modePosts().length).toBe(1);
-      expect(modePosts()[0].data.active).toBe(false);
+      expect(at(modePosts(), 0).data.active).toBe(false);
       // A live navigation / HMR reload re-injects the bridge and posts ready
       // again from a FRESH document: the mode must be re-established, not lost
       // to the fresh bridge's default.
@@ -487,7 +492,7 @@ describe.if(hasDom)(
         token: LIVE_TOKEN,
       });
       expect(modePosts().length).toBe(1);
-      expect(modePosts()[0].data.active).toBe(false);
+      expect(at(modePosts(), 0).data.active).toBe(false);
     });
 
     test("annotate-exit and annotate-toggle reach the parent callbacks only when authenticated", async () => {
@@ -603,8 +608,8 @@ describe.if(hasDom)(
         css: ".pn-live-probe { color: red; }",
       };
       bridgeWindow.__plannotatorLiveConfig = config;
-      const body = `${bridgeModule.LIVE_BRIDGE_BOOTSTRAP}\n${
-        bridgeModule.BRIDGE_SCRIPT
+      const body = `${getBridge().LIVE_BRIDGE_BOOTSTRAP}\n${
+        getBridge().BRIDGE_SCRIPT
       }`;
       // Rebind the globals the bridge reads: its window/document/location/
       // history are the iframe's, and parent/top are the fake editor pair so
@@ -637,10 +642,10 @@ describe.if(hasDom)(
     });
 
     test("the bootstrap installs the annotation CSS from the config", () => {
-      const style = bridgeDocument.querySelector(
-        "style[data-plannotator-live-css]"
+      const style = must(
+        bridgeDocument.querySelector("style[data-plannotator-live-css]"),
+        "live css style"
       );
-      expect(style).not.toBeNull();
       expect(style.textContent).toContain(".pn-live-probe");
     });
 
@@ -726,7 +731,7 @@ describe.if(hasDom)(
     async function dragSelectContents(el: HTMLElement) {
       const range = bridgeDocument.createRange();
       range.selectNodeContents(el);
-      const sel = bridgeWindow.getSelection();
+      const sel = must(bridgeWindow.getSelection(), "bridge selection");
       sel.removeAllRanges();
       sel.addRange(range);
       el.dispatchEvent(
@@ -779,7 +784,9 @@ describe.if(hasDom)(
       const probe = clickProbe(probeButton());
       expect(probe.prevented).toBe(true);
       expect(probe.selections).toBe(1);
-      expect(selectionPosts().at(-1).data.pinpoint).toBe(true);
+      expect(
+        must(selectionPosts().at(-1), "selection post").data.pinpoint
+      ).toBe(true);
       postToBridge({
         type: "plannotator-bridge-cancel-selection",
         token: bridgeToken,
@@ -827,7 +834,9 @@ describe.if(hasDom)(
       const probe = clickProbe(probeButton());
       expect(probe.prevented).toBe(true);
       expect(probe.selections).toBe(1);
-      expect(selectionPosts().at(-1).data.pinpoint).toBe(true);
+      expect(
+        must(selectionPosts().at(-1), "selection post").data.pinpoint
+      ).toBe(true);
       postToBridge({
         type: "plannotator-bridge-cancel-selection",
         token: bridgeToken,
@@ -840,8 +849,8 @@ describe.if(hasDom)(
       await dragSelectContents(p);
       const posts = selectionPosts();
       expect(posts.length).toBe(before + 1);
-      expect(posts.at(-1).data.text).toBe("Draggable live copy");
-      expect(posts.at(-1).data.pinpoint).toBeFalsy();
+      expect(must(posts.at(-1), "post").data.text).toBe("Draggable live copy");
+      expect(must(posts.at(-1), "post").data.pinpoint).toBeFalsy();
       // The click event that follows a completed drag must not clobber the
       // drag selection with a pinpoint pin.
       const trailing = clickProbe(p);
@@ -851,7 +860,7 @@ describe.if(hasDom)(
         type: "plannotator-bridge-cancel-selection",
         token: bridgeToken,
       });
-      bridgeWindow.getSelection().removeAllRanges();
+      bridgeWindow.getSelection()?.removeAllRanges();
     });
 
     test("ARMED: a drifted click (>4px travel, no selection) still pinpoint-pins and never reaches the page", async () => {
@@ -860,7 +869,7 @@ describe.if(hasDom)(
       // suppression — that regression both swallowed the pin AND let the
       // unprevented click through to the page.
       const btn = probeButton();
-      bridgeWindow.getSelection().removeAllRanges();
+      bridgeWindow.getSelection()?.removeAllRanges();
       let pageClicks = 0;
       const pageListener = () => {
         pageClicks += 1;
@@ -905,7 +914,9 @@ describe.if(hasDom)(
         // The click pinned the element under the pointer...
         expect(click.defaultPrevented).toBe(true);
         expect(selectionPosts().length).toBe(before + 1);
-        expect(selectionPosts().at(-1).data.pinpoint).toBe(true);
+        expect(
+          must(selectionPosts().at(-1), "selection post").data.pinpoint
+        ).toBe(true);
         // ...and the page's own handler never saw it (capture-phase stop).
         expect(pageClicks).toBe(0);
         // No trailing drag-selection pass runs to clear the draft just opened.
@@ -919,7 +930,7 @@ describe.if(hasDom)(
         type: "plannotator-bridge-cancel-selection",
         token: bridgeToken,
       });
-      bridgeWindow.getSelection().removeAllRanges();
+      bridgeWindow.getSelection()?.removeAllRanges();
     });
 
     test("Esc with only a hover outline: hover clears AND annotate-exit posts on the SAME press", () => {
@@ -998,7 +1009,7 @@ describe.if(hasDom)(
       await dragSelectContents(p);
       const posts = selectionPosts();
       expect(posts.length).toBe(before + 1);
-      expect(posts.at(-1).data.text).toBe("Draggable live copy");
+      expect(must(posts.at(-1), "post").data.text).toBe("Draggable live copy");
       // Esc with the drag draft open closes the draft — and ONLY the draft:
       // there is no armed mode to exit, so no annotate-exit ever posts.
       const clearsBefore = primaryPosts("selection-clear").length;
@@ -1018,7 +1029,7 @@ describe.if(hasDom)(
       // Same trackpad drift as the armed test above, but in Interact the click
       // belongs to the page: nothing is prevented, nothing posts.
       const btn = probeButton();
-      bridgeWindow.getSelection().removeAllRanges();
+      bridgeWindow.getSelection()?.removeAllRanges();
       let pageClicks = 0;
       const pageListener = () => {
         pageClicks += 1;
@@ -1146,7 +1157,7 @@ describe.if(hasDom)(
       );
       const clicks = primaryPosts("mark-click");
       expect(clicks.length).toBe(clicksBefore + 1);
-      expect(clicks.at(-1).data.id).toBe("interact-pin");
+      expect(must(clicks.at(-1), "click").data.id).toBe("interact-pin");
       // The page element UNDER the annotation is still natively clickable.
       const probe = clickProbe(host);
       expect(probe.prevented).toBe(false);
@@ -1194,7 +1205,7 @@ describe.if(hasDom)(
       expect(changesFor("http://127.0.0.1:4100").length).toBe(
         beforeAlternate + 1
       );
-      const last = primary.at(-1);
+      const last = must(primary.at(-1), "last page-change");
       // The reported page is whatever location the environment resolved the
       // pushState to (happy-dom keeps about:blank-relative paths); the CONTRACT
       // is that it always mirrors the live location, capped at 2048.
@@ -1227,7 +1238,7 @@ describe.if(hasDom)(
           p.data.id === "late-pin"
       );
       expect(applied.length).toBeGreaterThan(0);
-      expect(applied[0].data.success).toBe(false);
+      expect(at(applied, 0).data.success).toBe(false);
       // Let the queued overlay pass run (and fail its first dead search).
       await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -1287,7 +1298,7 @@ describe.if(hasDom)(
         );
       }
       expect(reports.length).toBeGreaterThan(0);
-      const latest = reports[reports.length - 1];
+      const latest = at(reports, reports.length - 1);
       expect(latest.data.ids as string[]).toContain("ghost-pin");
       expect(latest.data.token).toBe(bridgeToken);
       const reportOrigins = reports.map((p) => p.targetOrigin);

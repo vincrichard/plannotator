@@ -9,6 +9,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { at } from "../test-setup/assert";
 import {
   AnnotationChangeTracker,
   BROWSER_AGENT_SOURCE,
@@ -135,8 +136,8 @@ describe("AnnotationChangeTracker", () => {
     const removed = tracker.removedSince(0);
     expect(removed.length).toBe(MAX_TOMBSTONES);
     // The oldest 500 are gone, the newest MAX_TOMBSTONES remain, in order.
-    expect(removed[0].id).toBe("a-500");
-    expect(removed[removed.length - 1].id).toBe(`a-${total - 1}`);
+    expect(at(removed, 0).id).toBe("a-500");
+    expect(at(removed, removed.length - 1).id).toBe(`a-${total - 1}`);
     expect(tracker.knows("a-0")).toBe(false);
     expect(tracker.isOwn("a-0")).toBe(false);
     expect(tracker.knows("a-500")).toBe(true);

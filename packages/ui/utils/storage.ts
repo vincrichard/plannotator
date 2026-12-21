@@ -26,7 +26,9 @@ const cookieBackend: StorageBackend = {
       const match = new RegExp(`(?:^|; )${escapeRegex(key)}=([^;]*)`).exec(
         document.cookie
       );
-      return match ? decodeURIComponent(match[1]) : null;
+      return match && match[1] !== undefined
+        ? decodeURIComponent(match[1])
+        : null;
     } catch {
       return null;
     }

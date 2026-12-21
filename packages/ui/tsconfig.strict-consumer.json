@@ -5,21 +5,14 @@
   // supported-import surface (see HANDOFF.md "Supported imports") plus its
   // transitive graph under full strict, mirroring a standalone Vite consumer.
   // If this fails, a consumer's `tsc --noEmit` fails the same way.
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "module": "ESNext",
-    "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
-    "strict": true,
     "verbatimModuleSyntax": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noEmit": true,
-    "skipLibCheck": true,
-    "esModuleInterop": true,
-    "isolatedModules": true,
     "resolveJsonModule": true
   },
   "files": [

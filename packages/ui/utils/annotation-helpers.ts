@@ -22,6 +22,9 @@ export function getAnnotationCountBySection(
   // For each heading, determine which blocks belong to its section
   for (let i = 0; i < headings.length; i++) {
     const heading = headings[i];
+    if (!heading) {
+      continue;
+    }
     const currentLevel = heading.level ?? 1;
     const { startLine } = heading;
 
@@ -29,6 +32,9 @@ export function getAnnotationCountBySection(
     let endLine = Infinity;
     for (let j = i + 1; j < headings.length; j++) {
       const nextHeading = headings[j];
+      if (!nextHeading) {
+        continue;
+      }
       const nextLevel = nextHeading.level ?? 1;
       if (nextLevel <= currentLevel) {
         endLine = nextHeading.startLine;
@@ -88,16 +94,20 @@ export function buildTocHierarchy(
     };
 
     // Find the correct parent based on level
-    while (stack.length > 0 && stack[stack.length - 1].level >= item.level) {
+    while (
+      stack.length > 0 &&
+      (stack[stack.length - 1]?.level ?? -Infinity) >= item.level
+    ) {
       stack.pop();
     }
 
-    if (stack.length === 0) {
+    const parent = stack[stack.length - 1];
+    if (!parent) {
       // Top-level item
       root.push(item);
     } else {
       // Child of the last item in stack
-      stack[stack.length - 1].children.push(item);
+      parent.children.push(item);
     }
 
     stack.push(item);

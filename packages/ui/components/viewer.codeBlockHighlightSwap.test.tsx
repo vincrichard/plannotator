@@ -22,6 +22,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation, Block } from "../types";
 import {
@@ -36,11 +37,11 @@ const hasDom = typeof document !== "undefined";
 // at module-eval time. Import lazily so this file loads under the DOM-less
 // default `bun test` run.
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer;
 type ViewerHandle = import("./viewer").ViewerHandle;
 const themeMod = hasDom ? await import("./theme-provider") : null;
-const ThemeProvider = themeMod?.ThemeProvider;
-const useTheme = themeMod?.useTheme;
+type SetColorTheme = ReturnType<
+  NonNullable<typeof themeMod>["useTheme"]
+>["setColorTheme"];
 
 const CODE = "const archived = true;";
 const codeBlocks: Block[] = [
@@ -56,11 +57,12 @@ const codeBlocks: Block[] = [
 
 /** One distinctive colour per Shiki theme, so "did the tokens re-theme?" is a
  *  string match rather than a guess. */
-const TOKEN_COLOR: Record<string, string> = {
+const TOKEN_COLOR = {
   "github-dark": "#79c0ff",
   "github-light": "#0550ae",
   "kanagawa-wave": "#7e9cd8",
 };
+const TOKEN_COLOR_MAP = new Map<string, string>(Object.entries(TOKEN_COLOR));
 
 /**
  * Stand-in for `@pierre/diffs`. `attach` decides when a (lang, theme) pair
@@ -85,11 +87,12 @@ function fakePierre(attach: "immediate" | "gated"): {
       codeToTokens: (code: string, { theme }: { theme: string }) => ({
         // One token per line reproduces the source byte-for-byte, which is what
         // `highlightToHtml` insists on before it will emit markup at all.
-        tokens: code
-          .split("\n")
-          .map((line) => [
-            { content: line, color: TOKEN_COLOR[theme] ?? "#ffffff" },
-          ]),
+        tokens: code.split("\n").map((line) => [
+          {
+            content: line,
+            color: TOKEN_COLOR_MAP.get(theme) ?? "#ffffff",
+          },
+        ]),
       }),
     }),
   };
@@ -122,7 +125,7 @@ let host: HTMLElement | null = null;
 let keySeq = 0;
 
 interface Controls {
-  setColorTheme: (theme: string) => void;
+  setColorTheme: SetColorTheme;
   viewer: ViewerHandle | null;
   removeAnnotation: (id: string) => void;
   repaintAnnotation: (id: string) => void;
@@ -135,6 +138,8 @@ const controls: Controls = {
 };
 
 const Harness: React.FC<{ initial: Annotation[] }> = ({ initial }) => {
+  const { Viewer } = must(viewerMod, "viewerMod");
+  const { useTheme } = must(themeMod, "themeMod");
   const [annotations, setAnnotations] = React.useState<Annotation[]>(initial);
   const theme = useTheme();
   const viewerRef = React.useRef<ViewerHandle>(null);
@@ -175,11 +180,14 @@ const Harness: React.FC<{ initial: Annotation[] }> = ({ initial }) => {
 };
 
 async function mountHarness(initial: Annotation[] = []): Promise<void> {
-  host = document.createElement("div");
-  document.body.append(host);
+  const { ThemeProvider } = must(themeMod, "themeMod");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       // A fresh storage key per mount: ThemeProvider persists the palette, and
       // a leftover cookie would otherwise decide the starting theme.
       <ThemeProvider
@@ -220,8 +228,9 @@ function tokenColors(): string[] {
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -251,15 +260,18 @@ describe("code-block annotations across highlight swaps", () => {
       expect(tokenColors().join(" ")).toContain(TOKEN_COLOR["github-dark"]);
 
       // Annotate the whole fence (pinpoint + redline is the code-block path).
-      const block = document.querySelector<HTMLElement>(
-        '[data-block-id="code-1"]'
+      const block = must(
+        document.querySelector<HTMLElement>('[data-block-id="code-1"]'),
+        "code-1 block"
       );
       await act(async () => {
         block.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         block.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
-      const mark = codeEl().querySelector<HTMLElement>("mark[data-bind-id]");
-      expect(mark).not.toBeNull();
+      const mark = must(
+        codeEl().querySelector<HTMLElement>("mark[data-bind-id]"),
+        "mark"
+      );
       expect(mark.textContent).toBe(CODE);
 
       // Switch the palette. This is the reported repro.
@@ -270,8 +282,10 @@ describe("code-block annotations across highlight swaps", () => {
 
       const after = codeEl();
       // Both facts, together: the mark is still there...
-      const survivor = after.querySelector<HTMLElement>("mark[data-bind-id]");
-      expect(survivor).not.toBeNull();
+      const survivor = must(
+        after.querySelector<HTMLElement>("mark[data-bind-id]"),
+        "survivor mark"
+      );
       expect(survivor.textContent).toBe(CODE);
       expect(after.textContent).toBe(CODE);
       // ...and the tokens moved to the new theme.

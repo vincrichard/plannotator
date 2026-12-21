@@ -106,6 +106,9 @@ describe("applyMentionPick", () => {
   test("replaces the typed query with the readable token plus one space", () => {
     const text = "ping @mar please";
     const t = mentionTrigger(text, "ping @mar".length);
+    if (!t) {
+      throw new Error("trigger missing");
+    }
     expect(applyMentionPick(text, t, marcus)).toEqual({
       text: "ping @Marcus Chen  please",
       caret: "ping @Marcus Chen ".length,

@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from "motion/react";
+import type { MotionStyle } from "motion/react";
 import React, { useMemo } from "react";
 import type { JSX } from "react";
 
@@ -27,6 +28,13 @@ function TextShimmerComponent({
     [children, spread]
   );
 
+  const shimmerStyle: MotionStyle & { "--spread": string } = {
+    "--spread": `${dynamicSpread}px`,
+    backgroundImage: shouldReduceMotion
+      ? "linear-gradient(var(--base-color), var(--base-color))"
+      : "var(--bg), linear-gradient(var(--base-color), var(--base-color))",
+  };
+
   return (
     <MotionComponent
       className={[
@@ -38,29 +46,18 @@ function TextShimmerComponent({
       ]
         .filter(Boolean)
         .join(" ")}
-      initial={
-        shouldReduceMotion ? false : { backgroundPosition: "100% center" }
-      }
-      animate={
-        shouldReduceMotion ? undefined : { backgroundPosition: "0% center" }
-      }
-      transition={
-        shouldReduceMotion
-          ? undefined
-          : {
+      {...(shouldReduceMotion
+        ? { initial: false }
+        : {
+            initial: { backgroundPosition: "100% center" },
+            animate: { backgroundPosition: "0% center" },
+            transition: {
               repeat: Infinity,
               duration,
               ease: "linear",
-            }
-      }
-      style={
-        {
-          "--spread": `${dynamicSpread}px`,
-          backgroundImage: shouldReduceMotion
-            ? "linear-gradient(var(--base-color), var(--base-color))"
-            : "var(--bg), linear-gradient(var(--base-color), var(--base-color))",
-        } as React.CSSProperties
-      }
+            },
+          })}
+      style={shimmerStyle}
     >
       {children}
     </MotionComponent>

@@ -20,7 +20,7 @@ interface ImageAnnotatorProps {
   onAccept: (blob: Blob, hasDrawings: boolean, name: string) => Promise<void>;
   onClose: () => void;
   /** Pre-populated image name (derived from filename) */
-  initialName?: string;
+  initialName?: string | undefined;
 }
 
 export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({

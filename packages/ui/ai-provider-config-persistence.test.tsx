@@ -72,9 +72,10 @@ async function mountHarness(
   let latest: HookResult | null = null;
   container = document.createElement("div");
   document.body.append(container);
-  root = createRoot(container);
+  const r = createRoot(container);
+  root = r;
   await act(async () => {
-    root.render(
+    r.render(
       <Harness
         providers={providers}
         onRender={(r) => {
@@ -93,8 +94,9 @@ async function mountHarness(
 
 async function unmountHarness() {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }

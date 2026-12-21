@@ -19,6 +19,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import type { AnnotationDocumentGroup } from "../utils/annotation-scope";
@@ -68,18 +69,21 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement): Promise<void> {
-  host = document.createElement("div");
-  document.body.append(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(ui);
+    const r = createRoot(el);
+    root = r;
+    r.render(ui);
   });
 }
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -151,7 +155,7 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
     );
 
     await act(async () => {
-      deleteButtonOf("other-1").click();
+      must(deleteButtonOf("other-1"), "delete other-1").click();
     });
     expect(onDeleteInDocument).toHaveBeenCalledTimes(1);
     expect(onDeleteInDocument.mock.calls[0]).toEqual([OTHER_PATH, "other-1"]);
@@ -159,7 +163,7 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
 
     // A card in the open document keeps the incumbent path.
     await act(async () => {
-      deleteButtonOf("open-1").click();
+      must(deleteButtonOf("open-1"), "delete open-1").click();
     });
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onDeleteInDocument).toHaveBeenCalledTimes(1);
@@ -184,13 +188,13 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
     );
 
     await act(async () => {
-      card("other-2").click();
+      must(card("other-2"), "card other-2").click();
     });
     expect(onSelectInDocument.mock.calls[0]).toEqual([OTHER_PATH, "other-2"]);
     expect(onSelect).not.toHaveBeenCalled();
 
     await act(async () => {
-      card("open-1").click();
+      must(card("open-1"), "card open-1").click();
     });
     expect(onSelect.mock.calls[0]).toEqual(["open-1"]);
   });
@@ -210,8 +214,11 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
       />
     );
 
-    const header = document.querySelector<HTMLButtonElement>(
-      `[data-annotation-group="${OTHER_PATH}"] button`
+    const header = must(
+      document.querySelector<HTMLButtonElement>(
+        `[data-annotation-group="${OTHER_PATH}"] button`
+      ),
+      "group header"
     );
     expect(header.getAttribute("aria-expanded")).toBe("true");
     await act(async () => {
@@ -244,7 +251,7 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
     // "This file" is the live view: only the open document's card is rendered.
     expect(card("other-1")).toBeNull();
     await act(async () => {
-      scopeButton("all").click();
+      must(scopeButton("all"), "scope all").click();
     });
     expect(onAnnotationScopeChange.mock.calls).toEqual([["all"]]);
     expect(onDelete).not.toHaveBeenCalled();
@@ -274,10 +281,12 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
       />
     );
 
-    const viewAll = document.querySelector<HTMLButtonElement>(
-      '[data-annotation-view-all="true"]'
+    const viewAll = must(
+      document.querySelector<HTMLButtonElement>(
+        '[data-annotation-view-all="true"]'
+      ),
+      "viewAll button"
     );
-    expect(viewAll).not.toBeNull();
     await act(async () => {
       viewAll.click();
     });
@@ -301,10 +310,12 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
 
     expect(document.querySelector("[data-annotation-scope-toggle]")).toBeNull();
     expect(document.querySelector("[data-annotation-group]")).toBeNull();
-    const legacy = [...document.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("in 1 other file")
+    const legacy = must(
+      [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("in 1 other file")
+      ),
+      "legacy button"
     );
-    expect(legacy).toBeDefined();
     await act(async () => {
       legacy.click();
     });

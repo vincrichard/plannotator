@@ -270,8 +270,10 @@ function readCookie(): AgentSettingsState {
   }
   try {
     const parsed = JSON.parse(raw);
+    const selectedMode =
+      parseMode(parsed.selectedMode) ?? initialState.selectedMode;
     return {
-      selectedMode: parseMode(parsed.selectedMode) ?? initialState.selectedMode,
+      ...(selectedMode !== undefined ? { selectedMode } : {}),
       reviewEngine: parseReviewEngine(parsed.reviewEngine),
       reviewProfileByEngine: parseReviewProfileByEngine(parsed),
       tourEngine: parseEngine(parsed.tourEngine),

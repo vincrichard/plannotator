@@ -29,6 +29,9 @@ afterEach(async () => {
 });
 
 async function mount(props: Record<string, unknown>) {
+  if (!tocModule) {
+    throw new Error("tocModule missing");
+  }
   const { TableOfContents } = tocModule;
   const host = document.createElement("div");
   document.body.append(host);
@@ -71,7 +74,7 @@ describe.if(hasDom)("TableOfContents linked-document header", () => {
     expect(button).not.toBeNull();
     expect(host.textContent).toContain("01-entry-point.html");
     await act(async () => {
-      button.click();
+      button?.click();
     });
     expect(backs).toBe(1);
   });

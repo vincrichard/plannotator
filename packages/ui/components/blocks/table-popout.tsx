@@ -25,14 +25,14 @@ interface TablePopoutProps {
   onClose: () => void;
   /** Portal target — pass Viewer's annotation containerRef so annotation
    *  hooks can walk into the popout's text nodes. Null falls back to body. */
-  container?: HTMLElement | null;
-  onOpenLinkedDoc?: (path: string) => void;
-  onOpenCodeFile?: (path: string) => void;
-  onNavigateAnchor?: (hash: string) => void;
-  imageBaseDir?: string;
-  onImageClick?: (src: string, alt: string) => void;
-  githubRepo?: string;
-  repoHost?: string;
+  container?: HTMLElement | null | undefined;
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
+  onNavigateAnchor?: ((hash: string) => void) | undefined;
+  imageBaseDir?: string | undefined;
+  onImageClick?: ((src: string, alt: string) => void) | undefined;
+  githubRepo?: string | undefined;
+  repoHost?: string | undefined;
 }
 
 type Row = Record<string, string>;
@@ -80,9 +80,9 @@ const TablePopoutImpl: React.FC<TablePopoutProps> = ({
   const columns = useMemo<ColumnDef<Row, string>[]>(() => {
     const helper = createColumnHelper<Row>();
     return columnIds.map((id, i) =>
-      helper.accessor((row) => row[id], {
+      helper.accessor((row) => row[id] ?? "", {
         id,
-        header: headers[i],
+        header: headers[i] ?? "",
         cell: (info) => (
           <InlineMarkdown
             imageBaseDir={imageBaseDir}

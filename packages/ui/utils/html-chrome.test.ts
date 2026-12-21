@@ -17,7 +17,9 @@ import { resetStorageBackend, setStorageBackend } from "./storage";
 import type { StorageBackend } from "./storage";
 
 const hasDom = typeof document !== "undefined";
+import { must } from "../test-setup/assert";
 const htmlChromeModule = hasDom ? await import("./html-chrome") : null;
+const getHtmlChrome = () => must(htmlChromeModule, "htmlChromeModule");
 
 // In-memory storage so tests don't depend on happy-dom cookie semantics
 // (the codebase-standard pattern for persistence tests).
@@ -47,36 +49,31 @@ const stamp = (state: object, age = 0) =>
 
 describe.if(hasDom)("resolveHtmlChromeState (pure)", () => {
   test("first run (nothing saved): both side surfaces closed and the tools hidden", () => {
-    expect(htmlChromeModule.resolveHtmlChromeState(null, NOW)).toEqual(
-      DEFAULTS
-    );
+    expect(getHtmlChrome().resolveHtmlChromeState(null, NOW)).toEqual(DEFAULTS);
   });
 
   test("malformed cookie values fall back to the defaults", () => {
-    expect(htmlChromeModule.resolveHtmlChromeState("not-json", NOW)).toEqual(
+    expect(getHtmlChrome().resolveHtmlChromeState("not-json", NOW)).toEqual(
       DEFAULTS
     );
     expect(
-      htmlChromeModule.resolveHtmlChromeState('"just-a-string"', NOW)
+      getHtmlChrome().resolveHtmlChromeState('"just-a-string"', NOW)
     ).toEqual(DEFAULTS);
     expect(
-      htmlChromeModule.resolveHtmlChromeState(
-        stamp({ sidebarOpen: "yes" }),
-        NOW
-      )
+      getHtmlChrome().resolveHtmlChromeState(stamp({ sidebarOpen: "yes" }), NOW)
     ).toEqual(DEFAULTS);
   });
 
   test("a fresh record wins; partial state merges over the defaults", () => {
     expect(
-      htmlChromeModule.resolveHtmlChromeState(stamp({ sidebarOpen: true }), NOW)
+      getHtmlChrome().resolveHtmlChromeState(stamp({ sidebarOpen: true }), NOW)
     ).toEqual({
       sidebarOpen: true,
       panelOpen: false,
       toolsHidden: true,
     });
     expect(
-      htmlChromeModule.resolveHtmlChromeState(stamp({ panelOpen: true }), NOW)
+      getHtmlChrome().resolveHtmlChromeState(stamp({ panelOpen: true }), NOW)
     ).toEqual({ sidebarOpen: false, panelOpen: true, toolsHidden: true });
   });
 
@@ -84,7 +81,7 @@ describe.if(hasDom)("resolveHtmlChromeState (pure)", () => {
     // The header eye toggle is part of the header (never part of the hidden
     // chrome), so restoring a hidden state cannot strand the user.
     expect(
-      htmlChromeModule.resolveHtmlChromeState(
+      getHtmlChrome().resolveHtmlChromeState(
         stamp({ toolsHidden: true, sidebarOpen: true, panelOpen: true }),
         NOW
       )
@@ -93,10 +90,7 @@ describe.if(hasDom)("resolveHtmlChromeState (pure)", () => {
     // who explicitly showed the tools must not have them hidden again next
     // session by the default winning over their fresh record.
     expect(
-      htmlChromeModule.resolveHtmlChromeState(
-        stamp({ toolsHidden: false }),
-        NOW
-      )
+      getHtmlChrome().resolveHtmlChromeState(stamp({ toolsHidden: false }), NOW)
     ).toEqual({ sidebarOpen: false, panelOpen: false, toolsHidden: false });
   });
 
@@ -105,14 +99,14 @@ describe.if(hasDom)("resolveHtmlChromeState (pure)", () => {
       { sidebarOpen: true, panelOpen: true, toolsHidden: false },
       STALE_PREFERENCE_TTL_MS + 1
     );
-    expect(htmlChromeModule.resolveHtmlChromeState(stale, NOW)).toEqual(
+    expect(getHtmlChrome().resolveHtmlChromeState(stale, NOW)).toEqual(
       DEFAULTS
     );
     const inside = stamp(
       { sidebarOpen: true, panelOpen: true, toolsHidden: false },
       STALE_PREFERENCE_TTL_MS - 1
     );
-    expect(htmlChromeModule.resolveHtmlChromeState(inside, NOW)).toEqual({
+    expect(getHtmlChrome().resolveHtmlChromeState(inside, NOW)).toEqual({
       sidebarOpen: true,
       panelOpen: true,
       toolsHidden: false,
@@ -121,7 +115,7 @@ describe.if(hasDom)("resolveHtmlChromeState (pure)", () => {
 
   test("a legacy record without a timestamp is treated as expired", () => {
     expect(
-      htmlChromeModule.resolveHtmlChromeState(
+      getHtmlChrome().resolveHtmlChromeState(
         '{"sidebarOpen":true,"panelOpen":true}',
         NOW
       )
@@ -133,19 +127,19 @@ describe.if(hasDom)(
   "getHtmlChromeState / saveHtmlChromeState (cookie round trip)",
   () => {
     test("first run reads the defaults", () => {
-      expect(htmlChromeModule.getHtmlChromeState()).toEqual(DEFAULTS);
+      expect(getHtmlChrome().getHtmlChromeState()).toEqual(DEFAULTS);
     });
 
     test('a "user opened surfaces" state persists across a fresh mount', () => {
       // Session 1: user shows the tools, opens the sidebar and the drawer, then leaves.
-      htmlChromeModule.saveHtmlChromeState({
+      getHtmlChrome().saveHtmlChromeState({
         sidebarOpen: true,
         panelOpen: true,
         toolsHidden: false,
       });
       // Session 2 (fresh mount, same cookies): opens exactly as left — the
       // hidden-by-default tools stay shown because the record wins.
-      expect(htmlChromeModule.getHtmlChromeState()).toEqual({
+      expect(getHtmlChrome().getHtmlChromeState()).toEqual({
         sidebarOpen: true,
         panelOpen: true,
         toolsHidden: false,
@@ -153,12 +147,12 @@ describe.if(hasDom)(
     });
 
     test("a hidden-tools state persists across a fresh mount", () => {
-      htmlChromeModule.saveHtmlChromeState({
+      getHtmlChrome().saveHtmlChromeState({
         sidebarOpen: false,
         panelOpen: false,
         toolsHidden: true,
       });
-      expect(htmlChromeModule.getHtmlChromeState()).toEqual({
+      expect(getHtmlChrome().getHtmlChromeState()).toEqual({
         sidebarOpen: false,
         panelOpen: false,
         toolsHidden: true,
@@ -166,17 +160,17 @@ describe.if(hasDom)(
     });
 
     test('a "user re-closed everything but kept the tools" state persists too', () => {
-      htmlChromeModule.saveHtmlChromeState({
+      getHtmlChrome().saveHtmlChromeState({
         sidebarOpen: true,
         panelOpen: true,
         toolsHidden: true,
       });
-      htmlChromeModule.saveHtmlChromeState({
+      getHtmlChrome().saveHtmlChromeState({
         sidebarOpen: false,
         panelOpen: false,
         toolsHidden: false,
       });
-      expect(htmlChromeModule.getHtmlChromeState()).toEqual({
+      expect(getHtmlChrome().getHtmlChromeState()).toEqual({
         sidebarOpen: false,
         panelOpen: false,
         toolsHidden: false,
@@ -197,7 +191,7 @@ describe.if(hasDom)("shouldRestoreHtmlChrome (entry, not every render)", () => {
     isHtmlSurface: boolean;
     wasHtmlSurface: boolean;
     suppressed: boolean;
-  }) => htmlChromeModule.shouldRestoreHtmlChrome(c);
+  }) => getHtmlChrome().shouldRestoreHtmlChrome(c);
 
   test("arriving on an HTML surface restores", () => {
     expect(restore()).toBe(true);
@@ -233,7 +227,7 @@ describe.if(hasDom)(
 
     test("an ordinary HTML session records all three halves", () => {
       expect(
-        htmlChromeModule.mergeHtmlChromeState({
+        getHtmlChrome().mergeHtmlChromeState({
           persisted,
           live,
           sideSurfacesOwned: false,
@@ -248,7 +242,7 @@ describe.if(hasDom)(
       // same thing everywhere — and suppressing that half is what made the
       // hidden-by-default tools permanent in folder sessions.
       expect(
-        htmlChromeModule.mergeHtmlChromeState({
+        getHtmlChrome().mergeHtmlChromeState({
           persisted,
           live,
           sideSurfacesOwned: true,

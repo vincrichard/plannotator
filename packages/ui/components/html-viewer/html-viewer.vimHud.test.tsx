@@ -219,7 +219,7 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
       if (clipboardDescriptor) {
         Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
       } else {
-        delete (navigator as Navigator & { clipboard?: Clipboard }).clipboard;
+        Reflect.deleteProperty(navigator, "clipboard");
       }
     }
   });

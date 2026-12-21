@@ -37,17 +37,17 @@ interface AnnotationToolbarProps {
   onAnnotate: (type: AnnotationType) => void;
   onClose: () => void;
   /** Called when user wants to write a comment (opens CommentPopover in parent) */
-  onRequestComment?: (initialChar?: string) => void;
+  onRequestComment?: ((initialChar?: string) => void) | undefined;
   /** Called when a quick label chip is selected */
-  onQuickLabel?: (label: QuickLabel) => void;
+  onQuickLabel?: ((label: QuickLabel) => void) | undefined;
   /** Text to copy when the button is clicked */
-  copyText?: string;
+  copyText?: string | undefined;
   /** Comment-only surfaces (HTML / live-app viewer): hide the Delete action,
    *  the quick-label picker, and the Alt+digit label shortcuts. A provided
    *  onQuickLabel then renders ONLY the hardcoded 👍 "Looks good" button —
    *  the one label affordance restored to these surfaces. Markdown surfaces
    *  keep the full toolbar. */
-  commentOnly?: boolean;
+  commentOnly?: boolean | undefined;
   /**
    * Opt-in host capability: the host's own commands for this selection,
    * rendered as ONE wand button (`data-selection-actions`) that opens the
@@ -56,28 +56,28 @@ interface AnnotationToolbarProps {
    * the package creates no annotation — the host decides what an action means.
    * Absent or empty → no button, no dropdown: today's toolbar.
    */
-  selectionActions?: SelectionAction[];
+  selectionActions?: SelectionAction[] | undefined;
   /**
    * Opt-in host capability: the glyph on the `selectionActions` button, so a
    * host can match the wand it draws elsewhere. Absent → the package's own
    * wand. Nothing else about the button changes (name, data attribute, size).
    */
-  selectionActionsIcon?: React.ReactNode;
+  selectionActionsIcon?: React.ReactNode | undefined;
   /**
    * Whether the package's own quick labels are offered (default true).
    * `false` hides the Zap picker button and the Alt+digit label shortcuts on
    * this toolbar. The one-click 👍 is a separate affordance and is unaffected.
    */
-  quickLabels?: boolean;
+  quickLabels?: boolean | undefined;
   /** Hide the copy button (set when a keyboard copy handler exists) */
-  hideCopyButton?: boolean;
+  hideCopyButton?: boolean | undefined;
   /** Close toolbar when element scrolls out of viewport */
-  closeOnScrollOut?: boolean;
+  closeOnScrollOut?: boolean | undefined;
   /** Exit animation state */
-  isExiting?: boolean;
+  isExiting?: boolean | undefined;
   /** Hover callbacks for code block behavior */
-  onMouseEnter?: () => void;
-  onMouseLeave?: () => void;
+  onMouseEnter?: (() => void) | undefined;
+  onMouseLeave?: (() => void) | undefined;
 }
 
 export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
@@ -209,8 +209,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
         if (!commentOnly && quickLabelsEnabled) {
           const digit = Number.parseInt(e.code.slice(5), 10);
           const index = quickLabelIndexForDigit(digit);
-          if (index < quickLabels.length) {
-            onQuickLabel?.(quickLabels[index]);
+          const label = quickLabels[index];
+          if (label) {
+            onQuickLabel?.(label);
           }
         }
         return;
@@ -271,14 +272,15 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
   const translateX = isCentered ? " translateX(-50%)" : "";
 
   const style: React.CSSProperties & {
-    "--pn-annotation-toolbar-anchor-x"?: string;
+    "--pn-annotation-toolbar-anchor-x"?: string | undefined;
   } = {
     top: position.top,
-    "--pn-annotation-toolbar-anchor-x": isCentered
-      ? `${position.left}px`
-      : undefined,
     ...(isCentered
-      ? { left: position.left, transform: "translateX(-50%)" }
+      ? {
+          "--pn-annotation-toolbar-anchor-x": `${position.left}px`,
+          left: position.left,
+          transform: "translateX(-50%)",
+        }
       : { right: position.right }),
     animation: isExiting
       ? "annotation-toolbar-out 0.15s ease-in forwards"

@@ -350,11 +350,16 @@ describe("useEditableDocuments return identity", () => {
         forceRender();
       });
       expect(seen.length).toBeGreaterThanOrEqual(2);
+      const first = seen[0];
+      const before = seen[seen.length - 1];
+      if (!first || !before) {
+        throw new Error("Expected at least two renders");
+      }
       // A re-render with no document state change keeps the same identity.
-      expect(seen[seen.length - 1]).toBe(seen[0]);
+      expect(before).toBe(first);
 
       await act(async () => {
-        seen[seen.length - 1].openDocument({
+        before.openDocument({
           key: KEY,
           text: "a\n",
           sourceSave: SOURCE_A,
@@ -362,8 +367,11 @@ describe("useEditableDocuments return identity", () => {
       });
       // A real state change still produces a new object so consumers react.
       const after = seen[seen.length - 1];
-      expect(after).not.toBe(seen[0]);
-      expect(after.version).toBeGreaterThan(seen[0].version);
+      if (!after) {
+        throw new Error("Expected render after openDocument");
+      }
+      expect(after).not.toBe(first);
+      expect(after.version).toBeGreaterThan(first.version);
     }
   );
 });

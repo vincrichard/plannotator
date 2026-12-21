@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { at } from "../test-setup/assert";
 import {
   fetchSkillCatalog,
   getCachedSkillCatalog,
@@ -65,7 +66,7 @@ describe("fetchSkillCatalog", () => {
       "plannotator-review",
       "weird-root",
     ]);
-    expect(skills[2].root).toBe("universal");
+    expect(at(skills, 2).root).toBe("universal");
 
     // The export seam sees the same catalog.
     expect(skillReferenceExportBlock("use $write-better")).toContain(

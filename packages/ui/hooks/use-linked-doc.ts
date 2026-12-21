@@ -91,25 +91,28 @@ export interface UseLinkedDocOptions {
   sidebar: { open: (tab?: SidebarTab) => void };
   /** Absolute path of the primary document — enables getDocAnnotations() to include
    *  stashed original-file annotations when viewing a linked doc. */
-  sourceFilePath?: string;
+  sourceFilePath?: string | undefined;
   /** Whether the primary document was converted from HTML/URL — propagated to the
    *  stashed entry so feedback caveats survive cross-doc navigation. */
-  sourceConverted?: boolean;
+  sourceConverted?: boolean | undefined;
   /** Snapshot live editor state before linked/folder navigation swaps documents. */
-  onBeforeNavigate?: () => void;
+  onBeforeNavigate?: (() => void) | undefined;
   /** Let the host initialize/restore editable document state and optionally
    *  override the markdown displayed for this file. */
-  onDocumentLoaded?: (doc: LinkedDocLoadData) => string | undefined;
+  onDocumentLoaded?:
+    | ((doc: LinkedDocLoadData) => string | undefined)
+    | undefined;
   /** Notify the host after any fetched or already-loaded destination has been
    *  activated, including HTML documents and backlinks to the source. */
-  onDocumentActivated?: (doc: LinkedDocLoadData & { filepath: string }) => void;
+  onDocumentActivated?:
+    | ((doc: LinkedDocLoadData & { filepath: string }) => void)
+    | undefined;
   /** Read current host-owned text when caching a linked doc. */
-  getDocumentMarkdown?: (
-    filepath: string,
-    fallback?: string
-  ) => string | undefined;
+  getDocumentMarkdown?:
+    | ((filepath: string, fallback?: string) => string | undefined)
+    | undefined;
   /** Let the host restore any state that was suspended while a linked doc was active. */
-  onAfterBack?: () => void;
+  onAfterBack?: (() => void) | undefined;
 }
 
 interface SavedPlanState {
@@ -125,14 +128,14 @@ interface SavedPlanState {
 export interface CachedDocState {
   annotations: Annotation[];
   globalAttachments: ImageAttachment[];
-  markdown?: string;
-  isConverted?: boolean;
+  markdown?: string | undefined;
+  isConverted?: boolean | undefined;
   /** Version-diff baseline captured the first time this document was
    *  activated — see LinkedDocLoadData. Persisted here so re-opening the
    *  same document later in the session reuses it instead of losing it (or
    *  needing to re-fetch it) once the fresh /api/doc data is gone. */
-  previousPlan?: string | null;
-  versionInfo?: VersionInfo | null;
+  previousPlan?: string | null | undefined;
+  versionInfo?: VersionInfo | null | undefined;
 }
 
 /**
@@ -255,10 +258,10 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
 
   const [linkedDoc, setLinkedDoc] = useState<{
     filepath: string;
-    isConverted?: boolean;
-    markdown?: string;
-    previousPlan?: string | null;
-    versionInfo?: VersionInfo | null;
+    isConverted?: boolean | undefined;
+    markdown?: string | undefined;
+    previousPlan?: string | null | undefined;
+    versionInfo?: VersionInfo | null | undefined;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -354,9 +357,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
       data: LinkedDocLoadData & { filepath: string },
       targetTab?: SidebarTab,
       options: {
-        snapshotCurrent?: boolean;
-        notifyDocumentLoaded?: boolean;
-        revealSidebar?: boolean;
+        snapshotCurrent?: boolean | undefined;
+        notifyDocumentLoaded?: boolean | undefined;
+        revealSidebar?: boolean | undefined;
       } = {}
     ) => {
       const snapshotCurrent = options.snapshotCurrent ?? true;

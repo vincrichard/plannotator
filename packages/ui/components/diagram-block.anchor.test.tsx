@@ -34,6 +34,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
+import { at, must } from "../test-setup/assert";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import { AnnotationType } from "../types";
 import type { Annotation, Block } from "../types";
@@ -183,12 +184,18 @@ function fence(): Block {
   return block;
 }
 
+function getHost(): HTMLElement {
+  return must(host, "host");
+}
+
 async function mount(element: React.ReactElement): Promise<void> {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const nextHost = document.createElement("div");
+  host = nextHost;
+  document.body.append(nextHost);
+  const nextRoot = createRoot(nextHost);
+  root = nextRoot;
   await act(async () => {
-    root.render(element);
+    nextRoot.render(element);
   });
 }
 
@@ -228,8 +235,8 @@ function pointer(type: string, target: Element): void {
   );
 }
 
-async function clickNodeD(scope: ParentNode): Promise<void> {
-  const node = scope.querySelector('[id$="-flowchart-D-1"]');
+async function clickNodeD(scope: ParentNode | null): Promise<void> {
+  const node = must(scope, "scope").querySelector('[id$="-flowchart-D-1"]');
   if (node === null) {
     throw new Error("no node D");
   }
@@ -239,18 +246,23 @@ async function clickNodeD(scope: ParentNode): Promise<void> {
   });
 }
 
-async function typeAndSubmit(scope: ParentNode, text: string): Promise<void> {
-  const textarea = scope.querySelector<HTMLTextAreaElement>(
+async function typeAndSubmit(
+  scope: ParentNode | null,
+  text: string
+): Promise<void> {
+  const textarea = must(scope, "scope").querySelector<HTMLTextAreaElement>(
     "[data-diagram-composer] textarea"
   );
   if (textarea === null) {
     throw new Error("no composer");
   }
+  const setter = must(
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
+      ?.set,
+    "textarea value setter"
+  );
   await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value"
-    ).set.call(textarea, text);
+    setter.call(textarea, text);
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
     textarea.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -277,20 +289,24 @@ describe.if(hasDom)(
         />
       );
       await waitFor(() => {
-        expect(host.querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
+        expect(
+          getHost().querySelector('[id$="-flowchart-D-1"]')
+        ).not.toBeNull();
       });
-      await clickNodeD(host);
+      await clickNodeD(getHost());
       await waitFor(() => {
-        expect(host.querySelector("[data-diagram-composer]")).not.toBeNull();
+        expect(
+          getHost().querySelector("[data-diagram-composer]")
+        ).not.toBeNull();
       });
       expect(
-        host.querySelector("[data-diagram-composer]").textContent
+        getHost().querySelector("[data-diagram-composer]")?.textContent
       ).toContain(`line ${D_DOCUMENT_LINE}`);
-      await typeAndSubmit(host, "Rename this step");
+      await typeAndSubmit(getHost(), "Rename this step");
       await waitFor(() => {
         expect(added).toHaveLength(1);
       });
-      const ann = added[0];
+      const ann = at(added, 0);
       expect(ann.blockId).toBe(block.id);
       expect(ann.type).toBe(AnnotationType.COMMENT);
       expect(ann.text).toBe("Rename this step");
@@ -359,15 +375,17 @@ describe.if(hasDom)(
         </DiagramAnchorClaimsContext.Provider>
       );
       await waitFor(() => {
-        expect(host.querySelector('[data-diagram-badge="a1"]')).not.toBeNull();
+        expect(
+          getHost().querySelector('[data-diagram-badge="a1"]')
+        ).not.toBeNull();
       });
-      expect(host.querySelector('[data-diagram-badge="a2"]')).toBeNull();
+      expect(getHost().querySelector('[data-diagram-badge="a2"]')).toBeNull();
       // Another fence's comment is not this block's.
-      expect(host.querySelector('[data-diagram-badge="a3"]')).toBeNull();
+      expect(getHost().querySelector('[data-diagram-badge="a3"]')).toBeNull();
       await waitFor(() => {
         expect(reports.length).toBeGreaterThan(0);
       });
-      const last = reports[reports.length - 1];
+      const last = at(reports, reports.length - 1);
       expect([...last.attempted].sort()).toEqual(["a1", "a2"]);
       expect(last.unanchored).toEqual(["a2"]);
     });
@@ -384,11 +402,13 @@ describe.if(hasDom)(
         />
       );
       await waitFor(() => {
-        expect(host.querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
+        expect(
+          getHost().querySelector('[id$="-flowchart-D-1"]')
+        ).not.toBeNull();
       });
-      await clickNodeD(host);
+      await clickNodeD(getHost());
       await settle();
-      expect(host.querySelector("[data-diagram-composer]")).toBeNull();
+      expect(getHost().querySelector("[data-diagram-composer]")).toBeNull();
       expect(added).toEqual([]);
     });
 
@@ -403,28 +423,37 @@ describe.if(hasDom)(
         />
       );
       await waitFor(() => {
-        expect(host.querySelector("[data-diagram-expand]")).not.toBeNull();
+        expect(getHost().querySelector("[data-diagram-expand]")).not.toBeNull();
       });
       await act(async () => {
-        host.querySelector<HTMLButtonElement>("[data-diagram-expand]").click();
+        must(
+          getHost().querySelector<HTMLButtonElement>("[data-diagram-expand]"),
+          "expand button"
+        ).click();
       });
       await waitFor(() => {
         expect(document.querySelector("[data-diagram-popout]")).not.toBeNull();
       });
-      const popout = document.querySelector("[data-diagram-popout]");
+      const popout = must(
+        document.querySelector("[data-diagram-popout]"),
+        "popout"
+      );
       await waitFor(() => {
         expect(popout.querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
       });
       // Two viewers over one fence carry two render ids.
-      expect(popout.querySelector('[id$="-flowchart-D-1"]').id).not.toBe(
-        host.querySelector('[id$="-flowchart-D-1"]').id
+      expect(popout.querySelector('[id$="-flowchart-D-1"]')?.id).not.toBe(
+        getHost().querySelector('[id$="-flowchart-D-1"]')?.id
       );
       await clickNodeD(popout);
       await waitFor(() => {
         expect(popout.querySelector("[data-diagram-composer]")).not.toBeNull();
       });
       await act(async () => {
-        popout.querySelector("[data-diagram-composer] textarea").dispatchEvent(
+        must(
+          popout.querySelector("[data-diagram-composer] textarea"),
+          "popout textarea"
+        ).dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "Escape",
             bubbles: true,
@@ -444,8 +473,8 @@ describe.if(hasDom)(
       await waitFor(() => {
         expect(added).toHaveLength(1);
       });
-      expect(added[0].blockId).toBe(block.id);
-      expect(added[0].diagramAnchor?.id).toBe("D");
+      expect(at(added, 0).blockId).toBe(block.id);
+      expect(at(added, 0).diagramAnchor?.id).toBe("D");
     });
   }
 );
@@ -507,16 +536,16 @@ describe.if(hasDom)("DiagramBlock: comments that name no diagram block", () => {
     );
     await waitFor(() => {
       expect(
-        host.querySelector('#first [data-diagram-badge="e1"]')
+        getHost().querySelector('#first [data-diagram-badge="e1"]')
       ).not.toBeNull();
     });
     // Both diagrams could resolve node D; only the first in document order shows it.
     await waitFor(() => {
       expect(
-        host.querySelector('#second [data-diagram-badge="e1"]')
+        getHost().querySelector('#second [data-diagram-badge="e1"]')
       ).toBeNull();
     });
-    expect(host.querySelector('[data-diagram-badge="e2"]')).toBeNull();
+    expect(getHost().querySelector('[data-diagram-badge="e2"]')).toBeNull();
     await waitFor(() => {
       const unanchored = new Set<string>();
       for (const report of reports) {
@@ -537,20 +566,23 @@ describe.if(hasDom)("DiagramBlock: comments that name no diagram block", () => {
       <MermaidBlock block={block} annotations={[]} onAddAnnotation={noop} />
     );
     await waitFor(() => {
-      expect(host.querySelector("[data-diagram-expand]")).not.toBeNull();
+      expect(getHost().querySelector("[data-diagram-expand]")).not.toBeNull();
     });
     expect(
-      host
+      getHost()
         .querySelector("[data-diagram-block]")
-        .classList.contains("annotation-exclude")
+        ?.classList.contains("annotation-exclude")
     ).toBe(true);
     expect(
-      host
+      getHost()
         .querySelector("[data-diagram-canvas]")
-        .classList.contains("touch-none")
+        ?.classList.contains("touch-none")
     ).toBe(false);
     await act(async () => {
-      host.querySelector<HTMLButtonElement>("[data-diagram-expand]").click();
+      must(
+        getHost().querySelector<HTMLButtonElement>("[data-diagram-expand]"),
+        "expand button"
+      ).click();
     });
     await waitFor(() => {
       expect(
@@ -560,7 +592,7 @@ describe.if(hasDom)("DiagramBlock: comments that name no diagram block", () => {
     expect(
       document
         .querySelector("[data-diagram-popout] [data-diagram-canvas]")
-        .classList.contains("touch-none")
+        ?.classList.contains("touch-none")
     ).toBe(true);
   });
 });

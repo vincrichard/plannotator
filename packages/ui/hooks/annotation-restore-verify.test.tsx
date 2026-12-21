@@ -16,6 +16,7 @@ import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 
@@ -24,7 +25,6 @@ const hasDom = typeof document !== "undefined";
 // web-highlighter reads `window` at module-eval time; import lazily (same
 // pattern as use-annotation-highlighter.test.tsx).
 const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const useAnnotationHighlighter = mod?.useAnnotationHighlighter;
 type HookReturn =
   import("./use-annotation-highlighter").UseAnnotationHighlighterReturn;
 
@@ -49,9 +49,10 @@ function Harness({
 }: {
   resultRef: { current: HookReturn | null };
   verify: boolean;
-  onMismatch?: (ann: Annotation, restored: string) => void;
+  onMismatch?: ((ann: Annotation, restored: string) => void) | undefined;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const { useAnnotationHighlighter } = must(mod, "mod");
   resultRef.current = useAnnotationHighlighter({
     containerRef,
     annotations: [],
@@ -78,17 +79,23 @@ let host: HTMLElement | null = null;
 async function mountHarness(
   verify: boolean,
   onMismatch?: (ann: Annotation, restored: string) => void
-): Promise<{ current: HookReturn | null }> {
-  host = document.createElement("div");
-  document.body.append(host);
+): Promise<{ readonly current: HookReturn }> {
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   const resultRef: { current: HookReturn | null } = { current: null };
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <Harness resultRef={resultRef} verify={verify} onMismatch={onMismatch} />
     );
   });
-  return resultRef;
+  return {
+    get current(): HookReturn {
+      return must(resultRef.current, "hook");
+    },
+  };
 }
 
 function paintedText(hook: HookReturn, id: string): string {
@@ -98,8 +105,9 @@ function paintedText(hook: HookReturn, id: string): string {
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }

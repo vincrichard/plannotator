@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../../test-setup/assert";
 import type { AIProviderOption } from "../../utils/ai-provider";
 
 const hasDom = typeof document !== "undefined";
@@ -39,12 +40,14 @@ const providerWithEffort: AIProviderOption = {
 
 describe.if(hasDom)("AIProviderBar select styling", () => {
   test("all select dropdowns style options to match container theme background", async () => {
-    const { AIProviderBar } = barModule;
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
+    const { AIProviderBar } = must(barModule, "barModule");
+    const el = document.createElement("div");
+    host = el;
+    document.body.append(el);
+    const r = createRoot(el);
+    root = r;
     await act(async () => {
-      root.render(
+      r.render(
         <AIProviderBar
           providers={[providerWithEffort]}
           selectedProviderId={providerWithEffort.id}
@@ -57,7 +60,7 @@ describe.if(hasDom)("AIProviderBar select styling", () => {
       );
     });
 
-    const selects = host.querySelectorAll<HTMLSelectElement>("select");
+    const selects = el.querySelectorAll<HTMLSelectElement>("select");
     expect(selects.length).toBe(3); // provider, model, reasoning effort
 
     for (const select of selects) {
@@ -71,10 +74,12 @@ describe.if(hasDom)('AIProviderBar with "Ask this session"', () => {
   // A server with a session bridge offers only the bridge: there is nothing to
   // choose, so no picker may suggest otherwise (and none can write a cookie).
   test("renders the bridge label and no provider, model or effort picker", async () => {
-    const { AIProviderBar } = barModule;
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
+    const { AIProviderBar } = must(barModule, "barModule");
+    const el = document.createElement("div");
+    host = el;
+    document.body.append(el);
+    const r = createRoot(el);
+    root = r;
     const bridge: AIProviderOption = {
       id: "session-bridge",
       name: "session-bridge",
@@ -87,7 +92,7 @@ describe.if(hasDom)('AIProviderBar with "Ask this session"', () => {
       },
     };
     await act(async () => {
-      root.render(
+      r.render(
         <AIProviderBar
           providers={[bridge]}
           selectedProviderId="codex-sdk"
@@ -99,9 +104,9 @@ describe.if(hasDom)('AIProviderBar with "Ask this session"', () => {
       );
     });
 
-    expect(host.querySelectorAll("select").length).toBe(0);
+    expect(el.querySelectorAll("select").length).toBe(0);
     expect(
-      host.querySelector("[data-ai-provider-session-bridge]")?.textContent
+      el.querySelector("[data-ai-provider-session-bridge]")?.textContent
     ).toContain("Ask this session · Claude Code");
   });
 });
@@ -111,12 +116,14 @@ describe.if(hasDom)("AIProviderBar setup hint (#1814)", () => {
     providers: AIProviderOption[],
     setupHint?: string | null
   ) => {
-    const { AIProviderBar } = barModule;
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
+    const { AIProviderBar } = must(barModule, "barModule");
+    const el = document.createElement("div");
+    host = el;
+    document.body.append(el);
+    const r = createRoot(el);
+    root = r;
     await act(async () => {
-      root.render(
+      r.render(
         <AIProviderBar
           providers={providers}
           selectedProviderId={null}
@@ -127,7 +134,7 @@ describe.if(hasDom)("AIProviderBar setup hint (#1814)", () => {
         />
       );
     });
-    return host.querySelector("[data-ai-ask-session-setup-hint]");
+    return el.querySelector("[data-ai-ask-session-setup-hint]");
   };
 
   // Sentinel text: what matters is that the line appears in both states and is

@@ -14,6 +14,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import type { CommentAskAIContext } from "./comment-popover";
 
 const hasDom = typeof document !== "undefined";
@@ -62,14 +63,17 @@ const settle = () =>
   });
 
 async function mountViewer(asked: CommentAskAIContext[]): Promise<HTMLElement> {
-  const { Viewer } = viewerModule;
-  host = document.createElement("div");
-  document.body.append(host);
+  const { Viewer } = must(viewerModule, "viewerModule");
+  const { parseMarkdownToBlocks } = must(parserModule, "parserModule");
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <Viewer
-        blocks={parserModule.parseMarkdownToBlocks(MARKDOWN)}
+        blocks={parseMarkdownToBlocks(MARKDOWN)}
         markdown={MARKDOWN}
         annotations={[]}
         onAddAnnotation={() => {}}
@@ -89,7 +93,7 @@ async function mountViewer(asked: CommentAskAIContext[]): Promise<HTMLElement> {
     );
   });
   await settle();
-  return host;
+  return el;
 }
 
 /** Select PHRASE inside the block whose text includes `marker`, then end the
@@ -109,14 +113,14 @@ async function selectPhraseIn(
   if (!node) {
     throw new Error(`text node with "${marker}" not found`);
   }
-  const start = node.textContent.indexOf(PHRASE);
+  const start = must(node.textContent, "node.textContent").indexOf(PHRASE);
   const range = document.createRange();
   range.setStart(node, start);
   range.setEnd(node, start + PHRASE.length);
-  const selection = window.getSelection();
+  const selection = must(window.getSelection(), "selection");
   selection.removeAllRanges();
   selection.addRange(range);
-  const article = node.parentElement.closest("article") ?? container;
+  const article = node.parentElement?.closest("article") ?? container;
   await act(async () => {
     article.dispatchEvent(
       new MouseEvent("mouseup", { bubbles: true, cancelable: true })
@@ -164,12 +168,12 @@ describe.if(hasDom)(
       await ask("Why again?");
 
       expect(asked).toHaveLength(1);
-      const context = asked[0];
+      const context = at(asked, 0);
       expect(context.text).toBe(PHRASE);
       expect(context.lineStart).toBe(9);
       expect(context.lineEnd).toBe(9);
 
-      const prompt = chatModule.buildDefaultPrompt({
+      const prompt = must(chatModule, "chatModule").buildDefaultPrompt({
         prompt: "Why again?",
         scope: context,
       });
@@ -184,8 +188,8 @@ describe.if(hasDom)(
       await ask("Why once?");
 
       expect(asked).toHaveLength(1);
-      expect(asked[0].lineStart).toBe(3);
-      expect(asked[0].lineEnd).toBe(3);
+      expect(at(asked, 0).lineStart).toBe(3);
+      expect(at(asked, 0).lineEnd).toBe(3);
     });
   }
 );

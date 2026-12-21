@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { at, must } from "../test-setup/assert";
 import { exportAnnotations, exportCodeFileAnnotations } from "./parser";
 import {
   extractSkillReferences,
@@ -156,16 +157,16 @@ describe("filterSkillCatalog", () => {
 
 describe("insertSkillReference", () => {
   test("replaces the token keeping the typed trigger, adds a trailing space", () => {
-    const trigger = findSkillTrigger("use /wr", 7);
-    const result = insertSkillReference("use /wr", 7, trigger, catalog[0]);
+    const trigger = must(findSkillTrigger("use /wr", 7), "trigger");
+    const result = insertSkillReference("use /wr", 7, trigger, at(catalog, 0));
     expect(result.text).toBe("use /write-better ");
     expect(result.caret).toBe(result.text.length);
   });
 
   test("preserves text after the caret", () => {
     const text = "use $wr and more";
-    const trigger = findSkillTrigger(text, 7);
-    const result = insertSkillReference(text, 7, trigger, catalog[0]);
+    const trigger = must(findSkillTrigger(text, 7), "trigger");
+    const result = insertSkillReference(text, 7, trigger, at(catalog, 0));
     expect(result.text).toBe("use $write-better  and more");
     expect(result.caret).toBe("use $write-better ".length);
   });
@@ -177,7 +178,7 @@ describe("insertSkillReference", () => {
       humanOnly: false,
     };
     const text = "use /ru";
-    const trigger = findSkillTrigger(text, 7);
+    const trigger = must(findSkillTrigger(text, 7), "trigger");
     const result = insertSkillReference(text, 7, trigger, runSkill);
     expect(result.text).toBe("use $run ");
     expect(
@@ -444,9 +445,12 @@ describe("extractSkillReferences — `/` prose guard (HTTP verbs and modal auxil
   });
 
   test("menu insertion after a guarded word switches / to $ so the reference survives", () => {
-    const simplify = proseCatalog.find((s) => s.name === "simplify");
+    const simplify = must(
+      proseCatalog.find((s) => s.name === "simplify"),
+      "simplify"
+    );
     const text = "could /sim";
-    const trigger = findSkillTrigger(text, text.length);
+    const trigger = must(findSkillTrigger(text, text.length), "trigger");
     const result = insertSkillReference(text, text.length, trigger, simplify);
     expect(result.text).toBe("could $simplify ");
     expect(
@@ -455,8 +459,8 @@ describe("extractSkillReferences — `/` prose guard (HTTP verbs and modal auxil
   });
 
   test("menu insertion elsewhere keeps the typed / trigger", () => {
-    const trigger = findSkillTrigger("use /wr", 7);
-    const result = insertSkillReference("use /wr", 7, trigger, catalog[0]);
+    const trigger = must(findSkillTrigger("use /wr", 7), "trigger");
+    const result = insertSkillReference("use /wr", 7, trigger, at(catalog, 0));
     expect(result.text).toBe("use /write-better ");
   });
 });
@@ -466,8 +470,10 @@ describe("findSkillReferenceTokens", () => {
     const text = "Apply /write-better here.";
     const tokens = findSkillReferenceTokens(text, catalog);
     expect(tokens).toHaveLength(1);
-    expect(text.slice(tokens[0].start, tokens[0].end)).toBe("/write-better");
-    expect(tokens[0].entry.name).toBe("write-better");
+    expect(text.slice(at(tokens, 0).start, at(tokens, 0).end)).toBe(
+      "/write-better"
+    );
+    expect(at(tokens, 0).entry.name).toBe("write-better");
   });
 
   test("repeated references produce one token each (no dedupe)", () => {
@@ -482,7 +488,9 @@ describe("findSkillReferenceTokens", () => {
   test("a sentence-final period stays outside the span", () => {
     const text = "use $humanizer.";
     const tokens = findSkillReferenceTokens(text, catalog);
-    expect(text.slice(tokens[0].start, tokens[0].end)).toBe("$humanizer");
+    expect(text.slice(at(tokens, 0).start, at(tokens, 0).end)).toBe(
+      "$humanizer"
+    );
   });
 
   test("non-references produce no tokens", () => {
@@ -875,7 +883,7 @@ describe("marker neutralization — a skill body cannot imitate our own structur
       String.fromCharCode(0x20_0b)
     );
     expect(neutralizeSkillMarkerLines(zwsp)).toBe(NEUTRALIZED + zwsp);
-    expect(zwsp).toBe(forgeries[0]);
+    expect(zwsp).toBe(at(forgeries, 0));
   });
 
   test("decorated marker lookalikes are neutralized (reproduced misses)", () => {

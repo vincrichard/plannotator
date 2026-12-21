@@ -164,9 +164,14 @@ describe.skipIf(!hasDom)("useToolset", () => {
       />
     );
     expect(ctx.registrations).toBe(before);
-    const response = (await ctx.tools
-      .get("plannotator.echo")
-      .execute({}, { signal: new AbortController().signal })) as {
+    const echoTool = ctx.tools.get("plannotator.echo");
+    if (!echoTool) {
+      throw new Error("missing plannotator.echo tool");
+    }
+    const response = (await echoTool.execute(
+      {},
+      { signal: new AbortController().signal }
+    )) as {
       data: string;
     };
     expect(response.data).toBe("two");

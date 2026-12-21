@@ -40,11 +40,13 @@ const info = (over: Partial<UpdateInfo>): UpdateInfo => ({
 });
 
 function render(updateInfo: UpdateInfo | null) {
-  host = document.createElement("div");
-  document.body.append(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   act(() => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <MenuVersionSection
         appVersion="0.28.10"
         updateInfo={updateInfo}

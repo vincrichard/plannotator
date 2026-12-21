@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 
+import { at, must } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 
@@ -13,7 +14,8 @@ const hasDom = typeof document !== "undefined";
 // `bun test`. Import it lazily so this file loads cleanly when the DOM tests
 // are skipped (CI); DOM_TESTS=1 supplies a real DOM and the real module.
 const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const useAnnotationHighlighter = mod?.useAnnotationHighlighter;
+const getUseAnnotationHighlighter = () =>
+  must(mod, "use-annotation-highlighter module").useAnnotationHighlighter;
 
 function Harness({
   mode,
@@ -23,7 +25,7 @@ function Harness({
   onAdd: (ann: Annotation) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const hook = useAnnotationHighlighter({
+  const hook = getUseAnnotationHighlighter()({
     containerRef,
     annotations: [],
     selectedAnnotationId: null,
@@ -88,7 +90,7 @@ function SelectionProbeHarness({
   onSelect: (id: string | null) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  useAnnotationHighlighter({
+  getUseAnnotationHighlighter()({
     containerRef,
     annotations: [],
     selectedAnnotationId: null,
@@ -198,8 +200,10 @@ describe("useAnnotationHighlighter math annotations", () => {
         );
       });
 
-      const math = host.querySelector<HTMLElement>(".math-annotatable");
-      expect(math).toBeTruthy();
+      const math = must(
+        host.querySelector<HTMLElement>(".math-annotatable"),
+        "math"
+      );
 
       await act(async () => {
         math.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
@@ -207,9 +211,9 @@ describe("useAnnotationHighlighter math annotations", () => {
       });
 
       expect(annotations).toHaveLength(1);
-      expect(annotations[0].type).toBe(AnnotationType.DELETION);
-      expect(annotations[0].blockId).toBe("block-1");
-      expect(annotations[0].originalText).toBe("E = mc^2");
+      expect(at(annotations, 0).type).toBe(AnnotationType.DELETION);
+      expect(at(annotations, 0).blockId).toBe("block-1");
+      expect(at(annotations, 0).originalText).toBe("E = mc^2");
       expect(math.dataset.mathAnnotation).toBe("true");
       expect(math.classList.contains("annotation-highlight")).toBe(true);
       expect(math.classList.contains("math-inline-annotation")).toBe(true);
@@ -236,48 +240,50 @@ describe("useAnnotationHighlighter math annotations", () => {
         );
       });
 
-      const before = host.querySelector<HTMLElement>(
-        '[data-testid="text-before"]'
+      const before = must(
+        host.querySelector<HTMLElement>('[data-testid="text-before"]'),
+        "text-before"
       );
-      const after = host.querySelector<HTMLElement>(
-        '[data-testid="text-after"]'
+      const after = must(
+        host.querySelector<HTMLElement>('[data-testid="text-after"]'),
+        "text-after"
       );
-      const math = host.querySelector<HTMLElement>(".math-annotatable");
-      expect(before).toBeTruthy();
-      expect(after).toBeTruthy();
-      expect(math).toBeTruthy();
+      const math = must(
+        host.querySelector<HTMLElement>(".math-annotatable"),
+        "math"
+      );
 
       const range = document.createRange();
-      range.setStart(before.firstChild, 0);
-      range.setEnd(after.firstChild, " is".length);
+      range.setStart(must(before.firstChild, "before text"), 0);
+      range.setEnd(must(after.firstChild, "after text"), " is".length);
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
 
-      const trigger = host.querySelector<HTMLButtonElement>(
-        '[data-testid="trigger-range"]'
+      const trigger = must(
+        host.querySelector<HTMLButtonElement>('[data-testid="trigger-range"]'),
+        "trigger-range"
       );
-      expect(trigger).toBeTruthy();
 
       await act(async () => {
         trigger.click();
       });
 
-      const submit = host.querySelector<HTMLButtonElement>(
-        '[data-testid="submit-comment"]'
+      const submit = must(
+        host.querySelector<HTMLButtonElement>('[data-testid="submit-comment"]'),
+        "submit-comment"
       );
-      expect(submit).toBeTruthy();
 
       await act(async () => {
         submit.click();
       });
 
       expect(annotations).toHaveLength(1);
-      expect(annotations[0].type).toBe(AnnotationType.COMMENT);
-      expect(annotations[0].mathTargets).toEqual([
+      expect(at(annotations, 0).type).toBe(AnnotationType.COMMENT);
+      expect(at(annotations, 0).mathTargets).toEqual([
         { blockId: "block-1", tex: "E = mc^2", displayMode: false },
       ]);
-      expect(math.dataset.bindId).toBe(annotations[0].id);
+      expect(math.dataset.bindId).toBe(at(annotations, 0).id);
       expect(math.dataset.mathAnnotation).toBe("true");
       expect(math.classList.contains("annotation-highlight")).toBe(true);
       expect(math.classList.contains("math-inline-annotation")).toBe(true);
@@ -307,17 +313,19 @@ describe("useAnnotationHighlighter math annotations", () => {
         );
       });
 
-      const math = host.querySelector<HTMLElement>(".math-annotatable");
-      const after = host.querySelector<HTMLElement>(
-        '[data-testid="text-after"]'
+      const math = must(
+        host.querySelector<HTMLElement>(".math-annotatable"),
+        "math"
       );
-      expect(math).toBeTruthy();
-      expect(after).toBeTruthy();
+      const after = must(
+        host.querySelector<HTMLElement>('[data-testid="text-after"]'),
+        "text-after"
+      );
 
       // Anchor inside the formula, focus spilled to the start of the trailing prose.
       const range = document.createRange();
-      range.setStart(math.firstChild, 0);
-      range.setEnd(after.firstChild, 0);
+      range.setStart(must(math.firstChild, "math text"), 0);
+      range.setEnd(must(after.firstChild, "after text"), 0);
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
@@ -341,17 +349,17 @@ describe("useAnnotationHighlighter math annotations", () => {
       expect(math.classList.contains("comment")).toBe(true);
 
       // …and offered a comment popover; submitting it styles the whole formula.
-      const submit = host.querySelector<HTMLButtonElement>(
-        '[data-testid="submit-comment"]'
+      const submit = must(
+        host.querySelector<HTMLButtonElement>('[data-testid="submit-comment"]'),
+        "submit-comment"
       );
-      expect(submit).toBeTruthy();
       await act(async () => {
         submit.click();
       });
 
       expect(annotations).toHaveLength(1);
-      expect(annotations[0].type).toBe(AnnotationType.COMMENT);
-      expect(annotations[0].originalText).toBe("E = mc^2");
+      expect(at(annotations, 0).type).toBe(AnnotationType.COMMENT);
+      expect(at(annotations, 0).originalText).toBe("E = mc^2");
       expect(math.dataset.mathAnnotation).toBe("true");
       expect(math.classList.contains("annotation-highlight")).toBe(true);
       expect(math.classList.contains("comment")).toBe(true);
@@ -377,20 +385,22 @@ describe("useAnnotationHighlighter math annotations", () => {
         );
       });
 
-      const before = host.querySelector<HTMLElement>(
-        '[data-testid="text-before"]'
+      const before = must(
+        host.querySelector<HTMLElement>('[data-testid="text-before"]'),
+        "text-before"
       );
-      const after = host.querySelector<HTMLElement>(
-        '[data-testid="text-after"]'
+      const after = must(
+        host.querySelector<HTMLElement>('[data-testid="text-after"]'),
+        "text-after"
       );
-      const math = host.querySelector<HTMLElement>(".math-annotatable");
-      expect(before).toBeTruthy();
-      expect(after).toBeTruthy();
-      expect(math).toBeTruthy();
+      const math = must(
+        host.querySelector<HTMLElement>(".math-annotatable"),
+        "math"
+      );
 
       const range = document.createRange();
-      range.setStart(before.firstChild, 0);
-      range.setEnd(after.firstChild, " is".length);
+      range.setStart(must(before.firstChild, "before text"), 0);
+      range.setEnd(must(after.firstChild, "after text"), " is".length);
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);

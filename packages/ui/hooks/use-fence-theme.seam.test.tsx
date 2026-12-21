@@ -34,8 +34,9 @@ let root: Root | null = null;
 afterEach(() => {
   resetFenceThemeResolver();
   if (root) {
+    const r = root;
     act(() => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -52,9 +53,10 @@ function renderFenceTheme(): string {
   }
   const host = document.createElement("div");
   document.body.append(host);
-  root = createRoot(host);
+  const r = createRoot(host);
+  root = r;
   act(() => {
-    root.render(<Probe />);
+    r.render(<Probe />);
   });
   return seen;
 }
@@ -80,8 +82,9 @@ describe("fence theme seam", () => {
       // Outside a ThemeProvider the default context is the plannotator palette, dark.
       expect(renderFenceTheme()).toBe("pierre-dark");
       if (root) {
+        const r = root;
         act(() => {
-          root.unmount();
+          r.unmount();
         });
         root = null;
       }

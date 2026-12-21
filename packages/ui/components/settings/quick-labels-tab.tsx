@@ -110,6 +110,9 @@ export const QuickLabelsTab: React.FC = () => {
       return;
     }
     const row = rows[index];
+    if (!row) {
+      return;
+    }
     commit(moveQuickLabel(rows, index, to));
     pendingFocus.current = { key: row.key, target: delta < 0 ? "up" : "down" };
     const digit = quickLabelShortcutDigit(to);
@@ -153,7 +156,19 @@ export const QuickLabelsTab: React.FC = () => {
   }, [rows]);
 
   const saveTip = (key: string) => {
-    updateLabel(key, { tip: editingTipValue || undefined });
+    const trimmedTip = editingTipValue;
+    commit(
+      rows.map((row) => {
+        if (row.key !== key) {
+          return row;
+        }
+        if (trimmedTip) {
+          return { ...row, label: { ...row.label, tip: trimmedTip } };
+        }
+        const { tip: _dropped, ...restLabel } = row.label;
+        return { ...row, label: restLabel };
+      })
+    );
     setEditingTipKey(null);
   };
 

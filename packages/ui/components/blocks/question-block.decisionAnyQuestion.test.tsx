@@ -25,6 +25,7 @@ import React, { useState, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../../test-setup/assert";
 import { parseMarkdownToBlocks } from "../../utils/parser";
 import { BlockRenderer } from "../block-renderer";
 
@@ -147,9 +148,14 @@ afterEach(async () => {
   }
 });
 
-const cards = (el: HTMLElement) => [
-  ...el.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]"),
-];
+const cards = (
+  el: HTMLElement
+): [HTMLFieldSetElement, HTMLFieldSetElement, HTMLFieldSetElement] => {
+  const found = [
+    ...el.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]"),
+  ];
+  return [at(found, 0), at(found, 1), at(found, 2)];
+};
 const toggle = (card: HTMLElement) =>
   card.querySelector<HTMLButtonElement>(
     "button[data-question-decision-toggle]"
@@ -163,9 +169,13 @@ const decisionRow = (card: HTMLElement) =>
 const hasTagText = (card: HTMLElement) =>
   (card.textContent ?? "").includes("Records a decision");
 
-async function click(el: Element) {
+async function click(el: Element | null | undefined) {
+  const target = must(el, "click target");
+  if (!(target instanceof HTMLElement)) {
+    throw new Error("Expected HTMLElement click target");
+  }
   await act(async () => {
-    (el as HTMLElement).click();
+    target.click();
   });
 }
 
@@ -244,9 +254,8 @@ describe("decision recording on a question without a decision line", () => {
       const toggles: [string, boolean][] = [];
       const el = await mount(<Host toggles={toggles} withOpener={false} />);
       const plain = cards(el)[0];
-      const key = plain.dataset.questionKey;
-      const button = toggle(plain);
-      expect(button !== null).toBe(true);
+      const key = must(plain.dataset.questionKey, "questionKey");
+      const button = must(toggle(plain), "toggle button");
       expect(button.getAttribute("aria-pressed")).toBe("false");
       expect(button.style.outlineStyle).toBe("dotted");
       expect(plain.dataset.questionDecisionRecording).toBe("off");
@@ -255,8 +264,8 @@ describe("decision recording on a question without a decision line", () => {
       await click(button);
       expect(toggles).toEqual([[key, true]]);
       const on = cards(el)[0];
-      expect(toggle(on).getAttribute("aria-pressed")).toBe("true");
-      expect(toggle(on).getAttribute("style") === null).toBe(true);
+      expect(must(toggle(on)).getAttribute("aria-pressed")).toBe("true");
+      expect(must(toggle(on)).getAttribute("style") === null).toBe(true);
       expect(decisionRow(on)?.textContent).toContain(
         "Answering this records a decision"
       );
@@ -298,16 +307,14 @@ describe("the separate opener for the host decision card", () => {
       const opened: [string, HTMLElement][] = [];
       const el = await mount(<Host toggles={toggles} opened={opened} />);
       const flagged = cards(el)[1];
-      const key = flagged.dataset.questionKey;
-      const sw = toggle(flagged);
-      const words = opener(flagged);
-      expect(sw !== null && words !== null).toBe(true);
+      const key = must(flagged.dataset.questionKey, "questionKey");
+      const sw = must(toggle(flagged), "toggle switch");
+      const words = must(opener(flagged), "opener words");
       // Siblings in one tag, never one inside the other.
       expect(sw.contains(words) || words.contains(sw)).toBe(false);
-      expect(sw.parentElement === words.parentElement).toBe(true);
-      expect(sw.parentElement.hasAttribute("data-question-decision-tag")).toBe(
-        true
-      );
+      const swParent = must(sw.parentElement, "switch parent");
+      expect(swParent === words.parentElement).toBe(true);
+      expect(swParent.hasAttribute("data-question-decision-tag")).toBe(true);
       expect(sw.getAttribute("aria-pressed")).toBe("true");
       expect(sw.getAttribute("aria-label")).toBe("Record as a decision");
       expect(words.getAttribute("aria-haspopup")).toBe("dialog");
@@ -316,8 +323,8 @@ describe("the separate opener for the host decision card", () => {
 
       await click(words);
       expect(opened.length).toBe(1);
-      expect(opened[0][0]).toBe(key);
-      expect(opened[0][1] === words).toBe(true);
+      expect(at(opened, 0)[0]).toBe(key);
+      expect(at(opened, 0)[1] === words).toBe(true);
       expect(toggles).toEqual([]);
 
       await click(sw);
@@ -326,12 +333,16 @@ describe("the separate opener for the host decision card", () => {
       // Off: the whole tag draws off, and the words still open the card (the
       // host decides what an off question's card does).
       const off = cards(el)[1];
-      expect(toggle(off).parentElement.style.outlineStyle).toBe("dotted");
+      const offParent = must(
+        must(toggle(off), "off toggle").parentElement,
+        "off toggle parent"
+      );
+      expect(offParent.style.outlineStyle).toBe("dotted");
       expect(off.dataset.questionDecisionRecording).toBe("off");
       // The fade is in the color (a color-mix(), which happy-dom drops, so it is
       // checked in Chromium), never `opacity` on the tag: that would also fade
       // the focus ring its switch and words draw.
-      expect(toggle(off).parentElement.style.opacity).toBe("");
+      expect(offParent.style.opacity).toBe("");
       expect(decisionRow(off) === null).toBe(true);
       await click(opener(off));
       expect(opened.length).toBe(2);
@@ -344,11 +355,13 @@ describe("the separate opener for the host decision card", () => {
       const el = await mount(<Host toggles={[]} opened={[]} />);
       const plain = cards(el)[0];
       const order = tabbables(plain);
-      const sw = order.indexOf(toggle(plain));
-      const words = order.indexOf(opener(plain));
+      const swEl = must(toggle(plain), "toggle switch");
+      const wordsEl = must(opener(plain), "opener words");
+      const sw = order.indexOf(swEl);
+      const words = order.indexOf(wordsEl);
       expect(sw !== -1 && words !== -1).toBe(true);
       expect(words).toBe(sw + 1);
-      for (const target of [toggle(plain), opener(plain)]) {
+      for (const target of [swEl, wordsEl]) {
         expect(target.tagName).toBe("BUTTON");
         expect(target.type).toBe("button");
         expect(target.className).toContain("focus-visible:ring-2");
@@ -388,7 +401,9 @@ describe("the separate opener for the host decision card", () => {
       expect(
         flagged.querySelector("[data-question-decision-tag]") === null
       ).toBe(true);
-      expect(toggle(flagged).textContent).toBe("Records a decision");
+      expect(must(toggle(flagged), "toggle").textContent).toBe(
+        "Records a decision"
+      );
     }
   );
 });
@@ -411,7 +426,7 @@ describe("read-only and no-prop cards", () => {
     expect(cards(el)[0].querySelector("button") === null).toBe(true);
 
     // Viewer drops both handlers under readOnly even with an answer handler.
-    const { Viewer } = viewerModule;
+    const { Viewer } = must(viewerModule, "viewer module");
     const blocks = parseMarkdownToBlocks(DOC);
     const v = await mount(
       <Viewer
@@ -443,7 +458,7 @@ describe("read-only and no-prop cards", () => {
   test.skipIf(!hasDom)(
     "Viewer threads the opener and per-question state to the cards",
     async () => {
-      const { Viewer } = viewerModule;
+      const { Viewer } = must(viewerModule, "viewer module");
       const opened: string[] = [];
       const blocks = parseMarkdownToBlocks(DOC);
       const el = await mount(
@@ -461,16 +476,16 @@ describe("read-only and no-prop cards", () => {
           disableCodePathValidation
           onAnswerQuestion={() => {}}
           questionDecisionScope="any"
-          questionDecisionRecording={(q) =>
+          questionDecisionRecording={(q: IndexedQuestion) =>
             q.question.decisionOnAnswer ? undefined : false
           }
-          onOpenQuestionDecision={(key) => opened.push(key)}
+          onOpenQuestionDecision={(key: string) => opened.push(key)}
         />
       );
       const plain = cards(el)[0];
       expect(plain.dataset.questionDecisionRecording).toBe("off");
       await click(opener(plain));
-      expect(opened).toEqual([plain.dataset.questionKey]);
+      expect(opened).toEqual([must(plain.dataset.questionKey)]);
     }
   );
 

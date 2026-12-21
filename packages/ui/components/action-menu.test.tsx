@@ -16,9 +16,10 @@ async function renderMenu(
 ): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
-  root = createRoot(host);
+  const r = createRoot(host);
+  root = r;
   await act(async () => {
-    root.render(
+    r.render(
       <ActionMenu
         panelWidth={panelWidth}
         renderTrigger={({ toggleMenu }) => (
@@ -49,8 +50,9 @@ async function renderMenu(
 describe("ActionMenu panel geometry", () => {
   afterEach(async () => {
     if (root) {
+      const r = root;
       await act(async () => {
-        root.unmount();
+        r.unmount();
       });
     }
     root = null;
@@ -80,8 +82,9 @@ describe("ActionMenu panel geometry", () => {
 describe("ActionMenu Escape with vim document focus", () => {
   afterEach(async () => {
     if (root) {
+      const r = root;
       await act(async () => {
-        root.unmount();
+        r.unmount();
       });
     }
     root = null;
@@ -113,9 +116,10 @@ describe("ActionMenu Escape with vim document focus", () => {
 
       host = document.createElement("div");
       document.body.append(host);
-      root = createRoot(host);
+      const r = createRoot(host);
+      root = r;
       await act(async () => {
-        root.render(
+        r.render(
           <>
             <VimHarness />
             <ActionMenu

@@ -43,13 +43,13 @@ const QUESTION_CONTEXT_CSS = `
 export const QuestionContext: React.FC<{
   id: string;
   markdown: string;
-  imageBaseDir?: string;
-  onImageClick?: (src: string, alt: string) => void;
-  onOpenLinkedDoc?: (path: string) => void;
-  onOpenCodeFile?: (path: string) => void;
-  onNavigateAnchor?: (hash: string) => void;
-  githubRepo?: string;
-  repoHost?: string;
+  imageBaseDir?: string | undefined;
+  onImageClick?: ((src: string, alt: string) => void) | undefined;
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
+  onNavigateAnchor?: ((hash: string) => void) | undefined;
+  githubRepo?: string | undefined;
+  repoHost?: string | undefined;
 }> = ({ id, markdown, ...inlineProps }) => {
   const groups = useMemo((): (
     | { list: Block[]; indices: (number | null)[] }

@@ -171,7 +171,9 @@ export function buildAnnotationDocumentGroups(input: {
     Array.from(byPath, ([path, annotations]) => ({
       path,
       annotations,
-      label: path === input.current.key ? input.current.label : undefined,
+      ...(path === input.current.key && input.current.label !== undefined
+        ? { label: input.current.label }
+        : {}),
     })),
     input.current.key,
     input.roots ?? [],

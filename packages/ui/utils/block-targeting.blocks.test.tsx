@@ -20,6 +20,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { BlockRenderer } from "../components/block-renderer";
+import { at, must, mustHtml } from "../test-setup/assert";
 import { parseMarkdownToBlocks } from "./parser";
 
 const hasDom = typeof document !== "undefined";
@@ -54,8 +55,9 @@ let host: HTMLDivElement | null = null;
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   host?.remove();
@@ -66,11 +68,13 @@ afterEach(async () => {
 async function mount(doc = DOC): Promise<HTMLDivElement> {
   const blocks = parseMarkdownToBlocks(doc);
   const index = indexQuestionBlocks(blocks);
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
+  const r = createRoot(el);
+  root = r;
   await act(async () => {
-    root.render(
+    r.render(
       <>
         {blocks.map((block) => {
           const question = index.find((q) => q.blockId === block.id);
@@ -87,7 +91,7 @@ async function mount(doc = DOC): Promise<HTMLDivElement> {
       </>
     );
   });
-  return host;
+  return el;
 }
 
 function blockOf(container: HTMLElement, selector: string): HTMLElement {
@@ -95,38 +99,54 @@ function blockOf(container: HTMLElement, selector: string): HTMLElement {
   if (!el) {
     throw new Error(`missing ${selector}`);
   }
-  return el.closest<HTMLElement>("[data-block-id]");
+  return must(el.closest<HTMLElement>("[data-block-id]"), "closest block");
 }
 
 describe.if(hasDom)("semantic target graph over rendered blocks", () => {
   test("a real list item still targets its text, not its marker", async () => {
-    const { buildSemanticTargetGraph, resolveSemanticTargetAtPoint } =
-      targeting;
+    const { buildSemanticTargetGraph, resolveSemanticTargetAtPoint } = must(
+      targeting,
+      "targeting"
+    );
     const el = await mount();
-    const item = [...el.querySelectorAll<HTMLElement>("[data-block-id]")].find(
-      (b) => b.textContent?.includes("First item")
+    const item = must(
+      [...el.querySelectorAll<HTMLElement>("[data-block-id]")].find((b) =>
+        b.textContent?.includes("First item")
+      ),
+      "First item"
     );
     const graph = buildSemanticTargetGraph(el);
-    const target = graph.byKey.get(`${item.dataset.blockId}:block`);
+    const target = must(
+      graph.byKey.get(`${item.dataset.blockId}:block`),
+      "item target"
+    );
     expect(target.element).not.toBe(item);
     expect(target.element.textContent).toBe("First item with bold text");
     expect(target.label).toStartWith("list item:");
-    const marker = item.firstElementChild as HTMLElement;
+    const marker = mustHtml(item.firstElementChild, "marker");
     expect(marker.matches(".select-none")).toBe(true);
     expect(resolveSemanticTargetAtPoint(graph, marker)?.key).toBe(target.key);
 
     // A task item's marker is a checkbox; the same rule applies.
-    const task = [...el.querySelectorAll<HTMLElement>("[data-block-id]")].find(
-      (b) => b.textContent?.includes("A task item")
+    const task = must(
+      [...el.querySelectorAll<HTMLElement>("[data-block-id]")].find((b) =>
+        b.textContent?.includes("A task item")
+      ),
+      "task item"
     );
-    const taskTarget = graph.byKey.get(`${task.dataset.blockId}:block`);
+    const taskTarget = must(
+      graph.byKey.get(`${task.dataset.blockId}:block`),
+      "task target"
+    );
     expect(taskTarget.element.textContent).toBe("A task item");
     expect(taskTarget.label).toStartWith("list item:");
   });
 
   test("a callout or alert whose body holds a list targets the whole block", async () => {
-    const { buildSemanticTargetGraph, resolveSemanticTargetAtPoint } =
-      targeting;
+    const { buildSemanticTargetGraph, resolveSemanticTargetAtPoint } = must(
+      targeting,
+      "targeting"
+    );
     const el = await mount();
     for (const selector of [
       '[data-block-type="directive"]:not(fieldset)',
@@ -134,15 +154,19 @@ describe.if(hasDom)("semantic target graph over rendered blocks", () => {
     ]) {
       const block = blockOf(el, selector);
       const graph = buildSemanticTargetGraph(el);
-      const target = graph.byKey.get(`${block.dataset.blockId}:block`);
+      const target = must(
+        graph.byKey.get(`${block.dataset.blockId}:block`),
+        "block target"
+      );
       expect(target.element).toBe(block);
       expect(target.label).not.toStartWith("list item");
-      const entry = [
-        ...block.querySelectorAll<HTMLElement>("span, li, p"),
-      ].find(
-        (n) =>
-          (n.textContent ?? "").endsWith("list entry") &&
-          n.children.length === 0
+      const entry = must(
+        [...block.querySelectorAll<HTMLElement>("span, li, p")].find(
+          (n) =>
+            (n.textContent ?? "").endsWith("list entry") &&
+            n.children.length === 0
+        ),
+        "list entry"
       );
       expect(resolveSemanticTargetAtPoint(graph, entry)?.key).toBe(target.key);
     }
@@ -154,11 +178,17 @@ describe.if(hasDom)("semantic target graph over rendered blocks", () => {
       resolveSemanticTargetAtPoint,
       moveSemanticTarget,
       getSemanticTargetChildren,
-    } = targeting;
+    } = must(targeting, "targeting");
     const el = await mount();
-    const card = el.querySelector<HTMLElement>("fieldset.question-block");
+    const card = must(
+      el.querySelector<HTMLElement>("fieldset.question-block"),
+      "question card"
+    );
     const graph = buildSemanticTargetGraph(el);
-    const cardTarget = graph.byKey.get(`${card.dataset.blockId}:block`);
+    const cardTarget = must(
+      graph.byKey.get(`${card.dataset.blockId}:block`),
+      "cardTarget"
+    );
     expect(cardTarget.element).toBe(card);
 
     const parts = getSemanticTargetChildren(graph, cardTarget).map(
@@ -175,26 +205,39 @@ describe.if(hasDom)("semantic target graph over rendered blocks", () => {
       "label[data-question-option]"
     );
     expect(
-      resolveSemanticTargetAtPoint(graph, rows[0])?.element.textContent
+      resolveSemanticTargetAtPoint(graph, at(rows, 0))?.element.textContent
     ).toBe("Local only");
     expect(
-      resolveSemanticTargetAtPoint(graph, rows[1].querySelector("input"))
-        ?.element.textContent
+      resolveSemanticTargetAtPoint(
+        graph,
+        must(at(rows, 1).querySelector("input"), "option radio")
+      )?.element.textContent
     ).toBe("Server-side");
     // The eyebrow is never a target.
     expect(
-      resolveSemanticTargetAtPoint(graph, card.firstElementChild as HTMLElement)
+      resolveSemanticTargetAtPoint(
+        graph,
+        mustHtml(card.firstElementChild, "eyebrow")
+      )
     ).toBeNull();
 
     // Vim: into the card, across its parts, back out, and on to the next block.
-    const prompt = moveSemanticTarget(graph, cardTarget, "child");
+    const prompt = must(
+      moveSemanticTarget(graph, cardTarget, "child"),
+      "prompt"
+    );
     expect(prompt.element.textContent).toBe("Where should conflicts live?");
-    const first = moveSemanticTarget(graph, prompt, "next-sibling");
+    const first = must(
+      moveSemanticTarget(graph, prompt, "next-sibling"),
+      "first"
+    );
     expect(first.element.textContent).toBe("Local only");
-    expect(moveSemanticTarget(graph, first, "parent").key).toBe(cardTarget.key);
-    const next = moveSemanticTarget(graph, first, "next-block");
+    expect(moveSemanticTarget(graph, first, "parent")?.key).toBe(
+      cardTarget.key
+    );
+    const next = must(moveSemanticTarget(graph, first, "next-block"), "next");
     expect(next.element.textContent).toBe("Closing paragraph.");
-    expect(moveSemanticTarget(graph, next, "previous-block").key).toBe(
+    expect(moveSemanticTarget(graph, next, "previous-block")?.key).toBe(
       cardTarget.key
     );
   });
@@ -207,26 +250,33 @@ describe.if(hasDom)("semantic target graph over rendered blocks", () => {
       buildSemanticTargetGraph,
       resolveSemanticTargetAtPoint,
       getSemanticTargetChildren,
-    } = targeting;
+    } = must(targeting, "targeting");
     const el = await mount(
       `:::question\nSet the numbers?\n\n| Limit | Proposed |\n| --- | --- |\n| Agents | 3 |\n\n\`\`\`sh\nrun it\n\`\`\`\n\n- [ ] OK\n- [ ] Change\n:::\n\nAfter.\n`
     );
-    const card = el.querySelector<HTMLElement>("fieldset.question-block");
+    const card = must(
+      el.querySelector<HTMLElement>("fieldset.question-block"),
+      "question card"
+    );
     // The context's blocks carry no block id of their own.
     expect(card.querySelectorAll("[data-block-id]").length).toBe(0);
     const graph = buildSemanticTargetGraph(el);
-    const cardTarget = graph.byKey.get(`${card.dataset.blockId}:block`);
+    const cardTarget = must(
+      graph.byKey.get(`${card.dataset.blockId}:block`),
+      "cardTarget"
+    );
     expect(cardTarget.element).toBe(card);
     expect(graph.byKey.has(`${card.dataset.blockId}:table`)).toBe(false);
     expect(graph.byKey.has(`${card.dataset.blockId}:code`)).toBe(false);
-    const context = card.querySelector<HTMLElement>(
-      '[data-question-part="context"]'
+    const context = must(
+      card.querySelector<HTMLElement>('[data-question-part="context"]'),
+      "context"
     );
     expect(
       getSemanticTargetChildren(graph, cardTarget).map((t) => t.element)
     ).toContain(context);
     // A table cell and a code line in the context resolve to the context part.
-    const cell = card.querySelector<HTMLElement>("td");
+    const cell = must(card.querySelector<HTMLElement>("td"), "cell");
     expect(
       resolveSemanticTargetAtPoint(graph, cell, { clientX: 0, clientY: 0 })
         ?.element
@@ -234,7 +284,7 @@ describe.if(hasDom)("semantic target graph over rendered blocks", () => {
     expect(
       resolveSemanticTargetAtPoint(
         graph,
-        card.querySelector<HTMLElement>("pre code")
+        must(card.querySelector<HTMLElement>("pre code"), "pre code")
       )?.element
     ).toBe(context);
   });

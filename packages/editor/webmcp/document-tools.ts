@@ -464,6 +464,7 @@ export function questionViews(
     if (seen.has(a.key)) {
       continue;
     }
+    const orphanedAnswer = answerView(a.key);
     out.push({
       q: null,
       key: a.key,
@@ -473,7 +474,7 @@ export function questionViews(
       options: [],
       recommended: [],
       status: questionStatus({ choices: [] }, a),
-      answer: answerView(a.key),
+      ...(orphanedAnswer !== undefined ? { answer: orphanedAnswer } : {}),
       orphaned: true,
     });
   }
@@ -921,6 +922,9 @@ export function buildDocumentTools(
       let created = 0;
       for (let index = 0; index < input.comments.length; index++) {
         const item = input.comments[index];
+        if (!item) {
+          continue;
+        }
         const rid = item.requestId;
         if (rid && state.requests.has(rid)) {
           const seen = state.requests.get(rid)!;
@@ -1453,7 +1457,10 @@ export function buildDocumentTools(
       }
       for (const [path, sibling] of siblings) {
         if (!known.has(path)) {
-          known.set(path, { path, title: sibling.title });
+          known.set(path, {
+            path,
+            ...(sibling.title !== undefined ? { title: sibling.title } : {}),
+          });
         }
       }
       if (open.path && !known.has(open.path)) {

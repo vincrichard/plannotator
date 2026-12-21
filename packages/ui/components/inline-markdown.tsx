@@ -37,6 +37,7 @@ import {
 
 export interface DocPreviewResult {
   contents?: string;
+  markdown?: string;
   filepath?: string;
 }
 export type DocPreviewFetcher = (
@@ -162,9 +163,9 @@ const CodeSnippetPreview: React.FC<{
   contents: string;
   filepath: string;
   line: number;
-  lineEnd?: number;
-  onMouseEnter?: () => void;
-  onMouseLeave?: () => void;
+  lineEnd?: number | undefined;
+  onMouseEnter?: (() => void) | undefined;
+  onMouseLeave?: (() => void) | undefined;
 }> = ({
   anchorEl,
   contents,
@@ -290,7 +291,7 @@ const CodeFileLink: React.FC<{
   candidate: string;
   display: string;
   onOpenCodeFile: (path: string) => void;
-  baseDir?: string;
+  baseDir?: string | undefined;
 }> = ({ candidate, display, onOpenCodeFile, baseDir }) => {
   const validation = useCodePathValidation();
   const gate = gateCodePath(candidate, validation);
@@ -429,12 +430,12 @@ const CodeFileLink: React.FC<{
           </sup>
         )}
       </code>
-      {hoverPreview && hasLineRef && (
+      {hoverPreview && parsed.line != null && (
         <CodeSnippetPreview
           anchorEl={anchorRef.current}
           contents={hoverPreview.contents}
           filepath={hoverPreview.filepath}
-          line={parsed.line!}
+          line={parsed.line}
           lineEnd={parsed.lineEnd}
           onMouseEnter={handlePreviewEnter}
           onMouseLeave={handlePreviewLeave}
@@ -549,7 +550,7 @@ export function trimUrlTail(url: string): string {
   };
   while (url.length > 0) {
     const last = url[url.length - 1];
-    if (!/[.,;:!?)\]}>"']/.test(last)) {
+    if (!last || !/[.,;:!?)\]}>"']/.test(last)) {
       break;
     }
     if (last === ")" && balanced(url, ")", "(")) {
@@ -591,7 +592,7 @@ function emitPlainTextWithBareUrls(
   const urlRe = /https?:\/\/[^\s<>"']+/g;
   let m: RegExpExecArray | null;
   while ((m = urlRe.exec(text)) !== null) {
-    const before = m.index === 0 ? previousChar : text[m.index - 1];
+    const before = m.index === 0 ? previousChar : (text[m.index - 1] ?? "");
     if (/\w/.test(before)) {
       continue;
     }
@@ -613,7 +614,7 @@ function emitPlainTextWithBareUrls(
   if (onOpenCodeFile) {
     const pathRe = new RegExp(CODE_PATH_BARE_REGEX.source, "g");
     while ((m = pathRe.exec(text)) !== null) {
-      const before = m.index === 0 ? previousChar : text[m.index - 1];
+      const before = m.index === 0 ? previousChar : (text[m.index - 1] ?? "");
       if (/\w/.test(before)) {
         continue;
       }
@@ -689,7 +690,7 @@ function emitPlainTextWithBareUrls(
 const HostResolvedImage: React.FC<{
   src: string;
   alt: string;
-  onImageClick?: (src: string, alt: string) => void;
+  onImageClick?: ((src: string, alt: string) => void) | undefined;
 }> = ({ src, alt, onImageClick }) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (failedSrc === src) {
@@ -730,7 +731,7 @@ const HostResolvedImage: React.FC<{
  */
 export const InlineMarkdown: React.FC<{
   text: string;
-  onOpenLinkedDoc?: (path: string) => void;
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
   /**
    * SYNCHRONOUS wiki-link resolution (host-backed, e.g. an in-memory cache).
    * Called with the RAW stored target of a `[[target]]` / `[[target|label]]`
@@ -746,17 +747,19 @@ export const InlineMarkdown: React.FC<{
    * Deliberately sync-only: no async variant, no loading states. Back it
    * with a cache you keep hydrated.
    */
-  resolveLinkedDoc?: (
-    target: string
-  ) => { label?: string; status?: "active" | "deleted" } | null;
-  onOpenCodeFile?: (path: string) => void;
-  onNavigateAnchor?: (hash: string) => void;
-  imageBaseDir?: string;
-  onImageClick?: (src: string, alt: string) => void;
+  resolveLinkedDoc?:
+    | ((
+        target: string
+      ) => { label?: string; status?: "active" | "deleted" } | null)
+    | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
+  onNavigateAnchor?: ((hash: string) => void) | undefined;
+  imageBaseDir?: string | undefined;
+  onImageClick?: ((src: string, alt: string) => void) | undefined;
   /** Repo path (`owner/repo`, `group/sub/project`) bare `#123` / `@user` refs link into. */
-  githubRepo?: string;
+  githubRepo?: string | undefined;
   /** Host of that repo's git remote; picks the forge refs link to. Absent means github.com. */
-  repoHost?: string;
+  repoHost?: string | undefined;
 }> = ({
   text,
   onOpenLinkedDoc,
@@ -771,7 +774,10 @@ export const InlineMarkdown: React.FC<{
   const validation = useCodePathValidation();
   const resolveLocalLink = useLocalLinkResolver();
   const resolveImage = useImageResolver();
-  const refLinks = forgeRefLinks({ display: githubRepo, host: repoHost });
+  const refLinks = forgeRefLinks({
+    ...(githubRepo !== undefined ? { display: githubRepo } : {}),
+    ...(repoHost !== undefined ? { host: repoHost } : {}),
+  });
   const parts: React.ReactNode[] = [];
   let remaining = text;
   let key = 0;
@@ -815,7 +821,7 @@ export const InlineMarkdown: React.FC<{
 
     // Backslash escaping: \. \* \_ \` \[ \~ \$ etc. — emit literal char, hide backslash
     match = /^\\([\\*_`\[\]~!.()\-#>+|{}&$])/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       parts.push(match[1]);
       remaining = remaining.slice(2);
       previousChar = match[1];
@@ -882,7 +888,7 @@ export const InlineMarkdown: React.FC<{
             </a>
           );
           remaining = remaining.slice(url.length);
-          previousChar = url[url.length - 1];
+          previousChar = url[url.length - 1] ?? previousChar;
           continue;
         }
       }
@@ -937,7 +943,7 @@ export const InlineMarkdown: React.FC<{
 
     // Strikethrough: ~~text~~
     match = /^~~([\s\S]+?)~~/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       parts.push(
         <del key={key++}>
           <InlineMarkdown
@@ -960,7 +966,7 @@ export const InlineMarkdown: React.FC<{
 
     // Bold + italic: ***text***
     match = /^\*\*\*([\s\S]+?)\*\*\*/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       parts.push(
         <strong key={key++} className="font-semibold">
           <em>
@@ -985,7 +991,7 @@ export const InlineMarkdown: React.FC<{
 
     // Bold: **text** ([\s\S]+? allows matching across hard line breaks)
     match = /^\*\*([\s\S]+?)\*\*/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       parts.push(
         <strong key={key++} className="font-semibold">
           <InlineMarkdown
@@ -1008,7 +1014,7 @@ export const InlineMarkdown: React.FC<{
 
     // Italic: *text* or _text_ (avoid intraword underscores)
     match = /^\*([\s\S]+?)\*/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       parts.push(
         <em key={key++}>
           <InlineMarkdown
@@ -1032,7 +1038,7 @@ export const InlineMarkdown: React.FC<{
     match = /\w/.test(previousChar)
       ? null
       : /^_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       parts.push(
         <em key={key++}>
           <InlineMarkdown
@@ -1055,7 +1061,7 @@ export const InlineMarkdown: React.FC<{
 
     // Inline code: `code` — when the content is a code file path, render as clickable
     match = /^`([^`]+)`/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       const codeContent = match[1];
       if (isCodeFilePath(codeContent) && onOpenCodeFile) {
         const cleanPath = codeContent.replace(/#.*$/, "");
@@ -1115,7 +1121,7 @@ export const InlineMarkdown: React.FC<{
     // #\d+ here is safe to treat as an issue ref.
     if (!/\w/.test(previousChar)) {
       match = /^#(\d+)(?!\w)/.exec(remaining);
-      if (match) {
+      if (match && match[1] !== undefined) {
         const num = match[1];
         const href = refLinks?.issue(num) ?? null;
         const label = `#${num}`;
@@ -1137,7 +1143,7 @@ export const InlineMarkdown: React.FC<{
           )
         );
         remaining = remaining.slice(match[0].length);
-        previousChar = match[0][match[0].length - 1];
+        previousChar = match[0][match[0].length - 1] ?? previousChar;
         continue;
       }
     }
@@ -1145,7 +1151,7 @@ export const InlineMarkdown: React.FC<{
     // @mention — only at word boundary. GitHub-style handle pattern.
     if (!/\w/.test(previousChar)) {
       match = /^@([a-zA-Z][a-zA-Z0-9_-]{0,38})(?!\w)/.exec(remaining);
-      if (match) {
+      if (match && match[1] !== undefined) {
         const handle = match[1];
         const href = refLinks?.user(handle) ?? null;
         const label = `@${handle}`;
@@ -1167,14 +1173,14 @@ export const InlineMarkdown: React.FC<{
           )
         );
         remaining = remaining.slice(match[0].length);
-        previousChar = match[0][match[0].length - 1];
+        previousChar = match[0][match[0].length - 1] ?? previousChar;
         continue;
       }
     }
 
     // Wikilinks: [[filename]] or [[filename|display text]]
     match = /^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined) {
       const target = match[1].trim();
       const storedLabel = match[2]?.trim();
       // Host resolution gets the RAW target (pre-`.md` normalization): host
@@ -1240,7 +1246,7 @@ export const InlineMarkdown: React.FC<{
 
     // Images: ![alt](path)
     match = /^!\[([^\]]*)\]\(([^)]+)\)/.exec(remaining);
-    if (match) {
+    if (match && match[1] !== undefined && match[2] !== undefined) {
       const alt = match[1];
       const src = match[2];
       // A host's resolver (RenderedMarkdown `resolveImage`) decides first;

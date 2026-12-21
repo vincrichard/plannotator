@@ -15,6 +15,7 @@ import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at, must } from "../../test-setup/assert";
 import { AnnotationType } from "../../types";
 import type { Annotation } from "../../types";
 import { fromShareable, toShareable } from "../../utils/sharing";
@@ -25,11 +26,9 @@ const hasDom = typeof document !== "undefined";
 const hookMod = hasDom
   ? await import("../../hooks/use-annotation-highlighter")
   : null;
-const useAnnotationHighlighter = hookMod?.useAnnotationHighlighter;
 type HookReturn =
   import("../../hooks/use-annotation-highlighter").UseAnnotationHighlighterReturn;
 const alertMod = hasDom ? await import("./alert-block") : null;
-const AlertBlock = alertMod?.AlertBlock;
 
 const BODY = "**Browser quirks**\n\nSafari drops the label when ALPHA happens.";
 
@@ -42,9 +41,11 @@ function Harness({
   resultRef: { current: HookReturn | null };
   added: Annotation[];
   body: string;
-  lead?: string;
+  lead?: string | undefined;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const { useAnnotationHighlighter } = must(hookMod, "hookMod");
+  const { AlertBlock } = must(alertMod, "alertMod");
   resultRef.current = useAnnotationHighlighter({
     containerRef,
     annotations: [],
@@ -70,13 +71,15 @@ let host: HTMLElement | null = null;
 async function mount(
   added: Annotation[],
   options: { body?: string; lead?: string } = {}
-): Promise<{ current: HookReturn | null }> {
-  host = document.createElement("div");
-  document.body.append(host);
+): Promise<{ readonly current: HookReturn }> {
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
   const resultRef: { current: HookReturn | null } = { current: null };
   await act(async () => {
-    root = createRoot(host);
-    root.render(
+    const r = createRoot(el);
+    root = r;
+    r.render(
       <Harness
         resultRef={resultRef}
         added={added}
@@ -85,7 +88,11 @@ async function mount(
       />
     );
   });
-  return resultRef;
+  return {
+    get current(): HookReturn {
+      return must(resultRef.current, "hook");
+    },
+  };
 }
 
 /** Whitespace-free comparison: the painted marks carry no separator between
@@ -127,8 +134,9 @@ const hiddenTypeWord = (): Text => {
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -157,7 +165,7 @@ function titleRowRange(): Range {
   }
   const range = document.createRange();
   range.setStart(srOnly.firstChild, 0);
-  range.setEnd(titleText, titleText.textContent.length);
+  range.setEnd(titleText, must(titleText.textContent, "titleText").length);
   return range;
 }
 
@@ -175,7 +183,7 @@ describe("alert title annotations", () => {
       });
 
       expect(added).toHaveLength(1);
-      expect(added[0].originalText).toBe("Browser quirks");
+      expect(at(added, 0).originalText).toBe("Browser quirks");
       // The hidden word is never wrapped either.
       expect(document.querySelector(".sr-only mark")).toBeNull();
     }
@@ -195,10 +203,11 @@ describe("alert title annotations", () => {
       if (!text) {
         throw new Error("Alert body did not render");
       }
-      const start = text.textContent.indexOf("Safari");
+      const content = must(text.textContent, "text.textContent");
+      const start = content.indexOf("Safari");
       const range = document.createRange();
       range.setStart(text, start);
-      range.setEnd(text, text.textContent.length);
+      range.setEnd(text, content.length);
       await act(async () => {
         hook.current.highlightRange(range);
       });
@@ -206,7 +215,7 @@ describe("alert title annotations", () => {
         hook.current.handleCommentSubmit("why?");
       });
 
-      expect(added[0].originalText).toBe(
+      expect(at(added, 0).originalText).toBe(
         "Safari drops the label when ALPHA happens."
       );
     }
@@ -235,8 +244,8 @@ describe("alert title annotations", () => {
       expect(paintedText()).toBe(
         "Browser quirksSafari drops the label when ALPHA happens."
       );
-      expect(added[0].originalText).not.toContain("Tip");
-      expect(compact(added[0].originalText)).toBe(compact(paintedText()));
+      expect(at(added, 0).originalText).not.toContain("Tip");
+      expect(compact(at(added, 0).originalText)).toBe(compact(paintedText()));
     }
   );
 
@@ -262,7 +271,7 @@ describe("alert title annotations", () => {
       });
 
       expect(paintedText()).toBe("Browser quirks here");
-      expect(added[0].originalText).not.toContain("Tip");
+      expect(at(added, 0).originalText).not.toContain("Tip");
     }
   );
 
@@ -289,8 +298,10 @@ describe("alert title annotations", () => {
 
       expect(paintedText()).toBe("Tip: read the lead-in first.Browser quirks");
       // The reviewer's own "Tip: " survives; the hidden one does not.
-      expect(added[0].originalText).toContain("Tip: read the lead-in first.");
-      expect(compact(added[0].originalText)).toBe(compact(paintedText()));
+      expect(at(added, 0).originalText).toContain(
+        "Tip: read the lead-in first."
+      );
+      expect(compact(at(added, 0).originalText)).toBe(compact(paintedText()));
     }
   );
 
@@ -309,7 +320,7 @@ describe("alert title annotations", () => {
       // restore is a text search over the rendered document.
       const shared = fromShareable(toShareable(added));
       await act(async () => {
-        root.unmount();
+        must(root, "root").unmount();
       });
       root = null;
       host?.remove();
@@ -321,7 +332,7 @@ describe("alert title annotations", () => {
       });
 
       const mark = document.querySelector<HTMLElement>(
-        `[data-bind-id="${shared[0].id}"], [data-highlight-id="${shared[0].id}"]`
+        `[data-bind-id="${at(shared, 0).id}"], [data-highlight-id="${at(shared, 0).id}"]`
       );
       expect(mark?.textContent).toBe("Browser quirks");
       expect(mark?.closest(".alert-title")).not.toBeNull();

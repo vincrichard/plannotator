@@ -258,9 +258,9 @@ export interface VimKeyHudProps {
   readonly expanded: boolean;
   readonly onExpandedChange: (expanded: boolean) => void;
   /** Hide the persistent key panel while leaving the targeting HUD enabled. */
-  readonly onHide?: () => void;
+  readonly onHide?: (() => void) | undefined;
   /** Notify the owner when keyboard focus leaves the HUD for another surface. */
-  readonly onFocusLeave?: () => void;
+  readonly onFocusLeave?: (() => void) | undefined;
 }
 
 /**

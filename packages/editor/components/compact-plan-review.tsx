@@ -67,9 +67,9 @@ export const CompactPlanCompletion: React.FC<CompactPlanCompletionProps> = ({
 interface CompactPlanReviewProps {
   feedbackSummary: string;
   actions: CompactPlanReviewAction[];
-  primaryActionId?: CompactPlanReviewAction["id"];
+  primaryActionId?: CompactPlanReviewAction["id"] | undefined;
   onOpenAnnotations: () => void;
-  onOpenAI?: () => void;
+  onOpenAI?: (() => void) | undefined;
 }
 
 /** Compact review summary and the incumbent session decision actions. */

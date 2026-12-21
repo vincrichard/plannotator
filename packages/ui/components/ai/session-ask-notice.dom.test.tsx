@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { AIChatEntry } from "../../hooks/use-ai-chat";
+import { at } from "../../test-setup/assert";
 import type { AIResponse } from "../../types";
 
 const hasDom = typeof document !== "undefined";
@@ -90,7 +91,7 @@ describe.if(hasDom)(
         "Ask when it finishes",
       ]);
       act(() => {
-        choices[0].click();
+        at(choices, 0).click();
       });
       expect(onSessionAskAction.mock.calls).toEqual([["q1", "wait"]]);
       const stop = el.querySelector<HTMLButtonElement>(
@@ -105,8 +106,10 @@ describe.if(hasDom)(
 
     test("the capability decides, not the host name: without interruptible:false the interrupt choice and Stop generating stay", () => {
       // What regresses: an older server (no field) or any other host losing "Interrupt and ask now".
-      const { interruptible: _dropped, ...advert } =
-        listenOnlyProviders[0].sessionBridge;
+      const { interruptible: _dropped, ...advert } = at(
+        listenOnlyProviders,
+        0
+      ).sessionBridge;
       const el = render({
         messages: [entry({ error: "busy", errorCode: "agent_busy" })],
         onSessionAskAction: mock(() => {}),
@@ -145,10 +148,10 @@ describe.if(hasDom)(
         "Interrupt and ask now",
       ]);
       act(() => {
-        buttons[0].click();
+        at(buttons, 0).click();
       });
       act(() => {
-        buttons[1].click();
+        at(buttons, 1).click();
       });
       expect(onSessionAskAction.mock.calls).toEqual([
         ["q1", "wait"],

@@ -213,9 +213,9 @@ export function resolveAIModelForProvider(
 
 export function resolveAIProviderSelection(options: {
   providers: AIProviderOption[];
-  origin?: Origin | null;
-  settings?: AIProviderSettings;
-  serverDefaultProvider?: string | null;
+  origin?: Origin | null | undefined;
+  settings?: AIProviderSettings | undefined;
+  serverDefaultProvider?: string | null | undefined;
 }): AIProviderSelection {
   const { providers, origin, serverDefaultProvider } = options;
   const settings = options.settings ?? getAIProviderSettings();
@@ -248,9 +248,9 @@ export function resolveAIProviderSelection(options: {
 
 export function saveAIProviderSelection(options: {
   providerId: string | null;
-  model?: string | null;
-  origin?: Origin | null;
-  settings?: AIProviderSettings;
+  model?: string | null | undefined;
+  origin?: Origin | null | undefined;
+  settings?: AIProviderSettings | undefined;
 }): void {
   const settings = options.settings ?? getAIProviderSettings();
   saveAIProviderSettings(applyAIProviderSelection(settings, options));
@@ -260,8 +260,8 @@ export function applyAIProviderSelection(
   settings: AIProviderSettings,
   options: {
     providerId: string | null;
-    model?: string | null;
-    origin?: Origin | null;
+    model?: string | null | undefined;
+    origin?: Origin | null | undefined;
   }
 ): AIProviderSettings {
   const preferredModels = { ...settings.preferredModels };

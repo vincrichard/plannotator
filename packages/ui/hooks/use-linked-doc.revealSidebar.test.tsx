@@ -84,7 +84,7 @@ async function mountHarness(
   root = createRoot(host);
   let latest: UseLinkedDocReturn | null = null;
   await act(async () => {
-    root.render(
+    root?.render(
       <Harness
         onLatest={(v) => {
           latest = v;
@@ -103,8 +103,9 @@ async function mountHarness(
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   root = null;

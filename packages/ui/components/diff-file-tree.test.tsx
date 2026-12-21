@@ -13,6 +13,7 @@ import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../test-setup/assert";
 import { DiffFileTree } from "./diff-file-tree";
 import type { DiffFileTreeFile, DiffFileTreeProps } from "./diff-file-tree";
 
@@ -41,7 +42,7 @@ const FILES: DiffFileTreeFile[] = [
   },
 ];
 // Tree order: src/{components/{deep/Widget, Button}, index.ts}, README.md
-const ORDER = [
+const ORDER: readonly [string, string, string, string] = [
   "src/components/deep/Widget.tsx",
   "src/components/Button.tsx",
   "src/index.ts",
@@ -53,8 +54,9 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
+    const r = root;
     await act(async () => {
-      root.unmount();
+      r.unmount();
     });
   }
   host?.remove();
@@ -79,25 +81,31 @@ function Harness(
         props.onSelectSpy?.(p);
         setSelected(p);
       }}
-      defaultExpanded={props.defaultExpanded}
+      {...(props.defaultExpanded !== undefined
+        ? { defaultExpanded: props.defaultExpanded }
+        : {})}
     />
   );
 }
 
 async function mount(element: React.ReactElement): Promise<void> {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  const el = document.createElement("div");
+  host = el;
+  document.body.append(el);
+  const r = createRoot(el);
+  root = r;
   await act(async () => {
-    root.render(element);
+    r.render(element);
   });
 }
 
-const tree = () => document.querySelector<HTMLElement>('[role="tree"]');
+const tree = () =>
+  must(document.querySelector<HTMLElement>('[role="tree"]'), "tree");
 const row = (path: string) =>
   document.querySelector<HTMLButtonElement>(
     `[role="treeitem"][data-path="${path}"]`
   );
+const mustRow = (path: string) => must(row(path), `row ${path}`);
 const selectedPath = () =>
   document
     .querySelector('[role="treeitem"][aria-selected="true"]')
@@ -105,7 +113,7 @@ const selectedPath = () =>
 
 async function key(
   k: string,
-  target: HTMLElement = (document.activeElement as HTMLElement) ?? tree()
+  target: EventTarget = document.activeElement ?? tree()
 ): Promise<void> {
   await act(async () => {
     target.dispatchEvent(
@@ -125,17 +133,17 @@ describe.if(hasDom)("DiffFileTree", () => {
     expect(row("README.md")?.getAttribute("aria-level")).toBe("1");
 
     await act(async () => {
-      row("src/index.ts").click();
+      mustRow("src/index.ts").click();
     });
     expect(spy).toHaveBeenCalledWith("src/index.ts");
     expect(selectedPath()).toBe("src/index.ts");
-    expect(row("src/index.ts").className).toContain("active");
+    expect(mustRow("src/index.ts").className).toContain("active");
   });
 
   test("j/k and arrows walk files in tree order; Home/End jump; focus follows", async () => {
     await mount(<Harness initial={ORDER[0]} />);
     await act(async () => {
-      row(ORDER[0]).focus();
+      mustRow(ORDER[0]).focus();
     });
     await key("j");
     expect(selectedPath()).toBe(ORDER[1]);
@@ -155,7 +163,10 @@ describe.if(hasDom)("DiffFileTree", () => {
   test("ArrowDown with nothing selected picks the first file", async () => {
     await mount(<Harness />);
     await act(async () => {
-      tree().querySelector<HTMLElement>('[tabindex="0"]').focus();
+      must(
+        tree().querySelector<HTMLElement>('[tabindex="0"]'),
+        "tabindex=0"
+      ).focus();
     });
     await key("ArrowDown");
     expect(selectedPath()).toBe(ORDER[0]);
@@ -171,15 +182,19 @@ describe.if(hasDom)("DiffFileTree", () => {
   test("ArrowLeft/ArrowRight close and open a folder; ArrowLeft from a file focuses its folder", async () => {
     await mount(<Harness initial="src/components/Button.tsx" />);
     await act(async () => {
-      row("src/components/Button.tsx").focus();
+      mustRow("src/components/Button.tsx").focus();
     });
     await key("ArrowLeft");
     expect(document.activeElement).toBe(row("src/components"));
     await key("ArrowLeft");
-    expect(row("src/components").getAttribute("aria-expanded")).toBe("false");
+    expect(mustRow("src/components").getAttribute("aria-expanded")).toBe(
+      "false"
+    );
     expect(row("src/components/deep")).toBeNull();
     await key("ArrowRight");
-    expect(row("src/components").getAttribute("aria-expanded")).toBe("true");
+    expect(mustRow("src/components").getAttribute("aria-expanded")).toBe(
+      "true"
+    );
     await key("ArrowRight");
     expect(document.activeElement).toBe(row("src/components/deep"));
   });
@@ -188,7 +203,10 @@ describe.if(hasDom)("DiffFileTree", () => {
     await mount(<Harness defaultExpanded="none" initial={null} />);
     expect(row("src/components/deep/Widget.tsx")).toBeNull();
     await act(async () => {
-      tree().querySelector<HTMLElement>('[tabindex="0"]').focus();
+      must(
+        tree().querySelector<HTMLElement>('[tabindex="0"]'),
+        "tabindex=0"
+      ).focus();
     });
     await key("Home");
     expect(selectedPath()).toBe("src/components/deep/Widget.tsx");
@@ -196,7 +214,7 @@ describe.if(hasDom)("DiffFileTree", () => {
   });
 
   test("an equal file list keeps folder state; a different one resets it", async () => {
-    let setFiles!: (files: DiffFileTreeFile[]) => void;
+    let setFiles: ((files: DiffFileTreeFile[]) => void) | null = null;
     function Rerender() {
       const [files, set] = useState(FILES);
       setFiles = set;
@@ -204,21 +222,24 @@ describe.if(hasDom)("DiffFileTree", () => {
     }
     await mount(<Rerender />);
     await act(async () => {
-      row("src").click();
+      mustRow("src").click();
     });
-    expect(row("src").getAttribute("aria-expanded")).toBe("false");
+    expect(mustRow("src").getAttribute("aria-expanded")).toBe("false");
 
     await act(async () => {
-      setFiles(FILES.map((file) => ({ ...file })));
+      must(setFiles, "setFiles")(FILES.map((file) => ({ ...file })));
     });
-    expect(row("src").getAttribute("aria-expanded")).toBe("false");
+    expect(mustRow("src").getAttribute("aria-expanded")).toBe("false");
 
     await act(async () => {
-      setFiles([
+      must(
+        setFiles,
+        "setFiles"
+      )([
         ...FILES,
         { path: "src/new.ts", status: "added", additions: 1, deletions: 0 },
       ]);
     });
-    expect(row("src").getAttribute("aria-expanded")).toBe("true");
+    expect(mustRow("src").getAttribute("aria-expanded")).toBe("true");
   });
 });

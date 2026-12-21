@@ -200,8 +200,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <button
               type="button"
               onClick={() => {
-                canDecrease &&
-                  onStrokeSizeChange(STROKE_SIZES[currentSizeIndex - 1]);
+                const prevSize = STROKE_SIZES[currentSizeIndex - 1];
+                if (canDecrease && prevSize !== undefined) {
+                  onStrokeSizeChange(prevSize);
+                }
               }}
               disabled={!canDecrease}
               title="Smaller stroke"
@@ -229,8 +231,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <button
               type="button"
               onClick={() => {
-                canIncrease &&
-                  onStrokeSizeChange(STROKE_SIZES[currentSizeIndex + 1]);
+                const nextSize = STROKE_SIZES[currentSizeIndex + 1];
+                if (canIncrease && nextSize !== undefined) {
+                  onStrokeSizeChange(nextSize);
+                }
               }}
               disabled={!canIncrease}
               title="Larger stroke"

@@ -11,6 +11,7 @@ import { describe, expect, test } from "bun:test";
 
 import { resolveThreadRootTimestamps } from "@plannotator/core/annotation-threads";
 
+import { at } from "../test-setup/assert";
 import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { threadReplies } from "./annotation-panel";
@@ -47,16 +48,18 @@ describe("AnnotationPanel threading on a deep chain", () => {
       annotation,
       isReply,
     }));
-    entries.sort((a, b) =>
-      a.threadTs === b.threadTs ? a.ts - b.ts : a.threadTs - b.threadTs
-    );
+    entries.sort((a, b) => {
+      const aTs = a.threadTs ?? 0;
+      const bTs = b.threadTs ?? 0;
+      return aTs === bTs ? a.ts - b.ts : aTs - bTs;
+    });
     const elapsed = performance.now() - start;
 
     expect(entries.length).toBe(5000);
-    expect(entries[0].annotation.id).toBe("0");
-    expect(entries[0].isReply).toBe(false);
-    expect(entries[4999].annotation.id).toBe("4999");
-    expect(entries[4999].isReply).toBe(true);
+    expect(at(entries, 0).annotation.id).toBe("0");
+    expect(at(entries, 0).isReply).toBe(false);
+    expect(at(entries, 4999).annotation.id).toBe("4999");
+    expect(at(entries, 4999).isReply).toBe(true);
     expect(elapsed).toBeLessThan(100);
   });
 });

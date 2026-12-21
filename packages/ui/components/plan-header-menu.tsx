@@ -15,9 +15,9 @@ import { useTheme } from "./theme-provider";
 
 interface PlanHeaderMenuProps {
   appVersion: string;
-  updateInfo?: UpdateInfo | null;
-  origin?: Origin | null;
-  isWSL?: boolean;
+  updateInfo?: UpdateInfo | null | undefined;
+  origin?: Origin | null | undefined;
+  isWSL?: boolean | undefined;
   onOpenSettings: () => void;
   onOpenExport: () => void;
   onCopyAgentInstructions: () => void;
@@ -34,9 +34,9 @@ interface PlanHeaderMenuProps {
   obsidianConfigured: boolean;
   bearConfigured: boolean;
   octarineConfigured: boolean;
-  compactTouchLayout?: boolean;
-  compactSessionActions?: CompactPlanAction[];
-  compactDocumentActions?: CompactPlanAction[];
+  compactTouchLayout?: boolean | undefined;
+  compactSessionActions?: CompactPlanAction[] | undefined;
+  compactDocumentActions?: CompactPlanAction[] | undefined;
 }
 
 export interface CompactPlanAction {
@@ -56,11 +56,12 @@ export interface CompactPlanAction {
     | "note"
     | "discard-finish"
     | "bundle-previous"
-    | "bundle-next";
+    | "bundle-next"
+    | "linked-doc-back";
   label: string;
-  subtitle?: string;
+  subtitle?: string | undefined;
   onSelect: () => void;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
 }
 
 export const PlanHeaderMenu: React.FC<PlanHeaderMenuProps> = ({

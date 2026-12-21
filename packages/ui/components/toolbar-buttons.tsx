@@ -125,14 +125,14 @@ export const ApproveButton: React.FC<ApproveButtonProps> = ({
 
 interface ExitButtonProps {
   onClick: () => void;
-  disabled?: boolean;
-  isLoading?: boolean;
-  title?: string;
-  labelBreakpoint?: ToolbarLabelBreakpoint;
+  disabled?: boolean | undefined;
+  isLoading?: boolean | undefined;
+  title?: string | undefined;
+  labelBreakpoint?: ToolbarLabelBreakpoint | undefined;
   /** `'ghost'` renders the icon-only ghost-X form that sits beside the
    *  decision control. Default `'pill'` keeps every existing caller
    *  byte-identical. */
-  appearance?: "pill" | "ghost";
+  appearance?: "pill" | "ghost" | undefined;
 }
 
 export const ExitButton: React.FC<ExitButtonProps> = ({

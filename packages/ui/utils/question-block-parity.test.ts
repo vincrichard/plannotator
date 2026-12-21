@@ -14,12 +14,13 @@ import {
   indexQuestionBlocks,
 } from "@plannotator/core/question-block";
 
+import { must } from "../test-setup/assert";
 import { parseMarkdownToBlocks } from "./parser";
 
 const Q = (prompt: string, extra = "- [ ] A\n- [ ] B") =>
   `:::question\n${prompt}\n\n${extra}\n:::`;
 
-const FIXTURES: Record<string, string> = {
+const FIXTURES = {
   plain: `# Plan\n\n${Q("Which store?")}\n\nProse.\n\n${Q("Which cache?")}\n`,
   repeated: `${Q("Same?")}\n\n${Q("Same?")}\n\n:::question-text\nSame?\n:::\n\n${Q("Same?")}`,
   "backtick fence": `Intro\n\n\`\`\`markdown\n${Q("Inside a fence?")}\n\`\`\`\n\n${Q("Outside?")}`,
@@ -48,7 +49,7 @@ const uiView = (markdown: string, frontmatter?: boolean) => {
   const total = markdown.split("\n").length;
   const byId = new Map(blocks.map((b) => [b.id, b]));
   return indexQuestionBlocks(blocks).map(({ blockId, question }) => {
-    const block = byId.get(blockId);
+    const block = must(byId.get(blockId), `block ${blockId}`);
     const bodyLines = block.content.split("\n").length;
     return {
       key: question.key,
@@ -91,14 +92,15 @@ describe("findQuestionBlocks agrees with the rendered question index", () => {
     // scanner that found every `:::question` line could not pass by accident.
     const allOpeners = (md: string) =>
       md.split("\n").filter((l) => /^\s*(?:>\s*)?:::question/.test(l)).length;
-    for (const name of [
+    const exclusionKeys: (keyof typeof FIXTURES)[] = [
       "backtick fence",
       "nested in another directive",
       "blockquote marker",
       "html block spanning blank lines",
       "display math",
       "unclosed fence",
-    ]) {
+    ];
+    for (const name of exclusionKeys) {
       const md = FIXTURES[name];
       expect(coreView(md).length).toBeLessThan(allOpeners(md));
     }

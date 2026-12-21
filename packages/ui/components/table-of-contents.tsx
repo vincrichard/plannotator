@@ -18,11 +18,11 @@ interface TableOfContentsProps {
   annotations: Annotation[];
   activeId: string | null;
   onNavigate: (blockId: string) => void;
-  className?: string;
-  style?: React.CSSProperties;
-  linkedDocFilepath?: string | null;
-  onLinkedDocBack?: () => void;
-  backLabel?: string;
+  className?: string | undefined;
+  style?: React.CSSProperties | undefined;
+  linkedDocFilepath?: string | null | undefined;
+  onLinkedDocBack?: (() => void) | undefined;
+  backLabel?: string | undefined;
 }
 
 // The prototype's TOC is a FLAT list — heading depth is conveyed by indentation

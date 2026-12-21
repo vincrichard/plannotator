@@ -87,7 +87,9 @@ describe("LookAndFeelAnnouncementDialog", () => {
       const continueButton = [
         ...document.querySelectorAll<HTMLButtonElement>("button"),
       ].find((button) => button.textContent === "Continue");
-      expect(continueButton).toBeDefined();
+      if (!continueButton) {
+        throw new Error("missing Continue button");
+      }
       expect(document.activeElement).toBe(continueButton);
 
       await act(async () => {

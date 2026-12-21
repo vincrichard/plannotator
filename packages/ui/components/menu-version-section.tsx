@@ -18,8 +18,8 @@ function fallbackCommand(origin?: Origin | null, isWSL = false): string {
 
 interface MenuVersionSectionProps {
   appVersion: string;
-  updateInfo?: UpdateInfo | null;
-  origin?: Origin | null;
+  updateInfo?: UpdateInfo | null | undefined;
+  origin?: Origin | null | undefined;
   isWSL: boolean;
   closeMenu: () => void;
 }

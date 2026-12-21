@@ -98,7 +98,7 @@ type ShortShareUrlLifecycle =
 // of those signals. So: run share parsing only when the hash looks like a
 // share payload. Everything else is left for Viewer to scroll to (or ignore).
 function looksLikeSharePayload(rawHash: string): boolean {
-  const hash = rawHash.replace(/^#/, "").split("?")[0];
+  const hash = rawHash.replace(/^#/, "").split("?")[0] ?? "";
   return (
     hash.length >= 30 && /^[A-Za-z0-9_-]+$/.test(hash) && /[A-Z]/.test(hash)
   );
@@ -175,7 +175,7 @@ export function useSharing(
       const pathMatch = /^\/p\/([A-Za-z0-9]{6,16})$/.exec(
         window.location.pathname
       );
-      if (pathMatch) {
+      if (pathMatch && pathMatch[1] !== undefined) {
         const pasteId = pathMatch[1];
         // Capture before the async fetch. Concurrent loads (including the
         // development Strict Mode replay) can complete after an earlier load
@@ -187,8 +187,9 @@ export function useSharing(
         const fragment = window.location.hash.slice(1);
         const params = new URLSearchParams(fragment);
         const encryptionKey = params.get("key") ?? undefined;
-        const pasteFromFragment = params.get("paste")
-          ? atob(params.get("paste").replaceAll("-", "+").replaceAll("_", "/"))
+        const pasteParam = params.get("paste");
+        const pasteFromFragment = pasteParam
+          ? atob(pasteParam.replaceAll("-", "+").replaceAll("_", "/"))
           : undefined;
 
         const payload = await loadFromPasteId(
@@ -447,7 +448,10 @@ export function useSharing(
         markdown,
         annotations,
         globalAttachments,
-        { pasteApiUrl, shareBaseUrl },
+        {
+          ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
+          ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+        },
         htmlForShare
       );
 
@@ -503,17 +507,13 @@ export function useSharing(
         const shortMatch = /\/p\/([A-Za-z0-9]{6,16})(?:#(.*))?(?:\?|$)/.exec(
           url
         );
-        if (shortMatch) {
+        if (shortMatch && shortMatch[1] !== undefined) {
           const pasteId = shortMatch[1];
           const fragParams = new URLSearchParams(shortMatch[2] ?? "");
           const encryptionKey = fragParams.get("key") ?? undefined;
-          const pasteFromFragment = fragParams.get("paste")
-            ? atob(
-                fragParams
-                  .get("paste")
-                  .replaceAll("-", "+")
-                  .replaceAll("_", "/")
-              )
+          const pasteParam = fragParams.get("paste");
+          const pasteFromFragment = pasteParam
+            ? atob(pasteParam.replaceAll("-", "+").replaceAll("_", "/"))
             : undefined;
           const loaded = await loadFromPasteId(
             pasteId,
@@ -565,7 +565,7 @@ export function useSharing(
           }
         } else if (payload.h) {
           const titleMatch = /<title[^>]*>([^<]+)<\/title>/i.exec(payload.h);
-          if (titleMatch) {
+          if (titleMatch && titleMatch[1] !== undefined) {
             planTitle = titleMatch[1].trim();
           }
         }

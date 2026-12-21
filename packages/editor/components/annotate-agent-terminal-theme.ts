@@ -875,7 +875,7 @@ function createFallbackTerminalPalette(
     warning: mode === "light" ? "#a16207" : "#f5c451",
     focus: secondary,
     fontMono: FALLBACK_MONO_FONT,
-    terminalTheme,
+    ...(terminalTheme !== undefined ? { terminalTheme } : {}),
   };
 }
 
@@ -969,7 +969,7 @@ function normalizeWithCanvas(value: string, fallback: string): string {
     return fallback;
   }
   context.fillRect(0, 0, 1, 1);
-  const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+  const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(0, 0, 1, 1).data;
   if (a === 0) {
     return fallback;
   }
@@ -1055,7 +1055,12 @@ function parseRgb(color: string): [number, number, number] | null {
 function parseHex(color: string): [number, number, number] | null {
   const trimmed = color.trim();
   const short = trimmed.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
-  if (short) {
+  if (
+    short &&
+    short[1] !== undefined &&
+    short[2] !== undefined &&
+    short[3] !== undefined
+  ) {
     return [
       Number.parseInt(short[1] + short[1], 16),
       Number.parseInt(short[2] + short[2], 16),
@@ -1063,7 +1068,12 @@ function parseHex(color: string): [number, number, number] | null {
     ];
   }
   const long = trimmed.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);
-  if (!long) {
+  if (
+    !long ||
+    long[1] === undefined ||
+    long[2] === undefined ||
+    long[3] === undefined
+  ) {
     return null;
   }
   return [
@@ -1079,7 +1089,12 @@ function parseOklch(color: string): [number, number, number] | null {
     .match(
       /^oklch\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+)(?:deg)?(?:\s*\/\s*[\d.]+%?)?\s*\)$/i
     );
-  if (!match) {
+  if (
+    !match ||
+    match[1] === undefined ||
+    match[2] === undefined ||
+    match[3] === undefined
+  ) {
     return null;
   }
   const l = parseCssNumber(match[1], 1);
@@ -1097,7 +1112,12 @@ function parseOklab(color: string): [number, number, number] | null {
     .match(
       /^oklab\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)(?:\s*\/\s*[\d.]+%?)?\s*\)$/i
     );
-  if (!match) {
+  if (
+    !match ||
+    match[1] === undefined ||
+    match[2] === undefined ||
+    match[3] === undefined
+  ) {
     return null;
   }
   const l = parseCssNumber(match[1], 1);

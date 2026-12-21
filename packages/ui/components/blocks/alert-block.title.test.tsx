@@ -13,6 +13,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../../test-setup/assert";
 import { AlertBlock, resetAlertIconRenderer } from "./alert-block";
 
 const hasDom = typeof document !== "undefined";
@@ -21,8 +22,9 @@ let root: Root | null = null;
 afterEach(() => {
   resetAlertIconRenderer();
   if (root) {
+    const r = root;
     act(() => {
-      root.unmount();
+      r.unmount();
     });
     root = null;
   }
@@ -38,14 +40,18 @@ async function render(
   const host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
-    root = createRoot(host);
-    root.render(<AlertBlock blockId="b1" kind={kind} body={body} />);
+    const r = createRoot(host);
+    root = r;
+    r.render(<AlertBlock blockId="b1" kind={kind} body={body} />);
   });
-  return host.querySelector<HTMLElement>('[data-block-type="alert"]');
+  return must(
+    host.querySelector<HTMLElement>('[data-block-type="alert"]'),
+    "alert element"
+  );
 }
 
 const titleRow = (el: HTMLElement) =>
-  el.querySelector<HTMLElement>(".alert-title");
+  must(el.querySelector<HTMLElement>(".alert-title"), ".alert-title");
 const srOnly = (el: HTMLElement) =>
   el.querySelector<HTMLElement>(".alert-title .sr-only")?.textContent ?? null;
 const paragraphs = (el: HTMLElement) =>

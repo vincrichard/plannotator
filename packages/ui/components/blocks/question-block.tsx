@@ -171,30 +171,29 @@ export interface QuestionBlockProps {
   indexed: IndexedQuestion;
   /** How many question blocks the document has (for "Question N of M"). */
   total: number;
-  answer?: QuestionAnswer;
-  onAnswer?: (
-    blockId: string,
-    answer: QuestionAnswer | null,
-    key: string
-  ) => void;
+  answer?: QuestionAnswer | undefined;
+  onAnswer?:
+    | ((blockId: string, answer: QuestionAnswer | null, key: string) => void)
+    | undefined;
   /** Explicit save mode (takes precedence over `onAnswer`): edits stay a
    *  draft in the card until Save, which calls this with the question's key
    *  and the answer (null when the draft is empty). The host stores it and
    *  passes it back as `answer`. */
-  onSaveAnswer?: (
-    key: string,
-    answer: QuestionAnswer | null
-  ) => QuestionSaveResult;
+  onSaveAnswer?:
+    | ((key: string, answer: QuestionAnswer | null) => QuestionSaveResult)
+    | undefined;
   /** Label of the explicit-save-mode Save button (default "Save answer"),
    *  or a function of the question that returns it. */
-  saveLabel?: string | ((question: ParsedQuestion) => string);
+  saveLabel?: string | ((question: ParsedQuestion) => string) | undefined;
   /** Host actions at the right end of the footer, given the question and its
    *  saved answer (never the unsaved draft). Rendered in read-only cards too;
    *  return null for nothing. */
-  renderFooter?: (
-    question: IndexedQuestion,
-    answer: QuestionAnswer | undefined
-  ) => React.ReactNode;
+  renderFooter?:
+    | ((
+        question: IndexedQuestion,
+        answer: QuestionAnswer | undefined
+      ) => React.ReactNode)
+    | undefined;
   /** Whether answering this question records a decision. On a question
    *  carrying `Decision: when answered` it defaults to true; false draws the
    *  "Records a decision" tag dimmed with a dotted outline and hides the
@@ -205,17 +204,19 @@ export interface QuestionBlockProps {
    *  decision, and undefined leaves the question with no tag. Has no effect
    *  on a question whose decision is already recorded
    *  (`Decision: [statement](url)`). */
-  decisionRecording?: boolean;
+  decisionRecording?: boolean | undefined;
   /** Which questions can carry the "Records a decision" tag (ui 0.52.1).
    *  `'when-answered'` (default, the 0.52.0 behaviour): only a question that
    *  carries `Decision: when answered`. `'any'`: also a question with no
    *  decision line, once the host passes a `decisionRecording` for it. */
-  decisionScope?: "when-answered" | "any";
+  decisionScope?: "when-answered" | "any" | undefined;
   /** Makes the "Records a decision" tag a toggle button (`aria-pressed`):
    *  a click calls this with the question's key and the next state. The host
    *  stores it and passes it back as `decisionRecording`. Not offered in a
    *  read-only card (no answer handler), which draws the tag as it stands. */
-  onToggleDecisionRecording?: (key: string, next: boolean) => void;
+  onToggleDecisionRecording?:
+    | ((key: string, next: boolean) => void)
+    | undefined;
   /** Opens the host's decision card (ui 0.52.1). Given, the tag splits into
    *  two targets inside one visual tag: the diamond is the switch
    *  (`onToggleDecisionRecording`, labelled "Record as a decision") and the
@@ -224,30 +225,34 @@ export interface QuestionBlockProps {
    *  anchor a popover. Offered whether recording is on or off (the host
    *  decides what an off question's card does). Not offered in a read-only
    *  card. */
-  onOpenDecision?: (key: string, anchor: HTMLElement) => void;
+  onOpenDecision?: ((key: string, anchor: HTMLElement) => void) | undefined;
   /** `'none'` hides the card's own status tag (Open / Answered / Settled /
    *  Skipped) so the host can draw its own; the decision tags stay. Default
    *  `'card'`. */
-  statusTag?: "card" | "none";
+  statusTag?: "card" | "none" | undefined;
   /** The host's own words for the card's status tag, per question (ui seam;
    *  the Plannotator Inbox says "Not sent" for a pick it has saved but not
    *  sent, where the card would say "Answered"). Return undefined for the
    *  card's own tag. Absent: today's tags. Ignored with `statusTag: 'none'`. */
-  statusLabel?: (
-    question: IndexedQuestion,
-    status: QuestionStatus
-  ) => QuestionStatusLabel | undefined;
+  statusLabel?:
+    | ((
+        question: IndexedQuestion,
+        status: QuestionStatus
+      ) => QuestionStatusLabel | undefined)
+    | undefined;
   /** Host content drawn right under the prompt (a host note such as "Replaces
    *  <an earlier question>"), given the question. Return null for none.
    *  Absent: nothing is drawn there (today's card). */
-  renderBelowPrompt?: (question: IndexedQuestion) => React.ReactNode;
-  onOpenLinkedDoc?: (path: string) => void;
-  onOpenCodeFile?: (path: string) => void;
-  imageBaseDir?: string;
-  onImageClick?: (src: string, alt: string) => void;
-  githubRepo?: string;
-  repoHost?: string;
-  onNavigateAnchor?: (hash: string) => void;
+  renderBelowPrompt?:
+    | ((question: IndexedQuestion) => React.ReactNode)
+    | undefined;
+  onOpenLinkedDoc?: ((path: string) => void) | undefined;
+  onOpenCodeFile?: ((path: string) => void) | undefined;
+  imageBaseDir?: string | undefined;
+  onImageClick?: ((src: string, alt: string) => void) | undefined;
+  githubRepo?: string | undefined;
+  repoHost?: string | undefined;
+  onNavigateAnchor?: ((hash: string) => void) | undefined;
 }
 
 /** A host's status tag (`statusLabel`): its words, and the tone of one of the card's own tags (default `open`). */

@@ -27,7 +27,7 @@ function Harness({ onClose, onConfirm, showCancel = false }: HarnessProps) {
         onClose?.();
         setIsOpen(false);
       }}
-      onConfirm={onConfirm}
+      {...(onConfirm !== undefined ? { onConfirm } : {})}
       title="Discard changes?"
       message="This action cannot be undone."
       confirmText="Discard"
@@ -88,7 +88,11 @@ describe("ConfirmDialog mobile foundation", () => {
         "Keep editing",
         "Discard",
       ]);
-      expect(document.activeElement).toBe(actions[0]);
+      const firstAction = actions[0];
+      if (!firstAction) {
+        throw new Error("missing first action");
+      }
+      expect(document.activeElement).toBe(firstAction);
     }
   );
 

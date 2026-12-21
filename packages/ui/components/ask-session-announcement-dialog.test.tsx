@@ -4,6 +4,7 @@ import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { at } from "../test-setup/assert";
 import type { AskSessionAgent } from "../utils/ask-session-announcement";
 import {
   ASK_SESSION_DOCS_URL,
@@ -35,7 +36,9 @@ async function mountDialog(
       <AskSessionAnnouncementDialog
         isOpen
         agent={props.agent ?? "claude-code"}
-        reducedMotion={props.reducedMotion}
+        {...(props.reducedMotion !== undefined
+          ? { reducedMotion: props.reducedMotion }
+          : {})}
         onDismiss={onDismiss}
       />
     );
@@ -120,7 +123,7 @@ describe("AskSessionAnnouncementDialog", () => {
         ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
       ].filter((button) => button.textContent?.trim() === "Got it");
       expect(completions).toHaveLength(1);
-      expect(document.activeElement).toBe(completions[0]);
+      expect(document.activeElement).toBe(at(completions, 0));
     }
   );
 
@@ -251,7 +254,7 @@ describe("AskSessionAnnouncementDialog", () => {
       await mountDialog();
       const sources = video().querySelectorAll("source");
       await act(async () => {
-        sources[sources.length - 1].dispatchEvent(new Event("error"));
+        at(sources, sources.length - 1).dispatchEvent(new Event("error"));
       });
       const fallback = document.querySelector(
         `${DIALOG} [data-ask-session-demo-unavailable]`
@@ -362,8 +365,8 @@ describe("AskSessionAnnouncementDialog", () => {
           `${DIALOG} button, ${DIALOG} [href]`
         ),
       ].filter((element) => element.getAttribute("tabindex") !== "-1");
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      const first = at(focusable, 0);
+      const last = at(focusable, focusable.length - 1);
 
       last.focus();
       await act(async () => {

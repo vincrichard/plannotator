@@ -409,14 +409,15 @@ const quoteOffsetIn = (text: string, quote: string): number => {
   const positions: number[] = [];
   let compact = "";
   for (let i = 0; i < text.length; i++) {
-    if (/\s/.test(text[i])) {
+    const ch = text[i];
+    if (ch === undefined || /\s/.test(ch)) {
       continue;
     }
-    compact += text[i];
+    compact += ch;
     positions.push(i);
   }
   const at = compact.indexOf(needle);
-  return at === -1 ? 0 : positions[at];
+  return at === -1 ? 0 : (positions[at] ?? 0);
 };
 
 /**
@@ -884,30 +885,32 @@ const clearMathAnnotationClass = (element: Element) => {
 export interface UseAnnotationHighlighterOptions {
   containerRef: RefObject<HTMLElement | null>;
   annotations: Annotation[];
-  onAddAnnotation?: (ann: Annotation) => void;
-  onSelectAnnotation?: (id: string | null) => void;
+  onAddAnnotation?: ((ann: Annotation) => void) | undefined;
+  onSelectAnnotation?: ((id: string | null) => void) | undefined;
   selectedAnnotationId: string | null;
   mode: EditorMode;
-  enabled?: boolean;
+  enabled?: boolean | undefined;
   /** Opt-in: after a meta-based restore (`fromStore`), verify the painted text
    *  matches the annotation's `originalText` (whitespace-normalized). On
    *  mismatch the wrong highlight is removed and the text-search fallback
    *  runs instead; if that also fails, `onRestoreMismatch` fires and nothing
    *  is painted. Default false — today's behavior (positions are trusted). */
-  verifyRestoredContent?: boolean;
+  verifyRestoredContent?: boolean | undefined;
   /** Fires when a restore was rejected (content mismatch) and the text-search
    *  fallback could not re-anchor the annotation either. */
-  onRestoreMismatch?: (annotation: Annotation, restoredText: string) => void;
+  onRestoreMismatch?:
+    | ((annotation: Annotation, restoredText: string) => void)
+    | undefined;
   /** Fires once per `applyAnnotations` pass with what that pass tried and what
    *  it could not anchor, so a host can mark the leftovers in its panel. */
-  onRestoreReport?: (report: AnnotationRestoreReport) => void;
+  onRestoreReport?: ((report: AnnotationRestoreReport) => void) | undefined;
   /**
    * The composer handed to the host (see `HostDraft`). Set: whenever a
    * selection's toolbar or composer would open, the host gets the draft
    * instead (and null when it closes); the host draws no toolbar or composer
    * from this hook's state. Absent: unchanged.
    */
-  onHostDraft?: (draft: HostDraft | null) => void;
+  onHostDraft?: ((draft: HostDraft | null) => void) | undefined;
 }
 
 /** The outcome of one `applyAnnotations` pass. */
@@ -1170,6 +1173,9 @@ export function useAnnotationHighlighter({
               inWhitespace = true;
             }
             const ch = text[i];
+            if (ch === undefined) {
+              continue;
+            }
             if (/\s/.test(ch)) {
               if (!inWhitespace) {
                 normalized += " ";
@@ -1225,9 +1231,11 @@ export function useAnnotationHighlighter({
         const normalizedIndex = haystack.text.indexOf(normalizedNeedle);
         if (normalizedNeedle && normalizedIndex !== -1) {
           const originalStart = haystack.map[normalizedIndex];
-          const originalEnd =
-            haystack.map[normalizedIndex + normalizedNeedle.length - 1] + 1;
-          return rangeFromTextOffsets(originalStart, originalEnd);
+          const originalLast =
+            haystack.map[normalizedIndex + normalizedNeedle.length - 1];
+          if (originalStart !== undefined && originalLast !== undefined) {
+            return rangeFromTextOffsets(originalStart, originalLast + 1);
+          }
         }
 
         return null;
@@ -1296,13 +1304,13 @@ export function useAnnotationHighlighter({
       startOffset,
       endOffset: startOffset + source.text.length,
       type,
-      text,
+      ...(text !== undefined ? { text } : {}),
       originalText: source.text,
       createdA: Date.now(),
       author: getIdentity(),
       startMeta: source.startMeta,
       endMeta: source.endMeta,
-      images,
+      ...(images !== undefined ? { images } : {}),
       // Host capability: present only when a mentionSource was supplied AND a
       // token survived, so an annotation created without one is unchanged.
       ...(mentions && mentions.length > 0 ? { mentions } : {}),
@@ -1378,11 +1386,11 @@ export function useAnnotationHighlighter({
       startOffset: 0,
       endOffset: source.text.length,
       type,
-      text,
+      ...(text !== undefined ? { text } : {}),
       originalText: source.text,
       createdA: Date.now(),
       author: getIdentity(),
-      images,
+      ...(images !== undefined ? { images } : {}),
       ...(mentions && mentions.length > 0 ? { mentions } : {}),
       ...(isQuickLabel ? { isQuickLabel: true } : {}),
       ...(quickLabelTip ? { quickLabelTip } : {}),
@@ -1716,13 +1724,14 @@ export function useAnnotationHighlighter({
             }
           }
 
-          if (textNodes.length === 0) {
+          const firstTextNode = textNodes[0];
+          if (!firstTextNode) {
             console.warn(`No text nodes found for annotation ${ann.id}`);
             return;
           }
 
           if (!paintedMath) {
-            noteAnchor(ann, textNodes[0].node, true);
+            noteAnchor(ann, firstTextNode.node, true);
           }
 
           textNodes.reverse().forEach(({ node, start, end }) => {
@@ -2374,14 +2383,15 @@ export function useAnnotationHighlighter({
       }
     }
 
-    if (targetElements.length === 0) {
+    const firstTarget = targetElements[0];
+    if (!firstTarget) {
       return;
     }
 
     targetElements.forEach((el) => {
       el.classList.add("focused");
     });
-    targetElements[0].scrollIntoView({ behavior: "smooth", block: "center" });
+    firstTarget.scrollIntoView({ behavior: "smooth", block: "center" });
 
     const timer = setTimeout(() => {
       targetElements.forEach((el) => {
@@ -2473,7 +2483,7 @@ export function useAnnotationHighlighter({
       anchorEl: toolbarState.element,
       contextText: toolbarState.selectionText.slice(0, 80),
       selectedText: toolbarState.selectionText,
-      initialText: initialChar,
+      ...(initialChar !== undefined ? { initialText: initialChar } : {}),
       source: toolbarState.source,
       draftKey: commentDraftTargetKey(
         toolbarState.source,

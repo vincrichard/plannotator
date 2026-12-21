@@ -325,6 +325,9 @@ describe.if(hasDom)("StickyHeaderLane host seams", () => {
 
     await act(async () => {
       FakeResizeObserver.emitWidth(laneWrapper(), 560);
+      if (!actions) {
+        throw new Error("missing actions");
+      }
       FakeResizeObserver.emitWidth(actions, 300);
     });
 
@@ -347,6 +350,9 @@ describe.if(hasDom)("StickyHeaderLane host seams", () => {
 
     await act(async () => {
       FakeResizeObserver.emitWidth(laneWrapper(), 900);
+      if (!actions) {
+        throw new Error("missing actions");
+      }
       FakeResizeObserver.emitWidth(actions, 300);
     });
     expect(laneBar().style.maxWidth).toBe("572px");

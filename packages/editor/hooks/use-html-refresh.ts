@@ -52,7 +52,13 @@ export function useHtmlRefresh({
         return { status: result.status };
       }
       const { rawHtml, diffHtml, previousPlan, versionInfo } = result.snapshot;
-      return { status: "ok", rawHtml, diffHtml, previousPlan, versionInfo };
+      return {
+        status: "ok",
+        rawHtml,
+        ...(diffHtml !== undefined ? { diffHtml } : {}),
+        ...(previousPlan !== undefined ? { previousPlan } : {}),
+        ...(versionInfo !== undefined ? { versionInfo } : {}),
+      };
     },
     []
   );
@@ -61,9 +67,15 @@ export function useHtmlRefresh({
     (rawHtml: string, snapshot: HtmlVersionDiffFields) => {
       onSnapshot({
         rawHtml,
-        diffHtml: snapshot.diffHtml,
-        previousPlan: snapshot.previousPlan,
-        versionInfo: snapshot.versionInfo,
+        ...(snapshot.diffHtml !== undefined
+          ? { diffHtml: snapshot.diffHtml }
+          : {}),
+        ...(snapshot.previousPlan !== undefined
+          ? { previousPlan: snapshot.previousPlan }
+          : {}),
+        ...(snapshot.versionInfo !== undefined
+          ? { versionInfo: snapshot.versionInfo }
+          : {}),
       });
     },
     [onSnapshot]

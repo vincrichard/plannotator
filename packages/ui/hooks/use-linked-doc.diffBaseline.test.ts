@@ -47,10 +47,7 @@ describe("resolveDiffBaseline", () => {
   });
 
   test("neither cache nor data has diff fields — a document with no eligible history stays null/undefined", () => {
-    const result = resolveDiffBaseline(undefined, {
-      previousPlan: undefined,
-      versionInfo: undefined,
-    });
+    const result = resolveDiffBaseline(undefined, {});
     expect(result.previousPlan).toBeUndefined();
     expect(result.versionInfo).toBeUndefined();
   });

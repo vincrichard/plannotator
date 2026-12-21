@@ -4,6 +4,7 @@ import {
   isGraphvizLanguage,
   isMermaidLanguage,
 } from "../components/diagram-languages";
+import { at } from "../test-setup/assert";
 import { parseMarkdownToBlocks } from "./parser";
 import { shareableDocumentMarkdown } from "./sharing";
 
@@ -23,15 +24,15 @@ describe("shareableDocumentMarkdown", () => {
     const shared = shareableDocumentMarkdown(MERMAID, "mermaid");
     const blocks = parseMarkdownToBlocks(shared);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].type).toBe("code");
-    expect(isMermaidLanguage(blocks[0].language)).toBe(true);
-    expect(blocks[0].content).toBe(MERMAID.trimEnd());
+    expect(at(blocks, 0).type).toBe("code");
+    expect(isMermaidLanguage(at(blocks, 0).language)).toBe(true);
+    expect(at(blocks, 0).content).toBe(MERMAID.trimEnd());
 
     const dotBlocks = parseMarkdownToBlocks(
       shareableDocumentMarkdown(DOT, "graphviz")
     );
-    expect(isGraphvizLanguage(dotBlocks[0].language)).toBe(true);
-    expect(dotBlocks[0].content).toBe(DOT.trimEnd());
+    expect(isGraphvizLanguage(at(dotBlocks, 0).language)).toBe(true);
+    expect(at(dotBlocks, 0).content).toBe(DOT.trimEnd());
   });
 
   test("a diagram body containing a ``` run survives the fence", () => {
@@ -40,7 +41,7 @@ describe("shareableDocumentMarkdown", () => {
       shareableDocumentMarkdown(withTicks, "mermaid")
     );
     expect(blocks).toHaveLength(1);
-    expect(blocks[0].content).toBe(withTicks.trimEnd());
+    expect(at(blocks, 0).content).toBe(withTicks.trimEnd());
   });
 
   test("an empty body is left empty rather than becoming an empty fence", () => {
