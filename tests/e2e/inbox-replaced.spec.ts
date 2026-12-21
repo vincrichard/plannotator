@@ -217,6 +217,9 @@ test("the person picks on question 1 and starts a reply", async () => {
 test("the agent replaces question 1 while the person types: the notice, the struck chip, the Quiet card, the subject", async () => {
   const { page, first, claude } = world;
   const [q1] = first.questions;
+  if (!q1) {
+    throw new Error("Expected first question");
+  }
   const sent = await claude.send({
     project_path: world.billing,
     body: QUEUE,
@@ -262,6 +265,9 @@ test("the agent replaces question 1 while the person types: the notice, the stru
 test("the links between the old and new cards land on the card, focused and ringed", async () => {
   const { page, first } = world;
   const [q1] = first.questions;
+  if (!q1) {
+    throw new Error("Expected first question");
+  }
   const old = card(page, first.message_id, q1.key);
   await old.locator(".ib-q-link").click();
   const focused = page.locator(":focus");
@@ -336,8 +342,12 @@ test("the guard shows once per replacement: the next Send carries the words only
     expect(r.body).not.toContain(PICK);
   }
   // The replaced card still shows the pick, never sent.
+  const firstQuestion = first.questions[0];
+  if (!firstQuestion) {
+    throw new Error("Expected first question");
+  }
   await expect(
-    card(page, first.message_id, first.questions[0].key).locator(
+    card(page, first.message_id, firstQuestion.key).locator(
       "[data-unsent-pick]"
     )
   ).toContainText("Not sent");

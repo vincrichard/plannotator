@@ -142,7 +142,7 @@ interface World {
   context: BrowserContext;
   page: Page;
   errors: string[];
-  threads: Record<string, string>;
+  threads: { billing: string; docs: string };
   attachments: Record<string, string>;
 }
 
@@ -218,6 +218,9 @@ async function selectText(page: Page, text: string): Promise<void> {
       const rects = [...range.getClientRects()];
       const first = rects[0];
       const last = rects[rects.length - 1];
+      if (!first || !last) {
+        continue;
+      }
       return {
         x1: first.left + 1,
         y1: first.top + first.height / 2,
@@ -313,7 +316,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     context,
     page,
     errors,
-    threads: {},
+    threads: { billing: "", docs: "" },
     attachments: {},
   };
 });
@@ -774,7 +777,10 @@ async function replyChipProblems(
       );
       const lines = [...tops]
         .sort((a, b) => a - b)
-        .filter((t, i, all) => i === 0 || t - all[i - 1] > 4);
+        .filter((t, i, all) => {
+          const prev = all[i - 1];
+          return i === 0 || prev === undefined || t - prev > 4;
+        });
       // A label chip ("3 annotations", "1 pick") never breaks; the skip chip is a sentence and may wrap inside itself on a phone.
       if (
         lines.length > 1 &&
@@ -949,7 +955,9 @@ test("the reply box's chips wrap inside it beside a file, stacked and on a phone
           ).toEqual([]);
           await shot("2.4h-reply-chips-narrow-box");
         } finally {
-          await narrow.evaluate((el) => el.remove());
+          await narrow.evaluate((el) => {
+            el.parentNode?.removeChild(el);
+          });
         }
       }
     }
@@ -1135,8 +1143,8 @@ test("a Mermaid diagram opens beside its thread and takes a node comment", async
       annotation: { diagramAnchor?: { kind: string; label: string } };
     }[];
   };
-  expect(model.annotations[0].annotation.diagramAnchor?.kind).toBe("node");
-  expect(model.annotations[0].annotation.diagramAnchor?.label).toBe(
+  expect(model.annotations[0]?.annotation.diagramAnchor?.kind).toBe("node");
+  expect(model.annotations[0]?.annotation.diagramAnchor?.label).toBe(
     "Detect installed agents"
   );
   // The tile counts it; the reply box's chip lists it with the node it names.

@@ -397,7 +397,11 @@ test("a burst of three questions rings once", async () => {
 test("with the tab visible and focused nothing rings", async () => {
   await setFront(page, true, true);
   const before = await rings(page);
-  const sent = await fresh.agents[0].send({
+  const agent0 = fresh.agents[0];
+  if (!agent0) {
+    throw new Error("Expected first agent");
+  }
+  const sent = await agent0.send({
     project_path: fresh.project,
     body: question("Keep the old retry window?"),
   });
@@ -408,13 +412,17 @@ test("with the tab visible and focused nothing rings", async () => {
 test("a plain message rings nothing; the next question in that burst-free moment does", async () => {
   await awayAgain(page);
   const before = await rings(page);
-  const plain = await fresh.agents[0].send({
+  const agent0 = fresh.agents[0];
+  if (!agent0) {
+    throw new Error("Expected first agent");
+  }
+  const plain = await agent0.send({
     project_path: fresh.project,
     body: "The migration finished. Nothing needed from you.",
   });
   await settled(page, plain.thread_id);
   expect(await rings(page)).toBe(before);
-  const asked = await fresh.agents[0].send({
+  const asked = await agent0.send({
     project_path: fresh.project,
     body: question("Delete the backup now?"),
   });
@@ -433,7 +441,11 @@ test("two Inbox tabs ring once between them; any tab in front keeps both quiet",
   await setFront(page, false, false);
   await setFront(second, false, false);
   const before = (await rings(page)) + (await rings(second));
-  const sent = await fresh.agents[1].send({
+  const agent1 = fresh.agents[1];
+  if (!agent1) {
+    throw new Error("Expected second agent");
+  }
+  const sent = await agent1.send({
     project_path: fresh.project,
     body: question("Pause the nightly import?"),
   });
@@ -446,7 +458,7 @@ test("two Inbox tabs ring once between them; any tab in front keeps both quiet",
   await setFront(second, true, true);
   await page.waitForTimeout(300);
   const quiet = (await rings(page)) + (await rings(second));
-  const more = await fresh.agents[1].send({
+  const more = await agent1.send({
     project_path: fresh.project,
     body: question("Then resume it at noon?"),
   });
@@ -482,7 +494,11 @@ test("Settings: the row, Play always plays, and the switch off silences the next
 
   await awayAgain(page);
   const off = await rings(page);
-  const sent = await fresh.agents[2].send({
+  const agent2 = fresh.agents[2];
+  if (!agent2) {
+    throw new Error("Expected third agent");
+  }
+  const sent = await agent2.send({
     project_path: fresh.project,
     body: question("Archive last year’s invoices?"),
   });

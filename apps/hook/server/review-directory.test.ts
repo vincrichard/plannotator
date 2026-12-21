@@ -337,10 +337,11 @@ test("a selected linked worktree and a multi-repo parent use existing discovery"
   const worktree = join(root, "feature worktree");
   git(target, "worktree", "add", "-qb", "feature", worktree);
   writeFileSync(join(worktree, "app.ts"), "export const worktree = 42;\n");
-  for (const [directory, expected] of [
+  const cases: readonly [string, string][] = [
     [worktree, "worktree = 42"],
     [root, "caller/app.ts"],
-  ]) {
+  ];
+  for (const [directory, expected] of cases) {
     const session = await launch(caller, [directory], dataDir);
     try {
       const diff = await session.api("/api/diff");

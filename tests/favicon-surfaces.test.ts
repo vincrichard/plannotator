@@ -81,11 +81,11 @@ function inspectRgbaPng(bytes: Uint8Array): PngStats {
 
     for (let x = 0; x < stride; x += 1) {
       const left =
-        x >= bytesPerPixel ? pixels[y * stride + x - bytesPerPixel] : 0;
-      const above = y > 0 ? pixels[(y - 1) * stride + x] : 0;
+        x >= bytesPerPixel ? (pixels[y * stride + x - bytesPerPixel] ?? 0) : 0;
+      const above = y > 0 ? (pixels[(y - 1) * stride + x] ?? 0) : 0;
       const upperLeft =
         y > 0 && x >= bytesPerPixel
-          ? pixels[(y - 1) * stride + x - bytesPerPixel]
+          ? (pixels[(y - 1) * stride + x - bytesPerPixel] ?? 0)
           : 0;
       const predictor =
         filter === 1
@@ -97,7 +97,8 @@ function inspectRgbaPng(bytes: Uint8Array): PngStats {
               : filter === 4
                 ? paethPredictor(left, above, upperLeft)
                 : 0;
-      pixels[y * stride + x] = (inflated[inputOffset] + predictor) & 0xff;
+      const raw = inflated[inputOffset] ?? 0;
+      pixels[y * stride + x] = (raw + predictor) & 0xff;
       inputOffset += 1;
     }
   }

@@ -210,7 +210,11 @@ function linkChain(
 /** Last `uuid` in a set of already-linked lines. */
 function tailUuid(lines: string[]): string {
   for (let i = lines.length - 1; i >= 0; i--) {
-    const entry = JSON.parse(lines[i]);
+    const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
+    const entry = JSON.parse(line);
     if (typeof entry.uuid === "string") {
       return entry.uuid;
     }
@@ -814,8 +818,8 @@ describe("extractRecentRenderedMessages (picker)", () => {
     const entries = parseSessionLog(log);
     const last = extractLastRenderedMessage(entries, entries.length)!;
     const recent = extractRecentRenderedMessages(entries, entries.length, 5);
-    expect(recent[0].messageId).toBe(last.messageId);
-    expect(recent[0].text).toBe(last.text);
+    expect(recent[0]?.messageId).toBe(last.messageId);
+    expect(recent[0]?.text).toBe(last.text);
   });
 
   test("empty log → empty list", () => {
@@ -960,7 +964,7 @@ describe("extractRecentRenderedMessages — after a rewind", () => {
     const result = extractRecentRenderedMessages(entries, entries.length, 25, {
       branchIndices: resolveActiveBranchIndices(entries),
     });
-    expect(result[0].messageId).toBe("msg_target");
+    expect(result[0]?.messageId).toBe("msg_target");
     expect(result.map((m) => m.messageId)).not.toContain("msg_orphan");
   });
 
@@ -976,7 +980,7 @@ describe("extractRecentRenderedMessages — after a rewind", () => {
     // Documents the behavior the Droid path keeps, and the bug this fixes.
     const entries = parseSessionLog(rewoundLog());
     const result = extractRecentRenderedMessages(entries, entries.length, 25);
-    expect(result[0].messageId).toBe("msg_orphan");
+    expect(result[0]?.messageId).toBe("msg_orphan");
   });
 
   test("line numbers still point at real file positions", () => {
@@ -985,7 +989,7 @@ describe("extractRecentRenderedMessages — after a rewind", () => {
       branchIndices: resolveActiveBranchIndices(entries),
     });
     // msg_target is file line 2 (index 1), even though lines 3-4 were skipped.
-    expect(result[0].lineNumbers).toEqual([2]);
+    expect(result[0]?.lineNumbers).toEqual([2]);
   });
 
   test("an untrustworthy chain degrades to the file-order read", () => {

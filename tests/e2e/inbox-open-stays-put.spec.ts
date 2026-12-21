@@ -288,7 +288,10 @@ test("desktop: opening rows moves nothing; closing settles with a slide; agent n
   await shot(page, "01-before-open");
 
   // Open the top row: sample every frame for 600 ms; it never leaves New, the order never changes.
-  const first = before[0];
+  const [first, second] = before;
+  if (!first || !second) {
+    throw new Error("Expected at least two rows");
+  }
   await sampleFrames(page, 600);
   await openWithKeyboard(page, first);
   await page.waitForTimeout(650);
@@ -306,7 +309,6 @@ test("desktop: opening rows moves nothing; closing settles with a slide; agent n
   await shot(page, "02-opened-stays-unbold");
 
   // The next row: nothing moves.
-  const second = before[1];
   await openWithKeyboard(page, second);
   expect(await rowsOf(page)).toEqual(before);
   expect(await sectionOf(page, first)).toBe("new");
@@ -348,19 +350,30 @@ test("desktop: opening rows moves nothing; closing settles with a slide; agent n
     const from = frames.find(
       (f) => f.t < BEAT_MS - 30 && f.tops[rowId] !== undefined
     )?.tops[rowId];
-    return from !== undefined && Math.abs(from - last.tops[rowId]) > 20;
-  })!;
+    const toPos = last.tops[rowId];
+    return (
+      from !== undefined && toPos !== undefined && Math.abs(from - toPos) > 20
+    );
+  });
   expect(moved, "a row that changed place").toBeTruthy();
+  if (!moved) {
+    throw new Error("Expected a row that changed place");
+  }
   const from = frames.find(
     (f) => f.t < BEAT_MS - 30 && f.tops[moved] !== undefined
-  )!.tops[moved];
+  )?.tops[moved];
   const to = last.tops[moved];
-  const between = frames.filter(
-    (f) =>
-      f.tops[moved] !== undefined &&
-      Math.min(from, to) + 2 < f.tops[moved] &&
-      f.tops[moved] < Math.max(from, to) - 2
-  );
+  if (from === undefined || to === undefined) {
+    throw new Error("Expected from/to positions for moved row");
+  }
+  const between = frames.filter((f) => {
+    const top = f.tops[moved];
+    return (
+      top !== undefined &&
+      Math.min(from, to) + 2 < top &&
+      top < Math.max(from, to) - 2
+    );
+  });
   expect(
     between.length,
     "frames between the old place and the new one"
@@ -421,8 +434,12 @@ test("desktop: the settle frame by frame, slowed tenfold", async ({
       page.locator('[data-section-id="new"] [data-thread-id]')
     ).toHaveCount(4);
     const news = await rowsOf(page);
-    await openWithKeyboard(page, news[0]);
-    await openWithKeyboard(page, news[1]);
+    const [firstNews, secondNews] = news;
+    if (!firstNews || !secondNews) {
+      throw new Error("Expected at least two news rows");
+    }
+    await openWithKeyboard(page, firstNews);
+    await openWithKeyboard(page, secondNews);
     const cdp = await context.newCDPSession(page);
     await cdp.send("Animation.enable");
     await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
@@ -431,10 +448,10 @@ test("desktop: the settle frame by frame, slowed tenfold", async ({
       path: join(proofDir, `frame-${scheme}-0-widened.png`),
     });
     await page.waitForTimeout(BEAT_MS + 40);
-    for (const [n, at] of [400, 900, 1500, 2200].entries()) {
-      await page.waitForTimeout(
-        n === 0 ? at : at - [400, 900, 1500, 2200][n - 1]
-      );
+    const pauses = [400, 900, 1500, 2200] as const;
+    for (const [n, at] of pauses.entries()) {
+      const prev = pauses[n - 1];
+      await page.waitForTimeout(prev === undefined ? at : at - prev);
       await page.screenshot({
         path: join(proofDir, `frame-${scheme}-${n + 1}-slide-${at}ms.png`),
       });
@@ -460,6 +477,9 @@ test("reduced motion: the close settles in one frame, with nothing animated", as
     page.locator('[data-section-id="new"] [data-thread-id]')
   ).toHaveCount(4);
   const first = (await rowsOf(page))[0];
+  if (!first) {
+    throw new Error("Expected a first row");
+  }
   await openWithKeyboard(page, first);
   await sampleFrames(page, 500);
   await page.keyboard.press("Escape");
@@ -521,6 +541,9 @@ for (const layout of [
         );
       expect(news.length).toBeGreaterThanOrEqual(2);
       const [first, second] = news;
+      if (!first || !second) {
+        throw new Error("Expected at least two rows in New");
+      }
       // A tap on a phone, the mouse on the stacked window (a keyboard path is the desktop test's).
       if (layout.key === "phone") {
         await page.locator(`.ib-lbody [data-thread-id="${first}"]`).tap();
@@ -590,12 +613,16 @@ test("desktop, the mouse: a close hands no row focus, no Mark read action shows,
   await expect(
     page.locator('[data-section-id="new"] [data-thread-id]')
   ).toHaveCount(4);
+  const firstThread = threads[0];
+  if (!firstThread) {
+    throw new Error("Expected at least one thread");
+  }
   // Clicked, never by position: the row opened is named.
-  await page.locator(`.ib-lbody [data-thread-id="${threads[0]}"]`).click();
-  await expect.poll(() => isBold(page, threads[0])).toBe(false);
+  await page.locator(`.ib-lbody [data-thread-id="${firstThread}"]`).click();
+  await expect.poll(() => isBold(page, firstThread)).toBe(false);
   await page.locator('section.ib-pane [aria-label="Close the thread"]').click();
   await expect(page.locator("section.ib-pane")).toHaveCount(0);
-  await expect.poll(() => sectionOf(page, threads[0])).toBeNull();
+  await expect.poll(() => sectionOf(page, firstThread)).toBeNull();
   await page.mouse.move(2, 450);
   await expect(
     page.locator(".ib-lbody [data-row-mark-read]:visible")
@@ -619,6 +646,9 @@ test("a window of about 1000 px with the sidebar held closed beside a file: the 
   const page = await context.newPage();
   const { id, threads } = world.projects.held;
   const filed = threads[0];
+  if (!filed) {
+    throw new Error("Expected held thread");
+  }
   await page.goto(`${world.url}/#project=${id}`);
   await expect(
     page.locator(`.ib-lbody [data-thread-id="${filed}"]`)

@@ -454,11 +454,11 @@ test("Annotate (the editor plan review shares): the document never paints over t
         { timeout: 30_000 }
       )
       .toContain('"url"');
-    url = (
-      JSON.parse(readFileSync(readyFile, "utf-8").trim().split("\n")[0]) as {
-        url: string;
-      }
-    ).url;
+    const readyLine = readFileSync(readyFile, "utf-8").trim().split("\n")[0];
+    if (readyLine === undefined) {
+      throw new Error("Expected ready line");
+    }
+    url = (JSON.parse(readyLine) as { url: string }).url;
     const layouts: { label: string; options: BrowserContextOptions }[] = [
       {
         label: "annotate-1440",
@@ -477,13 +477,14 @@ test("Annotate (the editor plan review shares): the document never paints over t
       const context = await browser.newContext(layout.options);
       try {
         // The first-run dialogs (plan look, terminal tools, Ask this session, the agent tool) already answered.
+        const cookies: readonly [string, string][] = [
+          ["plannotator-plan-look-choice-resolved", "true"],
+          ["plannotator-announce-tui-herdr-seen", "1"],
+          ["plannotator-announce-ask-session-seen", "1"],
+          ["plannotator-announce-agent-tool-seen", "1"],
+        ];
         await context.addCookies(
-          [
-            ["plannotator-plan-look-choice-resolved", "true"],
-            ["plannotator-announce-tui-herdr-seen", "1"],
-            ["plannotator-announce-ask-session-seen", "1"],
-            ["plannotator-announce-agent-tool-seen", "1"],
-          ].map(([name, value]) => ({ name, value, url }))
+          cookies.map(([name, value]) => ({ name, value, url }))
         );
         const page = await context.newPage();
         await page.goto(url);

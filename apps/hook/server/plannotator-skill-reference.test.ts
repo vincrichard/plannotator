@@ -100,13 +100,17 @@ function extractFlagsFromParserSource(source: string): Set<string> {
   for (const m of source.matchAll(
     /args\.(?:indexOf|includes)\(\s*"(--[a-z][a-z0-9-]*)"/g
   )) {
-    flags.add(m[1]);
+    if (m[1]) {
+      flags.add(m[1]);
+    }
   }
   // case "--x": / === "--x" / !== "--x" comparisons in hand-rolled parsers
   for (const m of source.matchAll(
     /(?:case\s+|[=!]==\s*)"(--[a-z][a-z0-9-]*)"/g
   )) {
-    flags.add(m[1]);
+    if (m[1]) {
+      flags.add(m[1]);
+    }
   }
   return flags;
 }
@@ -136,12 +140,16 @@ const cliSubcommands = new Set<string>([
 for (const m of formatTopLevelHelp().matchAll(
   /^ {2}plannotator ([a-z][a-z0-9-]*)/gm
 )) {
-  cliSubcommands.add(m[1]);
+  if (m[1]) {
+    cliSubcommands.add(m[1]);
+  }
 }
 // Dispatch sites (`args[0] === "install-runtime"` etc.) cover internal
 // subcommands that have no usage entry but that the skill may still name.
 for (const m of indexSource.matchAll(/args\[0\] === "([a-z][a-z0-9-]*)"/g)) {
-  cliSubcommands.add(m[1]);
+  if (m[1]) {
+    cliSubcommands.add(m[1]);
+  }
 }
 
 // --- The skill's documented surface ---
@@ -151,8 +159,14 @@ const annotateSkillDoc = readFileSync(ANNOTATE_SKILL_MD_PATH, "utf-8");
 
 const documentedSubcommands = new Set<string>();
 for (const fence of skillDoc.matchAll(/```[a-z]*\n([\s\S]*?)```/g)) {
-  for (const m of fence[1].matchAll(/^\s*plannotator\s+([a-z][a-z0-9-]*)/gm)) {
-    documentedSubcommands.add(m[1]);
+  const body = fence[1];
+  if (!body) {
+    continue;
+  }
+  for (const m of body.matchAll(/^\s*plannotator\s+([a-z][a-z0-9-]*)/gm)) {
+    if (m[1]) {
+      documentedSubcommands.add(m[1]);
+    }
   }
 }
 
@@ -216,7 +230,9 @@ describe("plannotator knowledge skill freshness", () => {
     ).toBeDefined();
 
     const documentedOrigins = new Set(
-      [...(row ?? "").matchAll(/`([a-z][a-z0-9-]*)`/g)].map((m) => m[1])
+      [...(row ?? "").matchAll(/`([a-z][a-z0-9-]*)`/g)]
+        .map((m) => m[1])
+        .filter((origin): origin is string => origin !== undefined)
     );
     for (const origin of Object.keys(AGENT_CONFIG)) {
       expect(
@@ -244,7 +260,9 @@ describe("plannotator knowledge skill freshness", () => {
     for (const m of formatTopLevelHelp().matchAll(
       /^ {2}plannotator ([a-z][a-z0-9-]*)/gm
     )) {
-      userFacing.add(m[1]);
+      if (m[1]) {
+        userFacing.add(m[1]);
+      }
     }
     for (const sub of HIDDEN_SUBCOMMANDS) {
       userFacing.delete(sub);
@@ -328,10 +346,14 @@ describe("plannotator skill: question authoring section", () => {
     // The next level-2 heading outside a code fence ends the section.
     let inFence = false;
     for (let i = 1; i < lines.length; i++) {
-      if (/^(```|~~~)/.test(lines[i])) {
+      const line = lines[i];
+      if (line === undefined) {
+        continue;
+      }
+      if (/^(```|~~~)/.test(line)) {
         inFence = !inFence;
       }
-      if (!inFence && lines[i].startsWith("## ")) {
+      if (!inFence && line.startsWith("## ")) {
         return lines.slice(0, i).join("\n");
       }
     }

@@ -238,6 +238,9 @@ describe("annotate folder session", () => {
 
     const feedbackRoot = join(run.root, "data", "feedback");
     const [project] = readdirSync(feedbackRoot);
+    if (!project) {
+      throw new Error("Expected a project directory under feedback root");
+    }
     const line = JSON.parse(
       readFileSync(join(feedbackRoot, project, "index.jsonl"), "utf-8").trim()
     );
@@ -279,6 +282,9 @@ describe("decision target", () => {
       ),
       "utf-8"
     ).split("\n")[0];
+    if (readyLine === undefined) {
+      throw new Error("Expected ready line");
+    }
     expect(JSON.parse(readyLine).target).toBe(file);
 
     const listed = Bun.spawnSync(
@@ -295,12 +301,16 @@ describe("decision target", () => {
       url: string;
     }[];
     expect(sessions).toHaveLength(1);
-    expect(sessions[0]).toMatchObject({
+    const firstSession = sessions[0];
+    if (!firstSession) {
+      throw new Error("Expected one session");
+    }
+    expect(firstSession).toMatchObject({
       index: 1,
       reviewId: "pn-abc123",
       target: file,
     });
-    expect(sessions[0].url).toContain(new URL(base).port);
+    expect(firstSession.url).toContain(new URL(base).port);
     // The table names the full target too (stderr, as before).
     const table = Bun.spawnSync([process.execPath, "run", entry, "sessions"], {
       cwd: run.root,

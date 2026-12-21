@@ -949,7 +949,11 @@ describe("plannotator inbox mcp: large messages", () => {
         write: (line) => lines.push(line),
       });
       expect(lines).toHaveLength(1);
-      const reply = JSON.parse(lines[0]) as {
+      const firstLine = lines[0];
+      if (firstLine === undefined) {
+        throw new Error("Expected one response line");
+      }
+      const reply = JSON.parse(firstLine) as {
         id: unknown;
         error?: { message: string };
       };

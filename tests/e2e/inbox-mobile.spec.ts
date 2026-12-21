@@ -373,10 +373,13 @@ async function overlaps(
           }
         }
         for (let i = 0; i < items.length; i++) {
+          const a = items[i];
+          if (!a) {
+            continue;
+          }
           for (let j = i + 1; j < items.length; j++) {
-            const a = items[i];
             const b = items[j];
-            if (a.contains(b) || b.contains(a)) {
+            if (!b || a.contains(b) || b.contains(a)) {
               continue;
             }
             const ra = a.getBoundingClientRect();

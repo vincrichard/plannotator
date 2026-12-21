@@ -392,6 +392,9 @@ test("one live session: the box opens addressed to it (5.1); Send delivers once 
 test("two live sessions: New message opens the list, the writer first (5.2); the picked session gets it, the other nothing", async () => {
   const { page } = world;
   const writer = world.connections[0];
+  if (!writer) {
+    throw new Error("Expected writer connection");
+  }
   const laterStart = Date.now() - 5 * 60_000;
   const second = await connect("pi-session-two", laterStart, true);
   const pane = page.locator("section.ib-pane");

@@ -169,10 +169,14 @@ async function expectEyebrowPillsAligned(page: Page): Promise<void> {
   expect(rows.length).toBeGreaterThan(0);
   for (const pills of rows) {
     expect(pills.length, JSON.stringify(pills)).toBeGreaterThan(1);
+    const firstPill = pills[0];
+    if (!firstPill) {
+      continue;
+    }
     for (const pill of pills.slice(1)) {
       for (const edge of ["top", "bottom", "height"] as const) {
         expect(
-          Math.abs(pill[edge] - pills[0][edge]),
+          Math.abs(pill[edge] - firstPill[edge]),
           `${edge}: ${JSON.stringify(pills)}`
         ).toBeLessThanOrEqual(0.5);
       }
@@ -434,6 +438,10 @@ test('Send records a decision only where the switch is on, and the thread says "
       thread_id: world.threadId,
     },
   });
+  expect(decision).toBeDefined();
+  if (!decision) {
+    throw new Error("Expected recorded decision");
+  }
   expect(decision.id).toMatch(/^dec_[0-9A-Z]{26}$/);
   world.decisionId = decision.id;
   // The answered question names it; the switched-off one recorded nothing.

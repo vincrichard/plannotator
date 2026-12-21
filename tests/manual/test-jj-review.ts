@@ -1350,7 +1350,7 @@ console.error("");
 const server = await startReviewServer({
   rawPatch: diffResult.patch,
   gitRef: diffResult.label,
-  error: diffResult.error,
+  ...(diffResult.error !== undefined ? { error: diffResult.error } : {}),
   origin: "claude-code",
   diffType: initialDiffType,
   gitContext,

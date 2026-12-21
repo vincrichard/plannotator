@@ -373,6 +373,9 @@ test("an agent's reply into an archived thread brings it back to the list and ou
     block.locator(`[data-archived-thread="${threads.build}"]`)
   ).toBeVisible();
   const claude = world.agents[0];
+  if (!claude) {
+    throw new Error("Expected first agent");
+  }
   await claude.send({
     project_path: world.billing,
     reply_to: threads.build,

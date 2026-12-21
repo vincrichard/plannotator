@@ -111,7 +111,7 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
     return fetch(`${target}${path}`, {
       method: init.method ?? "GET",
       headers,
-      body: init.body,
+      ...(init.body !== undefined ? { body: init.body } : {}),
     });
   };
   const codeOf = async (response: Response) => [

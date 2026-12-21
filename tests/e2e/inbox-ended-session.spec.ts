@@ -242,7 +242,10 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     connections: [],
   };
   const [first] = await threadMessages();
-  world.asker = first.author.session!;
+  if (!first?.author.session) {
+    throw new Error("Expected first message author session");
+  }
+  world.asker = first.author.session;
   expect(world.asker).toMatch(/^ses_/);
 });
 

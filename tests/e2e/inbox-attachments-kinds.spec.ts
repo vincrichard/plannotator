@@ -533,12 +533,16 @@ test("Send carries the image comment with its marked-up copy and the code commen
   expect(body).toContain("## shots/retry-policy-phone.png");
   expect(body).toContain("The on-call note wraps onto three lines");
   const markup = /- \[retry-policy-phone, marked up\] `([^`]+)`/.exec(body);
-  expect(markup).not.toBeNull();
+  const markupPath = markup?.[1];
+  expect(markupPath).toBeDefined();
+  if (markupPath === undefined) {
+    throw new Error("Expected markup path in reply body");
+  }
   // The agent can open the marked-up copy: a real PNG in the Inbox's data dir.
-  expect(markup![1].startsWith(join(world.dataDir, "inbox", "markups"))).toBe(
+  expect(markupPath.startsWith(join(world.dataDir, "inbox", "markups"))).toBe(
     true
   );
-  expect(readFileSync(markup![1]).subarray(1, 4).toString()).toBe("PNG");
+  expect(readFileSync(markupPath).subarray(1, 4).toString()).toBe("PNG");
   expect(body).toContain("## workers/retry-worker.mjs");
   expect(body).toContain(
     '(line 4) Feedback on: "export const MAX_ATTEMPTS = 5;"'
@@ -560,6 +564,9 @@ test("a Graphviz attachment renders as a diagram in the pane (WebAssembly is all
   const dot = (
     sent.attachments as { name: string; kind: string; id: string }[]
   )[0];
+  if (!dot) {
+    throw new Error("Expected Graphviz attachment");
+  }
   expect(dot.kind).toBe("graphviz");
   await page.goto(`${world.url}#thread=${sent.thread_id}`);
   await page.locator(`button[data-attachment-id="${dot.id}"]`).click();

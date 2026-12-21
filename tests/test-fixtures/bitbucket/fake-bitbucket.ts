@@ -183,11 +183,12 @@ export function startFakeBitbucket(
       }
 
       const commitMatch = /^\/commit\/([0-9a-f]+)$/.exec(rest);
-      if (req.method === "GET" && commitMatch) {
-        if (HEAD.startsWith(commitMatch[1])) {
+      const commitSha = commitMatch?.[1];
+      if (req.method === "GET" && commitSha) {
+        if (HEAD.startsWith(commitSha)) {
           return json(JSON.parse(fixture("commit-head.json")));
         }
-        if (BASE.startsWith(commitMatch[1])) {
+        if (BASE.startsWith(commitSha)) {
           return json(JSON.parse(fixture("commit-base.json")));
         }
         return error(`Commit not found`, 404);
@@ -197,10 +198,11 @@ export function startFakeBitbucket(
       }
 
       const srcMatch = /^\/src\/([0-9a-f]{40})\/(.+)$/.exec(rest);
-      if (req.method === "GET" && srcMatch) {
-        const [, sha, rawPath] = srcMatch;
+      const srcSha = srcMatch?.[1];
+      const rawPath = srcMatch?.[2];
+      if (req.method === "GET" && srcSha && rawPath) {
         const filePath = decodeURIComponent(rawPath);
-        const local = join(DIR, "src", sha, filePath);
+        const local = join(DIR, "src", srcSha, filePath);
         if (
           filePath.includes("..") ||
           !existsSync(local) ||
@@ -342,9 +344,10 @@ if (import.meta.main) {
     );
     process.exit(2);
   }
+  const email = process.env.PLANNOTATOR_BITBUCKET_EMAIL;
   const fake = startFakeBitbucket({
     token,
-    email: process.env.PLANNOTATOR_BITBUCKET_EMAIL,
+    ...(email !== undefined ? { email } : {}),
     port: Number(process.argv[2] ?? 0),
   });
   console.log(fake.apiUrl);

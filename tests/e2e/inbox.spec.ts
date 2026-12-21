@@ -54,7 +54,7 @@ interface World {
   root: string;
   binary: string;
   dataDir: string;
-  env: Record<string, string>;
+  env: Record<string, string> & { HOME: string };
   url: string;
   billing: string;
   docs: string;
@@ -62,7 +62,7 @@ interface World {
   context: BrowserContext;
   page: Page;
   errors: string[];
-  threads: Record<string, string>;
+  threads: { stopped: string; holding: string; named: string };
 }
 
 let world: World;
@@ -189,7 +189,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     context,
     page,
     errors,
-    threads: {},
+    threads: { stopped: "", holding: "", named: "" },
   };
 });
 
@@ -317,9 +317,13 @@ test("first run: Try it, the harness picker folded behind Connect another agent 
       .map((child) => child.getBoundingClientRect())
       .map((r) => ({ top: r.top, bottom: r.bottom }))
   );
-  const gaps = boxes
-    .slice(1)
-    .map((box, i) => Math.round(box.top - boxes[i].bottom));
+  const gaps = boxes.slice(1).map((box, i) => {
+    const prev = boxes[i];
+    if (!prev) {
+      throw new Error("Expected previous box");
+    }
+    return Math.round(box.top - prev.bottom);
+  });
   expect(gaps.length).toBe(3);
   expect(new Set(gaps).size).toBe(1);
 
@@ -364,11 +368,12 @@ test("first run: Try it, the harness picker folded behind Connect another agent 
       "cursor://anysphere.cursor-deeplink/mcp/install?name=plannotator-inbox&config="
     )
   ).toBe(true);
+  const encodedConfig = href.split("config=")[1];
+  if (encodedConfig === undefined) {
+    throw new Error("Expected config query parameter in Cursor deeplink");
+  }
   const config = JSON.parse(
-    Buffer.from(
-      decodeURIComponent(href.split("config=")[1]),
-      "base64"
-    ).toString("utf-8")
+    Buffer.from(decodeURIComponent(encodedConfig), "base64").toString("utf-8")
   );
   expect(config).toEqual({ command: binary, args: ["inbox", "mcp"] });
   await shot("1.4-first-run-cursor");
@@ -592,6 +597,9 @@ test("a row opens the thread as an email with the question cards; the decision t
 test("a pick is saved at once and the agent reads it through read_thread", async () => {
   const { page } = world;
   const [claude] = world.agents;
+  if (!claude) {
+    throw new Error("Expected Claude agent");
+  }
   const pane = page.locator("section.ib-pane");
   await pane
     .getByText("Retry with the same idempotency key", { exact: true })
@@ -699,6 +707,9 @@ test("a pick is saved at once and the agent reads it through read_thread", async
 test("Send carries the picks and the words, wait_for_reply returns them, and the thread says Delivered", async () => {
   const { page } = world;
   const [claude] = world.agents;
+  if (!claude) {
+    throw new Error("Expected Claude agent");
+  }
   await page
     .locator(".ib-pfoot")
     .getByRole("button", { name: "Edit the reply" })
@@ -786,6 +797,9 @@ test('"N new" waits behind the notice, and the list moves only on an action', as
 test("a Sent row follows the agent's read in place, without an action: its state changes, the order does not", async () => {
   const { page } = world;
   const claude2 = world.agents[2];
+  if (!claude2) {
+    throw new Error("Expected second Claude agent");
+  }
   await page.locator(`[data-thread-id="${world.threads.named}"]`).click();
   const pane = page.locator("section.ib-pane");
   await pane.getByText("Trust the webhook", { exact: true }).click();

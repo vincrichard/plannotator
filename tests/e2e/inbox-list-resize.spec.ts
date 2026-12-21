@@ -278,9 +278,10 @@ test("a drag widens it; the rows switch to the wide shape once, as it crosses 90
   await page.mouse.move(SIDEBAR + target + 4, 500, { steps: 60 });
   await page.mouse.up();
   const samples = await sampling;
-  const flips = samples.filter(
-    (s, i) => i > 0 && s[1] !== samples[i - 1][1]
-  ).length;
+  const flips = samples.filter((s, i) => {
+    const prev = samples[i - 1];
+    return prev !== undefined && s[1] !== prev[1];
+  }).length;
   expect(flips).toBe(1);
   // Two-line rows the whole way below the boundary (one frame of lag at the crossing is allowed).
   for (const [w, wide] of samples) {

@@ -201,12 +201,16 @@ describe("the mod's messages.json against the CLI's limits", () => {
       file.messages.map((message) => message.text)
     );
 
-    const { proc, base } = start(texts[0], file.json);
+    const newestText = texts[0];
+    if (newestText === undefined) {
+      throw new Error("Expected at least one text");
+    }
+    const { proc, base } = start(newestText, file.json);
     const url = await base();
     const shown = (await (
       await fetch(`${url}/api/plan`)
     ).json()) as PlanPayload;
-    expect(shown.plan).toBe(texts[0]);
+    expect(shown.plan).toBe(newestText);
     expect(shown.recentMessages?.length).toBe(file.messages.length);
     await close(proc, url);
   }, 60_000);

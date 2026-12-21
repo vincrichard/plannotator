@@ -145,7 +145,11 @@ async function runBridgeReview(stdinJson: object): Promise<{
     const lines = stdout
       .split(/\r?\n/)
       .filter((line) => line.trim().startsWith("{"));
-    const record = JSON.parse(lines[lines.length - 1]) as { decision: string };
+    const lastLine = lines.at(-1);
+    if (lastLine === undefined) {
+      throw new Error("Expected JSON decision record on stdout");
+    }
+    const record = JSON.parse(lastLine) as { decision: string };
     return { advert, decision: record.decision };
   } finally {
     proc.kill();

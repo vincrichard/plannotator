@@ -134,7 +134,11 @@ async function expectAt(position: number, name: string): Promise<void> {
     "aria-label",
     `${position} of 5, ${name}. Show all attachments`
   );
-  await expect(pane()).toHaveAttribute("data-attachment-pane", world.ids[name]);
+  const attachmentId = world.ids[name];
+  if (attachmentId === undefined) {
+    throw new Error(`Unknown attachment name: ${name}`);
+  }
+  await expect(pane()).toHaveAttribute("data-attachment-pane", attachmentId);
 }
 
 test.describe.configure({ mode: "serial" });

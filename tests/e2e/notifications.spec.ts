@@ -424,6 +424,9 @@ test('Settings turns them on; after a port change the line returns once as "move
   await page.goto(url);
   expect(await page.evaluate(() => Notification.permission)).toBe("default");
   const claude = world.agents[0];
+  if (!claude) {
+    throw new Error("Expected Claude agent");
+  }
   const sent = await claude.send({
     project_path: world.billing,
     body: question("Keep the old retry window?"),

@@ -282,7 +282,11 @@ async function projectOf(p: Page, threadId: string): Promise<string> {
     const body = (await (await fetch(`/api/inbox/threads/${id}`)).json()) as {
       thread: { messages: { project_id: string }[] };
     };
-    return body.thread.messages[0].project_id;
+    const first = body.thread.messages[0];
+    if (!first) {
+      throw new Error(`Thread ${id} has no messages`);
+    }
+    return first.project_id;
   }, threadId);
 }
 

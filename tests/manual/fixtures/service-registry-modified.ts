@@ -211,7 +211,7 @@ export class ServiceRegistry {
       return {
         name,
         running: !!service,
-        health: service?.health,
+        ...(service ? { health: service.health } : {}),
       };
     });
   }

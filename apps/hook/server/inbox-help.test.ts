@@ -244,6 +244,9 @@ describe("the guide against what it describes", () => {
       INBOX_QUESTION_EXAMPLE
     );
     expect(rest).toEqual([]);
+    if (!question) {
+      throw new Error("Expected one parsed question");
+    }
     expect(question.prompt).toBe(
       "Which queue should failed webhook deliveries retry on?"
     );
@@ -271,6 +274,9 @@ describe("the guide against what it describes", () => {
       INBOX_REPLACES_EXAMPLE
     );
     expect(rest).toEqual([]);
+    if (!question) {
+      throw new Error("Expected one parsed question");
+    }
     expect(question.prompt).toBe(
       "How many times should the jobs queue retry a webhook before it gives up?"
     );

@@ -212,6 +212,9 @@ test("a reply to A moves A to Sent; Waiting keeps C, B", async () => {
 test('a newer agent message waits behind "N new"; shown, its row is first in its section; no page errors', async () => {
   const { page, threads } = world;
   const [, opencode] = world.agents;
+  if (!opencode) {
+    throw new Error("Expected opencode agent");
+  }
   const before = await sectionOrder(page, "waiting");
   await opencode.send({
     project_path: world.ledger,

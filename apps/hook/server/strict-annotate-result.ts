@@ -27,7 +27,7 @@ export const STRICT_GATE_ERROR_EXIT_CODE = 2;
 
 export interface StrictAnnotateFlags {
   requireApproval: boolean;
-  resultFile?: string;
+  resultFile?: string | undefined;
 }
 
 /**

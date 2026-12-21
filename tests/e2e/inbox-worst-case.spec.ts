@@ -69,7 +69,7 @@ interface Width {
   touch?: boolean;
 }
 
-const WIDTHS: Width[] = [
+const WIDTHS = [
   { name: "1440", width: 1440, height: 900 },
   { name: "1280", width: 1280, height: 800 },
   { name: "1024", width: 1024, height: 768 },
@@ -77,7 +77,7 @@ const WIDTHS: Width[] = [
   { name: "phone", width: 390, height: 844, touch: true },
   { name: "phone-side", width: 844, height: 390, touch: true },
   { name: "zoom200", width: 720, height: 450 },
-];
+] as const satisfies readonly Width[];
 
 test.describe.configure({ mode: "serial" });
 

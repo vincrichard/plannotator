@@ -38,7 +38,9 @@ async function runCompletion(
       events.push("stop");
     },
     requireApproval: options.requireApproval ?? false,
-    resultFile: options.resultFile,
+    ...(options.resultFile !== undefined
+      ? { resultFile: options.resultFile }
+      : {}),
     writeResultFile:
       options.resultWriter ??
       (async (_path, serialized) => {

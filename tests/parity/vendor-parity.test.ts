@@ -43,7 +43,9 @@ function extractGeneratedImports(filePath: string): string[] {
     /(?:from\s+|import\s*\(\s*)["']\.\.?\/generated\/(.+?)\.(?:js|ts)["']/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src)) !== null) {
-    modules.push(m[1]);
+    if (m[1]) {
+      modules.push(m[1]);
+    }
   }
   return modules;
 }
@@ -56,8 +58,12 @@ function extractVendoredModules(): Set<string> {
   const forLoopRe = /for f in ([^;]+); do\s+src="([^"]+)"/g;
   let m: RegExpExecArray | null;
   while ((m = forLoopRe.exec(src)) !== null) {
-    const names = m[1].trim().split(/\s+/);
+    const namesText = m[1];
     const srcPath = m[2];
+    if (!namesText || !srcPath) {
+      continue;
+    }
+    const names = namesText.trim().split(/\s+/);
     // Derive the generated/ subdirectory from the source path
     let prefix = "";
     if (srcPath.includes("packages/ai/providers/")) {
@@ -73,7 +79,9 @@ function extractVendoredModules(): Set<string> {
   }
   // Single files vendored outside a loop (`> "generated/bridge-script.ts"`).
   for (const literal of src.matchAll(/"generated\/([^"$]+)\.ts"/g)) {
-    all.add(literal[1]);
+    if (literal[1]) {
+      all.add(literal[1]);
+    }
   }
   return all;
 }

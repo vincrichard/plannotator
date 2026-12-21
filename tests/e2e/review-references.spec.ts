@@ -333,20 +333,23 @@ async function review(
         timeout: 30_000,
       })
       .toContain('"url"');
-    const { url } = JSON.parse(
-      readFileSync(ready, "utf-8").trim().split("\n")[0]
-    );
-    await page.context().addCookies(
-      [
-        ["plannotator-plan-look-choice-resolved", "true"],
-        ["plannotator-guide-intro-seen", "2"],
-        ["plannotator-edit-mode-announcement-seen", "3"],
-        ["plannotator-token-hover-announcement-seen", "1"],
-        ["plannotator-announce-tui-herdr-seen", "1"],
-        ["plannotator-announce-ask-session-seen", "1"],
-        ["plannotator-announce-agent-tool-seen", "1"],
-      ].map(([name, value]) => ({ name, value, url }))
-    );
+    const readyLine = readFileSync(ready, "utf-8").trim().split("\n")[0];
+    if (readyLine === undefined) {
+      throw new Error("Expected ready line");
+    }
+    const { url } = JSON.parse(readyLine) as { url: string };
+    const cookies: readonly [string, string][] = [
+      ["plannotator-plan-look-choice-resolved", "true"],
+      ["plannotator-guide-intro-seen", "2"],
+      ["plannotator-edit-mode-announcement-seen", "3"],
+      ["plannotator-token-hover-announcement-seen", "1"],
+      ["plannotator-announce-tui-herdr-seen", "1"],
+      ["plannotator-announce-ask-session-seen", "1"],
+      ["plannotator-announce-agent-tool-seen", "1"],
+    ];
+    await page
+      .context()
+      .addCookies(cookies.map(([name, value]) => ({ name, value, url })));
     if (guided) {
       if (guided === "rich") {
         mkdirSync(join(root, "data", "review_prompts"), { recursive: true });
@@ -1476,7 +1479,11 @@ for (const modifier of ["Meta", "Control"] as const) {
         });
         expect(afterScroll).toHaveLength(before.scroll.length);
         afterScroll.forEach((position, index) => {
-          expect(Math.abs(position - before.scroll[index])).toBeLessThan(2);
+          const prev = before.scroll[index];
+          if (prev === undefined) {
+            throw new Error(`Missing previous scroll position at ${index}`);
+          }
+          expect(Math.abs(position - prev)).toBeLessThan(2);
         });
       }
     } finally {
@@ -1755,7 +1762,9 @@ test.describe("mobile inline discussion layout", () => {
             page.locator("[data-pn-compact-review-shell]")
           ).toHaveCSS("padding-right", "18px");
           await expect.poll(insets).toEqual(expected);
-          await cutout.evaluate((style) => style.remove());
+          await cutout.evaluate((style) => {
+            style.parentNode?.removeChild(style);
+          });
         }
       } finally {
         await session.close();
@@ -1985,11 +1994,12 @@ for (const singleFile of [false, true]) {
       const mark = page.locator(
         "diffs-container mark[data-review-search-active]"
       );
-      for (const [snippet, path] of [
+      const matches: readonly [string, string][] = [
         ["export const next = widget(2);", "b-other.ts"],
         ["export const main = widget(10);", "a-main.ts"],
         ["export const previous = widget(1);", "b-other.ts"],
-      ]) {
+      ];
+      for (const [snippet, path] of matches) {
         await page.getByRole("button").filter({ hasText: snippet }).click();
         await expect(mark.first()).toBeVisible();
         await expect(mark.first()).toHaveText("widget");
@@ -2489,13 +2499,30 @@ test("a large source keeps changed lines navigable without sending all its folde
     Object.assign(window, { reviewHighlightSizes: sizes });
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function postMessage(
-      ...args: Parameters<Worker["postMessage"]>
+      this: Worker,
+      message: unknown,
+      transferOrOptions?: Transferable[] | StructuredSerializeOptions
     ) {
-      const request = args[0];
-      if (request?.type === "diff") {
-        sizes.push(request.diff.additionLines.length);
+      if (
+        typeof message === "object" &&
+        message !== null &&
+        "type" in message &&
+        message.type === "diff" &&
+        "diff" in message &&
+        typeof message.diff === "object" &&
+        message.diff !== null &&
+        "additionLines" in message.diff &&
+        Array.isArray(message.diff.additionLines)
+      ) {
+        sizes.push(message.diff.additionLines.length);
       }
-      Reflect.apply(post, this, args);
+      Reflect.apply(
+        post,
+        this,
+        transferOrOptions === undefined
+          ? [message]
+          : [message, transferOrOptions]
+      );
     };
   });
   const session = await review(page, false, 6500);

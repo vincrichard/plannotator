@@ -230,7 +230,11 @@ test("the toggle closes and opens the sidebar on the spring, and the list takes 
   // A spring, not a jump: many frames between the ends, never growing on the way down.
   expect(travel(closing, WIDTH).length).toBeGreaterThanOrEqual(10);
   for (let i = 1; i < closing.length; i++) {
-    expect(closing[i][1]).toBeLessThanOrEqual(closing[i - 1][1]);
+    const curr = closing[i];
+    const prev = closing[i - 1];
+    if (curr && prev) {
+      expect(curr[1]).toBeLessThanOrEqual(prev[1]);
+    }
   }
   await expect(side(page)).toBeHidden();
   await expect(page.locator(".ib-sb-panel")).toHaveAttribute("inert", "");

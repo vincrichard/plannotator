@@ -50,7 +50,7 @@ export function escapeHtml(text: string): string {
     '"': "&quot;",
     "'": "&#039;",
   };
-  return text.replaceAll(/[&<>"']/g, (c) => map[c]);
+  return text.replaceAll(/[&<>"']/g, (c) => map[c] ?? c);
 }
 
 export function template(str: string, vars: Record<string, string>): string {

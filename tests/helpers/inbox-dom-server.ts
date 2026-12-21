@@ -278,6 +278,9 @@ for (let i = 0; i < count; i++) {
     reply_to: picked.id,
   }).message;
   const question = store.questionsOf(picked.id)[0];
+  if (!question) {
+    throw new Error("Expected question on picked message");
+  }
   store.savePicks(picked.id, [
     {
       key: question.key,
@@ -358,6 +361,10 @@ for (let i = 0; i < count; i++) {
       ids: Object.fromEntries([...three, ...one].map((a) => [a.name, a.id])),
     };
   }
+  const firstAttachment = attachments[0];
+  if (!firstAttachment) {
+    throw new Error("Expected recorded attachment");
+  }
   worlds.push({
     ...(files ? { files } : {}),
     project: project.id,
@@ -370,7 +377,7 @@ for (let i = 0; i < count; i++) {
     picked: picked.id,
     pickedUpdate: pickedUpdate.id,
     filed: filed.id,
-    attachment: attachments[0].id,
+    attachment: firstAttachment.id,
     news: withNews
       ? [
           "Search index built",

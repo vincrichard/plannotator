@@ -279,8 +279,9 @@ describe("multi-rollout threads (#1367)", () => {
         const recent = getRecentCodexMessages(rollout, 25, {
           beforeActiveTurn: true,
         });
-        if (recent.length > 0) {
-          return recent[0].text;
+        const [latest] = recent;
+        if (latest) {
+          return latest.text;
         }
       }
       return null;
@@ -307,7 +308,7 @@ describe("multi-rollout threads (#1367)", () => {
         return null;
       }
       const plan = getLatestCodexPlan(rollout, {
-        turnId: options.turnId,
+        ...(options.turnId !== undefined ? { turnId: options.turnId } : {}),
         stopHookActive: !!options.stopHookActive,
       });
       return plan?.text ?? null;

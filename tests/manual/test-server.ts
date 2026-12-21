@@ -11,11 +11,18 @@
  * Reads plan from stdin if provided, otherwise uses a sample plan.
  */
 
+import { AGENT_CONFIG } from "@plannotator/core/agents";
+import type { Origin } from "@plannotator/core/agents";
 import { startPlannotatorServer, handleServerReady } from "@plannotator/server";
 
 import html from "../../apps/hook/dist/index.html" with { type: "text" };
 
-const origin = process.argv[2] || "claude-code";
+function isOrigin(value: string): value is Origin {
+  return Object.hasOwn(AGENT_CONFIG, value);
+}
+
+const rawOrigin = process.argv[2] || "claude-code";
+const origin: Origin = isOrigin(rawOrigin) ? rawOrigin : "claude-code";
 const sharingEnabled = process.env.PLANNOTATOR_SHARE !== "disabled";
 
 // Use sample plan (stdin reading was blocking)

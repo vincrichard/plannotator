@@ -114,9 +114,11 @@ async function unchangedFileFrom(
       }
       await Bun.sleep(25);
     }
-    const { port } = JSON.parse(
-      readFileSync(ready, "utf-8").split("\n")[0]
-    ) as { port: number };
+    const readyLine = readFileSync(ready, "utf-8").split("\n")[0];
+    if (readyLine === undefined) {
+      throw new Error("Expected ready line");
+    }
+    const { port } = JSON.parse(readyLine) as { port: number };
     return (
       await fetch(
         `http://localhost:${port}/api/code-nav/file?path=src/unchanged.ts`

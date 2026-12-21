@@ -148,20 +148,23 @@ async function reviewPatch(
         timeout: 30_000,
       })
       .toContain('"url"');
-    const { url } = JSON.parse(
-      readFileSync(ready, "utf-8").trim().split("\n")[0]
-    );
-    await page.context().addCookies(
-      [
-        ["plannotator-plan-look-choice-resolved", "true"],
-        ["plannotator-guide-intro-seen", "2"],
-        ["plannotator-edit-mode-announcement-seen", "3"],
-        ["plannotator-token-hover-announcement-seen", "1"],
-        ["plannotator-announce-tui-herdr-seen", "1"],
-        ["plannotator-announce-ask-session-seen", "1"],
-        ["plannotator-announce-agent-tool-seen", "1"],
-      ].map(([name, value]) => ({ name, value, url }))
-    );
+    const readyLine = readFileSync(ready, "utf-8").trim().split("\n")[0];
+    if (readyLine === undefined) {
+      throw new Error("Expected ready line");
+    }
+    const { url } = JSON.parse(readyLine) as { url: string };
+    const cookies: readonly [string, string][] = [
+      ["plannotator-plan-look-choice-resolved", "true"],
+      ["plannotator-guide-intro-seen", "2"],
+      ["plannotator-edit-mode-announcement-seen", "3"],
+      ["plannotator-token-hover-announcement-seen", "1"],
+      ["plannotator-announce-tui-herdr-seen", "1"],
+      ["plannotator-announce-ask-session-seen", "1"],
+      ["plannotator-announce-agent-tool-seen", "1"],
+    ];
+    await page
+      .context()
+      .addCookies(cookies.map(([name, value]) => ({ name, value, url })));
     await page.goto(url);
     await expect(
       page.locator("diffs-container").first().locator('[data-line="2"]').first()

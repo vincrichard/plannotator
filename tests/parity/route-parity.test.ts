@@ -21,7 +21,9 @@ function extractInlineRoutes(filePath: string): string[] {
   const re = /url\.pathname\s*(?:===|\.startsWith\()\s*["'`]([^"'`]+)["'`]/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src)) !== null) {
-    routes.push(m[1]);
+    if (m[1]) {
+      routes.push(m[1]);
+    }
   }
   return routes;
 }
@@ -33,7 +35,9 @@ function extractAIEndpointKeys(filePath: string): string[] {
   const re = /"(\/api\/ai\/[^"]+)"\s*:\s*async/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src)) !== null) {
-    routes.push(m[1]);
+    if (m[1]) {
+      routes.push(m[1]);
+    }
   }
   return routes;
 }

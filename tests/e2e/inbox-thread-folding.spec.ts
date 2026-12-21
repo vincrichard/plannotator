@@ -128,7 +128,7 @@ interface World {
   page: Page;
   errors: string[];
   threadId: string;
-  ids: string[];
+  ids: [string, string, string, string, string, string, string];
 }
 
 let world: World;
@@ -235,7 +235,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     page,
     errors,
     threadId: "",
-    ids: [],
+    ids: ["", "", "", "", "", "", ""],
   };
 
   // 1. Claude Code asks two questions; 2. the person answers both.
@@ -246,6 +246,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   })) as Sent;
   world.threadId = ask.thread_id;
   const [index, sections] = ask.questions;
+  if (!index || !sections) {
+    throw new Error("Expected two questions in ask");
+  }
   const r1 = await post(`/api/inbox/messages/${ask.message_id}/reply`, {
     idempotency_key: "r1",
     // No words of its own: its folded line shows the answers it sent.
@@ -261,9 +264,13 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     reply_to: ask.message_id,
     attachments: ["search-plan.md"],
   })) as Sent;
+  const planAttachment = plan.attachments?.[0];
+  if (!planAttachment) {
+    throw new Error("Expected plan attachment");
+  }
   for (const id of ["ann-1", "ann-2"]) {
     await post("/api/inbox/annotations", {
-      attachment_id: plan.attachments![0].id,
+      attachment_id: planAttachment.id,
       version: "current",
       annotation: {
         id,
@@ -277,10 +284,14 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
       },
     });
   }
+  const planQuestion = plan.questions[0];
+  if (!planQuestion) {
+    throw new Error("Expected plan question");
+  }
   const r2 = await post(`/api/inbox/messages/${plan.message_id}/reply`, {
     idempotency_key: "r2",
     words: "The plan is close. Two notes on the file.",
-    questions: [answer(plan.questions[0], ["/ and ⌘K"])],
+    questions: [answer(planQuestion, ["/ and ⌘K"])],
     feedback:
       "# Feedback on the attached files\n\nShow the section path on each result.",
     annotation_ids: ["ann-1", "ann-2"],

@@ -390,7 +390,7 @@ describe("guide subcommand through the entrypoint", () => {
     try {
       writeFileSync(join(workDir, "snap.json"), JSON.stringify(FIXTURE_V1_PR));
       const entry = resolve(import.meta.dir, "index.ts");
-      const env = {
+      const env: Record<string, string | undefined> = {
         ...process.env,
         PLANNOTATOR_DATA_DIR: join(workDir, "data"),
         PLANNOTATOR_GUIDE_SHARE_URL: `http://127.0.0.1:${host.port}`,

@@ -1,24 +1,43 @@
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "experimentalDecorators": true,
-    "useDefineForClassFields": false,
-    "module": "ESNext",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "skipLibCheck": true,
-    "types": ["node"],
-    "moduleResolution": "bundler",
-    "isolatedModules": true,
-    "moduleDetection": "force",
-    "allowJs": true,
     "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "types": ["bun-types", "node"],
     "paths": {
       "@/*": ["./*"],
+      "@plannotator/core": ["../../packages/core/index.ts"],
+      "@plannotator/core/*": ["../../packages/core/*"],
       "@plannotator/ui/*": ["../../packages/ui/*"],
       "@plannotator/editor": ["../../packages/editor/app.tsx"],
-      "@plannotator/editor/*": ["../../packages/editor/*"]
-    },
-    "allowImportingTsExtensions": true,
-    "noEmit": true
-  }
+      "@plannotator/editor/*": ["../../packages/editor/*"],
+      "vite": ["./node_modules/vite"],
+      "react": ["../../packages/ui/node_modules/@types/react/index.d.ts"],
+      "react/jsx-runtime": [
+        "../../packages/ui/node_modules/@types/react/jsx-runtime.d.ts"
+      ],
+      "react/jsx-dev-runtime": [
+        "../../packages/ui/node_modules/@types/react/jsx-dev-runtime.d.ts"
+      ],
+      "react-dom": [
+        "../../packages/ui/node_modules/@types/react-dom/index.d.ts"
+      ],
+      "react-dom/client": [
+        "../../packages/ui/node_modules/@types/react-dom/client.d.ts"
+      ],
+      "react-dom/server": [
+        "../../packages/ui/node_modules/@types/react-dom/server.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "*.ts",
+    "*.tsx",
+    "vite-env.d.ts",
+    "../../packages/ui/components/types.d.ts"
+  ],
+  "exclude": ["node_modules", "dist"]
 }

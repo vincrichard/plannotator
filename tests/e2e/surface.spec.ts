@@ -372,6 +372,9 @@ async function selectText(text: string): Promise<void> {
       const rects = [...range.getClientRects()];
       const first = rects[0];
       const last = rects[rects.length - 1];
+      if (!first || !last) {
+        continue;
+      }
       return {
         x1: first.left + 1,
         y1: first.top + first.height / 2,

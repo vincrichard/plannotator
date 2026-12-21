@@ -117,6 +117,9 @@ export async function pinnedRequest(
       .subarray(0, split)
       .toString("latin1")
       .split("\r\n");
+    if (statusLine === undefined) {
+      return null;
+    }
     const answerHeaders: Record<string, string> = {};
     for (const line of lines) {
       const colon = line.indexOf(":");

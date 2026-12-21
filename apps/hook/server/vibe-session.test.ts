@@ -235,7 +235,7 @@ describe("getRecentVibeMessages", () => {
     );
     const msgs = getRecentVibeMessages(messagesPath, 5);
     expect(msgs).toHaveLength(1);
-    expect(msgs[0].text).toBe("part one\npart two");
+    expect(msgs[0]?.text).toBe("part one\npart two");
   });
 
   test("respects the limit, keeping the newest messages", () => {
@@ -252,7 +252,7 @@ describe("getRecentVibeMessages", () => {
     const msgs = getRecentVibeMessages(messagesPath, 2);
     expect(msgs).toHaveLength(2);
     // newest-first
-    expect(msgs[0].text).toBe("newest");
-    expect(msgs[1].text).toBe("middle");
+    expect(msgs[0]?.text).toBe("newest");
+    expect(msgs[1]?.text).toBe("middle");
   });
 });

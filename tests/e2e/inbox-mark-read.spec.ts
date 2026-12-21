@@ -377,9 +377,9 @@ test("one session asked, then posted an update: a words-only Send writes exactly
   await page.waitForTimeout(500);
   const mine = await persons();
   expect(mine).toHaveLength(1);
-  expect(mine[0].reply_to).toBe(asked.message_id);
-  expect(mine[0].body).toMatch(/^Skipped 1 question\./);
-  expect(mine[0].body).toContain("Ship it as it is.");
+  expect(mine[0]?.reply_to).toBe(asked.message_id);
+  expect(mine[0]?.body).toMatch(/^Skipped 1 question\./);
+  expect(mine[0]?.body).toContain("Ship it as it is.");
   await shot("04b-one-session-one-reply");
   await page.keyboard.press("Escape");
   await expect(pane).toHaveCount(0);

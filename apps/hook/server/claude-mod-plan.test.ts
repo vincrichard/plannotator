@@ -174,8 +174,6 @@ describe("claude-mod-plan input", () => {
       parseModPlanInput('{"plan":"# P","revisionFile":"/x/r.json"}')
     ).toEqual({
       plan: "# P",
-      planFilePath: undefined,
-      permissionMode: undefined,
       revisionFile: "/x/r.json",
     });
   });
