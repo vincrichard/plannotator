@@ -232,8 +232,8 @@ function makeFetch(): typeof fetch {
       };
       submissions.push({
         endpoint: "pr-action",
-        action: posted.action,
-        body: posted.body,
+        ...(posted.action !== undefined ? { action: posted.action } : {}),
+        ...(posted.body !== undefined ? { body: posted.body } : {}),
       });
       return Response.json({ ok: true, submission: { status: "complete" } });
     }

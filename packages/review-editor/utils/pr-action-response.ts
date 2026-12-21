@@ -146,9 +146,10 @@ export function parsePRReviewSubmissionPartial(
   );
   const retryMatchesFailures =
     retry.fileComments.length === failures.length &&
-    retry.fileComments.every((comment, index) =>
-      sameFileComment(comment, failures[index].comment)
-    );
+    retry.fileComments.every((comment, index) => {
+      const failure = failures[index];
+      return failure !== undefined && sameFileComment(comment, failure.comment);
+    });
   // A failed decision retries that decision: GitLab's approve, or Bitbucket's
   // approve / request-changes. Otherwise only inline comments remain.
   const retryActionMatchesApproval =

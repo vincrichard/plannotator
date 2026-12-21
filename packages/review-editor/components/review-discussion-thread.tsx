@@ -52,7 +52,7 @@ export function ReviewDiscussionThread({
     thread.status === "answered" &&
     discussions.seen[thread.id] !== thread.updatedAt;
   const awaitingReply =
-    thread.messages.length === 1 && thread.messages[0].role === "assistant";
+    thread.messages.length === 1 && thread.messages[0]?.role === "assistant";
   const latestQuestionIndex = thread.messages.reduce(
     (latest, message, index) => (message.role === "user" ? index : latest),
     0
@@ -117,7 +117,7 @@ export function ReviewDiscussionThread({
       </button>
       {expanded && (
         <div className="mt-3 space-y-3">
-          {latestQuestionIndex > 0 && (
+          {latestQuestionIndex > 0 && latestQuestion && (
             <details key={latestQuestion.id}>
               <summary className="text-muted-foreground cursor-pointer text-xs">
                 Previous messages ({latestQuestionIndex})

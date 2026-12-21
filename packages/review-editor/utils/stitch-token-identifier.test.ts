@@ -8,6 +8,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { must } from "../testing/helpers";
 import { stitchTokenIdentifier } from "./stitch-token-identifier";
 
 const hasDom = typeof document !== "undefined";
@@ -35,12 +36,12 @@ function line(...tokens: string[]): HTMLElement[] {
 describe.skipIf(!hasDom)("stitchTokenIdentifier", () => {
   test("joins adjacent fragments of one identifier", () => {
     const [, withFragment, retryFragment] = line("  ", "with", "Retry", "(fn)");
-    expect(stitchTokenIdentifier(withFragment)).toEqual({
+    expect(stitchTokenIdentifier(must(withFragment))).toEqual({
       symbol: "withRetry",
       charStart: 2,
     });
     // Either fragment resolves to the same whole identifier and the same start.
-    expect(stitchTokenIdentifier(retryFragment)).toEqual({
+    expect(stitchTokenIdentifier(must(retryFragment))).toEqual({
       symbol: "withRetry",
       charStart: 2,
     });
@@ -50,12 +51,13 @@ describe.skipIf(!hasDom)("stitchTokenIdentifier", () => {
     const [first, second] = line("with", "Retry");
     // A non-contiguous offset means the spans are not one run of source text,
     // whatever their order in the DOM.
-    second.setAttribute("data-char", "9");
-    expect(stitchTokenIdentifier(first)).toEqual({
+    const secondSpan = must(second);
+    secondSpan.setAttribute("data-char", "9");
+    expect(stitchTokenIdentifier(must(first))).toEqual({
       symbol: "with",
       charStart: 0,
     });
-    expect(stitchTokenIdentifier(second)).toEqual({
+    expect(stitchTokenIdentifier(secondSpan)).toEqual({
       symbol: "Retry",
       charStart: 9,
     });
@@ -64,7 +66,7 @@ describe.skipIf(!hasDom)("stitchTokenIdentifier", () => {
   test("never joins across a dot: the segment is the searchable unit", () => {
     // rg runs with --word-regexp, where `gateway.post` matches nothing.
     const [, , method] = line("gateway", ".", "post");
-    expect(stitchTokenIdentifier(method)).toEqual({
+    expect(stitchTokenIdentifier(must(method))).toEqual({
       symbol: "post",
       charStart: 8,
     });
@@ -72,7 +74,7 @@ describe.skipIf(!hasDom)("stitchTokenIdentifier", () => {
 
   test("never joins across whitespace", () => {
     const [, , second] = line("charge", " ", "amount");
-    expect(stitchTokenIdentifier(second)).toEqual({
+    expect(stitchTokenIdentifier(must(second))).toEqual({
       symbol: "amount",
       charStart: 7,
     });
@@ -80,17 +82,17 @@ describe.skipIf(!hasDom)("stitchTokenIdentifier", () => {
 
   test("keywords, punctuation and one-character names never reach the wire", () => {
     const [keyword] = line("const", " ", "x");
-    expect(stitchTokenIdentifier(keyword)).toBeNull();
+    expect(stitchTokenIdentifier(must(keyword))).toBeNull();
     const [, , single] = line("const", " ", "x");
-    expect(stitchTokenIdentifier(single)).toBeNull();
+    expect(stitchTokenIdentifier(must(single))).toBeNull();
     const [punctuation] = line("=>");
-    expect(stitchTokenIdentifier(punctuation)).toBeNull();
+    expect(stitchTokenIdentifier(must(punctuation))).toBeNull();
   });
 
   test("a run that is not a valid identifier is refused", () => {
     // Digits can open a fragment but never a symbol.
     const [digits] = line("42");
-    expect(stitchTokenIdentifier(digits)).toBeNull();
+    expect(stitchTokenIdentifier(must(digits))).toBeNull();
   });
 
   test("a span with no data-char is not a token", () => {

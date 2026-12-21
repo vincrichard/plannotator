@@ -186,8 +186,8 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
         failedJob={newerFailedJob}
         capabilities={capabilities}
         launchJob={launchJob}
-        onOpenFixedGuide={onOpenFixedGuide}
-        onOpenSavedGuide={onOpenSavedGuide}
+        {...(onOpenFixedGuide !== undefined ? { onOpenFixedGuide } : {})}
+        {...(onOpenSavedGuide !== undefined ? { onOpenSavedGuide } : {})}
       />
     );
   }
@@ -215,11 +215,13 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
         onBack={onClose}
         failure={{
           jobId: failedGuideJob.id,
-          engine: failedGuideJob.engine,
+          ...(failedGuideJob.engine !== undefined
+            ? { engine: failedGuideJob.engine }
+            : {}),
           error: failedGuideJob.error ?? "Guide generation failed.",
         }}
-        onOpenFixedGuide={onOpenFixedGuide}
-        onOpenSavedGuide={onOpenSavedGuide}
+        {...(onOpenFixedGuide !== undefined ? { onOpenFixedGuide } : {})}
+        {...(onOpenSavedGuide !== undefined ? { onOpenSavedGuide } : {})}
       />
     );
   }
@@ -229,7 +231,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
       capabilities={capabilities}
       launchJob={launchJob}
       onBack={onClose}
-      onOpenSavedGuide={onOpenSavedGuide}
+      {...(onOpenSavedGuide !== undefined ? { onOpenSavedGuide } : {})}
     />
   );
 };
@@ -360,11 +362,13 @@ function ActiveGuide({
         }}
         failure={{
           jobId: failedJob.id,
-          engine: failedJob.engine,
+          ...(failedJob.engine !== undefined
+            ? { engine: failedJob.engine }
+            : {}),
           error: failedJob.error ?? "Guide generation failed.",
         }}
-        onOpenFixedGuide={onOpenFixedGuide}
-        onOpenSavedGuide={onOpenSavedGuide}
+        {...(onOpenFixedGuide !== undefined ? { onOpenFixedGuide } : {})}
+        {...(onOpenSavedGuide !== undefined ? { onOpenSavedGuide } : {})}
       />
     );
   }
@@ -456,18 +460,16 @@ function ActiveGuide({
           guide={guide}
           reviewed={reviewed}
           onToggleReviewed={toggleReviewed}
-          engineLabel={
-            engine
-              ? `${REVIEW_ENGINE_LABEL[engine as ReviewEngine] ?? engine}${model ? ` · ${model}` : ""}`
-              : undefined
-          }
+          {...(engine
+            ? {
+                engineLabel: `${REVIEW_ENGINE_LABEL[engine as ReviewEngine] ?? engine}${model ? ` · ${model}` : ""}`,
+              }
+            : {})}
           focusedFile={focusedFile}
           onFocusFile={setFocusedFile}
-          onRegenerate={
-            guideLaunch.canLaunch && !regenerating
-              ? handleRegenerate
-              : undefined
-          }
+          {...(guideLaunch.canLaunch && !regenerating
+            ? { onRegenerate: handleRegenerate }
+            : {})}
           headerActions={
             <>
               {guide.focused && (

@@ -6,6 +6,7 @@ import { parseDiffToFiles } from "@plannotator/shared/diff-files";
 import { displayPatch } from "@plannotator/shared/patch-hunks";
 
 import { findReviewDiffPanelFile } from "../dock/review-panel-types";
+import { must } from "../testing/helpers";
 import { annotationRange } from "./annotation-range";
 import { readPatchLines } from "./code-annotation-anchor";
 import { isContentConsistentWithPatch } from "./patch-consistency";
@@ -79,8 +80,8 @@ test("each diff of a file changed by several commits has its place; other files 
       change("a.ts", "two")
   );
   expect([...fileOccurrences(files)]).toEqual([
-    [files[0], 0],
-    [files[2], 1],
+    [must(files[0]), 0],
+    [must(files[2]), 1],
   ]);
   expect(isOnDiff({ fileOccurrence: 1 }, 1)).toBe(true);
   expect(isOnDiff({ fileOccurrence: 1 }, 0)).toBe(false);
@@ -88,7 +89,9 @@ test("each diff of a file changed by several commits has its place; other files 
     [undefined, 0],
     [1, undefined],
   ] as const) {
-    expect(isOnDiff({ fileOccurrence: comment }, card)).toBe(true);
+    expect(
+      isOnDiff(comment === undefined ? {} : { fileOccurrence: comment }, card)
+    ).toBe(true);
   }
   // The diff panel opens the one its params name, and the first when they name none or one that is gone.
   for (const [fileOccurrence, index] of [
@@ -98,7 +101,10 @@ test("each diff of a file changed by several commits has its place; other files 
     [5, 0],
   ] as const) {
     expect(
-      findReviewDiffPanelFile(files, { filePath: "a.ts", fileOccurrence })
+      findReviewDiffPanelFile(files, {
+        filePath: "a.ts",
+        ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+      })
     ).toBe(files[index]);
   }
   expect(findReviewDiffPanelFile(files, { filePath: "c.ts" })).toBeUndefined();

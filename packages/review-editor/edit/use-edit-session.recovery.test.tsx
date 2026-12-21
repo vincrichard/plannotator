@@ -51,7 +51,7 @@ describe("recoverDirtySessionHunks", () => {
     text = "one\nnew line\n";
     const hunks = recoverDirtySessionHunks(session);
     expect(hunks).toHaveLength(1);
-    expect(hunks[0].suggestedCode).toBe("one\nnew line");
+    expect(hunks[0]?.suggestedCode).toBe("one\nnew line");
   });
 
   test("returns [] when nothing was captured", () => {

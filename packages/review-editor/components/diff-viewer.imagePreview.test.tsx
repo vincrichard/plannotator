@@ -104,7 +104,10 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
     ) => {
       const url = String(input);
       if (url.startsWith("/api/review-image")) {
-        imageRequests.push({ url, signal: init?.signal });
+        imageRequests.push({
+          url,
+          ...(init?.signal !== undefined ? { signal: init.signal } : {}),
+        });
         return await respond(
           new URL(url, "http://x").searchParams.get("side") ?? ""
         );
@@ -118,7 +121,7 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
     }) as typeof fetch;
   }
 
-  const image = (bytes: Uint8Array) =>
+  const image = (bytes: Uint8Array<ArrayBuffer>) =>
     new Response(bytes, {
       headers: {
         "content-type": "image/png",

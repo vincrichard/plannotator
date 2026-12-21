@@ -75,11 +75,11 @@ describe("buildFileTree - workspace mode with repo-prefixed paths", () => {
     // All under single "apps" root, with children for each sub-repo
     // After collapseSingleChild: api/src and web/src collapse
     expect(tree).toHaveLength(1);
-    expect(tree[0].name).toBe("apps");
-    expect(tree[0].type).toBe("folder");
+    expect(tree[0]?.name).toBe("apps");
+    expect(tree[0]?.type).toBe("folder");
 
     // Children: "api/src" (collapsed), "src" (from apps/src), "web/src" (collapsed)
-    const childNames = tree[0].children?.map((n) => n.name).sort();
+    const childNames = tree[0]?.children?.map((n) => n.name).sort();
     expect(childNames).toEqual(["api/src", "src", "web/src"]);
   });
 
@@ -91,12 +91,12 @@ describe("buildFileTree - workspace mode with repo-prefixed paths", () => {
     const tree = buildFileTree(files);
 
     expect(tree).toHaveLength(1);
-    expect(tree[0].name).toBe("packages");
-    expect(tree[0].type).toBe("folder");
+    expect(tree[0]?.name).toBe("packages");
+    expect(tree[0]?.type).toBe("folder");
 
     // After collapseSingleChild, packages/core/src collapses to "core/src"
     // and packages/shared/utils/helpers collapses to "shared/utils/helpers"
-    const children = tree[0].children?.map((n) => n.name).sort();
+    const children = tree[0]?.children?.map((n) => n.name).sort();
     expect(children).toEqual(["core/src", "shared/utils/helpers"]);
   });
 
@@ -108,9 +108,9 @@ describe("buildFileTree - workspace mode with repo-prefixed paths", () => {
     // Then flat fallback kicks in: single folder with only file children gets unwrapped
     // Result: just the file at root level
     expect(tree).toHaveLength(1);
-    expect(tree[0].name).toBe("Button.tsx");
-    expect(tree[0].type).toBe("file");
-    expect(tree[0].path).toBe("repo-a/src/components/Button.tsx");
+    expect(tree[0]?.name).toBe("Button.tsx");
+    expect(tree[0]?.type).toBe("file");
+    expect(tree[0]?.path).toBe("repo-a/src/components/Button.tsx");
   });
 
   it("aggregates stats correctly across repo boundaries", () => {
@@ -151,8 +151,8 @@ describe("buildFileTree - workspace mode with repo-prefixed paths", () => {
 
     // Collapses to "owner/repo/src" folder, then flat fallback unwraps
     // Result: just the file with full path preserved
-    expect(tree[0].name).toBe("index.ts");
-    expect(tree[0].path).toBe("owner/repo/src/index.ts");
+    expect(tree[0]?.name).toBe("index.ts");
+    expect(tree[0]?.path).toBe("owner/repo/src/index.ts");
   });
 
   it("handles empty file list", () => {
@@ -168,9 +168,9 @@ describe("buildFileTree - workspace mode with repo-prefixed paths", () => {
     // But first collapseSingleChild collapses repo-a to contain README.md
     // Then flat fallback sees single folder "repo-a" with file child, unwraps it
     expect(tree).toHaveLength(1);
-    expect(tree[0].name).toBe("README.md");
-    expect(tree[0].type).toBe("file");
-    expect(tree[0].path).toBe("repo-a/README.md");
+    expect(tree[0]?.name).toBe("README.md");
+    expect(tree[0]?.type).toBe("file");
+    expect(tree[0]?.path).toBe("repo-a/README.md");
   });
 
   it("handles multiple files in same repo subdirectories", () => {
@@ -184,10 +184,10 @@ describe("buildFileTree - workspace mode with repo-prefixed paths", () => {
     // repo-a has two children: src (with 2 files) and lib (with 1 file)
     // So it doesn't get unwrapped by flat fallback
     expect(tree).toHaveLength(1);
-    expect(tree[0].name).toBe("repo-a");
-    expect(tree[0].type).toBe("folder");
+    expect(tree[0]?.name).toBe("repo-a");
+    expect(tree[0]?.type).toBe("folder");
 
-    const children = tree[0].children?.map((n) => n.name).sort();
+    const children = tree[0]?.children?.map((n) => n.name).sort();
     expect(children).toEqual(["lib", "src"]);
   });
 });

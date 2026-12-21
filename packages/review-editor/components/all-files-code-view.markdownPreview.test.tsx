@@ -149,7 +149,8 @@ mock.module("../edit/use-edit-session", () => ({
         createEditor: undefined,
       },
       {
-        get: (target, key) => (key in target ? target[key] : () => {}),
+        get: (target, key) =>
+          key in target ? Reflect.get(target, key) : () => {},
       }
     ),
 }));

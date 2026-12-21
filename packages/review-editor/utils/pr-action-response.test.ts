@@ -45,30 +45,37 @@ describe("parsePRActionSuccess", () => {
           },
         ],
         reviewBodyPosted: true,
-        approval: "not-requested",
+        approval: "not-requested" as const,
         recoveryFile: "/tmp/plannotator/failed-comments/review.json",
         retry: {
-          action: "comment",
+          action: "comment" as const,
           fileComments: [failedComment],
         },
-      },
+      } as const,
     };
 
     expect(parsePRActionSuccess(response)).toEqual({
-      submission: response.submission,
+      submission: {
+        ...response.submission,
+        failedFileComments: [...response.submission.failedFileComments],
+        retry: {
+          ...response.submission.retry,
+          fileComments: [...response.submission.retry.fileComments],
+        },
+      },
     });
   });
 
   test("parses a Bitbucket partial whose only remaining work is the general comment", () => {
     const submission = {
-      status: "partial",
+      status: "partial" as const,
       postedFileCommentCount: 2,
       failedFileComments: [],
       reviewBodyPosted: false,
-      approval: "succeeded",
+      approval: "succeeded" as const,
       reviewBodyError: "Failed to post the PR comment: Bitbucket HTTP 500",
       retry: {
-        action: "comment",
+        action: "comment" as const,
         fileComments: [],
         body: "Overall: add tests.",
       },
@@ -142,13 +149,13 @@ describe("parsePRActionSuccess", () => {
 
   test("accepts a failed Bitbucket request-changes decision as its own retry, not as approve", () => {
     const submission = {
-      status: "partial",
+      status: "partial" as const,
       postedFileCommentCount: 0,
       failedFileComments: [],
       reviewBodyPosted: true,
-      approval: "failed",
+      approval: "failed" as const,
       approvalError: "Failed to request changes on the PR: Bitbucket HTTP 400",
-      retry: { action: "request_changes", fileComments: [] },
+      retry: { action: "request_changes" as const, fileComments: [] },
     };
     expect(parsePRActionSuccess({ ok: true, submission })).toEqual({
       submission,

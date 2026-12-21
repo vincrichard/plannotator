@@ -14,9 +14,9 @@ export const PanelViewToggle: React.FC<{
   view: ReviewPanelView;
   onSelect: (view: ReviewPanelView) => void;
   /** Offer the Git status segment (default true). */
-  showSections?: boolean;
+  showSections?: boolean | undefined;
   /** Offer the Commits segment (default false — git-local sessions opt in). */
-  showCommits?: boolean;
+  showCommits?: boolean | undefined;
 }> = ({ view, onSelect, showSections = true, showCommits = false }) => {
   const segment = (key: ReviewPanelView, label: string, title: string) => (
     <button

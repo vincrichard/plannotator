@@ -24,9 +24,9 @@ export {
  * as a column. (`forceVisible` retained as a no-op for call-site stability.) */
 export const ViewedControl: React.FC<{
   isViewed: boolean;
-  onToggle?: () => void;
+  onToggle?: (() => void) | undefined;
   /** Deprecated no-op — the control is always visible now. */
-  forceVisible?: boolean;
+  forceVisible?: boolean | undefined;
 }> = ({ isViewed, onToggle }) => (
   <Tooltip
     content={isViewed ? "Viewed — click to unmark" : "Mark as viewed"}
@@ -89,7 +89,7 @@ export const ViewedControl: React.FC<{
 export const StageControl: React.FC<{
   isStaged: boolean;
   isStaging: boolean;
-  onStage?: () => void;
+  onStage?: (() => void) | undefined;
 }> = ({ isStaged, isStaging, onStage }) => {
   if (isStaged) {
     return (

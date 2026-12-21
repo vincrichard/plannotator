@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { stubFetchFn } from "../testing/helpers";
 import { useCallFlowAnalysis } from "./use-call-flow-analysis";
 
 const hasDom = typeof document !== "undefined";
@@ -72,7 +73,7 @@ describe("useCallFlowAnalysis", () => {
     "keeps one request per snapshot and retries an error on demand",
     async () => {
       const requested: string[] = [];
-      globalThis.fetch = async (input) => {
+      globalThis.fetch = stubFetchFn(async (input) => {
         requested.push(String(input));
         const payload =
           requested.length === 1
@@ -85,7 +86,7 @@ describe("useCallFlowAnalysis", () => {
         return new Response(JSON.stringify(payload), {
           headers: { "content-type": "application/json" },
         });
-      };
+      });
 
       await render();
       expect(host?.querySelector("[data-status]")?.textContent).toBe("error");
@@ -105,22 +106,21 @@ describe("useCallFlowAnalysis", () => {
   test.skipIf(!hasDom)(
     "aborts the previous request when the review snapshot changes",
     async () => {
-      const signals: AbortSignal[] = [];
-      globalThis.fetch = (_input, init) => {
-        const signal = init?.signal as AbortSignal;
-        signals.push(signal);
+      const signals: (AbortSignal | null | undefined)[] = [];
+      globalThis.fetch = stubFetchFn((_input, init) => {
+        signals.push(init?.signal);
         if (signals.length === 1) {
           return new Promise<Response>(() => {});
         }
         return Promise.resolve(new Response(JSON.stringify(okPayload)));
-      };
+      });
 
       await render("old");
       await render("current");
 
       expect(signals).toHaveLength(2);
-      expect(signals[0].aborted).toBe(true);
-      expect(signals[1].aborted).toBe(false);
+      expect(signals[0]?.aborted).toBe(true);
+      expect(signals[1]?.aborted).toBe(false);
       expect(host?.querySelector("[data-status]")?.textContent).toBe("ready");
     }
   );

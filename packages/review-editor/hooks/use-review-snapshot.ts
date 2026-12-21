@@ -91,10 +91,14 @@ export function useReviewSnapshot() {
         diffData: {
           rawPatch: data.rawPatch,
           gitRef: data.gitRef,
-          aiReviewContext: data.aiReviewContext,
+          ...(data.aiReviewContext !== undefined
+            ? { aiReviewContext: data.aiReviewContext }
+            : {}),
         },
         files,
-        snapshotId: data.snapshotId,
+        ...(data.snapshotId !== undefined
+          ? { snapshotId: data.snapshotId }
+          : {}),
         sections: data.sections ?? null,
         commitInfo: data.commitInfo ?? null,
         generatedFiles: new Set(data.generatedFiles ?? []),

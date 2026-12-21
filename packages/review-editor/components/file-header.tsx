@@ -8,59 +8,58 @@ import { SemanticFileBadge } from "./semantic-file-badge";
 
 interface FileHeaderProps {
   /** Read-only host: no open-in affordance (it probes the review server). */
-  readOnly?: boolean;
+  readOnly?: boolean | undefined;
   filePath: string;
   patch: string;
   /** Change type — added/deleted/renamed get an icon; modified is undecorated. */
-  status?: DiffFileStatus;
+  status?: DiffFileStatus | undefined;
   /** Previous path for renames — rendered as "old → new" (diffshub treatment). */
-  oldPath?: string;
-  isViewed?: boolean;
-  onToggleViewed?: () => void;
+  oldPath?: string | undefined;
+  isViewed?: boolean | undefined;
+  onToggleViewed?: (() => void) | undefined;
   /** Chrome preference: false hides the Viewed button (the `V` shortcut and
    *  viewed state are unaffected). */
-  showViewedControl?: boolean;
-  isStaged?: boolean;
-  isStaging?: boolean;
-  onStage?: () => void;
-  canStage?: boolean;
+  showViewedControl?: boolean | undefined;
+  isStaged?: boolean | undefined;
+  isStaging?: boolean | undefined;
+  onStage?: (() => void) | undefined;
+  canStage?: boolean | undefined;
   /** Same preference for the Git Add button (the `A` shortcut still works). */
-  showStageControl?: boolean;
-  stageError?: string | null;
-  onFileComment?: (anchorEl: HTMLElement) => void;
+  showStageControl?: boolean | undefined;
+  stageError?: string | null | undefined;
+  onFileComment?: ((anchorEl: HTMLElement) => void) | undefined;
   /**
    * Eager registration of the comment button element on mount/unmount (ref
    * callback semantics: element on attach, null on detach). Lets keyboard
    * shortcuts anchor the comment popover without the button ever being
    * clicked. onFileComment alone only surfaces the element on click.
    */
-  fileCommentButtonRef?: (el: HTMLButtonElement | null) => void;
-  collapseToggle?: React.ReactNode;
-  onCollapseToggle?: () => void;
+  fileCommentButtonRef?: ((el: HTMLButtonElement | null) => void) | undefined;
+  collapseToggle?: React.ReactNode | undefined;
+  onCollapseToggle?: (() => void) | undefined;
   /** EXPERIMENTAL edit-to-suggestion mode: enter edit mode on this file.
    * Absent = the feature is off and no edit UI renders. */
-  onEditFile?: () => void;
+  onEditFile?: (() => void) | undefined;
   /** This file currently hosts the active edit session. Suppresses the Edit
    * entry button; the session controls live in the EditSessionHud strip the
    * owner renders below this header, never here. */
-  isEditing?: boolean;
+  isEditing?: boolean | undefined;
   /** When set, the Edit button is disabled with this tooltip. */
-  editDisabledReason?: string | null;
+  editDisabledReason?: string | null | undefined;
   /** Compact coarse-pointer treatment. Defaults to the enclosing review state. */
-  compactTouchLayout?: boolean;
+  compactTouchLayout?: boolean | undefined;
   /** Marked `linguist-generated` in `.gitattributes` (#1317) — renders a
    * "generated" tag next to the +/- counts. Collapse seeding is the owner's
    * concern; this prop is display-only. */
-  isGenerated?: boolean;
+  isGenerated?: boolean | undefined;
   /**
    * A Markdown file's view control (Source / Changes / Read), drawn by the
    * caller so read-only hosts (the guides.show viewer) never carry it.
    * `iconOnly` on a tight header; `touch` in the compact touch shell.
    */
-  renderMarkdownView?: (fit: {
-    iconOnly: boolean;
-    touch: boolean;
-  }) => React.ReactNode;
+  renderMarkdownView?:
+    | ((fit: { iconOnly: boolean; touch: boolean }) => React.ReactNode)
+    | undefined;
 }
 
 function splitFilePath(filePath: string): { directory: string; name: string } {
@@ -199,7 +198,9 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
 
     const node = headerRef.current;
     const observer = new ResizeObserver(([entry]) => {
-      setHeaderWidth(entry.contentRect.width);
+      if (entry) {
+        setHeaderWidth(entry.contentRect.width);
+      }
     });
 
     observer.observe(node);
@@ -364,7 +365,12 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
             {deletions > 0 && (
               <span className="text-destructive font-mono">-{deletions}</span>
             )}
-            {status && <FileStatusLetter status={status} oldPath={oldPath} />}
+            {status && (
+              <FileStatusLetter
+                status={status}
+                {...(oldPath !== undefined ? { oldPath } : {})}
+              />
+            )}
             {isGenerated && (
               <span
                 data-pn-generated-badge
@@ -484,7 +490,10 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
               {commentLabel && <span>{commentLabel}</span>}
             </button>
           )}
-          <CallFlowFileBadge filePath={filePath} oldPath={oldPath} />
+          <CallFlowFileBadge
+            filePath={filePath}
+            {...(oldPath !== undefined ? { oldPath } : {})}
+          />
           <SemanticFileBadge filePath={filePath} />
           {/* Edit entry lives at the far right of the row, next to the file
             actions dropdown, so the experimental affordance stays out of the

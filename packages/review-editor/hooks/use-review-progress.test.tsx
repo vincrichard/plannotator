@@ -4,6 +4,7 @@ import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { stubFetchFn } from "../testing/helpers";
 import { useReviewProgress } from "./use-review-progress";
 
 const hasDom = typeof document !== "undefined";
@@ -210,11 +211,11 @@ describe.if(hasDom)("durable review progress binding", () => {
   test("an explicit uncheck remains suppressed after an in-session content refresh", async () => {
     originalFetch = globalThis.fetch;
     let first = true;
-    globalThis.fetch = (async () => {
+    globalThis.fetch = stubFetchFn(async () => {
       const data = { ...payload(), suppressedFiles: first ? ["a.ts"] : [] };
       first = false;
       return Response.json(data);
-    }) as typeof fetch;
+    });
     await render("one");
     expect([...suppressed]).toEqual(["a.ts"]);
     await render("changed-content");

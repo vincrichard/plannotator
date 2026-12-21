@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { stubFetchFn } from "../testing/helpers";
 import type { DiffFile } from "../types";
 import { useCodeNavPreview } from "./use-code-nav-preview";
 
@@ -41,7 +42,7 @@ async function render(
         key={`${path}:${snapshot}`}
         path={path}
         snapshot={snapshot}
-        changed={changed}
+        {...(changed !== undefined ? { changed } : {})}
       />
     );
   });
@@ -92,8 +93,9 @@ describe.if(typeof document !== "undefined")(
         ["old\n", "new\n"],
         ["\0", "\0"],
       ]) {
-        globalThis.fetch = (async () =>
-          Response.json({ oldContent, newContent })) as typeof fetch;
+        globalThis.fetch = stubFetchFn(async () =>
+          Response.json({ oldContent, newContent })
+        );
         await render("helper.ts", String(newContent));
         expect(preview.file).toBeNull();
         expect(preview.error).not.toBeNull();
@@ -104,7 +106,7 @@ describe.if(typeof document !== "undefined")(
       originalFetch = globalThis.fetch;
       let finishOld!: (response: Response) => void;
       let calls = 0;
-      globalThis.fetch = (async () =>
+      globalThis.fetch = stubFetchFn(async () =>
         ++calls === 1
           ? await new Promise<Response>((resolve) => {
               finishOld = resolve;
@@ -112,7 +114,8 @@ describe.if(typeof document !== "undefined")(
           : Response.json({
               oldContent: "current\n",
               newContent: "current\n",
-            })) as typeof fetch;
+            })
+      );
       await render("current.ts", "one");
       await act(async () => {
         preview.retry();
@@ -160,8 +163,9 @@ describe.if(typeof document !== "undefined")(
 
     test("changed targets retain the actual patch even when expansion fails", async () => {
       originalFetch = globalThis.fetch;
-      globalThis.fetch = (async () =>
-        Response.json({}, { status: 404 })) as typeof fetch;
+      globalThis.fetch = stubFetchFn(async () =>
+        Response.json({}, { status: 404 })
+      );
       const file: DiffFile = {
         path: "changed.ts",
         patch: "--- a/changed.ts\n+++ b/changed.ts\n@@ -1 +1 @@\n-old\n+new\n",

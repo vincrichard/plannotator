@@ -210,11 +210,11 @@ describe("Call Flow platform comments", () => {
     );
 
     expect(submission.targets).toHaveLength(1);
-    expect(submission.targets[0].fileComments).toHaveLength(1);
-    expect(submission.targets[0].fileComments[0].body).toContain(
+    expect(submission.targets[0]?.fileComments).toHaveLength(1);
+    expect(submission.targets[0]?.fileComments[0]?.body).toContain(
       "src/order.ts:L10"
     );
-    expect(submission.targets[0].fileComments[0].body).toContain(
+    expect(submission.targets[0]?.fileComments[0]?.body).toContain(
       "src/events.ts:L22"
     );
   });
@@ -251,11 +251,13 @@ describe("Call Flow platform comments", () => {
       { number: 42, title: "Flow", repo: "acme/widgets" }
     );
 
-    expect(submission.targets[0].fileComments).toHaveLength(0);
-    expect(submission.targets[0].fileScopedBody).toContain(
+    expect(submission.targets[0]?.fileComments).toHaveLength(0);
+    expect(submission.targets[0]?.fileScopedBody).toContain(
       "This existing call is part of the problem."
     );
-    expect(submission.targets[0].fileScopedBody).toContain("src/order.ts:L200");
+    expect(submission.targets[0]?.fileScopedBody).toContain(
+      "src/order.ts:L200"
+    );
   });
 
   test("posts a source-less Call Flow step in the review body", () => {
@@ -287,11 +289,11 @@ describe("Call Flow platform comments", () => {
       { number: 42, title: "Flow", repo: "acme/widgets" }
     );
 
-    expect(submission.targets[0].fileComments).toHaveLength(0);
-    expect(submission.targets[0].fileScopedBody).toContain(
+    expect(submission.targets[0]?.fileComments).toHaveLength(0);
+    expect(submission.targets[0]?.fileScopedBody).toContain(
       "This branch is the important part."
     );
-    expect(submission.targets[0].fileScopedBody).toContain("inferred step");
+    expect(submission.targets[0]?.fileScopedBody).toContain("inferred step");
   });
 });
 
@@ -355,16 +357,16 @@ describe("file-scoped comments on GitHub (#1599)", () => {
       undefined,
       "github"
     ).targets;
-    expect(target.fileLevelComments).toEqual([
+    expect(target?.fileLevelComments).toEqual([
       { path: "src/a.ts", body: "Split this file." },
       { path: "src/a.ts", body: "Wrong directory." },
     ]);
-    expect(target.fileScopedBody).not.toContain("Split this file.");
-    expect(target.fileScopedBody).not.toContain("Wrong directory.");
+    expect(target?.fileScopedBody).not.toContain("Split this file.");
+    expect(target?.fileScopedBody).not.toContain("Wrong directory.");
     // General and outdated line comments still ride the body, as before.
-    expect(target.fileScopedBody).toContain("Overall fine.");
-    expect(target.fileScopedBody).toContain("Stale remark");
-    expect(target.fileComments).toHaveLength(0);
+    expect(target?.fileScopedBody).toContain("Overall fine.");
+    expect(target?.fileScopedBody).toContain("Stale remark");
+    expect(target?.fileComments).toHaveLength(0);
   });
 
   test("GitLab and an unknown platform keep folding file comments into the body", () => {
@@ -378,9 +380,13 @@ describe("file-scoped comments on GitHub (#1599)", () => {
         undefined,
         platform
       ).targets;
-      expect(target.fileLevelComments).toEqual([]);
-      expect(target.fileScopedBody).toContain("**src/a.ts:** Split this file.");
-      expect(target.fileScopedBody).toContain("**src/a.ts:** Wrong directory.");
+      expect(target?.fileLevelComments).toEqual([]);
+      expect(target?.fileScopedBody).toContain(
+        "**src/a.ts:** Split this file."
+      );
+      expect(target?.fileScopedBody).toContain(
+        "**src/a.ts:** Wrong directory."
+      );
     }
   });
 
@@ -458,11 +464,11 @@ describe("comments made in a Markdown preview", () => {
         platform
       );
       const target = submission.targets[0];
-      expect(target.fileComments).toEqual([]);
-      expect(target.fileLevelComments).toEqual([]);
-      expect(target.fileScopedBody).toContain("docs/guide.md");
-      expect(target.fileScopedBody).toContain("> new installer");
-      expect(target.fileScopedBody).toContain("Link the installer page.");
+      expect(target?.fileComments).toEqual([]);
+      expect(target?.fileLevelComments).toEqual([]);
+      expect(target?.fileScopedBody).toContain("docs/guide.md");
+      expect(target?.fileScopedBody).toContain("> new installer");
+      expect(target?.fileScopedBody).toContain("Link the installer page.");
     });
   }
 });

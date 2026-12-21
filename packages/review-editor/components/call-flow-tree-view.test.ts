@@ -14,16 +14,28 @@ import {
   selectionForCallFlowNode,
 } from "./call-flow-tree-view";
 
-function node(overrides: Partial<CallFlowNode>): CallFlowNode {
+function node(
+  overrides: Partial<Omit<CallFlowNode, "file" | "line">> & {
+    file?: string | undefined;
+    line?: number | undefined;
+  }
+): CallFlowNode {
+  const { file, line, ...rest } = overrides;
+  const hasFile = "file" in overrides;
+  const hasLine = "line" in overrides;
   return {
     key: "checkout -> authorize",
     label: "authorize()",
     status: "added",
     kind: "call",
-    file: "src/checkout.ts",
-    line: 41,
+    ...(hasFile
+      ? file !== undefined
+        ? { file }
+        : {}
+      : { file: "src/checkout.ts" }),
+    ...(hasLine ? (line !== undefined ? { line } : {}) : { line: 41 }),
     children: [],
-    ...overrides,
+    ...rest,
   };
 }
 

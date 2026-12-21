@@ -53,17 +53,25 @@ export function lineAnnotationMetadata(
   return {
     annotationId: ann.id,
     type: ann.type,
-    text: ann.text,
-    suggestedCode: ann.suggestedCode,
-    originalCode: ann.originalCode,
-    author: ann.author,
-    severity: ann.severity,
-    reasoning: ann.reasoning,
-    conventionalLabel: ann.conventionalLabel,
-    decorations: ann.decorations,
-    createdAt: ann.createdAt,
-    reviewProfileLabel: ann.reviewProfileLabel,
-    source: ann.source,
-    copyText: ann.text ? commentCopyText(ann) : undefined,
+    ...(ann.text !== undefined ? { text: ann.text } : {}),
+    ...(ann.suggestedCode !== undefined
+      ? { suggestedCode: ann.suggestedCode }
+      : {}),
+    ...(ann.originalCode !== undefined
+      ? { originalCode: ann.originalCode }
+      : {}),
+    ...(ann.author !== undefined ? { author: ann.author } : {}),
+    ...(ann.severity !== undefined ? { severity: ann.severity } : {}),
+    ...(ann.reasoning !== undefined ? { reasoning: ann.reasoning } : {}),
+    ...(ann.conventionalLabel !== undefined
+      ? { conventionalLabel: ann.conventionalLabel }
+      : {}),
+    ...(ann.decorations !== undefined ? { decorations: ann.decorations } : {}),
+    ...(ann.createdAt !== undefined ? { createdAt: ann.createdAt } : {}),
+    ...(ann.reviewProfileLabel !== undefined
+      ? { reviewProfileLabel: ann.reviewProfileLabel }
+      : {}),
+    ...(ann.source !== undefined ? { source: ann.source } : {}),
+    ...(ann.text ? { copyText: commentCopyText(ann) } : {}),
   };
 }

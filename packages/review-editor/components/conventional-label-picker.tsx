@@ -214,7 +214,7 @@ export const ConventionalLabelPicker: React.FC<
 
 export const ConventionalLabelBadge: React.FC<{
   label: ConventionalLabel;
-  decorations?: ConventionalDecoration[];
+  decorations?: ConventionalDecoration[] | undefined;
 }> = ({ label, decorations }) => {
   const def = CONVENTIONAL_LABELS.find((l) => l.label === label);
   // Fall back gracefully for custom labels not in the built-in list

@@ -6,6 +6,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../testing/helpers";
 import { useAnnotationToolbar } from "./use-annotation-toolbar";
 
 const toolbars: Record<number, ReturnType<typeof useAnnotationToolbar>> = {};
@@ -54,28 +55,28 @@ describe.if(typeof document !== "undefined")("an unsent line comment", () => {
     root = createRoot(document.createElement("div"));
     await focus(1);
     await act(async () => {
-      toolbars[1].openLineAnnotation(range);
+      must(toolbars[1]).openLineAnnotation(range);
     });
     await act(async () => {
-      toolbars[1].setCommentText("about the second commit");
+      must(toolbars[1]).setCommentText("about the second commit");
     });
     // Going to the other diff brings back neither the box nor its text.
     await focus(-1);
     await focus(0);
-    expect(toolbars[0].toolbarState).toBeNull();
+    expect(must(toolbars[0]).toolbarState).toBeNull();
     await act(async () => {
-      toolbars[0].openLineAnnotation(range);
+      must(toolbars[0]).openLineAnnotation(range);
     });
-    expect(toolbars[0].commentText).toBe("");
+    expect(must(toolbars[0]).commentText).toBe("");
     await act(async () => {
-      toolbars[0].handleDismiss();
-    });
-    await act(async () => {
-      toolbars[1].handleDismiss();
+      must(toolbars[0]).handleDismiss();
     });
     await act(async () => {
-      toolbars[1].openLineAnnotation(range);
+      must(toolbars[1]).handleDismiss();
     });
-    expect(toolbars[1].commentText).toBe("about the second commit");
+    await act(async () => {
+      must(toolbars[1]).openLineAnnotation(range);
+    });
+    expect(must(toolbars[1]).commentText).toBe("about the second commit");
   });
 });

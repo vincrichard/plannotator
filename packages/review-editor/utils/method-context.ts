@@ -162,6 +162,9 @@ export function decorateMethodContext(
         continue;
       }
       const hunk = diff.hunks[method.hunkIndex];
+      if (!hunk) {
+        continue;
+      }
       const start =
         side === "additions" ? hunk.additionStart : hunk.deletionStart;
       const controlIndex =
@@ -348,9 +351,11 @@ export function excerptWithSource(
       : { ...file, contents: `${parts.slice(0, lines).join("\n")}\n` };
   };
   try {
+    const croppedOld = head(oldFile, end(last[1] ?? "1", last[2]));
+    const croppedNew = head(newFile, end(last[3] ?? "1", last[4]));
     const diff = processFile(excerptPatch, {
-      oldFile: head(oldFile, end(last[1], last[2])),
-      newFile: head(newFile, end(last[3], last[4])),
+      ...(croppedOld !== undefined ? { oldFile: croppedOld } : {}),
+      ...(croppedNew !== undefined ? { newFile: croppedNew } : {}),
     });
     return diff && !diff.isPartial ? diff : undefined;
   } catch {
@@ -381,8 +386,12 @@ export function extendFocusedPatch(
     line.endsWith("\n") ? line.slice(0, -1) : line;
   const context = (oldEnd: number) => {
     while (o < oldEnd) {
+      const additionLine = full.additionLines[n];
+      if (additionLine === undefined) {
+        break;
+      }
       rows.push({
-        text: ` ${strip(full.additionLines[n])}`,
+        text: ` ${strip(additionLine)}`,
         oldBefore: o,
         newBefore: n,
         old: ++o,
@@ -401,27 +410,30 @@ export function extendFocusedPatch(
       const s = segment.deletions && segment.additions ? ++seg : undefined;
       for (let i = 0; i < segment.deletions; i++) {
         rows.push({
-          text: `-${strip(full.deletionLines[o])}`,
+          text: `-${strip(full.deletionLines[o] ?? "")}`,
           oldBefore: o,
           newBefore: n,
           old: ++o,
-          seg: s,
+          ...(s !== undefined ? { seg: s } : {}),
         });
       }
       for (let i = 0; i < segment.additions; i++) {
         rows.push({
-          text: `+${strip(full.additionLines[n])}`,
+          text: `+${strip(full.additionLines[n] ?? "")}`,
           oldBefore: o,
           newBefore: n,
           new: ++n,
-          seg: s,
+          ...(s !== undefined ? { seg: s } : {}),
         });
       }
     }
   }
   context(full.deletionLines.length);
   const first = excerpt.hunks[0];
-  const last = excerpt.hunks.at(-1)!;
+  const last = excerpt.hunks.at(-1);
+  if (!first || !last) {
+    return { patch: excerptPatch, additions: 0, deletions: 0 };
+  }
   const within = (line: number | undefined, start: number, end: number) =>
     line !== undefined && line >= start && line <= end;
   const wanted = (row: (typeof rows)[number]) =>
@@ -442,29 +454,38 @@ export function extendFocusedPatch(
     );
   const hits = rows.flatMap((row, index) => (wanted(row) ? [index] : []));
   let from = hits[0];
-  let to = hits.at(-1)!;
-  while (
-    from > 0 &&
-    rows[from].seg !== undefined &&
-    rows[from - 1].seg === rows[from].seg
-  ) {
+  let to = hits.at(-1);
+  if (from === undefined || to === undefined) {
+    return { patch: excerptPatch, additions: 0, deletions: 0 };
+  }
+  while (from > 0) {
+    const cur = rows[from];
+    const prev = rows[from - 1];
+    if (cur?.seg === undefined || prev?.seg !== cur.seg) {
+      break;
+    }
     from--;
   }
-  while (
-    to < rows.length - 1 &&
-    rows[to].seg !== undefined &&
-    rows[to + 1].seg === rows[to].seg
-  ) {
+  while (to < rows.length - 1) {
+    const cur = rows[to];
+    const next = rows[to + 1];
+    if (cur?.seg === undefined || next?.seg !== cur.seg) {
+      break;
+    }
     to++;
   }
   const slice = rows.slice(from, to + 1);
+  const firstSlice = slice[0];
+  if (!firstSlice) {
+    return { patch: excerptPatch, additions: 0, deletions: 0 };
+  }
   const oldCount = slice.filter((row) => row.old !== undefined).length;
   const newCount = slice.filter((row) => row.new !== undefined).length;
   const header = excerptPatch.startsWith("@@")
     ? ""
     : excerptPatch.slice(0, excerptPatch.indexOf("\n@@") + 1);
   // shortcut: drops "\ No newline at end of file" markers; display-only, add if Pierre needs them.
-  const patch = `${header}@@ -${slice[0].oldBefore + (oldCount ? 1 : 0)},${oldCount} +${slice[0].newBefore + (newCount ? 1 : 0)},${newCount} @@\n${slice.map((row) => row.text).join("\n")}\n`;
+  const patch = `${header}@@ -${firstSlice.oldBefore + (oldCount ? 1 : 0)},${oldCount} +${firstSlice.newBefore + (newCount ? 1 : 0)},${newCount} @@\n${slice.map((row) => row.text).join("\n")}\n`;
   return {
     patch,
     additions: slice.filter((row) => row.text.startsWith("+")).length,

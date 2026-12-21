@@ -16,6 +16,8 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { stubFetchFn } from "../testing/helpers";
+
 const realResolveSyntaxTheme = (
   await import("@plannotator/ui/utils/syntax-theme")
 ).resolveSyntaxTheme;
@@ -112,10 +114,12 @@ describe.if(hasDom)("contentless binary card presentation (DOM)", () => {
 
   async function render(patch: string, filePath: string) {
     // There is no expandable content for these shapes; keep the lookup inert.
-    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ oldContent: null, newContent: null }), {
-        headers: { "content-type": "application/json" },
-      })) as typeof fetch;
+    globalThis.fetch = stubFetchFn(
+      async () =>
+        new Response(JSON.stringify({ oldContent: null, newContent: null }), {
+          headers: { "content-type": "application/json" },
+        })
+    );
 
     host = document.createElement("div");
     document.body.append(host);

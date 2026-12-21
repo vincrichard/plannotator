@@ -189,7 +189,7 @@ export function useReviewSearch({
       searchMatches.some((match) => match.id === activeSearchMatchId);
 
     if (!stillExists) {
-      activateSearchMatch(searchMatches[0]);
+      activateSearchMatch(searchMatches[0] ?? null);
     }
   }, [
     debouncedSearchQuery,

@@ -14,6 +14,7 @@ import type {
   ReviewDiscussionComment,
 } from "../../core/review-discussions";
 import { QuestionBadge } from "../components/file-row-bits";
+import { must } from "../testing/helpers";
 import {
   ReviewDiscussionsProvider,
   useReviewDiscussionState,
@@ -228,7 +229,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     await act(async () => {
       root!.render(<Harness snapshot="snapshot-two" />);
     });
-    expect(discussions.markers[0].id).toBe("discussion-marker-other-snapshot");
+    expect(discussions.markers[0]?.id).toBe("discussion-marker-other-snapshot");
   });
 
   test("file question badges count unresolved threads, not messages, and follow resolution and snapshot changes", async () => {
@@ -355,7 +356,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       root!.render(<Harness snapshot="snapshot-one" />);
     });
     expect(discussions.drafts["existing-thread"]).toBe("Unsent follow-up");
-    expect(Object.values(discussions.failedQuestions)[0].text).toBe(
+    expect(Object.values(discussions.failedQuestions)[0]?.text).toBe(
       "Unsent initial question"
     );
   });
@@ -372,7 +373,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     );
     expect(discussions.ended).toBe(false);
     expect(discussions.connectionError).toContain("Cannot reach this review");
-    expect(Object.values(discussions.failedQuestions)[0].text).toBe(
+    expect(Object.values(discussions.failedQuestions)[0]?.text).toBe(
       "Keep this question"
     );
   });
@@ -411,11 +412,11 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       root!.render(<Harness snapshot="snapshot-one" />);
     });
     await act(async () => {
-      await discussions.send("thread", discussions.drafts.thread);
+      await discussions.send("thread", must(discussions.drafts.thread));
     });
     expect(accepted.size).toBe(1);
-    expect(bodies[0].id).toBe(bodies[1].id);
-    expect(bodies[1].serverSession).toBe("discussion-test");
+    expect(bodies[0]?.id).toBe(bodies[1]?.id);
+    expect(bodies[1]?.serverSession).toBe("discussion-test");
     await act(async () => {
       root!.unmount();
     });
@@ -427,7 +428,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       await discussions.send("thread", "Follow up");
     });
     expect(accepted.size).toBe(2);
-    expect(bodies[2].id).not.toBe(bodies[1].id);
+    expect(bodies[2]?.id).not.toBe(bodies[1]?.id);
   });
 
   test("edited retries get their own identity and remain scoped to the review session", async () => {
@@ -448,19 +449,19 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     };
     await send("First question");
     await send("Edited question");
-    expect(bodies[0].id).not.toBe(bodies[1].id);
+    expect(bodies[0]?.id).not.toBe(bodies[1]?.id);
     adoptServerSession("different-review");
     await act(async () => {
       root!.render(<Harness snapshot="snapshot-two" />);
     });
     await send("Edited question");
-    expect(bodies[2].id).not.toBe(bodies[1].id);
+    expect(bodies[2]?.id).not.toBe(bodies[1]?.id);
     adoptServerSession("discussion-test");
     await act(async () => {
       root!.render(<Harness snapshot="snapshot-one" />);
     });
     await send("Edited question");
-    expect(bodies[3].id).toBe(bodies[1].id);
+    expect(bodies[3]?.id).toBe(bodies[1]?.id);
   });
 
   test("retries keep their in-memory identity when browser storage is unavailable", async () => {
@@ -494,7 +495,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       await act(async () => {
         await discussions.send("thread", "Follow up");
       });
-      expect(bodies[0].id).toBe(bodies[1].id);
+      expect(bodies[0]?.id).toBe(bodies[1]?.id);
     } finally {
       read.mockRestore();
       write.mockRestore();
@@ -542,8 +543,8 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     await act(async () => {
       await discussions.send("thread", "Edited question");
     });
-    expect(bodies[2].id).toBe(bodies[1].id);
-    expect(bodies[2].id).not.toBe(bodies[0].id);
+    expect(bodies[2]?.id).toBe(bodies[1]?.id);
+    expect(bodies[2]?.id).not.toBe(bodies[0]?.id);
   });
 
   test("retrying a guided question after a lost response preserves its identity and context", async () => {
@@ -568,7 +569,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
         )
       ).toBe(false)
     );
-    const pending = Object.values(discussions.failedQuestions)[0];
+    const pending = must(Object.values(discussions.failedQuestions)[0]);
     await act(async () =>
       expect(
         await discussions.create(
@@ -580,10 +581,10 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
         )
       ).toBe(true)
     );
-    expect(bodies[1].id).toBe(bodies[0].id);
-    expect(bodies[1].guideContext).toBe("Section: Shutdown");
-    expect(bodies[1].codeContext).toBe("12 - | -old");
-    expect(discussions.expandedThreads[String(bodies[0].id)]).toBe(false);
+    expect(bodies[1]?.id).toBe(bodies[0]?.id);
+    expect(bodies[1]?.guideContext).toBe("Section: Shutdown");
+    expect(bodies[1]?.codeContext).toBe("12 - | -old");
+    expect(discussions.expandedThreads[String(bodies[0]?.id)]).toBe(false);
     expect(Object.keys(discussions.failedQuestions)).toHaveLength(0);
   });
 
@@ -670,7 +671,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       expect(await discussions.create(anchor, "Question")).toBe(true)
     );
     expect(Object.keys(discussions.failedQuestions)).toHaveLength(0);
-    const id = Object.keys(discussions.expandedThreads)[0];
+    const id = must(Object.keys(discussions.expandedThreads)[0]);
     expect(discussions.expandedThreads[id]).toBe(false);
     await act(async () => {
       discussions.setThreadExpanded(id, false);

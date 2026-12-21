@@ -187,7 +187,7 @@ export function useCommitsView({
       const window = Math.min(data.commits.length, current.length);
       const boundaryIn = (list: readonly CommitListEntry[]): number => {
         for (let i = 0; i < window; i++) {
-          if (list[i].isPastBase) {
+          if (list[i]?.isPastBase) {
             return i;
           }
         }

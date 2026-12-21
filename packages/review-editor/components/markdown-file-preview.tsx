@@ -62,36 +62,36 @@ import {
 
 export interface MarkdownFilePreviewProps {
   filePath: string;
-  oldPath?: string;
-  status?: DiffFileStatus;
+  oldPath?: string | undefined;
+  status?: DiffFileStatus | undefined;
   patch: string;
   /** Contents the caller already fetched (the single-file view shares its
    *  diff's fetch). Absent: the preview fetches them itself (all files). */
-  contents?: UseFileContentsResult;
+  contents?: UseFileContentsResult | undefined;
   /** For the preview's own fetch. */
-  reviewBase?: string;
-  reviewSnapshotId?: string;
+  reviewBase?: string | undefined;
+  reviewSnapshotId?: string | undefined;
   /** Snapshot the image route is bound to. */
-  imageSnapshotId?: string;
+  imageSnapshotId?: string | undefined;
   /** Whether the server reads images for this review (static patch / P4: no). */
-  imagesAvailable?: boolean;
+  imagesAvailable?: boolean | undefined;
   /** Every file path in this review: a link to one of them opens it. */
-  reviewFilePaths?: ReadonlySet<string>;
-  onOpenReviewFile?: (filePath: string) => void;
+  reviewFilePaths?: ReadonlySet<string> | undefined;
+  onOpenReviewFile?: ((filePath: string) => void) | undefined;
   variant: "single" | "all-files";
   /** All files: the card's height changed (re-measure the virtualized item). */
-  onHeightChange?: () => void;
+  onHeightChange?: (() => void) | undefined;
   /** The view to show and its setter (the single-file view passes both; in
    *  All files the file's view comes from review state). */
-  view?: MarkdownPreviewView;
-  onViewChange?: (view: MarkdownPreviewView) => void;
+  view?: MarkdownPreviewView | undefined;
+  onViewChange?: ((view: MarkdownPreviewView) => void) | undefined;
   /**
    * Hold remote images (`https://…`) behind a placeholder until the reviewer
    * loads them, so opening a preview never tells a third-party server the
    * reviewer's IP address. Default: on in a PR review (someone else's file),
    * off otherwise.
    */
-  holdRemoteImages?: boolean;
+  holdRemoteImages?: boolean | undefined;
 }
 
 /** A comment made in this preview, as the text highlighter sees it. */
@@ -99,7 +99,10 @@ function toHighlighterAnnotation(
   ann: CodeAnnotation,
   view: MarkdownPreviewView
 ): Annotation {
-  const anchor = ann.markdownPreview!;
+  const anchor = ann.markdownPreview;
+  if (!anchor) {
+    throw new Error("Expected markdownPreview anchor on annotation");
+  }
   const sameView = anchor.view === view;
   return {
     id: ann.id,
@@ -107,10 +110,10 @@ function toHighlighterAnnotation(
     startOffset: 0,
     endOffset: 0,
     type: AnnotationType.COMMENT,
-    text: ann.text,
+    ...(ann.text !== undefined ? { text: ann.text } : {}),
     originalText: anchor.originalText,
     createdA: ann.createdAt,
-    author: ann.author,
+    ...(ann.author !== undefined ? { author: ann.author } : {}),
     // Stored positions are only valid in the view they were made in; the
     // other view finds the quote by its text.
     ...(sameView && anchor.startMeta && anchor.endMeta
@@ -173,9 +176,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   const state = useReviewStateOptional();
   const ownContents = useFileContents({
     filePath,
-    oldPath,
-    reviewBase,
-    reviewSnapshotId,
+    ...(oldPath !== undefined ? { oldPath } : {}),
+    ...(reviewBase !== undefined ? { reviewBase } : {}),
+    ...(reviewSnapshotId !== undefined ? { reviewSnapshotId } : {}),
     enabled: !providedContents,
   });
   const {
@@ -305,7 +308,12 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
         // it reads the file's references.
         return {
           kind: "src",
-          src: markdownPreviewImageUrl({ doc: filePath, side, src, snapshot }),
+          src: markdownPreviewImageUrl({
+            doc: filePath,
+            side,
+            src,
+            ...(snapshot !== undefined ? { snapshot } : {}),
+          }),
         };
       },
     [canLoadImages, filePath, snapshot, holdRemote, holdingRemote]
@@ -688,7 +696,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
                   <React.Fragment key={block.id}>
                     {renderBlock(
                       block,
-                      indices[i],
+                      indices[i] ?? null,
                       wholeSide,
                       headingSlugs?.get(block.id)
                     )}

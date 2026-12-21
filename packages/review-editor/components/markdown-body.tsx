@@ -64,7 +64,7 @@ function parseLoneVideoLink(
 ): { url: string; label: string } | null {
   const t = content.trim();
   const md = /^\[([^\]]*)\]\(([^)\s]+)\)$/.exec(t);
-  if (md && VIDEO_EXT_RE.test(md[2])) {
+  if (md && md[2] !== undefined && VIDEO_EXT_RE.test(md[2])) {
     return { url: md[2], label: md[1] || md[2] };
   }
   if (/^https?:\/\/\S+$/.test(t) && VIDEO_EXT_RE.test(t)) {
@@ -109,8 +109,9 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
   return blocks.map((block) => {
     switch (block.type) {
       case "heading": {
-        const Tag =
-          `h${Math.min(block.level ?? 1, 6)}` as keyof JSX.IntrinsicElements;
+        const headingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
+        const level = Math.min(Math.max(block.level ?? 1, 1), 6);
+        const Tag = headingTags[level - 1] ?? "h1";
         const sizes: Record<number, string> = {
           1: "text-base font-bold",
           2: "text-sm font-semibold",

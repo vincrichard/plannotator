@@ -46,7 +46,7 @@ export type ReviewSidebarTab = "annotations" | "ai" | "agents";
 interface ReviewSidebarProps {
   isOpen: boolean;
   onClose: () => void;
-  presentation?: "panel" | "overlay";
+  presentation?: "panel" | "overlay" | undefined;
   activeTab: ReviewSidebarTab;
   annotations: CodeAnnotation[];
   files: DiffFile[];
@@ -58,87 +58,99 @@ interface ReviewSidebarProps {
   /** Edit an annotation's text from its sidebar card. Offered only on
    *  outdated comments (#1590), which are not drawn on the diff and so have
    *  no inline editor. */
-  onEditAnnotationText?: (id: string, text: string) => void;
+  onEditAnnotationText?: ((id: string, text: string) => void) | undefined;
   /** "+ General comment": commit a durable scope:'general' review-level
    *  comment to the session (spec §3.3). When present, the affordance renders
    *  in the General section header AND in the all-empty state — the state it
    *  is most useful in. */
-  onAddGeneralComment?: (text: string) => void;
-  feedbackMarkdown?: string;
-  width?: number;
-  editorAnnotations?: EditorAnnotation[];
-  onDeleteEditorAnnotation?: (id: string) => void;
+  onAddGeneralComment?: ((text: string) => void) | undefined;
+  feedbackMarkdown?: string | undefined;
+  width?: number | undefined;
+  editorAnnotations?: EditorAnnotation[] | undefined;
+  onDeleteEditorAnnotation?: ((id: string) => void) | undefined;
   // PR description prose annotations (comment-only) — shown in their own group.
-  descriptionAnnotations?: Annotation[];
-  selectedDescriptionAnnotationId?: string | null;
-  onSelectDescriptionAnnotation?: (id: string | null) => void;
-  onDeleteDescriptionAnnotation?: (id: string) => void;
+  descriptionAnnotations?: Annotation[] | undefined;
+  selectedDescriptionAnnotationId?: string | null | undefined;
+  onSelectDescriptionAnnotation?: ((id: string | null) => void) | undefined;
+  onDeleteDescriptionAnnotation?: ((id: string) => void) | undefined;
   // PR comment annotations (notes on a whole comment) — own group.
-  commentAnnotations?: CommentAnnotation[];
-  selectedCommentAnnotationId?: string | null;
-  onSelectCommentAnnotation?: (id: string | null) => void;
-  onDeleteCommentAnnotation?: (id: string) => void;
-  prMetadata?: PRMetadata | null;
+  commentAnnotations?: CommentAnnotation[] | undefined;
+  selectedCommentAnnotationId?: string | null | undefined;
+  onSelectCommentAnnotation?: ((id: string | null) => void) | undefined;
+  onDeleteCommentAnnotation?: ((id: string) => void) | undefined;
+  prMetadata?: PRMetadata | null | undefined;
   // AI props
-  aiAvailable?: boolean;
-  aiMessages?: AIChatEntry[];
-  isAICreatingSession?: boolean;
-  isAIStreaming?: boolean;
-  onAIStop?: () => void;
-  onScrollToAILines?: (
-    filePath: string,
-    lineStart: number,
-    lineEnd: number,
-    side: "old" | "new",
-    fileOccurrence?: number
-  ) => void;
-  activeFilePath?: string;
-  scrollToQuestionId?: string | null;
-  onAskGeneral?: (question: string) => void;
-  aiPermissionRequests?: PendingPermission[];
-  onRespondToPermission?: (requestId: string, allow: boolean) => void;
-  aiProviders?: AIProviderOption[];
-  aiConfig?: {
-    providerId: string | null;
-    model: string | null;
-    reasoningEffort?: string | null;
-  };
-  onAIConfigChange?: (config: {
-    providerId?: string | null;
-    model?: string | null;
-    reasoningEffort?: string | null;
-  }) => void;
-  hasAISession?: boolean;
+  aiAvailable?: boolean | undefined;
+  aiMessages?: AIChatEntry[] | undefined;
+  isAICreatingSession?: boolean | undefined;
+  isAIStreaming?: boolean | undefined;
+  onAIStop?: (() => void) | undefined;
+  onScrollToAILines?:
+    | ((
+        filePath: string,
+        lineStart: number,
+        lineEnd: number,
+        side: "old" | "new",
+        fileOccurrence?: number
+      ) => void)
+    | undefined;
+  activeFilePath?: string | undefined;
+  scrollToQuestionId?: string | null | undefined;
+  onAskGeneral?: ((question: string) => void) | undefined;
+  aiPermissionRequests?: PendingPermission[] | undefined;
+  onRespondToPermission?:
+    | ((requestId: string, allow: boolean) => void)
+    | undefined;
+  aiProviders?: AIProviderOption[] | undefined;
+  aiConfig?:
+    | {
+        providerId: string | null;
+        model: string | null;
+        reasoningEffort?: string | null;
+      }
+    | undefined;
+  onAIConfigChange?:
+    | ((config: {
+        providerId?: string | null;
+        model?: string | null;
+        reasoningEffort?: string | null;
+      }) => void)
+    | undefined;
+  hasAISession?: boolean | undefined;
   /** "Ask this session": the reviewer's choice on a busy answer. */
-  onSessionAskAction?: (questionId: string, action: SessionAskAction) => void;
+  onSessionAskAction?:
+    | ((questionId: string, action: SessionAskAction) => void)
+    | undefined;
   /** Optional note on how to get "Ask this session" (askSessionSetupHint). */
-  askSessionSetupHint?: string | null;
+  askSessionSetupHint?: string | null | undefined;
   // Agent props
-  agentJobs?: AgentJobInfo[];
-  agentCapabilities?: AgentCapabilities | null;
-  onAgentLaunch?: (
-    params: AgentLaunchParams
-  ) => AgentLaunchResult | Promise<AgentLaunchResult>;
-  onAgentKillJob?: (id: string) => void;
-  onAgentKillAll?: () => void;
-  externalAnnotations?: { source?: string }[];
-  onOpenJobDetail?: (jobId: string) => void;
-  onOpenGuide?: (jobId: string) => void;
+  agentJobs?: AgentJobInfo[] | undefined;
+  agentCapabilities?: AgentCapabilities | null | undefined;
+  onAgentLaunch?:
+    | ((
+        params: AgentLaunchParams
+      ) => AgentLaunchResult | Promise<AgentLaunchResult>)
+    | undefined;
+  onAgentKillJob?: ((id: string) => void) | undefined;
+  onAgentKillAll?: (() => void) | undefined;
+  externalAnnotations?: { source?: string }[] | undefined;
+  onOpenJobDetail?: ((jobId: string) => void) | undefined;
+  onOpenGuide?: ((jobId: string) => void) | undefined;
   /** Pass-through to AgentsTab — gates the sidebar's Guided Review mode on
    *  file availability, mirroring the header's hasSearchableFiles gate on
    *  the "Guide" badge/shortcut (see app.tsx). */
-  guideLaunchable?: boolean;
+  guideLaunchable?: boolean | undefined;
   /** Pass-through to AgentsTab — gates each guide job card's "Open guide"
    *  action on whether that job belongs to the current review context. */
-  canOpenGuideJob?: (
-    job: import("@plannotator/ui/types").AgentJobInfo
-  ) => boolean;
+  canOpenGuideJob?:
+    | ((job: import("@plannotator/ui/types").AgentJobInfo) => boolean)
+    | undefined;
 }
 
 const SuggestionPreview: React.FC<{
   code: string;
-  originalCode?: string;
-  language?: string;
+  originalCode?: string | undefined;
+  language?: string | undefined;
 }> = ({ code, originalCode, language }) => {
   const diffStats = originalCode
     ? {
@@ -207,8 +219,8 @@ const GeneralCommentComposer: React.FC<{
   align: "right" | "center";
   /** The sidebar panel's width when it is a fixed-width panel; undefined in
    *  the full-screen overlay presentation (the 100vw class guard covers it). */
-  panelWidth?: number;
-  touchTarget?: boolean;
+  panelWidth?: number | undefined;
+  touchTarget?: boolean | undefined;
 }> = ({
   onAdd,
   open,
@@ -671,12 +683,12 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
   function renderProseAnnotationCard(opts: {
     id: string;
     label: string;
-    quote?: string;
-    quoteClamp?: string;
-    note?: string;
-    author?: string;
+    quote?: string | undefined;
+    quoteClamp?: string | undefined;
+    note?: string | undefined;
+    author?: string | undefined;
     createdAt: number;
-    source?: string;
+    source?: string | undefined;
     isSelected: boolean;
     onSelect: () => void;
     onDelete: () => void;
@@ -1031,7 +1043,11 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
         {/* AI tab */}
         {activeTab === "ai" &&
           (discussions?.supported ? (
-            <ReviewDiscussionsTab onNavigate={onScrollToAILines} />
+            <ReviewDiscussionsTab
+              {...(onScrollToAILines !== undefined
+                ? { onNavigate: onScrollToAILines }
+                : {})}
+            />
           ) : (
             <AITab
               messages={aiMessages}
@@ -1062,10 +1078,10 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
             onKillJob={onAgentKillJob ?? (() => {})}
             onKillAll={onAgentKillAll ?? (() => {})}
             externalAnnotations={externalAnnotations ?? []}
-            onOpenJobDetail={onOpenJobDetail}
-            onOpenGuide={onOpenGuide}
-            guideLaunchable={guideLaunchable}
-            canOpenGuideJob={canOpenGuideJob}
+            {...(onOpenJobDetail !== undefined ? { onOpenJobDetail } : {})}
+            {...(onOpenGuide !== undefined ? { onOpenGuide } : {})}
+            {...(guideLaunchable !== undefined ? { guideLaunchable } : {})}
+            {...(canOpenGuideJob !== undefined ? { canOpenGuideJob } : {})}
           />
         )}
       </OverlayScrollArea>

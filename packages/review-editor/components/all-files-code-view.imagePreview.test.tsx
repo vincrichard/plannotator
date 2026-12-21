@@ -334,9 +334,9 @@ describe.if(hasDom)(
       const { setMetrics } = instance;
 
       expect(setMetrics).toHaveBeenCalledTimes(1);
-      expect(setMetrics.mock.calls[0][0]?.diffHeaderHeight).toBe(420);
+      expect(setMetrics.mock.calls[0]?.[0]?.diffHeaderHeight).toBe(420);
       // The rest of the item's metrics stay the shared ones.
-      expect(setMetrics.mock.calls[0][0]?.hunkSeparatorHeight).toBe(32);
+      expect(setMetrics.mock.calls[0]?.[0]?.hunkSeparatorHeight).toBe(32);
       expect(updatedItemIds).toContain(imageFile.path);
 
       // The re-layout renders the item again; with nothing changed that render

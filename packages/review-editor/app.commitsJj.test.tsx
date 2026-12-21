@@ -280,7 +280,7 @@ describe.if(hasDom)("Commits view in a jj session", () => {
       commits!.click();
     });
     await waitFor(() => switchRequests.length > 0, "the auto-select switch");
-    expect(switchRequests[0].diffType).toBe(`jj-commit:${HEAD_ID}`);
+    expect(switchRequests[0]?.diffType).toBe(`jj-commit:${HEAD_ID}`);
     // The working copy row carries jj's own badge.
     await waitFor(
       () => document.body.textContent?.includes("wire the parser") ?? false,
@@ -296,7 +296,7 @@ describe.if(hasDom)("Commits view in a jj session", () => {
       panelSegment("Tree")!.click();
     });
     await waitFor(() => switchRequests.length > 1, "the restore switch");
-    expect(switchRequests[1].diffType).toBe("jj-current");
+    expect(switchRequests[1]?.diffType).toBe("jj-current");
   });
 
   test("a reload that lands on a jj-commit diff snaps back to the session default", async () => {
@@ -304,6 +304,6 @@ describe.if(hasDom)("Commits view in a jj session", () => {
     await waitFor(() => switchRequests.length > 0, "the snap-back switch");
     // The persisted default (a git type) is not offered here, so the jj
     // session's first option is where the review resumes.
-    expect(switchRequests[0].diffType).toBe("jj-current");
+    expect(switchRequests[0]?.diffType).toBe("jj-current");
   });
 });

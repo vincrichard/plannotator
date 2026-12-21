@@ -458,7 +458,7 @@ export function ReviewCallFlowPanel() {
             {state.callFlowAdvert.languages && (
               <CallFlowLanguagesMenu
                 languages={state.callFlowAdvert.languages}
-                installable={state.callFlowAdvert.installable}
+                installable={Boolean(state.callFlowAdvert.installable)}
                 install={state.callFlowInstall}
               />
             )}

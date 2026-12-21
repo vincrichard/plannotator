@@ -11,10 +11,10 @@ interface BaseBranchPickerProps {
   selectedBase: string;
   detectedBase: string;
   onSelectBase: (branch: string) => void;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   copy: CompareTargetPickerCopy;
   /** HEAD ancestry from GitContext.recentCommits — enables picking a commit as the baseline (#709). */
-  recentCommits?: RecentCommit[];
+  recentCommits?: RecentCommit[] | undefined;
 }
 
 type Tab = "branches" | "commits";

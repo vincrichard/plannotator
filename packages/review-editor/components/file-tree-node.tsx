@@ -22,31 +22,33 @@ interface FileTreeNodeProps {
   onToggleFolder: (path: string) => void;
   activeFileIndex: number;
   onSelectFile: (index: number) => void;
-  onDoubleClickFile?: (index: number) => void;
+  onDoubleClickFile?: ((index: number) => void) | undefined;
   viewedFiles: Set<string>;
-  onToggleViewed?: (filePath: string) => void;
-  showViewedControls?: boolean;
+  onToggleViewed?: ((filePath: string) => void) | undefined;
+  showViewedControls?: boolean | undefined;
   hideViewedFiles: boolean;
   getAnnotationCount: (filePath: string) => number;
   /** EFFECTIVE staged set from useGitAdd (sidecar + session overrides).
    *  REQUIRED and the ONLY staging source surfaces may render from — the
    *  sidecar's own `staged` flag is a snapshot and must never be ORed in. */
   stagedFiles: Set<string>;
-  scrollHighlightIndex?: number;
+  scrollHighlightIndex?: number | undefined;
   /** Absolute repo root used to build the "Copy full path" menu item. Null in PR-review mode (files aren't on local disk). */
-  repoRoot?: string | null;
+  repoRoot?: string | null | undefined;
   /** Since-base mode extras: sidecar lookup for untracked (U) / staged (dot)
    * markers and the per-row stage button. Undefined outside since-base. */
-  getSectionEntry?: (
-    filePath: string
-  ) =>
-    | { group: "committed" | "changes" | "untracked"; staged: boolean }
+  getSectionEntry?:
+    | ((
+        filePath: string
+      ) =>
+        | { group: "committed" | "changes" | "untracked"; staged: boolean }
+        | undefined)
     | undefined;
-  onStageFile?: (filePath: string) => void;
-  stagingFile?: string | null;
-  showStageControls?: boolean;
+  onStageFile?: ((filePath: string) => void) | undefined;
+  stagingFile?: string | null | undefined;
+  showStageControls?: boolean | undefined;
   /** Markdown files shown as a rendered preview: an eye after the name. */
-  markdownPreviewedPaths?: ReadonlySet<string>;
+  markdownPreviewedPaths?: ReadonlySet<string> | undefined;
 }
 
 function hasVisibleChildren(

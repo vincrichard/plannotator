@@ -105,7 +105,12 @@ export const ReviewGuideHost: React.FC<{
         state.onAskAIForFile(
           filePath,
           question,
-          selection ? { ...selection, guideContext } : undefined
+          selection
+            ? {
+                ...selection,
+                ...(guideContext !== undefined ? { guideContext } : {}),
+              }
+            : undefined
         ),
       isAILoading: state.isAILoading,
       onViewAIResponse: state.onViewAIResponse,
@@ -129,8 +134,12 @@ export const ReviewGuideHost: React.FC<{
           <QuestionBadge filePath={filePath} />
         </>
       ),
-      revealFile: state.guideRevealFile,
-      onRevealFile: state.onGuideRevealFile,
+      ...(state.guideRevealFile !== undefined
+        ? { revealFile: state.guideRevealFile }
+        : {}),
+      ...(state.onGuideRevealFile !== undefined
+        ? { onRevealFile: state.onGuideRevealFile }
+        : {}),
       activeSearchMatch: active ? state.allFilesActiveSearchMatch : null,
     }),
     [

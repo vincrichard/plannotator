@@ -202,13 +202,15 @@ export async function fetchReviewImage(
     throw new DOMException("Superseded", "AbortError");
   }
 
+  const width = numericHeader(response, "x-image-width");
+  const height = numericHeader(response, "x-image-height");
   const image: ReviewImageData = {
     url: URL.createObjectURL(new Blob([buffer], { type: contentType })),
     bytes: buffer.byteLength,
     contentType,
     digest,
-    width: numericHeader(response, "x-image-width"),
-    height: numericHeader(response, "x-image-height"),
+    ...(width !== undefined ? { width } : {}),
+    ...(height !== undefined ? { height } : {}),
   };
   const key = cacheKey(snapshot, path, side);
   // Two fetches for the same side can overlap (a card remounting mid-fetch).
@@ -243,7 +245,11 @@ export function reviewImageCacheStats(): {
   bytes: number;
   snapshot?: string;
 } {
-  return { entries: cache.size, bytes: cachedBytes, snapshot: cachedSnapshot };
+  return {
+    entries: cache.size,
+    bytes: cachedBytes,
+    ...(cachedSnapshot !== undefined ? { snapshot: cachedSnapshot } : {}),
+  };
 }
 
 /** `12.4 KB`, `3.1 MB`, `512 B`. */

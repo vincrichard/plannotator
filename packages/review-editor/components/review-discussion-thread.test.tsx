@@ -96,6 +96,9 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       root!.render(<DiscussionResponse text={response} />);
     });
     const [python, plain] = [...host.querySelectorAll("pre code")];
+    if (!python || !plain) {
+      throw new Error("Expected two code blocks");
+    }
     for (
       let i = 0;
       i < 50 && !python.querySelector('span[style*="color"]');

@@ -25,15 +25,20 @@ describe("AutoViewedTracker", () => {
     // every intermediate file transiently active. Without the dwell floor the
     // whole review would check itself off in a single gesture.
     const tracker = new AutoViewedTracker();
-    const files = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"];
+    const files = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"] as const;
     let now = 0;
     const marked: string[] = [];
     tracker.readingFileChanged(files[0], now);
     for (let i = 1; i < files.length; i++) {
+      const cur = files[i];
+      const prev = files[i - 1];
+      if (!cur || !prev) {
+        continue;
+      }
       now += 60; // one frame-ish per file — a flick, not a read
-      tracker.readingFileChanged(files[i], now);
-      if (tracker.filePassed(files[i - 1], now) === "marked") {
-        marked.push(files[i - 1]);
+      tracker.readingFileChanged(cur, now);
+      if (tracker.filePassed(prev, now) === "marked") {
+        marked.push(prev);
       }
     }
     expect(marked).toEqual([]);

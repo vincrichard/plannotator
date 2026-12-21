@@ -87,8 +87,18 @@ export const EXAMPLE_HOVER: CodeNavHoverResponse = {
   },
   alternateDefinition: null,
   references: [
-    { filePath: "src/checkout/order.ts", line: 42, column: 24 },
-    { filePath: "src/billing/settle.ts", line: 88, column: 11 },
+    {
+      filePath: "src/checkout/order.ts",
+      line: 42,
+      column: 24,
+      snippet: "return withRetry(() => chargeOrder(order));",
+    },
+    {
+      filePath: "src/billing/settle.ts",
+      line: 88,
+      column: 11,
+      snippet: "await withRetry(() => settleInvoice(invoice));",
+    },
   ],
   referenceCount: 7,
   capped: false,
@@ -290,6 +300,9 @@ export function TokenHoverAnnouncementDialog({
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      if (!first || !last) {
+        return;
+      }
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -322,7 +335,10 @@ export function TokenHoverAnnouncementDialog({
     event.preventDefault();
     const count = TOKEN_HOVER_TRIGGERS.length;
     const next = (index + (forward ? 1 : -1) + count) % count;
-    configStore.set("tokenHoverTrigger", TOKEN_HOVER_TRIGGERS[next]);
+    const nextTrigger = TOKEN_HOVER_TRIGGERS[next];
+    if (nextTrigger) {
+      configStore.set("tokenHoverTrigger", nextTrigger);
+    }
     optionRefs.current[next]?.focus();
   };
 

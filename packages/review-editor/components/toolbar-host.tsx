@@ -39,7 +39,7 @@ interface ToolbarHostProps {
   patch: string;
   filePath: string;
   /** See `fileOccurrences`. */
-  fileOccurrence?: number;
+  fileOccurrence?: number | undefined;
   isFocused: boolean;
   onLineSelection: (range: SelectedLineRange | null) => void;
   onAddAnnotation: (
@@ -59,13 +59,13 @@ interface ToolbarHostProps {
     conventionalLabel?: ConventionalLabel | null,
     decorations?: ConventionalDecoration[]
   ) => void;
-  onDeleteAnnotation?: (id: string) => void;
+  onDeleteAnnotation?: ((id: string) => void) | undefined;
   // AI props (optional — DiffViewer and external source-selection bridges wire these)
-  aiAvailable?: boolean;
-  onAskAI?: (question: string) => void | Promise<boolean | void>;
-  isAILoading?: boolean;
-  onViewAIResponse?: (questionId?: string) => void;
-  aiHistoryMessages?: AIChatEntry[];
+  aiAvailable?: boolean | undefined;
+  onAskAI?: ((question: string) => void | Promise<boolean | void>) | undefined;
+  isAILoading?: boolean | undefined;
+  onViewAIResponse?: ((questionId?: string) => void) | undefined;
+  aiHistoryMessages?: AIChatEntry[] | undefined;
 }
 
 /**
@@ -95,7 +95,7 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
     const toolbar = useAnnotationToolbar({
       patch,
       filePath,
-      fileOccurrence,
+      ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
       isFocused,
       onLineSelection,
       onAddAnnotation,
@@ -256,29 +256,30 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
             setCommentText={toolbar.setCommentText}
             isEditing={!!toolbar.editingAnnotationId}
             canSubmit={canSubmitAnnotation}
-            aiAvailable={
+            aiAvailable={Boolean(
               (discussions?.supported ? discussions.available : aiAvailable) &&
               !toolbar.editingAnnotationId
-            }
+            )}
             onAskAI={handleExpandedAskAI}
             onSubmit={toolbar.handleSubmitAnnotation}
             onCollapse={handleCollapseCommentModal}
             onCancel={handleCancelCommentModal}
-            onDelete={
-              onDeleteAnnotation && toolbar.editingAnnotationId
-                ? () => {
-                    onDeleteAnnotation(toolbar.editingAnnotationId!);
+            {...(onDeleteAnnotation && toolbar.editingAnnotationId
+              ? {
+                  onDelete: () => {
+                    const editingId = toolbar.editingAnnotationId;
+                    if (editingId) {
+                      onDeleteAnnotation(editingId);
+                    }
                     toolbar.handleCancel();
-                  }
-                : undefined
-            }
+                  },
+                }
+              : {})}
             autoFocus={!toolbar.expandedComposerRequired}
             collapsible={!toolbar.expandedComposerRequired}
-            onEditSuggestion={
-              toolbar.expandedComposerRequired
-                ? handleEditSuggestion
-                : undefined
-            }
+            {...(toolbar.expandedComposerRequired
+              ? { onEditSuggestion: handleEditSuggestion }
+              : {})}
             hasSuggestedCode={toolbar.suggestedCode.trim().length > 0}
           />
         )}

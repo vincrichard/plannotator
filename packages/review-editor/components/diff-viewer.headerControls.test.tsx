@@ -15,6 +15,8 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { stubFetchFn } from "../testing/helpers";
+
 const realResolveSyntaxTheme = (
   await import("@plannotator/ui/utils/syntax-theme")
 ).resolveSyntaxTheme;
@@ -101,10 +103,12 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
       newContent: null,
     }
   ) {
-    globalThis.fetch = (async () =>
-      new Response(JSON.stringify(contents), {
-        headers: { "content-type": "application/json" },
-      })) as typeof fetch;
+    globalThis.fetch = stubFetchFn(
+      async () =>
+        new Response(JSON.stringify(contents), {
+          headers: { "content-type": "application/json" },
+        })
+    );
 
     host = document.createElement("div");
     document.body.append(host);

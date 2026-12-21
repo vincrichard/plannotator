@@ -129,7 +129,7 @@ describe("unchanged reference files", () => {
       'src/"quoted"\t日本.ts',
       "--- source\n+++ source\n@@ header\n"
     );
-    expect(parseDiffToFiles(file.patch)[0].path).toBe(file.path);
+    expect(parseDiffToFiles(file.patch)[0]?.path).toBe(file.path);
     expect(readPatchLines(file.patch, "new", 1, 3)).toBe(
       "--- source\n+++ source\n@@ header"
     );

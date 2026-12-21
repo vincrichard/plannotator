@@ -5,9 +5,9 @@ import React, { useMemo, useRef, useState } from "react";
 interface WorktreePickerProps {
   worktrees: WorktreeInfo[];
   activeWorktreePath: string | null;
-  currentBranch?: string;
+  currentBranch?: string | undefined;
   onSelect: (path: string | null) => void;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
 }
 
 const MAIN_REPO = null;

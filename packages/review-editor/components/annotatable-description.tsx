@@ -60,7 +60,10 @@ export const AnnotatableDescription = React.memo(
 
     return (
       <div ref={containerRef}>
-        <RenderedMarkdown markdown={markdown} className={className} />
+        <RenderedMarkdown
+          markdown={markdown}
+          {...(className !== undefined ? { className } : {})}
+        />
 
         {hook.commentPopover &&
           createPortal(

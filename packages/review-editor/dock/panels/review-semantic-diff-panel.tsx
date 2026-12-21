@@ -19,7 +19,8 @@ type SemanticDiffErrorResponse = Extract<
 >;
 
 type LoadState =
-  | { status: "idle" | "loading" }
+  | { status: "idle" }
+  | { status: "loading" }
   | { status: "ready"; data: SemanticDiffOkResponse }
   | { status: "empty"; data: SemanticDiffOkResponse }
   | { status: "error"; error: SemanticDiffErrorResponse | Error };

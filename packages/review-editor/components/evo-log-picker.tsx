@@ -9,7 +9,7 @@ interface EvoLogPickerProps {
   /** The default commit ID (second evolog entry — previous state). */
   detectedCommitId: string;
   onSelect: (commitId: string) => void;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
 }
 
 /**

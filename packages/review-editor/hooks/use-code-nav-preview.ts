@@ -15,9 +15,11 @@ export function useCodeNavPreview(
   const [reloadToken, setReloadToken] = useState(0);
   const { fileContents, loading, stale } = useFileContents({
     filePath,
-    oldPath: changedFile?.oldPath,
-    reviewBase,
-    reviewSnapshotId: snapshotId,
+    ...(changedFile?.oldPath !== undefined
+      ? { oldPath: changedFile.oldPath }
+      : {}),
+    ...(reviewBase !== undefined ? { reviewBase } : {}),
+    ...(snapshotId !== undefined ? { reviewSnapshotId: snapshotId } : {}),
     enabled: true,
     reloadToken,
   });

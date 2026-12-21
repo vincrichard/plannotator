@@ -7,9 +7,9 @@ export function Avatar({
   name,
   size = 22,
 }: {
-  src?: string;
+  src?: string | undefined;
   name: string;
-  size?: number;
+  size?: number | undefined;
 }) {
   const [failed, setFailed] = useState(false);
   // A new src deserves a fresh attempt — without this, an instance whose

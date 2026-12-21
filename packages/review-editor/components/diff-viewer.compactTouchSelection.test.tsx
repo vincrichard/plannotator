@@ -27,6 +27,7 @@ import React, { act, useCallback, useImperativeHandle, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { stubFetchFn } from "../testing/helpers";
 import { getSideFromNode } from "../utils/diff-selection";
 
 interface CapturedFileDiffProps {
@@ -160,10 +161,12 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
   const originalFetch = globalThis.fetch;
 
   async function mount(compactTouchLayout: boolean) {
-    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ oldContent: null, newContent: null }), {
-        headers: { "content-type": "application/json" },
-      })) as typeof fetch;
+    globalThis.fetch = stubFetchFn(
+      async () =>
+        new Response(JSON.stringify({ oldContent: null, newContent: null }), {
+          headers: { "content-type": "application/json" },
+        })
+    );
     const selections: (SelectedLineRange | null)[] = [];
     host = document.createElement("div");
     document.body.append(host);

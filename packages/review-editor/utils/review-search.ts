@@ -122,7 +122,9 @@ export function findMatchesInIndex(
         filePath: line.filePath,
         side: line.side,
         lineNumber: line.lineNumber,
-        altLineNumber: line.altLineNumber,
+        ...(line.altLineNumber !== undefined
+          ? { altLineNumber: line.altLineNumber }
+          : {}),
         text: line.text,
         matchStart,
         matchEnd,

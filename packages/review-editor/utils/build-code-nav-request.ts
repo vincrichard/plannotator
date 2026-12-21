@@ -8,13 +8,14 @@ export function buildCodeNavRequest(
   props: DiffTokenEventBaseProps,
   filePath: string
 ): CodeNavRequest {
+  const language = detectLanguage(filePath);
   return {
     symbol: props.tokenText,
     filePath,
     line: props.lineNumber,
     charStart: props.lineCharStart,
     side: props.side === "additions" ? "new" : "old",
-    language: detectLanguage(filePath),
+    ...(language !== undefined ? { language } : {}),
   };
 }
 

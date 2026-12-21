@@ -222,7 +222,7 @@ export function CallFlowRawView({
     if (copyResetTimer.current) {
       clearTimeout(copyResetTimer.current);
     }
-    copyResetTimer.current = window.setTimeout(() => {
+    copyResetTimer.current = setTimeout(() => {
       setCopyState("idle");
     }, 1500);
   };

@@ -23,20 +23,32 @@ const hasDom = typeof document !== "undefined";
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-function advert(overrides: Partial<CallFlowAdvert>): CallFlowAdvert {
+function advert(
+  overrides: Partial<Omit<CallFlowAdvert, "installPlan">> & {
+    installPlan?: CallFlowAdvert["installPlan"] | undefined;
+  }
+): CallFlowAdvert {
+  const { installPlan, ...rest } = overrides;
+  const hasExplicitInstallPlan = "installPlan" in overrides;
   return {
     enabled: true,
     available: false,
     state: "unavailable",
     provider: "calldiff",
     installable: true,
-    installPlan: {
-      languageIds: ["javascript-typescript"],
-      labels: ["JavaScript and TypeScript"],
-      changedFiles: 1,
-      installSizeBytes: 32 * 1024 * 1024,
-    },
-    ...overrides,
+    ...(hasExplicitInstallPlan
+      ? installPlan !== undefined
+        ? { installPlan }
+        : {}
+      : {
+          installPlan: {
+            languageIds: ["javascript-typescript"],
+            labels: ["JavaScript and TypeScript"],
+            changedFiles: 1,
+            installSizeBytes: 32 * 1024 * 1024,
+          },
+        }),
+    ...rest,
   };
 }
 

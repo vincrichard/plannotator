@@ -38,105 +38,105 @@ import { WorktreePicker } from "./worktree-picker";
 
 interface FileTreeProps {
   /** Markdown files shown rendered, Changes or Read (an eye after the name). */
-  markdownPreviewedPaths?: ReadonlySet<string>;
+  markdownPreviewedPaths?: ReadonlySet<string> | undefined;
   files: DiffFile[];
   activeFileIndex: number;
   onSelectFile: (index: number) => void;
-  onDoubleClickFile?: (index: number) => void;
+  onDoubleClickFile?: ((index: number) => void) | undefined;
   annotations: CodeAnnotation[];
   viewedFiles: Set<string>;
-  onToggleViewed?: (filePath: string) => void;
-  hideViewedFiles?: boolean;
-  onToggleHideViewed?: () => void;
-  showViewedControls?: boolean;
-  onToggleShowViewedControls?: () => void;
-  enableKeyboardNav?: boolean;
-  diffOptions?: DiffOption[];
-  activeDiffType?: string;
-  onSelectDiff?: (diffType: string) => void;
-  isLoadingDiff?: boolean;
-  width?: number;
-  worktrees?: WorktreeInfo[];
-  activeWorktreePath?: string | null;
-  onSelectWorktree?: (path: string | null) => void;
-  currentBranch?: string;
+  onToggleViewed?: ((filePath: string) => void) | undefined;
+  hideViewedFiles?: boolean | undefined;
+  onToggleHideViewed?: (() => void) | undefined;
+  showViewedControls?: boolean | undefined;
+  onToggleShowViewedControls?: (() => void) | undefined;
+  enableKeyboardNav?: boolean | undefined;
+  diffOptions?: DiffOption[] | undefined;
+  activeDiffType?: string | undefined;
+  onSelectDiff?: ((diffType: string) => void) | undefined;
+  isLoadingDiff?: boolean | undefined;
+  width?: number | undefined;
+  worktrees?: WorktreeInfo[] | undefined;
+  activeWorktreePath?: string | null | undefined;
+  onSelectWorktree?: ((path: string | null) => void) | undefined;
+  currentBranch?: string | undefined;
   /** Compare target picker — base branch for Git, bookmark/revision for jj. */
-  availableBranches?: AvailableBranches;
-  selectedBase?: string;
-  detectedBase?: string;
-  onSelectBase?: (branch: string) => void;
-  compareTarget?: CompareTargetConfig;
+  availableBranches?: AvailableBranches | undefined;
+  selectedBase?: string | undefined;
+  detectedBase?: string | undefined;
+  onSelectBase?: ((branch: string) => void) | undefined;
+  compareTarget?: CompareTargetConfig | undefined;
   /** HEAD ancestry for the commit-baseline picker (git only, #709). */
-  recentCommits?: RecentCommit[];
+  recentCommits?: RecentCommit[] | undefined;
   /** Evolution log entries for the current jj change (jj-evolog mode only). */
-  jjEvologs?: JjEvoLogEntry[];
+  jjEvologs?: JjEvoLogEntry[] | undefined;
   /** Default evolog commit ID to compare against (second evolog entry). */
-  detectedEvoBase?: string;
+  detectedEvoBase?: string | undefined;
   /** EFFECTIVE staged set from useGitAdd (sidecar + session overrides).
    *  REQUIRED and the ONLY staging source surfaces may render from — the
    *  sidecar's own `staged` flag is a snapshot and must never be ORed in. */
   stagedFiles: Set<string>;
-  showStageControls?: boolean;
-  onToggleShowStageControls?: () => void;
-  autoViewed?: boolean;
-  onToggleAutoViewed?: () => void;
-  onCopyRawDiff?: () => void;
-  canCopyRawDiff?: boolean;
-  copyRawDiffStatus?: "idle" | "success" | "error";
-  searchQuery?: string;
-  isSearchOpen?: boolean;
-  isSearchPending?: boolean;
-  searchInputRef?: React.RefObject<HTMLInputElement | null>;
-  onOpenSearch?: () => void;
-  onSearchChange?: (value: string) => void;
-  onSearchClear?: () => void;
-  onSearchClose?: () => void;
-  searchGroups?: ReviewSearchFileGroup[];
-  searchMatches?: ReviewSearchMatch[];
-  activeSearchMatchId?: string | null;
-  onSelectSearchMatch?: (matchId: string) => void;
-  onStepSearchMatch?: (direction: 1 | -1) => void;
-  onSelectPROverview?: () => void;
-  isPROverviewActive?: boolean;
+  showStageControls?: boolean | undefined;
+  onToggleShowStageControls?: (() => void) | undefined;
+  autoViewed?: boolean | undefined;
+  onToggleAutoViewed?: (() => void) | undefined;
+  onCopyRawDiff?: (() => void) | undefined;
+  canCopyRawDiff?: boolean | undefined;
+  copyRawDiffStatus?: "idle" | "success" | "error" | undefined;
+  searchQuery?: string | undefined;
+  isSearchOpen?: boolean | undefined;
+  isSearchPending?: boolean | undefined;
+  searchInputRef?: React.RefObject<HTMLInputElement | null> | undefined;
+  onOpenSearch?: (() => void) | undefined;
+  onSearchChange?: ((value: string) => void) | undefined;
+  onSearchClear?: (() => void) | undefined;
+  onSearchClose?: (() => void) | undefined;
+  searchGroups?: ReviewSearchFileGroup[] | undefined;
+  searchMatches?: ReviewSearchMatch[] | undefined;
+  activeSearchMatchId?: string | null | undefined;
+  onSelectSearchMatch?: ((matchId: string) => void) | undefined;
+  onStepSearchMatch?: ((direction: 1 | -1) => void) | undefined;
+  onSelectPROverview?: (() => void) | undefined;
+  isPROverviewActive?: boolean | undefined;
   /** PR number label (e.g. "#123") for the PR overview row; omit in non-PR reviews. */
-  prOverviewNumber?: string;
+  prOverviewNumber?: string | undefined;
   /** Platform of the PR, for the overview row's icon ("github" when omitted). */
-  prOverviewPlatform?: string;
+  prOverviewPlatform?: string | undefined;
   /** PR title for the PR overview row. */
-  prOverviewTitle?: string;
+  prOverviewTitle?: string | undefined;
   /** Opens the hosted PR/MR attachment gallery; omitted for local reviews. */
-  onSelectPRArtifacts?: () => void;
-  isPRArtifactsActive?: boolean;
-  prArtifactCount?: number;
-  onSelectSemanticDiff?: () => void;
-  isSemanticDiffActive?: boolean;
-  semanticDiffAvailable?: boolean;
-  onSelectCallFlow?: () => void;
-  isCallFlowActive?: boolean;
-  callFlowEnabled?: boolean;
-  callFlowCount?: number;
-  callFlowLoading?: boolean;
-  callFlowError?: boolean;
-  onSelectAllFiles?: () => void;
-  isAllFilesActive?: boolean;
-  scrollHighlightIndex?: number;
+  onSelectPRArtifacts?: (() => void) | undefined;
+  isPRArtifactsActive?: boolean | undefined;
+  prArtifactCount?: number | undefined;
+  onSelectSemanticDiff?: (() => void) | undefined;
+  isSemanticDiffActive?: boolean | undefined;
+  semanticDiffAvailable?: boolean | undefined;
+  onSelectCallFlow?: (() => void) | undefined;
+  isCallFlowActive?: boolean | undefined;
+  callFlowEnabled?: boolean | undefined;
+  callFlowCount?: number | undefined;
+  callFlowLoading?: boolean | undefined;
+  callFlowError?: boolean | undefined;
+  onSelectAllFiles?: (() => void) | undefined;
+  isAllFilesActive?: boolean | undefined;
+  scrollHighlightIndex?: number | undefined;
   /** Absolute repo root for the "Copy full path" context menu item. Null/undefined hides the option (e.g. PR review mode). */
-  repoRoot?: string | null;
+  repoRoot?: string | null | undefined;
   /** Current panel-view selection. The tree also renders as the FALLBACK for a
    * latent 'sections'/'commits' selection the session can't offer, so the
    * toggle must reflect the real selection, not assume 'tree'. */
-  panelView?: ReviewPanelView;
+  panelView?: ReviewPanelView | undefined;
   /** When the since-base sections view is available, renders a nav row back to it. */
-  onSwitchToSections?: () => void;
+  onSwitchToSections?: (() => void) | undefined;
   /** When the commit-history view is available, offers its toggle segment. */
-  onSwitchToCommits?: () => void;
+  onSwitchToCommits?: (() => void) | undefined;
   /** Selects the tree view through the app's shared panel-view funnel. */
-  onSwitchToTree?: () => void;
+  onSwitchToTree?: (() => void) | undefined;
   /** Sections sidecar while the since-base diff is displayed as a tree —
    * powers per-row U/staged markers and the stage button. */
-  sinceBaseSections?: SinceBaseSections | null;
-  onStageFile?: (filePath: string) => void;
-  stagingFile?: string | null;
+  sinceBaseSections?: SinceBaseSections | null | undefined;
+  onStageFile?: ((filePath: string) => void) | undefined;
+  stagingFile?: string | null | undefined;
 }
 
 export const FileTree: React.FC<FileTreeProps> = ({
@@ -274,20 +274,29 @@ export const FileTree: React.FC<FileTreeProps> = ({
 
       if (e.key === "j" || e.key === "ArrowDown") {
         e.preventDefault();
-        if (visualPos < visualOrder.length - 1) {
-          onSelectFile(visualOrder[visualPos + 1]);
+        const nextIndex = visualOrder[visualPos + 1];
+        if (nextIndex !== undefined) {
+          onSelectFile(nextIndex);
         }
       } else if (e.key === "k" || e.key === "ArrowUp") {
         e.preventDefault();
-        if (visualPos > 0) {
-          onSelectFile(visualOrder[visualPos - 1]);
+        const prevIndex =
+          visualPos > 0 ? visualOrder[visualPos - 1] : undefined;
+        if (prevIndex !== undefined) {
+          onSelectFile(prevIndex);
         }
       } else if (e.key === "Home") {
         e.preventDefault();
-        onSelectFile(visualOrder[0]);
+        const firstIndex = visualOrder[0];
+        if (firstIndex !== undefined) {
+          onSelectFile(firstIndex);
+        }
       } else if (e.key === "End") {
         e.preventDefault();
-        onSelectFile(visualOrder[visualOrder.length - 1]);
+        const lastIndex = visualOrder[visualOrder.length - 1];
+        if (lastIndex !== undefined) {
+          onSelectFile(lastIndex);
+        }
       }
     },
     [enableKeyboardNav, activeFileIndex, visualOrder, onSelectFile]
@@ -353,7 +362,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
       inputRef={searchInputRef}
       query={searchQuery}
       resultCount={searchMatches.length}
-      isPending={isSearchPending}
+      isPending={Boolean(isSearchPending)}
       onChange={(value) => {
         onSearchChange?.(value);
       }}
@@ -657,7 +666,7 @@ export const SearchFileGroup: React.FC<{
   group: ReviewSearchFileGroup;
   searchQuery: string;
   activeSearchMatchId: string | null;
-  onSelectMatch?: (matchId: string) => void;
+  onSelectMatch?: ((matchId: string) => void) | undefined;
 }> = ({ group, searchQuery, activeSearchMatchId, onSelectMatch }) => {
   const [collapsed, setCollapsed] = useState(false);
   const fileName = group.filePath.split("/").pop() || group.filePath;

@@ -4,12 +4,12 @@ import { CopyButton } from "./copy-button";
 
 interface CommentActionsProps {
   /** When provided, shows the edit button (left-most). */
-  onEdit?: () => void;
+  onEdit?: (() => void) | undefined;
   /** When provided, shows the copy button (middle). */
-  copyText?: string;
+  copyText?: string | undefined;
   /** When provided, shows the delete/close button (right-most). Omitted for
    *  read-only (e.g. externally-sourced) comments. */
-  onDelete?: () => void;
+  onDelete?: (() => void) | undefined;
 }
 
 const ACTION_BTN = "p-1 rounded text-muted-foreground transition-colors";

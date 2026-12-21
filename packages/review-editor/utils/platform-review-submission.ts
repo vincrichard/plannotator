@@ -42,9 +42,11 @@ export function markPlatformReviewSafeFailure(
   target: SubmissionTarget,
   error: string
 ): SubmissionTarget {
-  return target.partial
-    ? { ...target, status: "partial", error }
-    : { ...target, status: "failed", error, partial: undefined };
+  if (target.partial) {
+    return { ...target, status: "partial", error };
+  }
+  const { partial: _partial, ...rest } = target;
+  return { ...rest, status: "failed", error };
 }
 
 /** Block replay when the platform may have mutated but no result was confirmed. */
@@ -118,22 +120,21 @@ export async function submitPlatformReviewTarget(options: {
     return { target: markPlatformReviewAmbiguous(target) };
   }
   if (parsed.submission.status === "partial") {
+    const { error: _error, ...rest } = target;
     return {
       target: {
-        ...target,
+        ...rest,
         status: "partial",
-        error: undefined,
         partial: parsed.submission,
       },
       ...(parsed.prUrl ? { prUrl: parsed.prUrl } : {}),
     };
   }
+  const { error: _error, partial: _partial, ...rest } = target;
   return {
     target: {
-      ...target,
+      ...rest,
       status: "success",
-      error: undefined,
-      partial: undefined,
     },
     ...(parsed.prUrl ? { prUrl: parsed.prUrl } : {}),
   };
@@ -166,7 +167,11 @@ export async function submitPlatformReviewTargets(options: {
   const openUrls: string[] = [];
   const updatedTargets = results.map((result, index) => {
     if (result.status === "rejected") {
-      return markPlatformReviewAmbiguous(targets[index]);
+      const target = targets[index];
+      if (!target) {
+        throw new Error(`Missing submission target at index ${index}`);
+      }
+      return markPlatformReviewAmbiguous(target);
     }
     if (result.value.prUrl) {
       openUrls.push(result.value.prUrl);

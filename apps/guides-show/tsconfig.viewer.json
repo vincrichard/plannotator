@@ -1,19 +1,12 @@
 {
-  // The browser viewer (viewer/**). Its own files are clean, but it imports
-  // @plannotator/review-editor, which carries pre-existing type errors under
-  // every config in the repo, so this is `typecheck:viewer` for local use and
-  // not a CI gate; the viewer is otherwise checked by the Vite build.
+  // The browser viewer (viewer/**).
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "skipLibCheck": true,
-    "moduleResolution": "bundler",
-    "isolatedModules": true,
-    "moduleDetection": "force",
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
-    "noEmit": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
     "types": ["vite/client", "node"]
   },
   "include": ["viewer/**/*.ts", "viewer/**/*.tsx"],

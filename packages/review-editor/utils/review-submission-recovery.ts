@@ -281,22 +281,23 @@ function restoreTarget(
     annotationCount: retained.annotationCount,
     status: "pending",
   };
+  const { error: _error, partial: _partial, ...cleanBase } = base;
   if (retained.status === "success") {
-    return { ...base, status: "success", error: undefined, partial: undefined };
+    return { ...cleanBase, status: "success" };
   }
   if (retained.status === "blocked") {
     return {
-      ...base,
+      ...cleanBase,
       status: "blocked",
       error: retained.error,
-      partial: retained.partial,
+      ...(retained.partial !== undefined ? { partial: retained.partial } : {}),
     };
   }
   return {
-    ...base,
+    ...cleanBase,
     status: "partial",
     partial: retained.partial,
-    error: retained.error,
+    ...(retained.error !== undefined ? { error: retained.error } : {}),
   };
 }
 

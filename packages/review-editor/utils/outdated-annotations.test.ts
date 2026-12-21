@@ -52,7 +52,7 @@ describe("agent feedback export", () => {
   test("exports without the field are unchanged by it", () => {
     const plain = comment({});
     expect(exportReviewFeedback([plain])).toBe(
-      exportReviewFeedback([{ ...plain, outdated: undefined }])
+      exportReviewFeedback([{ ...plain, outdated: false }])
     );
     expect(exportReviewFeedback([plain])).not.toContain(
       OUTDATED_ANNOTATION_LABEL
@@ -77,10 +77,10 @@ describe("hosted PR review submission", () => {
       new Set(["src/a.ts"])
     );
     const [target] = submission.targets;
-    expect(target.fileComments.map((c) => c.line)).toEqual([20]);
-    expect(target.fileScopedBody).toContain("Stale remark");
-    expect(target.fileScopedBody).toContain(OUTDATED_ANNOTATION_LABEL);
-    expect(target.fileScopedBody).toContain("src/a.ts");
+    expect(target?.fileComments.map((c) => c.line)).toEqual([20]);
+    expect(target?.fileScopedBody).toContain("Stale remark");
+    expect(target?.fileScopedBody).toContain(OUTDATED_ANNOTATION_LABEL);
+    expect(target?.fileScopedBody).toContain("src/a.ts");
   });
 
   test("a comment on a PR whose snapshot this page never saw is posted inline, not as Outdated", () => {
@@ -142,9 +142,9 @@ describe("hosted PR review submission", () => {
       ])
     );
     const [other] = submission.targets;
-    expect(other.fileComments).toEqual([]);
-    expect(other.fileScopedBody).toContain("On 43");
-    expect(other.fileScopedBody).toContain("const legacy = 1;");
-    expect(other.fileScopedBody).not.toContain(OUTDATED_ANNOTATION_LABEL);
+    expect(other?.fileComments).toEqual([]);
+    expect(other?.fileScopedBody).toContain("On 43");
+    expect(other?.fileScopedBody).toContain("const legacy = 1;");
+    expect(other?.fileScopedBody).not.toContain(OUTDATED_ANNOTATION_LABEL);
   });
 });

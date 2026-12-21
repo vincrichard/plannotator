@@ -167,7 +167,13 @@ export const ReviewFileDiff: React.FC<{
             label,
             decorations,
             tokenMeta,
-            reference ? { file, range: selection, fileOccurrence } : undefined
+            reference
+              ? {
+                  file,
+                  range: selection,
+                  ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+                }
+              : undefined
           );
           if (reference) {
             setReferenceSelection(null);
@@ -224,7 +230,7 @@ export const ReviewFileDiff: React.FC<{
               ? {
                   file,
                   range: selection,
-                  fileOccurrence,
+                  ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
                   contents: reference.fileContents,
                 }
               : undefined

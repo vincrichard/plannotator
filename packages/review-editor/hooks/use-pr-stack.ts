@@ -1,20 +1,18 @@
 import type { PRDiffScope } from "@plannotator/shared/pr-stack";
+import type { CodeDraftTargetState } from "@plannotator/ui/hooks/use-code-annotation-draft";
 import { useState, useCallback } from "react";
 import type { RefObject } from "react";
 
+import type { PRSessionUpdate } from "./use-pr-session";
 import type { ReviewSnapshotResponse } from "./use-review-snapshot";
 
-export interface PRSwitchResponse extends ReviewSnapshotResponse {
-  prMetadata?: unknown;
-  prStackInfo?: unknown;
-  prStackTree?: unknown;
-  prDiffScope?: PRDiffScope;
-  prDiffScopeOptions?: unknown[];
-  prPatchIncomplete?: boolean;
-  prPatchUpgradeAvailable?: boolean;
-  repoInfo?: unknown;
+export interface PRSwitchResponse
+  extends PRSessionUpdate, ReviewSnapshotResponse {
+  repoInfo?: { display: string; branch?: string };
   viewedFiles?: string[];
   error?: string;
+  agentCwd?: string | null;
+  draftState?: CodeDraftTargetState;
 }
 
 export interface PRStackCallbacks {

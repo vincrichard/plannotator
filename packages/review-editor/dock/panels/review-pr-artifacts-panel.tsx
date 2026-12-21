@@ -929,9 +929,15 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
         text,
         originalText: documentAnnotation?.originalText ?? "",
         createdA: documentAnnotation?.createdA ?? now,
-        author: documentAnnotation?.author,
-        startMeta: documentAnnotation?.startMeta,
-        endMeta: documentAnnotation?.endMeta,
+        ...(documentAnnotation?.author !== undefined
+          ? { author: documentAnnotation.author }
+          : {}),
+        ...(documentAnnotation?.startMeta !== undefined
+          ? { startMeta: documentAnnotation.startMeta }
+          : {}),
+        ...(documentAnnotation?.endMeta !== undefined
+          ? { endMeta: documentAnnotation.endMeta }
+          : {}),
         artifact: meta,
       });
       return;
@@ -941,7 +947,12 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
       selected.provenance.authorLogin,
       selected.sourceMarkdown,
       text,
-      { id: documentAnnotation?.id, artifact: meta }
+      {
+        ...(documentAnnotation?.id !== undefined
+          ? { id: documentAnnotation.id }
+          : {}),
+        artifact: meta,
+      }
     );
   };
 

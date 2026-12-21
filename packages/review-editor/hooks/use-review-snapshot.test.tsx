@@ -21,7 +21,7 @@ const patch = (...paths: string[]) =>
 function Harness() {
   snapshot = useReviewSnapshot();
   rendered.push({
-    id: snapshot.snapshotId,
+    ...(snapshot.snapshotId !== undefined ? { id: snapshot.snapshotId } : {}),
     paths: snapshot.files.map((file) => file.path),
   });
   return null;

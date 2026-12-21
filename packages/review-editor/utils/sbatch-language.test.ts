@@ -19,8 +19,11 @@ test("Slurm scripts distinguish scheduler directives, comments and shell command
     lang: "sbatch",
     theme,
   }).tokens;
+  if (!comment || !long || !short || !shell) {
+    throw new Error("Expected 4 tokenized lines");
+  }
   expect(long.find((t) => t.content === "#SBATCH")?.color).toBeTruthy();
-  expect(long[0].color).not.toBe(comment[0].color);
+  expect(long[0]?.color).not.toBe(comment[0]?.color);
   expect(long.map((t) => t.content)).toContain("--time");
   expect(short.map((t) => t.content)).toContain("-N");
   expect(new Set(shell.map((t) => t.color)).size).toBeGreaterThan(1);

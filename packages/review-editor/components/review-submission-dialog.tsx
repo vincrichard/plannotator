@@ -83,13 +83,15 @@ interface ReviewSubmissionDialogProps {
    * Comment / Request changes choice and reports the pick here. The primary
    * "Post Comments" opens without it, so that flow is unchanged.
    */
-  onActionChange?: (action: "comment" | "request_changes") => void;
+  onActionChange?:
+    | ((action: "comment" | "request_changes") => void)
+    | undefined;
   /**
    * Why Request changes cannot be chosen (GitLab has no such review; GitHub
    * refuses it on your own PR). Set ⇒ the option renders disabled with this
    * reason under it.
    */
-  requestChangesUnavailableReason?: string;
+  requestChangesUnavailableReason?: string | undefined;
   submission: ReviewSubmission;
   generalComment: string;
   onGeneralCommentChange: (value: string) => void;
@@ -452,9 +454,9 @@ export function buildReviewSubmission(
 
     targets.push({
       prUrl: prUrl === "_current" ? (currentPrUrl ?? "") : prUrl,
-      prNumber: sample.prNumber ?? 0,
-      prTitle: sample.prTitle ?? "",
-      prRepo: sample.prRepo ?? "",
+      prNumber: sample?.prNumber ?? 0,
+      prTitle: sample?.prTitle ?? "",
+      prRepo: sample?.prRepo ?? "",
       fileComments,
       fileLevelComments,
       fileScopedBody,

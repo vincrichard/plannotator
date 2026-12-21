@@ -11,6 +11,7 @@ import type {
   ReviewSubmission,
   SubmissionTarget,
 } from "../components/review-submission-dialog";
+import { must } from "../testing/helpers";
 import {
   submitPlatformReviewTarget,
   submitPlatformReviewTargets,
@@ -88,10 +89,12 @@ function successResponse(submission: object): Response {
 describe("platform review retry safety", () => {
   test("partial → close/reopen → retry stays narrowed across retry-of-a-retry", async () => {
     const requests: unknown[] = [];
+    const comment1 = must(comments[1]);
+    const comment2 = must(comments[2]);
     const responses = [
-      successResponse(partial([comments[1], comments[2]], 1)),
+      successResponse(partial([comment1, comment2], 1)),
       successResponse({ status: "complete" }),
-      successResponse(partial([comments[2]], 1)),
+      successResponse(partial([comment2], 1)),
       successResponse({ status: "complete" }),
     ];
     const fetchReview = async (
@@ -123,8 +126,8 @@ describe("platform review retry safety", () => {
       bodyForTarget: () => "Overall review",
       fetchReview,
     });
-    expect(first.targets[0].status).toBe("partial");
-    expect(first.targets[1].status).toBe("success");
+    expect(first.targets[0]?.status).toBe("partial");
+    expect(first.targets[1]?.status).toBe("success");
 
     const storage = new MemoryStorage();
     const { recovery } = first;
@@ -141,8 +144,8 @@ describe("platform review retry safety", () => {
       throw new Error("Expected persisted recovery");
     }
     const reopened = restoreReviewSubmission(freshPlan, reloaded);
-    expect(reopened.targets[0].status).toBe("partial");
-    expect(reopened.targets[1].status).toBe("success");
+    expect(reopened.targets[0]?.status).toBe("partial");
+    expect(reopened.targets[1]?.status).toBe("success");
 
     const second = await submitPlatformReviewTargets({
       targets: reopened.targets,
@@ -151,8 +154,8 @@ describe("platform review retry safety", () => {
       bodyForTarget: () => "This edit must not be posted",
       fetchReview,
     });
-    expect(second.targets[0].status).toBe("partial");
-    expect(second.targets[1].status).toBe("success");
+    expect(second.targets[0]?.status).toBe("partial");
+    expect(second.targets[1]?.status).toBe("success");
 
     const third = await submitPlatformReviewTargets({
       targets: second.targets,
@@ -191,7 +194,7 @@ describe("platform review retry safety", () => {
   });
 
   test("a server-confirmed retry failure preserves the partial state", async () => {
-    const narrowed = partial([comments[2]], 2);
+    const narrowed = partial([must(comments[2])], 2);
     const result = await submitPlatformReviewTarget({
       target: { ...baseTarget, status: "partial", partial: narrowed },
       action: "comment",
@@ -241,10 +244,11 @@ describe("platform review retry safety", () => {
       { targets: [baseTarget], orphans: [] },
       reloaded
     );
-    expect(reopened.targets[0].status).toBe("blocked");
+    const reopenedFirst = must(reopened.targets[0]);
+    expect(reopenedFirst.status).toBe("blocked");
 
     await submitPlatformReviewTarget({
-      target: reopened.targets[0],
+      target: reopenedFirst,
       action: "comment",
       body: "Must not post",
       fetchReview: async () => {
@@ -320,7 +324,7 @@ describe("request_changes across a multi-PR submission", () => {
     ]);
     expect(first.targets.map((t) => t.status)).toEqual(["success", "failed"]);
     // GitHub's own reason reaches the target (#1600 surfacing).
-    expect(first.targets[1].error).toContain(
+    expect(first.targets[1]?.error).toContain(
       "Can not request changes on your own pull request"
     );
 

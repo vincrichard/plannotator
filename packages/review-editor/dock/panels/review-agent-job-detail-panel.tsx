@@ -53,7 +53,7 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
     // Use job.prompt if available (stored explicitly for all providers),
     // fallback to parsing last command arg (legacy Codex behavior)
     const promptText =
-      job?.prompt || (cmd.length > 0 ? cmd[cmd.length - 1] : "");
+      job?.prompt || (cmd.length > 0 ? (cmd[cmd.length - 1] ?? "") : "");
     const sep = "\n\n---\n\n";
     const i = promptText.indexOf(sep);
     return {
@@ -187,8 +187,8 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
           <StatusDot status={job.status} />
           <ProviderPill
             provider={job.provider}
-            engine={job.engine}
-            model={job.model}
+            {...(job.engine !== undefined ? { engine: job.engine } : {})}
+            {...(job.model !== undefined ? { model: job.model } : {})}
           />
           <span className="text-foreground truncate text-sm font-medium">
             {job.label}

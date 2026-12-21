@@ -116,7 +116,7 @@ describe("reviewSearch - workspace mode with repo-prefixed paths", () => {
     // IDs should be different
     const repoAIdSet = new Set(repoAIds.map((m) => m.id));
     const repoBIdSet = new Set(repoBIds.map((m) => m.id));
-    expect(repoAIdSet.intersection(repoBIdSet).size).toBe(0);
+    expect([...repoAIdSet].filter((id) => repoBIdSet.has(id))).toHaveLength(0);
   });
 
   it("handles deeply nested repo labels in search", () => {

@@ -163,12 +163,16 @@ export const PRChecksTab: React.FC<PRChecksTabProps> = ({
   const isMerged = context.state === "MERGED";
   const isClosed = context.state === "CLOSED";
   const decisionStyle = DECISION_STYLES[context.reviewDecision];
+  const unknownMergeStyle = MERGE_STATUS_STYLES.UNKNOWN ?? {
+    bg: "bg-muted",
+    text: "text-muted-foreground",
+    label: "Unknown",
+  };
   const mergeStyle = isMerged
     ? { bg: "bg-violet-500/15", text: "text-violet-400", label: "Merged" }
     : isClosed
       ? { bg: "bg-destructive/15", text: "text-destructive", label: "Closed" }
-      : (MERGE_STATUS_STYLES[context.mergeStateStatus] ??
-        MERGE_STATUS_STYLES.UNKNOWN);
+      : (MERGE_STATUS_STYLES[context.mergeStateStatus] ?? unknownMergeStyle);
   const mergeableConflict =
     !isMerged && !isClosed && context.mergeable === "CONFLICTING";
 

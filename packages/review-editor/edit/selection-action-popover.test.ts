@@ -22,6 +22,9 @@ describe.if(hasDom)("buildSelectionActionElement (DOM)", () => {
     const buttons = el.querySelectorAll("button");
     expect(buttons.length).toBe(1);
     const button = buttons[0];
+    if (!button) {
+      throw new Error("Expected button");
+    }
     expect(button.dataset.testid).toBe("edit-selection-make-annotation");
     expect(button.textContent).toContain("Make annotation");
   });

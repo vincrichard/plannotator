@@ -219,7 +219,13 @@ export function readViewerAssetsFromDocument(
 
   const jsIntegrity = scriptEl?.getAttribute("integrity")?.trim() || undefined;
   const cssIntegrity = cssEl?.getAttribute("integrity")?.trim() || undefined;
-  return { baseUrl: baseHref, js, css, jsIntegrity, cssIntegrity };
+  return {
+    baseUrl: baseHref,
+    js,
+    css,
+    ...(jsIntegrity !== undefined ? { jsIntegrity } : {}),
+    ...(cssIntegrity !== undefined ? { cssIntegrity } : {}),
+  };
 }
 
 function safeHref(value: string | null, base: string): string | null {

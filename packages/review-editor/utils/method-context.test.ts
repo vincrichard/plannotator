@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { processFile, getSingularPatch } from "@pierre/diffs";
 import { createTwoFilesPatch } from "diff";
 
+import { must } from "../testing/helpers";
 import {
   changedMethods,
   excerptWithSource,
@@ -47,7 +48,7 @@ describe("method expansion", () => {
       expect(methods).toEqual([
         { name: "Server.Run", start: 2, end, hunkIndex: 0, side },
       ]);
-      expect(methodExpansions(diff, side, methods[0])).toEqual([
+      expect(methodExpansions(diff, side, must(methods[0]))).toEqual([
         { index: 0, direction: "down", count: 17 },
         { index: 1, direction: "both", count: 71 },
         { index: 2, direction: "up", count: 36 },
@@ -63,7 +64,7 @@ describe("method expansion", () => {
     expect(methods).toEqual([
       { name: "C.run", start: 2, end: 143, hunkIndex: 0, side: "additions" },
     ]);
-    expect(methodExpansions(diff, "additions", methods[0])).toEqual([
+    expect(methodExpansions(diff, "additions", must(methods[0]))).toEqual([
       { index: 0, direction: "down", count: 17 },
       { index: 1, direction: "both", count: 71 },
       { index: 2, direction: "up", count: 36 },
@@ -74,22 +75,16 @@ describe("method expansion", () => {
       .replace("v20 = 20", "v20 = 200\n        inserted = 1")
       .replace("v100 = 100", "v100 = 1000");
     const { diff } = fixture(body, next);
-    expect(changedMethods(diff, "deletions")[0].end).toBe(143);
-    expect(changedMethods(diff, "additions")[0].end).toBe(144);
-    expect(
-      methodExpansions(
-        diff,
-        "deletions",
-        changedMethods(diff, "deletions")[0]
-      ).at(-1)?.count
-    ).toBe(36);
-    expect(
-      methodExpansions(
-        diff,
-        "additions",
-        changedMethods(diff, "additions")[0]
-      ).at(-1)?.count
-    ).toBe(36);
+    const delMethod = must(changedMethods(diff, "deletions")[0]);
+    const addMethod = must(changedMethods(diff, "additions")[0]);
+    expect(delMethod.end).toBe(143);
+    expect(addMethod.end).toBe(144);
+    expect(methodExpansions(diff, "deletions", delMethod).at(-1)?.count).toBe(
+      36
+    );
+    expect(methodExpansions(diff, "additions", addMethod).at(-1)?.count).toBe(
+      36
+    );
   });
   test("deletion-only changes retain the old method and its snapshot boundaries", () => {
     const { diff } = fixture(body, body.replace("        v20 = 20\n", ""));
@@ -155,7 +150,7 @@ test("a focused excerpt grows up to its method without pulling in the rest of th
     oldFile: { name: "methods.py", contents: body },
     newFile: { name: "methods.py", contents: next },
   });
-  expect(reparsed?.hunks[0].additionStart).toBe(2);
+  expect(reparsed?.hunks[0]?.additionStart).toBe(2);
 });
 
 test("growing into a modification keeps both its removed and added lines", () => {

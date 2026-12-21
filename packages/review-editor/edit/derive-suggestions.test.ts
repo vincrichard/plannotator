@@ -6,7 +6,12 @@ import type { SuggestionHunk } from "./derive-suggestions";
 /** Assert the non-overlap invariant: hunks ascend and never share a line. */
 function expectDisjoint(hunks: SuggestionHunk[]): void {
   for (let i = 1; i < hunks.length; i++) {
-    expect(hunks[i].lineStart).toBeGreaterThan(hunks[i - 1].lineEnd);
+    const cur = hunks[i];
+    const prev = hunks[i - 1];
+    if (!cur || !prev) {
+      throw new Error("Expected hunk");
+    }
+    expect(cur.lineStart).toBeGreaterThan(prev.lineEnd);
   }
   for (const hunk of hunks) {
     expect(hunk.lineEnd).toBeGreaterThanOrEqual(hunk.lineStart);
@@ -295,7 +300,9 @@ describe("deriveSuggestionHunks", () => {
       };
     }
 
-    const POOL = ["alpha", "bravo", "charlie", "delta", "echo"];
+    const POOL = ["alpha", "bravo", "charlie", "delta", "echo"] as const;
+    const pickWord = (rand: () => number): string =>
+      POOL[Math.floor(rand() * POOL.length)] ?? "alpha";
 
     function generateCase(rand: () => number): {
       before: string;
@@ -304,14 +311,14 @@ describe("deriveSuggestionHunks", () => {
       const lineCountBefore = Math.floor(rand() * 9); // 0..8 lines
       const beforeLines: string[] = [];
       for (let i = 0; i < lineCountBefore; i++) {
-        beforeLines.push(POOL[Math.floor(rand() * POOL.length)]);
+        beforeLines.push(pickWord(rand));
       }
       const afterLines: string[] = [];
       const maybeInsert = () => {
         // Insertions between every position (including file start and end)
         // are what produce adjacent expanding regions.
         while (rand() < 0.25) {
-          afterLines.push(POOL[Math.floor(rand() * POOL.length)]);
+          afterLines.push(pickWord(rand));
         }
       };
       maybeInsert();
@@ -320,7 +327,7 @@ describe("deriveSuggestionHunks", () => {
         if (roll < 0.25) {
           // delete the line
         } else if (roll < 0.45) {
-          afterLines.push(POOL[Math.floor(rand() * POOL.length)]); // replace
+          afterLines.push(pickWord(rand)); // replace
         } else {
           afterLines.push(line); // keep
         }
@@ -341,7 +348,9 @@ describe("deriveSuggestionHunks", () => {
         const hunks = deriveSuggestionHunks(before, after);
         const beforeLines = splitContentLines(before);
         for (let j = 1; j < hunks.length; j++) {
-          if (hunks[j].lineStart <= hunks[j - 1].lineEnd) {
+          const cur = hunks[j];
+          const prev = hunks[j - 1];
+          if (cur && prev && cur.lineStart <= prev.lineEnd) {
             overlaps++;
           }
         }

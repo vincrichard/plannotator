@@ -14,8 +14,8 @@ import { SuggestionBlock } from "./suggestion-block";
 
 interface InlineAnnotationProps {
   metadata: DiffAnnotationMetadata;
-  language?: string;
-  isSelected?: boolean;
+  language?: string | undefined;
+  isSelected?: boolean | undefined;
   onSelect: (id: string) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;

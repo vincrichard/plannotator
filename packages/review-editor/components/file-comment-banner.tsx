@@ -232,7 +232,7 @@ export const FileCommentBanner: React.FC<FileCommentBannerProps> = ({
           onSelect={onSelect}
           onEdit={onEdit}
           onDelete={onDelete}
-          onHeightChange={onHeightChange}
+          {...(onHeightChange !== undefined ? { onHeightChange } : {})}
         />
       ))}
     </div>

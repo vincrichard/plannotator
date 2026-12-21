@@ -6,9 +6,9 @@ import { SuggestionDiff } from "./suggestion-diff";
 /** Suggestion display with header + diff or highlighted code */
 export const SuggestionBlock: React.FC<{
   code: string;
-  originalCode?: string;
-  language?: string;
-  compact?: boolean;
+  originalCode?: string | undefined;
+  language?: string | undefined;
+  compact?: boolean | undefined;
 }> = ({ code, originalCode, language, compact }) => (
   <div className={`suggestion-block${compact ? " compact" : ""}`}>
     <div className="suggestion-block-header">

@@ -246,7 +246,7 @@ function gitButlerMismatchNote(
     ann.gitButlerDiffLabel ??
     describeDiff({
       mode: ann.gitButlerDiffType,
-      base: ann.gitButlerBase,
+      ...(ann.gitButlerBase !== undefined ? { base: ann.gitButlerBase } : {}),
     });
   return `_Made on ${source} — anchored to that GitButler diff, not the diff above._\n`;
 }
@@ -500,7 +500,11 @@ function renderScopedGroups(
   headingLevel: string,
   currentDiff?: FeedbackDiffContext
 ): string {
-  const scopes = new Set(annotations.map((a) => a.diffScope).filter(Boolean));
+  const scopes = new Set(
+    annotations
+      .map((a) => a.diffScope)
+      .filter((scope): scope is NonNullable<typeof scope> => Boolean(scope))
+  );
   if (scopes.size <= 1) {
     return renderFileGroups(
       groupByFile(annotations),
@@ -553,7 +557,11 @@ export function exportReviewFeedback(
   const prMismatch = singlePrUrl && prMeta && singlePrUrl !== prMeta.url;
 
   if (!isMultiPR && !prMismatch) {
-    const scopes = new Set(annotations.map((a) => a.diffScope).filter(Boolean));
+    const scopes = new Set(
+      annotations
+        .map((a) => a.diffScope)
+        .filter((scope): scope is NonNullable<typeof scope> => Boolean(scope))
+    );
     const derivedScope = scopes.size === 1 ? [...scopes][0] : undefined;
     const scopeLabel =
       derivedScope ?? (scopes.size === 0 ? prReviewScope : undefined);
@@ -584,7 +592,7 @@ export function exportReviewFeedback(
 
   for (const [prUrl, prAnnotations] of byPR) {
     const sample = prAnnotations[0];
-    if (prUrl === "_none") {
+    if (prUrl === "_none" || !sample) {
       output += "## Local Changes\n\n";
     } else {
       const repo = sample.prRepo ?? "";

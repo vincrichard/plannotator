@@ -190,7 +190,7 @@ describe("CallFlowFileBadge Lens", () => {
         'input[placeholder="Find calls or files"]'
       );
       expect(pathsInput).not.toBeNull();
-      expect(document.activeElement).toBe(pathsInput);
+      expect(document.activeElement).toBe(pathsInput ?? null);
       expect(shortcutEscapedLens).toBe(false);
 
       await act(async () => {
@@ -216,7 +216,7 @@ describe("CallFlowFileBadge Lens", () => {
           })
         );
       });
-      expect(document.activeElement).toBe(pathsInput);
+      expect(document.activeElement).toBe(pathsInput ?? null);
       expect(pathsInput?.selectionStart).toBe(0);
       expect(pathsInput?.selectionEnd).toBe(4);
 
@@ -239,7 +239,7 @@ describe("CallFlowFileBadge Lens", () => {
         'input[placeholder="Find in raw output"]'
       );
       expect(rawInput).not.toBeNull();
-      expect(document.activeElement).toBe(rawInput);
+      expect(document.activeElement).toBe(rawInput ?? null);
     }
   );
 

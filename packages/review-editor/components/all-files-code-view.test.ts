@@ -12,19 +12,33 @@ const { projectFileAIMarkers } = await import("./all-files-code-view");
 function makeMessage(
   id: string,
   filePath: string,
-  overrides: Partial<AIChatEntry["question"]> = {}
+  overrides: Partial<Omit<AIChatEntry["question"], "lineStart" | "lineEnd">> & {
+    lineStart?: number | undefined;
+    lineEnd?: number | undefined;
+  } = {}
 ): AIChatEntry {
+  const { lineStart, lineEnd, ...rest } = overrides;
+  const hasLineStart = "lineStart" in overrides;
+  const hasLineEnd = "lineEnd" in overrides;
   return {
     question: {
       id,
       prompt:
         "Explain why this deliberately long line-scoped question changed.",
       filePath,
-      lineStart: 3,
-      lineEnd: 5,
+      ...(hasLineStart
+        ? lineStart !== undefined
+          ? { lineStart }
+          : {}
+        : { lineStart: 3 }),
+      ...(hasLineEnd
+        ? lineEnd !== undefined
+          ? { lineEnd }
+          : {}
+        : { lineEnd: 5 }),
       side: "new",
       createdAt: 1,
-      ...overrides,
+      ...rest,
     },
     response: {
       questionId: id,

@@ -46,8 +46,12 @@ export function documentAnchorFromAnnotation(
     blockId: annotation.blockId,
     startOffset: annotation.startOffset,
     endOffset: annotation.endOffset,
-    startMeta: annotation.startMeta,
-    endMeta: annotation.endMeta,
+    ...(annotation.startMeta !== undefined
+      ? { startMeta: annotation.startMeta }
+      : {}),
+    ...(annotation.endMeta !== undefined
+      ? { endMeta: annotation.endMeta }
+      : {}),
   };
 }
 
@@ -69,10 +73,12 @@ export function commentAnnotationAsDocument(
     originalText: anchor.originalText,
     createdA: annotation.createdAt,
     author: annotation.commentAuthor,
-    prUrl: annotation.prUrl,
-    artifact: annotation.artifact,
-    startMeta: anchor.startMeta,
-    endMeta: anchor.endMeta,
+    ...(annotation.prUrl !== undefined ? { prUrl: annotation.prUrl } : {}),
+    ...(annotation.artifact !== undefined
+      ? { artifact: annotation.artifact }
+      : {}),
+    ...(anchor.startMeta !== undefined ? { startMeta: anchor.startMeta } : {}),
+    ...(anchor.endMeta !== undefined ? { endMeta: anchor.endMeta } : {}),
   };
 }
 

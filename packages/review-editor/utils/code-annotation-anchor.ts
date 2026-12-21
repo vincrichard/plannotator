@@ -42,7 +42,7 @@ function patchSideLines(
   lines.hunkContext = new Map<number, string>();
   const source = filePatch.split("\n");
   for (const hunk of parsePatchHunks(filePatch)) {
-    const context = HUNK_CONTEXT.exec(source[hunk.header])?.[1] ?? "";
+    const context = HUNK_CONTEXT.exec(source[hunk.header] ?? "")?.[1] ?? "";
     const start = side === "old" ? hunk.oldStart : hunk.newStart;
     for (const [i, body] of hunk[side].entries()) {
       lines.set(start + i, body);
@@ -276,7 +276,7 @@ export function markOutdatedCodeAnnotations(
   currentSnapshot?: string
 ): CodeAnnotation[] {
   return reanchorCodeAnnotations(annotations, files, {
-    currentSnapshot,
+    ...(currentSnapshot !== undefined ? { currentSnapshot } : {}),
     belongsToCurrentDiff,
     patchChanged: true,
   });

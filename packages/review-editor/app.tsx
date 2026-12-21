@@ -943,7 +943,7 @@ const ReviewApp: React.FC = () => {
     persistViewed,
     flush: flushReviewProgress,
   } = useReviewProgress({
-    snapshotId,
+    ...(snapshotId !== undefined ? { snapshotId } : {}),
     contextKey: JSON.stringify([prMetadata?.url, committedBase]),
     enabled: !!origin,
     setViewedFiles,
@@ -1253,9 +1253,10 @@ const ReviewApp: React.FC = () => {
       if (!file) {
         return;
       }
+      const occurrence = fileOccurrences(files).get(file);
       const params: ReviewDiffPanelParams = {
         filePath: file.path,
-        fileOccurrence: fileOccurrences(files).get(file),
+        ...(occurrence !== undefined ? { fileOccurrence: occurrence } : {}),
       };
       const fileIndex = files.indexOf(file);
       semanticDiffAutoFallbackPending.current = false;
@@ -1465,7 +1466,7 @@ const ReviewApp: React.FC = () => {
   draftTargetMergeRef.current = (items) => {
     const merged = prMetadata
       ? reanchorCodeAnnotations(items.annotations, files, {
-          currentSnapshot: snapshotId,
+          ...(snapshotId !== undefined ? { currentSnapshot: snapshotId } : {}),
           patchChanged: items.patchChanged,
           belongsToCurrentDiff: (a) =>
             annotationMatchesPrScope(a, prMetadata.url, prDiffScope),
@@ -1503,7 +1504,7 @@ const ReviewApp: React.FC = () => {
     // outdated, never dropped or moved. Local reviews restore untouched.
     const restoredAnnotations = prMetadata
       ? reanchorCodeAnnotations(restored.annotations, files, {
-          currentSnapshot: snapshotId,
+          ...(snapshotId !== undefined ? { currentSnapshot: snapshotId } : {}),
           patchChanged: restored.patchChanged,
           belongsToCurrentDiff: (a) =>
             annotationMatchesPrScope(a, prMetadata.url, prDiffScope),
@@ -1747,11 +1748,17 @@ const ReviewApp: React.FC = () => {
     patch: diffData?.rawPatch ?? "",
     diffType,
     base: committedBase,
-    reviewContext: diffData?.aiReviewContext,
-    viewing: {
-      scope: isAllFilesActive ? "all" : "file",
-      filePath: isAllFilesActive ? undefined : files[activeFileIndex]?.path,
-    },
+    ...(diffData?.aiReviewContext !== undefined
+      ? { reviewContext: diffData.aiReviewContext }
+      : {}),
+    viewing: isAllFilesActive
+      ? { scope: "all" }
+      : {
+          scope: "file",
+          ...(files[activeFileIndex]?.path !== undefined
+            ? { filePath: files[activeFileIndex].path }
+            : {}),
+        },
     providerId: aiConfig.providerId,
     model: aiConfig.model,
     reasoningEffort: aiConfig.reasoningEffort,
@@ -1816,7 +1823,7 @@ const ReviewApp: React.FC = () => {
 
   const { codeNav, showReferences, handleCodeNavRequest } = useReferencePanel({
     dockApi,
-    snapshotId,
+    ...(snapshotId !== undefined ? { snapshotId } : {}),
     hasReferenceSource: isStaticPatch || !!(gitContext || agentCwd),
     closeTokenHover,
     guideOpen,
@@ -2223,7 +2230,11 @@ const ReviewApp: React.FC = () => {
       return null;
     }
     const info = commitInfo?.sha === sha ? commitInfo : null;
-    return { sha, subject: info?.subject, shortId: info?.shortSha };
+    return {
+      sha,
+      ...(info?.subject !== undefined ? { subject: info.subject } : {}),
+      ...(info?.shortSha !== undefined ? { shortId: info.shortSha } : {}),
+    };
   }, [activeDiffBase, commitInfo]);
   const activeGitButlerContext = useMemo(() => {
     if (!activeDiffBase.startsWith("gitbutler:")) {
@@ -2231,9 +2242,9 @@ const ReviewApp: React.FC = () => {
     }
     return {
       diffType: activeDiffBase,
-      label: diffData?.gitRef,
-      base: committedBase ?? undefined,
-      snapshotId,
+      ...(diffData?.gitRef !== undefined ? { label: diffData.gitRef } : {}),
+      ...(committedBase != null ? { base: committedBase } : {}),
+      ...(snapshotId !== undefined ? { snapshotId } : {}),
     };
   }, [activeDiffBase, diffData?.gitRef, committedBase, snapshotId]);
   // References (Cmd/Ctrl+click, token hover cards, the References panel) need
@@ -2401,13 +2412,14 @@ const ReviewApp: React.FC = () => {
       // location: carrying the hover's own charStart and language would tell
       // the server a column in another file and, for a cross-language jump, a
       // language the target file is not written in.
+      const detectedLang = detectLanguage(location.filePath);
       handleCodeNavRequest({
         symbol: hoveredTokenSymbol,
         filePath: location.filePath,
         line: location.line,
         charStart: location.column,
         side: "new",
-        language: detectLanguage(location.filePath),
+        ...(detectedLang !== undefined ? { language: detectedLang } : {}),
       });
     },
     [handleCodeNavRequest, hoveredTokenSymbol, closeTokenHover]
@@ -2507,7 +2519,7 @@ const ReviewApp: React.FC = () => {
         lineStart,
         lineEnd,
         side,
-        selectedCode: selectedCode || undefined,
+        ...(selectedCode ? { selectedCode } : {}),
       });
     },
     [
@@ -3208,7 +3220,11 @@ const ReviewApp: React.FC = () => {
           setAutoUpdateSetting(
             data.autoUpdateSupported === true &&
               typeof data.serverConfig?.autoUpdate === "boolean"
-              ? { env: data.serverConfig.autoUpdateEnv }
+              ? {
+                  ...(data.serverConfig.autoUpdateEnv !== undefined
+                    ? { env: data.serverConfig.autoUpdateEnv }
+                    : {}),
+                }
               : undefined
           );
           initialLoad.agentTool.adopt(data.serverConfig);
@@ -3392,9 +3408,9 @@ const ReviewApp: React.FC = () => {
         lineStart,
         lineEnd,
         side: range.side === "additions" ? "new" : "old",
-        text,
-        suggestedCode,
-        originalCode,
+        ...(text !== undefined ? { text } : {}),
+        ...(suggestedCode !== undefined ? { suggestedCode } : {}),
+        ...(originalCode !== undefined ? { originalCode } : {}),
         ...(tokenMeta && {
           charStart: tokenMeta.charStart,
           charEnd: tokenMeta.charEnd,
@@ -3402,8 +3418,8 @@ const ReviewApp: React.FC = () => {
         }),
         createdAt: Date.now(),
         author: identity,
-        conventionalLabel,
-        decorations,
+        ...(conventionalLabel !== undefined ? { conventionalLabel } : {}),
+        ...(decorations !== undefined ? { decorations } : {}),
       };
       addCodeAnnotationsWithHistory([
         withPRContext(newAnnotation, selection?.file),
@@ -3481,14 +3497,12 @@ const ReviewApp: React.FC = () => {
             side: "new" as const,
             // A fully-emptied file derives an empty suggestion; the export
             // template skips falsy suggestedCode, so describe it in text instead.
-            text:
-              hunk.suggestedCode === ""
-                ? "Suggested change: remove these lines."
-                : undefined,
-            suggestedCode:
-              hunk.suggestedCode === "" ? undefined : hunk.suggestedCode,
-            originalCode:
-              hunk.originalCode === "" ? undefined : hunk.originalCode,
+            ...(hunk.suggestedCode === ""
+              ? { text: "Suggested change: remove these lines." }
+              : { suggestedCode: hunk.suggestedCode }),
+            ...(hunk.originalCode !== ""
+              ? { originalCode: hunk.originalCode }
+              : {}),
             createdAt: now,
             author: identity,
           })
@@ -3520,7 +3534,7 @@ const ReviewApp: React.FC = () => {
         lineEnd: comment.lineEnd,
         side: "new",
         text: trimmed,
-        selectedText: comment.selectedText || undefined,
+        ...(comment.selectedText ? { selectedText: comment.selectedText } : {}),
         ...(comment.exact ? {} : { selectedTextFromEdits: true }),
         createdAt: Date.now(),
         author: identity,
@@ -3697,9 +3711,9 @@ const ReviewApp: React.FC = () => {
         ...(suggestedCode !== undefined && { suggestedCode }),
         ...(originalCode !== undefined && { originalCode }),
         // null clears the label; undefined means "not provided, keep existing"
-        ...(conventionalLabel !== undefined && {
-          conventionalLabel: conventionalLabel ?? undefined,
-        }),
+        ...(conventionalLabel !== undefined && conventionalLabel !== null
+          ? { conventionalLabel }
+          : {}),
         ...(decorations !== undefined && { decorations }),
       };
       if (ann?.source && externalAnnotations.some((e) => e.id === id)) {
@@ -3712,7 +3726,13 @@ const ReviewApp: React.FC = () => {
       if (!before) {
         return;
       }
-      const after = { ...before, ...updates };
+      const after: CodeAnnotation =
+        conventionalLabel === null
+          ? (() => {
+              const { conventionalLabel: _cleared, ...rest } = before;
+              return { ...rest, ...updates };
+            })()
+          : { ...before, ...updates };
       annotationsRef.current = annotationsRef.current.map((annotation) =>
         annotation.id === id ? after : annotation
       );
@@ -4027,11 +4047,13 @@ const ReviewApp: React.FC = () => {
     viewedFiles,
     suppressedFiles: autoViewSuppressed,
     onMark: markFilesViewed,
-    onSyncPlatformViewed: platformViewedSyncAvailable
-      ? (paths) => {
-          syncPlatformViewed(paths, true);
+    ...(platformViewedSyncAvailable
+      ? {
+          onSyncPlatformViewed: (paths: string[]) => {
+            syncPlatformViewed(paths, true);
+          },
         }
-      : undefined,
+      : {}),
     onAutoView: handleAutoView,
     singleFileReadingFile: isDiffPanelActive
       ? (files[activeFileIndex]?.path ?? null)
@@ -4418,7 +4440,7 @@ const ReviewApp: React.FC = () => {
             : -1;
           if (nextIdx !== -1) {
             setActiveFileIndex(nextIdx);
-          } else if (nextFiles.length > 0) {
+          } else if (nextFiles[0]) {
             setActiveFileIndex(0);
             openDiffFile(nextFiles[0].path);
           }
@@ -4451,20 +4473,39 @@ const ReviewApp: React.FC = () => {
         // `availableBranches`, and `currentBranch`: the latter labels the launch
         // cwd in WorktreePicker rather than the currently-selected worktree.
         if (data.gitContext) {
+          const incomingGitContext = data.gitContext;
           setGitContext((prev) => {
             if (!prev) {
-              return data.gitContext!;
+              return incomingGitContext;
             }
+            const {
+              compareTarget: _prevCompareTarget,
+              diffAvailability: _prevDiffAvailability,
+              diffFallback: _prevDiffFallback,
+              jjEvologs: _prevJjEvologs,
+              recentCommits: _prevRecentCommits,
+              ...prevRest
+            } = prev;
             return {
-              ...prev,
-              defaultBranch: data.gitContext!.defaultBranch,
-              diffOptions: data.gitContext!.diffOptions,
-              compareTarget: data.gitContext!.compareTarget,
-              diffAvailability: data.gitContext!.diffAvailability,
-              diffFallback: data.gitContext!.diffFallback,
-              jjEvologs: data.gitContext!.jjEvologs,
+              ...prevRest,
+              defaultBranch: incomingGitContext.defaultBranch,
+              diffOptions: incomingGitContext.diffOptions,
+              ...(incomingGitContext.compareTarget !== undefined
+                ? { compareTarget: incomingGitContext.compareTarget }
+                : {}),
+              ...(incomingGitContext.diffAvailability !== undefined
+                ? { diffAvailability: incomingGitContext.diffAvailability }
+                : {}),
+              ...(incomingGitContext.diffFallback !== undefined
+                ? { diffFallback: incomingGitContext.diffFallback }
+                : {}),
+              ...(incomingGitContext.jjEvologs !== undefined
+                ? { jjEvologs: incomingGitContext.jjEvologs }
+                : {}),
               // HEAD differs per worktree, so refresh the commit-baseline picker.
-              recentCommits: data.gitContext!.recentCommits,
+              ...(incomingGitContext.recentCommits !== undefined
+                ? { recentCommits: incomingGitContext.recentCommits }
+                : {}),
             };
           });
         }
@@ -4541,16 +4582,15 @@ const ReviewApp: React.FC = () => {
       // server doesn't fall back to the jj bookmark/trunk revset.
       // When leaving evolog, restore the base to the detected compare target
       // so other base-dependent modes (jj-line) don't inherit a commit ID.
+      const evologSecond = gitContext?.jjEvologs?.[1];
       const enteringEvolog =
-        baseDiffType === "jj-evolog" &&
-        gitContext?.jjEvologs &&
-        gitContext.jjEvologs.length >= 2;
+        baseDiffType === "jj-evolog" && evologSecond !== undefined;
       const leavingEvolog =
         !enteringEvolog &&
         activeDiffBase === "jj-evolog" &&
         gitContext?.defaultBranch;
       const baseOverride = enteringEvolog
-        ? gitContext.jjEvologs![1].commitId
+        ? evologSecond.commitId
         : leavingEvolog
           ? gitContext.defaultBranch
           : undefined;
@@ -4865,9 +4905,13 @@ const ReviewApp: React.FC = () => {
       hideWhitespaceInitialized.current = true;
       return;
     }
-    current.fetchDiffSwitch(current.diffType, current.selectedBase, {
-      preserveFile: true,
-    });
+    current.fetchDiffSwitch(
+      current.diffType,
+      current.selectedBase ?? undefined,
+      {
+        preserveFile: true,
+      }
+    );
   }, [diffHideWhitespace, origin, reviewMode]);
 
   // --- Diff staleness ---------------------------------------------------------
@@ -4881,7 +4925,7 @@ const ReviewApp: React.FC = () => {
     // probe would only poll an endpoint with no fingerprint to compare.
     enabled: !!origin && !isStaticPatch && !lifecycle.review?.frozen,
     resetKey: diffData?.rawPatch ?? "",
-    snapshotId,
+    ...(snapshotId !== undefined ? { snapshotId } : {}),
     onAgentCwd: setAgentCwd,
     onBaseBehindRemote: setBaseBehindRemote,
   });
@@ -4954,7 +4998,7 @@ const ReviewApp: React.FC = () => {
     // Same params, fresh snapshot. preserveFile keeps the reviewer on the
     // file they were reading; contentRefresh licenses Rule 5, because here a
     // per-path patch delta really is the content having changed underneath.
-    void fetchDiffSwitch(diffType, selectedBase, {
+    void fetchDiffSwitch(diffType, selectedBase ?? undefined, {
       preserveFile: true,
       contentRefresh: true,
     });
@@ -5000,7 +5044,10 @@ const ReviewApp: React.FC = () => {
   const handleAddDescriptionAnnotation = useCallback(
     (ann: Annotation) => {
       // Stamp the active PR so the note stays bound to it across an in-place switch.
-      const annotation = { ...ann, prUrl: prMetadata?.url };
+      const annotation: Annotation = {
+        ...ann,
+        ...(prMetadata?.url !== undefined ? { prUrl: prMetadata.url } : {}),
+      };
       const index = descriptionAnnotationsRef.current.length;
       const beforeSelection = selectedDescriptionAnnotationIdRef.current;
       descriptionAnnotationsRef.current = [
@@ -5100,8 +5147,10 @@ const ReviewApp: React.FC = () => {
         commentBody,
         text,
         createdAt: Date.now(),
-        prUrl: prMetadata?.url, // bind to the active PR (survives an in-place switch)
-        artifact: options?.artifact,
+        ...(prMetadata?.url !== undefined ? { prUrl: prMetadata.url } : {}),
+        ...(options?.artifact !== undefined
+          ? { artifact: options.artifact }
+          : {}),
       };
       const index = commentAnnotationsRef.current.length;
       const beforeSelection = selectedCommentAnnotationIdRef.current;
@@ -5318,11 +5367,15 @@ const ReviewApp: React.FC = () => {
         ? undefined
         : {
             mode: activeDiffBase,
-            base: committedBase ?? undefined,
+            ...(committedBase != null ? { base: committedBase } : {}),
             worktreePath: activeWorktreePath,
-            commitSubject: activeCommitContext?.subject,
-            commitShortId: activeCommitContext?.shortId,
-            snapshotId,
+            ...(activeCommitContext?.subject !== undefined
+              ? { commitSubject: activeCommitContext.subject }
+              : {}),
+            ...(activeCommitContext?.shortId !== undefined
+              ? { commitShortId: activeCommitContext.shortId }
+              : {}),
+            ...(snapshotId !== undefined ? { snapshotId } : {}),
           },
     [
       prMetadata,
@@ -5382,7 +5435,7 @@ const ReviewApp: React.FC = () => {
           ? (committedBase ?? undefined)
           : undefined,
       activeDiffBase,
-      feedbackDiffContext,
+      ...(feedbackDiffContext !== undefined ? { feedbackDiffContext } : {}),
       prReviewScope: prReviewScopeLabel,
       prDiffScope,
       agentCwd,
@@ -5439,12 +5492,12 @@ const ReviewApp: React.FC = () => {
       generatedFiles,
       expandedGeneratedFiles,
       onGeneratedFileCollapsedChange: handleGeneratedFileCollapsedChange,
-      showViewedControls: reviewShowViewedControls,
-      showStageControls: reviewShowStageControls,
+      showViewedControls: reviewShowViewedControls ?? true,
+      showStageControls: reviewShowStageControls ?? true,
       stagedFiles,
       stagingFile,
       onStage: stageFile,
-      canStageFiles,
+      canStageFiles: Boolean(canStageFiles),
       canStagePath: isPathStageable,
       currentWorktreePath: activeWorktreePath,
       guideRevealFile,
@@ -5865,7 +5918,7 @@ const ReviewApp: React.FC = () => {
             withServerSession(
               buildReviewApprovalBody({
                 draftGeneration: getDraftGeneration(),
-                note: options?.note,
+                ...(options?.note !== undefined ? { note: options.note } : {}),
                 withAnnotations: options?.withAnnotations === true,
                 feedbackMarkdown,
                 annotations: allAnnotations,
@@ -6049,7 +6102,10 @@ const ReviewApp: React.FC = () => {
           if (submitted || busyWithDecision) {
             return;
           }
-          void handleApprove({ note, withAnnotations: action.withAnnotations });
+          void handleApprove({
+            ...(note !== undefined ? { note } : {}),
+            withAnnotations: action.withAnnotations,
+          });
           return;
         }
       }
@@ -8950,17 +9006,17 @@ const ReviewApp: React.FC = () => {
                             : `${getAgentName(origin)} will address your review feedback.`
                   }
                   agentLabel={getAgentName(origin)}
-                  links={
-                    platformMode && submitted !== "exited"
-                      ? platformPostedUrls.map((href) => ({
+                  {...(platformMode && submitted !== "exited"
+                    ? {
+                        links: platformPostedUrls.map((href) => ({
                           href,
                           label:
                             platformPostedUrls.length > 1
                               ? `View ${href.replace(/^https?:\/\//, "")}`
                               : `View on ${platformLabel}`,
-                        }))
-                      : undefined
-                  }
+                        })),
+                      }
+                    : {})}
                 />
 
                 {/* GitHub general comment dialog */}

@@ -120,7 +120,7 @@ describe.if(hasDom)("MarkdownViewMenu", () => {
     await mount();
     await open();
     await act(async () => {
-      items()[2].click();
+      items()[2]?.click();
     });
     await settle();
     expect(chosen).toEqual(["read"]);
@@ -159,7 +159,7 @@ describe.if(hasDom)("MarkdownViewMenu", () => {
     await mount({ views: ["source", "read"], status: "deleted" });
     await open();
     expect(names()).toEqual(["source", "read"]);
-    expect(items()[1].textContent).toContain("The deleted version, rendered");
+    expect(items()[1]?.textContent).toContain("The deleted version, rendered");
   });
 
   test("while the file holds the edit session the button is disabled, says why, and opens nothing", async () => {
@@ -181,7 +181,7 @@ describe.if(hasDom)("MarkdownViewMenu", () => {
       items().map((item) => item.querySelector("span > span")?.textContent)
     ).toEqual(["Source", "Changes", "Read"]);
     await act(async () => {
-      items()[0].click();
+      items()[0]?.click();
     });
     await settle();
     expect(chosen).toEqual(["source"]);

@@ -34,8 +34,8 @@ interface AnnotationToolbarProps {
   setSuggestedCode: React.Dispatch<React.SetStateAction<string>>;
   showSuggestedCode: boolean;
   setShowSuggestedCode: (show: boolean) => void;
-  selectedOriginalCode?: string;
-  isEditing?: boolean;
+  selectedOriginalCode?: string | undefined;
+  isEditing?: boolean | undefined;
   askAIMode: boolean;
   setAskAIMode: (show: boolean) => void;
   setShowCodeModal: (show: boolean) => void;
@@ -49,14 +49,14 @@ interface AnnotationToolbarProps {
   onConventionalLabelChange: (label: ConventionalLabel | null) => void;
   decorations: ConventionalDecoration[];
   onDecorationsChange: (decorations: ConventionalDecoration[]) => void;
-  enabledLabels?: LabelDef[];
+  enabledLabels?: LabelDef[] | undefined;
   // AI props
-  aiAvailable?: boolean;
-  onAskAI?: (question: string) => void | Promise<boolean | void>;
-  isAILoading?: boolean;
-  onViewAIResponse?: (questionId?: string) => void;
+  aiAvailable?: boolean | undefined;
+  onAskAI?: ((question: string) => void | Promise<boolean | void>) | undefined;
+  isAILoading?: boolean | undefined;
+  onViewAIResponse?: ((questionId?: string) => void) | undefined;
   /** AI messages that overlap the current line selection */
-  aiHistoryMessages?: AIChatEntry[];
+  aiHistoryMessages?: AIChatEntry[] | undefined;
 }
 
 // The 338px border box contains the 320px composer, padding, and border.
@@ -270,7 +270,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
           onCancel={handleAskAIClose}
           isLoading={isAILoading || sendingQuestion}
           aiHistory={aiHistoryMessages}
-          onViewResponse={onViewAIResponse}
+          {...(onViewAIResponse !== undefined
+            ? { onViewResponse: onViewAIResponse }
+            : {})}
           onSwitchToComment={() => {
             setAskAIMode(false);
           }}
@@ -334,7 +336,7 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
               decorations={decorations}
               onSelect={onConventionalLabelChange}
               onDecorationsChange={onDecorationsChange}
-              enabledLabels={enabledLabels}
+              {...(enabledLabels !== undefined ? { enabledLabels } : {})}
             />
           )}
 

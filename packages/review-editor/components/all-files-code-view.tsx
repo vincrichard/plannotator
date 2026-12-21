@@ -11,7 +11,7 @@ import type {
   FileDiffMetadata,
   LineAnnotation,
   PostRenderPhase,
-  SelectedLineRange,
+  SelectedLineRange as PierreSelectedLineRange,
   VirtualFileMetrics,
   DiffTokenEventBaseProps,
 } from "@pierre/diffs";
@@ -30,6 +30,7 @@ import type {
   ConventionalDecoration,
   ConventionalLabel,
   DiffAnnotationMetadata,
+  SelectedLineRange,
   TokenAnnotationMeta,
 } from "@plannotator/ui/types";
 import React, {
@@ -218,82 +219,88 @@ import type { ToolbarHostHandle } from "./toolbar-host";
 export interface AllFilesCodeViewProps {
   files: DiffFile[];
   diffStyle: "split" | "unified";
-  diffOverflow?: "scroll" | "wrap";
-  diffIndicators?: "bars" | "classic" | "none";
-  lineDiffType?: "word-alt" | "word" | "char" | "none";
-  disableLineNumbers?: boolean;
-  disableBackground?: boolean;
-  expandUnchanged?: boolean;
-  fontFamily?: string;
-  fontSize?: string;
+  diffOverflow?: "scroll" | "wrap" | undefined;
+  diffIndicators?: "bars" | "classic" | "none" | undefined;
+  lineDiffType?: "word-alt" | "word" | "char" | "none" | undefined;
+  disableLineNumbers?: boolean | undefined;
+  disableBackground?: boolean | undefined;
+  expandUnchanged?: boolean | undefined;
+  fontFamily?: string | undefined;
+  fontSize?: string | undefined;
   // Annotation state (P4). Mirrors AllFilesDiffView's annotation surface so
   // line annotations render through CodeView item state.
   annotations: CodeAnnotation[];
   selectedAnnotationId: string | null;
   scrollTargetAnnotation: AnnotationScrollTarget | null;
   pendingSelection: SelectedLineRange | null;
-  reviewBase?: string;
-  reviewSnapshotId?: string;
+  reviewBase?: string | undefined;
+  reviewSnapshotId?: string | undefined;
   /** False when there is no source behind the diff to expand into (static
    *  patch review): the augmentation stage completes as a no-op instead of
    *  firing a /api/file-content request the server answers 400. */
-  contextExpansionAvailable?: boolean;
-  contextExpansionPatch?: string;
-  onExpandContext?: (expansion: {
-    patch: string;
-    additions: number;
-    deletions: number;
-  }) => void;
+  contextExpansionAvailable?: boolean | undefined;
+  contextExpansionPatch?: string | undefined;
+  onExpandContext?:
+    | ((expansion: {
+        patch: string;
+        additions: number;
+        deletions: number;
+      }) => void)
+    | undefined;
   /** Repository context excerpts represent current source even on the old gutter. */
-  sourceSide?: "new";
+  sourceSide?: "new" | undefined;
   /**
    * Before/After image preview for a hunkless image chunk (#1598), rendered in
    * place of the binary notice. A render prop rather than a flag so the
    * preview (and its fetches) never enter hosts that leave it unset: the
    * guide chain and the read-only guides.show viewer keep the plain notice.
    */
-  renderImagePreview?: (args: {
-    file: DiffFile;
-    /** The notice to show when the server cannot display the file. */
-    fallback: React.ReactNode;
-    /** The notice to show when every side is over the byte cap. */
-    tooLargeFallback?: React.ReactNode;
-    onHeightChange: () => void;
-  }) => React.ReactNode;
+  renderImagePreview?:
+    | ((args: {
+        file: DiffFile;
+        /** The notice to show when the server cannot display the file. */
+        fallback: React.ReactNode;
+        /** The notice to show when every side is over the byte cap. */
+        tooLargeFallback?: React.ReactNode;
+        onHeightChange: () => void;
+      }) => React.ReactNode)
+    | undefined;
   /**
    * Rendered Markdown previews. A previewed Markdown file shows its card in
    * the header slot (measured like an image preview) and its item's diff is
    * swapped for a hunkless one, so no rows draw under it; Source swaps the
    * real diff back. Absent (the guide chain, guides.show): no preview at all.
    */
-  markdownPreview?: {
-    previewedPaths: ReadonlySet<string>;
-    isPreviewable: (file: DiffFile) => boolean;
-    /** Navigation needs a view for a file (a search hit: Source; a comment
-     *  made in a rendered view: that view). */
-    show: (filePath: string, view: MarkdownFileView) => void;
-    /** The file's Source / Changes / Read control, drawn in its header. */
-    renderViewControl: (args: {
-      file: DiffFile;
-      iconOnly: boolean;
-      touch: boolean;
-    }) => React.ReactNode;
-    /** The file the edit session holds (null when none): its view must not change mid-edit. */
-    onEditingFileChange?: (filePath: string | null) => void;
-    /**
-     * Registers how to find the Markdown file a view key should act on: the
-     * file holding focus or under the pointer, else the top-most Markdown
-     * file in view (never the last file just because the list fits).
-     */
-    registerViewTarget?: (resolve: (() => string | null) | null) => void;
-    render: (args: {
-      file: DiffFile;
-      onHeightChange: () => void;
-    }) => React.ReactNode;
-  };
+  markdownPreview?:
+    | {
+        previewedPaths: ReadonlySet<string>;
+        isPreviewable: (file: DiffFile) => boolean;
+        /** Navigation needs a view for a file (a search hit: Source; a comment
+         *  made in a rendered view: that view). */
+        show: (filePath: string, view: MarkdownFileView) => void;
+        /** The file's Source / Changes / Read control, drawn in its header. */
+        renderViewControl: (args: {
+          file: DiffFile;
+          iconOnly: boolean;
+          touch: boolean;
+        }) => React.ReactNode;
+        /** The file the edit session holds (null when none): its view must not change mid-edit. */
+        onEditingFileChange?: (filePath: string | null) => void;
+        /**
+         * Registers how to find the Markdown file a view key should act on: the
+         * file holding focus or under the pointer, else the top-most Markdown
+         * file in view (never the last file just because the list fits).
+         */
+        registerViewTarget?: (resolve: (() => string | null) | null) => void;
+        render: (args: {
+          file: DiffFile;
+          onHeightChange: () => void;
+        }) => React.ReactNode;
+      }
+    | undefined;
   /** Compact coarse-pointer shell. Adjusts custom-header chrome and Pierre's
    * matching virtualization metric without changing desktop geometry. */
-  compactTouchLayout?: boolean;
+  compactTouchLayout?: boolean | undefined;
   // Annotation / toolbar wiring (P2). Mirrors AllFilesDiffView's surface so the
   // toolbar opens against the file CodeView reports for a selection.
   onLineSelection: (range: SelectedLineRange | null) => void;
@@ -319,56 +326,53 @@ export interface AllFilesCodeViewProps {
   onSelectAnnotation: (id: string | null) => void;
   onDeleteAnnotation: (id: string) => void;
   // Header actions (P3). Mirror AllFilesDiffView's header surface.
-  onAddFileCommentForFile?: (
-    filePath: string,
-    text: string,
-    fileOccurrence?: number
-  ) => void;
-  viewedFiles?: Set<string>;
-  onToggleViewed?: (filePath: string) => void;
+  onAddFileCommentForFile?:
+    | ((filePath: string, text: string, fileOccurrence?: number) => void)
+    | undefined;
+  viewedFiles?: Set<string> | undefined;
+  onToggleViewed?: ((filePath: string) => void) | undefined;
   /** Chrome preference (#1277): false hides the header Viewed buttons; the `v`
    *  shortcut and viewed state are unaffected. */
-  showViewedControls?: boolean;
-  stagedFiles?: Set<string>;
-  onStage?: (filePath: string) => void;
-  canStageFiles?: boolean;
+  showViewedControls?: boolean | undefined;
+  stagedFiles?: Set<string> | undefined;
+  onStage?: ((filePath: string) => void) | undefined;
+  canStageFiles?: boolean | undefined;
   /** Same preference for the header Git Add buttons (`a` shortcut still works). */
-  showStageControls?: boolean;
+  showStageControls?: boolean | undefined;
   /** Per-file staging gate — false for committed files in since-base mode. The
    * All-files surface lists committed files too, so mode-level canStageFiles is
    * not enough; without this the `a` shortcut / header would `git add` a
    * committed file (a no-op that still flips local staged/viewed state). */
-  canStagePath?: (filePath: string) => boolean;
-  stagingFile?: string | null;
-  stageError?: string | null;
+  canStagePath?: ((filePath: string) => boolean) | undefined;
+  stagingFile?: string | null | undefined;
+  stageError?: string | null | undefined;
   /** Repo-relative paths marked `linguist-generated` in `.gitattributes`
    * (#1317). Their diffs SEED collapsed (GitHub-style) and their headers show
    * a "generated" tag. Presentation-only: the diff data is fully present, so
    * annotations, search, and augmentation behave normally once expanded. */
-  generatedFiles?: Set<string>;
+  generatedFiles?: Set<string> | undefined;
   /** Generated files the user explicitly expanded — session-local state the
    * OWNER keeps (outside this component) so expansion survives remounts and
    * fileSetKey re-seeds. Read at item-seed time via ref so expanding never
    * rebuilds the identity or remounts CodeView. */
-  expandedGeneratedFiles?: Set<string>;
+  expandedGeneratedFiles?: Set<string> | undefined;
   /** Report a generated file's collapse change so the owner can maintain
    * expandedGeneratedFiles. Fires only for paths in generatedFiles. */
-  onGeneratedFileCollapsedChange?: (
-    filePath: string,
-    collapsed: boolean
-  ) => void;
-  prUrl?: string;
-  prDiffScope?: string;
+  onGeneratedFileCollapsedChange?:
+    | ((filePath: string, collapsed: boolean) => void)
+    | undefined;
+  prUrl?: string | undefined;
+  prDiffScope?: string | undefined;
   // Search (P6). The raw-patch index lives in App (useReviewSearch); these feed
   // the per-item <mark> application + scrollTo navigation over the recycled DOM.
-  searchQuery?: string;
-  searchMatches?: ReviewSearchMatch[];
-  activeSearchMatchId?: string | null;
-  activeSearchMatch?: ReviewSearchMatch | null;
+  searchQuery?: string | undefined;
+  searchMatches?: ReviewSearchMatch[] | undefined;
+  activeSearchMatchId?: string | null | undefined;
+  activeSearchMatch?: ReviewSearchMatch | null | undefined;
   // Token code navigation (P7). Cmd/Ctrl-click a token resolves symbol defs/refs.
-  onCodeNavRequest?: (
-    request: import("@plannotator/shared/code-nav").CodeNavRequest
-  ) => void;
+  onCodeNavRequest?:
+    | ((request: import("@plannotator/shared/code-nav").CodeNavRequest) => void)
+    | undefined;
   /**
    * Token hover cards. Absent (the default) means the feature is not wired at
    * all. Deliberately raw: the view reports the token event and its file, and
@@ -376,20 +380,18 @@ export interface AllFilesCodeViewProps {
    * identifier is app-only work, and this component is also compiled into the
    * read-only portable guide viewer, which passes neither handler.
    */
-  onTokenHoverEnter?: (
-    props: DiffTokenEventBaseProps,
-    filePath: string
-  ) => void;
-  onTokenHoverLeave?: () => void;
+  onTokenHoverEnter?:
+    | ((props: DiffTokenEventBaseProps, filePath: string) => void)
+    | undefined;
+  onTokenHoverLeave?: (() => void) | undefined;
   // File-tree active-file highlight follows scroll. The second argument
   // reports whether the newly active item is COLLAPSED, which auto-mark-viewed
   // needs (a folded card shows no content, so time parked on it is not
   // reading time). Optional and additive — existing one-argument handlers are
   // unaffected.
-  onVisibleFileChange?: (
-    filePath: string | null,
-    info?: { collapsed: boolean }
-  ) => void;
+  onVisibleFileChange?:
+    | ((filePath: string | null, info?: { collapsed: boolean }) => void)
+    | undefined;
   /**
    * Auto-mark-viewed: the reader MOVED ON from `filePath`. Fired on a downward
    * active-file transition once the passed file's successor has reached the
@@ -399,57 +401,63 @@ export interface AllFilesCodeViewProps {
    *
    * Optional: without it this component behaves exactly as before.
    */
-  onFileScrolledPast?: (filePath: string) => void;
+  onFileScrolledPast?: ((filePath: string) => void) | undefined;
   /** Tokenized request to reveal a file through CodeView's own item navigation.
    *  Guided Review uses this for outline chips and sidebar/AI jumps. The token
    *  lets repeated requests for the same path fire again. */
-  fileScrollTarget?: { filePath: string; token: number } | null;
+  fileScrollTarget?: { filePath: string; token: number } | null | undefined;
   // Which left panel drives the item order: 'tree' (folders-first visual
   // order) or 'list' (files array verbatim — the sections view's order).
-  fileOrder?: "tree" | "list";
+  fileOrder?: "tree" | "list" | undefined;
   // Collapse-all lives in the dock tab strip: register the toggle handler and
   // mirror the collapsed flag so the header button can drive/reflect it.
-  registerCollapseAllToggle?: (toggle: (() => void) | null) => void;
-  onAllCollapsedChange?: (collapsed: boolean) => void;
+  registerCollapseAllToggle?:
+    | ((toggle: (() => void) | null) => void)
+    | undefined;
+  onAllCollapsedChange?: ((collapsed: boolean) => void) | undefined;
   /** Seed every file collapsed (commit diffs open as a folded overview under
    * the commit-description header). The collapse-all toggle still works. */
-  defaultCollapsed?: boolean;
+  defaultCollapsed?: boolean | undefined;
   /** Guide-only seed captured once for this component mount. Local collapse
    * changes therefore do not alter CodeView's key; a true outer remount captures
    * the shell's latest value. */
-  mountCollapsed?: boolean;
+  mountCollapsed?: boolean | undefined;
   /** Restore an inner CodeView position after an outer virtualized shell remounts. */
-  initialScrollPosition?: number;
+  initialScrollPosition?: number | undefined;
   /** Persist the current inner CodeView position outside this component. */
-  onScrollPositionChange?: (position: number) => void;
+  onScrollPositionChange?: ((position: number) => void) | undefined;
   /** Report collapse changes so an outer shell can preserve them across remounts. */
-  onFileCollapsedChange?: (filePath: string, collapsed: boolean) => void;
+  onFileCollapsedChange?:
+    | ((filePath: string, collapsed: boolean) => void)
+    | undefined;
   /** Content rendered ABOVE the first file, inside the scroller — it scrolls
    * away with the diff (not pinned). Implemented as layout.paddingTop +
    * a portal into CodeView's scroll container, since CodeView owns both the
    * scroller and the virtualized items. */
-  leadingContent?: React.ReactNode;
+  leadingContent?: React.ReactNode | undefined;
   // Only handle [/]/z/v/a/c/x keyboard nav when this surface is the active panel.
-  isActive?: boolean;
+  isActive?: boolean | undefined;
   // AI props (optional — surfaced into the toolbar). File-aware variants: this
   // surface owns which file the selection lives in (activeItemId), so the
   // index-based onAskAI/aiHistoryForSelection (which resolve the file from the
   // single-file panel's focus) must not be used here.
-  aiAvailable?: boolean;
-  onAskAIForFile?: (
-    filePath: string,
-    question: string,
-    selection?: FileAnnotationSelection
-  ) => void | Promise<boolean | void>;
-  isAILoading?: boolean;
-  onViewAIResponse?: (questionId?: string) => void;
+  aiAvailable?: boolean | undefined;
+  onAskAIForFile?:
+    | ((
+        filePath: string,
+        question: string,
+        selection?: FileAnnotationSelection
+      ) => void | Promise<boolean | void>)
+    | undefined;
+  isAILoading?: boolean | undefined;
+  onViewAIResponse?: ((questionId?: string) => void) | undefined;
   /** Line-scoped questions rendered as inline sparkle markers. */
-  aiMessages?: AIChatEntry[];
-  onClickAIMarker?: (questionId: string) => void;
-  getAIHistoryForFile?: (filePath: string) => AIChatEntry[];
+  aiMessages?: AIChatEntry[] | undefined;
+  onClickAIMarker?: ((questionId: string) => void) | undefined;
+  getAIHistoryForFile?: ((filePath: string) => AIChatEntry[]) | undefined;
   /** Let wheel/touch gestures continue into a containing page when this nested
    * viewer reaches either vertical boundary. Guided Review file cards opt in. */
-  allowScrollChaining?: boolean;
+  allowScrollChaining?: boolean | undefined;
   /**
    * Portable / read-only host (the exported Guided Review viewer): no line or
    * gutter selection, no annotation toolbar or comment popovers, no global
@@ -458,7 +466,7 @@ export interface AllFilesCodeViewProps {
    * off surfaces that require the review server or mutate review state.
    * See adr/decisions/007-portable-guided-reviews-20260815.md (D2, D4).
    */
-  readOnly?: boolean;
+  readOnly?: boolean | undefined;
   /**
    * A host with no review server that still takes line comments (the Inbox's
    * guide reader): line and range selection, the comment toolbar and the
@@ -466,7 +474,7 @@ export interface AllFilesCodeViewProps {
    * header's open-in affordance stay off as for `readOnly`. Ignored when
    * `readOnly` is set.
    */
-  commentOnly?: boolean;
+  commentOnly?: boolean | undefined;
   /** EXPERIMENTAL flag-gated edit-to-suggestion mode. Only the plain all-files
    * dock panel passes this — Guided Review surfaces deliberately do NOT (the
    * GuideViewportManager evicts CodeViews beyond ~8 mounted, which would
@@ -474,17 +482,18 @@ export interface AllFilesCodeViewProps {
    * simple safe v1 choice). When absent/false, no edit UI renders and no
    * editor is ever constructed (code-split hosts also never fetch the editor
    * chunk; the single-file build inlines it, functionally inert). */
-  enableEditSuggestions?: boolean;
+  enableEditSuggestions?: boolean | undefined;
   /** Sink for suggestions derived from a completed edit session. Required for
    * edit mode to activate. */
-  onAddSuggestionsForFile?: (filePath: string, hunks: SuggestionHunk[]) => void;
+  onAddSuggestionsForFile?:
+    | ((filePath: string, hunks: SuggestionHunk[]) => void)
+    | undefined;
   /** Sink for a comment authored through the edit session's Selection Action
    * ("Make annotation"): a line-scoped comment anchored to PRISTINE new-side
    * lines snapshotted at selection time (see edit/selection-anchor.ts). */
-  onAddEditorCommentForFile?: (
-    filePath: string,
-    comment: EditSelectionComment
-  ) => void;
+  onAddEditorCommentForFile?:
+    | ((filePath: string, comment: EditSelectionComment) => void)
+    | undefined;
 }
 
 // Diffshub-style stable path-based id allocation. Plannotator's file list is
@@ -833,10 +842,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // way — we keep `true` to be explicit that the built-in title is irrelevant
   // here (our FileHeader owns all header chrome).
   const pierreTheme = usePierreTheme({
-    fontFamily,
-    fontSize,
+    ...(fontFamily !== undefined ? { fontFamily } : {}),
+    ...(fontSize !== undefined ? { fontSize } : {}),
     showFileHeader: true,
-    compactTouchLayout,
+    ...(compactTouchLayout !== undefined ? { compactTouchLayout } : {}),
   });
   // Worker-pool highlighting: wait for the pool so the first tokenization
   // wave runs in workers (not a main-thread fallback), and keep the pool's
@@ -846,7 +855,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const annotations = useDiscussionAnnotations(reviewAnnotations);
   const diffStyle = sourceSide === "new" ? "unified" : requestedDiffStyle;
   const normalizeSourceRange = useCallback(
-    (range: SelectedLineRange): FileAnnotationSelection["range"] =>
+    (range: PierreSelectedLineRange): SelectedLineRange =>
       sourceSide === "new"
         ? {
             ...range,
@@ -1213,8 +1222,8 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // toolbar is already keyed to this file, open immediately; otherwise activate
   // the file first and defer until ToolbarHost remounts against its patch.
   const routeSelectionToToolbar = useCallback(
-    (range: SelectedLineRange, itemId: string) => {
-      range = normalizeSourceRange(range);
+    (rawRange: PierreSelectedLineRange, itemId: string) => {
+      const range = normalizeSourceRange(rawRange);
       if (activeItemId === itemId) {
         toolbarHostRef.current?.handleLineSelectionEnd(range);
       } else {
@@ -1846,10 +1855,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     reviewBaseRef,
     reviewSnapshotIdRef,
     annotationsRef,
-    onAddSuggestions: onAddSuggestionsForFile,
-    onSelectionAnnotation: onAddEditorCommentForFile
-      ? setSelectionAnnotationRequest
-      : undefined,
+    ...(onAddSuggestionsForFile !== undefined
+      ? { onAddSuggestions: onAddSuggestionsForFile }
+      : {}),
+    ...(onAddEditorCommentForFile
+      ? { onSelectionAnnotation: setSelectionAnnotationRequest }
+      : {}),
     refreshItem,
   });
   editSessionHandleFileSetChangeRef.current = editSession.handleFileSetChange;
@@ -2103,7 +2114,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
                 data.newContent == null
                   ? undefined
                   : { name: file.path, contents: data.newContent };
-              const result = processFile(expansionPatch, { oldFile, newFile });
+              const result = processFile(expansionPatch, {
+                ...(oldFile !== undefined ? { oldFile } : {}),
+                ...(newFile !== undefined ? { newFile } : {}),
+              });
               if (!result || result.isPartial) {
                 augmentState.set(itemId, {
                   status: "done",
@@ -2771,7 +2785,11 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       fileOccurrence?: number
     ) => {
       fileCommentButtonRefs.current.set(itemId, anchorEl);
-      setFileCommentAnchor({ el: anchorEl, filePath, fileOccurrence });
+      setFileCommentAnchor({
+        el: anchorEl,
+        filePath,
+        ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+      });
     }
   );
 
@@ -2892,13 +2910,16 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const handleSelectedLinesChange = useStableCallback(
     (selection: CodeViewLineSelection | null) => {
       if (selection) {
-        selection = {
+        const normalizedRange = normalizeSourceRange(selection.range);
+        setSelectedLines({
           ...selection,
-          range: normalizeSourceRange(selection.range),
-        };
+          range: normalizedRange,
+        });
+        onLineSelection(normalizedRange);
+        return;
       }
-      setSelectedLines(selection);
-      onLineSelection(selection ? selection.range : null);
+      setSelectedLines(null);
+      onLineSelection(null);
     }
   );
 
@@ -2968,13 +2989,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const handleLineSelectionInteraction = useStableCallback(
     (
       source: LineSelectionSource,
-      range: SelectedLineRange | null,
+      rawRange: PierreSelectedLineRange | null,
       item: CodeViewItem<DiffAnnotationMetadata>
     ) => {
-      if (range == null || item.type !== "diff") {
+      if (rawRange == null || item.type !== "diff") {
         return;
       }
-      range = normalizeSourceRange(range);
+      const range = normalizeSourceRange(rawRange);
       // The file being edited owns its pointer interactions — opening the
       // annotation toolbar over an active editor would fight its focus.
       if (item.id === editSession.editingItemIdRef.current) {
@@ -3001,7 +3022,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
 
   const handleLineSelectionEnd = useStableCallback(
     (
-      range: SelectedLineRange | null,
+      range: PierreSelectedLineRange | null,
       item: CodeViewItem<DiffAnnotationMetadata>
     ) => {
       handleLineSelectionInteraction("range-gesture", range, item);
@@ -3009,7 +3030,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   );
 
   const handleGutterUtilityClick = useStableCallback(
-    (range: SelectedLineRange, item: CodeViewItem<DiffAnnotationMetadata>) => {
+    (
+      range: PierreSelectedLineRange,
+      item: CodeViewItem<DiffAnnotationMetadata>
+    ) => {
       handleLineSelectionInteraction("gutter-comment-action", range, item);
     }
   );
@@ -3093,7 +3117,8 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       return;
     }
     const rendered = viewer.getRenderedItems();
-    if (rendered.length === 0) {
+    const firstRendered = rendered[0];
+    if (!firstRendered) {
       return;
     }
     const scrollTop = viewer.getScrollTop();
@@ -3102,7 +3127,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     // The active file is the last rendered item whose top is at or above the
     // current scroll position (with a small threshold), i.e. the file the user
     // is currently reading. Falls back to the first rendered item.
-    let bestId = rendered[0].id;
+    let bestId = firstRendered.id;
     for (const renderedItem of rendered) {
       const top = viewer.getTopForItem(renderedItem.id);
       if (top == null) {
@@ -3121,8 +3146,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     const atBottom =
       viewer.getScrollTop() + viewer.getHeight() >=
       viewer.getScrollHeight() - 2;
-    if (atBottom) {
-      bestId = rendered[rendered.length - 1].id;
+    const lastRendered = rendered[rendered.length - 1];
+    if (atBottom && lastRendered) {
+      bestId = lastRendered.id;
     }
     const path = itemIdToFilePath.get(bestId) ?? null;
     const previousItemId = visibleItemIdRef.current;
@@ -3158,9 +3184,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       } else {
         // Successor top comes from getTopForItem, which is defined for every
         // item (not just the rendered window), so no extra geometry is needed.
-        const successorTop = viewer.getTopForItem(
-          orderedItemIds[candidateIndex + 1]
-        );
+        const successorId = orderedItemIds[candidateIndex + 1];
+        const successorTop =
+          successorId === undefined ? null : viewer.getTopForItem(successorId);
         if (
           successorTop != null &&
           successorTop <= scrollTop + SCROLLED_PAST_EPSILON_PX
@@ -3488,8 +3514,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             .reverse()
             .find((id) => orderedItemIds.indexOf(id) <= currentIdx) ??
           collapsedIds[0];
-        toggleItemCollapsed(target);
-        scrollToItem(target);
+        if (target !== undefined) {
+          toggleItemCollapsed(target);
+          scrollToItem(target);
+        }
         return;
       }
 
@@ -3506,10 +3534,11 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         e.preventDefault();
         const btn = fileCommentButtonRefs.current.get(currentId);
         if (btn?.isConnected) {
+          const occurrence = occurrenceOfItem(currentId);
           setFileCommentAnchor({
             el: btn,
             filePath: currentPath,
-            fileOccurrence: occurrenceOfItem(currentId),
+            ...(occurrence !== undefined ? { fileOccurrence: occurrence } : {}),
           });
         }
         return;
@@ -3550,7 +3579,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         targetIdx = currentIdx > 0 ? currentIdx - 1 : 0;
       }
 
-      scrollToItem(orderedItemIds[targetIdx]);
+      const targetItemId = orderedItemIds[targetIdx];
+      if (targetItemId !== undefined) {
+        scrollToItem(targetItemId);
+      }
     };
     window.addEventListener("keydown", handler);
     return () => {
@@ -3947,12 +3979,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       tokenizeMaxLength: MAX_HIGHLIGHT_LINES,
       ...(pierreTheme.syntaxTheme && { theme: pierreTheme.syntaxTheme }),
       diffStyle,
-      overflow: diffOverflow,
-      diffIndicators,
-      lineDiffType,
-      disableLineNumbers,
-      disableBackground,
-      expandUnchanged,
+      ...(diffOverflow !== undefined ? { overflow: diffOverflow } : {}),
+      ...(diffIndicators !== undefined ? { diffIndicators } : {}),
+      ...(lineDiffType !== undefined ? { lineDiffType } : {}),
+      ...(disableLineNumbers !== undefined ? { disableLineNumbers } : {}),
+      ...(disableBackground !== undefined ? { disableBackground } : {}),
+      ...(expandUnchanged !== undefined ? { expandUnchanged } : {}),
       enableLineSelection: !readOnly,
       enableGutterUtility: !readOnly,
       hunkSeparators: "line-info",
@@ -3991,13 +4023,19 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         // (no data-char) and token events never fire. Enable it explicitly.
         useTokenTransformer: true,
         onTokenClick(props, event, context) {
-          handleTokenClick(props, event, context.item);
+          if ("side" in props) {
+            handleTokenClick(props, event, context.item);
+          }
         },
         onTokenEnter(props, event, context) {
-          handleTokenEnter(props, event, context.item);
+          if ("side" in props) {
+            handleTokenEnter(props, event, context.item);
+          }
         },
         onTokenLeave(props, _event, _context) {
-          handleTokenLeave(props);
+          if ("side" in props) {
+            handleTokenLeave(props);
+          }
         },
       }),
       // P5: lazily augment an item with full file content when it enters the

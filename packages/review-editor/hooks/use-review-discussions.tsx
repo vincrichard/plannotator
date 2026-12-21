@@ -271,7 +271,7 @@ export function useReviewDiscussionState(
       retry?: CreateQuestion,
       fileOccurrence?: number
     ) => {
-      const question = retry ??
+      const question: CreateQuestion = retry ??
         Object.values(failedQuestions).find(
           (previous) =>
             previous.snapshotId === snapshotId &&
@@ -282,12 +282,12 @@ export function useReviewDiscussionState(
             JSON.stringify(previous.anchor) === JSON.stringify(anchor)
         ) ?? {
           id: crypto.randomUUID(),
-          snapshotId,
+          ...(snapshotId !== undefined ? { snapshotId } : {}),
           anchor,
           text,
-          codeContext,
-          guideContext,
-          fileOccurrence,
+          ...(codeContext !== undefined ? { codeContext } : {}),
+          ...(guideContext !== undefined ? { guideContext } : {}),
+          ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
         };
       saveFailedQuestions((previous) => ({
         ...previous,

@@ -125,20 +125,22 @@ interface CallFlowNodeRowProps {
   readonly depth: number;
   readonly treePath: string;
   readonly onOpen: (node: CallFlowNode) => void;
-  readonly onAnnotate?: (
-    target: CallFlowAnnotationTarget,
-    anchor: HTMLElement,
-    extend: boolean
-  ) => void;
+  readonly onAnnotate?:
+    | ((
+        target: CallFlowAnnotationTarget,
+        anchor: HTMLElement,
+        extend: boolean
+      ) => void)
+    | undefined;
   readonly selectedTargetKeys: ReadonlySet<string>;
-  readonly focusFiles?: ReadonlySet<string>;
-  readonly canInteractWithNode?: (node: CallFlowNode) => boolean;
+  readonly focusFiles?: ReadonlySet<string> | undefined;
+  readonly canInteractWithNode?: ((node: CallFlowNode) => boolean) | undefined;
   /** Nodes visible in the current focused-context projection. */
   readonly changedSubtrees: ReadonlySet<CallFlowNode>;
   /** Nodes on a path to at least one structured-search result. */
   readonly searchSubtrees: ReadonlySet<CallFlowNode>;
   readonly searchQuery: string;
-  readonly currentSearchPath?: string;
+  readonly currentSearchPath?: string | undefined;
   readonly showAllContext: boolean;
   readonly collapsedPaths: ReadonlySet<string>;
   readonly fileBoundaryPaths: ReadonlySet<string>;
@@ -394,13 +396,13 @@ function CallFlowEntrySection({
   readonly changedSubtrees: ReadonlySet<CallFlowNode>;
   readonly searchSubtrees: ReadonlySet<CallFlowNode>;
   readonly searchQuery: string;
-  readonly currentSearchPath?: string;
+  readonly currentSearchPath?: string | undefined;
   readonly showAllContext: boolean;
   readonly onOpenNode: (node: CallFlowNode) => void;
   readonly onAnnotate?: CallFlowNodeRowProps["onAnnotate"];
   readonly selectedTargetKeys: ReadonlySet<string>;
-  readonly focused?: ReadonlySet<string>;
-  readonly canInteractWithNode?: (node: CallFlowNode) => boolean;
+  readonly focused?: ReadonlySet<string> | undefined;
+  readonly canInteractWithNode?: ((node: CallFlowNode) => boolean) | undefined;
   readonly collapsedPaths: ReadonlySet<string>;
   readonly fileBoundaryPaths: ReadonlySet<string>;
   readonly onToggleNode: (treePath: string) => void;
@@ -1016,7 +1018,7 @@ export function CallFlowTreeView({
           />
         ))}
       </div>
-      {onAnnotateTargets && anchorEl && draftTargets.length > 0 && (
+      {onAnnotateTargets && anchorEl && draftTargets[0] && (
         <CommentPopover
           anchorEl={anchorEl}
           contextText={`${draftTargets[0].entry} → ${draftTargets[0].label}`}

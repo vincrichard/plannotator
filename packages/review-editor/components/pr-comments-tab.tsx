@@ -836,11 +836,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
 
                       {!isCollapsed && (
                         <PRCommentLinkActions
-                          url={
-                            entry.kind === "comment"
-                              ? entry.data.url
-                              : entry.data.url
-                          }
+                          {...(entry.data.url !== undefined
+                            ? { url: entry.data.url }
+                            : {})}
                           body={entry.data.body}
                           commentId={id}
                           author={entry.data.author || "unknown"}

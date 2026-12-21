@@ -7,10 +7,10 @@ interface DiffTypePickerProps {
   options: DiffOption[];
   activeDiffType: string;
   onSelect: (diffType: string) => void;
-  isLoading?: boolean;
+  isLoading?: boolean | undefined;
   hasBasePicker: boolean;
   /** The live active base (picker selection / server echo / --base flag). */
-  activeBase?: string | null;
+  activeBase?: string | null | undefined;
 }
 
 /**

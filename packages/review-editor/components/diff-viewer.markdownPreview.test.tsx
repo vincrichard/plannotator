@@ -555,7 +555,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     } finally {
       Element.prototype.scrollIntoView = original;
     }
-    expect(scrolled).toBe(heading);
+    expect<Element | null>(scrolled).toBe(heading);
   });
 
   test("responsive images, <picture> sources and videos never load from the page", async () => {

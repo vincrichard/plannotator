@@ -71,62 +71,64 @@ export interface ReviewState {
   onDiffStyleChange: (style: "split" | "unified") => void;
   /** True only for coarse-pointer phone/tablet layouts, never narrow desktop windows. */
   isCompactTouchLayout: boolean;
-  diffOverflow?: "scroll" | "wrap";
-  diffIndicators?: "bars" | "classic" | "none";
-  lineDiffType?: "word-alt" | "word" | "char" | "none";
-  disableLineNumbers?: boolean;
-  disableBackground?: boolean;
-  expandUnchanged?: boolean;
-  fontFamily?: string;
-  fontSize?: string;
+  diffOverflow?: "scroll" | "wrap" | undefined;
+  diffIndicators?: "bars" | "classic" | "none" | undefined;
+  lineDiffType?: "word-alt" | "word" | "char" | "none" | undefined;
+  disableLineNumbers?: boolean | undefined;
+  disableBackground?: boolean | undefined;
+  expandUnchanged?: boolean | undefined;
+  fontFamily?: string | undefined;
+  fontSize?: string | undefined;
   /** User-selected base branch; feeds the `base` query param on file-content fetches. */
-  reviewBase?: string;
+  reviewBase?: string | undefined;
   /** Active diff mode (e.g. "branch", "merge-base", "uncommitted"). Used as
    *  part of the DiffViewer remount key so mode switches invalidate cached
    *  file content — branch and merge-base compute different "old" sides. */
-  activeDiffBase?: string;
+  activeDiffBase?: string | undefined;
   /** Diff context baked into exported feedback so downstream panels (agent job
    * detail, etc.) produce the same markdown the main feedback path sends. */
-  feedbackDiffContext?: FeedbackDiffContext;
+  feedbackDiffContext?: FeedbackDiffContext | undefined;
   /** PR/MR review scope label, e.g. "Layer diff" or "Full stack diff". */
-  prReviewScope?: string;
-  prDiffScope?: PRDiffScope;
+  prReviewScope?: string | undefined;
+  prDiffScope?: PRDiffScope | undefined;
   /** Agent working directory — base for resolving repo-relative diff paths to
    *  absolute (e.g. for the Open-in-app control). */
-  agentCwd?: string | null;
+  agentCwd?: string | null | undefined;
   /** Whether live-working-tree actions match the snapshot currently shown. */
-  canUseLiveWorkspaceActions?: boolean;
+  canUseLiveWorkspaceActions?: boolean | undefined;
   /** 'patch' when the diff is caller-supplied bytes. Absent reads as 'vcs'. */
-  sourceKind?: ReviewSourceKind;
+  sourceKind?: ReviewSourceKind | undefined;
   /** False when hunk-context expansion has no source to expand from — a static
    *  patch review has no working tree, so `/api/file-content` answers 400 and
    *  the diff views must not ask. Absent means available (every VCS session). */
-  contextExpansionAvailable?: boolean;
+  contextExpansionAvailable?: boolean | undefined;
   /** True when the server advertised `imagePreviewSupported`: changed images
    *  render as Before/After previews through `/api/review-image`. Absent or
    *  false keeps the plain binary notice and issues no image requests. */
-  imagePreviewAvailable?: boolean;
+  imagePreviewAvailable?: boolean | undefined;
   /** The snapshot the server is serving (every mode, PR included); image
    *  preview requests are bound to it. */
-  snapshotId?: string;
+  snapshotId?: string | undefined;
   /** Markdown file views (Source / Changes / Read, one menu per Markdown
    *  file). Absent when the server did not advertise
    *  `markdownPreviewSupported` or has no full contents (static patch): no
    *  preview UI renders anywhere. */
-  markdownPreview?: MarkdownPreviewController;
+  markdownPreview?: MarkdownPreviewController | undefined;
   /** Commit a comment made by selecting text in a previewed Markdown file
    *  (file-scoped, carries the quote). */
-  onAddMarkdownPreviewComment?: (
-    filePath: string,
-    comment: {
-      id: string;
-      text: string;
-      anchor: MarkdownPreviewAnchor;
-      images?: ImageAttachment[];
-    }
-  ) => void;
+  onAddMarkdownPreviewComment?:
+    | ((
+        filePath: string,
+        comment: {
+          id: string;
+          text: string;
+          anchor: MarkdownPreviewAnchor;
+          images?: ImageAttachment[];
+        }
+      ) => void)
+    | undefined;
   /** Ask AI about a selection in a previewed Markdown file; absent without AI. */
-  onAskAIForMarkdownPreview?: CommentAskAIHandler;
+  onAskAIForMarkdownPreview?: CommentAskAIHandler | undefined;
 
   // Annotations
   allAnnotations: CodeAnnotation[];
@@ -247,32 +249,35 @@ export interface ReviewState {
   onStage: (filePath: string) => void;
   canStageFiles: boolean;
   /** Per-file staging gate — false for committed files in since-base mode. */
-  canStagePath?: (filePath: string) => boolean;
+  canStagePath?: ((filePath: string) => boolean) | undefined;
   /** Worktree path parsed from the live diffType when it's a
    *  `worktree:<path>:<subType>` string; null for the main tree and PR mode.
    *  Feeds jobMatchesReviewContext's third argument so guide/tour context
    *  matching is worktree-aware (populated from app.tsx's
    *  activeWorktreePath memo — the same parse that drives the sections/tree
    *  UI, so context matching aligns with what's on screen). */
-  currentWorktreePath?: string | null;
+  currentWorktreePath?: string | null | undefined;
   /** Guide-mode reveal channel: set (with a fresh token) when a jump —
    *  sidebar annotation click, AI line citation, or a chapter file chip —
    *  targets a file while the guide takeover is open. The containing chapter
    *  card opens and its section CodeView expands + scrolls to the virtualized
    *  file item. Cleared when the guide closes so a reopen doesn't replay the
    *  last reveal. */
-  guideRevealFile?: {
-    path: string;
-    token: number;
-    lineNumber?: number;
-    side?: "old" | "new";
-  } | null;
+  guideRevealFile?:
+    | {
+        path: string;
+        token: number;
+        lineNumber?: number;
+        side?: "old" | "new";
+      }
+    | null
+    | undefined;
   /** Sets guideRevealFile with a fresh token. Entry point for jumps that
    *  originate INSIDE the guide (section file chips) so they get the same
    *  expand-focus-scroll treatment as the sidebar paths above — a direct
    *  scrollIntoView would land on a bare header when the target diff is
    *  collapsed (marked viewed). */
-  onGuideRevealFile?: (filePath: string) => void;
+  onGuideRevealFile?: ((filePath: string) => void) | undefined;
   stageError: string | null;
 
   // Search
@@ -359,18 +364,20 @@ export interface ReviewState {
   openTourPanel: (jobId: string) => void;
 
   // Guide — optional because not every host wires a guide takeover surface.
-  openGuide?: (jobId: string) => void;
+  openGuide?: ((jobId: string) => void) | undefined;
 
   // Code navigation
-  onCodeNavRequest?: (
-    request: import("@plannotator/shared/code-nav").CodeNavRequest
-  ) => void;
+  onCodeNavRequest?:
+    | ((request: import("@plannotator/shared/code-nav").CodeNavRequest) => void)
+    | undefined;
   /** Token hover cards. Undefined whenever the gate or the setting is off. */
-  onTokenHoverEnter?: (
-    props: import("@pierre/diffs").DiffTokenEventBaseProps,
-    filePath: string
-  ) => void;
-  onTokenHoverLeave?: () => void;
+  onTokenHoverEnter?:
+    | ((
+        props: import("@pierre/diffs").DiffTokenEventBaseProps,
+        filePath: string
+      ) => void)
+    | undefined;
+  onTokenHoverLeave?: (() => void) | undefined;
   codeNavTarget: import("../hooks/use-code-nav").ReferenceTarget | null;
   onSelectCodeNavTarget: (
     target: import("../hooks/use-code-nav").ReferenceTarget

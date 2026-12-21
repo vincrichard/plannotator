@@ -33,17 +33,17 @@ type SideState =
 export interface ImageDiffPreviewProps {
   filePath: string;
   status: DiffFileStatus;
-  snapshotId?: string;
+  snapshotId?: string | undefined;
   /** `all-files` reserves a fixed pane height so the virtualized item is
    *  measured once rather than again when the image decodes. */
   variant: "single" | "all-files";
-  compact?: boolean;
+  compact?: boolean | undefined;
   /** The plain notice, shown when neither side is a displayable image. */
   fallback: React.ReactNode;
   /** Shown instead of `fallback` when every side is over the byte cap. */
-  tooLargeFallback?: React.ReactNode;
+  tooLargeFallback?: React.ReactNode | undefined;
   /** Re-measure hook for the virtualized all-files host. */
-  onHeightChange?: () => void;
+  onHeightChange?: (() => void) | undefined;
 }
 
 const sidesFor = (status: DiffFileStatus): ReviewImageSide[] =>
@@ -225,10 +225,13 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
     } => s.state === "error"
   );
 
+  const firstLoaded = loaded[0];
+  const secondLoaded = loaded[1];
   const unchanged =
     sides.length === 2 &&
-    loaded.length === 2 &&
-    loaded[0].image.digest === loaded[1].image.digest;
+    firstLoaded !== undefined &&
+    secondLoaded !== undefined &&
+    firstLoaded.image.digest === secondLoaded.image.digest;
   const dimsOf = (side: ReviewImageSide, image?: ReviewImageData) =>
     image?.width && image?.height
       ? { width: image.width, height: image.height }

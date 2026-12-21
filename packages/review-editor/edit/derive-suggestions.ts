@@ -137,8 +137,10 @@ export function deriveSuggestionHunks(
 
   const lineCount = originalLines.length;
   const hunks: PendingHunk[] = [];
-  const prevEnd = () =>
-    hunks.length > 0 ? hunks[hunks.length - 1].lineEnd : 0;
+  const prevEnd = () => {
+    const last = hunks[hunks.length - 1];
+    return last ? last.lineEnd : 0;
+  };
 
   for (const region of regions) {
     const rawStart = region.start;
@@ -166,49 +168,54 @@ export function deriveSuggestionHunks(
     const forwardLine = rawEnd + 1;
     const canForward = forwardLine <= lineCount;
 
-    if (canBackward) {
-      const anchor = originalLines[backwardLine - 1];
+    const backwardAnchor = canBackward
+      ? originalLines[backwardLine - 1]
+      : undefined;
+    const forwardAnchor = canForward
+      ? originalLines[forwardLine - 1]
+      : undefined;
+    const prevHunk = hunks[hunks.length - 1];
+
+    if (backwardAnchor !== undefined) {
       hunks.push(
         isInsert
           ? {
               lineStart: backwardLine,
               lineEnd: backwardLine,
-              origLines: [anchor],
-              suggLines: [anchor, ...region.suggestedLines],
+              origLines: [backwardAnchor],
+              suggLines: [backwardAnchor, ...region.suggestedLines],
             }
           : {
               lineStart: backwardLine,
               lineEnd: rawEnd,
-              origLines: [anchor, ...region.originalLines],
-              suggLines: [anchor],
+              origLines: [backwardAnchor, ...region.originalLines],
+              suggLines: [backwardAnchor],
             }
       );
-    } else if (canForward) {
-      const anchor = originalLines[forwardLine - 1];
+    } else if (forwardAnchor !== undefined) {
       hunks.push(
         isInsert
           ? {
               lineStart: forwardLine,
               lineEnd: forwardLine,
-              origLines: [anchor],
-              suggLines: [...region.suggestedLines, anchor],
+              origLines: [forwardAnchor],
+              suggLines: [...region.suggestedLines, forwardAnchor],
             }
           : {
               lineStart: rawStart,
               lineEnd: forwardLine,
-              origLines: [...region.originalLines, anchor],
-              suggLines: [anchor],
+              origLines: [...region.originalLines, forwardAnchor],
+              suggLines: [forwardAnchor],
             }
       );
-    } else if (hunks.length > 0 && prevEnd() === rawStart - 1) {
+    } else if (prevHunk && prevHunk.lineEnd === rawStart - 1) {
       // Both anchor directions are taken (previous hunk claims the preceding
       // line; the region runs to end of file): merge into the previous hunk
       // as one spanning suggestion. Contiguity is guaranteed — backward is
       // only blocked when the previous hunk ends exactly one line before.
-      const prev = hunks[hunks.length - 1];
-      prev.lineEnd = Math.max(prev.lineEnd, rawEnd);
-      prev.origLines.push(...region.originalLines);
-      prev.suggLines.push(...region.suggestedLines);
+      prevHunk.lineEnd = Math.max(prevHunk.lineEnd, rawEnd);
+      prevHunk.origLines.push(...region.originalLines);
+      prevHunk.suggLines.push(...region.suggestedLines);
     } else {
       // Region spans the whole file (emptied file / insert into empty file):
       // nothing to anchor to.

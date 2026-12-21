@@ -158,7 +158,7 @@ describe.if(hasDom)("References in a patch review", () => {
           codeNavResult: {
             ...result,
             complete: !unsearchedFiles,
-            unsearchedFiles,
+            ...(unsearchedFiles !== undefined ? { unsearchedFiles } : {}),
           },
         },
         "head"
@@ -318,7 +318,7 @@ describe.if(hasDom)("References in a patch review", () => {
           change("src/z.ts", "charge(2);")
         )
     );
-    expect(files[0].patch).toContain("Subject: [PATCH] two"); // What Pierre reads as a second patch.
+    expect(files[0]?.patch).toContain("Subject: [PATCH] two"); // What Pierre reads as a second patch.
     for (const response of [
       () => Response.json({}, { status: 400 }),
       () =>

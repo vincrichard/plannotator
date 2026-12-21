@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
-import type { SelectedLineRange } from "@plannotator/ui/types";
+import type { CodeAnnotation, SelectedLineRange } from "@plannotator/ui/types";
 import React, {
   act,
   useCallback,
@@ -12,6 +12,7 @@ import React, {
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../testing/helpers";
 import type { DiffFile } from "../types";
 
 let codeViewMounts = 0;
@@ -279,7 +280,7 @@ describe("AllFilesCodeView guide mount state", () => {
         annotations: { metadata: { annotationId: string } }[];
       }[];
       expect(
-        items[0].annotations.map(
+        items[0]?.annotations.map(
           (annotation) => annotation.metadata.annotationId
         )
       ).toContain("discussion-marker-agent-opening");
@@ -364,8 +365,8 @@ describe("AllFilesCodeView compact-touch line selection", () => {
       root!.render(
         <Harness
           compactTouchLayout={compactTouchLayout}
-          onSelection={onSelection}
-          sourceSide={sourceSide}
+          {...(onSelection !== undefined ? { onSelection } : {})}
+          {...(sourceSide !== undefined ? { sourceSide } : {})}
         />
       );
       await new Promise((resolve) => setTimeout(resolve, 25));
@@ -383,9 +384,9 @@ describe("AllFilesCodeView compact-touch line selection", () => {
         context: { item: { id: string; type: "diff" } }
       ) => void;
     };
-    const item = (
-      lastCodeViewProps?.initialItems as { id: string; type: "diff" }[]
-    )[0];
+    const item = must(
+      (lastCodeViewProps?.initialItems as { id: string; type: "diff" }[])[0]
+    );
     return { options, item };
   }
 
@@ -552,8 +553,8 @@ describe("AllFilesCodeView excerpt actions", () => {
       expect(asks).toEqual([
         ["entry.ts", "Why does this entry exist?", selection],
       ]);
-      expect(comments[0][0]).toBe("entry.ts");
-      expect(comments[0][8]).toEqual(selection);
+      expect(comments[0]?.[0]).toBe("entry.ts");
+      expect(comments[0]?.[8]).toEqual(selection);
     }
   );
 });
@@ -651,18 +652,20 @@ describe("AllFilesCodeView in a patch of several commits", () => {
         ...file,
         patch: `${file.patch.replace("+new", `+scale = ${scale}`)}${mail}`,
       }));
-      const comment = (id: string, fileOccurrence?: number) =>
-        ({
-          id,
-          type: "comment",
-          filePath: file.path,
-          lineStart: 1,
-          lineEnd: 1,
-          side: "new",
-          text: id,
-          createdAt: 1,
-          fileOccurrence,
-        }) as const;
+      const comment = (
+        id: string,
+        fileOccurrence?: number
+      ): CodeAnnotation => ({
+        id,
+        type: "comment",
+        filePath: file.path,
+        lineStart: 1,
+        lineEnd: 1,
+        side: "new",
+        text: id,
+        createdAt: 1,
+        ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+      });
       parsedPatches.length = 0;
       await act(async () => {
         root!.render(
@@ -713,19 +716,21 @@ describe("AllFilesCodeView in a patch of several commits", () => {
         ...file,
         patch: file.patch.replace("+new", `+scale = ${scale}`),
       }));
-      const comment = (id: string, fileOccurrence?: number) =>
-        ({
-          id,
-          type: "comment",
-          scope: "file",
-          filePath: file.path,
-          lineStart: 1,
-          lineEnd: 1,
-          side: "new",
-          text: `note ${id}`,
-          createdAt: 1,
-          fileOccurrence,
-        }) as const;
+      const comment = (
+        id: string,
+        fileOccurrence?: number
+      ): CodeAnnotation => ({
+        id,
+        type: "comment",
+        scope: "file",
+        filePath: file.path,
+        lineStart: 1,
+        lineEnd: 1,
+        side: "new",
+        text: `note ${id}`,
+        createdAt: 1,
+        ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+      });
       await act(async () => {
         root!.render(
           view({

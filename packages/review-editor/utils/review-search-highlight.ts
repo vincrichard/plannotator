@@ -120,7 +120,11 @@ export function applySearchHighlights(
   });
 
   lineGroups.forEach((matches) => {
-    const lineEl = root.querySelector(getLineSelector(matches[0]));
+    const firstMatch = matches[0];
+    if (!firstMatch) {
+      return;
+    }
+    const lineEl = root.querySelector(getLineSelector(firstMatch));
     if (!lineEl) {
       return;
     }
@@ -161,6 +165,9 @@ export function applySearchHighlights(
         }
 
         const matchObj = matches[matchIndex] ?? matches[matches.length - 1];
+        if (!matchObj) {
+          return;
+        }
         const mark = document.createElement("mark");
         mark.dataset.reviewSearchMatch = matchObj.id;
         decorateSearchMatch(mark, activeSearchMatchId === matchObj.id);

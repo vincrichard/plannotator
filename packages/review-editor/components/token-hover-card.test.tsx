@@ -21,6 +21,7 @@ import type { Root } from "react-dom/client";
 
 import { useTokenHover } from "../hooks/use-token-hover";
 import type { TokenHoverState } from "../hooks/use-token-hover";
+import { stubFetchFn } from "../testing/helpers";
 import { TokenHoverCard } from "./token-hover-card";
 
 const hasDom = typeof document !== "undefined";
@@ -256,19 +257,21 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
     });
 
     expect(selected).toHaveLength(1);
-    expect(selected[0].filePath).toBe("src/pay.js");
-    expect(selected[0].line).toBe(4);
+    expect(selected[0]?.filePath).toBe("src/pay.js");
+    expect(selected[0]?.line).toBe(4);
   });
 
   test("opens end to end from a hover answer, with no card before one arrives", async () => {
     const originalFetch = globalThis.fetch;
     let settle: ((data: CodeNavHoverResponse) => void) | null = null;
-    globalThis.fetch = (() =>
-      new Promise((resolve) => {
-        settle = (data) => {
-          resolve(new Response(JSON.stringify(data)));
-        };
-      })) as typeof globalThis.fetch;
+    globalThis.fetch = stubFetchFn(
+      () =>
+        new Promise((resolve) => {
+          settle = (data) => {
+            resolve(new Response(JSON.stringify(data)));
+          };
+        })
+    );
     jest.useFakeTimers();
 
     let hover: ReturnType<typeof useTokenHover> | null = null;

@@ -211,7 +211,7 @@ export function useGuideLaunch(
     settings,
     catalogs,
     guideAvailable,
-    forkProvider,
+    ...(forkProvider !== undefined ? { forkProvider } : {}),
     availableEngines,
     engine,
     cursorOptions,

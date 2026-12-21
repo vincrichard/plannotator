@@ -483,10 +483,14 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       let augmented: FileDiffMetadata | null = null;
       try {
         const result = processFile(displayPatch(file.patch), {
-          oldFile:
-            data.oldContent == null
-              ? undefined
-              : { name: file.oldPath || file.path, contents: data.oldContent },
+          ...(data.oldContent == null
+            ? {}
+            : {
+                oldFile: {
+                  name: file.oldPath || file.path,
+                  contents: data.oldContent,
+                },
+              }),
           newFile: { name: file.path, contents: data.newContent },
         });
         if (result && !result.isPartial) {

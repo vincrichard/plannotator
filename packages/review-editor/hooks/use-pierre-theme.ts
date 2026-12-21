@@ -245,16 +245,18 @@ export function usePierreTheme(options?: {
     const styles = getComputedStyle(document.documentElement);
     const bg = styles.getPropertyValue("--background").trim();
     const fg = styles.getPropertyValue("--foreground").trim();
+    const mode = resolvedMode ?? "dark";
+    const syntaxTheme = resolveSyntaxTheme(colorTheme, mode);
     if (!bg || !fg) {
       return {
-        type: resolvedMode ?? "dark",
+        type: mode,
         css: "",
-        syntaxTheme: resolveSyntaxTheme(colorTheme, resolvedMode ?? "dark"),
+        ...(syntaxTheme !== undefined ? { syntaxTheme } : {}),
       };
     }
     return {
-      type: resolvedMode ?? "dark",
-      syntaxTheme: resolveSyntaxTheme(colorTheme, resolvedMode ?? "dark"),
+      type: mode,
+      ...(syntaxTheme !== undefined ? { syntaxTheme } : {}),
       css: `
       :host, [data-diff], [data-file], [data-diffs-header], [data-error-wrapper], [data-virtualizer-buffer] {
         --diffs-bg: ${bg} !important; --diffs-fg: ${fg} !important;
@@ -293,9 +295,10 @@ export function usePierreTheme(options?: {
           }`
           : "";
 
+      const syntaxTheme = resolveSyntaxTheme(colorTheme, resolvedMode);
       setPierreTheme({
         type: resolvedMode,
-        syntaxTheme: resolveSyntaxTheme(colorTheme, resolvedMode),
+        ...(syntaxTheme !== undefined ? { syntaxTheme } : {}),
         css: `
           :host, [data-diff], [data-file], [data-diffs-header], [data-error-wrapper], [data-virtualizer-buffer] {
             --diffs-bg: ${bg} !important;

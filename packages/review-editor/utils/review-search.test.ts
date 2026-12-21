@@ -66,8 +66,8 @@ describe("reviewSearch", () => {
     const [match] = findReviewSearchMatches(diffFiles, "SEARCHTERM");
 
     expect(match).toBeDefined();
-    expect(match.text).toContain("searchTerm");
-    expect(match.snippet).toContain("searchTerm");
+    expect(match?.text).toContain("searchTerm");
+    expect(match?.snippet).toContain("searchTerm");
   });
 
   it("preserves both new and old line numbers for context matches", () => {

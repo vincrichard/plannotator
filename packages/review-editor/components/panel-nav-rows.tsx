@@ -62,9 +62,9 @@ export function CallFlowRow({
 }: {
   active: boolean;
   onClick: () => void;
-  count?: number;
-  loading?: boolean;
-  error?: boolean;
+  count?: number | undefined;
+  loading?: boolean | undefined;
+  error?: boolean | undefined;
 }) {
   return (
     <SidebarActionRow

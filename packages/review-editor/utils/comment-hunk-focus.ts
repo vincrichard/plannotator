@@ -35,8 +35,15 @@ export function focusCommentHunk(
   if (headerIdx === -1) {
     return hunk;
   }
-  const header = HUNK_HEADER.exec(bare(lines[headerIdx]))!;
-  const eol = lines[headerIdx].endsWith("\r") ? "\r" : "";
+  const headerLine = lines[headerIdx];
+  if (headerLine === undefined) {
+    return hunk;
+  }
+  const header = HUNK_HEADER.exec(bare(headerLine));
+  if (!header) {
+    return hunk;
+  }
+  const eol = headerLine.endsWith("\r") ? "\r" : "";
   const prefix = lines.slice(0, headerIdx);
   const body = lines.slice(headerIdx + 1);
   // One hunk only: numbering does not restart at a second header.
@@ -71,7 +78,11 @@ export function focusCommentHunk(
   let firstIdx: number;
   let lead = leading;
   let lastIdx = numbered.length - 1;
-  while (lastIdx >= 0 && bare(numbered[lastIdx].text) === "") {
+  while (lastIdx >= 0) {
+    const entry = numbered[lastIdx];
+    if (!entry || bare(entry.text) !== "") {
+      break;
+    }
     lastIdx--;
   }
   if (lastIdx < 0) {
@@ -104,13 +115,17 @@ export function focusCommentHunk(
     return hunk;
   }
   const kept = numbered.slice(from, lastIdx + 1);
+  const firstKept = kept[0];
+  if (!firstKept) {
+    return hunk;
+  }
   const oldCount = kept.filter((e) => e.old !== null).length;
   const newCount = kept.filter((e) => e.new !== null).length;
   // Unified-diff convention: an empty side names the line before it.
   const oldStart =
-    oldCount === 0 ? Math.max(0, kept[0].oldAt - 1) : kept[0].oldAt;
+    oldCount === 0 ? Math.max(0, firstKept.oldAt - 1) : firstKept.oldAt;
   const newStart =
-    newCount === 0 ? Math.max(0, kept[0].newAt - 1) : kept[0].newAt;
+    newCount === 0 ? Math.max(0, firstKept.newAt - 1) : firstKept.newAt;
   const newHeader = `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@${header[5]}${eol}`;
   return [...prefix, newHeader, ...kept.map((e) => e.text)].join("\n");
 }

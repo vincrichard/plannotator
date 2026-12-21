@@ -118,8 +118,8 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
     type: resolvedMode ?? "dark",
     css: buildPierreCSS(
       resolvedMode ?? "dark",
-      state.fontFamily,
-      state.fontSize,
+      state.fontFamily ?? "",
+      state.fontSize ?? "",
       lineBgIntensity
     ),
   }));
@@ -131,8 +131,8 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
         type: resolvedMode ?? "dark",
         css: buildPierreCSS(
           resolvedMode ?? "dark",
-          state.fontFamily,
-          state.fontSize,
+          state.fontFamily ?? "",
+          state.fontSize ?? "",
           lineBgIntensity
         ),
       });

@@ -133,7 +133,7 @@ function InlinePicker({
                     if (e.key === "Escape") {
                       close();
                     }
-                    if (e.key === "Enter" && filtered.length > 0) {
+                    if (e.key === "Enter" && filtered[0]) {
                       select(filtered[0].value);
                     }
                   }}

@@ -131,16 +131,16 @@ test("a stalled highlighter falls back once, recovers its grammar and delivers q
       "success-theme",
       "success-two",
     ]);
-    expect(f.sent[1][0]).toMatchObject({
+    expect(f.sent[1]?.[0]).toMatchObject({
       type: "initialize",
       resolvedLanguages: [{ name: "typescript" }],
     });
-    expect(f.sent[1][1]).toMatchObject({
+    expect(f.sent[1]?.[1]).toMatchObject({
       type: "file",
       file: { lang: "text", contents: file.contents },
     });
     expect(file.lang).toBe("typescript");
-    expect(f.sent[1][3]).toMatchObject({
+    expect(f.sent[1]?.[3]).toMatchObject({
       type: "file",
       file: { name: "ok.ts" },
     });
@@ -164,7 +164,10 @@ test("parked reviews stop their worker and resume pending code without spending 
     f.park(false);
     await pending;
     expect(f.replies).toEqual(["success-init", "success-paused"]);
-    expect(f.sent[1][1]).toMatchObject({ type: "file", file: { lang: "go" } });
+    expect(f.sent[1]?.[1]).toMatchObject({
+      type: "file",
+      file: { lang: "go" },
+    });
     await Bun.sleep(100);
     expect(f.stopped).toEqual([0, 1]);
     await f.send({

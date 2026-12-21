@@ -10,10 +10,10 @@ import React, { useRef, useEffect } from "react";
  * auto-detection, so a snippet whose file type we do not recognise renders as
  * plain text rather than being guessed at.
  */
-export const HighlightedCode: React.FC<{ code: string; language?: string }> = ({
-  code,
-  language,
-}) => {
+export const HighlightedCode: React.FC<{
+  code: string;
+  language?: string | undefined;
+}> = ({ code, language }) => {
   const codeRef = useRef<HTMLElement>(null);
   const fenceTheme = useFenceTheme();
 

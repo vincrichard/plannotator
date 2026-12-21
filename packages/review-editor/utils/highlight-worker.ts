@@ -24,10 +24,10 @@ function parked() {
  * can be interrupted without losing the theme change or wedging the pool.
  */
 export class ReviewHighlightWorker extends EventTarget {
-  private worker?: Worker;
-  private setup?: InitializeWorkerRequest;
+  private worker: Worker | undefined;
+  private setup: InitializeWorkerRequest | undefined;
   private queue: WorkerRequest[] = [];
-  private timer?: ReturnType<typeof setTimeout>;
+  private timer: ReturnType<typeof setTimeout> | undefined;
   private restoring = false;
   private plain = false;
 
@@ -133,7 +133,11 @@ export class ReviewHighlightWorker extends EventTarget {
       }
       if (request.customExtensionsVersion != null) {
         this.setup.customExtensionsVersion = request.customExtensionsVersion;
-        this.setup.customExtensionMap = request.customExtensionMap;
+        if (request.customExtensionMap !== undefined) {
+          this.setup.customExtensionMap = request.customExtensionMap;
+        } else {
+          delete this.setup.customExtensionMap;
+        }
       }
       if (this.plain) {
         // Reuse Pierre's renderer and result cache, preserving line numbers
@@ -166,7 +170,11 @@ export class ReviewHighlightWorker extends EventTarget {
       canRetry ? this.budgetMs : 5000
     );
     try {
-      this.worker!.postMessage(request);
+      if (!this.worker) {
+        this.fail("Highlight worker not initialized");
+        return;
+      }
+      this.worker.postMessage(request);
     } catch (error) {
       this.fail(String(error));
     }
@@ -174,7 +182,11 @@ export class ReviewHighlightWorker extends EventTarget {
 
   private fail(error: string) {
     this.stop();
-    this.finish({ type: "error", id: this.queue[0].id, error });
+    const current = this.queue[0];
+    if (!current) {
+      return;
+    }
+    this.finish({ type: "error", id: current.id, error });
   }
 
   private finish(data: WorkerResponse) {

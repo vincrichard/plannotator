@@ -110,28 +110,36 @@ interface PierreDiffContentProps {
     syntaxTheme?: { dark: string; light: string };
   };
   diffStyle: "split" | "unified";
-  diffOverflow?: "scroll" | "wrap";
-  diffIndicators?: "bars" | "classic" | "none";
-  lineDiffType?: "word-alt" | "word" | "char" | "none";
-  disableLineNumbers?: boolean;
-  disableBackground?: boolean;
-  expandUnchanged?: boolean;
+  diffOverflow?: "scroll" | "wrap" | undefined;
+  diffIndicators?: "bars" | "classic" | "none" | undefined;
+  lineDiffType?: "word-alt" | "word" | "char" | "none" | undefined;
+  disableLineNumbers?: boolean | undefined;
+  disableBackground?: boolean | undefined;
+  expandUnchanged?: boolean | undefined;
   mergedAnnotations: DiffLineAnnotation<DiffAnnotationMetadata>[];
   pendingSelection: SelectedLineRange | null;
   onLineSelectionEnd: (range: SelectedLineRange | null) => void;
   /** In-flight selection deltas. Only wired when Pierre needs the host to
    *  repaint (see the options block below); undefined leaves the option off
    *  the object entirely. */
-  onLineSelectionChange?: (range: SelectedLineRange | null) => void;
+  onLineSelectionChange?:
+    | ((range: SelectedLineRange | null) => void)
+    | undefined;
   onGutterUtilityClick: (range: SelectedLineRange) => void;
   renderAnnotation: (annotation: {
     side: string;
     lineNumber: number;
     metadata?: DiffAnnotationMetadata;
   }) => React.ReactNode;
-  onTokenClick?: (props: DiffTokenEventBaseProps, event: MouseEvent) => void;
-  onTokenEnter?: (props: DiffTokenEventBaseProps, event: PointerEvent) => void;
-  onTokenLeave?: (props: DiffTokenEventBaseProps, event: PointerEvent) => void;
+  onTokenClick?:
+    | ((props: DiffTokenEventBaseProps, event: MouseEvent) => void)
+    | undefined;
+  onTokenEnter?:
+    | ((props: DiffTokenEventBaseProps, event: PointerEvent) => void)
+    | undefined;
+  onTokenLeave?:
+    | ((props: DiffTokenEventBaseProps, event: PointerEvent) => void)
+    | undefined;
 }
 
 const PierreDiffContent = React.memo(
@@ -169,12 +177,12 @@ const PierreDiffContent = React.memo(
         // built-in header (and its file-status symbol) so it doesn't double up.
         disableFileHeader: true,
         diffStyle,
-        overflow: diffOverflow,
-        diffIndicators,
-        lineDiffType,
-        disableLineNumbers,
-        disableBackground,
-        expandUnchanged,
+        ...(diffOverflow !== undefined ? { overflow: diffOverflow } : {}),
+        ...(diffIndicators !== undefined ? { diffIndicators } : {}),
+        ...(lineDiffType !== undefined ? { lineDiffType } : {}),
+        ...(disableLineNumbers !== undefined ? { disableLineNumbers } : {}),
+        ...(disableBackground !== undefined ? { disableBackground } : {}),
+        ...(expandUnchanged !== undefined ? { expandUnchanged } : {}),
         hunkSeparators: "line-info",
         onPostRender: (node, instance, phase) => {
           if (phase !== "unmount") {
@@ -185,26 +193,47 @@ const PierreDiffContent = React.memo(
         },
         enableLineSelection: true,
         enableGutterUtility: true,
-        onGutterUtilityClick,
-        onLineSelectionEnd,
+        onGutterUtilityClick: (range) => {
+          onGutterUtilityClick({ ...range, side: range.side ?? "additions" });
+        },
+        onLineSelectionEnd: (range) => {
+          onLineSelectionEnd(
+            range ? { ...range, side: range.side ?? "additions" } : null
+          );
+        },
         // A defined `selectedLines` prop puts Pierre in controlled-selection
         // mode, where `InteractionManager.updateSelection` only stores a
         // proposed range and leaves the painted highlight to whatever the host
         // hands back. Without a change handler a second drag therefore never
         // repaints. Spread conditionally so surfaces that don't need it keep an
         // options object with no such key at all.
-        ...(onLineSelectionChange ? { onLineSelectionChange } : {}),
+        ...(onLineSelectionChange
+          ? {
+              onLineSelectionChange: (
+                range: {
+                  start: number;
+                  end: number;
+                  side?: "deletions" | "additions";
+                  endSide?: "deletions" | "additions";
+                } | null
+              ) => {
+                onLineSelectionChange(
+                  range ? { ...range, side: range.side ?? "additions" } : null
+                );
+              },
+            }
+          : {}),
         // Pierre's renderer-options builder drops onToken* before it evaluates
         // shouldUseTokenTransformer, so passing the handlers alone never wraps
         // tokens (no data-char) and code-nav/token events never fire. Enable
         // the token transformer explicitly.
         useTokenTransformer: true,
-        onTokenClick,
-        onTokenEnter,
-        onTokenLeave,
+        ...(onTokenClick !== undefined ? { onTokenClick } : {}),
+        ...(onTokenEnter !== undefined ? { onTokenEnter } : {}),
+        ...(onTokenLeave !== undefined ? { onTokenLeave } : {}),
       }}
       lineAnnotations={mergedAnnotations}
-      selectedLines={pendingSelection || undefined}
+      selectedLines={pendingSelection}
       renderAnnotation={renderAnnotation}
     />
   ),
@@ -238,46 +267,46 @@ const PierreDiffContent = React.memo(
 interface DiffViewerProps {
   patch: string;
   /** Which of the review's diffs of this file it is, when several commits change it. */
-  fileOccurrence?: number;
+  fileOccurrence?: number | undefined;
   filePath: string;
   /** References already loads this snapshot before choosing the jump target. */
-  fileContents?: ReviewFileContents | null;
-  oldPath?: string;
+  fileContents?: ReviewFileContents | null | undefined;
+  oldPath?: string | undefined;
   /** Change type for the header icon + rename display. */
-  status?: import("../types").DiffFileStatus;
+  status?: import("../types").DiffFileStatus | undefined;
   /** Base branch override used for file-content lookups (branch / merge-base modes only). */
-  reviewBase?: string;
+  reviewBase?: string | undefined;
   /** False when there is no source behind the diff to expand into (static
    *  patch review): skip the /api/file-content fetch entirely rather than
    *  firing a request the server answers 400. Absent means available. */
-  contextExpansionAvailable?: boolean;
+  contextExpansionAvailable?: boolean | undefined;
   /** Opaque diff snapshot used to reject mutable file-content lookups from another view. */
-  reviewSnapshotId?: string;
+  reviewSnapshotId?: string | undefined;
   /** Server advertised `imagePreviewSupported`: a hunkless image chunk renders
    *  as a Before/After preview instead of the binary notice. Absent = off. */
-  imagePreviewAvailable?: boolean;
+  imagePreviewAvailable?: boolean | undefined;
   /** Snapshot the image preview binds its requests to (set in PR mode too,
    *  where `reviewSnapshotId` is not). Falls back to `reviewSnapshotId`. */
-  imageSnapshotId?: string;
+  imageSnapshotId?: string | undefined;
   /** Current PR url + diff scope — used to namespace file-comment drafts so they don't leak across in-place PR switches. */
-  prUrl?: string;
-  prDiffScope?: string;
-  isFocused?: boolean;
+  prUrl?: string | undefined;
+  prDiffScope?: string | undefined;
+  isFocused?: boolean | undefined;
   diffStyle: "split" | "unified";
-  diffOverflow?: "scroll" | "wrap";
-  diffIndicators?: "bars" | "classic" | "none";
-  lineDiffType?: "word-alt" | "word" | "char" | "none";
-  disableLineNumbers?: boolean;
-  disableBackground?: boolean;
-  expandUnchanged?: boolean;
-  fontFamily?: string;
-  fontSize?: string;
+  diffOverflow?: "scroll" | "wrap" | undefined;
+  diffIndicators?: "bars" | "classic" | "none" | undefined;
+  lineDiffType?: "word-alt" | "word" | "char" | "none" | undefined;
+  disableLineNumbers?: boolean | undefined;
+  disableBackground?: boolean | undefined;
+  expandUnchanged?: boolean | undefined;
+  fontFamily?: string | undefined;
+  fontSize?: string | undefined;
   annotations: CodeAnnotation[];
   selectedAnnotationId: string | null;
   scrollTargetAnnotation: AnnotationScrollTarget | null;
   pendingSelection: SelectedLineRange | null;
   /** Compact coarse-pointer shell. Keeps range selection separate from writing. */
-  compactTouchLayout?: boolean;
+  compactTouchLayout?: boolean | undefined;
   onLineSelection: (range: SelectedLineRange | null) => void;
   onAddAnnotation: (
     type: CodeAnnotationType,
@@ -299,41 +328,41 @@ interface DiffViewerProps {
   ) => void;
   onSelectAnnotation: (id: string | null) => void;
   onDeleteAnnotation: (id: string) => void;
-  isViewed?: boolean;
-  onToggleViewed?: () => void;
+  isViewed?: boolean | undefined;
+  onToggleViewed?: (() => void) | undefined;
   /** Chrome preference (#1277): false hides the header Viewed button; the `V`
    *  shortcut and viewed state are unaffected. */
-  showViewedControls?: boolean;
+  showViewedControls?: boolean | undefined;
   /** Marked `linguist-generated` in `.gitattributes` (#1317) — shows the
    * header "generated" tag. The single-file surface never collapses for it:
    * opening a file as its own tab is already an explicit request to see it. */
-  isGenerated?: boolean;
-  collapsed?: boolean;
-  onToggleCollapsed?: () => void;
-  isStaged?: boolean;
-  isStaging?: boolean;
-  onStage?: () => void;
-  canStage?: boolean;
+  isGenerated?: boolean | undefined;
+  collapsed?: boolean | undefined;
+  onToggleCollapsed?: (() => void) | undefined;
+  isStaged?: boolean | undefined;
+  isStaging?: boolean | undefined;
+  onStage?: (() => void) | undefined;
+  canStage?: boolean | undefined;
   /** Same preference for the header Git Add button (`A` shortcut still works). */
-  showStageControls?: boolean;
-  stageError?: string | null;
-  searchQuery?: string;
-  searchMatches?: ReviewSearchMatch[];
-  activeSearchMatchId?: string | null;
-  activeSearchMatch?: ReviewSearchMatch | null;
+  showStageControls?: boolean | undefined;
+  stageError?: string | null | undefined;
+  searchQuery?: string | undefined;
+  searchMatches?: ReviewSearchMatch[] | undefined;
+  activeSearchMatchId?: string | null | undefined;
+  activeSearchMatch?: ReviewSearchMatch | null | undefined;
   // AI props
-  aiAvailable?: boolean;
-  onAskAI?: (question: string) => void | Promise<boolean | void>;
-  isAILoading?: boolean;
-  onViewAIResponse?: (questionId?: string) => void;
-  aiMessages?: AIChatEntry[];
-  onClickAIMarker?: (questionId: string) => void;
+  aiAvailable?: boolean | undefined;
+  onAskAI?: ((question: string) => void | Promise<boolean | void>) | undefined;
+  isAILoading?: boolean | undefined;
+  onViewAIResponse?: ((questionId?: string) => void) | undefined;
+  aiMessages?: AIChatEntry[] | undefined;
+  onClickAIMarker?: ((questionId: string) => void) | undefined;
   /** AI messages overlapping the current pending selection */
-  aiHistoryMessages?: AIChatEntry[];
+  aiHistoryMessages?: AIChatEntry[] | undefined;
   // Code navigation
-  onCodeNavRequest?: (
-    request: import("@plannotator/shared/code-nav").CodeNavRequest
-  ) => void;
+  onCodeNavRequest?:
+    | ((request: import("@plannotator/shared/code-nav").CodeNavRequest) => void)
+    | undefined;
   /**
    * Token hover cards. Absent (the default) means the feature is not wired at
    * all. Deliberately raw: the view reports the token event and its file, and
@@ -341,16 +370,15 @@ interface DiffViewerProps {
    * identifier is app-only work, and this component is also compiled into the
    * read-only portable guide viewer, which passes neither handler.
    */
-  onTokenHoverEnter?: (
-    props: DiffTokenEventBaseProps,
-    filePath: string
-  ) => void;
-  onTokenHoverLeave?: () => void;
+  onTokenHoverEnter?:
+    | ((props: DiffTokenEventBaseProps, filePath: string) => void)
+    | undefined;
+  onTokenHoverLeave?: (() => void) | undefined;
   /** Every file path in this review. A link in the Markdown preview to one of
    *  them opens it; any other local link renders inert. */
-  reviewFilePaths?: ReadonlySet<string>;
+  reviewFilePaths?: ReadonlySet<string> | undefined;
   /** Open another file of this review (a link in the Markdown preview). */
-  onOpenReviewFile?: (filePath: string) => void;
+  onOpenReviewFile?: ((filePath: string) => void) | undefined;
   /**
    * A Markdown file's view (Source / Changes / Read) when the host owns it
    * (review state: per-file choices and the remembered starting view).
@@ -359,14 +387,13 @@ interface DiffViewerProps {
    * the viewer keeps its own view. `markdownPreviewSupported: false` hides
    * the control.
    */
-  markdownView?: MarkdownFileView;
-  onMarkdownViewChange?: (
-    view: MarkdownFileView,
-    how: "chosen" | "shown"
-  ) => void;
-  markdownPreviewSupported?: boolean;
+  markdownView?: MarkdownFileView | undefined;
+  onMarkdownViewChange?:
+    | ((view: MarkdownFileView, how: "chosen" | "shown") => void)
+    | undefined;
+  markdownPreviewSupported?: boolean | undefined;
   /** Set while the file's view cannot change (All files holds it in an edit session). */
-  markdownViewDisabledReason?: string | null;
+  markdownViewDisabledReason?: string | null | undefined;
 }
 
 /** Shown while the preview's code loads (it is split from the diff view). */
@@ -455,8 +482,8 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   markdownViewDisabledReason = null,
 }) => {
   const pierreTheme = usePierreTheme({
-    fontFamily,
-    fontSize,
+    ...(fontFamily !== undefined ? { fontFamily } : {}),
+    ...(fontSize !== undefined ? { fontSize } : {}),
     compactTouchLayout,
   });
   // Worker-pool highlighting: keep the pool's theme pair in step with the UI
@@ -573,9 +600,9 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   // Fetch full file contents for expandable context (and the Markdown preview)
   const fileContentsResult = useFileContents({
     filePath,
-    oldPath,
-    reviewBase,
-    reviewSnapshotId,
+    ...(oldPath !== undefined ? { oldPath } : {}),
+    ...(reviewBase !== undefined ? { reviewBase } : {}),
+    ...(reviewSnapshotId !== undefined ? { reviewSnapshotId } : {}),
     enabled: contextExpansionAvailable && suppliedFileContents === undefined,
   });
   const fileContents =
@@ -597,7 +624,11 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     contextExpansionAvailable &&
     markdownSourcePath !== null;
   const markdownViews = useMemo(
-    () => markdownViewsFor({ status, patch }),
+    () =>
+      markdownViewsFor({
+        ...(status !== undefined ? { status } : {}),
+        patch,
+      }),
     [status, patch]
   );
   const [localMarkdownView, setLocalMarkdownView] = useState<{
@@ -657,14 +688,17 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     }
     try {
       const result = processFile(patch, {
-        oldFile:
-          fileContents.old == null
-            ? undefined
-            : { name: oldPath || filePath, contents: fileContents.old },
-        newFile:
-          fileContents.new == null
-            ? undefined
-            : { name: filePath, contents: fileContents.new },
+        ...(fileContents.old == null
+          ? {}
+          : {
+              oldFile: {
+                name: oldPath || filePath,
+                contents: fileContents.old,
+              },
+            }),
+        ...(fileContents.new == null
+          ? {}
+          : { newFile: { name: filePath, contents: fileContents.new } }),
       });
       if (!result || result.isPartial) {
         return fileDiff;
@@ -1408,7 +1442,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                     filePath={filePath}
                     view={markdownView}
                     views={markdownViews}
-                    status={status}
+                    {...(status !== undefined ? { status } : {})}
                     onChoose={chooseMarkdownView}
                     iconOnly={iconOnly}
                     touch={touch}

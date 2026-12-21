@@ -33,29 +33,29 @@ export function PanelControlsRow({
   autoViewed = true,
   onToggleAutoViewed,
 }: {
-  stagedCount?: number;
-  isSearchVisible?: boolean;
-  onOpenSearch?: () => void;
+  stagedCount?: number | undefined;
+  isSearchVisible?: boolean | undefined;
+  onOpenSearch?: (() => void) | undefined;
   /** Tree view only — the sections view has no folders to collapse. */
-  onToggleAllFolders?: () => void;
-  areAllFoldersExpanded?: boolean;
-  collapseDisabled?: boolean;
-  onToggleHideViewed?: () => void;
-  hideViewedFiles?: boolean;
+  onToggleAllFolders?: (() => void) | undefined;
+  areAllFoldersExpanded?: boolean | undefined;
+  collapseDisabled?: boolean | undefined;
+  onToggleHideViewed?: (() => void) | undefined;
+  hideViewedFiles?: boolean | undefined;
   viewedCount: number;
   totalCount: number;
-  onCopyRawDiff?: () => void;
-  canCopyRawDiff?: boolean;
-  copyRawDiffStatus?: "idle" | "success" | "error";
-  showViewedControls?: boolean;
-  onToggleShowViewedControls?: () => void;
-  showStageControls?: boolean;
-  onToggleShowStageControls?: () => void;
+  onCopyRawDiff?: (() => void) | undefined;
+  canCopyRawDiff?: boolean | undefined;
+  copyRawDiffStatus?: "idle" | "success" | "error" | undefined;
+  showViewedControls?: boolean | undefined;
+  onToggleShowViewedControls?: (() => void) | undefined;
+  showStageControls?: boolean | undefined;
+  onToggleShowStageControls?: (() => void) | undefined;
   /** Auto-mark-viewed (`reviewAutoViewed`). Optional: without the handler the
    *  switch row is not rendered, so hosts that don't have the feature are
    *  unchanged. */
-  autoViewed?: boolean;
-  onToggleAutoViewed?: () => void;
+  autoViewed?: boolean | undefined;
+  onToggleAutoViewed?: (() => void) | undefined;
 }) {
   const copyLabel =
     copyRawDiffStatus === "success"
@@ -385,14 +385,14 @@ export function PanelSearchField({
   onClear,
   onClose,
 }: {
-  inputRef?: React.RefObject<HTMLInputElement | null>;
+  inputRef?: React.RefObject<HTMLInputElement | null> | undefined;
   query: string;
   resultCount: number;
   isPending: boolean;
   onChange: (value: string) => void;
   onKeyDown: React.KeyboardEventHandler<HTMLInputElement>;
-  onClear?: () => void;
-  onClose?: () => void;
+  onClear?: (() => void) | undefined;
+  onClose?: (() => void) | undefined;
 }) {
   const hasQuery = !!query.trim();
   const actionLabel = hasQuery ? "Clear search" : "Close search";

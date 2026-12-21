@@ -9,6 +9,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { stubFetchFn } from "../testing/helpers";
 import { useCallFlowInstall } from "./use-call-flow-install";
 
 const hasDom = typeof document !== "undefined";
@@ -100,7 +101,7 @@ describe("useCallFlowInstall", () => {
         stage: "downloading",
         languageIds: ["javascript-typescript"],
       };
-      globalThis.fetch = async (input, init) => {
+      globalThis.fetch = stubFetchFn(async (input, init) => {
         const url = String(input);
         requests.push({ url, method: init?.method ?? "GET" });
         if (url.includes("/api/call-flow/install-status")) {
@@ -111,7 +112,7 @@ describe("useCallFlowInstall", () => {
           stage: "downloading",
           languageIds: ["javascript-typescript"],
         });
-      };
+      });
 
       let installedCalls = 0;
       await render(async () => {
@@ -170,7 +171,7 @@ describe("useCallFlowInstall", () => {
     "surfaces a failed start as error and retries with a fresh POST",
     async () => {
       let posts = 0;
-      globalThis.fetch = async (input, init) => {
+      globalThis.fetch = stubFetchFn(async (input, init) => {
         const url = String(input);
         if ((init?.method ?? "GET") === "POST") {
           posts++;
@@ -191,7 +192,7 @@ describe("useCallFlowInstall", () => {
           state: "done",
           languageIds: ["javascript-typescript"],
         });
-      };
+      });
 
       let installedCalls = 0;
       await render(async () => {
@@ -214,8 +215,9 @@ describe("useCallFlowInstall", () => {
   test.skipIf(!hasDom)(
     "retries the read-only advert handoff after a transient failure",
     async () => {
-      globalThis.fetch = async () =>
-        jsonResponse({ state: "done", languageIds: ["python"] });
+      globalThis.fetch = stubFetchFn(async () =>
+        jsonResponse({ state: "done", languageIds: ["python"] })
+      );
       let reconciliations = 0;
       await render(async () => {
         reconciliations++;
@@ -237,8 +239,9 @@ describe("useCallFlowInstall", () => {
   test.skipIf(!hasDom)(
     "stops reconciliation after ten failures and exposes a quiet retry state",
     async () => {
-      globalThis.fetch = async () =>
-        jsonResponse({ state: "done", languageIds: ["python"] });
+      globalThis.fetch = stubFetchFn(async () =>
+        jsonResponse({ state: "done", languageIds: ["python"] })
+      );
       let reconciliations = 0;
       await render(async () => {
         reconciliations++;
@@ -261,7 +264,7 @@ describe("useCallFlowInstall", () => {
     "keeps polling after a transient non-2xx status response",
     async () => {
       let polls = 0;
-      globalThis.fetch = async (input, init) => {
+      globalThis.fetch = stubFetchFn(async (input, init) => {
         if ((init?.method ?? "GET") === "POST") {
           return jsonResponse({
             state: "running",
@@ -277,7 +280,7 @@ describe("useCallFlowInstall", () => {
           return jsonResponse({ state: "done", languageIds: ["python"] });
         }
         return jsonResponse({ state: "done", languageIds: ["python"] });
-      };
+      });
       let installedCalls = 0;
       await render(async () => {
         installedCalls++;

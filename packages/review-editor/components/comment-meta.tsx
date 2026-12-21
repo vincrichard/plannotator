@@ -11,13 +11,13 @@ import { ConventionalLabelBadge } from "./conventional-label-picker";
 interface CommentMetaProps {
   /** Surface-specific leading element(s): severity dot, scope/file/line badge,
    *  collapse toggle, etc. Rendered first in the left cluster. */
-  leading?: React.ReactNode;
-  conventionalLabel?: ConventionalLabel | null;
-  decorations?: ConventionalDecoration[];
-  reviewProfileLabel?: string;
-  source?: string;
-  author?: string;
-  createdAt?: number;
+  leading?: React.ReactNode | undefined;
+  conventionalLabel?: ConventionalLabel | null | undefined;
+  decorations?: ConventionalDecoration[] | undefined;
+  reviewProfileLabel?: string | undefined;
+  source?: string | undefined;
+  author?: string | undefined;
+  createdAt?: number | undefined;
 }
 
 /**

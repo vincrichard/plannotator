@@ -240,11 +240,11 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     await typeAndSave("Link the installer page.");
 
     expect(added).toHaveLength(1);
-    expect(added[0].filePath).toBe("docs/guide.md");
-    expect(added[0].text).toBe("Link the installer page.");
-    expect(added[0].anchor.originalText).toBe("new installer");
-    expect(added[0].anchor.view).toBe("diff");
-    expect(added[0].anchor.diffContext).toBe("modified");
+    expect(added[0]?.filePath).toBe("docs/guide.md");
+    expect(added[0]?.text).toBe("Link the installer page.");
+    expect(added[0]?.anchor.originalText).toBe("new installer");
+    expect(added[0]?.anchor.view).toBe("diff");
+    expect(added[0]?.anchor.diffContext).toBe("modified");
     await settle();
     expect(marksText(el)).toBe("new installer");
   });
@@ -253,7 +253,7 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     const el = await mount();
     await selectText(el, "stays the same");
     await typeAndSave("Fine.");
-    expect(added[0].anchor.diffContext).toBe("unchanged");
+    expect(added[0]?.anchor.diffContext).toBe("unchanged");
 
     await act(async () => {
       setViewFromTest!("whole");
@@ -271,7 +271,7 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     await selectText(el, "old installer");
     await typeAndSave("Why drop this?");
     // The old half of a changed section is removed text.
-    expect(added[0].anchor.diffContext).toBe("removed");
+    expect(added[0]?.anchor.diffContext).toBe("removed");
 
     await act(async () => {
       setViewFromTest!("whole");

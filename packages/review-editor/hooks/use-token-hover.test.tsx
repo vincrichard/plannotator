@@ -21,6 +21,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../testing/helpers";
 import { useTokenHover } from "./use-token-hover";
 import type {
   UseTokenHoverOptions,
@@ -97,7 +98,12 @@ async function mount(
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(<Harness snapshotId={snapshotId} options={options} />);
+    root!.render(
+      <Harness
+        {...(snapshotId !== undefined ? { snapshotId } : {})}
+        {...(options !== undefined ? { options } : {})}
+      />
+    );
   });
 }
 
@@ -201,7 +207,7 @@ async function settle(
   data: CodeNavHoverResponse
 ): Promise<void> {
   await act(async () => {
-    pending[index].settle(data);
+    must(pending[index]).settle(data);
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -265,7 +271,7 @@ describe.skipIf(!hasDom)("useTokenHover", () => {
       jest.advanceTimersByTime(2);
     });
     expect(pending).toHaveLength(1);
-    expect(pending[0].request.symbol).toBe("charge");
+    expect(pending[0]?.request.symbol).toBe("charge");
   });
 
   test("leaving before the dwell elapses spawns nothing at all", async () => {
@@ -299,13 +305,13 @@ describe.skipIf(!hasDom)("useTokenHover", () => {
     await act(async () => {
       latest!.onTokenHoverEnter({ ...REQUEST, symbol: "withRetry" }, token());
     });
-    expect(pending[0].signal?.aborted).toBe(true);
+    expect(pending[0]?.signal?.aborted).toBe(true);
 
     await act(async () => {
       jest.advanceTimersByTime(300);
     });
     expect(pending).toHaveLength(2);
-    expect(pending[1].request.symbol).toBe("withRetry");
+    expect(pending[1]?.request.symbol).toBe("withRetry");
   });
 
   test("the card survives the leave grace and entering it cancels the close", async () => {
@@ -456,7 +462,7 @@ describe.skipIf(!hasDom)("useTokenHover", () => {
     await act(async () => {
       latest!.onTokenHoverEnter(REQUEST, tokenX);
     });
-    expect(pending[1].signal?.aborted).toBe(true);
+    expect(pending[1]?.signal?.aborted).toBe(true);
     await settle(1, hoverResponse({ symbol: "withRetry" }));
 
     expect(latest!.hover).not.toBeNull();
@@ -491,7 +497,7 @@ describe.skipIf(!hasDom)("useTokenHover", () => {
     });
 
     expect(pending).toHaveLength(1);
-    expect(pending[0].signal?.aborted).toBe(false);
+    expect(pending[0]?.signal?.aborted).toBe(false);
 
     // And the joined request still opens the card.
     await settle(0, hoverResponse());
@@ -623,7 +629,7 @@ describe.skipIf(!hasDom)("useTokenHover", () => {
       current.unmount();
     });
 
-    expect(pending[0].signal?.aborted).toBe(true);
+    expect(pending[0]?.signal?.aborted).toBe(true);
   });
 
   test("scrolling closes the card and abandons the pending request", async () => {
@@ -639,7 +645,7 @@ describe.skipIf(!hasDom)("useTokenHover", () => {
     await act(async () => {
       document.dispatchEvent(new Event("scroll"));
     });
-    expect(pending[0].signal?.aborted).toBe(true);
+    expect(pending[0]?.signal?.aborted).toBe(true);
     expect(latest!.hover).toBeNull();
   });
 });
@@ -1091,7 +1097,7 @@ describe.skipIf(!hasDom)("useTokenHover References handoff", () => {
     await act(async () => {
       latest!.close();
     });
-    expect(pending[0].signal?.aborted).toBe(true);
+    expect(pending[0]?.signal?.aborted).toBe(true);
 
     await act(async () => {
       jest.advanceTimersByTime(10_000);

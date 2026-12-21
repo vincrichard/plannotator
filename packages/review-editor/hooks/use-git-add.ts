@@ -43,7 +43,9 @@ export function useGitAdd({
   const [overrides, setOverrides] = useState<Map<string, boolean>>(new Map());
   const [stagingFile, setStagingFile] = useState<string | null>(null);
   const [stageError, setStageError] = useState<string | null>(null);
-  const errorTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  );
 
   const canStageFiles = STAGEABLE_DIFF_TYPES.has(activeDiffBase);
 

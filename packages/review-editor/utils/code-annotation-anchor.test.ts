@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { CodeAnnotation } from "@plannotator/ui/types";
 
+import { must } from "../testing/helpers";
 import {
   annotationNavigation,
   canPostInline,
@@ -86,7 +87,7 @@ function line(partial: Partial<CodeAnnotation>): CodeAnnotation {
 }
 
 describe("readPatchLines", () => {
-  const [a] = parseDiffToFiles(BEFORE_PUSH);
+  const a = must(parseDiffToFiles(BEFORE_PUSH)[0], "parsed diff file");
 
   test("reads each side at its own line numbers", () => {
     expect(readPatchLines(a.patch, "new", 10, 12)).toBe(
@@ -151,8 +152,8 @@ describe("restoring a PR draft against a changed patch", () => {
       "gone",
       "legacy",
     ]);
-    expect(restored[0].outdated).toBeUndefined();
-    expect(restored[0].anchorSnapshot).toBe("snap-after"); // re-stamped for the new diff
+    expect(restored[0]?.outdated).toBeUndefined();
+    expect(restored[0]?.anchorSnapshot).toBe("snap-after"); // re-stamped for the new diff
     expect(restored.slice(1).map((a) => a.outdated)).toEqual([
       true,
       true,
@@ -200,7 +201,7 @@ describe("restoring a PR draft against a changed patch", () => {
       undefined,
       "s2"
     );
-    expect(result.outdated).toBe(true);
+    expect(result?.outdated).toBe(true);
   });
 
   test("an identical block that now sits in a different function (hunk header) is outdated", () => {
@@ -220,12 +221,13 @@ describe("restoring a PR draft against a changed patch", () => {
       patch("src/a.ts", "@@ -20,4 +20,4 @@ function save() {", body)
     );
     expect(
-      markOutdatedCodeAnnotations([stamped], moved, undefined, "s2")[0].outdated
+      markOutdatedCodeAnnotations([stamped], moved, undefined, "s2")[0]
+        ?.outdated
     ).toBe(true);
     // Same function: still valid.
     expect(
       markOutdatedCodeAnnotations([stamped], original, undefined, "s2")[0]
-        .outdated
+        ?.outdated
     ).toBeUndefined();
   });
 
@@ -280,7 +282,7 @@ describe("in-session re-check when the diff on screen changes", () => {
     });
     expect(out[0]).toBe(current);
     expect(out[1]).toBe(unstamped);
-    expect(out[2].outdated).toBe(true);
+    expect(out[2]?.outdated).toBe(true);
   });
 
   test("returns the same array when nothing needed checking (no spurious state writes)", () => {

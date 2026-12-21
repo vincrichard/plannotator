@@ -7,6 +7,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
+import { must } from "../testing/helpers";
 import { CallFlowTreeView } from "./call-flow-tree-view";
 
 const hasDom = typeof document !== "undefined";
@@ -68,7 +69,7 @@ const contextTrees: CallFlowTree[] = [
 ];
 
 const multipleEntryTrees: CallFlowTree[] = [
-  trees[0],
+  must(trees[0]),
   {
     entry: "refund()",
     raw: "+ refund()",

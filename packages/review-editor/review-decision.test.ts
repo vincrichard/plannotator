@@ -150,7 +150,7 @@ describe("review decision handler exhaustiveness", () => {
         }
         const body = buildReviewApprovalBody({
           draftGeneration: 1,
-          note: item.composer ? "ship it, but rename the flag" : undefined,
+          ...(item.composer ? { note: "ship it, but rename the flag" } : {}),
           withAnnotations: route.withAnnotations,
           feedbackMarkdown: EXPORT,
           annotations: [NOTE_ANNOTATION],

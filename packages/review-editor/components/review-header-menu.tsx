@@ -35,9 +35,9 @@ export interface CompactReviewAction {
     | "comment"
     | "discard-finish";
   label: string;
-  subtitle?: string;
+  subtitle?: string | undefined;
   onSelect: () => void;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
 }
 
 interface ReviewHeaderMenuProps {
@@ -46,20 +46,20 @@ interface ReviewHeaderMenuProps {
   onCopyAgentInstructions: () => void;
   onToggleFileTree: () => void;
   onToggleSidebar: () => void;
-  onOpenGuide?: () => void;
-  onOpenAnnotations?: () => void;
-  onOpenAI?: () => void;
-  onOpenAgents?: () => void;
-  compactDestination?: CompactReviewDestination;
-  compactActions?: CompactReviewAction[];
+  onOpenGuide?: (() => void) | undefined;
+  onOpenAnnotations?: (() => void) | undefined;
+  onOpenAI?: (() => void) | undefined;
+  onOpenAgents?: (() => void) | undefined;
+  compactDestination?: CompactReviewDestination | undefined;
+  compactActions?: CompactReviewAction[] | undefined;
   isFileTreeOpen: boolean;
   isSidebarOpen: boolean;
-  compactTouchLayout?: boolean;
+  compactTouchLayout?: boolean | undefined;
   agentInstructionsEnabled: boolean;
   appVersion: string;
-  updateInfo?: UpdateInfo | null;
-  origin?: Origin | null;
-  isWSL?: boolean;
+  updateInfo?: UpdateInfo | null | undefined;
+  origin?: Origin | null | undefined;
+  isWSL?: boolean | undefined;
 }
 
 export const ReviewHeaderMenu: React.FC<ReviewHeaderMenuProps> = ({

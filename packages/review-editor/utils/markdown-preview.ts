@@ -252,8 +252,12 @@ export function patchAgreesWithContent(
   const patchLines = patch.split("\n");
   let i = 0;
   while (i < patchLines.length) {
-    const header = HUNK_RE.exec(patchLines[i]);
+    const rawHeader = patchLines[i];
     i += 1;
+    if (rawHeader === undefined) {
+      continue;
+    }
+    const header = HUNK_RE.exec(rawHeader);
     if (!header) {
       continue;
     }
@@ -263,6 +267,9 @@ export function patchAgreesWithContent(
     let newLeft = header[4] == null ? 1 : Number(header[4]);
     while (i < patchLines.length && (oldLeft > 0 || newLeft > 0)) {
       const line = patchLines[i];
+      if (line === undefined) {
+        break;
+      }
       const tag = line === "" ? " " : line[0];
       const text = stripCarriageReturn(line.slice(1));
       if (tag === "\\") {

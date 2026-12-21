@@ -104,7 +104,7 @@ export function resolveCallFlowAnnotationPlacement(
     filePath: "",
     lineStart: 0,
     lineEnd: 0,
-    side: normalizedTargets[0].side,
+    side: normalizedTargets[0]?.side ?? "new",
     targets: normalizedTargets,
   };
 }

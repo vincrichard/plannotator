@@ -171,7 +171,7 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
       toolbar.openLineAnnotation(range);
     });
     await act(async () => {
-      await discussion.send("thread", discussion.drafts.thread);
+      await discussion.send("thread", discussion.drafts.thread ?? "");
       toolbar.handleSubmitAnnotation();
       discussion.setDraft("thread", "");
     });

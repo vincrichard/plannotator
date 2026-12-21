@@ -64,12 +64,13 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
   let shift = 0;
   for (const { start, lines } of shownLines(section)) {
     for (let at = start; at < start + lines.length;) {
-      for (
-        ;
-        next < changes.length && changes[next].from + changes[next].count <= at;
-        next++
-      ) {
-        shift += changes[next].count - changes[next].oldCount;
+      while (next < changes.length) {
+        const c = changes[next];
+        if (!c || c.from + c.count > at) {
+          break;
+        }
+        shift += c.count - c.oldCount;
+        next++;
       }
       const change = changes[next];
       if (change && change.from <= at) {
@@ -109,8 +110,9 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
       merged.push(piece);
     }
   }
-  const header = hunks.length
-    ? source.slice(0, hunks[0].header)
+  const firstHunk = hunks[0];
+  const header = firstHunk
+    ? source.slice(0, firstHunk.header)
     : [
         ...source.filter(Boolean),
         `--- ${formatPatchPathToken("a", file.oldPath ?? file.path)}`,
@@ -142,7 +144,10 @@ export function referenceLineInSnapshot(
     return null;
   }
   const lines = content.split("\n");
-  const quote = { snippet, lineHash };
+  const quote = {
+    snippet,
+    ...(lineHash !== undefined ? { lineHash } : {}),
+  };
   if (matchSourceLine(lines[line - 1], quote) === "line") {
     return line;
   }
@@ -150,5 +155,5 @@ export function referenceLineInSnapshot(
   const matches = lines.flatMap((text, index) =>
     matchSourceLine(text, quote) ? [index + 1] : []
   );
-  return matches.length === 1 ? matches[0] : null;
+  return matches.length === 1 ? (matches[0] ?? null) : null;
 }

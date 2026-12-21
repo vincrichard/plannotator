@@ -28,8 +28,8 @@ function Harness({
   return (
     <EditModeAnnouncementDialog
       isOpen={isOpen}
-      demoVideoSrc={demoVideoSrc}
-      demoPosterSrc={demoPosterSrc}
+      {...(demoVideoSrc !== undefined ? { demoVideoSrc } : {})}
+      {...(demoPosterSrc !== undefined ? { demoPosterSrc } : {})}
       onEnable={() => {
         onEnable?.();
         setIsOpen(false);

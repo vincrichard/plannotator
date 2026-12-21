@@ -173,12 +173,14 @@ export function useAnnotationToolbar({
       form.suggestedCode.trim() ||
       form.conventionalLabel
     ) {
+      const editingAnnotationId = editingRef.current ?? undefined;
+      const tokenSelection = toolbarStateRef.current?.tokenSelection;
       draftStore.set(key, {
         ...form,
-        editingAnnotationId: editingRef.current ?? undefined,
+        ...(editingAnnotationId !== undefined ? { editingAnnotationId } : {}),
         range,
         position: toolbarStateRef.current?.position ?? { top: 0, left: 0 },
-        tokenSelection: toolbarStateRef.current?.tokenSelection,
+        ...(tokenSelection !== undefined ? { tokenSelection } : {}),
       });
       currentDraftKeyRef.current = key;
     } else {
@@ -275,7 +277,11 @@ export function useAnnotationToolbar({
         setDecorations([]);
       }
 
-      setToolbarState({ position, range, tokenSelection });
+      setToolbarState({
+        position,
+        range,
+        ...(tokenSelection !== undefined ? { tokenSelection } : {}),
+      });
       currentDraftKeyRef.current = draftKey(diff, range);
       restoreDraftKeyByDiff.delete(diff);
 
@@ -469,7 +475,7 @@ export function useAnnotationToolbar({
     if (!wasFocused && isFocused && !toolbarStateRef.current) {
       const key = restoreDraftKeyByDiff.get(diff);
       const draft = key ? draftStore.get(key) : undefined;
-      if (!draft) {
+      if (!key || !draft) {
         return;
       }
 
@@ -485,7 +491,9 @@ export function useAnnotationToolbar({
       setToolbarState({
         position: draft.position,
         range: draft.range,
-        tokenSelection: draft.tokenSelection,
+        ...(draft.tokenSelection !== undefined
+          ? { tokenSelection: draft.tokenSelection }
+          : {}),
       });
       currentDraftKeyRef.current = key;
       restoreDraftKeyByDiff.delete(diff);

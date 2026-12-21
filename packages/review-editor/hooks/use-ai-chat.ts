@@ -51,11 +51,15 @@ export function useAIChat({
   const chat = useSharedAIChat({
     context: {
       mode: "code-review",
-      review: { patch, diffType, base: base ?? undefined },
+      review: {
+        patch,
+        ...(diffType !== undefined ? { diffType } : {}),
+        ...(base != null ? { base } : {}),
+      },
     },
-    providerId,
-    model,
-    reasoningEffort,
+    ...(providerId !== undefined ? { providerId } : {}),
+    ...(model !== undefined ? { model } : {}),
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
   });
 
   // View state changes mid-session; the session context is baked once. Read the
@@ -78,9 +82,17 @@ export function useAIChat({
         // The session wrote (or can read) the changes; a pasted patch would stay
         // in its context window for good.
         lastSentContextRef.current = undefined;
-        const contextPreamble = buildSessionReviewIdentity(identityRef.current);
+        const identity = identityRef.current;
+        const contextPreamble = buildSessionReviewIdentity({
+          patch: identity.patch,
+          ...(identity.diffType !== undefined
+            ? { diffType: identity.diffType }
+            : {}),
+          ...(identity.base !== undefined ? { base: identity.base } : {}),
+        });
+        const currentViewing = viewingRef.current;
         return chat.ask({
-          viewing: viewingRef.current,
+          ...(currentViewing !== undefined ? { viewing: currentViewing } : {}),
           contextPreamble,
           ...params,
         });
@@ -95,8 +107,9 @@ export function useAIChat({
         freshSession || (ctx ?? "") !== (lastSentContextRef.current ?? "");
       const contextPreamble = buildReviewContextPreamble(ctx, { changed });
       lastSentContextRef.current = ctx;
+      const currentViewing = viewingRef.current;
       return chat.ask({
-        viewing: viewingRef.current,
+        ...(currentViewing !== undefined ? { viewing: currentViewing } : {}),
         contextPreamble,
         ...params,
       });

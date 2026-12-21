@@ -87,7 +87,12 @@ const CodePreview: React.FC<{
           ? file &&
             matchSourceLine(
               readPatchLines(file.patch, "new", target.line, target.line),
-              { snippet: target.snippet, lineHash: target.lineHash }
+              {
+                snippet: target.snippet,
+                ...(target.lineHash !== undefined
+                  ? { lineHash: target.lineHash }
+                  : {}),
+              }
             )
             ? target.line
             : null
@@ -147,7 +152,7 @@ const CodePreview: React.FC<{
               isActive,
               unchanged: preview.isWholeFile,
               fileContents: preview.fileContents,
-              source: changedFile,
+              ...(changedFile !== undefined ? { source: changedFile } : {}),
             }}
           />
         </div>
@@ -341,10 +346,14 @@ export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
             key={`${selectedLocation.filePath}:${state.snapshotId ?? ""}:${state.reviewBase ?? ""}:${state.activeDiffBase ?? ""}`}
             target={selectedLocation}
             isActive={isActive}
-            section={section}
-            changedFile={
-              section?.file ?? owners?.get(selectedLocation.filePath)
-            }
+            {...(section !== undefined ? { section } : {})}
+            {...(() => {
+              const resolvedChangedFile =
+                section?.file ?? owners?.get(selectedLocation.filePath);
+              return resolvedChangedFile !== undefined
+                ? { changedFile: resolvedChangedFile }
+                : {};
+            })()}
           />
         ) : (
           <div className="text-muted-foreground p-3 text-xs">

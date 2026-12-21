@@ -43,11 +43,8 @@ describe("shouldRepairPanelPair", () => {
     // Failure caught: the repair firing for the new default profile — a
     // reviewer who never chose anything has no persisted view at all, and
     // `tree` is not the half of the pair that forces since-base.
-    expect(
-      shouldRepairPanelPair({
-        ...conflictedPair,
-        persistedPanelView: undefined,
-      })
-    ).toBe(false);
+    const { persistedPanelView: _omitted, ...withoutPersistedView } =
+      conflictedPair;
+    expect(shouldRepairPanelPair(withoutPersistedView)).toBe(false);
   });
 });

@@ -33,35 +33,43 @@ interface AITabProps {
   messages: AIChatEntry[];
   isCreatingSession: boolean;
   isStreaming: boolean;
-  activeFilePath?: string;
-  scrollToQuestionId?: string | null;
+  activeFilePath?: string | undefined;
+  scrollToQuestionId?: string | null | undefined;
   onScrollToLines: (
     filePath: string,
     lineStart: number,
     lineEnd: number,
     side: "old" | "new"
   ) => void;
-  onAskGeneral?: (question: string) => void;
+  onAskGeneral?: ((question: string) => void) | undefined;
   /** Stop the in-flight answer. When provided, the input shows a Stop button while streaming. */
-  onStop?: () => void;
-  permissionRequests?: PendingPermission[];
-  onRespondToPermission?: (requestId: string, allow: boolean) => void;
-  aiProviders?: AIProviderOption[];
-  aiConfig?: {
-    providerId: string | null;
-    model: string | null;
-    reasoningEffort?: string | null;
-  };
-  onAIConfigChange?: (config: {
-    providerId?: string | null;
-    model?: string | null;
-    reasoningEffort?: string | null;
-  }) => void;
-  hasAISession?: boolean;
+  onStop?: (() => void) | undefined;
+  permissionRequests?: PendingPermission[] | undefined;
+  onRespondToPermission?:
+    | ((requestId: string, allow: boolean) => void)
+    | undefined;
+  aiProviders?: AIProviderOption[] | undefined;
+  aiConfig?:
+    | {
+        providerId: string | null;
+        model: string | null;
+        reasoningEffort?: string | null;
+      }
+    | undefined;
+  onAIConfigChange?:
+    | ((config: {
+        providerId?: string | null;
+        model?: string | null;
+        reasoningEffort?: string | null;
+      }) => void)
+    | undefined;
+  hasAISession?: boolean | undefined;
   /** "Ask this session": the reviewer's choice on a busy answer. */
-  onSessionAskAction?: (questionId: string, action: SessionAskAction) => void;
+  onSessionAskAction?:
+    | ((questionId: string, action: SessionAskAction) => void)
+    | undefined;
   /** Optional note on how to get "Ask this session" (askSessionSetupHint). */
-  askSessionSetupHint?: string | null;
+  askSessionSetupHint?: string | null | undefined;
 }
 
 interface FileGroup {
@@ -249,7 +257,9 @@ export const AITab: React.FC<AITabProps> = ({
             onAIConfigChange?.({ reasoningEffort: effort })
           }
           hasSession={hasAISession}
-          setupHint={askSessionSetupHint}
+          {...(askSessionSetupHint !== undefined
+            ? { setupHint: askSessionSetupHint }
+            : {})}
         />
         {onAskGeneral && (
           <GeneralInput
@@ -258,7 +268,7 @@ export const AITab: React.FC<AITabProps> = ({
             onSubmit={handleGeneralSubmit}
             disabled={isStreaming}
             isStreaming={isStreaming}
-            onStop={onStop}
+            {...(onStop !== undefined ? { onStop } : {})}
             observationOnly={listenOnly}
           />
         )}
@@ -371,9 +381,13 @@ export const AITab: React.FC<AITabProps> = ({
                 requestId={perm.requestId}
                 toolName={perm.toolName}
                 toolInput={perm.toolInput}
-                title={perm.title}
-                displayName={perm.displayName}
-                description={perm.description}
+                {...(perm.title !== undefined ? { title: perm.title } : {})}
+                {...(perm.displayName !== undefined
+                  ? { displayName: perm.displayName }
+                  : {})}
+                {...(perm.description !== undefined
+                  ? { description: perm.description }
+                  : {})}
                 onRespond={onRespondToPermission ?? (() => {})}
               />
             ))}
@@ -392,7 +406,9 @@ export const AITab: React.FC<AITabProps> = ({
           onAIConfigChange?.({ reasoningEffort: effort })
         }
         hasSession={hasAISession}
-        setupHint={askSessionSetupHint}
+        {...(askSessionSetupHint !== undefined
+          ? { setupHint: askSessionSetupHint }
+          : {})}
       />
 
       {/* General question input */}
@@ -403,7 +419,7 @@ export const AITab: React.FC<AITabProps> = ({
           onSubmit={handleGeneralSubmit}
           disabled={isStreaming}
           isStreaming={isStreaming}
-          onStop={onStop}
+          {...(onStop !== undefined ? { onStop } : {})}
           observationOnly={listenOnly}
         />
       )}

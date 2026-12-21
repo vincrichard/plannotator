@@ -85,7 +85,10 @@ export function useAutoViewed({
 }: UseAutoViewedOptions): UseAutoViewedResult {
   const trackerRef = useRef<AutoViewedTracker | null>(null);
   if (trackerRef.current === null) {
-    trackerRef.current = new AutoViewedTracker({ enabled, dwellMs });
+    trackerRef.current = new AutoViewedTracker({
+      enabled,
+      ...(dwellMs !== undefined ? { dwellMs } : {}),
+    });
   }
   const tracker = trackerRef.current;
 

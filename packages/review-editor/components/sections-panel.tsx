@@ -58,77 +58,77 @@ interface SectionItem {
 interface SectionsPanelProps {
   files: DiffFile[];
   sections: SinceBaseSections;
-  width?: number;
+  width?: number | undefined;
   activeFileIndex: number;
   /** File currently visible while scrolling the all-files surface — soft
    * highlight (same treatment as the tree view). */
-  scrollHighlightIndex?: number;
+  scrollHighlightIndex?: number | undefined;
   onSelectFile: (index: number) => void;
-  onDoubleClickFile?: (index: number) => void;
+  onDoubleClickFile?: ((index: number) => void) | undefined;
   /** j/k/arrows/Home/End file navigation (disabled while modals are open). */
-  enableKeyboardNav?: boolean;
+  enableKeyboardNav?: boolean | undefined;
   annotations: CodeAnnotation[];
   viewedFiles: Set<string>;
-  onToggleViewed?: (filePath: string) => void;
-  hideViewedFiles?: boolean;
-  onToggleHideViewed?: () => void;
-  showViewedControls?: boolean;
-  onToggleShowViewedControls?: () => void;
+  onToggleViewed?: ((filePath: string) => void) | undefined;
+  hideViewedFiles?: boolean | undefined;
+  onToggleHideViewed?: (() => void) | undefined;
+  showViewedControls?: boolean | undefined;
+  onToggleShowViewedControls?: (() => void) | undefined;
   /** EFFECTIVE staged set from useGitAdd (sidecar + session overrides).
    *  REQUIRED and the ONLY staging source surfaces may render from — the
    *  sidecar's own `staged` flag is a snapshot and must never be ORed in. */
   stagedFiles: Set<string>;
-  stagingFile?: string | null;
-  canStage?: boolean;
-  onStageFile?: (filePath: string) => void;
-  showStageControls?: boolean;
-  onToggleShowStageControls?: () => void;
-  autoViewed?: boolean;
-  onToggleAutoViewed?: () => void;
-  isLoadingDiff?: boolean;
+  stagingFile?: string | null | undefined;
+  canStage?: boolean | undefined;
+  onStageFile?: ((filePath: string) => void) | undefined;
+  showStageControls?: boolean | undefined;
+  onToggleShowStageControls?: (() => void) | undefined;
+  autoViewed?: boolean | undefined;
+  onToggleAutoViewed?: (() => void) | undefined;
+  isLoadingDiff?: boolean | undefined;
   /** Base picker ("vs origin/main" affordance). */
-  availableBranches?: AvailableBranches;
-  selectedBase?: string;
-  detectedBase?: string;
-  onSelectBase?: (branch: string) => void;
-  compareTarget?: CompareTargetConfig;
-  recentCommits?: RecentCommit[];
+  availableBranches?: AvailableBranches | undefined;
+  selectedBase?: string | undefined;
+  detectedBase?: string | undefined;
+  onSelectBase?: ((branch: string) => void) | undefined;
+  compareTarget?: CompareTargetConfig | undefined;
+  recentCommits?: RecentCommit[] | undefined;
   /** Panel view switcher (Git status / Commits / Tree), same header slot in
    * every view. */
   onSelectPanelView: (view: "sections" | "commits" | "tree") => void;
   /** Offer the Commits segment (git-local sessions only). */
-  showCommitsOption?: boolean;
+  showCommitsOption?: boolean | undefined;
   /** All files nav row — the review's landing view, listed first. */
-  onSelectAllFiles?: () => void;
-  isAllFilesActive?: boolean;
+  onSelectAllFiles?: (() => void) | undefined;
+  isAllFilesActive?: boolean | undefined;
   /** Semantic diff nav row (same as tree view). */
-  onSelectSemanticDiff?: () => void;
-  isSemanticDiffActive?: boolean;
-  semanticDiffAvailable?: boolean;
-  onSelectCallFlow?: () => void;
-  isCallFlowActive?: boolean;
-  callFlowEnabled?: boolean;
-  callFlowCount?: number;
-  callFlowLoading?: boolean;
-  callFlowError?: boolean;
+  onSelectSemanticDiff?: (() => void) | undefined;
+  isSemanticDiffActive?: boolean | undefined;
+  semanticDiffAvailable?: boolean | undefined;
+  onSelectCallFlow?: (() => void) | undefined;
+  isCallFlowActive?: boolean | undefined;
+  callFlowEnabled?: boolean | undefined;
+  callFlowCount?: number | undefined;
+  callFlowLoading?: boolean | undefined;
+  callFlowError?: boolean | undefined;
   /** Footer copy-diffs. */
-  onCopyRawDiff?: () => void;
-  canCopyRawDiff?: boolean;
-  copyRawDiffStatus?: "idle" | "success" | "error";
+  onCopyRawDiff?: (() => void) | undefined;
+  canCopyRawDiff?: boolean | undefined;
+  copyRawDiffStatus?: "idle" | "success" | "error" | undefined;
   /** Diff-content search — same wiring as the tree view. */
-  searchQuery?: string;
-  isSearchOpen?: boolean;
-  isSearchPending?: boolean;
-  searchInputRef?: React.RefObject<HTMLInputElement | null>;
-  onOpenSearch?: () => void;
-  onSearchChange?: (value: string) => void;
-  onSearchClear?: () => void;
-  onSearchClose?: () => void;
-  searchGroups?: ReviewSearchFileGroup[];
-  searchMatches?: ReviewSearchMatch[];
-  activeSearchMatchId?: string | null;
-  onSelectSearchMatch?: (matchId: string) => void;
-  onStepSearchMatch?: (direction: 1 | -1) => void;
+  searchQuery?: string | undefined;
+  isSearchOpen?: boolean | undefined;
+  isSearchPending?: boolean | undefined;
+  searchInputRef?: React.RefObject<HTMLInputElement | null> | undefined;
+  onOpenSearch?: (() => void) | undefined;
+  onSearchChange?: ((value: string) => void) | undefined;
+  onSearchClear?: (() => void) | undefined;
+  onSearchClose?: (() => void) | undefined;
+  searchGroups?: ReviewSearchFileGroup[] | undefined;
+  searchMatches?: ReviewSearchMatch[] | undefined;
+  activeSearchMatchId?: string | null | undefined;
+  onSelectSearchMatch?: ((matchId: string) => void) | undefined;
+  onStepSearchMatch?: ((direction: 1 | -1) => void) | undefined;
 }
 
 const MIN_COMMITTED_ROWS = 3;
@@ -148,8 +148,8 @@ const SectionRow: React.FC<{
   isViewed: boolean;
   annotationCount: number;
   onSelect: () => void;
-  onDoubleClick?: () => void;
-  onToggleViewed?: () => void;
+  onDoubleClick?: (() => void) | undefined;
+  onToggleViewed?: (() => void) | undefined;
   showViewedControl: boolean;
   showStageButton: boolean;
   showStageControl: boolean;
@@ -158,7 +158,7 @@ const SectionRow: React.FC<{
   reserveStageSlot: boolean;
   isStaged: boolean;
   isStaging: boolean;
-  onStage?: () => void;
+  onStage?: (() => void) | undefined;
 }> = ({
   item,
   isActive,
@@ -217,7 +217,7 @@ const SectionRow: React.FC<{
           ) : null)}
         <ChangeTypeLetter
           status={file.status}
-          oldPath={file.oldPath}
+          {...(file.oldPath !== undefined ? { oldPath: file.oldPath } : {})}
           untracked={item.group === "untracked"}
         />
         <TruncatedPath path={file.path} />
@@ -508,20 +508,31 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
       const pos = visualOrder.indexOf(activeFileIndex);
       if (e.key === "j" || e.key === "ArrowDown") {
         e.preventDefault();
-        onSelectFile(
+        const targetIndex =
           visualOrder[
             pos < visualOrder.length - 1 ? pos + 1 : pos === -1 ? 0 : pos
-          ]
-        );
+          ];
+        if (targetIndex !== undefined) {
+          onSelectFile(targetIndex);
+        }
       } else if (e.key === "k" || e.key === "ArrowUp") {
         e.preventDefault();
-        onSelectFile(visualOrder[pos > 0 ? pos - 1 : 0]);
+        const targetIndex = visualOrder[pos > 0 ? pos - 1 : 0];
+        if (targetIndex !== undefined) {
+          onSelectFile(targetIndex);
+        }
       } else if (e.key === "Home") {
         e.preventDefault();
-        onSelectFile(visualOrder[0]);
+        const targetIndex = visualOrder[0];
+        if (targetIndex !== undefined) {
+          onSelectFile(targetIndex);
+        }
       } else if (e.key === "End") {
         e.preventDefault();
-        onSelectFile(visualOrder[visualOrder.length - 1]);
+        const targetIndex = visualOrder[visualOrder.length - 1];
+        if (targetIndex !== undefined) {
+          onSelectFile(targetIndex);
+        }
       }
     };
     window.addEventListener("keydown", handler);
@@ -647,7 +658,7 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
       inputRef={searchInputRef}
       query={searchQuery}
       resultCount={searchMatches.length}
-      isPending={isSearchPending}
+      isPending={Boolean(isSearchPending)}
       onChange={(value) => {
         onSearchChange?.(value);
       }}

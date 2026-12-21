@@ -24,7 +24,9 @@ const files: DiffFile[] = [
 ];
 
 function target(
-  overrides: Partial<CallFlowAnnotationTarget> = {}
+  overrides: Partial<
+    Extract<CallFlowAnnotationTarget, { lineStart: number }>
+  > = {}
 ): CallFlowAnnotationTarget {
   return {
     treePath: "entry:0/step:0",
@@ -78,17 +80,14 @@ describe("resolveCallFlowAnnotationPlacement", () => {
   });
 
   test("keeps a source-less structural step as review-scoped feedback", () => {
+    const sourceless: CallFlowAnnotationTarget = {
+      treePath: "entry:0/step:0",
+      entry: "entry()",
+      label: "existing()",
+      side: "new",
+    };
     expect(
-      resolveCallFlowAnnotationPlacement(
-        [
-          target({
-            filePath: undefined,
-            lineStart: undefined,
-            lineEnd: undefined,
-          }),
-        ],
-        files
-      )
+      resolveCallFlowAnnotationPlacement([sourceless], files)
     ).toMatchObject({
       scope: "general",
       filePath: "",
