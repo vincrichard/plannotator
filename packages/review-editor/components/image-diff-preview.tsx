@@ -286,17 +286,24 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
   // Re-measure the virtualized item whenever this block's own height changes
   // (layout flip, error line). Pane heights are fixed, so image decode alone
   // never changes it. The fallback notices re-measure themselves.
+  const onHeightChangeRef = useRef(onHeightChange);
+  onHeightChangeRef.current = onHeightChange;
   const lastHeight = useRef<number>(-1);
   useLayoutEffect(() => {
     const el = rootRef.current;
-    if (!el || !onHeightChange) {
+    if (
+      mode === "fallback" ||
+      mode === "too-large" ||
+      !el ||
+      !onHeightChangeRef.current
+    ) {
       return;
     }
     const report = () => {
       const { height } = el.getBoundingClientRect();
       if (height !== lastHeight.current) {
         lastHeight.current = height;
-        onHeightChange();
+        onHeightChangeRef.current?.();
       }
     };
     report();
@@ -308,7 +315,6 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
     return () => {
       observer.disconnect();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
   if (mode === "fallback") {

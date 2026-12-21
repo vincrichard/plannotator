@@ -1,4 +1,4 @@
-import React, { useLayoutEffect } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 
 /**
  * Says why a file's card has no diff in it.
@@ -13,11 +13,12 @@ export const BinaryFileNotice: React.FC<{
    *  slot heights are not auto-observed. */
   onHeightChange?: () => void;
 }> = ({ onHeightChange }) => {
+  const onHeightChangeRef = useRef(onHeightChange);
+  onHeightChangeRef.current = onHeightChange;
   // Before paint, so the host re-measures without a one-frame overlap with the
   // content below.
   useLayoutEffect(() => {
-    onHeightChange?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    onHeightChangeRef.current?.();
   }, []);
 
   return (

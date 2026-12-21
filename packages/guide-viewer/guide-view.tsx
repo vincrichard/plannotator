@@ -227,26 +227,38 @@ export const GuideView: React.FC<GuideViewProps> = ({
         }
       : rawRevealTarget;
 
+  const revealFocusRef = useRef({ onFocusFile, revealTarget });
+  revealFocusRef.current = { onFocusFile, revealTarget };
+  const revealFilePath = revealTarget?.filePath;
+  const revealToken = revealTarget?.token;
   useEffect(() => {
-    if (!revealTarget) {
+    const currentTarget = revealFocusRef.current.revealTarget;
+    if (
+      revealFilePath === undefined ||
+      revealToken === undefined ||
+      !currentTarget
+    ) {
       return;
     }
-    if ("blockId" in revealTarget && typeof revealTarget.blockId === "string") {
-      setFocusedBlock(revealTarget.blockId);
+    if (
+      "blockId" in currentTarget &&
+      typeof currentTarget.blockId === "string"
+    ) {
+      setFocusedBlock(currentTarget.blockId);
     }
-    onFocusFile(revealTarget.filePath);
+    revealFocusRef.current.onFocusFile(revealFilePath);
     // Token identifies a navigation event; callback identity must not replay it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revealTarget?.filePath, revealTarget?.token]);
+  }, [revealFilePath, revealToken]);
 
+  const onHostRevealFile = host.onRevealFile;
   const handleRequestReveal = useCallback(
     (filePath: string, blockId?: string) => {
       if (blockId) {
         setFocusedBlock(blockId);
       }
       onFocusFile(filePath);
-      if (host.onRevealFile && !blockId) {
-        host.onRevealFile(filePath);
+      if (onHostRevealFile && !blockId) {
+        onHostRevealFile(filePath);
       } else {
         localRevealTokenRef.current += 1;
         setLocalRevealTarget({
@@ -256,7 +268,7 @@ export const GuideView: React.FC<GuideViewProps> = ({
         });
       }
     },
-    [onFocusFile, host.onRevealFile]
+    [onFocusFile, onHostRevealFile]
   );
 
   // Search results are global to the review, but an offscreen guide file has no
@@ -264,23 +276,33 @@ export const GuideView: React.FC<GuideViewProps> = ({
   // same reveal channel as outline/sidebar jumps so its chapter opens, its shell
   // mounts, and the target viewer becomes active before line navigation runs.
   const { activeSearchMatch } = host;
+  const searchRevealContextRef = useRef({ activeSearchMatch, blocks });
+  searchRevealContextRef.current = { activeSearchMatch, blocks };
+  const activeSearchMatchId = activeSearchMatch?.id;
+  const activeSearchMatchFilePath = activeSearchMatch?.filePath;
   useEffect(() => {
-    if (!activeSearchMatch) {
+    const { activeSearchMatch: currentMatch, blocks: currentBlocks } =
+      searchRevealContextRef.current;
+    if (
+      activeSearchMatchId === undefined ||
+      activeSearchMatchFilePath === undefined ||
+      !currentMatch
+    ) {
       return;
     }
-    const matchingBlock = blocks.find(
+    const matchingBlock = currentBlocks.find(
       (block) =>
-        block.file.path === activeSearchMatch.filePath &&
-        (!activeSearchMatch.lineNumber ||
+        block.file.path === activeSearchMatchFilePath &&
+        (!currentMatch.lineNumber ||
           isLineRangeInPatch(
             block.file.patch,
-            activeSearchMatch.lineNumber,
-            activeSearchMatch.lineNumber,
-            activeSearchMatch.side === "deletion" ? "old" : "new"
+            currentMatch.lineNumber,
+            currentMatch.lineNumber,
+            currentMatch.side === "deletion" ? "old" : "new"
           ))
     );
-    handleRequestReveal(activeSearchMatch.filePath, matchingBlock?.id);
-  }, [activeSearchMatch?.id, activeSearchMatch?.filePath, handleRequestReveal]);
+    handleRequestReveal(activeSearchMatchFilePath, matchingBlock?.id);
+  }, [activeSearchMatchId, activeSearchMatchFilePath, handleRequestReveal]);
 
   const unplacedSection = useMemo<GuideSection | null>(
     () =>

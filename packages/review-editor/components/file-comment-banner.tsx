@@ -54,16 +54,20 @@ export const FileCommentCard: React.FC<{
   // Tell the owner to re-measure when our height changes — in the all-files view
   // these cards live in Pierre's custom-header portal, whose height isn't auto-
   // observed; without this, expanding/editing overlaps the content below.
-  const mounted = useRef(false);
+  const onHeightChangeRef = useRef(onHeightChange);
+  onHeightChangeRef.current = onHeightChange;
+  const prevLayoutRef = useRef({ collapsed, isEditing });
   // Layout effect (before paint) so the re-measure lands without a one-frame
   // overlap when the card grows/shrinks.
   useLayoutEffect(() => {
-    if (mounted.current) {
-      onHeightChange?.();
-    } else {
-      mounted.current = true;
+    if (
+      prevLayoutRef.current.collapsed === collapsed &&
+      prevLayoutRef.current.isEditing === isEditing
+    ) {
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    prevLayoutRef.current = { collapsed, isEditing };
+    onHeightChangeRef.current?.();
   }, [collapsed, isEditing]);
 
   const saveEdit = () => {

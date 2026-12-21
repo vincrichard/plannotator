@@ -1,5 +1,5 @@
 import { OVERSIZED_REVIEW_STUB_LIMIT_LABEL } from "@plannotator/shared/diff-paths";
-import React, { useLayoutEffect } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 
 /**
  * Why an oversized file's card has no diff in it.
@@ -14,11 +14,12 @@ export const OversizedFileNotice: React.FC<{
    *  heights are not auto-observed). */
   onHeightChange?: () => void;
 }> = ({ onHeightChange }) => {
+  const onHeightChangeRef = useRef(onHeightChange);
+  onHeightChangeRef.current = onHeightChange;
   // Layout effect (before paint) so the host re-measures without a one-frame
   // overlap with the content below.
   useLayoutEffect(() => {
-    onHeightChange?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    onHeightChangeRef.current?.();
   }, []);
 
   return (

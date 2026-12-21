@@ -704,25 +704,30 @@ const ReviewApp: React.FC = () => {
   }, [diffFontFamily, diffFontSize, diffTabSize]);
 
   const reviewSidebar = useSidebar<ReviewSidebarTab>(false, "annotations");
+  const {
+    isOpen: isReviewSidebarOpen,
+    open: openReviewSidebar,
+    close: closeReviewSidebar,
+  } = reviewSidebar;
   const [isFileTreeOpen, setIsFileTreeOpen] = useState(true);
   const [isCompactNavigatorOpen, setIsCompactNavigatorOpen] = useState(false);
   const isNavigatorOpen = isCompactTouchLayout
     ? isCompactNavigatorOpen
     : isFileTreeOpen;
   const isCompactTransientSurfaceOpen =
-    isCompactTouchLayout && (isCompactNavigatorOpen || reviewSidebar.isOpen);
+    isCompactTouchLayout && (isCompactNavigatorOpen || isReviewSidebarOpen);
   const toggleNavigator = useCallback(() => {
     if (isCompactTouchLayout) {
       setIsCompactNavigatorOpen((isOpen) => {
         if (!isOpen) {
-          reviewSidebar.close();
+          closeReviewSidebar();
         }
         return !isOpen;
       });
       return;
     }
     setIsFileTreeOpen((isOpen) => !isOpen);
-  }, [isCompactTouchLayout, reviewSidebar.close]);
+  }, [isCompactTouchLayout, closeReviewSidebar]);
 
   useEffect(() => {
     if (isCompactTouchLayout && reviewSidebar.isOpen) {
@@ -1917,16 +1922,20 @@ const ReviewApp: React.FC = () => {
     discussions.supported,
   ]);
 
-  const handleViewAIResponse = useCallback((questionId?: string) => {
-    reviewSidebar.open("ai");
-    if (questionId) {
-      setScrollToQuestionId(questionId);
-      setTimeout(() => {
-        setScrollToQuestionId(null);
-      }, 500);
-    }
-  }, []);
+  const handleViewAIResponse = useCallback(
+    (questionId?: string) => {
+      openReviewSidebar("ai");
+      if (questionId) {
+        setScrollToQuestionId(questionId);
+        setTimeout(() => {
+          setScrollToQuestionId(null);
+        }, 500);
+      }
+    },
+    [openReviewSidebar]
+  );
 
+  const selectCodeNav = codeNav.select;
   const handleScrollToAILines = useCallback(
     (
       filePath: string,
@@ -1940,7 +1949,7 @@ const ReviewApp: React.FC = () => {
       }
       if (!guideOpen && !files.some((file) => file.path === filePath)) {
         showReferences(null);
-        codeNav.select({ filePath, line: lineStart, side });
+        selectCodeNav({ filePath, line: lineStart, side });
         return;
       }
       // While the guide takeover is open, the dock is only CSS-hidden — the
@@ -1964,7 +1973,7 @@ const ReviewApp: React.FC = () => {
         side: side === "new" ? "additions" : "deletions",
       });
     },
-    [showDiffFile, guideOpen, files, showReferences, codeNav.select]
+    [showDiffFile, guideOpen, files, showReferences, selectCodeNav]
   );
 
   // AI messages overlapping the current selection in a GIVEN file (toolbar
@@ -2003,14 +2012,17 @@ const ReviewApp: React.FC = () => {
   const [scrollToQuestionId, setScrollToQuestionId] = useState<string | null>(
     null
   );
-  const handleClickAIMarker = useCallback((questionId: string) => {
-    setScrollToQuestionId(questionId);
-    reviewSidebar.open("ai");
-    // Clear after a tick so it can re-trigger for the same question
-    setTimeout(() => {
-      setScrollToQuestionId(null);
-    }, 500);
-  }, []);
+  const handleClickAIMarker = useCallback(
+    (questionId: string) => {
+      setScrollToQuestionId(questionId);
+      openReviewSidebar("ai");
+      // Clear after a tick so it can re-trigger for the same question
+      setTimeout(() => {
+        setScrollToQuestionId(null);
+      }, 500);
+    },
+    [openReviewSidebar]
+  );
 
   // General AI question from sidebar input
   const handleAskGeneral = useCallback(
@@ -2362,13 +2374,14 @@ const ReviewApp: React.FC = () => {
     },
     [startTokenHover]
   );
+  const clearCodeNav = codeNav.clear;
   useEffect(() => {
     if (referencesAvailable) {
       return;
     }
-    codeNav.clear();
+    clearCodeNav();
     dockApi?.getPanel(REVIEW_CODE_NAV_PANEL_ID)?.api.close();
-  }, [referencesAvailable, codeNav.clear, dockApi]);
+  }, [referencesAvailable, clearCodeNav, dockApi]);
   // Turning cards off (or losing the workspace gate) with one already open
   // would otherwise leave it standing over the diff with nothing left to
   // close it: the handler props are gone, so no leave event can arrive.
@@ -2423,6 +2436,8 @@ const ReviewApp: React.FC = () => {
   // File-aware Ask AI: the all-files surface resolves the owning file itself
   // (its toolbar selection lives in a file the single-file panel may never
   // have focused), so it must NOT go through activeFileIndex.
+  const { supported: discussionsSupported, create: createDiscussion } =
+    discussions;
   const handleAskAIForFile = useCallback(
     (
       filePath: string,
@@ -2448,7 +2463,7 @@ const ReviewApp: React.FC = () => {
         side
       );
 
-      if (discussions.supported) {
+      if (discussionsSupported) {
         const {
           id: _id,
           type: _type,
@@ -2476,7 +2491,7 @@ const ReviewApp: React.FC = () => {
           fromFile || selectedDiffContext(file.patch, anchor) || selectedCode;
         const fileOccurrence =
           selection?.fileOccurrence ?? fileOccurrences(files).get(file);
-        return discussions.create(
+        return createDiscussion(
           anchor,
           question,
           code || undefined,
@@ -2500,8 +2515,8 @@ const ReviewApp: React.FC = () => {
       files,
       focusedOrFirstFile,
       pendingSelection,
-      discussions.supported,
-      discussions.create,
+      discussionsSupported,
+      createDiscussion,
       withPRContext,
     ]
   );
@@ -3029,8 +3044,8 @@ const ReviewApp: React.FC = () => {
           setShowExportModal(false);
         } else if (isCompactTouchLayout && isCompactNavigatorOpen) {
           setIsCompactNavigatorOpen(false);
-        } else if (isCompactTouchLayout && reviewSidebar.isOpen) {
-          reviewSidebar.close();
+        } else if (isCompactTouchLayout && isReviewSidebarOpen) {
+          closeReviewSidebar();
         } else if (isSearchOpen) {
           if (searchQuery) {
             clearSearch();
@@ -3066,7 +3081,7 @@ const ReviewApp: React.FC = () => {
           e.preventDefault();
           if (isCompactTouchLayout && !guideOpen) {
             setIsCompactNavigatorOpen(false);
-            reviewSidebar.close();
+            closeReviewSidebar();
           }
           setGuideOpen((prev) => !prev);
         }
@@ -3078,10 +3093,10 @@ const ReviewApp: React.FC = () => {
         !isTypingTarget(e.target)
       ) {
         e.preventDefault();
-        if (reviewSidebar.isOpen) {
-          reviewSidebar.close();
+        if (isReviewSidebarOpen) {
+          closeReviewSidebar();
         } else {
-          reviewSidebar.open();
+          openReviewSidebar();
         }
       }
     };
@@ -3090,11 +3105,11 @@ const ReviewApp: React.FC = () => {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     showExportModal,
     showDestinationMenu,
     isSearchOpen,
+    searchInputRef,
     searchQuery,
     searchMatches,
     isSearchPending,
@@ -3105,10 +3120,9 @@ const ReviewApp: React.FC = () => {
     aiUIEnabled,
     hasSearchableFiles,
     showCommitsPanel,
-    reviewSidebar.isOpen,
-    reviewSidebar.open,
-    reviewSidebar.close,
-    isFileTreeOpen,
+    isReviewSidebarOpen,
+    openReviewSidebar,
+    closeReviewSidebar,
     guideOpen,
     isCompactTouchLayout,
     isCompactNavigatorOpen,
@@ -3116,6 +3130,20 @@ const ReviewApp: React.FC = () => {
   ]);
 
   // Load diff content - try API first, fall back to demo
+  const initialDiffLoadRef = useRef({
+    agentTool,
+    applySnapshot,
+    lifecycle,
+    updateCheckSetting,
+    updatePRSession,
+  });
+  initialDiffLoadRef.current = {
+    agentTool,
+    applySnapshot,
+    lifecycle,
+    updateCheckSetting,
+    updatePRSession,
+  };
   useEffect(() => {
     fetch("/api/diff")
       .then((res) => {
@@ -3167,8 +3195,9 @@ const ReviewApp: React.FC = () => {
             autoUpdateActive?: boolean;
           }
         ) => {
+          const initialLoad = initialDiffLoadRef.current;
           adoptServerSession(data.serverSession);
-          await lifecycle.load(data.reviewLifecycle);
+          await initialLoad.lifecycle.load(data.reviewLifecycle);
           apiModeRef.current = true;
           // Initialize config store with server-provided values (config file > cookie > default)
           configStore.init(data.serverConfig);
@@ -3182,13 +3211,13 @@ const ReviewApp: React.FC = () => {
               ? { env: data.serverConfig.autoUpdateEnv }
               : undefined
           );
-          agentTool.adopt(data.serverConfig);
+          initialLoad.agentTool.adopt(data.serverConfig);
           setAutoUpdateActive(data.autoUpdateActive === true);
           setAutoUpdateNotice(parseAutoUpdateNotice(data.autoUpdateNotice));
           setUpdateAdvert(parseUpdateAdvert(data.updateAvailable));
-          updateCheckSetting.adopt(data.serverConfig);
+          initialLoad.updateCheckSetting.adopt(data.serverConfig);
           setAiEnabled(data.aiEnabled !== false);
-          applySnapshot(data);
+          initialLoad.applySnapshot(data);
           setReviewMode(data.mode ?? null);
           setWorkspaceDiffOptions(
             data.mode === "workspace" ? (data.diffOptions ?? []) : null
@@ -3229,7 +3258,7 @@ const ReviewApp: React.FC = () => {
           if (data.repoInfo) {
             setRepoInfo(data.repoInfo);
           }
-          updatePRSession({
+          initialLoad.updatePRSession({
             ...(data.prMetadata && { prMetadata: data.prMetadata }),
             ...(data.prStackInfo !== undefined && {
               prStackInfo: data.prStackInfo,
@@ -3272,7 +3301,10 @@ const ReviewApp: React.FC = () => {
       .catch(() => {
         // Not in API mode - use demo content
         setAiEnabled(true);
-        applySnapshot({ rawPatch: DEMO_DIFF, gitRef: "demo" });
+        initialDiffLoadRef.current.applySnapshot({
+          rawPatch: DEMO_DIFF,
+          gitRef: "demo",
+        });
         setWorkspaceDiffOptions(null);
         setSemanticDiffAvailable(false);
         setCallFlowAdvert({
@@ -4527,7 +4559,7 @@ const ReviewApp: React.FC = () => {
       }
       await fetchDiffSwitch(fullDiffType, baseOverride);
     },
-    [diffType, activeWorktreePath, fetchDiffSwitch, gitContext]
+    [diffType, activeDiffBase, activeWorktreePath, fetchDiffSwitch, gitContext]
   );
 
   // Toggling to Sections means "show me the since-base review" — if another
@@ -4807,17 +4839,36 @@ const ReviewApp: React.FC = () => {
 
   // Re-fetch diff when hideWhitespace toggles so the server applies git diff -w.
   // Preserves the active file since only whitespace hunks change.
+  const hideWhitespaceSyncRef = useRef({
+    diffType,
+    fetchDiffSwitch,
+    gitContext,
+    selectedBase,
+  });
+  hideWhitespaceSyncRef.current = {
+    diffType,
+    fetchDiffSwitch,
+    gitContext,
+    selectedBase,
+  };
   const hideWhitespaceInitialized = useRef(false);
   useEffect(() => {
-    if (!origin || (!gitContext && reviewMode !== "workspace")) {
+    const current = hideWhitespaceSyncRef.current;
+    if (
+      typeof diffHideWhitespace !== "boolean" ||
+      !origin ||
+      (!current.gitContext && reviewMode !== "workspace")
+    ) {
       return;
     }
     if (!hideWhitespaceInitialized.current) {
       hideWhitespaceInitialized.current = true;
       return;
     }
-    fetchDiffSwitch(diffType, selectedBase, { preserveFile: true });
-  }, [diffHideWhitespace, origin, reviewMode]); // eslint-disable-line react-hooks/exhaustive-deps
+    current.fetchDiffSwitch(current.diffType, current.selectedBase, {
+      preserveFile: true,
+    });
+  }, [diffHideWhitespace, origin, reviewMode]);
 
   // --- Diff staleness ---------------------------------------------------------
   // Files changing mid-review (an agent editing/committing while the user
@@ -4876,8 +4927,9 @@ const ReviewApp: React.FC = () => {
     } finally {
       setIsFetchingBase(false);
     }
-  }, [diffType, selectedBase, fetchDiffSwitch]);
+  }, [diffType, selectedBase, fetchDiffSwitch, setBaseBehindRemote]);
 
+  const refreshCommitsView = commitsView.refresh;
   const handleRefreshStaleDiff = useCallback(() => {
     if (prMetadata) {
       // Either scope can be stale now: full-stack via its local VCS
@@ -4908,7 +4960,7 @@ const ReviewApp: React.FC = () => {
     });
     // New commits are part of what went stale — bring the rail along.
     if (showCommitsPanel) {
-      commitsView.refresh();
+      refreshCommitsView();
     }
   }, [
     prMetadata,
@@ -4920,7 +4972,7 @@ const ReviewApp: React.FC = () => {
     diffType,
     selectedBase,
     showCommitsPanel,
-    commitsView.refresh,
+    refreshCommitsView,
   ]);
 
   // Select annotation - switches file if needed and scrolls to it.
@@ -6324,6 +6376,7 @@ const ReviewApp: React.FC = () => {
       visibleCommentAnnotations,
       prContext?.body,
       platformReviewRecovery,
+      setPlatformGeneralComment,
     ]
   );
 

@@ -940,10 +940,13 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       setVimHelpOpen(false);
     }, [vimHudActive]);
 
-    const handleVimHelpOpenChange = useCallback((open: boolean) => {
-      setVimHelpOpen(open);
-      postToBridge({ type: `${PREFIX}set-vim-help`, open });
-    }, []);
+    const handleVimHelpOpenChange = useCallback(
+      (open: boolean) => {
+        setVimHelpOpen(open);
+        postToBridge({ type: `${PREFIX}set-vim-help`, open });
+      },
+      [postToBridge]
+    );
 
     const handleVimHudFocusLeave = useCallback(() => {
       if (iframeRef.current === document.activeElement) {
@@ -966,7 +969,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       }
       postToBridge({ type: `${PREFIX}focus-vim` });
       return true;
-    }, [readOnly, vimModeEnabled]);
+    }, [readOnly, vimModeEnabled, postToBridge]);
 
     useVimDocumentFocus({
       enabled: !readOnly && vimModeEnabled,
@@ -985,13 +988,32 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       [currentPageUrl]
     );
 
+    const restoreBridgeRef = useRef({
+      annotations,
+      applyAnnotations: hook.applyAnnotations,
+      forCurrentPage,
+      postToBridge,
+    });
+    restoreBridgeRef.current = {
+      annotations,
+      applyAnnotations: hook.applyAnnotations,
+      forCurrentPage,
+      postToBridge,
+    };
+
     useEffect(() => {
       if (iframeReadyVersion === 0) {
         return;
       }
-      const restorable = forCurrentPage(annotations);
+      const {
+        annotations: currentAnnotations,
+        applyAnnotations,
+        forCurrentPage: filterForPage,
+        postToBridge: post,
+      } = restoreBridgeRef.current;
+      const restorable = filterForPage(currentAnnotations);
       if (restorable.length > 0) {
-        hook.applyAnnotations(restorable);
+        applyAnnotations(restorable);
       }
       // A fresh document: the bridge starts from an empty set and would stay
       // silent when everything restores. Ask for one complete report after
@@ -999,8 +1021,8 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       // which becomes this document's first delivery, empty set included.
       awaitingReadyRef.current = false;
       bridgeReportedRef.current = false;
-      postToBridge({ type: `${PREFIX}report-unanchored` });
-    }, [iframeReadyVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+      post({ type: `${PREFIX}report-unanchored` });
+    }, [iframeReadyVersion]);
 
     // A linked document opened from a `#`-carrying link: the srcdoc document
     // has no URL, so the fragment is replayed once its bridge is ready.
@@ -1027,23 +1049,29 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       if (iframeReadyVersion === 0) {
         return;
       }
-      postToBridge({ type: `${PREFIX}clear-marks` });
-      const restorable = forCurrentPage(annotations);
+      const {
+        annotations: currentAnnotations,
+        applyAnnotations,
+        forCurrentPage: filterForPage,
+        postToBridge: post,
+      } = restoreBridgeRef.current;
+      post({ type: `${PREFIX}clear-marks` });
+      const restorable = filterForPage(currentAnnotations);
       if (restorable.length > 0) {
-        hook.applyAnnotations(restorable);
+        applyAnnotations(restorable);
       }
       // clear-marks drops the bridge's synced numbering; re-establish it so
       // restored markers keep their export-matching global numbers.
-      postToBridge({
+      post({
         type: `${PREFIX}sync-annotations`,
-        annotations: buildSyncNumbering(annotations),
+        annotations: buildSyncNumbering(currentAnnotations),
       });
       // A new page is a new restore batch: report its complete set once, and
       // deliver nothing computed against the previous page's report until
       // that answer arrives.
       bridgeReportedRef.current = false;
-      postToBridge({ type: `${PREFIX}report-unanchored` });
-    }, [currentPageUrl, iframeReadyVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+      post({ type: `${PREFIX}report-unanchored` });
+    }, [currentPageUrl, iframeReadyVersion]);
 
     // Placed-marker numbering is parent-authoritative and matches the
     // numbers exportAnnotations writes into the submitted feedback: the full
@@ -1060,7 +1088,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         type: `${PREFIX}sync-annotations`,
         annotations: buildSyncNumbering(annotations),
       });
-    }, [iframeReadyVersion, annotations]);
+    }, [iframeReadyVersion, annotations, postToBridge]);
 
     // Tell the bridge the current input method (drag vs pinpoint). Re-posts on
     // ready (fresh iframe) and whenever the user switches it in the toolstrip.
@@ -1069,7 +1097,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         return;
       }
       postToBridge({ type: `${PREFIX}set-input-method`, method: inputMethod });
-    }, [iframeReadyVersion, inputMethod]);
+    }, [iframeReadyVersion, inputMethod, postToBridge]);
 
     // Tell the bridge whether Annotate is armed. Same re-post pattern as
     // set-input-method, so the mode survives live page changes / HMR reloads
@@ -1082,7 +1110,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         type: `${PREFIX}set-annotate-mode`,
         active: annotateModeActive,
       });
-    }, [iframeReadyVersion, annotateModeActive]);
+    }, [iframeReadyVersion, annotateModeActive, postToBridge]);
 
     // A native host decides link navigations itself (`hostNavigates`).
     useEffect(() => {
@@ -1090,7 +1118,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         return;
       }
       postToBridge({ type: `${PREFIX}set-host-navigates`, active: true });
-    }, [iframeReadyVersion, hostNavigates]);
+    }, [iframeReadyVersion, hostNavigates, postToBridge]);
 
     // Parent-side Esc rung: with focus outside the iframe the bridge never
     // sees the keydown. Any open composer/toolbar/picker still closes first —
@@ -1165,7 +1193,14 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         // matching the Markdown surface instead of waiting for the first key.
         postToBridge({ type: `${PREFIX}focus-vim` });
       }
-    }, [iframeReadyVersion, mode, readOnly, vimHudEnabled, vimModeEnabled]);
+    }, [
+      iframeReadyVersion,
+      mode,
+      readOnly,
+      vimHudEnabled,
+      vimModeEnabled,
+      postToBridge,
+    ]);
 
     const vimOverlayWasOpenRef = useRef(false);
     useEffect(() => {
@@ -1190,6 +1225,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       hook.toolbarState,
       readOnly,
       vimModeEnabled,
+      postToBridge,
     ]);
 
     useEffect(() => {
@@ -1213,7 +1249,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       return () => {
         observer.disconnect();
       };
-    }, [iframeReadyVersion, hostTheme]);
+    }, [iframeReadyVersion, hostTheme, postToBridge]);
 
     useImperativeHandle(ref, () => ({
       removeHighlight: hook.removeHighlight,

@@ -245,10 +245,19 @@ function classifyArtifactUrl(
   return null;
 }
 
+function stripControlCharacters(value: string): string {
+  let result = "";
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code > 0x1f && code !== 0x7f) {
+      result += value[i];
+    }
+  }
+  return result;
+}
+
 function sanitizeArtifactName(raw: string): string {
-  const cleaned = raw
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are intentionally stripped from display names.
-    .replaceAll(/[\u0000-\u001F\u007F]/g, "")
+  const cleaned = stripControlCharacters(raw)
     .replaceAll(/[/\\]/g, " ")
     .replaceAll(/\s+/g, " ")
     .replace(/^[\s.]+/, "")

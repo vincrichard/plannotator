@@ -5,10 +5,10 @@
 import type { GuideViewerAssets } from "./guide-format";
 
 export const GUIDE_VIEWER_MANIFEST: Omit<GuideViewerAssets, "baseUrl"> = {
-  js: "viewer.CkESkV6P.js",
+  js: "viewer.CjEJUpzr.js",
   css: "viewer.CaLD1FNw.css",
   jsIntegrity:
-    "sha384-ZMDWHmxKVulsz3DR0yjpbTGrDMmy1max1WA4QW1PLpVmyEIaUV7oaRRQ4RbQFExG",
+    "sha384-hrO7xKsi/vfbhQQgKaWDly8041nOCQU7t4U+J/OB/BL49vGx75K63a+HQR2cbsgJ",
   cssIntegrity:
     "sha384-aMhNevOzjhZnlxMaKN94L1iYb7idTPz1USYSPbplsV0E2XzUW30tTlCETQAZc3T6",
   langs: {

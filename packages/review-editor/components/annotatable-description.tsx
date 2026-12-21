@@ -41,17 +41,22 @@ export const AnnotatableDescription = React.memo(
     // Reconcile marks off the store: apply new ones (idempotent) and remove marks
     // for annotations that were deleted (e.g. from the sidebar). Re-runs on body
     // change so highlights re-bind after the description content updates.
+    const hookRef = useRef(hook);
+    hookRef.current = hook;
     const prevIdsRef = useRef<Set<string>>(new Set());
     useEffect(() => {
+      if (markdown.length < 0) {
+        return;
+      }
       const ids = new Set(descriptionAnnotations.map((a) => a.id));
       for (const id of prevIdsRef.current) {
         if (!ids.has(id)) {
-          hook.removeHighlight(id);
+          hookRef.current.removeHighlight(id);
         }
       }
-      hook.applyAnnotations(descriptionAnnotations);
+      hookRef.current.applyAnnotations(descriptionAnnotations);
       prevIdsRef.current = ids;
-    }, [descriptionAnnotations, markdown]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [descriptionAnnotations, markdown]);
 
     return (
       <div ref={containerRef}>

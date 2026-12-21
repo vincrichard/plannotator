@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * "Is this document being rendered for paper right now?"
@@ -69,6 +69,8 @@ export function usePrintMedia(callbacks?: {
   onExit?: () => void;
 }): boolean {
   const [printing, setPrinting] = useState(false);
+  const callbacksRef = useRef(callbacks);
+  callbacksRef.current = callbacks;
 
   useEffect(() => {
     let active = false;
@@ -78,15 +80,14 @@ export function usePrintMedia(callbacks?: {
       }
       active = next;
       if (next) {
-        callbacks?.onEnter?.();
+        callbacksRef.current?.onEnter?.();
       } else {
-        callbacks?.onExit?.();
+        callbacksRef.current?.onExit?.();
       }
       setPrinting(next);
     });
-    // The callbacks are read through the closure on purpose: re-subscribing on
+    // The callbacks are read through a ref on purpose: re-subscribing on
     // every render would drop the listener mid-print.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return printing;

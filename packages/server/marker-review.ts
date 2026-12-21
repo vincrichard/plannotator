@@ -643,8 +643,29 @@ function piExtractText(event: MarkerStreamEvent): string | null {
 
 /** Strip ANSI SGR escape sequences (color/style codes) from CLI table output. */
 function stripAnsi(text: string): string {
-  // eslint-disable-next-line no-control-regex
-  return text.replaceAll(/\u001B\[[0-9;]*m/g, "");
+  let result = "";
+  let i = 0;
+  while (i < text.length) {
+    if (text.charCodeAt(i) === 0x1b && text.charCodeAt(i + 1) === 0x5b) {
+      let j = i + 2;
+      while (j < text.length) {
+        const code = text.charCodeAt(j);
+        const isDigitOrSemicolon =
+          (code >= 0x30 && code <= 0x39) || code === 0x3b;
+        if (!isDigitOrSemicolon) {
+          break;
+        }
+        j += 1;
+      }
+      if (j < text.length && text.charCodeAt(j) === 0x6d) {
+        i = j + 1;
+        continue;
+      }
+    }
+    result += text[i];
+    i += 1;
+  }
+  return result;
 }
 
 const MAX_PROVIDER_ERROR_CHARS = 500;

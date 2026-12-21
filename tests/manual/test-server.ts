@@ -13,7 +13,6 @@
 
 import { startPlannotatorServer, handleServerReady } from "@plannotator/server";
 
-// @ts-ignore - Bun import attribute for text
 import html from "../../apps/hook/dist/index.html" with { type: "text" };
 
 const origin = process.argv[2] || "claude-code";

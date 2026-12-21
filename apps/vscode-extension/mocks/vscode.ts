@@ -5,7 +5,6 @@ export interface UriHandler {
   handleUri(uri: Uri): ProviderResult<void>;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type ProviderResult<T> =
   | T
   | undefined

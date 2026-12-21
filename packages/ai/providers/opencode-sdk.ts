@@ -33,8 +33,9 @@ const PROVIDER_NAME = "opencode-sdk";
 // SDK import cache — resolve once, reuse across all sessions
 // ---------------------------------------------------------------------------
 
-// biome-ignore lint/suspicious/noExplicitAny: SDK types not available at compile time
-let sdk: any = null;
+type OpenCodeSDK = typeof import("@opencode-ai/sdk");
+
+let sdk: OpenCodeSDK | null = null;
 
 async function getSDK() {
   if (!sdk) {
@@ -58,7 +59,6 @@ export class OpenCodeProvider implements AIProvider {
   models?: { id: string; label: string; default?: boolean }[];
 
   private readonly config: OpenCodeConfig;
-  // biome-ignore lint/suspicious/noExplicitAny: SDK types not available at compile time
   private server: { url: string; close: () => void } | null = null;
   private client: OpencodeClient | null = null;
   private startPromise: Promise<void> | null = null;
@@ -301,8 +301,7 @@ export class OpenCodeProvider implements AIProvider {
 interface SessionConfig {
   sessionId: string;
   systemPrompt: string | null;
-  // biome-ignore lint/suspicious/noExplicitAny: SDK types not available at compile time
-  client: any;
+  client: OpencodeClient;
   /** Model in "providerID/modelID" format. */
   model?: string;
   parentSessionId: string | null;
@@ -395,7 +394,7 @@ class OpenCodeSession extends BaseSession {
           }
         }
       } finally {
-        stream.return?.();
+        stream.return?.(undefined);
       }
     } catch (error) {
       yield {

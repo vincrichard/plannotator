@@ -119,6 +119,8 @@ export function DiagramSourcePane({
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
+  const initialEditableRef = useRef(editable);
+
   // One view for the pane's life; props reconfigure compartments.
   useEffect(() => {
     const host = hostRef.current;
@@ -149,7 +151,9 @@ export function DiagramSourcePane({
             ...historyKeymap,
             ...defaultKeymap,
           ]),
-          editableCompartment.current.of(editableExtensions(editable)),
+          editableCompartment.current.of(
+            editableExtensions(initialEditableRef.current)
+          ),
           marksCompartment.current.of(
             EditorView.decorations.of(Decoration.none)
           ),
@@ -168,7 +172,6 @@ export function DiagramSourcePane({
     };
     // The initial doc and editable value seed the state; later values
     // flow through the effects below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

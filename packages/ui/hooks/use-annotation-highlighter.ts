@@ -1086,166 +1086,171 @@ export function useAnnotationHighlighter({
 
   // --- Helpers ---
 
-  const findTextInDOM = useCallback((searchText: string): Range | null => {
-    if (!containerRef.current) {
-      return null;
-    }
-
-    // Search for an exact substring match inside the container's text tree.
-    // Falls back to a multi-text-node walk when the match spans siblings.
-    const searchOnce = (needle: string): Range | null => {
-      if (!needle || !containerRef.current) {
+  const findTextInDOM = useCallback(
+    (searchText: string): Range | null => {
+      if (!containerRef.current) {
         return null;
       }
 
-      const walker = document.createTreeWalker(
-        containerRef.current,
-        NodeFilter.SHOW_TEXT,
-        {
-          acceptNode: (node) =>
-            isAnnotationExcludedTextNode(node)
-              ? NodeFilter.FILTER_REJECT
-              : NodeFilter.FILTER_ACCEPT,
-        }
-      );
-      const textNodes: Text[] = [];
-      let currentNode: Text | null;
-      while ((currentNode = walker.nextNode() as Text | null)) {
-        textNodes.push(currentNode);
-      }
-
-      const rangeFromTextOffsets = (
-        startIndex: number,
-        endIndex: number
-      ): Range | null => {
-        let charCount = 0;
-        let startNode: Text | null = null;
-        let startOffset = 0;
-        let endNode: Text | null = null;
-        let endOffset = 0;
-        for (const node of textNodes) {
-          const nodeLength = node.textContent?.length || 0;
-
-          if (!startNode && charCount + nodeLength > startIndex) {
-            startNode = node;
-            startOffset = startIndex - charCount;
-          }
-
-          if (startNode && charCount + nodeLength >= endIndex) {
-            endNode = node;
-            endOffset = endIndex - charCount;
-            break;
-          }
-
-          charCount += nodeLength;
+      // Search for an exact substring match inside the container's text tree.
+      // Falls back to a multi-text-node walk when the match spans siblings.
+      const searchOnce = (needle: string): Range | null => {
+        if (!needle || !containerRef.current) {
+          return null;
         }
 
-        if (startNode && endNode) {
-          const range = document.createRange();
-          range.setStart(startNode, startOffset);
-          range.setEnd(endNode, endOffset);
-          return range;
+        const walker = document.createTreeWalker(
+          containerRef.current,
+          NodeFilter.SHOW_TEXT,
+          {
+            acceptNode: (node) =>
+              isAnnotationExcludedTextNode(node)
+                ? NodeFilter.FILTER_REJECT
+                : NodeFilter.FILTER_ACCEPT,
+          }
+        );
+        const textNodes: Text[] = [];
+        let currentNode: Text | null;
+        while ((currentNode = walker.nextNode() as Text | null)) {
+          textNodes.push(currentNode);
         }
 
-        return null;
-      };
+        const rangeFromTextOffsets = (
+          startIndex: number,
+          endIndex: number
+        ): Range | null => {
+          let charCount = 0;
+          let startNode: Text | null = null;
+          let startOffset = 0;
+          let endNode: Text | null = null;
+          let endOffset = 0;
+          for (const node of textNodes) {
+            const nodeLength = node.textContent?.length || 0;
 
-      // `boundaries` names offsets at which a new block box starts. They are
-      // normalized as if a space stood there, because that is what the
-      // browser's selection string carries at the same place — which is the
-      // only way a cross-block quote can match this stream.
-      const normalizeWithMap = (
-        text: string,
-        boundaries?: ReadonlySet<number>
-      ): { text: string; map: number[] } => {
-        let normalized = "";
-        const map: number[] = [];
-        let inWhitespace = false;
+            if (!startNode && charCount + nodeLength > startIndex) {
+              startNode = node;
+              startOffset = startIndex - charCount;
+            }
 
-        for (let i = 0; i < text.length; i++) {
-          if (boundaries?.has(i) && !inWhitespace && normalized.length > 0) {
-            normalized += " ";
-            map.push(i);
-            inWhitespace = true;
+            if (startNode && charCount + nodeLength >= endIndex) {
+              endNode = node;
+              endOffset = endIndex - charCount;
+              break;
+            }
+
+            charCount += nodeLength;
           }
-          const ch = text[i];
-          if (/\s/.test(ch)) {
-            if (!inWhitespace) {
+
+          if (startNode && endNode) {
+            const range = document.createRange();
+            range.setStart(startNode, startOffset);
+            range.setEnd(endNode, endOffset);
+            return range;
+          }
+
+          return null;
+        };
+
+        // `boundaries` names offsets at which a new block box starts. They are
+        // normalized as if a space stood there, because that is what the
+        // browser's selection string carries at the same place — which is the
+        // only way a cross-block quote can match this stream.
+        const normalizeWithMap = (
+          text: string,
+          boundaries?: ReadonlySet<number>
+        ): { text: string; map: number[] } => {
+          let normalized = "";
+          const map: number[] = [];
+          let inWhitespace = false;
+
+          for (let i = 0; i < text.length; i++) {
+            if (boundaries?.has(i) && !inWhitespace && normalized.length > 0) {
               normalized += " ";
               map.push(i);
               inWhitespace = true;
             }
-          } else {
-            normalized += ch;
-            map.push(i);
-            inWhitespace = false;
+            const ch = text[i];
+            if (/\s/.test(ch)) {
+              if (!inWhitespace) {
+                normalized += " ";
+                map.push(i);
+                inWhitespace = true;
+              }
+            } else {
+              normalized += ch;
+              map.push(i);
+              inWhitespace = false;
+            }
+          }
+
+          let start = 0;
+          let end = normalized.length;
+          while (start < end && normalized[start] === " ") {
+            start++;
+          }
+          while (end > start && normalized[end - 1] === " ") {
+            end--;
+          }
+
+          return {
+            text: normalized.slice(start, end),
+            map: map.slice(start, end),
+          };
+        };
+
+        for (const node of textNodes) {
+          const text = node.textContent || "";
+          const index = text.indexOf(needle);
+          if (index !== -1) {
+            const range = document.createRange();
+            range.setStart(node, index);
+            range.setEnd(node, index + needle.length);
+            return range;
           }
         }
 
-        let start = 0;
-        let end = normalized.length;
-        while (start < end && normalized[start] === " ") {
-          start++;
-        }
-        while (end > start && normalized[end - 1] === " ") {
-          end--;
+        const fullText = textNodes
+          .map((node) => node.textContent ?? "")
+          .join("");
+        const searchIndex = fullText.indexOf(needle);
+        if (searchIndex !== -1) {
+          return rangeFromTextOffsets(searchIndex, searchIndex + needle.length);
         }
 
-        return {
-          text: normalized.slice(start, end),
-          map: map.slice(start, end),
-        };
+        const haystack = normalizeWithMap(
+          fullText,
+          blockBoundaryOffsets(textNodes)
+        );
+        const normalizedNeedle = normalizeWithMap(needle).text;
+        const normalizedIndex = haystack.text.indexOf(normalizedNeedle);
+        if (normalizedNeedle && normalizedIndex !== -1) {
+          const originalStart = haystack.map[normalizedIndex];
+          const originalEnd =
+            haystack.map[normalizedIndex + normalizedNeedle.length - 1] + 1;
+          return rangeFromTextOffsets(originalStart, originalEnd);
+        }
+
+        return null;
       };
 
-      for (const node of textNodes) {
-        const text = node.textContent || "";
-        const index = text.indexOf(needle);
-        if (index !== -1) {
-          const range = document.createRange();
-          range.setStart(node, index);
-          range.setEnd(node, index + needle.length);
-          return range;
-        }
+      // First try the literal text. If that misses, re-try with the same
+      // transform the renderer applies to plain text (emoji shortcodes +
+      // smart punctuation) so annotations made before those transforms
+      // shipped can still re-bind to their target after reload.
+      const direct = searchOnce(searchText);
+      if (direct) {
+        return direct;
       }
 
-      const fullText = textNodes.map((node) => node.textContent ?? "").join("");
-      const searchIndex = fullText.indexOf(needle);
-      if (searchIndex !== -1) {
-        return rangeFromTextOffsets(searchIndex, searchIndex + needle.length);
-      }
-
-      const haystack = normalizeWithMap(
-        fullText,
-        blockBoundaryOffsets(textNodes)
-      );
-      const normalizedNeedle = normalizeWithMap(needle).text;
-      const normalizedIndex = haystack.text.indexOf(normalizedNeedle);
-      if (normalizedNeedle && normalizedIndex !== -1) {
-        const originalStart = haystack.map[normalizedIndex];
-        const originalEnd =
-          haystack.map[normalizedIndex + normalizedNeedle.length - 1] + 1;
-        return rangeFromTextOffsets(originalStart, originalEnd);
+      const transformed = transformPlainText(searchText);
+      if (transformed !== searchText) {
+        return searchOnce(transformed);
       }
 
       return null;
-    };
-
-    // First try the literal text. If that misses, re-try with the same
-    // transform the renderer applies to plain text (emoji shortcodes +
-    // smart punctuation) so annotations made before those transforms
-    // shipped can still re-bind to their target after reload.
-    const direct = searchOnce(searchText);
-    if (direct) {
-      return direct;
-    }
-
-    const transformed = transformPlainText(searchText);
-    if (transformed !== searchText) {
-      return searchOnce(transformed);
-    }
-
-    return null;
-  }, []);
+    },
+    [containerRef]
+  );
 
   /** The annotation a selection's source makes, or null for a blank quote. No side effects. */
   const buildAnnotationFromSource = (
@@ -1418,7 +1423,7 @@ export function useAnnotationHighlighter({
 
       return null;
     },
-    []
+    [containerRef]
   );
 
   const findMathElementsForAnnotation = useCallback(
@@ -1482,7 +1487,7 @@ export function useAnnotationHighlighter({
         },
       ];
     },
-    [findMathElementForAnnotation]
+    [containerRef, findMathElementForAnnotation]
   );
 
   // --- Imperative methods ---
@@ -1764,31 +1769,39 @@ export function useAnnotationHighlighter({
         });
       }
     },
-    [findMathElementsForAnnotation, findTextInDOM, verifyRestoredContent]
+    [
+      containerRef,
+      findMathElementsForAnnotation,
+      findTextInDOM,
+      verifyRestoredContent,
+    ]
   );
 
-  const removeHighlight = useCallback((id: string) => {
-    highlighterRef.current?.remove(id);
+  const removeHighlight = useCallback(
+    (id: string) => {
+      highlighterRef.current?.remove(id);
 
-    const mathHighlights = containerRef.current?.querySelectorAll(
-      `[data-bind-id="${id}"][data-math-annotation="true"]`
-    );
-    mathHighlights?.forEach(clearMathAnnotationClass);
+      const mathHighlights = containerRef.current?.querySelectorAll(
+        `[data-bind-id="${id}"][data-math-annotation="true"]`
+      );
+      mathHighlights?.forEach(clearMathAnnotationClass);
 
-    const manualHighlights = containerRef.current?.querySelectorAll(
-      `[data-bind-id="${id}"]`
-    );
-    manualHighlights?.forEach((el) => {
-      if ((el as HTMLElement).dataset.mathAnnotation === "true") {
-        return;
-      }
-      const parent = el.parentNode;
-      while (el.firstChild) {
-        parent?.insertBefore(el.firstChild, el);
-      }
-      el.remove();
-    });
-  }, []);
+      const manualHighlights = containerRef.current?.querySelectorAll(
+        `[data-bind-id="${id}"]`
+      );
+      manualHighlights?.forEach((el) => {
+        if ((el as HTMLElement).dataset.mathAnnotation === "true") {
+          return;
+        }
+        const parent = el.parentNode;
+        while (el.firstChild) {
+          parent?.insertBefore(el.firstChild, el);
+        }
+        el.remove();
+      });
+    },
+    [containerRef]
+  );
 
   const clearAllHighlights = useCallback(() => {
     const mathHighlights = containerRef.current?.querySelectorAll(
@@ -1822,7 +1835,7 @@ export function useAnnotationHighlighter({
       }
       el.remove();
     });
-  }, []);
+  }, [containerRef]);
 
   // --- Effects ---
 
@@ -2174,21 +2187,13 @@ export function useAnnotationHighlighter({
         clearTimeout(selectionTimer);
         document.removeEventListener("selectionchange", handleSelectionChange);
       }
-      containerRef.current?.removeEventListener(
-        "mousedown",
-        handleMathMouseDown,
-        true
-      );
-      containerRef.current?.removeEventListener(
-        "mouseup",
-        handleMathMouseUp,
-        true
-      );
+      container.removeEventListener("mousedown", handleMathMouseDown, true);
+      container.removeEventListener("mouseup", handleMathMouseUp, true);
       container.removeEventListener("mouseup", handlePointerEndCapture, true);
       container.removeEventListener("touchend", handlePointerEndCapture, true);
       highlighter.dispose();
     };
-  }, [clearPendingSelection, enabled]);
+  }, [clearPendingSelection, containerRef, enabled, showPendingMathPreview]);
 
   const highlightRange = useCallback(
     (range: Range, modeOverride?: EditorMode) => {
@@ -2386,7 +2391,7 @@ export function useAnnotationHighlighter({
     return () => {
       clearTimeout(timer);
     };
-  }, [selectedAnnotationId]);
+  }, [containerRef, selectedAnnotationId]);
 
   // --- Handlers ---
 
@@ -2591,9 +2596,14 @@ export function useAnnotationHighlighter({
   // its own until it is committed, so its draft id is minted once per source.
   const onHostDraftRef = useRef(onHostDraft);
   onHostDraftRef.current = onHostDraft;
+  const buildAnnotationFromSourceRef = useRef(buildAnnotationFromSource);
+  buildAnnotationFromSourceRef.current = buildAnnotationFromSource;
   const hostDraftIdsRef = useRef(new WeakMap<object, string>());
   const hostDraftOn = onHostDraft !== undefined;
   useEffect(() => {
+    if (!hostDraftOn) {
+      return;
+    }
     const report = onHostDraftRef.current;
     if (!report) {
       return;
@@ -2624,7 +2634,7 @@ export function useAnnotationHighlighter({
         author: getIdentity(),
       };
     } else {
-      annotation = buildAnnotationFromSource(
+      annotation = buildAnnotationFromSourceRef.current(
         highlighter,
         source,
         AnnotationType.COMMENT,
@@ -2652,8 +2662,6 @@ export function useAnnotationHighlighter({
         window.getSelection()?.removeAllRanges();
       },
     });
-    // buildAnnotationFromSource reads refs only; the states are the inputs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commentPopover, toolbarState, hostDraftOn, clearPendingSelection]);
 
   return {

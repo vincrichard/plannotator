@@ -763,6 +763,9 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
     }
   );
 
+  const handleMakeAnnotationRef = useRef(handleMakeAnnotation);
+  handleMakeAnnotationRef.current = handleMakeAnnotation;
+
   // Editor construction options. Markers surface the file's existing line
   // annotations during the session. Upstream delivers onAttach ONCE per
   // editor (an attachState.delivered guard) — it does not re-fire across
@@ -775,7 +778,7 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       enabledSelectionAction: true,
       renderSelectionAction: (context: PierreSelectionActionContext) =>
         buildSelectionActionElement((anchorRect) => {
-          handleMakeAnnotation(context, anchorRect);
+          handleMakeAnnotationRef.current(context, anchorRect);
         }),
       onAttach: (editor: unknown) => {
         const session = sessionRef.current;
@@ -787,7 +790,6 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         // Annotation markers are intentionally not projected; see refreshMarkers.
       },
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
 

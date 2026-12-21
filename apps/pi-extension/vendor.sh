@@ -28,6 +28,9 @@ for f in config-types storage-types workspace-status-types; do
   printf '// @generated — DO NOT EDIT. Source: packages/core/%s.ts\n' "$f" | cat - "$src" > "generated/$f.ts"
 done
 
+# Ambient module declarations referenced by vendored shared files (e.g. html-to-markdown.ts).
+cp ../../packages/shared/declarations.d.ts generated/declarations.d.ts
+
 # Everything else in the original flat list stays sourced from packages/shared.
 for f in annotate-bundle plannotator-tool prompts review-core review-turn review-image review-markdown-image review-progress generated-files feedback-archive cli-pagination jj-core gitbutler-core vcs-core review-args review-open-state draft review-draft annotate-draft annotate-history pr-types pr-context-live pr-artifact-document pr-provider pr-stack pr-github pr-gitlab pr-bitbucket checklist integrations-common repo reference-common markdown-extensions resolve-file doc-resolve file-browser-watch-core annotate-reference-roots-node worktree worktree-pool html-to-markdown html-diff html-assets html-assets-node app-html url-to-markdown tour annotate-args annotate-target at-reference review-workspace-node review-workspace pfm-reminder improvement-hooks code-nav patch-backing data-dir semantic-diff-types semantic-diff call-flow-types call-flow-languages call-flow-pack-locks call-flow-install-lock call-flow call-flow-install single-flight source-save-node review-profiles guide-store guide-instructions-store commit-avatars commit-history port-range annotate-client-lease annotate-decision archive-mode tailscale live-proxy-core live-probe live-proxy-node loopback-host host-control request-origin request-host update-check; do
   src="../../packages/shared/$f.ts"

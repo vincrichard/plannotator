@@ -206,7 +206,11 @@ const CodeSnippetPreview: React.FC<{
     // comments, template literals) tokenise correctly, then split back into
     // rows: the highlighter joins lines with "\n" and never emits one inside a
     // span, so the split is exact.
-    const html = lang ? highlightToHtml(snippet, lang, fenceTheme) : null;
+    // highlighterGeneration is the "grammar just became available" signal.
+    const html =
+      lang && highlighterGeneration >= 0
+        ? highlightToHtml(snippet, lang, fenceTheme)
+        : null;
     if (html !== null) {
       return html.split("\n");
     }
@@ -218,8 +222,6 @@ const CodeSnippetPreview: React.FC<{
           .replaceAll("<", "&lt;")
           .replaceAll(">", "&gt;")
       );
-    // highlighterGeneration is the "grammar just became available" signal.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snippet, lang, fenceTheme, highlighterGeneration]);
 
   if (!anchorEl) {

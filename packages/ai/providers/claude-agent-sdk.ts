@@ -13,6 +13,10 @@
 
 import { execFile } from "node:child_process";
 
+import type {
+  EffortLevel,
+  SettingSource,
+} from "@anthropic-ai/claude-agent-sdk";
 import {
   CLAUDE_FALLBACK_MODELS,
   claudeCatalogFromSdk,
@@ -156,6 +160,30 @@ export function resolveSDKModel(
 // SDK query options — typed to catch typos at compile time
 // ---------------------------------------------------------------------------
 
+function parseEffortLevel(value: string | undefined): EffortLevel | undefined {
+  if (
+    value === "low" ||
+    value === "medium" ||
+    value === "high" ||
+    value === "xhigh" ||
+    value === "max"
+  ) {
+    return value;
+  }
+  return undefined;
+}
+
+function parseSettingSources(
+  values: string[] | undefined
+): SettingSource[] | undefined {
+  if (!values) {
+    return undefined;
+  }
+  return values.filter(
+    (v): v is SettingSource => v === "user" || v === "project" || v === "local"
+  );
+}
+
 interface ClaudeSDKQueryOptions {
   /** Omitted when undefined so the SDK inherits the env's default model (Bedrock/Vertex). */
   model?: string;
@@ -166,14 +194,16 @@ interface ClaudeSDKQueryOptions {
   includePartialMessages: boolean;
   persistSession: boolean;
   maxBudgetUsd?: number;
-  systemPrompt?: string | { type: "preset"; preset: string; append?: string };
+  systemPrompt?:
+    | string
+    | { type: "preset"; preset: "claude_code"; append?: string };
   resume?: string;
   forkSession?: boolean;
   permissionMode?: ClaudeAgentSDKConfig["permissionMode"];
   allowDangerouslySkipPermissions?: boolean;
   pathToClaudeCodeExecutable?: string;
-  settingSources?: string[];
-  effort?: string;
+  settingSources?: SettingSource[];
+  effort?: EffortLevel;
   strictMcpConfig?: boolean;
 }
 
@@ -359,8 +389,9 @@ export class ClaudeAgentSDKProvider implements AIProvider {
 // SDK import cache — resolve once, reuse across all queries
 // ---------------------------------------------------------------------------
 
-// biome-ignore lint/suspicious/noExplicitAny: SDK types resolved at runtime via dynamic import
-let sdkQueryFn: ((...args: any[]) => any) | null = null;
+type SDKQueryFn = typeof import("@anthropic-ai/claude-agent-sdk").query;
+
+let sdkQueryFn: SDKQueryFn | null = null;
 
 async function getSDKQuery() {
   if (!sdkQueryFn) {
@@ -530,9 +561,11 @@ class ClaudeAgentSDKSession extends BaseSession {
     // with a 400; resolveSDKModel() maps them to the configured ARN or returns
     // undefined so the SDK inherits the environment's default model.
     const resolvedModel = resolveSDKModel(this.config.model);
+    const effort = parseEffortLevel(this.config.effort);
+    const settingSources = parseSettingSources(this.config.settingSources);
     const opts: ClaudeSDKQueryOptions = {
       ...(resolvedModel !== undefined && { model: resolvedModel }),
-      ...(this.config.effort && { effort: this.config.effort }),
+      ...(effort && { effort }),
       maxTurns: this.config.maxTurns,
       allowedTools: this.config.allowedTools,
       cwd: this.config.cwd,
@@ -542,9 +575,7 @@ class ClaudeAgentSDKSession extends BaseSession {
       ...(this.config.claudeExecutablePath && {
         pathToClaudeCodeExecutable: this.config.claudeExecutablePath,
       }),
-      ...(this.config.settingSources && {
-        settingSources: this.config.settingSources,
-      }),
+      ...(settingSources && { settingSources }),
     };
 
     if (this.config.maxBudgetUsd) {

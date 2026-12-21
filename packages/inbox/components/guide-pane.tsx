@@ -117,11 +117,14 @@ export function GuidePane({
     }
   };
 
+  const guideReviewedRef = useRef(message.guide_reviewed);
+  guideReviewedRef.current = message.guide_reviewed;
+
   useEffect(() => {
     let cancelled = false;
     setSnapshot(null);
     setError(null);
-    setReviewed(message.guide_reviewed ?? []);
+    setReviewed(guideReviewedRef.current ?? []);
     setSaveError(null);
     setSelectedId(null);
     inboxApi
@@ -152,7 +155,6 @@ export function GuidePane({
       cancelled = true;
     };
     // A tick saved from another tab arrives with the thread; the open pane keeps its own until then.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [message.id]);
 
   // The comments: read with the thread's annotations, again whenever the thread changes (a Send, an edit in the reply's list, another tab).

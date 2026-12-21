@@ -278,6 +278,8 @@ export function useSeenOnSight({
   onSeenRef.current = onSeen;
   const state = useRef({ covered, pill });
   state.current = { covered, pill };
+  const candidatesRef = useRef(candidates);
+  candidatesRef.current = candidates;
   const key = candidates.join(" ");
   const evaluateRef = useRef<(() => void) | null>(null);
   const timersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -297,17 +299,18 @@ export function useSeenOnSight({
   }, [covered, pill]);
 
   useEffect(() => {
+    const currentCandidates = key.length === 0 ? [] : candidatesRef.current;
     // Kept across runs: a second arrival must not restart the first one's dwell.
     const timers = timersRef.current;
     for (const [id, timer] of timers) {
-      if (candidates.includes(id)) {
+      if (currentCandidates.includes(id)) {
         continue;
       }
       clearTimeout(timer);
       timers.delete(id);
     }
     const body = bodyRef.current;
-    if (!body || candidates.length === 0) {
+    if (!body || currentCandidates.length === 0) {
       return;
     }
     const articleOf = (id: string) =>
@@ -328,7 +331,7 @@ export function useSeenOnSight({
       return firstLinesInView(lines, view, band) && onTop(article, lines, view);
     };
     const evaluate = () => {
-      for (const id of candidates) {
+      for (const id of currentCandidates) {
         if (!showing(id)) {
           const timer = timers.get(id);
           if (timer !== undefined) {
@@ -364,7 +367,7 @@ export function useSeenOnSight({
             }
           )
         : null;
-    for (const id of candidates) {
+    for (const id of currentCandidates) {
       const article = articleOf(id);
       if (article) {
         observer?.observe(article);
@@ -394,6 +397,5 @@ export function useSeenOnSight({
       document.removeEventListener("focusin", evaluate);
     };
     // The candidates by their ids (a new list each render).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bodyRef, key]);
 }

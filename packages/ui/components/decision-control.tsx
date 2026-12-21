@@ -137,8 +137,7 @@ export const DecisionNoteField: React.FC<DecisionNoteFieldProps> = ({
     if (autoFocus) {
       ref.current?.focus();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoFocus]);
+  }, [autoFocus, ref]);
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -236,7 +235,7 @@ export const DecisionNoteDialog: React.FC<{
     onSubmit(trimmed);
     setText("");
     onClose();
-  }, [disabled, onClose, onSubmit, text]);
+  }, [disabled, onClose, onSubmit, setText, text]);
 
   return (
     <Dialog
@@ -451,7 +450,7 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
     });
     closePopover();
     handlers[activeItem.id]?.(trimmed);
-  }, [activeItem, closePopover, drafts, handlers]);
+  }, [activeItem, closePopover, drafts, handlers, setDrafts]);
 
   const backToMenu = useCallback(() => {
     setPopover("menu");

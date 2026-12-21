@@ -134,13 +134,31 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
   // A navigation target can live far outside the current outer window or in a
   // chapter that was just reopened. Force its CodeView first, then move the
   // lightweight shell into view; the tokenized inner target completes the jump.
+  const targetNavRef = useRef({
+    blockId,
+    filePath: file.path,
+    onActivate,
+    requestMount,
+    target,
+  });
+  targetNavRef.current = {
+    blockId,
+    filePath: file.path,
+    onActivate,
+    requestMount,
+    target,
+  };
+  const targetToken = target?.token;
   useEffect(() => {
-    if (!target) {
+    if (targetToken === undefined || !targetNavRef.current.target) {
       return;
     }
     setCollapsed(false);
-    requestMount();
-    onActivate(file.path, blockId);
+    targetNavRef.current.requestMount();
+    targetNavRef.current.onActivate(
+      targetNavRef.current.filePath,
+      targetNavRef.current.blockId
+    );
     const raf = requestAnimationFrame(() => {
       shellRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -148,8 +166,7 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
       cancelAnimationFrame(raf);
     };
     // Token identifies the navigation event; callback identity must not replay it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target?.token]);
+  }, [targetToken]);
 
   // Keyboard/sidebar focus may reach a file through a path that does not emit a
   // fresh guide reveal token. Ensure the focused shell is eligible to mount.

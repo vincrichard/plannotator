@@ -56,16 +56,17 @@ describe("UploadTransport seam", () => {
     // path is exercised without a real server, and assert the fake is gone.
     const originalFetch = globalThis.fetch;
     let hitUrl: string | undefined;
-    // @ts-expect-error minimal fetch stub for the test
-    globalThis.fetch = async (url: string) => {
-      hitUrl = String(url);
-      return {
-        json: async () => ({
+    const mockFetch: typeof fetch = Object.assign(
+      async (input: string | URL | Request) => {
+        hitUrl = typeof input === "string" ? input : input.toString();
+        return Response.json({
           path: "/tmp/upload-123.png",
           originalName: "pic.png",
-        }),
-      };
-    };
+        });
+      },
+      { preconnect: originalFetch.preconnect }
+    );
+    globalThis.fetch = mockFetch;
     try {
       const result = await getUploadTransport().upload(makeFile());
       expect(fakeCalled).toBe(false);

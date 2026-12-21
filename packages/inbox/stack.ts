@@ -18,7 +18,7 @@
  * exactly as before.
  */
 
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { DependencyList, RefObject } from "react";
 
 /** The list column's narrowest width beside a thread (inbox.css `.ib-listcol.ib-resizable`). */
@@ -96,23 +96,48 @@ function mainWidthOf(root: HTMLElement): number {
  * (the window, the sidebar's resize edge) handles everything else. Off on a
  * phone, which shows one screen at a time already (phone.ts).
  */
+function depsEqual(prev: DependencyList, next: DependencyList): boolean {
+  if (prev.length !== next.length) {
+    return false;
+  }
+  for (let i = 0; i < next.length; i += 1) {
+    if (!Object.is(prev[i], next[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function useStack(
   ref: RefObject<HTMLElement | null>,
   phone: boolean,
   deps: DependencyList
 ): Stack {
   const [stack, setStack] = useState<Stack>(NO_STACK);
-  const measure = () => {
+  const measure = useCallback(() => {
     const root = ref.current;
     const next =
       phone || !root
         ? NO_STACK
         : stackFor(mainWidthOf(root), root.getBoundingClientRect().width);
     setStack((current) => (same(current, next) ? current : next));
-  };
+  }, [ref, phone]);
   // The caller's deps are what change the sidebar's target in the same commit.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(measure, [phone, ...deps]);
+  const prevTriggerRef = useRef<{
+    phone: boolean;
+    deps: DependencyList;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (
+      prevTriggerRef.current !== null &&
+      prevTriggerRef.current.phone === phone &&
+      depsEqual(prevTriggerRef.current.deps, deps)
+    ) {
+      return;
+    }
+    prevTriggerRef.current = { phone, deps: [...deps] };
+    measure();
+  });
   useLayoutEffect(() => {
     const root = ref.current;
     if (phone || !root) {
@@ -134,8 +159,6 @@ export function useStack(
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-    // `measure` reads the ref at call time; re-subscribing on every render is not needed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ref, phone]);
+  }, [ref, phone, measure]);
   return stack;
 }

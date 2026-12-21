@@ -1,4 +1,4 @@
-import React, { useLayoutEffect } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 
 /**
  * What a collapsed generated file's card shows instead of an empty body
@@ -20,11 +20,12 @@ export const GeneratedFileNotice: React.FC<{
    *  heights are not auto-observed). */
   onHeightChange?: () => void;
 }> = ({ additions, deletions, onExpand, onHeightChange }) => {
+  const onHeightChangeRef = useRef(onHeightChange);
+  onHeightChangeRef.current = onHeightChange;
   // Layout effect (before paint) so the host re-measures without a one-frame
   // overlap with the content below.
   useLayoutEffect(() => {
-    onHeightChange?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    onHeightChangeRef.current?.();
   }, []);
 
   return (

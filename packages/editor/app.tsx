@@ -1346,6 +1346,13 @@ const App: React.FC = () => {
 
   // Sidebar (shared TOC + Version Browser)
   const sidebar = useSidebar(false);
+  const {
+    activeTab: sidebarActiveTab,
+    close: closeSidebar,
+    isOpen: isSidebarOpen,
+    open: openSidebar,
+    toggleTab: toggleSidebarTabRaw,
+  } = sidebar;
 
   // Resizable panels
   const panelResize = useResizablePanel({
@@ -1414,7 +1421,7 @@ const App: React.FC = () => {
     }) => {
       if (wideModeType === null) {
         if (options?.sidebarTab) {
-          sidebar.open(options.sidebarTab);
+          openSidebar(options.sidebarTab);
         }
         if (options?.panelOpen === true) {
           setIsPanelOpen(true);
@@ -1431,16 +1438,16 @@ const App: React.FC = () => {
       wideModeSnapshotRef.current = null;
 
       if (layout.sidebarOpen && layout.sidebarTab) {
-        sidebar.open(layout.sidebarTab);
+        openSidebar(layout.sidebarTab);
       } else {
-        sidebar.close();
+        closeSidebar();
       }
 
       if (layout.panelOpen !== undefined) {
         setIsPanelOpen(layout.panelOpen);
       }
     },
-    [wideModeType, sidebar.close, sidebar.open]
+    [wideModeType, closeSidebar, openSidebar]
   );
 
   const openSidebarTab = useCallback(
@@ -1454,9 +1461,9 @@ const App: React.FC = () => {
         exitWideMode({ restore: false, sidebarTab: tab, panelOpen: false });
         return;
       }
-      sidebar.open(tab);
+      openSidebar(tab);
     },
-    [exitWideMode, isCompactTouchLayout, wideModeType, sidebar.open]
+    [exitWideMode, isCompactTouchLayout, wideModeType, openSidebar]
   );
 
   const toggleSidebarTab = useCallback(
@@ -1472,9 +1479,9 @@ const App: React.FC = () => {
         exitWideMode({ restore: false, sidebarTab: tab, panelOpen: false });
         return;
       }
-      sidebar.toggleTab(tab);
+      toggleSidebarTabRaw(tab);
     },
-    [exitWideMode, isCompactTouchLayout, wideModeType, sidebar.toggleTab]
+    [exitWideMode, isCompactTouchLayout, wideModeType, toggleSidebarTabRaw]
   );
 
   const closeCompactNavigator = useCallback((restoreFocus = true) => {
@@ -1755,17 +1762,20 @@ const App: React.FC = () => {
     }
     lastAppliedTocEnabledRef.current = uiPrefs.tocEnabled;
     if (uiPrefs.tocEnabled && hasTocEntries) {
-      sidebar.open("toc");
+      openSidebar("toc");
     } else if (!uiPrefs.tocEnabled) {
-      sidebar.close();
+      closeSidebar();
     }
   }, [
     wideModeType,
-    sidebar.close,
-    sidebar.open,
+    closeSidebar,
+    openSidebar,
     uiPrefs.tocEnabled,
     hasTocEntries,
   ]);
+
+  const sidebarForAutoCloseRef = useRef(sidebar);
+  sidebarForAutoCloseRef.current = sidebar;
 
   // Auto-close the sidebar when blocks parse with no TOC entries. Fires
   // only on blocks/hasTocEntries change (not on sidebar state) so a user
@@ -1778,10 +1788,12 @@ const App: React.FC = () => {
     if (hasTocEntries) {
       return;
     }
-    if (sidebar.activeTab === "toc" && sidebar.isOpen) {
-      sidebar.close();
+    if (
+      sidebarForAutoCloseRef.current.activeTab === "toc" &&
+      sidebarForAutoCloseRef.current.isOpen
+    ) {
+      sidebarForAutoCloseRef.current.close();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blocks, hasTocEntries]);
 
   // Clear diff view on Escape key. defaultPrevented respects the
@@ -1805,7 +1817,9 @@ const App: React.FC = () => {
 
   const linkedDocSidebar = useMemo(
     () => ({
-      ...sidebar,
+      isOpen: isSidebarOpen,
+      activeTab: sidebarActiveTab,
+      close: closeSidebar,
       // useLinkedDoc opens the relevant desktop rail after activating a file.
       // Compact navigation is a foreground task instead: selecting a destination
       // closes it, and the later async document activation must not resurrect it.
@@ -1820,9 +1834,9 @@ const App: React.FC = () => {
     [
       isCompactTouchLayout,
       openSidebarTab,
-      sidebar.activeTab,
-      sidebar.close,
-      sidebar.isOpen,
+      sidebarActiveTab,
+      closeSidebar,
+      isSidebarOpen,
       toggleSidebarTab,
     ]
   );
@@ -2041,15 +2055,16 @@ const App: React.FC = () => {
           : 'Use "Done editing" before opening the version diff.',
     });
   }, []);
+  const selectPlanDiffBaseVersion = planDiff.selectBaseVersion;
   const handleSelectBaseVersion = useCallback(
     (version: number) => {
       if (isEditingMarkdown) {
         warnFinishEditingFirst("versions");
         return Promise.resolve();
       }
-      return planDiff.selectBaseVersion(version);
+      return selectPlanDiffBaseVersion(version);
     },
-    [isEditingMarkdown, planDiff.selectBaseVersion, warnFinishEditingFirst]
+    [isEditingMarkdown, selectPlanDiffBaseVersion, warnFinishEditingFirst]
   );
   const handleActivatePlanDiff = useCallback(() => {
     if (isEditingMarkdown) {
@@ -2221,8 +2236,8 @@ const App: React.FC = () => {
       }
       if (wideModeType === null) {
         wideModeSnapshotRef.current = {
-          sidebarIsOpen: sidebar.isOpen,
-          sidebarTab: sidebar.activeTab,
+          sidebarIsOpen: isSidebarOpen,
+          sidebarTab: sidebarActiveTab,
           panelOpen: isPanelOpen,
         };
       }
@@ -2230,7 +2245,7 @@ const App: React.FC = () => {
         hideAgentTerminal();
       }
       setWideModeType(type);
-      sidebar.close();
+      closeSidebar();
       setIsPanelOpen(false);
     },
     [
@@ -2239,9 +2254,9 @@ const App: React.FC = () => {
       isAgentTerminalOpen,
       isPanelOpen,
       wideModeType,
-      sidebar.activeTab,
-      sidebar.close,
-      sidebar.isOpen,
+      sidebarActiveTab,
+      closeSidebar,
+      isSidebarOpen,
     ]
   );
 
@@ -2264,14 +2279,20 @@ const App: React.FC = () => {
 
   // Markdown file browser (also handles vault dirs via isVault flag)
   const fileBrowser = useFileBrowser();
+  const {
+    clearVaultDirs: clearFileBrowserVaultDirs,
+    setActiveFile: setFileBrowserActiveFile,
+  } = fileBrowser;
   const vaultPath = useMemo(() => {
-    if (!isVaultBrowserEnabled()) {
+    if (!uiPrefs || !isVaultBrowserEnabled()) {
       return "";
     }
     return getEffectiveVaultPath(getObsidianSettings());
   }, [uiPrefs]);
   const showFilesTab = useMemo(
-    () => !!projectRoot || isFileBrowserEnabled() || isVaultBrowserEnabled(),
+    () =>
+      Boolean(uiPrefs) &&
+      (!!projectRoot || isFileBrowserEnabled() || isVaultBrowserEnabled()),
     [projectRoot, uiPrefs]
   );
 
@@ -2477,9 +2498,10 @@ const App: React.FC = () => {
     // A bundle's root only labels its files: the Files tab lists the bundle
     // itself (bundleDirState below), never a walk of that directory.
     const projectDirs = projectRoot && !bundleFiles ? [projectRoot] : [];
-    const userDirs = isFileBrowserEnabled()
-      ? getFileBrowserSettings().directories
-      : [];
+    const userDirs =
+      Boolean(uiPrefs) && isFileBrowserEnabled()
+        ? getFileBrowserSettings().directories
+        : [];
     return [...new Set([...projectDirs, ...userDirs])];
   }, [projectRoot, bundleFiles, uiPrefs]);
 
@@ -2518,52 +2540,63 @@ const App: React.FC = () => {
   // Clear active file when file browser is disabled
   useEffect(() => {
     if (!showFilesTab) {
-      fileBrowser.setActiveFile(null);
+      setFileBrowserActiveFile(null);
     }
-  }, [showFilesTab]);
+  }, [showFilesTab, setFileBrowserActiveFile]);
 
   // When vault is disabled, prune any stale vault dirs immediately
   useEffect(() => {
     if (!vaultPath) {
-      fileBrowser.clearVaultDirs();
+      clearFileBrowserVaultDirs();
     }
-  }, [vaultPath]);
+  }, [vaultPath, clearFileBrowserVaultDirs]);
 
+  const fileBrowserLoadRef = useRef(fileBrowser);
+  fileBrowserLoadRef.current = fileBrowser;
   useEffect(() => {
+    const currentFileBrowser = fileBrowserLoadRef.current;
     if (
-      (sidebar.activeTab === "files" || isCompactFilesSurfaceOpen) &&
+      (sidebarActiveTab === "files" || isCompactFilesSurfaceOpen) &&
       showFilesTab
     ) {
       // Load regular dirs
       if (fileBrowserDirs.length > 0) {
-        const regularLoaded = fileBrowser.dirs
+        const regularLoaded = currentFileBrowser.dirs
           .filter((d) => !d.isVault)
           .map((d) => d.path);
         const needsRegular =
           fileBrowserDirs.some((d) => !regularLoaded.includes(d)) ||
           regularLoaded.some((d) => !fileBrowserDirs.includes(d));
         if (needsRegular) {
-          fileBrowser.fetchAll(fileBrowserDirs);
+          currentFileBrowser.fetchAll(fileBrowserDirs);
         }
       }
       // Load vault dir; addVaultDir atomically replaces any existing vault entry so
       // switching vault paths never accumulates stale sections
       if (
         vaultPath &&
-        !fileBrowser.dirs.find(
+        !currentFileBrowser.dirs.find(
           (d) => d.isVault && d.path === vaultPath && !d.error
         )
       ) {
-        fileBrowser.addVaultDir(vaultPath);
+        currentFileBrowser.addVaultDir(vaultPath);
       }
     }
   }, [
     fileBrowserDirs,
     isCompactFilesSurfaceOpen,
     showFilesTab,
-    sidebar.activeTab,
+    sidebarActiveTab,
     vaultPath,
   ]);
+
+  const {
+    docAnnotationCount: linkedDocAnnotationCount,
+    getDocAnnotations: getLinkedDocAnnotations,
+    getFeedbackDocuments: getLinkedFeedbackDocuments,
+    restoreSession: restoreLinkedDocSession,
+    snapshotSession: snapshotLinkedDocSession,
+  } = linkedDocHook;
 
   const buildCurrentMessageState =
     React.useCallback((): MessageAnnotationState | null => {
@@ -2574,7 +2607,7 @@ const App: React.FC = () => {
       if (!msg) {
         return null;
       }
-      const snapshot = linkedDocHook.snapshotSession();
+      const snapshot = snapshotLinkedDocSession();
       return normalizeMessageState(
         {
           messageId: msg.messageId,
@@ -2590,7 +2623,7 @@ const App: React.FC = () => {
       annotateSource,
       selectedMessageId,
       recentMessages,
-      linkedDocHook.snapshotSession,
+      snapshotLinkedDocSession,
       codeAnnotations,
       selectedCodeAnnotationId,
     ]);
@@ -2700,7 +2733,7 @@ const App: React.FC = () => {
       );
 
       setSelectedMessageId(messageId);
-      linkedDocHook.restoreSession(targetState.linkedDocSession);
+      restoreLinkedDocSession(targetState.linkedDocSession);
       setCodeAnnotations([...targetState.codeAnnotations]);
       setSelectedCodeAnnotationId(targetState.selectedCodeAnnotationId);
     },
@@ -2708,7 +2741,7 @@ const App: React.FC = () => {
       recentMessages,
       selectedMessageId,
       saveCurrentMessageState,
-      linkedDocHook.restoreSession,
+      restoreLinkedDocSession,
       annotationHistory,
     ]
   );
@@ -3058,14 +3091,17 @@ const App: React.FC = () => {
   // Derive annotation counts per file from linked doc cache (includes active doc's live state)
   const allAnnotationCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const [fp, cached] of linkedDocHook.getDocAnnotations()) {
+    if (annotations.length < 0 && globalAttachments.length < 0) {
+      return counts;
+    }
+    for (const [fp, cached] of getLinkedDocAnnotations()) {
       const count = cached.annotations.length + cached.globalAttachments.length;
       if (count > 0) {
         counts.set(fp, count);
       }
     }
     return counts;
-  }, [linkedDocHook.getDocAnnotations, annotations, globalAttachments]);
+  }, [getLinkedDocAnnotations, annotations, globalAttachments]);
 
   // FileBrowser counts: all files under any loaded dir (regular + vault)
   const fileAnnotationCounts = useMemo(() => {
@@ -3296,7 +3332,7 @@ const App: React.FC = () => {
         texts.push(a.text);
       }
     }
-    for (const entry of linkedDocHook.getDocAnnotations().values()) {
+    for (const entry of getLinkedDocAnnotations().values()) {
       for (const a of entry.annotations) {
         if (!a.source) {
           texts.push(a.text);
@@ -3325,6 +3361,12 @@ const App: React.FC = () => {
       }
     }
     let cancelled = false;
+    if (
+      linkedDocAnnotationCount < 0 &&
+      activeMessageAnnotationCounts.size < 0
+    ) {
+      return;
+    }
     primeSkillContentsForExport(texts).then((changed) => {
       if (changed && !cancelled) {
         setSkillContentGeneration((g) => g + 1);
@@ -3337,8 +3379,8 @@ const App: React.FC = () => {
     isApiMode,
     allAnnotations,
     codeAnnotations,
-    linkedDocHook.docAnnotationCount,
-    linkedDocHook.getDocAnnotations,
+    linkedDocAnnotationCount,
+    getLinkedDocAnnotations,
     messageMultiSelectMode,
     getMessageStatesWithCurrent,
     activeMessageAnnotationCounts,
@@ -3352,7 +3394,7 @@ const App: React.FC = () => {
   const getFeedbackSections = useCallback(
     () =>
       resolveFeedbackSections({
-        feedbackDocuments: linkedDocHook.getFeedbackDocuments(),
+        feedbackDocuments: getLinkedFeedbackDocuments(),
         live: { annotations: allAnnotations, globalAttachments, blocks },
         externalAnnotations,
         sourceFilePath,
@@ -3361,7 +3403,7 @@ const App: React.FC = () => {
         bundleOrder: bundlePaths,
       }),
     [
-      linkedDocHook.getFeedbackDocuments,
+      getLinkedFeedbackDocuments,
       allAnnotations,
       globalAttachments,
       blocks,
@@ -3374,6 +3416,9 @@ const App: React.FC = () => {
   );
 
   const annotationsOutput = useMemo(() => {
+    if (skillContentGeneration < 0) {
+      return "";
+    }
     const sections = getFeedbackSections();
     const hasDocAnnotations = [...sections.linkedDocuments.values()].some(
       (d) => d.annotations.length > 0 || d.globalAttachments.length > 0
@@ -3538,7 +3583,7 @@ const App: React.FC = () => {
       return;
     }
     if (uiPrefs.tocEnabled && hasTocEntries) {
-      sidebar.open("toc");
+      openSidebar("toc");
     }
   }, [
     annotateSource,
@@ -3548,8 +3593,7 @@ const App: React.FC = () => {
     isLoading,
     isLoadingShared,
     renderAs,
-    sidebar.close,
-    sidebar.open,
+    openSidebar,
     uiPrefs.tocEnabled,
     wideModeType,
   ]);
@@ -3596,9 +3640,9 @@ const App: React.FC = () => {
     // in folder sessions: the eye could never remember "show tools".
     if (!htmlChromeSideSurfacesOwned) {
       if (chrome.sidebarOpen) {
-        sidebar.open();
+        openSidebar();
       } else {
-        sidebar.close();
+        closeSidebar();
       }
       setIsPanelOpen(chrome.panelOpen);
     }
@@ -3611,8 +3655,8 @@ const App: React.FC = () => {
     isHtmlSurface,
     isLoading,
     isLoadingShared,
-    sidebar.close,
-    sidebar.open,
+    closeSidebar,
+    openSidebar,
     wideModeType,
   ]);
 
@@ -3773,14 +3817,14 @@ const App: React.FC = () => {
       composeSessionDraft({
         enabled: documentDraftsEnabled,
         live: { annotations: allAnnotations, globalAttachments },
-        feedbackDocuments: linkedDocHook.getFeedbackDocuments(),
+        feedbackDocuments: getLinkedFeedbackDocuments(),
         externalAnnotations,
         rootPath: sourceFilePath ?? null,
         unbackedPaths: unbackedDraftDocuments,
       }),
     [
       documentDraftsEnabled,
-      linkedDocHook.getFeedbackDocuments,
+      getLinkedFeedbackDocuments,
       externalAnnotations,
       allAnnotations,
       globalAttachments,
@@ -4371,8 +4415,6 @@ const App: React.FC = () => {
     editStats,
     isEditingMarkdown,
     editableDocuments,
-    activeEditableDocument,
-    markdown,
     applyEditedDocument,
     repaintHighlights,
     scheduleDraftSave,
@@ -4499,16 +4541,25 @@ const App: React.FC = () => {
   );
 
   const unsavedEditableDocuments = useMemo(
-    () => editableDocuments.getUnsavedDocuments(),
-    [editableDocuments, editableDocuments.version]
+    () =>
+      editableDocuments.version >= 0
+        ? editableDocuments.getUnsavedDocuments()
+        : [],
+    [editableDocuments]
   );
   const savedFileChanges = useMemo(
-    () => editableDocuments.getSavedFileChanges(),
-    [editableDocuments, editableDocuments.version]
+    () =>
+      editableDocuments.version >= 0
+        ? editableDocuments.getSavedFileChanges()
+        : [],
+    [editableDocuments]
   );
   const openSourceDocuments = useMemo(
-    () => editableDocuments.getSourceDocuments(),
-    [editableDocuments, editableDocuments.version]
+    () =>
+      editableDocuments.version >= 0
+        ? editableDocuments.getSourceDocuments()
+        : [],
+    [editableDocuments]
   );
   const savedFileChangesForValidation = useMemo(() => {
     const sourceByKey = new Map(
@@ -5048,16 +5099,18 @@ const App: React.FC = () => {
     [openSourceDocuments]
   );
 
+  const sourceWatchSubscriptionRef = useRef(sourceWatchSubscription);
+  sourceWatchSubscriptionRef.current = sourceWatchSubscription;
+  const sourceWatchKey = sourceWatchSubscription.key;
+
   useEffect(() => {
-    if (!sourceWatchSubscription.key || typeof EventSource === "undefined") {
+    if (!sourceWatchKey || typeof EventSource === "undefined") {
       return;
     }
 
-    const { dirs } = sourceWatchSubscription;
+    const { dirs, query } = sourceWatchSubscriptionRef.current;
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
-    const source = new EventSource(
-      `/api/reference/files/stream?${sourceWatchSubscription.query}`
-    );
+    const source = new EventSource(`/api/reference/files/stream?${query}`);
 
     const schedule = (dir?: string) => {
       const key = dir ?? "*";
@@ -5103,7 +5156,7 @@ const App: React.FC = () => {
       }
       source.close();
     };
-  }, [sourceWatchSubscription.key]);
+  }, [sourceWatchKey]);
 
   const handleTaterModeChange = useCallback((enabled: boolean) => {
     setTaterMode(enabled);
@@ -5241,6 +5294,20 @@ const App: React.FC = () => {
 
   // Check if we're in API mode (served from Bun hook server)
   // Skip if we loaded from a shared URL
+  const initialPlanLoadRef = useRef({
+    agentTool,
+    archive,
+    editableDocuments,
+    openSidebar,
+    updateCheckSetting,
+  });
+  initialPlanLoadRef.current = {
+    agentTool,
+    archive,
+    editableDocuments,
+    openSidebar,
+    updateCheckSetting,
+  };
   useEffect(() => {
     if (isLoadingShared) {
       return;
@@ -5343,11 +5410,13 @@ const App: React.FC = () => {
               ? { env: data.serverConfig.autoUpdateEnv }
               : undefined
           );
-          agentTool.adopt(data.serverConfig);
+          initialPlanLoadRef.current.agentTool.adopt(data.serverConfig);
           setAutoUpdateActive(data.autoUpdateActive === true);
           setAutoUpdateNotice(parseAutoUpdateNotice(data.autoUpdateNotice));
           setUpdateAdvert(parseUpdateAdvert(data.updateAvailable));
-          updateCheckSetting.adopt(data.serverConfig);
+          initialPlanLoadRef.current.updateCheckSetting.adopt(
+            data.serverConfig
+          );
           if (data.mode === "goal-setup" && data.goalSetup) {
             setGoalSetupBundle(data.goalSetup);
             setMarkdown("");
@@ -5356,11 +5425,11 @@ const App: React.FC = () => {
             // Archive mode: show first archived plan or clear demo content
             setMarkdown(data.plan || "");
             if (data.archivePlans) {
-              archive.init(data.archivePlans);
+              initialPlanLoadRef.current.archive.init(data.archivePlans);
             }
-            archive.fetchPlans();
+            initialPlanLoadRef.current.archive.fetchPlans();
             setSharingEnabled(false);
-            sidebar.open("archive");
+            initialPlanLoadRef.current.openSidebar("archive");
           } else if (
             data.mode === "annotate-app" &&
             data.appUrl &&
@@ -5413,7 +5482,7 @@ const App: React.FC = () => {
                 data.sourceSave,
                 `file:${data.sourceSave.path}`
               );
-              editableDocuments.openDocument({
+              initialPlanLoadRef.current.editableDocuments.openDocument({
                 key,
                 text: normalizedPlan,
                 sourceSave: data.sourceSave,
@@ -5441,7 +5510,7 @@ const App: React.FC = () => {
             setClientLease(data.clientLease ?? null);
           }
           if (folderLike) {
-            sidebar.open("files");
+            initialPlanLoadRef.current.openSidebar("files");
           }
           if (
             data.mode === "annotate" ||
@@ -5636,9 +5705,8 @@ const App: React.FC = () => {
     autoSaveAttempted.current = false;
     autoSaveResultsRef.current = {};
     autoSavePromiseRef.current = null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount;
-    // markdown changes from edit commits, linked docs, or discard must NOT reset
-    // the arrival auto-save (Bear creates a new note each time).
+    // Runs once on mount: markdown changes from edit commits, linked docs, or
+    // discard must NOT reset the arrival auto-save (Bear creates a new note each time).
   }, []);
 
   useEffect(() => {
@@ -5738,7 +5806,7 @@ const App: React.FC = () => {
         return {};
       });
     autoSavePromiseRef.current = autoSavePromise;
-  }, [isApiMode, markdown, isSharedSession, annotateMode]);
+  }, [isApiMode, markdown, isSharedSession, annotateMode, archive.archiveMode]);
 
   // Global paste listener for image attachments
   useEffect(() => {
@@ -5901,16 +5969,23 @@ const App: React.FC = () => {
     [annotateMode, annotateSource, feedbackTemplates, getAnnotateFeedbackTarget]
   );
 
-  const currentFeedbackPayload = useMemo(
-    () => getCurrentFeedbackPayload(),
-    [
-      agentFeedbackRevision,
-      editableDocuments.version,
-      editorDiffersFromBaseline,
-      getCurrentFeedbackPayload,
-      savedFileChanges,
-    ]
-  );
+  const currentFeedbackPayload = useMemo(() => {
+    if (
+      agentFeedbackRevision < 0 &&
+      editableDocuments.version < 0 &&
+      editorDiffersFromBaseline &&
+      savedFileChanges.length < 0
+    ) {
+      return getCurrentFeedbackPayload();
+    }
+    return getCurrentFeedbackPayload();
+  }, [
+    agentFeedbackRevision,
+    editableDocuments.version,
+    editorDiffersFromBaseline,
+    getCurrentFeedbackPayload,
+    savedFileChanges,
+  ]);
   const currentAgentFeedbackTarget = useMemo(
     () => getAnnotateFeedbackTarget(),
     [getAnnotateFeedbackTarget]
@@ -6437,6 +6512,8 @@ const App: React.FC = () => {
   }, []);
 
   // Global keyboard shortcuts (Cmd/Ctrl+Enter to submit)
+  const submitDecisionHandlersRef = useRef({ handleApprove, handleDeny });
+  submitDecisionHandlersRef.current = { handleApprove, handleDeny };
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Only handle Cmd/Ctrl+Enter
@@ -6537,12 +6614,12 @@ const App: React.FC = () => {
         // channel whose output carries feedback to the agent.
         if (
           maybeConfirmUnsavedSourceFileEdits("send-feedback", () =>
-            handleDeny()
+            submitDecisionHandlersRef.current.handleDeny()
           )
         ) {
           return;
         }
-        handleDeny();
+        submitDecisionHandlersRef.current.handleDeny();
       } else {
         const approve = () => {
           // Check if agent exists for OpenCode users
@@ -6554,7 +6631,7 @@ const App: React.FC = () => {
               return;
             }
           }
-          handleApprove();
+          submitDecisionHandlersRef.current.handleApprove();
         };
         if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) {
           return;
@@ -6696,6 +6773,7 @@ const App: React.FC = () => {
   // The code popout is full-viewport modal — the annotation panel is behind it.
   // This handler only fires when the popout is closed (sidebar visible), so
   // reopening the file via codeFilePopout.open() is the correct behavior.
+  const openCodeFilePopout = codeFilePopout.open;
   const handleSelectCodeAnnotation = React.useCallback(
     (id: string) => {
       const annotation = codeAnnotations.find((a) => a.id === id);
@@ -6705,14 +6783,14 @@ const App: React.FC = () => {
       setSelectedAnnotationId(null);
       setSelectedCodeAnnotationId(id);
       selectionRef.current = { annotationId: null, codeAnnotationId: id };
-      codeFilePopout.open(annotation.filePath);
+      openCodeFilePopout(annotation.filePath);
       if (isMobile && !isCompactTouchLayout && wideModeType === null) {
         setIsPanelOpen(true);
       }
     },
     [
       codeAnnotations,
-      codeFilePopout.open,
+      openCodeFilePopout,
       isCompactTouchLayout,
       isMobile,
       wideModeType,
@@ -7000,7 +7078,7 @@ const App: React.FC = () => {
     () =>
       buildAnnotationDocumentGroups({
         cached: Array.from(
-          linkedDocHook.getDocAnnotations(),
+          getLinkedDocAnnotations(),
           ([filepath, entry]) => [filepath, entry.annotations] as const
         ),
         current: {
@@ -7013,7 +7091,7 @@ const App: React.FC = () => {
         order: bundlePaths,
       }),
     [
-      linkedDocHook.getDocAnnotations,
+      getLinkedDocAnnotations,
       allAnnotations,
       currentDocumentGroupKey,
       currentDocumentGroupLabel,
@@ -7175,17 +7253,26 @@ const App: React.FC = () => {
     [currentDocumentGroupKey, documentReadOnly, linkedDocHook]
   );
 
+  const liveAnnotationMutatorsRef = useRef({
+    handleDeleteAnnotation,
+    handleEditAnnotation,
+  });
+  liveAnnotationMutatorsRef.current = {
+    handleDeleteAnnotation,
+    handleEditAnnotation,
+  };
+
   const handleDeleteAnnotationInDocument = React.useCallback(
     (path: string, id: string) => {
       applyCrossDocumentMutation(
         path,
         (anns) => anns.filter((a) => a.id !== id),
         () => {
-          handleDeleteAnnotation(id);
+          liveAnnotationMutatorsRef.current.handleDeleteAnnotation(id);
         }
       );
     },
-    [applyCrossDocumentMutation, handleDeleteAnnotation]
+    [applyCrossDocumentMutation]
   );
 
   const handleEditAnnotationInDocument = React.useCallback(
@@ -7194,11 +7281,11 @@ const App: React.FC = () => {
         path,
         (anns) => anns.map((a) => (a.id === id ? { ...a, ...updates } : a)),
         () => {
-          handleEditAnnotation(id, updates);
+          liveAnnotationMutatorsRef.current.handleEditAnnotation(id, updates);
         }
       );
     },
-    [applyCrossDocumentMutation, handleEditAnnotation]
+    [applyCrossDocumentMutation]
   );
 
   // WebMCP (browser-agent tools). The hook detects `document.modelContext`
@@ -7410,7 +7497,6 @@ const App: React.FC = () => {
     markdown,
     previousPlan,
     rawHtml,
-    renderAs,
     versionInfo,
     bundleFiles,
     bundleIndex,
@@ -8095,6 +8181,16 @@ const App: React.FC = () => {
 
   // Cmd/Ctrl+S keyboard shortcut — while editing, save the active source file;
   // otherwise keep the existing default notes/export behavior.
+  const saveShortcutHandlersRef = useRef({
+    editableDocuments,
+    handleDownloadAnnotations,
+    handleQuickSaveToNotes,
+  });
+  saveShortcutHandlersRef.current = {
+    editableDocuments,
+    handleDownloadAnnotations,
+    handleQuickSaveToNotes,
+  };
   useEffect(() => {
     const handleSaveShortcut = (e: KeyboardEvent) => {
       if (e.key !== "s" || !(e.metaKey || e.ctrlKey)) {
@@ -8128,7 +8224,8 @@ const App: React.FC = () => {
 
       if (
         isEditingMarkdown &&
-        editableDocuments.getActiveDocumentLive()?.sourceSave?.enabled
+        saveShortcutHandlersRef.current.editableDocuments.getActiveDocumentLive()
+          ?.sourceSave?.enabled
       ) {
         e.preventDefault();
         void handleSaveEditedSourceFile();
@@ -8143,13 +8240,13 @@ const App: React.FC = () => {
       const octOk = isOctarineConfigured();
 
       if (defaultApp === "download") {
-        handleDownloadAnnotations();
+        saveShortcutHandlersRef.current.handleDownloadAnnotations();
       } else if (defaultApp === "obsidian" && obsOk) {
-        handleQuickSaveToNotes("obsidian");
+        saveShortcutHandlersRef.current.handleQuickSaveToNotes("obsidian");
       } else if (defaultApp === "bear" && bearOk) {
-        handleQuickSaveToNotes("bear");
+        saveShortcutHandlersRef.current.handleQuickSaveToNotes("bear");
       } else if (defaultApp === "octarine" && octOk) {
-        handleQuickSaveToNotes("octarine");
+        saveShortcutHandlersRef.current.handleQuickSaveToNotes("octarine");
       } else {
         setInitialExportTab("notes");
         setShowExport(true);

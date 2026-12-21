@@ -8,7 +8,6 @@ import type {
 // Vite-inlined worker (base64 blob) — required by the single-file HTML build:
 // the review UI ships as one self-contained file, so there is no separate
 // asset URL to load a worker script from.
-// @ts-expect-error vite ?worker&inline virtual module (no ambient types here)
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker&inline";
 import React, { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -118,16 +117,18 @@ export function useWorkerPoolThemeSync(
   theme: { dark: string; light: string } | undefined
 ): void {
   const workerPool = useWorkerPool();
+  const dark = theme?.dark;
+  const light = theme?.light;
   useEffect(() => {
-    if (workerPool == null || theme == null) {
+    if (workerPool == null || dark == null || light == null) {
       return;
     }
-    const key = `${theme.dark}\0${theme.light}`;
+    const key = `${dark}\0${light}`;
     if (key === lastSyncedTheme) {
       return;
     }
     lastSyncedTheme = key;
-    workerPool.setRenderOptions({ theme }).catch((error) => {
+    workerPool.setRenderOptions({ theme: { dark, light } }).catch((error) => {
       // Un-poison the dedup so a later render retries — otherwise one failed
       // round-trip would pin the pool to the wrong theme for the session.
       if (lastSyncedTheme === key) {
@@ -138,5 +139,5 @@ export function useWorkerPoolThemeSync(
         error
       );
     });
-  }, [workerPool, theme?.dark, theme?.light]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [workerPool, dark, light]);
 }

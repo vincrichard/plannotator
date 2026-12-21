@@ -121,15 +121,17 @@ export function usePlanDiff(
 
   // Sync diffBasePlan when initialPreviousPlan arrives after mount (API response)
   useEffect(() => {
-    if (initialPreviousPlan && !diffBasePlan) {
-      setDiffBasePlan(initialPreviousPlan);
+    if (initialPreviousPlan) {
+      setDiffBasePlan((current) => current ?? initialPreviousPlan);
     }
   }, [initialPreviousPlan]);
 
   // Sync diffBaseVersion when versionInfo arrives after mount
   useEffect(() => {
-    if (versionInfo && versionInfo.version > 1 && diffBaseVersion === null) {
-      setDiffBaseVersion(versionInfo.version - 1);
+    if (versionInfo && versionInfo.version > 1) {
+      setDiffBaseVersion((current) =>
+        current === null ? versionInfo.version - 1 : current
+      );
     }
   }, [versionInfo]);
 
@@ -154,18 +156,37 @@ export function usePlanDiff(
   // for a session with no per-doc identity (the root document), so this
   // never fires there and the sync effects above keep owning its one-time
   // hydration — byte-identical to before this seam existed.
+  const docSwitchInputsRef = useRef({
+    diffBasePlan,
+    diffBaseVersion,
+    initialPreviousPlan,
+    versionInfo,
+  });
+  docSwitchInputsRef.current = {
+    diffBasePlan,
+    diffBaseVersion,
+    initialPreviousPlan,
+    versionInfo,
+  };
   const prevDocKeyRef = useRef(docKey);
   useEffect(() => {
     if (prevDocKeyRef.current === docKey) {
       return;
     }
 
+    const {
+      diffBasePlan: currentDiffBasePlan,
+      diffBaseVersion: currentDiffBaseVersion,
+      initialPreviousPlan: currentInitialPreviousPlan,
+      versionInfo: currentVersionInfo,
+    } = docSwitchInputsRef.current;
+
     // Persist the outgoing document's current selection before switching, so
     // coming back to it later (even after other documents were visited in
     // between) restores it rather than re-seeding defaults.
     baseSelectionsByDocKeyRef.current.set(prevDocKeyRef.current, {
-      diffBasePlan,
-      diffBaseVersion,
+      diffBasePlan: currentDiffBasePlan,
+      diffBaseVersion: currentDiffBaseVersion,
     });
     prevDocKeyRef.current = docKey;
 
@@ -174,9 +195,11 @@ export function usePlanDiff(
       setDiffBasePlan(remembered.diffBasePlan);
       setDiffBaseVersion(remembered.diffBaseVersion);
     } else {
-      setDiffBasePlan(initialPreviousPlan);
+      setDiffBasePlan(currentInitialPreviousPlan);
       setDiffBaseVersion(
-        versionInfo && versionInfo.version > 1 ? versionInfo.version - 1 : null
+        currentVersionInfo && currentVersionInfo.version > 1
+          ? currentVersionInfo.version - 1
+          : null
       );
     }
     setVersions([]);
@@ -188,7 +211,6 @@ export function usePlanDiff(
     // late for a stable identity, and re-running this on every value change
     // would fight version selection (selectBaseVersion intentionally leaves
     // docKey unchanged while it swaps diffBasePlan/diffBaseVersion).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docKey]);
 
   const hasPreviousVersion =

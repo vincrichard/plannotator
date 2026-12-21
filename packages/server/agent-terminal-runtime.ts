@@ -23,7 +23,6 @@ import { fileURLToPath } from "node:url";
 import type { AgentTerminalDisabledReason } from "@plannotator/shared/agent-terminal";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 
-// @ts-ignore - Bun import attribute for text
 import nodeAgentTerminalSidecarSource from "./agent-terminal-node-sidecar.mjs" with { type: "text" };
 
 export const AGENT_TERMINAL_WEBTUI_VERSION = "0.1.0";

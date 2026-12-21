@@ -1578,6 +1578,8 @@ function Inbox() {
     soundDialog,
     agentNoteOpen: typeof agentNote === "object",
   };
+  const rowOfRef = useRef(rowOf);
+  rowOfRef.current = rowOf;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (
@@ -1661,7 +1663,7 @@ function Inbox() {
       if (!threadId) {
         return;
       }
-      const row = rowOf(threadId);
+      const row = rowOfRef.current(threadId);
       if (!row || !canToggleRead(row)) {
         return;
       }
@@ -1672,8 +1674,6 @@ function Inbox() {
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-    // rowOf reads a ref.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const restart = async () => {
@@ -1745,20 +1745,22 @@ function Inbox() {
     }
   };
 
+  const autoRestartRef = useRef({ restart, unsentReply });
+  autoRestartRef.current = { restart, unsentReply };
+  const updateState = update?.state;
+
   // The update the person started is in: restart onto it (asking first when a reply would be lost).
   useEffect(() => {
-    if (update?.state !== "ready" || !restartWhenReady.current) {
+    if (updateState !== "ready" || !restartWhenReady.current) {
       return;
     }
     restartWhenReady.current = false;
-    if (unsentReply()) {
+    if (autoRestartRef.current.unsentReply()) {
       setUpdateDialog("restart");
     } else {
-      void restart();
+      void autoRestartRef.current.restart();
     }
-    // restart() reads only refs and setters it closes over each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [update?.state]);
+  }, [updateState]);
 
   const remindTomorrow = async () => {
     try {
@@ -1942,8 +1944,11 @@ function Inbox() {
     await Promise.all([refreshSettings(), refreshList(true)]);
   };
 
-  const projects = latest?.projects ?? [];
-  const latestSections = latest?.sections ?? [];
+  const projects = useMemo(() => latest?.projects ?? [], [latest?.projects]);
+  const latestSections = useMemo(
+    () => latest?.sections ?? [],
+    [latest?.sections]
+  );
   // The open thread's row: the list's, else its own read's (an archived thread is not in the list).
   const openThreadRow = thread
     ? (latestSections

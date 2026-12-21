@@ -112,7 +112,37 @@ export interface CommandDeps {
   startReviewServer?: typeof startReviewServer;
 }
 
-export async function handleReviewCommand(event: any, deps: CommandDeps) {
+export interface CommandEvent {
+  arguments?: string;
+  properties?: {
+    arguments?: string;
+    sessionID?: string;
+  };
+}
+
+function readEventArguments(
+  event: CommandEvent,
+  includeTopLevel = false
+): string {
+  const propArgs = event.properties?.arguments;
+  if (typeof propArgs === "string" && propArgs.length > 0) {
+    return propArgs;
+  }
+  if (includeTopLevel && typeof event.arguments === "string") {
+    return event.arguments;
+  }
+  return "";
+}
+
+function readEventSessionId(event: CommandEvent): string | undefined {
+  const sessionId = event.properties?.sessionID;
+  return typeof sessionId === "string" ? sessionId : undefined;
+}
+
+export async function handleReviewCommand(
+  event: CommandEvent,
+  deps: CommandDeps
+) {
   const {
     client,
     reviewHtmlContent,
@@ -121,8 +151,7 @@ export async function handleReviewCommand(event: any, deps: CommandDeps) {
     directory,
   } = deps;
 
-  // @ts-ignore - Event properties contain arguments
-  const reviewArgs = parseReviewArgs(event.properties?.arguments || "");
+  const reviewArgs = parseReviewArgs(readEventArguments(event));
   // Argument-shape failures refuse to start a session (same contract as the
   // CLI's exit 1) — surfaced through the plugin's existing log path.
   if (reviewArgs.errors.length > 0) {
@@ -365,8 +394,7 @@ export async function handleReviewCommand(event: any, deps: CommandDeps) {
     }
   }
 
-  // @ts-ignore - Event properties contain sessionID
-  const sessionId = event.properties?.sessionID;
+  const sessionId = readEventSessionId(event);
 
   const startServer = deps.startReviewServer ?? startReviewServer;
   const server = await startServer({
@@ -456,7 +484,10 @@ export async function handleReviewCommand(event: any, deps: CommandDeps) {
   }
 }
 
-export async function handleAnnotateCommand(event: any, deps: CommandDeps) {
+export async function handleAnnotateCommand(
+  event: CommandEvent,
+  deps: CommandDeps
+) {
   const {
     client,
     htmlContent,
@@ -467,8 +498,7 @@ export async function handleAnnotateCommand(event: any, deps: CommandDeps) {
   } = deps;
   const startServer = deps.startAnnotateServer ?? startAnnotateServer;
 
-  // @ts-ignore - Event properties contain arguments
-  const rawArgs = event.properties?.arguments || event.arguments || "";
+  const rawArgs = readEventArguments(event, true);
   // Split known annotate flags out of the args; rest is the file path.
   // --json is accepted silently (OpenCode writes to session, not stdout).
   // parseAnnotateArgs strips leading @ on filePath (reference-mode convention).
@@ -481,8 +511,7 @@ export async function handleAnnotateCommand(event: any, deps: CommandDeps) {
     renderMarkdown: renderMarkdownFlag,
     noJina,
   } = parseAnnotateArgs(rawArgs);
-  // @ts-ignore - Event properties contain sessionID
-  const sessionId = event.properties?.sessionID;
+  const sessionId = readEventSessionId(event);
 
   if (!filePath) {
     client.app.log({
@@ -808,7 +837,7 @@ export async function handleAnnotateCommand(event: any, deps: CommandDeps) {
  * caller can choose the correct prompt semantics before injecting it.
  */
 export async function handleAnnotateLastCommand(
-  event: any,
+  event: CommandEvent,
   deps: CommandDeps
 ): Promise<{ approved: boolean; feedback: string; agent?: string } | null> {
   const {
@@ -821,13 +850,11 @@ export async function handleAnnotateLastCommand(
   } = deps;
   const startServer = deps.startAnnotateServer ?? startAnnotateServer;
 
-  // @ts-ignore - Event properties contain arguments
-  const rawArgs = event.properties?.arguments || event.arguments || "";
+  const rawArgs = readEventArguments(event, true);
   // Support --gate on /plannotator-last (Stop-hook review-gate pattern).
   const { gate } = parseAnnotateArgs(rawArgs);
 
-  // @ts-ignore - Event properties contain sessionID
-  const sessionId = event.properties?.sessionID;
+  const sessionId = readEventSessionId(event);
   if (!sessionId) {
     client.app.log({ level: "error", message: "No active session." });
     return null;

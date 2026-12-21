@@ -117,6 +117,8 @@ export function useMentionAutocomplete(options: {
 
   const onMentionsChange = source?.onMentionsChange;
   const mentionsKey = mentionIds.join("\u0000");
+  const mentionIdsRef = useRef(mentionIds);
+  mentionIdsRef.current = mentionIds;
   const lastReported = useRef<string | null>(null);
   useEffect(() => {
     if (!onMentionsChange) {
@@ -126,10 +128,9 @@ export function useMentionAutocomplete(options: {
       return;
     }
     lastReported.current = mentionsKey;
-    onMentionsChange(mentionIds);
+    onMentionsChange(mentionIdsRef.current);
     // mentionIds is keyed by mentionsKey; re-running on identity alone would
     // report the same ids on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mentionsKey, onMentionsChange]);
 
   const items = useMemo(

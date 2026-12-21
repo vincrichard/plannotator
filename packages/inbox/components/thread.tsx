@@ -483,13 +483,17 @@ export function MessageBody({
   replacesRef.current = renderReplacesLine;
   const questionCard = useCallback(
     (question: IndexedQuestion) =>
-      replacedRef.current?.(question.question.key, question.number),
+      message.questions === undefined
+        ? replacedRef.current?.(question.question.key, question.number)
+        : replacedRef.current?.(question.question.key, question.number),
     // A new identity when the questions change, so a card that was just replaced redraws.
     [message.questions]
   );
   const belowPrompt = useCallback(
     (question: IndexedQuestion) =>
-      replacesRef.current?.(question.question.key) ?? null,
+      (message.questions === undefined
+        ? replacesRef.current?.(question.question.key)
+        : replacesRef.current?.(question.question.key)) ?? null,
     [message.questions]
   );
 
@@ -1134,33 +1138,37 @@ export function ThreadPane({
   landingRef.current = landing;
   const onLandedRef = useRef(onLanded);
   onLandedRef.current = onLanded;
+  const articleOfRef = useRef(articleOf);
+  articleOfRef.current = articleOf;
+  const landingMessageId = landing?.messageId;
+  const landingQuestionKey = landing?.questionKey;
   useEffect(() => {
     const target = landingRef.current;
-    if (!target) {
+    if (!target || landingMessageId === undefined) {
       // Landed (msg= dropped): the same result opened again lands again.
       landedOn.current = null;
       return;
     }
-    const key = `${thread.thread_id}/${target.messageId}`;
+    const key = `${thread.thread_id}/${landingMessageId}`;
     if (landedOn.current === key) {
       return;
     }
     landedOn.current = key;
-    if (!thread.messages.some((m) => m.id === target.messageId)) {
+    if (!thread.messages.some((m) => m.id === landingMessageId)) {
       // Not in this thread (a stale link): nothing to land on.
       onLandedRef.current?.();
       return;
     }
     const land = () => {
       const body = bodyRef.current;
-      const article = articleOf(target.messageId);
+      const article = articleOfRef.current(landingMessageId);
       if (!body || !article) {
         onLandedRef.current?.();
         return;
       }
-      const card = target.questionKey
+      const card = landingQuestionKey
         ? body.querySelector<HTMLElement>(
-            `[data-message-id="${CSS.escape(target.messageId)}"] [data-question-key="${CSS.escape(target.questionKey)}"]`
+            `[data-message-id="${CSS.escape(landingMessageId)}"] [data-question-key="${CSS.escape(landingQuestionKey)}"]`
           )
         : null;
       const element = card ?? article;
@@ -1186,14 +1194,12 @@ export function ThreadPane({
       onLandedRef.current?.();
     };
     // A folded message opens first, then the landing measures it.
-    if (unfold(target.messageId)) {
+    if (unfold(landingMessageId)) {
       requestAnimationFrame(() => requestAnimationFrame(land));
     } else {
       requestAnimationFrame(land);
     }
-    // articleOf reads the body's ref.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [landing?.messageId, landing?.questionKey, thread, unfold]);
+  }, [landingMessageId, landingQuestionKey, thread, unfold]);
   useEffect(() => {
     landedOn.current = null;
   }, [thread.thread_id]);
@@ -1228,8 +1234,11 @@ export function ThreadPane({
     load: reloadFiles,
     patch: patchRecords,
   } = useThreadAttachments(thread.thread_id, thread);
-  const attachments: InboxAttachmentState[] = files?.attachments ?? [];
-  const records = files?.annotations ?? [];
+  const attachments: InboxAttachmentState[] = useMemo(
+    () => files?.attachments ?? [],
+    [files?.attachments]
+  );
+  const records = useMemo(() => files?.annotations ?? [], [files?.annotations]);
 
   // The session that asked, and whether it is still there (only hosts whose
   // sessions poll the Inbox can be known to have ended). It is the session
@@ -1250,15 +1259,17 @@ export function ThreadPane({
   const noteId = `ib-asker-note-${thread.thread_id}`;
   // The choice at Send, when the session that asked has ended.
   const [route, setRoute] = useState<RouteState>(CLOSED_ROUTE);
+  const askingRef = useRef(asking);
+  askingRef.current = asking;
   useEffect(() => {
-    if (!asking) {
+    const currentAsking = askingRef.current;
+    if (!currentAsking) {
       return;
     }
     setRoute((current) =>
-      current.open ? mergeRouteRows(current, asking, live) : current
+      current.open ? mergeRouteRows(current, currentAsking, live) : current
     );
     // Only a new read of the live sessions merges; `asking` follows the thread.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live]);
   const [newMessage, setNewMessage] = useState<NewMessageMode>(null);
   const pressNewMessage = async () => {
@@ -1551,6 +1562,8 @@ export function ThreadPane({
   }>(() => ({ threadId: thread.thread_id, ids: new Set() }));
   const arrivedIds: ReadonlySet<string> =
     arrived.threadId === thread.thread_id ? arrived.ids : NO_IDS;
+  const announceRef = useRef(announce);
+  announceRef.current = announce;
   useLayoutEffect(() => {
     const ids = thread.messages.map((m) => m.id);
     const before = known.current;
@@ -1575,7 +1588,7 @@ export function ThreadPane({
     const asks = added.some((m) =>
       (m.questions ?? []).some((q) => q.state === "open")
     );
-    announce(
+    announceRef.current(
       added.length === 1
         ? `New message from ${agentName(first.author)}${asks ? ", with a question" : ""}`
         : `${added.length} new messages${asks ? ", with a question" : ""}`
@@ -1584,7 +1597,7 @@ export function ThreadPane({
     if (!body || !atEndRef.current) {
       return;
     }
-    const article = articleOf(first.id);
+    const article = articleOfRef.current(first.id);
     if (!article) {
       return;
     }
@@ -1598,8 +1611,6 @@ export function ThreadPane({
         behavior: reducedMotion() ? "auto" : "smooth",
       });
     }
-    // `announce` and `articleOf` are this render's; only a new thread payload matters here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [thread]);
 
   useEffect(() => {
@@ -2381,14 +2392,20 @@ export function ThreadPane({
   );
 
   // The warning toast's Reply: the reply box opens, once.
+  const replyRequestActionsRef = useRef({
+    onReplyOpened,
+    openBox,
+    picksCount,
+  });
+  replyRequestActionsRef.current = { onReplyOpened, openBox, picksCount };
   useEffect(() => {
     if (replyRequest !== thread.thread_id) {
       return;
     }
-    onReplyOpened?.();
-    openBox(picksCount > 0);
-    // openBox reads this render's picks.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    replyRequestActionsRef.current.onReplyOpened?.();
+    replyRequestActionsRef.current.openBox(
+      replyRequestActionsRef.current.picksCount > 0
+    );
   }, [replyRequest, thread.thread_id]);
 
   // Mark read: pressed while the thread is marked read, offered while something here waits on the person.

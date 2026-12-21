@@ -439,18 +439,23 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   // Paint highlights off the store: new ones on, deleted ones off. Re-runs
   // when what is on screen changes (view, contents, a fold opening).
   const [renderEpoch, setRenderEpoch] = useState(0);
+  const hookRef = useRef(hook);
+  hookRef.current = hook;
   const prevIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!commentsEnabled) {
       return;
     }
+    if (renderEpoch < 0 && wholeText === null && diffBlocks === null) {
+      return;
+    }
     const ids = new Set(highlighterAnnotations.map((ann) => ann.id));
     for (const id of prevIdsRef.current) {
       if (!ids.has(id)) {
-        hook.removeHighlight(id);
+        hookRef.current.removeHighlight(id);
       }
     }
-    hook.applyAnnotations(highlighterAnnotations);
+    hookRef.current.applyAnnotations(highlighterAnnotations);
     prevIdsRef.current = ids;
   }, [
     highlighterAnnotations,
@@ -458,7 +463,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
     diffBlocks,
     renderEpoch,
     commentsEnabled,
-  ]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]);
 
   // A switch of view remounts the content: the old view's marks are gone.
   useLayoutEffect(() => {
@@ -470,6 +475,14 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   // placeholders, so folds and both views are counted as shown).
   const [heldRemoteCount, setHeldRemoteCount] = useState(0);
   useEffect(() => {
+    if (
+      renderEpoch < 0 &&
+      effectiveView === "whole" &&
+      wholeText === null &&
+      diffBlocks === null
+    ) {
+      return;
+    }
     const container = containerRef.current;
     const count =
       !holdingRemote || !container
@@ -478,7 +491,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
             (el) => el.getAttribute("title") === REMOTE_IMAGE_HELD_TITLE
           ).length;
     setHeldRemoteCount((current) => (current === count ? current : count));
-  });
+  }, [holdingRemote, effectiveView, wholeText, diffBlocks, renderEpoch]);
 
   // --- Height reporting (all files) -----------------------------------------
 

@@ -37,6 +37,21 @@ export interface UseToolsetResult {
   registered: boolean;
 }
 
+function depsChanged(
+  prev: readonly unknown[] | null,
+  next: readonly unknown[]
+): boolean {
+  if (prev === null || prev.length !== next.length) {
+    return true;
+  }
+  for (let i = 0; i < next.length; i += 1) {
+    if (!Object.is(prev[i], next[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function useToolset(options: UseToolsetOptions): UseToolsetResult {
   const { id, active = true, build, deps, hooks, context } = options;
   // One detection per mount; the entry point is created with the document
@@ -59,8 +74,23 @@ export function useToolset(options: UseToolsetOptions): UseToolsetResult {
     []
   );
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const tools = useMemo(() => (enabled ? build() : null), [enabled, ...deps]);
+  const toolsCacheRef = useRef<{
+    enabled: boolean;
+    deps: readonly unknown[];
+    tools: ToolSpec<never>[] | null;
+  } | null>(null);
+  if (
+    toolsCacheRef.current === null ||
+    toolsCacheRef.current.enabled !== enabled ||
+    depsChanged(toolsCacheRef.current.deps, deps)
+  ) {
+    toolsCacheRef.current = {
+      enabled,
+      deps: [...deps],
+      tools: enabled ? build() : null,
+    };
+  }
+  const { tools } = toolsCacheRef.current;
 
   // Two effects on purpose: a rebuilt tool list reconciles IN PLACE (the
   // registry swaps handlers for unchanged descriptors and only aborts names

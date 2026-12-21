@@ -695,18 +695,28 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
 
   // Turned on from elsewhere (`P`, another file's choice it follows): the
   // line selection lives in the diff the preview replaces.
+  const previewSelectionClearRef = useRef({
+    isFocused,
+    onLineSelection,
+    pendingSelection,
+  });
+  previewSelectionClearRef.current = {
+    isFocused,
+    onLineSelection,
+    pendingSelection,
+  };
   const wasPreviewEnabledRef = useRef(markdownPreviewEnabled);
   useEffect(() => {
+    const current = previewSelectionClearRef.current;
     if (
       markdownPreviewEnabled &&
       !wasPreviewEnabledRef.current &&
-      pendingSelection &&
-      isFocused
+      current.pendingSelection &&
+      current.isFocused
     ) {
-      onLineSelection(null);
+      current.onLineSelection(null);
     }
     wasPreviewEnabledRef.current = markdownPreviewEnabled;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [markdownPreviewEnabled]);
 
   // Navigation that targets diff lines (a search hit, a semantic-diff / AI
@@ -755,7 +765,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     }
     containerRef.current.scrollTo({ top: 0, left: 0, behavior: "auto" });
     previousScrollFilePathRef.current = filePath;
-  }, [filePath, viewport]);
+  }, [filePath, viewport, containerRef]);
 
   // Clear pending selection when file changes
   const prevFilePathRef = useRef(filePath);
@@ -877,7 +887,14 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     return () => {
       clearTimeout(timeoutId);
     };
-  }, [scrollTargetAnnotation, viewport, markdownPreviewEnabled]);
+  }, [
+    scrollTargetAnnotation,
+    viewport,
+    markdownPreviewEnabled,
+    containerRef,
+    canPreviewMarkdown,
+    setMarkdownPreview,
+  ]);
 
   const searchStateRef = useRef({
     searchQuery,
@@ -917,7 +934,12 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
 
     const roots = getSearchRoots(containerRef.current);
     roots.forEach((root) => {
-      applySearchHighlights(root, query, matches, activeSearchMatchId);
+      applySearchHighlights(
+        root,
+        query,
+        matches,
+        searchStateRef.current.activeSearchMatchId
+      );
     });
   }, [
     searchQuery,
@@ -933,6 +955,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     augmentedDiff,
     viewport,
     markdownPreviewEnabled,
+    containerRef,
   ]);
 
   // Swap active search highlight instantly when stepping between matches.
@@ -942,7 +965,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
       return;
     }
     swapActiveSearchHighlight(containerRef.current, activeSearchMatchId);
-  }, [activeSearchMatchId, viewport, markdownPreviewEnabled]);
+  }, [activeSearchMatchId, viewport, markdownPreviewEnabled, containerRef]);
 
   // Scroll to active search match (with retry for lazy-rendered content)
   useEffect(() => {
@@ -962,6 +985,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     expandUnchanged,
     viewport,
     markdownPreviewEnabled,
+    containerRef,
   ]);
 
   // Keep a requested line in view through asynchronous row replacement. WebKit
@@ -1035,6 +1059,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     augmentedDiff,
     viewport,
     markdownPreviewEnabled,
+    containerRef,
   ]);
 
   // Map annotations to @pierre/diffs format

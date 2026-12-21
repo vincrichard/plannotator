@@ -49,7 +49,6 @@ import {
 } from "@plannotator/server/review";
 import { $ } from "bun";
 
-// @ts-ignore - Bun import attribute for text
 import html from "../../apps/review/dist/index.html" with { type: "text" };
 
 const KEEP = process.argv.includes("--keep");

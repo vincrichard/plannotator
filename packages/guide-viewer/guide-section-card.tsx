@@ -188,15 +188,21 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
   // Reopen a reviewed chapter before its target file shell force-mounts and
   // scrolls itself into view. Reviewed persistence remains unchanged because
   // this is only the local visual override.
+  const revealActivationRef = useRef({ onActivate, targetBelongsHere });
+  revealActivationRef.current = { onActivate, targetBelongsHere };
+  const targetBelongsToken = targetBelongsHere?.token;
   useEffect(() => {
-    if (!targetBelongsHere) {
+    const currentTarget = revealActivationRef.current.targetBelongsHere;
+    if (targetBelongsToken === undefined || !currentTarget) {
       return;
     }
     setCollapsedOverride(false);
-    onActivate(targetBelongsHere.filePath, targetBelongsHere.blockId);
+    revealActivationRef.current.onActivate(
+      currentTarget.filePath,
+      currentTarget.blockId
+    );
     // Token identifies the reveal event; callback identity must not replay it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetBelongsHere?.token]);
+  }, [targetBelongsToken]);
 
   // Folding a long card from its footer would leave the reader far below it;
   // bring the folded row back on screen so the next card sits right under it.

@@ -182,9 +182,10 @@ export default function GuideReader({
   commentsRef.current = comments;
   const pendingRef = useRef(pendingSelection);
   pendingRef.current = pendingSelection;
+  const commentAnnotations = comments?.annotations;
   const annotations = useMemo(
-    () => (comments ? [...comments.annotations] : NO_ANNOTATIONS),
-    [comments?.annotations]
+    () => (commentAnnotations ? [...commentAnnotations] : NO_ANNOTATIONS),
+    [commentAnnotations]
   );
   const addComment = useCallback<GuideDiffComments["onAddAnnotationForFile"]>(
     (
@@ -267,11 +268,13 @@ export default function GuideReader({
 
   // A comment chosen in the panel: its file's card comes into view first.
   const scrollTarget = comments?.scrollTarget ?? null;
+  const annotationsRef = useRef(annotations);
+  annotationsRef.current = annotations;
   const revealFile = useMemo(() => {
     if (!scrollTarget) {
       return null;
     }
-    const target = annotations.find((a) => a.id === scrollTarget.id);
+    const target = annotationsRef.current.find((a) => a.id === scrollTarget.id);
     return target
       ? {
           path: target.filePath,
@@ -281,7 +284,6 @@ export default function GuideReader({
         }
       : null;
     // Only a new target moves the view, not an edit of the comments.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollTarget]);
 
   const getDiffRendererProps = useCallback(

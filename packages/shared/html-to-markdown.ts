@@ -5,7 +5,7 @@
  * on-demand conversion for HTML files in folder mode.
  */
 
-// @ts-expect-error — @joplin/turndown-plugin-gfm ships JS only, no .d.ts (see declarations.d.ts for local types)
+/// <reference path="./declarations.d.ts" />
 import { gfm } from "@joplin/turndown-plugin-gfm";
 import TurndownService from "turndown";
 

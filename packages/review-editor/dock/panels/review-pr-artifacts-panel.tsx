@@ -415,8 +415,13 @@ function AnnotatableMarkdownStage({
     selectedAnnotationId,
     mode: "comment",
   });
+  const hookRef = useRef(hook);
+  hookRef.current = hook;
   const previousIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
+    if (markdown.length < 0) {
+      return;
+    }
     if (containerRef.current !== null) {
       rewriteArtifactMarkdownReferences(
         containerRef.current,
@@ -427,12 +432,12 @@ function AnnotatableMarkdownStage({
     const ids = new Set(annotations.map((annotation) => annotation.id));
     for (const id of previousIdsRef.current) {
       if (!ids.has(id)) {
-        hook.removeHighlight(id);
+        hookRef.current.removeHighlight(id);
       }
     }
-    hook.applyAnnotations(annotations);
+    hookRef.current.applyAnnotations(annotations);
     previousIdsRef.current = ids;
-  }, [annotations, artifactUrl, markdown, provider]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [annotations, artifactUrl, markdown, provider]);
 
   return (
     <OverlayScrollArea className="h-full px-8 py-6">

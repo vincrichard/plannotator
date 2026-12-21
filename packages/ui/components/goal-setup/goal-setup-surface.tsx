@@ -329,9 +329,18 @@ const InterviewSurface = React.forwardRef<
     doSubmit();
   };
 
-  React.useImperativeHandle(ref, () => ({ submit: handleSubmit }), [
-    handleSubmit,
-  ]);
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
+
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      submit: () => {
+        handleSubmitRef.current();
+      },
+    }),
+    []
+  );
 
   useEffect(() => {
     onActionStateChange?.({
@@ -745,11 +754,15 @@ const QuestionAnswerControls: React.FC<{
     supportsCustom ||
     Boolean(question.recommendedOptionIds?.length);
 
+  const noteOpenRef = useRef(noteOpen);
+  noteOpenRef.current = noteOpen;
+  const onNoteOpenChangeRef = useRef(onNoteOpenChange);
+  onNoteOpenChangeRef.current = onNoteOpenChange;
+
   useEffect(() => {
-    if (answer.note && !noteOpen) {
-      onNoteOpenChange(true);
+    if (answer.note && !noteOpenRef.current) {
+      onNoteOpenChangeRef.current(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answer.note]);
 
   const toggleOption = (optionId: string) => {
@@ -820,13 +833,16 @@ const QuestionAnswerControls: React.FC<{
     }
   };
 
+  const applyRecommendationRef = useRef(applyRecommendation);
+  applyRecommendationRef.current = applyRecommendation;
+  const recommendationNonce = recommendationCommand?.nonce;
+
   useEffect(() => {
-    if (!recommendationCommand) {
+    if (recommendationNonce === undefined) {
       return;
     }
-    applyRecommendation();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recommendationCommand?.nonce]);
+    applyRecommendationRef.current();
+  }, [recommendationNonce]);
 
   return (
     <div className="px-3 pt-2.5 pb-3">
@@ -1193,9 +1209,18 @@ const FactsSurface = React.forwardRef<
     );
   }, [bundle, copy, facts, withOpenCommentDraft]);
 
-  React.useImperativeHandle(ref, () => ({ submit: handleSubmit }), [
-    handleSubmit,
-  ]);
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
+
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      submit: () => {
+        handleSubmitRef.current();
+      },
+    }),
+    []
+  );
 
   useEffect(() => {
     onActionStateChange?.({

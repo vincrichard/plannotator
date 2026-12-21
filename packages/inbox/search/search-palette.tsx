@@ -312,7 +312,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
   const filtersRef = useRef<HTMLDivElement>(null);
   const uid = useId().replaceAll(/[^A-Za-z0-9_-]/g, "");
   const listId = `ib-sp-list-${uid}`;
-  const optionId = (i: number) => `ib-sp-o-${uid}-${i}`;
+  const optionId = useCallback((i: number) => `ib-sp-o-${uid}-${i}`, [uid]);
 
   const [q, setQ] = useState("");
   const [filters, setFilters] = useState<SearchFilters>(NO_FILTERS);
@@ -363,12 +363,14 @@ export default function SearchPalette(props: SearchPaletteProps) {
     () => ({ ...NO_FILTERS, project: currentProject }),
     [currentProject]
   );
+  const startFiltersRef = useRef(startFilters);
+  startFiltersRef.current = startFilters;
   useLayoutEffect(() => {
     if (!open) {
       return;
     }
     setQ("");
-    setFilters(startFilters);
+    setFilters(startFiltersRef.current);
     setExpanded({});
     setMenu(null);
     setError(false);
@@ -376,7 +378,6 @@ export default function SearchPalette(props: SearchPaletteProps) {
     setAnswered(null);
     setLive("");
     // startFilters is read at the open only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   // ── requests ──
@@ -387,7 +388,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
   /** Enter pressed while a newer query was on its way: open its first row once it lands. */
   const openWhenSettled = useRef(false);
 
-  const clearTimers = () => {
+  const clearTimers = useCallback(() => {
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
     }
@@ -396,7 +397,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
     }
     debounceTimer.current = null;
     retryTimer.current = null;
-  };
+  }, []);
 
   const run = useCallback(
     (query: string, nextFilters: SearchFilters) => {
@@ -442,23 +443,25 @@ export default function SearchPalette(props: SearchPaletteProps) {
           openWhenSettled.current = false;
         });
     },
-    [currentProject]
+    [clearTimers, currentProject]
   );
+
+  const runRef = useRef(run);
+  runRef.current = run;
 
   // The first answer of an open: at once.
   useEffect(() => {
     if (!open) {
       return;
     }
-    run("", startFilters);
+    runRef.current("", startFiltersRef.current);
     return () => {
       clearTimers();
       inflight.current?.abort();
       requestSeq.current += 1;
     };
     // run at the open only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, clearTimers]);
 
   const onInput = (value: string) => {
     setQ(value);
@@ -488,13 +491,20 @@ export default function SearchPalette(props: SearchPaletteProps) {
     [answered, expanded]
   );
   const options = useMemo(() => groups.flatMap((g) => g.options), [groups]);
+  const optionsLengthRef = useRef(options.length);
+  optionsLengthRef.current = options.length;
   const optionsKey = answered?.key ?? "";
   // The highlight snaps to the first row when the rows change (a new answer), never while arrowing.
   useLayoutEffect(() => {
-    setHl(options.length > 0 ? 0 : null);
     // Only a new answer resets it; expanding a group keeps the row.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setHl(optionsKey.length >= 0 && optionsLengthRef.current > 0 ? 0 : null);
   }, [optionsKey]);
+  const settledActivateRef = useRef({
+    activate: (index: number, keepOpen: boolean) => {
+      activate(index, keepOpen);
+    },
+  });
+  settledActivateRef.current = { activate };
   useEffect(() => {
     if (
       !openWhenSettled.current ||
@@ -505,11 +515,10 @@ export default function SearchPalette(props: SearchPaletteProps) {
       return;
     }
     openWhenSettled.current = false;
-    if (options.length > 0) {
-      activate(0, false);
+    if (optionsLengthRef.current > 0) {
+      settledActivateRef.current.activate(0, false);
     }
     // activate reads the settled answer.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, answered]);
 
   useLayoutEffect(() => {
@@ -519,9 +528,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
     document
       .getElementById(optionId(hl))
       ?.scrollIntoView?.({ block: "nearest" });
-    // optionId is stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hl]);
+  }, [hl, optionId]);
 
   // The list's top and bottom fades: only where it overflows, re-measured after every render and on resize.
   const measure = useCallback(() => {

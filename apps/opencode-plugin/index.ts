@@ -134,6 +134,13 @@ const DEFAULT_PLAN_TIMEOUT_SECONDS = 345_600; // 96 hours
 
 // ── Plugin ────────────────────────────────────────────────────────────────
 
+function readObjectProperty(value: unknown, key: string): unknown {
+  if (typeof value === "object" && value !== null && key in value) {
+    return Reflect.get(value, key);
+  }
+  return undefined;
+}
+
 function getLastUserAgentFromMessages(
   messages: any[] | undefined
 ): string | undefined {
@@ -402,8 +409,7 @@ const PlannotatorPlugin: Plugin = async (
       const response = await ctx.client.config.get({
         query: { directory: ctx.directory },
       });
-      // @ts-ignore - share config may exist
-      const share = response?.data?.share;
+      const share = readObjectProperty(response?.data, "share");
       if (share !== undefined) {
         return share !== "disabled";
       }
@@ -558,9 +564,12 @@ tools (except writing markdown files), or otherwise make changes to the system.
       let lastUserAgent: string | undefined;
       let isSubagent = false;
       try {
+        const sessionID = readObjectProperty(input, "sessionID");
+        if (typeof sessionID !== "string") {
+          return;
+        }
         const messagesResponse = await ctx.client.session.messages({
-          // @ts-ignore - sessionID exists on input
-          path: { id: input.sessionID },
+          path: { id: sessionID },
         });
         const messages = messagesResponse.data;
 
@@ -581,8 +590,7 @@ tools (except writing markdown files), or otherwise make changes to the system.
           (a: { name: string }) => a.name === lastUserAgent
         );
 
-        // @ts-ignore - Agent has mode field
-        isSubagent = agent?.mode === "subagent";
+        isSubagent = readObjectProperty(agent, "mode") === "subagent";
       } catch {
         return;
       }

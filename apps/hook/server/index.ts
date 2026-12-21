@@ -222,7 +222,6 @@ import {
 } from "@plannotator/ui/components/html-viewer/bridge-script";
 
 // Embed the built HTML at compile time
-// @ts-ignore - Bun import attribute for text
 import planHtml from "../dist/index.html" with { type: "text" };
 import { completeAnnotateCommand } from "./annotate-command";
 import {
@@ -317,12 +316,10 @@ import { resolveLatestVibePlan } from "./vibe-plan";
 
 const planHtmlContent = planHtml as unknown as string;
 
-// @ts-ignore - Bun import attribute for text
 import reviewHtml from "../dist/review.html" with { type: "text" };
 
 const reviewHtmlContent = reviewHtml as unknown as string;
 
-// @ts-ignore - Bun import attribute for text
 import inboxHtml from "../dist/inbox.html" with { type: "text" };
 
 const inboxHtmlContent = inboxHtml as unknown as string;

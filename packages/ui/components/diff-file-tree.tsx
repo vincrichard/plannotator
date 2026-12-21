@@ -258,8 +258,13 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
   className,
 }) => {
   const signature = filesSignature(files);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on content, not identity
-  const tree = useMemo(() => buildDiffFileTree(files), [signature]);
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  // Keyed on content signature, not array identity.
+  const tree = useMemo(
+    () => (signature.length === 0 ? [] : buildDiffFileTree(filesRef.current)),
+    [signature]
+  );
   const filesInOrder = useMemo(() => visualFilePaths(tree), [tree]);
 
   const { expandedFolders, setFolderExpanded, toggleFolder } =
