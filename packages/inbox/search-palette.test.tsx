@@ -32,7 +32,8 @@ import type {
   InboxSearchThreadRow,
 } from "@plannotator/core/inbox-search";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { default: SearchPalette } = (
@@ -46,7 +47,11 @@ type Answer = InboxSearchAnswer & {
   serverSession: string;
   recent_searches?: string[];
 };
-type Call = { url: URL; method: string; body: unknown };
+interface Call {
+  url: URL;
+  method: string;
+  body: unknown;
+}
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -146,7 +151,9 @@ const results = (q: string): Answer =>
 async function waitFor(check: () => boolean, ms = 2000): Promise<void> {
   const until = Date.now() + ms;
   while (!check()) {
-    if (Date.now() > until) throw new Error("waitFor timed out");
+    if (Date.now() > until) {
+      throw new Error("waitFor timed out");
+    }
     await act(async () => {
       await new Promise((r) => setTimeout(r, 10));
     });
@@ -154,7 +161,9 @@ async function waitFor(check: () => boolean, ms = 2000): Promise<void> {
 }
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   calls = [];
   opened = [];
   closed = [];
@@ -168,10 +177,16 @@ beforeEach(() => {
       body: init?.body ? JSON.parse(String(init.body)) : null,
     };
     calls.push(call);
-    if (init?.signal?.aborted) throw new DOMException("aborted", "AbortError");
+    if (init?.signal?.aborted) {
+      throw new DOMException("aborted", "AbortError");
+    }
     const value = await respond(call);
-    if (init?.signal?.aborted) throw new DOMException("aborted", "AbortError");
-    if (value instanceof Response) return value;
+    if (init?.signal?.aborted) {
+      throw new DOMException("aborted", "AbortError");
+    }
+    if (value instanceof Response) {
+      return value;
+    }
     return new Response(JSON.stringify(value), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -179,12 +194,14 @@ beforeEach(() => {
   }) as typeof fetch;
   host = document.createElement("div");
   host.className = "pn-inbox";
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   globalThis.fetch = savedFetch;
@@ -262,32 +279,26 @@ test.skipIf(!hasDom)(
       )
     ).toEqual(["Threads", "Messages12"]);
     expect(options().at(-1)!.textContent).toBe("Show all 12 messages");
-    expect(input().getAttribute("aria-activedescendant")).toBe(
-      options()[0]!.id
-    );
-    expect(options()[0]!.getAttribute("aria-selected")).toBe("true");
+    expect(input().getAttribute("aria-activedescendant")).toBe(options()[0].id);
+    expect(options()[0].getAttribute("aria-selected")).toBe("true");
     // Matched words in semibold, only where they matched.
     expect(
-      [...options()[0]!.querySelectorAll(".ib-sp-m")].map((m) => m.textContent)
+      [...options()[0].querySelectorAll(".ib-sp-m")].map((m) => m.textContent)
     ).toEqual(["rate"]);
     await key(input(), { key: "ArrowUp" });
     expect(input().getAttribute("aria-activedescendant")).toBe(
       options().at(-1)!.id
     );
     await key(input(), { key: "ArrowDown" });
-    expect(input().getAttribute("aria-activedescendant")).toBe(
-      options()[0]!.id
-    );
+    expect(input().getAttribute("aria-activedescendant")).toBe(options()[0].id);
     await key(input(), { key: "ArrowDown" });
-    expect(input().getAttribute("aria-activedescendant")).toBe(
-      options()[1]!.id
-    );
+    expect(input().getAttribute("aria-activedescendant")).toBe(options()[1].id);
     await act(async () => {
-      options()[3]!.dispatchEvent(
+      options()[3].dispatchEvent(
         new PointerEvent("pointermove", { bubbles: true })
       );
     });
-    expect(options()[3]!.getAttribute("aria-selected")).toBe("true");
+    expect(options()[3].getAttribute("aria-selected")).toBe("true");
     // The live region spoke once for the settled answer.
     expect(host!.querySelector("[data-search-live]")!.textContent).toBe(
       "13 results in 2 groups"
@@ -337,15 +348,18 @@ test.skipIf(!hasDom)(
     const gates = new Map<string, () => void>();
     respond = async (call) => {
       const q = call.url.searchParams.get("q")!;
-      if (q === "slow")
+      if (q === "slow") {
         await new Promise<void>((resolve) => gates.set(q, resolve));
+      }
       return q ? results(q) : answer({});
     };
     await render();
     await waitFor(() => searches().length === 1);
-    for (const value of ["r", "ra", "rat", "rate"]) await type(value);
+    for (const value of ["r", "ra", "rat", "rate"]) {
+      await type(value);
+    }
     await waitFor(() => searches().length === 2);
-    expect(searches()[1]!.url.searchParams.get("q")).toBe("rate");
+    expect(searches()[1].url.searchParams.get("q")).toBe("rate");
     await waitFor(() => options().length > 0);
     // A slow query then a quick one: the slow answer, landing last, is dropped.
     await type("slow");
@@ -358,7 +372,7 @@ test.skipIf(!hasDom)(
     await type("quick");
     await key(input(), { key: "Enter" });
     await waitFor(() => opened.length === 1);
-    expect(opened[0]!.hash).toBe("#thread=msg_t1");
+    expect(opened[0].hash).toBe("#thread=msg_t1");
     gates.get("slow")?.();
   }
 );
@@ -425,7 +439,7 @@ test.skipIf(!hasDom)(
     await waitFor(() => options().length === 10);
     // A press on a row, a group heading and Show all is not a focus change (the click still runs).
     for (const target of [
-      options()[1]!,
+      options()[1],
       host!.querySelector(".ib-sp-gh")!,
       options().at(-1)!,
     ]) {
@@ -455,7 +469,7 @@ test.skipIf(!hasDom)(
   async () => {
     respond = async (call) => {
       const q = call.url.searchParams.get("q")!;
-      if (q === "jitter")
+      if (q === "jitter") {
         return answer({
           q,
           terms: ["jitter"],
@@ -463,6 +477,7 @@ test.skipIf(!hasDom)(
           groups: {},
           recent: null,
         });
+      }
       return q ? results(q) : answer({});
     };
     await render();
@@ -507,7 +522,7 @@ test.skipIf(!hasDom)(
   "chips: the Project chip starts on the current project; a menu by keys; Escape closes the menu before the palette; No matches names the scope",
   async () => {
     respond = async (call) => {
-      if (call.url.searchParams.get("status") === "archived")
+      if (call.url.searchParams.get("status") === "archived") {
         return answer({
           q: "jitter",
           terms: ["jitter"],
@@ -515,14 +530,15 @@ test.skipIf(!hasDom)(
           groups: {},
           recent: null,
         });
+      }
       return call.url.searchParams.get("q")
         ? results(call.url.searchParams.get("q")!)
         : answer({});
     };
     await render({ currentProject: project.id });
     await waitFor(() => searches().length === 1);
-    expect(searches()[0]!.url.searchParams.get("project")).toBe(project.id);
-    expect(searches()[0]!.url.searchParams.get("current")).toBe(project.id);
+    expect(searches()[0].url.searchParams.get("project")).toBe(project.id);
+    expect(searches()[0].url.searchParams.get("current")).toBe(project.id);
     expect(host!.querySelector('[data-chip="project"]')!.textContent).toBe(
       "in plannotator"
     );
@@ -538,7 +554,9 @@ test.skipIf(!hasDom)(
     });
     const menu = host!.querySelector('[role="menu"]')!;
     expect(menu.querySelectorAll('[role="menuitemradio"]')).toHaveLength(6);
-    for (let i = 0; i < 5; i++) await key(menu, { key: "ArrowDown" });
+    for (let i = 0; i < 5; i++) {
+      await key(menu, { key: "ArrowDown" });
+    }
     await key(menu, { key: "Enter" });
     expect(host!.querySelector('[role="menu"]')).toBeNull();
     await waitFor(() => host!.querySelector("[data-search-none]") !== null);
@@ -563,7 +581,9 @@ test.skipIf(!hasDom)(
   async () => {
     let asked = 0;
     respond = async (call) => {
-      if (!call.url.searchParams.get("q")) return answer({});
+      if (!call.url.searchParams.get("q")) {
+        return answer({});
+      }
       asked += 1;
       return asked === 1
         ? answer({
@@ -593,8 +613,12 @@ test.skipIf(!hasDom)(
   async () => {
     let fail = true;
     respond = async (call) => {
-      if (!call.url.searchParams.get("q")) return answer({});
-      if (fail) return new Response("{}", { status: 500 });
+      if (!call.url.searchParams.get("q")) {
+        return answer({});
+      }
+      if (fail) {
+        return new Response("{}", { status: 500 });
+      }
       return results("relay");
     };
     await render();
@@ -616,8 +640,9 @@ test.skipIf(!hasDom)(
   "recent searches: a click runs one, Clear forgets them",
   async () => {
     respond = async (call) => {
-      if (call.url.pathname === "/api/inbox/search/recent")
+      if (call.url.pathname === "/api/inbox/search/recent") {
         return { recent_searches: [] };
+      }
       const q = call.url.searchParams.get("q");
       return q
         ? results(q)

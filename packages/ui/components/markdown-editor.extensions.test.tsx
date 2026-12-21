@@ -15,11 +15,11 @@
 import { describe, test, expect } from "bun:test";
 
 import { EditorView } from "@codemirror/view";
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
-import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor";
+import { MarkdownEditor } from "./markdown-editor";
+import type { MarkdownEditorHandle } from "./markdown-editor";
 import { ThemeProvider } from "./theme-provider";
 
 const hasDom = typeof document !== "undefined";
@@ -42,7 +42,7 @@ describe("MarkdownEditor shim: extensions passthrough", () => {
       const host = document.createElement("div");
       host.style.width = "600px";
       host.style.height = "400px";
-      document.body.appendChild(host);
+      document.body.append(host);
       const handleRef: { current: MarkdownEditorHandle | null } = {
         current: null,
       };

@@ -16,10 +16,11 @@
  * same relative name. That base is not used for root resolution.
  */
 
-import { readFileSync, realpathSync, statSync } from "fs";
-import { basename, dirname, join, posix } from "path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, posix } from "node:path";
 
-import { parseCodePath, type ParsedCodePath } from "./code-file";
+import { parseCodePath } from "./code-file";
+import type { ParsedCodePath } from "./code-file";
 import {
   getAnnotatableDocRegex,
   getExtraMarkdownExtensions,
@@ -78,18 +79,28 @@ export function getAllowedRootPaths(options?: {
   const roots: string[] = [];
   const addRoot = (root: string) => {
     const resolved = resolveUserPath(root);
-    if (!resolved) return;
-    if (!roots.includes(resolved)) roots.push(resolved);
+    if (!resolved) {
+      return;
+    }
+    if (!roots.includes(resolved)) {
+      roots.push(resolved);
+    }
     // A root reachable through a symlink contributes both spellings, or a
     // request naming either one fails the half it does not match.
     const real = realpathAllowingMissingLeaf(resolved);
-    if (real && !roots.includes(real)) roots.push(real);
+    if (real && !roots.includes(real)) {
+      roots.push(real);
+    }
   };
   for (const root of rawRoots) {
-    if (typeof root !== "string" || root.length === 0) continue;
+    if (typeof root !== "string" || root.length === 0) {
+      continue;
+    }
     addRoot(root);
   }
-  if (roots.length === 0) addRoot(process.cwd());
+  if (roots.length === 0) {
+    addRoot(process.cwd());
+  }
   return roots;
 }
 
@@ -99,7 +110,9 @@ export function getAllowedRootPaths(options?: {
  * failure other than a missing entry fails closed.
  */
 function realpathAllowingMissingLeaf(candidate: string): string | null {
-  if (!candidate) return null;
+  if (!candidate) {
+    return null;
+  }
   let current = candidate;
   const missing: string[] = [];
   for (;;) {
@@ -111,10 +124,13 @@ function realpathAllowingMissingLeaf(candidate: string): string | null {
         error instanceof Error &&
         "code" in error &&
         error.code === "ENOENT"
-      ))
+      )) {
         return null;
+      }
       const parent = dirname(current);
-      if (parent === current) return null;
+      if (parent === current) {
+        return null;
+      }
       missing.unshift(basename(current));
       current = parent;
     }
@@ -130,10 +146,16 @@ function realpathAllowingMissingLeaf(candidate: string): string | null {
  * this check and the reader's open.
  */
 export function isPathAllowed(candidate: string, roots: string[]): boolean {
-  if (!candidate) return false;
-  if (!roots.some((root) => isWithinProjectRoot(candidate, root))) return false;
+  if (!candidate) {
+    return false;
+  }
+  if (!roots.some((root) => isWithinProjectRoot(candidate, root))) {
+    return false;
+  }
   const real = realpathAllowingMissingLeaf(candidate);
-  if (!real) return false;
+  if (!real) {
+    return false;
+  }
   return roots.some((root) => isWithinProjectRoot(real, root));
 }
 
@@ -141,7 +163,9 @@ export function getTrustedBaseDir(
   base: string | null | undefined,
   roots: string[]
 ): string | null {
-  if (!base) return null;
+  if (!base) {
+    return null;
+  }
   const resolvedBase = resolveUserPath(base);
   return isPathAllowed(resolvedBase, roots) ? resolvedBase : null;
 }
@@ -165,14 +189,21 @@ export function readPlanFile(
   planFilePath: unknown,
   plan: string
 ): PlanFile | null {
-  if (typeof planFilePath !== "string" || !plan) return null;
-  if (!isAbsoluteUserPath(planFilePath) || !/\.md$/i.test(planFilePath))
+  if (typeof planFilePath !== "string" || !plan) {
     return null;
+  }
+  if (!isAbsoluteUserPath(planFilePath) || !/\.md$/i.test(planFilePath)) {
+    return null;
+  }
   const path = resolveUserPath(planFilePath);
   try {
     const stat = statSync(path);
-    if (!stat.isFile() || stat.size > MAX_ANNOTATABLE_FILE_BYTES) return null;
-    if (readFileSync(path, "utf8").trimEnd() !== plan.trimEnd()) return null;
+    if (!stat.isFile() || stat.size > MAX_ANNOTATABLE_FILE_BYTES) {
+      return null;
+    }
+    if (readFileSync(path, "utf-8").trimEnd() !== plan.trimEnd()) {
+      return null;
+    }
     const real = realpathSync(path);
     return { dir: dirname(real), targets: planLinkTargets(plan) };
   } catch {
@@ -206,18 +237,19 @@ function stripCode(plan: string): string {
         opener[1][0] === fence[0] &&
         opener[1].length >= fence.length &&
         !opener[2].trim()
-      )
+      ) {
         fence = null;
+      }
       continue;
     }
     // A backtick fence's info string cannot contain a backtick (CommonMark).
-    if (opener && !(opener[1][0] === "`" && opener[2].includes("`"))) {
+    if (opener && !(opener[1].startsWith("`") && opener[2].includes("`"))) {
       fence = opener[1];
       continue;
     }
     kept.push(line);
   }
-  return kept.join("\n").replace(/`[^`\n]*`/g, "");
+  return kept.join("\n").replaceAll(/`[^`\n]*`/g, "");
 }
 
 // Wiki-link targets without an extension open as `.md`, as the renderer does.
@@ -235,11 +267,14 @@ export function planLinkTargets(plan: string): Set<string> {
   const text = stripCode(plan);
   const add = (target: string) => {
     const normalized = normalizeLinkTarget(target);
-    if (normalized) targets.add(normalized);
+    if (normalized) {
+      targets.add(normalized);
+    }
   };
   // One level of balanced parentheses, as the renderer allows in a destination.
-  for (const match of text.matchAll(/\]\(((?:[^()\n]|\([^()\n]*\))+)\)/g))
+  for (const match of text.matchAll(/\]\(((?:[^()\n]|\([^()\n]*\))+)\)/g)) {
     add(match[1]);
+  }
   for (const match of text.matchAll(/\[\[([^\]|[\n]+)(?:\|[^\]\n]+)?\]\]/g)) {
     const target = match[1].trim();
     const hasExtension =
@@ -251,8 +286,9 @@ export function planLinkTargets(plan: string): Set<string> {
   }
   for (const match of text.matchAll(
     /\bhref\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)')/gi
-  ))
+  )) {
     add(match[1] ?? match[2]);
+  }
   return targets;
 }
 
@@ -278,17 +314,26 @@ export function resolvePlanLinkedDoc(
   base: string | null | undefined,
   planFile: PlanFile | null | undefined
 ): string | null {
-  if (!planFile || !isPlanDirBase(base, planFile)) return null;
+  if (!planFile || !isPlanDirBase(base, planFile)) {
+    return null;
+  }
   // Everything below reads the normalized key, never the raw request: the raw
   // string's `?` or `#` suffix would still reach the path join, where
   // `linked.md?/../other.md` collapses to a sibling the plan never linked.
   const key = normalizeLinkTarget(requestedPath);
-  if (!key || isAbsoluteUserPath(key)) return null;
-  if (!getAnnotatableDocRegex().test(key) && !/\.html?$/i.test(key))
+  if (!key || isAbsoluteUserPath(key)) {
     return null;
-  if (!planFile.targets.has(key)) return null;
+  }
+  if (!getAnnotatableDocRegex().test(key) && !/\.html?$/i.test(key)) {
+    return null;
+  }
+  if (!planFile.targets.has(key)) {
+    return null;
+  }
   const candidate = resolveUserPath(key, planFile.dir);
-  if (!isPathAllowed(candidate, [planFile.dir])) return null;
+  if (!isPathAllowed(candidate, [planFile.dir])) {
+    return null;
+  }
   return isReadableFile(candidate) ? candidate : null;
 }
 
@@ -321,8 +366,12 @@ export function relativizeToAllowedRoots(
 ): string {
   for (const root of roots) {
     const prefix = `${root}/`;
-    if (path.startsWith(prefix)) return path.slice(prefix.length);
-    if (path === root) return ".";
+    if (path.startsWith(prefix)) {
+      return path.slice(prefix.length);
+    }
+    if (path === root) {
+      return ".";
+    }
   }
   return path;
 }
@@ -338,7 +387,9 @@ function isReadableFile(path: string): boolean {
 // A symlinked root is searched under both spellings; the same file found twice
 // that way is one match, not an ambiguity.
 function matchKey(path: string): string {
-  if (!isAbsoluteUserPath(path)) return path;
+  if (!isAbsoluteUserPath(path)) {
+    return path;
+  }
   return realpathAllowingMissingLeaf(path) ?? path;
 }
 
@@ -359,13 +410,19 @@ function collectRootSearch(
   let unavailable = false;
   for (const { root, result } of results) {
     if (result.kind === "found") {
-      if (!isWithinProjectRoot(result.path, root)) continue;
+      if (!isWithinProjectRoot(result.path, root)) {
+        continue;
+      }
       const key = matchKey(result.path);
-      if (!found.has(key)) found.set(key, result.path);
+      if (!found.has(key)) {
+        found.set(key, result.path);
+      }
     } else if (result.kind === "ambiguous") {
       for (const match of result.matches) {
         const key = matchKey(match);
-        if (!ambiguous.has(key)) ambiguous.set(key, match);
+        if (!ambiguous.has(key)) {
+          ambiguous.set(key, match);
+        }
       }
     } else if (result.kind === "unavailable") {
       unavailable = true;
@@ -379,12 +436,18 @@ function summarizeRootSearch(
   ambiguous: Map<string, string>,
   unavailable: boolean
 ): RootSearchResult {
-  if (found.size === 1) return { kind: "found", path: [...found.values()][0] };
-  if (found.size > 1)
+  if (found.size === 1) {
+    return { kind: "found", path: [...found.values()][0] };
+  }
+  if (found.size > 1) {
     return { kind: "ambiguous", matches: [...found.values()] };
-  if (ambiguous.size > 0)
+  }
+  if (ambiguous.size > 0) {
     return { kind: "ambiguous", matches: [...ambiguous.values()] };
-  if (unavailable) return { kind: "unavailable" };
+  }
+  if (unavailable) {
+    return { kind: "unavailable" };
+  }
   return { kind: "not_found" };
 }
 
@@ -475,8 +538,9 @@ export async function resolveDocTarget(
         : { kind: "not_found", input: requestedPath, path: absolutePath };
     }
     const search = await resolveCodeFileInRoots(cleanPath, roots, base);
-    if (search.kind === "found")
+    if (search.kind === "found") {
       return { kind: "file", path: search.path, render: "code", code: parsed };
+    }
     if (search.kind === "ambiguous") {
       return {
         kind: "ambiguous",
@@ -485,8 +549,9 @@ export async function resolveDocTarget(
         render: "code",
       };
     }
-    if (search.kind === "unavailable")
+    if (search.kind === "unavailable") {
       return { kind: "unavailable", input: requestedPath };
+    }
     return { kind: "not_found", input: requestedPath };
   }
 
@@ -500,8 +565,9 @@ export async function resolveDocTarget(
   }
 
   const search = searchMarkdownFile(requestedPath, roots);
-  if (search.kind === "found")
+  if (search.kind === "found") {
     return { kind: "file", path: search.path, render: "document" };
+  }
   if (search.kind === "ambiguous") {
     return {
       kind: "ambiguous",
@@ -510,8 +576,9 @@ export async function resolveDocTarget(
       render: "document",
     };
   }
-  if (search.kind === "unavailable")
+  if (search.kind === "unavailable") {
     return { kind: "unavailable", input: requestedPath };
+  }
   return { kind: "not_found", input: requestedPath };
 }
 

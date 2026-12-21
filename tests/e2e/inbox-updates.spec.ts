@@ -10,7 +10,8 @@
  * Needs the built apps (apps/hook/dist), as the other specs do.
  */
 
-import { execSync, spawn, type ChildProcess } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -19,7 +20,8 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -87,7 +89,11 @@ test.beforeAll(async () => {
   installer = createServer((_req, res) => {
     res.end(`printf '%s\\n' "$@" > "$HOME/installer-args"\nsleep 3\nexit 0\n`);
   });
-  await new Promise<void>((r) => installer.listen(0, "127.0.0.1", () => r()));
+  await new Promise<void>((r) =>
+    installer.listen(0, "127.0.0.1", () => {
+      r();
+    })
+  );
   installerPort = (installer.address() as { port: number }).port;
 
   inbox = spawn(
@@ -114,8 +120,9 @@ test.beforeAll(async () => {
   let err = "";
   inbox.stderr!.on("data", (c) => (err += c));
   const deadline = Date.now() + 60_000;
-  while (!/Plannotator Inbox: (\S+)/.test(err) && Date.now() < deadline)
+  while (!/Plannotator Inbox: (\S+)/.test(err) && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 100));
+  }
   url = /Plannotator Inbox: (\S+)/.exec(err)?.[1] ?? "";
   expect(url, err).not.toBe("");
 });
@@ -160,7 +167,7 @@ test("an available release shows Update; the dialog runs the install script once
   await expect
     .poll(() =>
       existsSync(join(home, "installer-args"))
-        ? readFileSync(join(home, "installer-args"), "utf8").trim().split("\n")
+        ? readFileSync(join(home, "installer-args"), "utf-8").trim().split("\n")
         : []
     )
     .toEqual(["--version", "v0.28.12", "--non-interactive", "--skip-gemini"]);
@@ -169,6 +176,6 @@ test("an available release shows Update; the dialog runs the install script once
     .poll(() => existsSync(join(dataDir, "update.lock")), { timeout: 20_000 })
     .toBe(false);
   expect(
-    JSON.parse(readFileSync(join(dataDir, "update-result.json"), "utf8"))
+    JSON.parse(readFileSync(join(dataDir, "update-result.json"), "utf-8"))
   ).toEqual({ version: "v0.28.12", exitCode: 0 });
 });

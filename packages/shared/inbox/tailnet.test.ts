@@ -175,10 +175,10 @@ describe("checkTailnetIdentity", () => {
 describe("isServedTailnetHost", () => {
   test("the served name with the HTTPS port, any case, a trailing dot tolerated", () => {
     expect(
-      isServedTailnetHost("mac.tail0.ts.net:52817", "mac.tail0.ts.net", 52817)
+      isServedTailnetHost("mac.tail0.ts.net:52817", "mac.tail0.ts.net", 52_817)
     ).toBe(true);
     expect(
-      isServedTailnetHost("MAC.tail0.ts.net.:52817", "mac.tail0.ts.net", 52817)
+      isServedTailnetHost("MAC.tail0.ts.net.:52817", "mac.tail0.ts.net", 52_817)
     ).toBe(true);
   });
   test("no port, another port, another name, a loopback claim, nothing: refused", () => {
@@ -195,7 +195,7 @@ describe("isServedTailnetHost", () => {
     ]) {
       expect([
         host,
-        isServedTailnetHost(host, "mac.tail0.ts.net", 52817),
+        isServedTailnetHost(host, "mac.tail0.ts.net", 52_817),
       ]).toEqual([host, false]);
     }
   });
@@ -307,8 +307,8 @@ describe("serve routes that land on the window's port", () => {
       { port: 443, target: "http://127.0.0.1:5274" },
       { port: 7000, target: "tcp://127.0.0.1:52817" },
       { port: 8080, target: "https+insecure://localhost:52817" },
-      { port: 52817, target: "http://127.0.0.1:52817" },
-      { port: 52817, target: "http://localhost:9" },
+      { port: 52_817, target: "http://127.0.0.1:52817" },
+      { port: 52_817, target: "http://localhost:9" },
     ]);
     expect(serveStatusRoutes("null")).toEqual([]);
     expect(serveStatusRoutes("")).toBeUndefined();
@@ -322,7 +322,7 @@ describe("serve routes that land on the window's port", () => {
       "tcp://127.0.0.1:52817",
       "http://[::1]:52817",
     ]) {
-      expect([target, serveTargetIsLoopbackPort(target, 52817)]).toEqual([
+      expect([target, serveTargetIsLoopbackPort(target, 52_817)]).toEqual([
         target,
         true,
       ]);
@@ -334,7 +334,7 @@ describe("serve routes that land on the window's port", () => {
       "http://localhost",
       "not a url",
     ]) {
-      expect([target, serveTargetIsLoopbackPort(target, 52817)]).toEqual([
+      expect([target, serveTargetIsLoopbackPort(target, 52_817)]).toEqual([
         target,
         false,
       ]);

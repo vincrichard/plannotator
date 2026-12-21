@@ -10,9 +10,11 @@
  */
 import { useEffect, useMemo, useRef } from "react";
 
-import { resolveModelContext, type ModelContextLike } from "./model-context";
+import { resolveModelContext } from "./model-context";
+import type { ModelContextLike } from "./model-context";
 import { getWebMcpPolicy } from "./policy";
-import { getRegistryFor, type ToolSpec, type ToolsetHooks } from "./toolset";
+import { getRegistryFor } from "./toolset";
+import type { ToolSpec, ToolsetHooks } from "./toolset";
 
 export interface UseToolsetOptions {
   /** Stable set id (one per surface). */
@@ -20,9 +22,9 @@ export interface UseToolsetOptions {
   /** Registers while true; false aborts every controller of the set. Default true. */
   active?: boolean;
   /** Builds the tool list; only invoked when a provider exists and the set is active. */
-  build: () => ToolSpec<never, unknown>[];
+  build: () => ToolSpec<never>[];
   /** Inputs whose change should rebuild the list (surface, read-only, submitted, folder). */
-  deps: ReadonlyArray<unknown>;
+  deps: readonly unknown[];
   hooks: ToolsetHooks;
   /** Test seam: inject a fake ModelContext instead of resolving `document`. */
   context?: ModelContextLike | null;
@@ -50,7 +52,9 @@ export function useToolset(options: UseToolsetOptions): UseToolsetResult {
   const stableHooks = useMemo<ToolsetHooks>(
     () => ({
       buildNudges: (info) => hooksRef.current.buildNudges(info),
-      afterResponse: (response) => hooksRef.current.afterResponse?.(response),
+      afterResponse: (response) => {
+        hooksRef.current.afterResponse?.(response);
+      },
     }),
     []
   );
@@ -65,14 +69,18 @@ export function useToolset(options: UseToolsetOptions): UseToolsetResult {
   // and re-register every tool on each rebuild.
   const detachRef = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (!ctx || !enabled || !tools) return;
+    if (!ctx || !enabled || !tools) {
+      return;
+    }
     const registry = getRegistryFor(ctx, {
       prefix: () => getWebMcpPolicy().namePrefix,
     });
     detachRef.current = registry.attach(id, tools, stableHooks);
   }, [ctx, enabled, tools, id, stableHooks]);
   useEffect(() => {
-    if (!ctx || !enabled) return;
+    if (!ctx || !enabled) {
+      return;
+    }
     return () => {
       detachRef.current?.();
       detachRef.current = null;

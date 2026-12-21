@@ -197,10 +197,10 @@ export const FIXTURE_V1_FOCUSED: GuideSnapshotV1 = {
   },
 };
 
-export const GUIDE_SNAPSHOT_FIXTURES: ReadonlyArray<{
+export const GUIDE_SNAPSHOT_FIXTURES: readonly {
   readonly name: string;
   readonly snapshot: GuideSnapshotV1;
-}> = [
+}[] = [
   { name: "v1-local", snapshot: FIXTURE_V1_LOCAL },
   { name: "v1-focused", snapshot: FIXTURE_V1_FOCUSED },
   { name: "v1-pr", snapshot: FIXTURE_V1_PR },

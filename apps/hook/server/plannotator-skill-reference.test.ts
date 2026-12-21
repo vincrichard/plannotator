@@ -246,7 +246,9 @@ describe("plannotator knowledge skill freshness", () => {
     )) {
       userFacing.add(m[1]);
     }
-    for (const sub of HIDDEN_SUBCOMMANDS) userFacing.delete(sub);
+    for (const sub of HIDDEN_SUBCOMMANDS) {
+      userFacing.delete(sub);
+    }
     expect(userFacing.size).toBeGreaterThanOrEqual(8);
     for (const sub of userFacing) {
       expect(
@@ -315,18 +317,23 @@ describe("plannotator knowledge skill freshness", () => {
  * the guide again".
  */
 describe("plannotator skill: question authoring section", () => {
-  const heading = QUESTION_AUTHORING_GUIDE.split("\n", 1)[0]!;
+  const heading = QUESTION_AUTHORING_GUIDE.split("\n", 1)[0];
 
   function skillSection(doc: string): string | null {
     const start = doc.indexOf(`\n${heading}\n`);
-    if (start < 0) return null;
+    if (start === -1) {
+      return null;
+    }
     const lines = doc.slice(start + 1).split("\n");
     // The next level-2 heading outside a code fence ends the section.
     let inFence = false;
     for (let i = 1; i < lines.length; i++) {
-      if (/^(```|~~~)/.test(lines[i]!)) inFence = !inFence;
-      if (!inFence && /^## /.test(lines[i]!))
+      if (/^(```|~~~)/.test(lines[i])) {
+        inFence = !inFence;
+      }
+      if (!inFence && lines[i].startsWith("## ")) {
         return lines.slice(0, i).join("\n");
+      }
     }
     return lines.join("\n");
   }

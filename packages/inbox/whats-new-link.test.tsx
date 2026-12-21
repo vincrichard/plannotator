@@ -16,7 +16,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { InboxApp } = (
@@ -56,16 +57,18 @@ function loopback(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () =>
+        res.on("end", () => {
           done({
             status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf8"),
-          })
-        );
+            text: Buffer.concat(chunks).toString("utf-8"),
+          });
+        });
       }
     );
     req.on("error", fail);
-    if (body) req.write(body);
+    if (body) {
+      req.write(body);
+    }
     req.end();
   });
 }
@@ -101,7 +104,9 @@ async function startInbox(env: Record<string, string> = {}) {
   let line = "";
   while (!line.includes("\n")) {
     const { value, done } = await reader.read();
-    if (done) throw new Error("the Inbox did not start");
+    if (done) {
+      throw new Error("the Inbox did not start");
+    }
     line += new TextDecoder().decode(value);
   }
   reader.releaseLock();
@@ -109,7 +114,9 @@ async function startInbox(env: Record<string, string> = {}) {
 }
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   savedFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const answer = await loopback(
@@ -131,7 +138,9 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -141,13 +150,17 @@ afterEach(async () => {
   child?.kill();
   await child?.exited;
   child = null;
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) {
+    rmSync(dir, { recursive: true, force: true });
+  }
   dir = null;
 });
 
 async function until(check: () => boolean, what: string) {
   for (let i = 0; i < 100; i++) {
-    if (check()) return;
+    if (check()) {
+      return;
+    }
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
@@ -165,7 +178,7 @@ async function settle(ms = 40) {
 
 function renderApp() {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(<InboxApp />);
@@ -186,7 +199,9 @@ test.skipIf(!hasDom)(
       '[data-whats-new-link="0.28.19"]'
     ) as HTMLButtonElement;
     expect(link.textContent).toContain("What's new in 0.28.19");
-    act(() => link.click());
+    act(() => {
+      link.click();
+    });
     await until(
       () =>
         el

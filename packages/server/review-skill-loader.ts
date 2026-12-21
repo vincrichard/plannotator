@@ -36,10 +36,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
-import {
-  BUILTIN_DEFAULT_PROFILE,
-  type ResolvedReviewProfile,
-} from "@plannotator/shared/review-profiles";
+import { BUILTIN_DEFAULT_PROFILE } from "@plannotator/shared/review-profiles";
+import type { ResolvedReviewProfile } from "@plannotator/shared/review-profiles";
 
 /**
  * Oversized-body bound. A giant SKILL.md would blow up the review prompt; over
@@ -82,10 +80,10 @@ export interface DiscoveredSkill {
  * Roots that resolve (via realpath) to the same on-disk directory are deduped,
  * keeping the first occurrence.
  */
-export function resolveGlobalSkillRoots(): Array<{
+export function resolveGlobalSkillRoots(): {
   dir: string;
   root: SkillRoot;
-}> {
+}[] {
   // Prefer $HOME (where the user's dotfiles live, and what every other skill
   // tool keys off), falling back to the OS home. homedir() caches at process
   // start and ignores a later HOME, so $HOME is also what makes this testable.
@@ -100,7 +98,7 @@ export function resolveGlobalSkillRoots(): Array<{
   const configHome =
     process.env.XDG_CONFIG_HOME?.trim() || join(home, ".config");
 
-  const candidates: Array<{ dir: string; root: SkillRoot }> = [
+  const candidates: { dir: string; root: SkillRoot }[] = [
     { dir: join(claudeHome, "skills"), root: "claude" },
     { dir: join(codexHome, "skills"), root: "codex" },
     { dir: join(home, ".agents", "skills"), root: "universal" },
@@ -111,7 +109,7 @@ export function resolveGlobalSkillRoots(): Array<{
   // or CLAUDE_CONFIG_DIR and CODEX_HOME aimed at one place) collapse to one.
   // Keep first occurrence.
   const seen = new Set<string>();
-  const roots: Array<{ dir: string; root: SkillRoot }> = [];
+  const roots: { dir: string; root: SkillRoot }[] = [];
   for (const candidate of candidates) {
     let key: string;
     try {
@@ -121,7 +119,9 @@ export function resolveGlobalSkillRoots(): Array<{
       // non-existent root still dedupes against an identical literal.
       key = candidate.dir;
     }
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
     seen.add(key);
     roots.push(candidate);
   }
@@ -146,18 +146,22 @@ function listSubdirs(dir: string): string[] {
   let entries: import("node:fs").Dirent[];
   try {
     entries = readdirSync(dir, { withFileTypes: true });
-  } catch (err) {
+  } catch (error) {
     console.error(
       `[plannotator] Could not read skill root ${dir}: ${
-        err instanceof Error ? err.message : String(err)
+        error instanceof Error ? error.message : String(error)
       }`
     );
     return [];
   }
   return entries
     .filter((e) => {
-      if (SKIP_DIRS.has(e.name)) return false;
-      if (e.isDirectory()) return true;
+      if (SKIP_DIRS.has(e.name)) {
+        return false;
+      }
+      if (e.isDirectory()) {
+        return true;
+      }
       // A symlinked skill dir (`~/.claude/skills/foo -> /elsewhere/foo`) has
       // isDirectory() false on its dirent — follow it with statSync. A broken
       // symlink (or any stat failure, e.g. an ELOOP symlink cycle) is skipped
@@ -194,7 +198,9 @@ export function discoverSkills(): DiscoveredSkill[] {
 
   const add = (dir: string, root: SkillRoot) => {
     const name = dir.replace(/^.*[\\/]/, "");
-    if (byName.has(name)) return; // first-seen wins on a cross-root name clash
+    if (byName.has(name)) {
+      return;
+    } // first-seen wins on a cross-root name clash
     byName.set(name, {
       name,
       sourcePath: dir,
@@ -204,7 +210,9 @@ export function discoverSkills(): DiscoveredSkill[] {
   };
 
   for (const { dir: rootDir, root } of resolveGlobalSkillRoots()) {
-    if (!existsSync(rootDir)) continue;
+    if (!existsSync(rootDir)) {
+      continue;
+    }
 
     for (const childName of listSubdirs(rootDir)) {
       const childDir = join(rootDir, childName);
@@ -215,7 +223,9 @@ export function discoverSkills(): DiscoveredSkill[] {
       // Walk one extra level for the `skills/<category>/<skill>/` catalog layout.
       for (const grandName of listSubdirs(childDir)) {
         const grandDir = join(childDir, grandName);
-        if (hasSkillMd(grandDir)) add(grandDir, root);
+        if (hasSkillMd(grandDir)) {
+          add(grandDir, root);
+        }
       }
     }
   }
@@ -237,8 +247,10 @@ export function discoverSkills(): DiscoveredSkill[] {
 export function stripFrontmatter(raw: string): string {
   // Tolerate a UTF-8 BOM and either line ending.
   const text = raw.replace(/^﻿/, "");
-  const match = text.match(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/);
-  if (!match) return text;
+  const match = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!match) {
+    return text;
+  }
   return text.slice(match[0].length);
 }
 
@@ -352,7 +364,9 @@ function stripYamlScalarComment(value: string): string {
   const quote = value[0];
   if (quote === '"' || quote === "'") {
     const close = value.indexOf(quote, 1);
-    if (close > 0) return value.slice(0, close + 1);
+    if (close > 0) {
+      return value.slice(0, close + 1);
+    }
     return value;
   }
   return value.replace(/(^|[ \t])#.*$/, "").trim();
@@ -361,7 +375,7 @@ function stripYamlScalarComment(value: string): string {
 /** The truthy spellings accepted for `disable-model-invocation` (YAML 1.1 bools + `1`). */
 function isYamlTruthy(value: string): boolean {
   const v = stripYamlScalarComment(value)
-    .replace(/^["']|["']$/g, "")
+    .replaceAll(/^["']|["']$/g, "")
     .toLowerCase();
   return v === "true" || v === "yes" || v === "on" || v === "1";
 }
@@ -393,7 +407,7 @@ export function parseSkillFrontmatterMeta(
   humanOnly: boolean;
 } {
   const text = raw.replace(/^﻿/, "");
-  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
+  const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
   let block: string;
   let failClosed = false;
   if (match) {
@@ -414,8 +428,10 @@ export function parseSkillFrontmatterMeta(
   let sawFlag = false;
 
   for (let i = 0; i < lines.length; i++) {
-    const kv = lines[i].match(/^([A-Za-z0-9_-]+):[ \t]*(.*)$/);
-    if (!kv) continue;
+    const kv = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/.exec(lines[i]);
+    if (!kv) {
+      continue;
+    }
     const key = kv[1].toLowerCase();
     const value = kv[2].trim();
 
@@ -427,20 +443,30 @@ export function parseSkillFrontmatterMeta(
         // Block scalar: gather the following indented lines into one line.
         const parts: string[] = [];
         for (let j = i + 1; j < lines.length; j++) {
-          if (lines[j].trim() === "") continue;
-          if (!/^[ \t]/.test(lines[j])) break;
+          if (lines[j].trim() === "") {
+            continue;
+          }
+          if (!/^[ \t]/.test(lines[j])) {
+            break;
+          }
           parts.push(lines[j].trim());
         }
         description = parts.join(" ");
       } else {
-        description = stripYamlScalarComment(value).replace(/^["']|["']$/g, "");
+        description = stripYamlScalarComment(value).replaceAll(
+          /^["']|["']$/g,
+          ""
+        );
       }
     }
   }
 
-  if (failClosed && !sawFlag) humanOnly = true;
-  if (description)
+  if (failClosed && !sawFlag) {
+    humanOnly = true;
+  }
+  if (description) {
     description = description.slice(0, MAX_SKILL_DESCRIPTION_LEN);
+  }
   return { ...(description ? { description } : {}), humanOnly };
 }
 
@@ -460,7 +486,9 @@ export function listReferenceSkills(): ReferenceSkill[] {
     .slice(0, MAX_REFERENCE_SKILLS);
   for (const skill of discovered) {
     const head = readFileHead(skill.skillMdPath, SKILL_META_HEAD_BYTES);
-    if (head === null) continue;
+    if (head === null) {
+      continue;
+    }
     const meta = parseSkillFrontmatterMeta(head.text, {
       truncated: head.truncated,
     });
@@ -498,7 +526,7 @@ export const MAX_INJECTED_SKILL_CONTENT_LEN = 20_000;
  * unchanged for every such file. Exported for the boundary tests only.
  */
 export const SKILL_CONTENT_HEAD_BYTES =
-  SKILL_META_HEAD_BYTES + MAX_INJECTED_SKILL_CONTENT_LEN * 4 + 4_096;
+  SKILL_META_HEAD_BYTES + MAX_INJECTED_SKILL_CONTENT_LEN * 4 + 4096;
 
 /** A referenced skill's SKILL.md body, prepared for feedback injection. */
 export interface ReferenceSkillContent {
@@ -538,9 +566,13 @@ export interface ReferenceSkillContent {
 export function readReferenceSkillContent(
   name: string
 ): ReferenceSkillContent | null {
-  if (!name || name === "." || name === "..") return null;
+  if (!name || name === "." || name === "..") {
+    return null;
+  }
   const skill = discoverSkills().find((s) => s.name === name);
-  if (!skill) return null;
+  if (!skill) {
+    return null;
+  }
 
   const head = readFileHead(skill.skillMdPath, SKILL_CONTENT_HEAD_BYTES);
   if (head === null) {
@@ -565,10 +597,14 @@ export function readReferenceSkillContent(
   const frontmatterClosed = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.test(
     raw
   );
-  if (head.truncated && frontmatterOpened && !frontmatterClosed) return null;
+  if (head.truncated && frontmatterOpened && !frontmatterClosed) {
+    return null;
+  }
 
   const body = stripFrontmatter(head.text).trim();
-  if (!body) return null;
+  if (!body) {
+    return null;
+  }
 
   // `head.truncated` alone marks truncation even when the head yielded fewer
   // than the cap's worth of characters (multibyte-heavy files): the file
@@ -604,15 +640,17 @@ export function readReferenceSkillContent(
  */
 export function readCuratedSkillNames(): Set<string> | null {
   const path = join(getPlannotatorDataDir(), "review-skills.json");
-  if (!existsSync(path)) return null;
+  if (!existsSync(path)) {
+    return null;
+  }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(path, "utf-8"));
-  } catch (err) {
+  } catch (error) {
     console.error(
       `[plannotator] Ignoring malformed review-skills.json: ${
-        err instanceof Error ? err.message : String(err)
+        error instanceof Error ? error.message : String(error)
       }`
     );
     return null;
@@ -635,7 +673,7 @@ export function readCuratedSkillNames(): Set<string> | null {
     );
     return null;
   }
-  return new Set(enabled as string[]);
+  return new Set(enabled);
 }
 
 /** A discovered skill plus whether it is currently enabled as a review. */
@@ -683,7 +721,7 @@ export function enableReviewSkill(name: string): { enabled: string[] } {
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "review-skills.json"),
-    JSON.stringify({ version: 1, enabled }, null, 2) + "\n"
+    `${JSON.stringify({ version: 1, enabled }, null, 2)}\n`
   );
   return { enabled };
 }
@@ -707,11 +745,11 @@ export function resolveSkillProfile(
   let raw: string;
   try {
     raw = readFileSync(skill.skillMdPath, "utf-8");
-  } catch (err) {
+  } catch (error) {
     console.error(
       `[plannotator] Skipping review skill ${skill.name}: could not read ${
         skill.skillMdPath
-      }: ${err instanceof Error ? err.message : String(err)}`
+      }: ${error instanceof Error ? error.message : String(error)}`
     );
     return null;
   }
@@ -755,7 +793,9 @@ export function resolveSkillProfile(
  */
 export function discoverCuratedSkills(): DiscoveredSkill[] {
   const enabled = readCuratedSkillNames();
-  if (!enabled || enabled.size === 0) return [];
+  if (!enabled || enabled.size === 0) {
+    return [];
+  }
 
   const discovered = discoverSkills();
   const byName = new Map(discovered.map((s) => [s.name, s]));
@@ -822,7 +862,9 @@ export function loadReviewProfiles(): ResolvedReviewProfile[] {
   const profiles: ResolvedReviewProfile[] = [BUILTIN_DEFAULT_PROFILE];
   for (const skill of discoverCuratedSkills()) {
     const profile = resolveSkillProfile(skill);
-    if (profile) profiles.push(profile);
+    if (profile) {
+      profiles.push(profile);
+    }
   }
   return profiles;
 }

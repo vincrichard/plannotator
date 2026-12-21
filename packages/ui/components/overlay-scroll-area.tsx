@@ -1,12 +1,5 @@
-import {
-  forwardRef,
-  useCallback,
-  useImperativeHandle,
-  useRef,
-  type CSSProperties,
-  type ElementType,
-  type ReactNode,
-} from "react";
+import { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
+import type { CSSProperties, ElementType, ReactNode } from "react";
 
 /**
  * Native scroll container.
@@ -47,38 +40,43 @@ export interface OverlayScrollAreaProps extends Omit<
 export const OverlayScrollArea = forwardRef<
   OverlayScrollAreaHandle,
   OverlayScrollAreaProps
->(function OverlayScrollArea(
-  {
-    element = "div",
-    children,
-    onViewportReady,
-    overflowX = "hidden",
-    overflowY = "auto",
-    style,
-    ...rest
-  },
-  ref
-) {
-  const elRef = useRef<HTMLElement | null>(null);
-  // Hold the latest callback without changing the ref-callback identity, so the
-  // element isn't detached/reattached on every parent render.
-  const onReadyRef = useRef(onViewportReady);
-  onReadyRef.current = onViewportReady;
+>(
+  (
+    {
+      element = "div",
+      children,
+      onViewportReady,
+      overflowX = "hidden",
+      overflowY = "auto",
+      style,
+      ...rest
+    },
+    ref
+  ) => {
+    const elRef = useRef<HTMLElement | null>(null);
+    // Hold the latest callback without changing the ref-callback identity, so the
+    // element isn't detached/reattached on every parent render.
+    const onReadyRef = useRef(onViewportReady);
+    onReadyRef.current = onViewportReady;
 
-  const getViewport = useCallback((): HTMLElement | null => elRef.current, []);
-  useImperativeHandle(ref, () => ({ getViewport }), [getViewport]);
+    const getViewport = useCallback(
+      (): HTMLElement | null => elRef.current,
+      []
+    );
+    useImperativeHandle(ref, () => ({ getViewport }), [getViewport]);
 
-  const setEl = useCallback((node: HTMLElement | null) => {
-    elRef.current = node;
-    onReadyRef.current?.(node);
-  }, []);
+    const setEl = useCallback((node: HTMLElement | null) => {
+      elRef.current = node;
+      onReadyRef.current?.(node);
+    }, []);
 
-  const Comp = element as ElementType;
-  const mergedStyle: CSSProperties = { overflowX, overflowY, ...style };
+    const Comp = element;
+    const mergedStyle: CSSProperties = { overflowX, overflowY, ...style };
 
-  return (
-    <Comp ref={setEl as React.Ref<HTMLElement>} style={mergedStyle} {...rest}>
-      {children}
-    </Comp>
-  );
-});
+    return (
+      <Comp ref={setEl as React.Ref<HTMLElement>} style={mergedStyle} {...rest}>
+        {children}
+      </Comp>
+    );
+  }
+);

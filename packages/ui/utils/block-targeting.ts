@@ -83,8 +83,10 @@ function getBlockElements(container: HTMLElement): HTMLElement[] {
   container
     .querySelectorAll<HTMLElement>("[data-block-id]")
     .forEach((element) => {
-      const blockId = element.dataset.blockId;
-      if (!blockId || seen.has(blockId) || element.tagName === "HR") return;
+      const { blockId } = element.dataset;
+      if (!blockId || seen.has(blockId) || element.tagName === "HR") {
+        return;
+      }
       seen.add(blockId);
       result.push(element);
     });
@@ -99,9 +101,15 @@ function truncate(text: string, max: number): string {
 function inlineLabel(element: HTMLElement): string {
   const text = element.textContent?.trim() ?? "";
   const excerpt = truncate(text, 30);
-  if (element.tagName === "STRONG") return `bold: "${excerpt}"`;
-  if (element.tagName === "EM") return `italic: "${excerpt}"`;
-  if (element.tagName === "A") return `link: "${truncate(text, 25)}"`;
+  if (element.tagName === "STRONG") {
+    return `bold: "${excerpt}"`;
+  }
+  if (element.tagName === "EM") {
+    return `italic: "${excerpt}"`;
+  }
+  if (element.tagName === "A") {
+    return `link: "${truncate(text, 25)}"`;
+  }
   return element.tagName === "CODE" ? `code: \`${excerpt}\`` : excerpt;
 }
 
@@ -114,7 +122,9 @@ function blockLabel(element: HTMLElement, listItem: boolean): string {
   if (element.dataset.blockType === "heading" || /^h[1-6]$/.test(tag)) {
     return `heading: "${truncate(text, 35)}"`;
   }
-  if (tag === "blockquote") return `blockquote: "${truncate(text, 30)}"`;
+  if (tag === "blockquote") {
+    return `blockquote: "${truncate(text, 30)}"`;
+  }
   return text ? `paragraph: "${truncate(text, 35)}"` : tag;
 }
 
@@ -126,15 +136,19 @@ function codeBlockLabel(block: HTMLElement): string {
 
 function groupKey(group: HTMLElement): string {
   const type = group.dataset.pinpointGroup ?? "group";
-  const ids = Array.from(group.querySelectorAll<HTMLElement>("[data-block-id]"))
+  const ids = [...group.querySelectorAll<HTMLElement>("[data-block-id]")]
     .map((element) => element.dataset.blockId)
     .filter((id): id is string => Boolean(id));
   return `group:${type}:${ids[0] ?? "empty"}:${ids.at(-1) ?? "empty"}`;
 }
 
 function groupLabel(group: HTMLElement): string {
-  if (group.dataset.pinpointGroup === "list") return "list";
-  if (group.dataset.pinpointGroup === "blockquote") return "blockquote group";
+  if (group.dataset.pinpointGroup === "list") {
+    return "list";
+  }
+  if (group.dataset.pinpointGroup === "blockquote") {
+    return "blockquote group";
+  }
   return "group";
 }
 
@@ -142,16 +156,24 @@ function listContentElement(block: HTMLElement): HTMLElement | null {
   // A question card also starts with a `select-none` child (its eyebrow), so
   // without this its second child, the prompt, stood in for the whole card:
   // every pinpoint hover or click inside it resolved to the prompt.
-  if (block.matches(QUESTION_CARD_SELECTOR)) return null;
-  if (!block.querySelector(".select-none")) return null;
+  if (block.matches(QUESTION_CARD_SELECTOR)) {
+    return null;
+  }
+  if (!block.querySelector(".select-none")) {
+    return null;
+  }
   return block.children[1] instanceof HTMLElement ? block.children[1] : null;
 }
 
 function questionPartLabel(part: HTMLElement): string {
   const text = truncate(part.textContent?.trim() ?? "", 30);
   const kind = part.dataset.questionPart;
-  if (kind === "choice") return `choice: "${text}"`;
-  if (kind === "context") return `context: "${text}"`;
+  if (kind === "choice") {
+    return `choice: "${text}"`;
+  }
+  if (kind === "context") {
+    return `context: "${text}"`;
+  }
   return `question: "${text}"`;
 }
 
@@ -163,9 +185,9 @@ function addInlineTargets(
   root: HTMLElement,
   keyPrefix: string
 ): void {
-  const elements = Array.from(
-    root.querySelectorAll<HTMLElement>(INLINE_TARGET_SELECTOR)
-  ).filter(
+  const elements = [
+    ...root.querySelectorAll<HTMLElement>(INLINE_TARGET_SELECTOR),
+  ].filter(
     (element) => element.textContent?.trim() && !element.closest(SKIP_SELECTORS)
   );
 
@@ -223,8 +245,10 @@ export function buildSemanticTargetGraph(
     });
 
   for (const block of getBlockElements(container)) {
-    const blockId = block.dataset.blockId;
-    if (!blockId) continue;
+    const { blockId } = block.dataset;
+    if (!blockId) {
+      continue;
+    }
 
     const group = block.closest<HTMLElement>("[data-pinpoint-group]");
     const parentKey = group ? (groupTargets.get(group)?.key ?? null) : null;
@@ -335,7 +359,7 @@ export function buildSemanticTargetGraph(
       byElement.set(block, tableTarget);
       blockKeys.push(tableTarget.key);
 
-      Array.from(table.rows).forEach((row, rowIndex) => {
+      [...table.rows].forEach((row, rowIndex) => {
         const rowTarget: SemanticTarget = {
           key: `${blockId}:row:${rowIndex}`,
           blockId,
@@ -348,7 +372,7 @@ export function buildSemanticTargetGraph(
         targets.push(rowTarget);
         byElement.set(row, rowTarget);
 
-        Array.from(row.cells).forEach((cell, columnIndex) => {
+        [...row.cells].forEach((cell, columnIndex) => {
           const cellTarget: SemanticTarget = {
             key: `${blockId}:cell:${rowIndex}:${columnIndex}`,
             blockId,
@@ -446,10 +470,14 @@ export function getOwningBlockTarget(
   let current = target;
   while (!graph.blockKeys.includes(current.key) && current.parentKey) {
     const parent = resolveSemanticTarget(graph, current.parentKey);
-    if (!parent) break;
+    if (!parent) {
+      break;
+    }
     current = parent;
   }
-  if (graph.blockKeys.includes(current.key)) return current;
+  if (graph.blockKeys.includes(current.key)) {
+    return current;
+  }
   return (
     graph.blockKeys
       .map((key) => resolveSemanticTarget(graph, key))
@@ -504,14 +532,20 @@ export function moveSemanticTarget(
     );
   }
   if (motion === "previous-sibling" || motion === "next-sibling") {
-    if (!current.parentKey) return current;
+    if (!current.parentKey) {
+      return current;
+    }
     const parent = resolveSemanticTarget(graph, current.parentKey);
-    if (!parent) return current;
+    if (!parent) {
+      return current;
+    }
     const siblings = getSemanticTargetChildren(graph, parent);
     const index = siblings.findIndex(
       (candidate) => candidate.key === current.key
     );
-    if (index < 0) return current;
+    if (index === -1) {
+      return current;
+    }
     const delta = motion === "previous-sibling" ? -1 : 1;
     const nextIndex = Math.max(0, Math.min(siblings.length - 1, index + delta));
     return siblings[nextIndex] ?? current;
@@ -520,7 +554,9 @@ export function moveSemanticTarget(
   const delta: -1 | 1 = motion === "previous-block" ? -1 : 1;
   const block = getOwningBlockTarget(graph, current);
   const index = graph.blockKeys.indexOf(block.key);
-  if (index < 0) return current;
+  if (index === -1) {
+    return current;
+  }
   const nextIndex = Math.max(
     0,
     Math.min(graph.blockKeys.length - 1, index + delta)
@@ -534,8 +570,10 @@ function targetForBlock(
   graph: SemanticTargetGraph,
   block: HTMLElement
 ): SemanticTarget | null {
-  const blockId = block.dataset.blockId;
-  if (!blockId) return null;
+  const { blockId } = block.dataset;
+  if (!blockId) {
+    return null;
+  }
   return (
     graph.blockKeys
       .map((key) => resolveSemanticTarget(graph, key))
@@ -548,7 +586,7 @@ function rowAtY(
   clientY: number
 ): HTMLTableRowElement | null {
   return (
-    Array.from(table.rows).find((row) => {
+    [...table.rows].find((row) => {
       const rect = row.getBoundingClientRect();
       return clientY >= rect.top && clientY <= rect.bottom;
     }) ?? null
@@ -564,8 +602,12 @@ export function resolveSemanticTargetAtPoint(
   pointerTarget: HTMLElement,
   pointer?: SemanticPointerPosition
 ): SemanticTarget | null {
-  if (pointerTarget.closest(SKIP_SELECTORS)) return null;
-  if (!graph.container.contains(pointerTarget)) return null;
+  if (pointerTarget.closest(SKIP_SELECTORS)) {
+    return null;
+  }
+  if (!graph.container.contains(pointerTarget)) {
+    return null;
+  }
 
   const group = pointerTarget.closest<HTMLElement>("[data-pinpoint-group]");
   if (group && !pointerTarget.closest("[data-block-id]")) {
@@ -573,10 +615,13 @@ export function resolveSemanticTargetAtPoint(
   }
 
   const block = pointerTarget.closest<HTMLElement>("[data-block-id]");
-  if (!block || !graph.container.contains(block) || block.tagName === "HR")
+  if (!block || !graph.container.contains(block) || block.tagName === "HR") {
     return null;
+  }
   const blockTarget = targetForBlock(graph, block);
-  if (!blockTarget) return null;
+  if (!blockTarget) {
+    return null;
+  }
   // A question card's code fences and tables live in its context part; the
   // part lookup below resolves them.
   const card = block.matches(QUESTION_CARD_SELECTOR);
@@ -602,7 +647,9 @@ export function resolveSemanticTargetAtPoint(
     const nearVerticalEdge =
       pointer.clientY - rect.top < TABLE_EDGE_ZONE ||
       rect.bottom - pointer.clientY < TABLE_EDGE_ZONE;
-    if (nearVerticalEdge) return blockTarget;
+    if (nearVerticalEdge) {
+      return blockTarget;
+    }
     if (nearHorizontalEdge) {
       const row = rowAtY(table, pointer.clientY);
       return row ? (graph.byElement.get(row) ?? blockTarget) : blockTarget;
@@ -612,7 +659,9 @@ export function resolveSemanticTargetAtPoint(
   const inline = pointerTarget.closest<HTMLElement>(INLINE_TARGET_SELECTOR);
   if (inline && block.contains(inline)) {
     const inlineTarget = graph.byElement.get(inline);
-    if (inlineTarget) return inlineTarget;
+    if (inlineTarget) {
+      return inlineTarget;
+    }
   }
 
   // Inside a question card: the part under the pointer. A choice row's

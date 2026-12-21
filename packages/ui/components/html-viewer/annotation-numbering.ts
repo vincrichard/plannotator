@@ -28,7 +28,7 @@ export const MAX_SYNC_ANNOTATIONS = 512;
  */
 export function buildSyncNumbering(
   annotations: readonly Annotation[]
-): Array<{ id: string; number: number }> {
+): { id: string; number: number }[] {
   return annotations
     .map((ann, index) => ({ ann, number: index + 1 }))
     .filter(({ ann }) => ann.type !== AnnotationType.GLOBAL_COMMENT)

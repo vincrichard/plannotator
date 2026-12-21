@@ -43,10 +43,16 @@ export type JumpTarget =
 
 /** The answer's words, as the card's "Your pick" shows them. */
 export function pickWords(answer: QuestionAnswer): string {
-  if (answer.skipped) return "Skipped";
+  if (answer.skipped) {
+    return "Skipped";
+  }
   const parts = [...answer.selected];
-  if (answer.other) parts.push(answer.other);
-  if (answer.text) parts.push(answer.text);
+  if (answer.other) {
+    parts.push(answer.other);
+  }
+  if (answer.text) {
+    parts.push(answer.text);
+  }
   return parts.join(", ");
 }
 
@@ -56,9 +62,13 @@ export function replacementOf(
   question: InboxQuestion
 ): Replacement | null {
   const by = question.superseded_by;
-  if (!by) return null;
+  if (!by) {
+    return null;
+  }
   const message = messages.find((m) => m.id === by.message_id);
-  if (!message) return null;
+  if (!message) {
+    return null;
+  }
   const replacing = by.key
     ? ((message.questions ?? []).find((q) => q.key === by.key) ?? null)
     : null;
@@ -76,8 +86,9 @@ export function replacedBy(
       if (
         q.superseded_by?.message_id === question.message_id &&
         q.superseded_by.key === question.key
-      )
+      ) {
         out.push(q);
+      }
     }
   }
   return out;
@@ -105,7 +116,9 @@ function JumpLink({
       className="ib-q-link"
       onClick={onJump}
       onKeyDown={(event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
+        if (event.key !== "Enter" && event.key !== " ") {
+          return;
+        }
         event.preventDefault();
         onJump();
       }}
@@ -182,13 +195,13 @@ export function ReplacedQuestionCard({
             Replaced at {at} by{" "}
             <JumpLink
               arrow="↓"
-              onJump={() =>
+              onJump={() => {
                 onJump({
                   kind: "question",
                   messageId: replacement.by!.message_id,
                   key: replacement.by!.key,
-                })
-              }
+                });
+              }}
             >
               {replacement.by.prompt}
             </JumpLink>
@@ -199,9 +212,9 @@ export function ReplacedQuestionCard({
             longer applies.{" "}
             <JumpLink
               arrow="↓"
-              onJump={() =>
-                onJump({ kind: "message", messageId: replacement.message.id })
-              }
+              onJump={() => {
+                onJump({ kind: "message", messageId: replacement.message.id });
+              }}
             >
               Read why
             </JumpLink>
@@ -219,7 +232,9 @@ export function ReplacedQuestionCard({
         className="ib-q-disclose"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => !v);
+        }}
       >
         <Icon name={open ? "chevD" : "chevR"} size={13} />
         {open ? "Hide the old options" : "Show the old options"}
@@ -281,7 +296,9 @@ export function ReplacesLine({
   old: readonly InboxQuestion[];
   onJump: (target: JumpTarget) => void;
 }) {
-  if (old.length === 0) return null;
+  if (old.length === 0) {
+    return null;
+  }
   const dropped = old.filter((q) => q.answer !== null).length;
   return (
     <p
@@ -297,13 +314,13 @@ export function ReplacesLine({
             {index > 0 && (index === old.length - 1 ? " and " : ", ")}
             <JumpLink
               arrow="↑"
-              onJump={() =>
+              onJump={() => {
                 onJump({
                   kind: "question",
                   messageId: q.message_id,
                   key: q.key,
-                })
-              }
+                });
+              }}
             >
               {q.prompt}
             </JumpLink>
@@ -340,7 +357,9 @@ export function ChangedNotice({
 }) {
   const first = questions[0];
   const replacement = first ? replacementOf(thread.messages, first) : null;
-  if (!first || !replacement) return null;
+  if (!first || !replacement) {
+    return null;
+  }
   const agent = agentName(replacement.message.author);
   const at = whenTime(replacement.message.created_at);
   const many = questions.length > 1;
@@ -361,13 +380,13 @@ export function ChangedNotice({
           <button
             type="button"
             className="ib-vlink"
-            onClick={() =>
+            onClick={() => {
               onJump({
                 kind: "question",
                 messageId: replacement.by!.message_id,
                 key: replacement.by!.key,
-              })
-            }
+              });
+            }}
           >
             See the new question
           </button>
@@ -375,9 +394,9 @@ export function ChangedNotice({
           <button
             type="button"
             className="ib-vlink"
-            onClick={() =>
-              onJump({ kind: "message", messageId: replacement.message.id })
-            }
+            onClick={() => {
+              onJump({ kind: "message", messageId: replacement.message.id });
+            }}
           >
             Read why
           </button>
@@ -423,7 +442,7 @@ export function StaleGuard({
   useEffect(() => {
     own.current?.focus();
   }, []);
-  const first = questions[0]!;
+  const first = questions[0];
   const firstReplacement = replacementOf(thread.messages, first);
   const rest = [
     words ? "your words" : "",
@@ -453,9 +472,11 @@ export function StaleGuard({
       data-stale-guard=""
       ref={(node) => {
         own.current = node;
-        if (typeof ref === "function") ref(node);
-        else if (ref)
-          (ref as React.RefObject<HTMLDivElement | null>).current = node;
+        if (typeof ref === "function") {
+          ref(node);
+        } else if (ref) {
+          ref.current = node;
+        }
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -472,7 +493,9 @@ export function StaleGuard({
       <div id={`${id}-d`}>
         {questions.map((q) => {
           const replacement = replacementOf(thread.messages, q);
-          if (!replacement) return null;
+          if (!replacement) {
+            return null;
+          }
           const agent = agentName(replacement.message.author);
           const at = whenTime(replacement.message.created_at);
           return (
@@ -510,13 +533,13 @@ export function StaleGuard({
             type="button"
             className="ib-btn ib-pri"
             data-guard-answer-new=""
-            onClick={() =>
+            onClick={() => {
               onAnswerNew({
                 kind: "question",
                 messageId: firstReplacement.by!.message_id,
                 key: firstReplacement.by!.key,
-              })
-            }
+              });
+            }}
           >
             <Icon name="arrowDown" size={15} />
             Answer the new question
@@ -526,12 +549,12 @@ export function StaleGuard({
             type="button"
             className="ib-btn ib-pri"
             data-guard-answer-new=""
-            onClick={() =>
+            onClick={() => {
               onAnswerNew({
                 kind: "message",
                 messageId: firstReplacement.message.id,
-              })
-            }
+              });
+            }}
           >
             <Icon name="arrowDown" size={15} />
             Read why

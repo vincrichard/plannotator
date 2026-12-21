@@ -19,12 +19,12 @@ import solidity from "./call-flow-runtime/packs/solidity/package-lock.json" with
 import swift from "./call-flow-runtime/packs/swift/package-lock.json" with { type: "json" };
 import zig from "./call-flow-runtime/packs/zig/package-lock.json" with { type: "json" };
 
-export type CallFlowPackLock = {
+export interface CallFlowPackLock {
   readonly name: string;
   readonly version: string;
   readonly lockfileVersion: number;
   readonly packages: Readonly<Record<string, unknown>>;
-};
+}
 
 /** Bundled npm locks; each optional grammar has an independent integrity root. */
 export const CALL_FLOW_PACK_LOCKS: Readonly<

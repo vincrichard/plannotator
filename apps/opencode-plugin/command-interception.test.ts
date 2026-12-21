@@ -26,7 +26,9 @@ const environment = createTestEnvironment(
   "plannotator-oc1-intercept-"
 );
 
-afterEach(() => environment.restore());
+afterEach(() => {
+  environment.restore();
+});
 
 const COMMANDS = [
   "plannotator-review",
@@ -54,7 +56,7 @@ async function interceptionHandler(options: Record<string, unknown>) {
     // "cli" keeps the embedded server out of the test; the CLI spawn then fails
     // fast against the bogus PLANNOTATOR_BIN below and is swallowed by
     // handleCliCommand's own catch.
-    { runtime: "cli", ...options } as never
+    { runtime: "cli", ...options }
   );
   return (plugin as Record<string, any>)["command.execute.before"] as (
     input: Record<string, unknown>,
@@ -175,7 +177,7 @@ console.log(${JSON.stringify(JSON.stringify(outcome))});
         });
         const plugin = (await PlannotatorPlugin(
           { client, directory: root } as never,
-          { runtime: "cli" } as never
+          { runtime: "cli" }
         )) as Record<string, any>;
 
         const parts: any[] = [{ type: "text", text: "stub body" }];
@@ -304,7 +306,7 @@ console.log(JSON.stringify({ decision: "annotated", feedback }));
     });
     const plugin = (await PlannotatorPlugin(
       { client, directory: root } as never,
-      { runtime: "cli" } as never
+      { runtime: "cli" }
     )) as Record<string, any>;
 
     /** Run a command the way OpenCode 1 does; returns the agent that answers. */

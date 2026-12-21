@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   ANNOTATE_BUNDLE_HINT,
@@ -310,7 +310,9 @@ describe("bundle rule", () => {
   test("several existing paths open as a bundle, in the typed order", () => {
     const selection = select(["notes.md", "docs/page.html", "plan.md"]);
     expect(selection.kind).toBe("bundle");
-    if (selection.kind !== "bundle") return;
+    if (selection.kind !== "bundle") {
+      return;
+    }
     expect(selection.files.map((file) => file.value)).toEqual([
       join(root, "notes.md"),
       join(root, "docs/page.html"),
@@ -326,7 +328,9 @@ describe("bundle rule", () => {
       "notes.md",
     ]);
     expect(selection.kind).toBe("bundle");
-    if (selection.kind !== "bundle") return;
+    if (selection.kind !== "bundle") {
+      return;
+    }
     expect(selection.files.map((file) => file.value)).toEqual([
       join(root, "plan.md"),
       join(root, "notes.md"),
@@ -336,15 +340,17 @@ describe("bundle rule", () => {
   test("the same file twice is one file, not a bundle", () => {
     const selection = select(["plan.md", "./plan.md"]);
     expect(selection.kind).toBe("single");
-    if (selection.kind === "single")
+    if (selection.kind === "single") {
       expect(selection.candidate.value).toBe(join(root, "plan.md"));
+    }
   });
 
   test("prose plus one file keeps the single-target fast path", () => {
     const selection = select("look at notes.md please");
     expect(selection.kind).toBe("single");
-    if (selection.kind === "single")
+    if (selection.kind === "single") {
       expect(selection.candidate.value).toBe(join(root, "notes.md"));
+    }
   });
 
   test("prose plus two files keeps the ambiguity error", () => {
@@ -409,13 +415,16 @@ describe("bundle rule", () => {
   test("an existing unsupported file still makes a bundle, so it fails naming itself", () => {
     const selection = select(["plan.md", "script.py"]);
     expect(selection.kind).toBe("bundle");
-    if (selection.kind !== "bundle") return;
+    if (selection.kind !== "bundle") {
+      return;
+    }
     const resolved = resolveAnnotateBundleFiles(
       selection.files.map((file) => file.value)
     );
     expect(resolved.ok).toBe(false);
-    if (!resolved.ok)
+    if (!resolved.ok) {
       expect(resolved.message).toContain(join(root, "script.py"));
+    }
   });
 
   test("without a bundle probe the #1182 tiers are unchanged", () => {
@@ -487,7 +496,9 @@ describe("resolveAnnotateBundleFiles", () => {
     writeFileSync(big, "x".repeat(2 * 1024 * 1024 + 1));
     const resolved = resolveAnnotateBundleFiles([join(root, "plan.md"), big]);
     expect(resolved.ok).toBe(false);
-    if (!resolved.ok) expect(resolved.message).toContain(big);
+    if (!resolved.ok) {
+      expect(resolved.message).toContain(big);
+    }
   });
 
   test("the ambiguity error gains the bundle hint only when asked", () => {

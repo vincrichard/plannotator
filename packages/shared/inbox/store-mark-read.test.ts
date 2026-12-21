@@ -22,15 +22,18 @@ import { InboxStore } from "./store";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 /** A store under a temp dir on a clock the test moves. */
 function open(
   dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-markread-"))
 ) {
-  if (!roots.includes(dir)) roots.push(dir);
+  if (!roots.includes(dir)) {
+    roots.push(dir);
+  }
   const clock = { now: Date.parse("2026-10-11T15:00:00.000Z") };
   const store = InboxStore.open(dir, { now: () => new Date(clock.now) });
   return { store, dir, clock };
@@ -154,14 +157,10 @@ describe("Mark read", () => {
     expect(back.section).toBe("stopped");
     expect(back.read_at).toBeNull();
     const [q1, q2, q3] = store.questionsOf(asked.id);
-    expect([q1!.state, q2!.state, q3!.state]).toEqual([
-      "open",
-      "picked",
-      "open",
-    ]);
-    expect(q2!.answer?.selected).toEqual(["Yes"]);
-    expect(q1!.answer).toBeNull();
-    expect(q2!.set_aside_at).toBeNull();
+    expect([q1.state, q2.state, q3.state]).toEqual(["open", "picked", "open"]);
+    expect(q2.answer?.selected).toEqual(["Yes"]);
+    expect(q1.answer).toBeNull();
+    expect(q2.set_aside_at).toBeNull();
   });
 
   test("an agent's next message brings the thread back; the closed questions stay closed", () => {
@@ -215,13 +214,13 @@ describe("Mark read", () => {
     const { store, clock, asked } = setup();
     store.markRead(asked.id, true);
     // Inside the Undo window: nothing goes.
-    expect(store.tellSetAside(asked.id, 8_000)).toEqual([]);
-    expect(store.setAsideDue(8_000)).toEqual([]);
-    clock.now += 8_000;
-    expect(store.setAsideDue(8_000)).toEqual([asked.id]);
-    const notes = store.tellSetAside(asked.id, 8_000);
+    expect(store.tellSetAside(asked.id, 8000)).toEqual([]);
+    expect(store.setAsideDue(8000)).toEqual([]);
+    clock.now += 8000;
+    expect(store.setAsideDue(8000)).toEqual([asked.id]);
+    const notes = store.tellSetAside(asked.id, 8000);
     expect(notes).toHaveLength(1);
-    const note = notes[0]!;
+    const note = notes[0];
     expect(note).toMatchObject({
       author: { kind: "person" },
       reply_to: asked.id,
@@ -241,25 +240,25 @@ describe("Mark read", () => {
       last_author: "person",
     });
     // Once: no second note for the same Mark read.
-    expect(store.tellSetAside(asked.id, 8_000)).toEqual([]);
+    expect(store.tellSetAside(asked.id, 8000)).toEqual([]);
     expect(store.setAsideDue(0)).toEqual([]);
   });
 
   test("an Undo inside the window tells nothing", () => {
     const { store, clock, asked } = setup();
     store.markRead(asked.id, true);
-    clock.now += 3_000;
+    clock.now += 3000;
     store.markRead(asked.id, false);
     clock.now += 10_000;
-    expect(store.setAsideDue(8_000)).toEqual([]);
-    expect(store.tellSetAside(asked.id, 8_000)).toEqual([]);
+    expect(store.setAsideDue(8000)).toEqual([]);
+    expect(store.tellSetAside(asked.id, 8000)).toEqual([]);
   });
 
   test("a replay from disk reads the same rows, questions and notes", () => {
     const { store, dir, clock, asked } = setup();
     store.markRead(asked.id, true);
-    clock.now += 9_000;
-    store.tellSetAside(asked.id, 8_000);
+    clock.now += 9000;
+    store.tellSetAside(asked.id, 8000);
     const again = InboxStore.open(dir);
     expect(again.listRows()).toEqual(store.listRows());
     expect(again.questionsOf(asked.id)).toEqual(store.questionsOf(asked.id));
@@ -281,11 +280,11 @@ describe("Mark read", () => {
       dir,
       "inbox",
       "projects",
-      readdirSync(join(dir, "inbox", "projects"))[0]!
+      readdirSync(join(dir, "inbox", "projects"))[0]
     );
     const text =
-      readFileSync(join(folder, "messages.jsonl"), "utf8") +
-      readFileSync(join(folder, "questions.jsonl"), "utf8");
+      readFileSync(join(folder, "messages.jsonl"), "utf-8") +
+      readFileSync(join(folder, "questions.jsonl"), "utf-8");
     expect(text).not.toContain("person_read");
     expect(text).not.toContain("set_aside");
     const again = InboxStore.open(dir);
@@ -312,7 +311,7 @@ describe("a Send skips what it leaves unanswered", () => {
       idempotency_key: "k-1",
       skip_unanswered: true,
     });
-    const body = result.reply.body;
+    const { body } = result.reply;
     expect(body.split("\n")[0]).toBe("Skipped 3 questions.");
     expect(body).toContain("Redo the design.");
     expect(body).toContain(
@@ -350,7 +349,7 @@ describe("a Send skips what it leaves unanswered", () => {
       "sent",
       "sent",
     ]);
-    expect(result.questions[0]!.answer?.skipped).toBeUndefined();
+    expect(result.questions[0].answer?.skipped).toBeUndefined();
   });
 
   test("without skip_unanswered (Keep open, an older window, the MCP) the questions stay open", () => {

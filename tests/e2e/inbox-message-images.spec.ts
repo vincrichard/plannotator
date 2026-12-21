@@ -44,7 +44,7 @@ test("a relative image in a message loads from the message route; one outside th
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);

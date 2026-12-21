@@ -19,9 +19,8 @@ import {
   getCallFlowManagedRuntimeDir,
   resolveCallFlowRuntime,
   pruneCallFlowNativePackage,
-  type CallFlowAnalysisInput,
-  type CallFlowRuntime,
 } from "./call-flow";
+import type { CallFlowAnalysisInput, CallFlowRuntime } from "./call-flow";
 import type { ParsedCallDiffWorkerResult } from "./call-flow-types";
 import type { ReviewGitRuntime } from "./review-core";
 import { createGitProvider, createJjProvider, createVcsApi } from "./vcs-core";
@@ -34,7 +33,9 @@ function run(args: string[]): string {
     stdout: "pipe",
     stderr: "pipe",
   });
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.toString());
+  }
   return result.stdout.toString().trim();
 }
 
@@ -51,7 +52,9 @@ beforeEach(() => {
   run(["commit", "-qm", "initial"]);
 });
 
-afterEach(() => rmSync(repo, { recursive: true, force: true }));
+afterEach(() => {
+  rmSync(repo, { recursive: true, force: true });
+});
 
 const runtime: CallFlowRuntime = {
   nodePath: "node",
@@ -346,8 +349,9 @@ describe("VCS snapshot materialization", () => {
     let requestedCap: number | undefined;
     const jjRuntime = {
       async runJj(args: string[], options?: { maxOutputBytes?: number }) {
-        if (args.includes("log"))
+        if (args.includes("log")) {
           return { stdout: "abc", stderr: "", exitCode: 0 };
+        }
         requestedCap = options?.maxOutputBytes;
         return {
           stdout: "diff --git a/main.ts b/main.ts\n",
@@ -379,7 +383,7 @@ describe("CallFlowService", () => {
       resolveRuntime: async () => ({ ok: true, runtime }),
       executeAnalysis: async () => {
         executions++;
-        return execution.promise;
+        return await execution.promise;
       },
     });
 
@@ -418,7 +422,7 @@ describe("CallFlowService", () => {
   });
 
   test("cools down repeated failures and permits an explicit retry after expiry", async () => {
-    let now = 1_000;
+    let now = 1000;
     let executions = 0;
     const service = new CallFlowService({
       now: () => now,
@@ -448,9 +452,15 @@ describe("CallFlowService", () => {
         if (analysisInput.snapshotId === "old") {
           oldStarted.resolve();
           await new Promise<void>((resolveAbort) => {
-            signal.addEventListener("abort", () => resolveAbort(), {
-              once: true,
-            });
+            signal.addEventListener(
+              "abort",
+              () => {
+                resolveAbort();
+              },
+              {
+                once: true,
+              }
+            );
           });
         }
         return parsedResult;
@@ -467,11 +477,11 @@ describe("CallFlowService", () => {
   });
 
   test("caches the runtime capability probe for a bounded interval", async () => {
-    let now = 1_000;
+    let now = 1000;
     let probes = 0;
     const service = new CallFlowService({
       now: () => now,
-      runtimeProbeTtlMs: 5_000,
+      runtimeProbeTtlMs: 5000,
       resolveRuntime: async () => {
         probes++;
         return { ok: true, runtime };
@@ -481,7 +491,7 @@ describe("CallFlowService", () => {
     await service.getAdvert(true, { snapshotSupported: true, rawPatch: "" });
     await service.getAdvert(true, { snapshotSupported: true, rawPatch: "" });
     expect(probes).toBe(1);
-    now += 5_001;
+    now += 5001;
     await service.getAdvert(true, { snapshotSupported: true, rawPatch: "" });
     expect(probes).toBe(2);
   });
@@ -619,9 +629,11 @@ describe("CallFlowService", () => {
       expect(advert.consentPlan).toBeUndefined();
       expect(probes).toBe(0);
     } finally {
-      if (previousOverride === undefined)
+      if (previousOverride === undefined) {
         delete process.env.PLANNOTATOR_CALLDIFF_PATH;
-      else process.env.PLANNOTATOR_CALLDIFF_PATH = previousOverride;
+      } else {
+        process.env.PLANNOTATOR_CALLDIFF_PATH = previousOverride;
+      }
     }
   });
 
@@ -824,10 +836,11 @@ describe("CallFlowService", () => {
     });
     const result = await service.analyze({ ...input(), rawPatch });
     expect(result.status).toBe("error");
-    if (result.status === "error")
+    if (result.status === "error") {
       expect(result.message).toContain(
         "package installation is disabled during analysis"
       );
+    }
   });
 
   test("a worker-side grammar race becomes a missing-grammar state", async () => {
@@ -872,13 +885,13 @@ describe("managed CallDiff runtime", () => {
     const manifest = JSON.parse(
       readFileSync(
         join(import.meta.dir, "call-flow-runtime", "package.json"),
-        "utf8"
+        "utf-8"
       )
     );
     const lock = JSON.parse(
       readFileSync(
         join(import.meta.dir, "call-flow-runtime", "package-lock.json"),
-        "utf8"
+        "utf-8"
       )
     );
 
@@ -886,12 +899,13 @@ describe("managed CallDiff runtime", () => {
     expect(lock.packages["node_modules/calldiff"].integrity).toBe(
       CALLDIFF_SOURCE_INTEGRITY
     );
-    for (const entry of Object.values(lock.packages) as Array<{
+    for (const entry of Object.values(lock.packages) as {
       resolved?: string;
       integrity?: string;
-    }>) {
-      if (entry.resolved?.startsWith("http"))
+    }[]) {
+      if (entry.resolved?.startsWith("http")) {
         expect(entry.integrity).toStartWith("sha512-");
+      }
     }
   });
 
@@ -899,18 +913,19 @@ describe("managed CallDiff runtime", () => {
     const packsRoot = join(import.meta.dir, "call-flow-runtime", "packs");
     for (const id of readdirSync(packsRoot)) {
       const manifest = JSON.parse(
-        readFileSync(join(packsRoot, id, "package.json"), "utf8")
+        readFileSync(join(packsRoot, id, "package.json"), "utf-8")
       );
       const lock = JSON.parse(
-        readFileSync(join(packsRoot, id, "package-lock.json"), "utf8")
+        readFileSync(join(packsRoot, id, "package-lock.json"), "utf-8")
       );
       expect(lock.packages[""].dependencies).toEqual(manifest.dependencies);
-      for (const entry of Object.values(lock.packages) as Array<{
+      for (const entry of Object.values(lock.packages) as {
         resolved?: string;
         integrity?: string;
-      }>) {
-        if (entry.resolved?.startsWith("http"))
+      }[]) {
+        if (entry.resolved?.startsWith("http")) {
           expect(entry.integrity).toStartWith("sha512-");
+        }
       }
     }
   });
@@ -950,7 +965,7 @@ describe("managed CallDiff runtime", () => {
     expect(
       readFileSync(
         join(packageRoot, "build", "Release", "compiled.node"),
-        "utf8"
+        "utf-8"
       )
     ).toBe("compiled");
     expect(existsSync(join(packageRoot, "build", "Makefile"))).toBe(false);
@@ -962,10 +977,15 @@ describe("managed CallDiff runtime", () => {
     try {
       const result = await resolveCallFlowRuntime();
       expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.reason).toBe("override-relative");
+      if (!result.ok) {
+        expect(result.reason).toBe("override-relative");
+      }
     } finally {
-      if (previous === undefined) delete process.env.PLANNOTATOR_CALLDIFF_PATH;
-      else process.env.PLANNOTATOR_CALLDIFF_PATH = previous;
+      if (previous === undefined) {
+        delete process.env.PLANNOTATOR_CALLDIFF_PATH;
+      } else {
+        process.env.PLANNOTATOR_CALLDIFF_PATH = previous;
+      }
     }
   });
 
@@ -1008,11 +1028,15 @@ describe("managed CallDiff runtime", () => {
 
       const result = await resolveCallFlowRuntime();
       expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.reason).toBe("core-incomplete");
+      if (!result.ok) {
+        expect(result.reason).toBe("core-incomplete");
+      }
     } finally {
-      if (previousDataDir === undefined)
+      if (previousDataDir === undefined) {
         delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+      }
     }
   });
 });

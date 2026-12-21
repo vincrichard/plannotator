@@ -7,7 +7,7 @@ type SendUserMessageContent = Parameters<ExtensionAPI["sendUserMessage"]>[0];
 type SendUserMessageOptions = Parameters<ExtensionAPI["sendUserMessage"]>[1];
 type NotificationType = "info" | "warning" | "error";
 
-type CurrentPiSession = {
+interface CurrentPiSession {
   token: symbol;
   sendUserMessage: (
     content: SendUserMessageContent,
@@ -15,30 +15,30 @@ type CurrentPiSession = {
   ) => void;
   notify?: (message: string, type?: NotificationType) => void;
   identity?: PiSessionIdentity;
-};
+}
 
-type CurrentPiSessionStore = {
+interface CurrentPiSessionStore {
   current?: CurrentPiSession;
-};
+}
 
 type PlannotatorGlobal = typeof globalThis & {
   __plannotatorCurrentPiSession?: CurrentPiSessionStore;
 };
 
-export type CurrentPiSessionRegistration = {
+export interface CurrentPiSessionRegistration {
   token: symbol;
   update: (ctx: ExtensionContext) => void;
   clear: () => void;
-};
+}
 
-export type PiSessionIdentity = {
+export interface PiSessionIdentity {
   /** In-process extension runtime identity; changes on reload even when the Pi session ID does not. */
   runtimeToken?: symbol;
   sessionId?: string;
   sessionFile?: string;
   sessionName?: string;
   cwd?: string;
-};
+}
 
 const globalStore = globalThis as PlannotatorGlobal;
 
@@ -64,7 +64,7 @@ const globalStore = globalThis as PlannotatorGlobal;
  */
 export function isCtxAlive(ctx: Pick<ExtensionContext, "mode">): boolean {
   try {
-    void ctx.mode;
+    ctx.mode;
     return true;
   } catch {
     return false;
@@ -97,13 +97,18 @@ function isDifferentSession(
   origin: PiSessionIdentity,
   current: PiSessionIdentity | undefined
 ): boolean {
-  if (!current) return false;
-  if (origin.runtimeToken && current.runtimeToken)
+  if (!current) {
+    return false;
+  }
+  if (origin.runtimeToken && current.runtimeToken) {
     return origin.runtimeToken !== current.runtimeToken;
-  if (origin.sessionId && current.sessionId)
+  }
+  if (origin.sessionId && current.sessionId) {
     return origin.sessionId !== current.sessionId;
-  if (origin.sessionFile && current.sessionFile)
+  }
+  if (origin.sessionFile && current.sessionFile) {
     return origin.sessionFile !== current.sessionFile;
+  }
   return false;
 }
 
@@ -151,15 +156,19 @@ export function notifyCurrentPiSession(
   type: NotificationType = "info",
   origin?: PiSessionIdentity
 ): boolean {
-  const current = getStore().current;
-  if (!current?.notify) return false;
-  if (origin && !isDifferentSession(origin, current.identity)) return false;
+  const { current } = getStore();
+  if (!current?.notify) {
+    return false;
+  }
+  if (origin && !isDifferentSession(origin, current.identity)) {
+    return false;
+  }
   try {
     current.notify(message, type);
     return true;
-  } catch (err) {
+  } catch (error) {
     console.error(
-      `Plannotator current-session notification failed: ${getErrorMessage(err)}`
+      `Plannotator current-session notification failed: ${getErrorMessage(error)}`
     );
     return false;
   }
@@ -173,7 +182,9 @@ export function isCurrentPiSessionDifferentFrom(
 
 function getCurrentPiSessionLabel(): string {
   const identity = getStore().current?.identity;
-  if (!identity) return "unknown";
+  if (!identity) {
+    return "unknown";
+  }
   return (
     identity.sessionName ||
     identity.sessionFile ||
@@ -185,7 +196,9 @@ function getCurrentPiSessionLabel(): string {
 export function withCurrentPiSessionFallbackHeader(
   content: SendUserMessageContent
 ): SendUserMessageContent {
-  if (typeof content !== "string") return content;
+  if (typeof content !== "string") {
+    return content;
+  }
   return `This Plannotator feedback was submitted from a browser tab opened before Pi switched sessions. It is being delivered to ${getCurrentPiSessionLabel()} because the original Pi session is no longer active.
 
 ${content}`;
@@ -202,7 +215,7 @@ export function sendUserMessageToCurrentPiSession(
       reason: "no-current" | "same-session" | "send-failed";
       error: unknown;
     } {
-  const current = getStore().current;
+  const { current } = getStore();
   if (!current) {
     return {
       ok: false,
@@ -220,7 +233,7 @@ export function sendUserMessageToCurrentPiSession(
   try {
     current.sendUserMessage(content, options);
     return { ok: true };
-  } catch (err) {
-    return { ok: false, reason: "send-failed", error: err };
+  } catch (error) {
+    return { ok: false, reason: "send-failed", error };
   }
 }

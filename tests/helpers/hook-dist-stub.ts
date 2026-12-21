@@ -37,13 +37,17 @@ export function stubHookDistHtml(): string[] {
   mkdirSync(HOOK_DIST_DIR, { recursive: true });
   const made: string[] = [];
   for (const path of PAGES.map((name) => join(HOOK_DIST_DIR, name))) {
-    if (existsSync(path)) continue;
+    if (existsSync(path)) {
+      continue;
+    }
     try {
       // `wx`: never over a page that appeared since the check.
       writeFileSync(path, STUB_HTML, { flag: "wx" });
       made.push(path);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw error;
+      }
     }
   }
   return made;
@@ -56,8 +60,9 @@ export function stubHookDistHtml(): string[] {
 export function removeStubbedHtml(paths: readonly string[]): void {
   for (const path of paths) {
     try {
-      if (readFileSync(path, "utf8") === STUB_HTML)
+      if (readFileSync(path, "utf-8") === STUB_HTML) {
         rmSync(path, { force: true });
+      }
     } catch {
       // Already gone.
     }

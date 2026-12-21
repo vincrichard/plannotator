@@ -55,8 +55,12 @@ function hasVisibleChildren(
   activeFileIndex: number,
   hideViewedFiles: boolean
 ): boolean {
-  if (!hideViewedFiles) return true;
-  if (!node.children) return false;
+  if (!hideViewedFiles) {
+    return true;
+  }
+  if (!node.children) {
+    return false;
+  }
 
   return node.children.some((child) => {
     if (child.type === "file") {
@@ -110,7 +114,9 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
         <DiffFileTreeFolderRow
           node={node}
           isExpanded={isExpanded}
-          onToggle={() => onToggleFolder(node.path)}
+          onToggle={() => {
+            onToggleFolder(node.path);
+          }}
         />
         {isExpanded &&
           node.children?.map((child) => (
@@ -173,7 +179,9 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
       <ContextMenu.Trigger
         render={
           <button
-            onClick={() => onSelectFile(node.fileIndex!)}
+            onClick={() => {
+              onSelectFile(node.fileIndex!);
+            }}
             onDoubleClick={() => onDoubleClickFile?.(node.fileIndex!)}
             className={`file-tree-item group w-full text-left ${isActive ? "active" : isScrollActive ? "scroll-active" : ""} ${annotationCount > 0 ? "has-annotations" : ""} ${isStaged && !sinceBaseMode ? "staged" : ""}`}
             style={{ paddingLeft }}
@@ -224,7 +232,11 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
                 <ViewedControl
                   isViewed={isViewed}
                   onToggle={
-                    onToggleViewed ? () => onToggleViewed(node.path) : undefined
+                    onToggleViewed
+                      ? () => {
+                          onToggleViewed(node.path);
+                        }
+                      : undefined
                   }
                   forceVisible={isActive}
                 />
@@ -235,7 +247,11 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
                     isStaged={isStaged}
                     isStaging={stagingFile === node.path}
                     onStage={
-                      onStageFile ? () => onStageFile(node.path) : undefined
+                      onStageFile
+                        ? () => {
+                            onStageFile(node.path);
+                          }
+                        : undefined
                     }
                   />
                 ) : sinceBaseMode && sectionEntry?.group === "committed" ? (

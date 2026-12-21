@@ -22,10 +22,11 @@ describe("displayPatch", () => {
   test("hands Pierre one patch, whatever follows the file", () => {
     expect(() => getSingularPatch(change("a.ts", "new") + mail)).toThrow();
     const alone = getSingularPatch(change("a.ts", "new"));
-    for (const after of [mail, log])
+    for (const after of [mail, log]) {
       expect(
         getSingularPatch(displayPatch(change("a.ts", "new") + after))
       ).toEqual(alone);
+    }
     const moved =
       "diff --git a/a.ts b/b.ts\nsimilarity index 100%\nrename from a.ts\nrename to b.ts\n";
     expect(displayPatch(moved + mail)).toBe(moved);
@@ -34,15 +35,16 @@ describe("displayPatch", () => {
   test("keeps blank lines and spaces at the end of the last hunk", () => {
     for (const end of [" kept\n \n", " \n \n", "+trailing   \n"]) {
       const count = end.split("\n").length - 1;
-      const patch = `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,${end[0] === "+" ? 1 : count + 1} +1,${count + 1} @@\n-old\n+new\n${end}`;
-      for (const after of [mail, log])
+      const patch = `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,${end.startsWith("+") ? 1 : count + 1} +1,${count + 1} @@\n-old\n+new\n${end}`;
+      for (const after of [mail, log]) {
         expect(displayPatch(patch + after)).toBe(patch);
+      }
     }
   });
 
   test("puts back the space git leaves out of empty context lines, so every row is drawn", () => {
     const full = `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,5 +1,5 @@\n-old\n+new\n \n marker();\n \n \n`;
-    const stripped = full.replace(/^ $/gm, "");
+    const stripped = full.replaceAll(/^ $/gm, "");
     expect(stripped).not.toBe(full);
     for (const after of ["", mail, log]) {
       expect(displayPatch(stripped + after)).toBe(full);
@@ -63,8 +65,9 @@ describe("displayPatch", () => {
     for (const patch of [
       change("a.ts", "new"),
       change("a.ts", "new").replace("-old", "-- "),
-    ])
+    ]) {
       expect(displayPatch(patch)).toBe(patch);
+    }
   });
 });
 
@@ -76,16 +79,17 @@ test("each diff of a file changed by several commits has its place; other files 
       change("a.ts", "two")
   );
   expect([...fileOccurrences(files)]).toEqual([
-    [files[0]!, 0],
-    [files[2]!, 1],
+    [files[0], 0],
+    [files[2], 1],
   ]);
   expect(isOnDiff({ fileOccurrence: 1 }, 1)).toBe(true);
   expect(isOnDiff({ fileOccurrence: 1 }, 0)).toBe(false);
   for (const [comment, card] of [
     [undefined, 0],
     [1, undefined],
-  ] as const)
+  ] as const) {
     expect(isOnDiff({ fileOccurrence: comment }, card)).toBe(true);
+  }
   // The diff panel opens the one its params name, and the first when they name none or one that is gone.
   for (const [fileOccurrence, index] of [
     [undefined, 0],
@@ -95,7 +99,7 @@ test("each diff of a file changed by several commits has its place; other files 
   ] as const) {
     expect(
       findReviewDiffPanelFile(files, { filePath: "a.ts", fileOccurrence })
-    ).toBe(files[index]!);
+    ).toBe(files[index]);
   }
   expect(findReviewDiffPanelFile(files, { filePath: "c.ts" })).toBeUndefined();
 });
@@ -124,13 +128,14 @@ describe("a hunk quoted in the next commit's message", () => {
   for (const [name, after] of [
     ["mail", `${mail}${quoted}`],
     ["log", `${log}${quoted}`],
-  ] as const)
+  ] as const) {
     test(`is no code of the file before it: ${name}`, () => {
       const file = patch + after;
-      for (const side of ["old", "new"] as const)
+      for (const side of ["old", "new"] as const) {
         expect(extractLinesFromPatch(file, 1, 12, side)).toBe(
           extractLinesFromPatch(patch, 1, 12, side)
         );
+      }
       expect(extractLinesFromPatch(file, 1, 2, "new")).toBe("work();\nkeep();");
       expect(isLineRangeInPatch(file, 1, 2, "new")).toBe(true);
       expect(isLineRangeInPatch(file, 1, 12, "new")).toBe(false);
@@ -158,6 +163,7 @@ describe("a hunk quoted in the next commit's message", () => {
         )
       ).toBe(true);
     });
+  }
 
   test("a removed line that starts with dashes is still code", () => {
     expect(

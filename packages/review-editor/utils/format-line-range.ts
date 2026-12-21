@@ -12,7 +12,7 @@ export function formatTokenContext(tokenSelection: {
 }): string {
   const display =
     tokenSelection.fullText.length > 30
-      ? tokenSelection.fullText.slice(0, 27) + "..."
+      ? `${tokenSelection.fullText.slice(0, 27)}...`
       : tokenSelection.fullText;
   return `Line ${tokenSelection.anchor.lineNumber}: \`${display}\``;
 }

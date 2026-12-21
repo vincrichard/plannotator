@@ -41,6 +41,8 @@ export function usePlanDiffNavigationAutoExit(
   exitPlanDiff: () => void
 ): void {
   useEffect(() => {
-    if (contentsVisible) exitPlanDiff();
+    if (contentsVisible) {
+      exitPlanDiff();
+    }
   }, [contentsVisible, exitPlanDiff]);
 }

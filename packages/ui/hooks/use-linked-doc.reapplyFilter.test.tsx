@@ -1,17 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef, useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useRef, useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { ViewerHandle } from "../components/viewer";
-import {
-  AnnotationType,
-  type Annotation,
-  type DocumentRenderAs,
-  type ImageAttachment,
-} from "../types";
-import { useLinkedDoc, type UseLinkedDocReturn } from "./use-linked-doc";
+import { AnnotationType } from "../types";
+import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
+import { useLinkedDoc } from "./use-linked-doc";
+import type { UseLinkedDocReturn } from "./use-linked-doc";
 
 // Going back to the root document (or re-opening a cached one) re-applies its
 // stored annotations through the Viewer's restore. Only text highlights may go
@@ -113,10 +110,11 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root)
+  if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
+  }
   root = null;
   host?.remove();
   host = null;
@@ -133,11 +131,11 @@ describe("useLinkedDoc re-applies only text highlights", () => {
     "Back to the root skips diff-view comments and checkbox toggles",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       let latest: UseLinkedDocReturn | null = null;
       await act(async () => {
-        root!.render(
+        root.render(
           <Harness
             onLatest={(v) => {
               latest = v;
@@ -145,7 +143,7 @@ describe("useLinkedDoc re-applies only text highlights", () => {
           />
         );
       });
-      const current = () => latest!;
+      const current = () => latest;
 
       await act(async () => {
         current().openLoaded(

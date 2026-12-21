@@ -67,16 +67,20 @@ export function getGraphvizRetryDelayMs(): number {
  * `import()` instead of replaying the cached rejection.
  */
 export function loadGraphvizRuntime(): Promise<Viz> {
-  if (runtime) return Promise.resolve(runtime);
+  if (runtime) {
+    return Promise.resolve(runtime);
+  }
   if (!pending) {
     const attempt = loader().then(
       (loaded) => {
         setGraphvizRuntime(loaded, "loader");
         return loaded;
       },
-      (err: unknown) => {
-        if (pending === attempt) pending = null;
-        throw err;
+      (error: unknown) => {
+        if (pending === attempt) {
+          pending = null;
+        }
+        throw error;
       }
     );
     pending = attempt;

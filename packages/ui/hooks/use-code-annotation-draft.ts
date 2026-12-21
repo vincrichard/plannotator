@@ -19,10 +19,9 @@ export const TARGET_LOAD_TIMEOUT_MS = 5000;
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error("draft load timed out")),
-      ms
-    );
+    const timer = setTimeout(() => {
+      reject(new Error("draft load timed out"));
+    }, ms);
     promise.then(
       (value) => {
         clearTimeout(timer);
@@ -70,13 +69,19 @@ function readDraftGeneration(value: unknown): number | null {
 
 function formatTimeAgo(ts: number): string {
   const seconds = Math.floor((Date.now() - ts) / 1000);
-  if (seconds < 60) return "just now";
+  if (seconds < 60) {
+    return "just now";
+  }
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} minute${minutes !== 1 ? "s" : ""} ago`;
+  if (minutes < 60) {
+    return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  }
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours !== 1 ? "s" : ""} ago`;
+  if (hours < 24) {
+    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  }
   const days = Math.floor(hours / 24);
-  return `${days} day${days !== 1 ? "s" : ""} ago`;
+  return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
 interface UseCodeAnnotationDraftOptions {
@@ -211,15 +216,22 @@ export function useCodeAnnotationDraft({
       ...descriptionAnnotations.map((a) => a.id),
       ...commentAnnotations.map((a) => a.id),
     ]);
-    for (const id of seenIdsRef.current)
-      if (!nowIds.has(id)) removedIdsRef.current.add(id);
-    for (const id of nowIds) removedIdsRef.current.delete(id);
+    for (const id of seenIdsRef.current) {
+      if (!nowIds.has(id)) {
+        removedIdsRef.current.add(id);
+      }
+    }
+    for (const id of nowIds) {
+      removedIdsRef.current.delete(id);
+    }
     seenIdsRef.current = nowIds;
   }
 
   // Load draft on mount
   useEffect(() => {
-    if (!isApiMode) return;
+    if (!isApiMode) {
+      return;
+    }
 
     getDraftTransport()
       .load()
@@ -275,7 +287,9 @@ export function useCodeAnnotationDraft({
 
   useEffect(() => {
     const data = draftDataRef.current;
-    if (!data) return;
+    if (!data) {
+      return;
+    }
     const count =
       (data.codeAnnotations?.length ?? 0) +
       (data.descriptionAnnotations?.length ?? 0) +
@@ -292,8 +306,12 @@ export function useCodeAnnotationDraft({
 
   // Debounced auto-save on annotation/viewed changes
   useEffect(() => {
-    if (!isApiMode || submitted) return;
-    if (!hasMountedRef.current) return;
+    if (!isApiMode || submitted) {
+      return;
+    }
+    if (!hasMountedRef.current) {
+      return;
+    }
 
     // Track engagement on USER-AUTHORED annotations only. Two things that arrive
     // without user action must NOT count as "had content", or a later empty state
@@ -306,8 +324,9 @@ export function useCodeAnnotationDraft({
       annotations.some((a) => !a.source) ||
       descriptionAnnotations.length > 0 ||
       commentAnnotations.length > 0
-    )
+    ) {
       hasHadAnnotationsRef.current = true;
+    }
 
     const isEmpty =
       annotations.length === 0 &&
@@ -317,9 +336,13 @@ export function useCodeAnnotationDraft({
     // Leave the server alone for an empty state until the user has actually had
     // annotations this session. This preserves an unrestored draft sitting on disk
     // at mount (the draft-recovery banner can still offer it).
-    if (isEmpty && !hasHadAnnotationsRef.current) return;
+    if (isEmpty && !hasHadAnnotationsRef.current) {
+      return;
+    }
 
-    if (timerRef.current) clearTimeout(timerRef.current);
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
 
     const payload: DraftData = {
       codeAnnotations: annotations,
@@ -335,8 +358,9 @@ export function useCodeAnnotationDraft({
       ts: Date.now(),
     };
 
-    if (!awaitingTargetLoadRef.current && !targetUnreadableRef.current)
+    if (!awaitingTargetLoadRef.current && !targetUnreadableRef.current) {
       stageCodeDraftRecovery(payload);
+    }
 
     timerRef.current = setTimeout(() => {
       // The switched-onto target's draft is still loading: writing now would
@@ -371,7 +395,9 @@ export function useCodeAnnotationDraft({
     }, DEBOUNCE_MS);
 
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
     };
   }, [
     annotations,
@@ -388,7 +414,9 @@ export function useCodeAnnotationDraft({
   const restoreDraft = useCallback(() => {
     // Cancel any pending autosave so it can't fire with pre-restore state and
     // overwrite what we're about to restore.
-    if (timerRef.current) clearTimeout(timerRef.current);
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
     const data = draftDataRef.current;
     setDraftBanner(null);
     draftDataRef.current = null;
@@ -412,7 +440,9 @@ export function useCodeAnnotationDraft({
   const dismissDraft = useCallback(() => {
     // Cancel any pending autosave so a late save can't revive the draft the user
     // just dismissed.
-    if (timerRef.current) clearTimeout(timerRef.current);
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
     const deletedGeneration = draftGenerationRef.current + 1;
     draftGenerationRef.current = deletedGeneration;
     setDraftBanner(null);
@@ -433,7 +463,9 @@ export function useCodeAnnotationDraft({
 
   const adoptDraftTarget = useCallback(
     (state: CodeDraftTargetState | undefined) => {
-      if (!isApiMode) return;
+      if (!isApiMode) {
+        return;
+      }
       // Every switch starts clean: a previous switch's load (if still in
       // flight) is superseded, an unreadable-target block is lifted, and any
       // write either of them held back resumes (under the new target).
@@ -452,33 +484,38 @@ export function useCodeAnnotationDraft({
         return;
       }
       const floor = readDraftGeneration(state.draftGeneration);
-      if (floor !== null)
+      if (floor !== null) {
         draftGenerationRef.current = Math.max(
           draftGenerationRef.current,
           floor
         );
+      }
       if (!state.found) {
         resumeHeldWrite();
         return;
       }
 
       const applyDraft = (data: unknown, generation: number | null) => {
-        if (generation !== null)
+        if (generation !== null) {
           draftGenerationRef.current = Math.max(
             draftGenerationRef.current,
             generation
           );
+        }
         const draft = data as DraftData | null;
-        if (!draft) return;
+        if (!draft) {
+          return;
+        }
         const loadedGeneration = readDraftGeneration(draft.draftGeneration);
-        if (loadedGeneration !== null)
+        if (loadedGeneration !== null) {
           draftGenerationRef.current = Math.max(
             draftGenerationRef.current,
             loadedGeneration
           );
+        }
         // Only what the session neither holds nor deleted: the target may
         // carry this session's own blob from before a switch away and back.
-        const current = latestRef.current;
+        const { current } = latestRef;
         const skip = new Set<string>([
           ...current.annotations.map((a) => a.id),
           ...current.descriptionAnnotations.map((a) => a.id),
@@ -508,14 +545,19 @@ export function useCodeAnnotationDraft({
       // One read = up to two attempts, each bounded by TARGET_LOAD_TIMEOUT_MS so
       // a hung GET takes the failure path instead of pausing autosave.
       const read = () => {
-        if (switchSeqRef.current !== seq || awaitingTargetLoadRef.current)
+        if (switchSeqRef.current !== seq || awaitingTargetLoadRef.current) {
           return;
+        }
         awaitingTargetLoadRef.current = true;
         const attempt = (remaining: number): void => {
-          if (switchSeqRef.current !== seq) return; // superseded or unmounted
+          if (switchSeqRef.current !== seq) {
+            return;
+          } // superseded or unmounted
           withTimeout(getDraftTransport().load(), loadTimeoutRef.current)
             .then(({ data, generation }) => {
-              if (switchSeqRef.current !== seq) return; // a newer switch owns the keys now
+              if (switchSeqRef.current !== seq) {
+                return;
+              } // a newer switch owns the keys now
               // A debounced save armed before the read settled captured the
               // pre-merge state; drop it and save again from the merged render.
               if (timerRef.current) {
@@ -529,7 +571,9 @@ export function useCodeAnnotationDraft({
               resumeHeldWrite();
             })
             .catch(() => {
-              if (switchSeqRef.current !== seq) return;
+              if (switchSeqRef.current !== seq) {
+                return;
+              }
               if (remaining > 0) {
                 attempt(remaining - 1);
                 return;

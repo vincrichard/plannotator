@@ -1,4 +1,5 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect } from "react";
+import type { RefObject } from "react";
 
 export type CallFlowFindShortcutSurface = "dock" | "lens";
 
@@ -24,21 +25,27 @@ export function useCallFlowFindShortcut({
   readonly openSearch: () => void;
 }): void {
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      return;
+    }
     const onFind = (event: KeyboardEvent) => {
       if (
         !(event.metaKey || event.ctrlKey) ||
         event.shiftKey ||
         event.altKey ||
         event.key.toLocaleLowerCase() !== "f"
-      )
+      ) {
         return;
-      if (document.visibilityState === "hidden") return;
+      }
+      if (document.visibilityState === "hidden") {
+        return;
+      }
       if (
         surface === "dock" &&
         document.querySelector('[data-call-flow-lens="true"]')
-      )
+      ) {
         return;
+      }
 
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -50,7 +57,8 @@ export function useCallFlowFindShortcut({
       openSearch();
     };
     window.addEventListener("keydown", onFind, { capture: true });
-    return () =>
+    return () => {
       window.removeEventListener("keydown", onFind, { capture: true });
+    };
   }, [active, inputRef, openSearch, searchOpen, surface]);
 }

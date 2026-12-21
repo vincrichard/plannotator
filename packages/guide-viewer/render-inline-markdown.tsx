@@ -16,7 +16,7 @@ export function renderInlineMarkdown(text: string): React.ReactNode[] {
       const inner = part.slice(3, -3);
       // Strip optional language identifier on first line
       const newlineIdx = inner.indexOf("\n");
-      const code = newlineIdx >= 0 ? inner.slice(newlineIdx + 1) : inner;
+      const code = newlineIdx === -1 ? inner : inner.slice(newlineIdx + 1);
       nodes.push(
         <pre key={key++} className="inline-code-block">
           <code>{code.trim()}</code>
@@ -50,8 +50,12 @@ function renderInline(text: string, startKey: number): React.ReactNode[] {
     // Text before match (drop the trailing '!' that marks an image).
     if (match.index > lastIndex) {
       let before = text.slice(lastIndex, match.index);
-      if (isImage && before.endsWith("!")) before = before.slice(0, -1);
-      if (before) nodes.push(before);
+      if (isImage && before.endsWith("!")) {
+        before = before.slice(0, -1);
+      }
+      if (before) {
+        nodes.push(before);
+      }
     }
 
     const token = match[0];
@@ -66,7 +70,7 @@ function renderInline(text: string, startKey: number): React.ReactNode[] {
             loading="lazy"
             className="my-1 h-auto max-w-full rounded"
             onError={(e) => {
-              (e.currentTarget as HTMLImageElement).style.display = "none";
+              e.currentTarget.style.display = "none";
             }}
           />
         );

@@ -11,7 +11,9 @@ const BODY = (
   where: "under" | "end" = "under"
 ) => {
   const lines = ["Where should losing conflict versions be kept?", ""];
-  if (decisionLine && where === "under") lines.push(decisionLine, "");
+  if (decisionLine && where === "under") {
+    lines.push(decisionLine, "");
+  }
   lines.push(
     "Last-write-wins silently drops the loser unless we keep it somewhere.",
     "",
@@ -20,7 +22,9 @@ const BODY = (
     "",
     "Recommended: Local only"
   );
-  if (decisionLine && where === "end") lines.push("", decisionLine);
+  if (decisionLine && where === "end") {
+    lines.push("", decisionLine);
+  }
   return lines.join("\n");
 };
 
@@ -66,7 +70,7 @@ describe("Decision: when answered", () => {
   test("only the first flag line is read; a repeat stays prose", () => {
     const q = parseQuestionBlock(
       "question",
-      BODY("Decision: when answered") + "\n\nDecision: when answered"
+      `${BODY("Decision: when answered")}\n\nDecision: when answered`
     )!;
     expect(q.decisionOnAnswer).toBe(true);
     expect(q.context).toContain("Decision: when answered");
@@ -112,8 +116,8 @@ describe("Decision: [statement](url)", () => {
 
   test("the link wins over the flag, in either order", () => {
     for (const body of [
-      BODY("Decision: when answered") + `\n\n${LINK}`,
-      BODY(LINK) + "\n\nDecision: when answered",
+      `${BODY("Decision: when answered")}\n\n${LINK}`,
+      `${BODY(LINK)}\n\nDecision: when answered`,
     ]) {
       const q = parseQuestionBlock("question", body)!;
       expect(q.decision?.url).toBe("https://ws.example/w/1/decisions/dec_1");

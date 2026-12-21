@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  hasSourceSaveConflictSnapshot,
-  type SourceSaveResponse,
-} from "./source-save";
+import { hasSourceSaveConflictSnapshot } from "./source-save";
+import type { SourceSaveResponse } from "./source-save";
 
 describe("source-save response guards", () => {
   test("recognizes conflict responses with a complete current-disk snapshot", () => {

@@ -32,18 +32,14 @@ import {
   MAX_REVIEW_IMAGE_PREVIEW_BYTES,
   isReviewImagePath,
 } from "./diff-paths";
-import {
-  type DiffSide,
-  type FileBytesRead,
-  findPatchFileEntry,
-  validateFilePath,
-} from "./review-core";
+import { findPatchFileEntry, validateFilePath } from "./review-core";
+import type { DiffSide, FileBytesRead } from "./review-core";
 import {
   ReviewImageAbortError,
-  type ReviewImageResponse,
   reviewImageBytesResponse,
   reviewImageErrorResponse,
 } from "./review-image";
+import type { ReviewImageResponse } from "./review-image";
 
 export const REVIEW_MARKDOWN_IMAGE_ENDPOINT = "/api/review-markdown-image";
 
@@ -60,7 +56,9 @@ export function isReviewMarkdownPath(
   path: string,
   extraExtensions: readonly string[] = []
 ): boolean {
-  if (BUILTIN_MARKDOWN_RE.test(path)) return true;
+  if (BUILTIN_MARKDOWN_RE.test(path)) {
+    return true;
+  }
   const lower = path.toLowerCase();
   return extraExtensions.some(
     (ext) => ext && lower.endsWith(ext.toLowerCase())
@@ -91,15 +89,15 @@ const NAMED_ENTITIES: Record<string, string> = {
 
 /** The attribute value as the browser reads it (getAttribute decodes character references). */
 function decodeAttribute(value: string): string {
-  return value.replace(
+  return value.replaceAll(
     /&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi,
     (whole, ref: string) => {
-      if (ref[0] === "#") {
+      if (ref.startsWith("#")) {
         const code =
           ref[1] === "x" || ref[1] === "X"
-            ? parseInt(ref.slice(2), 16)
-            : parseInt(ref.slice(1), 10);
-        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+            ? Number.parseInt(ref.slice(2), 16)
+            : Number.parseInt(ref.slice(1), 10);
+        return Number.isFinite(code) && code > 0 && code <= 0x10_ff_ff
           ? String.fromCodePoint(code)
           : whole;
       }
@@ -115,7 +113,7 @@ function unwrapAngle(target: string): string {
 }
 
 function normalizeLabel(label: string): string {
-  return label.trim().replace(/\s+/g, " ").toLowerCase();
+  return label.trim().replaceAll(/\s+/g, " ").toLowerCase();
 }
 
 /**
@@ -125,7 +123,7 @@ function normalizeLabel(label: string): string {
  * the source exactly as written.
  */
 export function normalizeImageSource(src: string): string {
-  return src.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
+  return src.replaceAll(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
 }
 
 /** A fence opener: up to three spaces, then three or more backticks or tildes. */
@@ -152,19 +150,20 @@ export function stripMarkdownCode(text: string): string {
         close &&
         close[1][0] === fence.char &&
         close[1].length >= fence.length
-      )
+      ) {
         fence = null;
+      }
       lines[i] = "";
       continue;
     }
     const open = FENCE_OPEN_RE.exec(line);
     // A backtick fence's info string cannot hold a backtick (that is inline code).
-    if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
+    if (open && !(open[1].startsWith("`") && open[2].includes("`"))) {
       fence = { char: open[1][0], length: open[1].length };
       lines[i] = "";
     }
   }
-  return lines.join("\n").replace(INLINE_CODE_RE, "");
+  return lines.join("\n").replaceAll(INLINE_CODE_RE, "");
 }
 
 /**
@@ -180,28 +179,38 @@ export function markdownImageRefs(markdown: string): Set<string> {
   const refs = new Set<string>();
   const add = (raw: string | undefined) => {
     const src = raw === undefined ? "" : normalizeImageSource(raw);
-    if (!src) return;
-    if (/^(https?:|data:|blob:)/i.test(src)) return;
+    if (!src) {
+      return;
+    }
+    if (/^(https?:|data:|blob:)/i.test(src)) {
+      return;
+    }
     refs.add(src);
   };
-  for (const match of text.matchAll(MARKDOWN_IMAGE_RE))
+  for (const match of text.matchAll(MARKDOWN_IMAGE_RE)) {
     add(unwrapAngle(match[1]));
+  }
   const definitions = new Map<string, string>();
   for (const match of text.matchAll(REFERENCE_DEFINITION_RE)) {
     const label = normalizeLabel(match[1]);
-    if (!definitions.has(label)) definitions.set(label, unwrapAngle(match[2]));
+    if (!definitions.has(label)) {
+      definitions.set(label, unwrapAngle(match[2]));
+    }
   }
   if (definitions.size > 0) {
     for (const match of text.matchAll(MARKDOWN_REF_IMAGE_RE)) {
       // `![alt](...)` is an inline image, handled above.
       const after = text.slice((match.index ?? 0) + match[0].length);
-      if (match[2] === undefined && after.startsWith("(")) continue;
+      if (match[2] === undefined && after.startsWith("(")) {
+        continue;
+      }
       const label = normalizeLabel(match[2] ? match[2] : match[1]);
       add(definitions.get(label));
     }
   }
-  for (const match of text.matchAll(HTML_IMG_SRC_RE))
+  for (const match of text.matchAll(HTML_IMG_SRC_RE)) {
     add(decodeAttribute(match[1] ?? match[2] ?? match[3] ?? ""));
+  }
   return refs;
 }
 
@@ -226,13 +235,22 @@ export function resolveMarkdownImagePath(
   docPath: string,
   src: string
 ): MarkdownImagePathResult {
-  if (!src || src.length > REVIEW_MARKDOWN_IMAGE_SRC_MAX)
+  if (!src || src.length > REVIEW_MARKDOWN_IMAGE_SRC_MAX) {
     return { kind: "bad-request" };
-  if (/[\u0000-\u001f\u007f]/.test(src)) return { kind: "bad-request" };
-  if (src.includes("\\")) return { kind: "bad-request" };
-  if (src.startsWith("//") || hasScheme(src)) return { kind: "bad-request" };
+  }
+  if (/[\u0000-\u001F\u007F]/.test(src)) {
+    return { kind: "bad-request" };
+  }
+  if (src.includes("\\")) {
+    return { kind: "bad-request" };
+  }
+  if (src.startsWith("//") || hasScheme(src)) {
+    return { kind: "bad-request" };
+  }
   let raw = src.replace(/[?#].*$/s, "");
-  if (raw === "") return { kind: "bad-request" };
+  if (raw === "") {
+    return { kind: "bad-request" };
+  }
   if (raw.includes("%")) {
     try {
       raw = decodeURIComponent(raw);
@@ -240,8 +258,12 @@ export function resolveMarkdownImagePath(
       // Not percent-encoded after all: keep it as written.
     }
   }
-  if (/[\u0000-\u001f\u007f\\]/.test(raw)) return { kind: "bad-request" };
-  if (!isReviewImagePath(raw)) return { kind: "not-image" };
+  if (/[\u0000-\u001F\u007F\\]/.test(raw)) {
+    return { kind: "bad-request" };
+  }
+  if (!isReviewImagePath(raw)) {
+    return { kind: "not-image" };
+  }
 
   const fromRoot = raw.startsWith("/");
   const docFolder = docPath.includes("/")
@@ -249,15 +271,21 @@ export function resolveMarkdownImagePath(
     : "";
   const segments = fromRoot ? [] : docFolder.split("/").filter(Boolean);
   for (const segment of raw.split("/")) {
-    if (segment === "" || segment === ".") continue;
+    if (segment === "" || segment === ".") {
+      continue;
+    }
     if (segment === "..") {
-      if (segments.length === 0) return { kind: "outside-repo" };
+      if (segments.length === 0) {
+        return { kind: "outside-repo" };
+      }
       segments.pop();
       continue;
     }
     segments.push(segment);
   }
-  if (segments.length === 0) return { kind: "bad-request" };
+  if (segments.length === 0) {
+    return { kind: "bad-request" };
+  }
   const path = segments.join("/");
   try {
     validateFilePath(path);
@@ -392,7 +420,9 @@ export async function handleReviewMarkdownImageRequest(
   }
   try {
     validateFilePath(docSidePath);
-    if (entry.newPath) validateFilePath(entry.newPath);
+    if (entry.newPath) {
+      validateFilePath(entry.newPath);
+    }
   } catch {
     return reviewImageErrorResponse(404, {
       reason: "not-in-diff",
@@ -402,22 +432,25 @@ export async function handleReviewMarkdownImageRequest(
 
   const resolved = resolveMarkdownImagePath(docSidePath, src);
   switch (resolved.kind) {
-    case "bad-request":
+    case "bad-request": {
       return reviewImageErrorResponse(400, {
         reason: "bad-request",
         error: "Not a usable image path",
       });
-    case "not-image":
+    }
+    case "not-image": {
       return reviewImageErrorResponse(415, {
         reason: "not-image",
         error:
           "Only png, jpg, gif, webp, svg, avif, bmp, ico and apng images are shown",
       });
-    case "outside-repo":
+    }
+    case "outside-repo": {
       return reviewImageErrorResponse(403, {
         reason: "outside-repo",
         error: "That image is outside the repository",
       });
+    }
   }
 
   // The doc must reference the image: the route reads only what the file shows.
@@ -428,24 +461,29 @@ export async function handleReviewMarkdownImageRequest(
     entry.oldPath,
     REVIEW_MARKDOWN_DOC_MAX_BYTES
   );
-  if (isResponse(docRead)) return docRead;
+  if (isResponse(docRead)) {
+    return docRead;
+  }
   switch (docRead.kind) {
-    case "unavailable":
+    case "unavailable": {
       return reviewImageErrorResponse(400, {
         reason: "unavailable",
         error: "Markdown preview images are unavailable for this review",
       });
-    case "missing":
+    }
+    case "missing": {
       return reviewImageErrorResponse(404, {
         reason: "missing",
         error: "The Markdown file could not be found at this version",
       });
-    case "too-large":
+    }
+    case "too-large": {
       return reviewImageErrorResponse(413, {
         reason: "too-large",
         error: "The Markdown file is too large",
         bytes: docRead.size,
       });
+    }
   }
   const docText = new TextDecoder("utf-8", { fatal: false }).decode(
     docRead.bytes
@@ -464,6 +502,8 @@ export async function handleReviewMarkdownImageRequest(
     resolved.path,
     MAX_REVIEW_IMAGE_PREVIEW_BYTES
   );
-  if (isResponse(imageRead)) return imageRead;
+  if (isResponse(imageRead)) {
+    return imageRead;
+  }
   return reviewImageBytesResponse(imageRead, request.ifNoneMatch);
 }

@@ -58,7 +58,9 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return { local, remote, commits };
+    if (!q) {
+      return { local, remote, commits };
+    }
     return {
       local: local.filter((b) => b.toLowerCase().includes(q)),
       remote: remote.filter((b) => b.toLowerCase().includes(q)),
@@ -216,7 +218,9 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
                 ref={searchRef}
                 type="text"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                }}
                 placeholder={
                   hasCommits
                     ? `${copy.searchPlaceholder} or SHA / HEAD~N`
@@ -237,7 +241,9 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
               <div className="border-border/50 border-b">
                 <button
                   type="button"
-                  onClick={() => handleSelect(trimmedQuery)}
+                  onClick={() => {
+                    handleSelect(trimmedQuery);
+                  }}
                   className="hover:bg-muted focus:bg-muted text-foreground flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs focus:outline-none"
                 >
                   <span className="flex-1 truncate">
@@ -254,13 +260,17 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
               <div className="border-border/50 bg-muted/30 flex border-b">
                 <TabButton
                   active={tab === "branches"}
-                  onClick={() => setTab("branches")}
+                  onClick={() => {
+                    setTab("branches");
+                  }}
                 >
                   Branches
                 </TabButton>
                 <TabButton
                   active={tab === "commits"}
-                  onClick={() => setTab("commits")}
+                  onClick={() => {
+                    setTab("commits");
+                  }}
                 >
                   Commits
                 </TabButton>
@@ -335,7 +345,9 @@ const BranchGroup: React.FC<BranchGroupProps> = ({
         <button
           key={branch}
           type="button"
-          onClick={() => onSelect(branch)}
+          onClick={() => {
+            onSelect(branch);
+          }}
           className={`hover:bg-muted focus:bg-muted flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs focus:outline-none ${
             isSelected ? "text-foreground font-medium" : "text-foreground/80"
           }`}
@@ -387,7 +399,9 @@ const CommitList: React.FC<CommitListProps> = ({
         <button
           key={c.sha}
           type="button"
-          onClick={() => onSelect(c.sha)}
+          onClick={() => {
+            onSelect(c.sha);
+          }}
           title={`${c.sha}\n${c.subject}\n${c.relativeDate} · ${c.author}`}
           className={`hover:bg-muted focus:bg-muted flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs focus:outline-none ${
             isSelected ? "text-foreground font-medium" : "text-foreground/80"

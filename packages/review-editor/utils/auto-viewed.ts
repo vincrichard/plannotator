@@ -164,7 +164,9 @@ export class AutoViewedTracker {
 
   /** Seed the suppression set (draft restore). Additive — never clears. */
   restoreSuppressed(paths: Iterable<string>): void {
-    for (const path of paths) this.suppressed.add(path);
+    for (const path of paths) {
+      this.suppressed.add(path);
+    }
   }
 
   /**
@@ -173,7 +175,9 @@ export class AutoViewedTracker {
    */
   setSuppressed(paths: Iterable<string>): void {
     this.suppressed.clear();
-    for (const path of paths) this.suppressed.add(path);
+    for (const path of paths) {
+      this.suppressed.add(path);
+    }
   }
 
   /**
@@ -211,9 +215,15 @@ export class AutoViewedTracker {
 
   private tryMark(path: string, nowMs: number): AutoViewOutcome {
     this.commit(nowMs);
-    if (!this.enabled) return "disabled";
-    if (this.suppressed.has(path)) return "suppressed";
-    if (this.dwellFor(path) < this.dwellMs) return "dwell";
+    if (!this.enabled) {
+      return "disabled";
+    }
+    if (this.suppressed.has(path)) {
+      return "suppressed";
+    }
+    if (this.dwellFor(path) < this.dwellMs) {
+      return "dwell";
+    }
     return "marked";
   }
 }
@@ -246,7 +256,9 @@ export function createViewedSyncBatcher(
       clearTimeout(timer);
       timer = null;
     }
-    if (pending.size === 0) return;
+    if (pending.size === 0) {
+      return;
+    }
     const batch = [...pending];
     pending.clear();
     send(batch);
@@ -254,8 +266,12 @@ export function createViewedSyncBatcher(
 
   return {
     add(paths: string[]) {
-      for (const path of paths) pending.add(path);
-      if (pending.size === 0 || timer !== null) return;
+      for (const path of paths) {
+        pending.add(path);
+      }
+      if (pending.size === 0 || timer !== null) {
+        return;
+      }
       timer = setTimeout(flush, windowMs);
     },
     flush,
@@ -287,21 +303,28 @@ export function createViewedSyncBatcher(
  */
 export function resolveContentChangedUnviews(input: {
   enabled: boolean;
-  previousFiles: ReadonlyArray<{ path: string; patch: string }>;
-  nextFiles: ReadonlyArray<{ path: string; patch: string }>;
+  previousFiles: readonly { path: string; patch: string }[];
+  nextFiles: readonly { path: string; patch: string }[];
   viewedFiles: ReadonlySet<string>;
 }): string[] {
-  if (!input.enabled || input.viewedFiles.size === 0) return [];
+  if (!input.enabled || input.viewedFiles.size === 0) {
+    return [];
+  }
   const previousByPath = new Map<string, string>();
   for (const file of input.previousFiles) {
-    if (!previousByPath.has(file.path))
+    if (!previousByPath.has(file.path)) {
       previousByPath.set(file.path, file.patch);
+    }
   }
   const changed: string[] = [];
   for (const file of input.nextFiles) {
-    if (!input.viewedFiles.has(file.path)) continue;
+    if (!input.viewedFiles.has(file.path)) {
+      continue;
+    }
     const before = previousByPath.get(file.path);
-    if (before !== undefined && before !== file.patch) changed.push(file.path);
+    if (before !== undefined && before !== file.patch) {
+      changed.push(file.path);
+    }
   }
   return changed;
 }
@@ -342,15 +365,25 @@ export function resolveDiffSwitchUnviews(input: {
   appliedDiffType: string;
   /** True for `commit:<sha>` (and worktree-scoped variants of it). */
   isCommitDiffType: (diffType: string) => boolean;
-  previousFiles: ReadonlyArray<{ path: string; patch: string }>;
-  nextFiles: ReadonlyArray<{ path: string; patch: string }>;
+  previousFiles: readonly { path: string; patch: string }[];
+  nextFiles: readonly { path: string; patch: string }[];
   viewedFiles: ReadonlySet<string>;
 }): string[] {
-  if (!input.contentRefresh) return [];
-  if (input.requestedDiffType !== input.activeDiffType) return [];
-  if ((input.requestedBase ?? null) !== (input.activeBase ?? null)) return [];
-  if (input.isCommitDiffType(input.requestedDiffType)) return [];
-  if (input.isCommitDiffType(input.appliedDiffType)) return [];
+  if (!input.contentRefresh) {
+    return [];
+  }
+  if (input.requestedDiffType !== input.activeDiffType) {
+    return [];
+  }
+  if ((input.requestedBase ?? null) !== (input.activeBase ?? null)) {
+    return [];
+  }
+  if (input.isCommitDiffType(input.requestedDiffType)) {
+    return [];
+  }
+  if (input.isCommitDiffType(input.appliedDiffType)) {
+    return [];
+  }
   return resolveContentChangedUnviews({
     enabled: input.enabled,
     previousFiles: input.previousFiles,

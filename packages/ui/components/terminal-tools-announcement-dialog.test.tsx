@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   TERMINAL_TOOLS_DEMOS,
@@ -20,7 +21,7 @@ async function mountDialog(
   props: { readonly reducedMotion?: boolean } = {}
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(
@@ -49,7 +50,7 @@ function Harness({ onDismiss }: { readonly onDismiss: () => void }) {
 
 async function mountHarness(onDismiss: () => void) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<Harness onDismiss={onDismiss} />);
@@ -57,34 +58,46 @@ async function mountHarness(onDismiss: () => void) {
 }
 
 function gotItButton(): HTMLButtonElement {
-  const match = Array.from(
-    document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`)
-  ).find((button) => button.textContent?.trim() === "Got it");
-  if (!match) throw new Error("Dismiss action did not render");
+  const match = [
+    ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
+  ].find((button) => button.textContent?.trim() === "Got it");
+  if (!match) {
+    throw new Error("Dismiss action did not render");
+  }
   return match;
 }
 
 function video(): HTMLVideoElement {
   const match = document.querySelector<HTMLVideoElement>(VIDEO);
-  if (!match) throw new Error("Demo video did not render");
+  if (!match) {
+    throw new Error("Demo video did not render");
+  }
   return match;
 }
 
 function tab(label: string): HTMLButtonElement {
-  const match = Array.from(
-    document.querySelectorAll<HTMLButtonElement>(`${DIALOG} [role="tab"]`)
-  ).find((button) => button.textContent?.trim() === label);
-  if (!match) throw new Error(`Demo tab "${label}" did not render`);
+  const match = [
+    ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} [role="tab"]`),
+  ].find((button) => button.textContent?.trim() === label);
+  if (!match) {
+    throw new Error(`Demo tab "${label}" did not render`);
+  }
   return match;
 }
 
 describe("TerminalToolsAnnouncementDialog", () => {
   afterEach(async () => {
-    if (root) await act(async () => root?.unmount());
+    if (root) {
+      await act(async () => {
+        root?.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
-    if (hasDom) document.body.replaceChildren();
+    if (hasDom) {
+      document.body.replaceChildren();
+    }
   });
 
   test.skipIf(!hasDom)(
@@ -101,9 +114,9 @@ describe("TerminalToolsAnnouncementDialog", () => {
       expect(document.getElementById(describedBy ?? "")).not.toBeNull();
 
       // One primary way out, so the announcement can never read as a choice.
-      const completions = Array.from(
-        document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`)
-      ).filter((button) => button.textContent?.trim() === "Got it");
+      const completions = [
+        ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
+      ].filter((button) => button.textContent?.trim() === "Got it");
       expect(completions).toHaveLength(1);
       expect(document.activeElement).toBe(completions[0]);
     }
@@ -127,7 +140,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
       );
 
       // mp4 is the first source every browser can play; webm is the fallback.
-      const sources = Array.from(element.querySelectorAll("source")).map(
+      const sources = [...element.querySelectorAll("source")].map(
         (source) => source.type
       );
       expect(sources).toEqual(["video/mp4", "video/webm"]);
@@ -177,17 +190,21 @@ describe("TerminalToolsAnnouncementDialog", () => {
 
       const full = TERMINAL_TOOLS_DEMOS.find((demo) => demo.id === "full");
       const lite = TERMINAL_TOOLS_DEMOS.find((demo) => demo.id === "lite");
-      if (!full || !lite) throw new Error("Both demos must be defined");
+      if (!full || !lite) {
+        throw new Error("Both demos must be defined");
+      }
 
       expect(video().getAttribute("data-terminal-tools-demo")).toBe("full");
       const watchLink = () =>
-        Array.from(
-          document.querySelectorAll<HTMLAnchorElement>(`${DIALOG} a[href]`)
-        ).find((link) => link.textContent?.trim() === "Watch on X");
+        [
+          ...document.querySelectorAll<HTMLAnchorElement>(`${DIALOG} a[href]`),
+        ].find((link) => link.textContent?.trim() === "Watch on X");
       expect(watchLink()?.getAttribute("href")).toBe(full.watchUrl);
       expect(tab("Full").getAttribute("aria-selected")).toBe("true");
 
-      await act(async () => tab("Lite").click());
+      await act(async () => {
+        tab("Lite").click();
+      });
 
       // The X link has to follow the footage: "Watch on X" under the Lite demo
       // pointing at the Full post would be a lie.
@@ -203,9 +220,9 @@ describe("TerminalToolsAnnouncementDialog", () => {
     async () => {
       await mountDialog();
 
-      const links = Array.from(
-        document.querySelectorAll<HTMLAnchorElement>(`${DIALOG} a[href]`)
-      );
+      const links = [
+        ...document.querySelectorAll<HTMLAnchorElement>(`${DIALOG} a[href]`),
+      ];
       expect(links.length).toBeGreaterThan(0);
       for (const link of links) {
         expect(link.getAttribute("target")).toBe("_blank");
@@ -220,11 +237,17 @@ describe("TerminalToolsAnnouncementDialog", () => {
     async () => {
       const onDismiss = mock(() => {});
       await mountHarness(onDismiss);
-      await act(async () => gotItButton().click());
+      await act(async () => {
+        gotItButton().click();
+      });
       expect(onDismiss).toHaveBeenCalledTimes(1);
       expect(document.querySelector(DIALOG)).toBeNull();
 
-      if (root) await act(async () => root?.unmount());
+      if (root) {
+        await act(async () => {
+          root?.unmount();
+        });
+      }
       host?.remove();
       host = null;
       document.body.replaceChildren();
@@ -239,7 +262,11 @@ describe("TerminalToolsAnnouncementDialog", () => {
       expect(onEscape).toHaveBeenCalledTimes(1);
       expect(document.querySelector(DIALOG)).toBeNull();
 
-      if (root) await act(async () => root?.unmount());
+      if (root) {
+        await act(async () => {
+          root?.unmount();
+        });
+      }
       host?.remove();
       host = null;
       document.body.replaceChildren();
@@ -247,7 +274,9 @@ describe("TerminalToolsAnnouncementDialog", () => {
       const onBackdrop = mock(() => {});
       await mountHarness(onBackdrop);
       const backdrop = document.querySelector(DIALOG)?.parentElement;
-      if (!backdrop) throw new Error("Backdrop did not render");
+      if (!backdrop) {
+        throw new Error("Backdrop did not render");
+      }
       await act(async () => {
         backdrop.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       });
@@ -263,7 +292,9 @@ describe("TerminalToolsAnnouncementDialog", () => {
       await mountHarness(onDismiss);
 
       const panel = document.querySelector<HTMLElement>(DIALOG);
-      if (!panel) throw new Error("Dialog did not render");
+      if (!panel) {
+        throw new Error("Dialog did not render");
+      }
       await act(async () => {
         panel.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       });
@@ -308,16 +339,16 @@ describe("TerminalToolsAnnouncementDialog", () => {
     async () => {
       const outside = document.createElement("button");
       outside.textContent = "behind the dialog";
-      document.body.appendChild(outside);
+      document.body.append(outside);
       try {
         await mountDialog();
         // The unselected demo tab is tabindex -1 (roving tabindex), so the
         // wrap must skip it the same way the browser's own Tab order does.
-        const focusable = Array.from(
-          document.querySelectorAll<HTMLElement>(
+        const focusable = [
+          ...document.querySelectorAll<HTMLElement>(
             `${DIALOG} button, ${DIALOG} [href]`
-          )
-        ).filter((element) => element.getAttribute("tabindex") !== "-1");
+          ),
+        ].filter((element) => element.getAttribute("tabindex") !== "-1");
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
 
@@ -347,7 +378,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
 
   test.skipIf(!hasDom)("renders nothing at all while closed", async () => {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(

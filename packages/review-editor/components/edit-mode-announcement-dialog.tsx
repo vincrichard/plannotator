@@ -147,7 +147,9 @@ export function EditModeAnnouncementDialog({
   }, [onDismiss]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
 
     // A reopened dialog must not remember a previously flipped switch.
     setEnableChoice(false);
@@ -163,17 +165,21 @@ export function EditModeAnnouncementDialog({
         onDismissRef.current();
         return;
       }
-      if (event.key !== "Tab") return;
+      if (event.key !== "Tab") {
+        return;
+      }
 
       const dialog = document.querySelector<HTMLElement>(
         "[data-edit-mode-announcement-dialog]"
       );
-      const focusable = Array.from(
-        dialog?.querySelectorAll<HTMLElement>(
+      const focusable = [
+        ...(dialog?.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-        ) ?? []
-      );
-      if (focusable.length === 0) return;
+        ) ?? []),
+      ];
+      if (focusable.length === 0) {
+        return;
+      }
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -194,7 +200,9 @@ export function EditModeAnnouncementDialog({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return createPortal(
     <div className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
@@ -297,7 +305,9 @@ export function EditModeAnnouncementDialog({
                 role="switch"
                 aria-labelledby="edit-mode-enable-label"
                 aria-checked={enableChoice}
-                onClick={() => setEnableChoice((value) => !value)}
+                onClick={() => {
+                  setEnableChoice((value) => !value);
+                }}
                 className={`focus-visible:ring-primary focus-visible:ring-offset-card relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none ${
                   enableChoice ? "bg-primary" : "bg-muted"
                 }`}
@@ -312,7 +322,9 @@ export function EditModeAnnouncementDialog({
             <button
               ref={primaryActionRef}
               type="button"
-              onClick={() => (enableChoice ? onEnable() : onDismiss())}
+              onClick={() => {
+                enableChoice ? onEnable() : onDismiss();
+              }}
               className="bg-primary text-primary-foreground focus-visible:ring-primary focus-visible:ring-offset-card min-h-10 rounded-lg px-4 text-sm font-medium hover:opacity-90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Done

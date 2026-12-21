@@ -8,17 +8,20 @@ import {
   isImagePreviewCandidate,
   MAX_REVIEW_IMAGE_PREVIEW_BYTES,
 } from "./diff-paths";
-import { getJjFileBytesForDiff, type ReviewJjRuntime } from "./jj-core";
+import { getJjFileBytesForDiff } from "./jj-core";
+import type { ReviewJjRuntime } from "./jj-core";
 import { fetchGhPRFileBytes } from "./pr-github";
 import { fetchGlFileBytes } from "./pr-gitlab";
 import type { PRRuntime } from "./pr-types";
 import {
-  type DiffType,
-  type GitCommandOptions,
-  type ReviewGitRuntime,
   findPatchFileEntry,
   resolveDiffSideSources,
   validateFilePath,
+} from "./review-core";
+import type {
+  DiffType,
+  GitCommandOptions,
+  ReviewGitRuntime,
 } from "./review-core";
 import {
   ReviewImageAbortError,
@@ -60,12 +63,12 @@ describe("sniffImageContentType (content type comes from bytes, never the name)"
     expect(sniffImageContentType(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe(
       "image/jpeg"
     );
-    expect(sniffImageContentType(enc("GIF89a\x01\x00\x01\x00"))).toBe(
+    expect(sniffImageContentType(enc("GIF89a\u0001\u0000\u0001\u0000"))).toBe(
       "image/gif"
     );
-    expect(sniffImageContentType(enc("RIFF\x00\x00\x00\x00WEBPVP8X"))).toBe(
-      "image/webp"
-    );
+    expect(
+      sniffImageContentType(enc("RIFF\u0000\u0000\u0000\u0000WEBPVP8X"))
+    ).toBe("image/webp");
     expect(
       sniffImageContentType(
         concat(u32be(24), enc("ftypavif"), u32be(0), enc("mif1"))
@@ -137,7 +140,7 @@ describe("readImageDimensions (the decode-bomb guard reads real header fields)",
     });
     // WebP VP8X: canvas size minus one, 24-bit little endian.
     const vp8x = concat(
-      enc("RIFF\x00\x00\x00\x00WEBPVP8X"),
+      enc("RIFF\u0000\u0000\u0000\u0000WEBPVP8X"),
       new Uint8Array(8),
       bytes(0x7f, 0x02, 0x00, 0xdf, 0x01, 0x00)
     );
@@ -150,7 +153,7 @@ describe("readImageDimensions (the decode-bomb guard reads real header fields)",
     const h = 479;
     const bits = w | (h << 14);
     const vp8l = concat(
-      enc("RIFF\x00\x00\x00\x00WEBPVP8L"),
+      enc("RIFF\u0000\u0000\u0000\u0000WEBPVP8L"),
       new Uint8Array(4),
       bytes(
         0x2f,
@@ -289,17 +292,19 @@ describe("isImagePreviewCandidate (client eligibility)", () => {
 describe("resolveDiffSideSources (bytes and text read the same refs)", () => {
   const runtime: ReviewGitRuntime = {
     async runGit(args: string[], _options?: GitCommandOptions) {
-      if (args[0] === "merge-base")
+      if (args[0] === "merge-base") {
         return { stdout: "mb000\n", stderr: "", exitCode: 0 };
-      if (args.includes("@{upstream}"))
+      }
+      if (args.includes("@{upstream}")) {
         return { stdout: "origin/feature\n", stderr: "", exitCode: 0 };
+      }
       return { stdout: "", stderr: "", exitCode: 1 };
     },
     readTextFile: async () => null,
     getFileInfo: async () => null,
     readLink: async () => null,
   };
-  const table: Array<[string, unknown, unknown]> = [
+  const table: [string, unknown, unknown][] = [
     [
       "uncommitted",
       { kind: "object", rev: "HEAD", path: "old.png" },
@@ -364,7 +369,7 @@ describe("resolveDiffSideSources (bytes and text read the same refs)", () => {
   test("worktree:<path>:<sub> resolves the sub-type inside that worktree", async () => {
     const sources = await resolveDiffSideSources(
       runtime,
-      "worktree:/wt/one:staged" as DiffType,
+      "worktree:/wt/one:staged",
       "main",
       "a.png",
       undefined,
@@ -404,9 +409,11 @@ describe("handleReviewImageRequest (request rules)", () => {
       reads++;
       return { kind: "ok" as const, bytes: pngHeader(1, 1) };
     };
-    const cases: Array<
-      [Parameters<typeof handleReviewImageRequest>[0], number, string]
-    > = [
+    const cases: [
+      Parameters<typeof handleReviewImageRequest>[0],
+      number,
+      string,
+    ][] = [
       [
         {
           ...base,
@@ -813,8 +820,12 @@ describe("request aborts (scrolling past cards must not hold the read slots)", (
 
 describe("validateFilePath (shared with /api/file-content)", () => {
   test("a `..` inside a file name is an ordinary name", () => {
-    expect(() => validateFilePath("assets/logo..v2.png")).not.toThrow();
-    expect(() => validateFilePath("a..b/c...d.png")).not.toThrow();
+    expect(() => {
+      validateFilePath("assets/logo..v2.png");
+    }).not.toThrow();
+    expect(() => {
+      validateFilePath("a..b/c...d.png");
+    }).not.toThrow();
   });
 
   test("traversal and absolute paths are still refused", () => {
@@ -828,7 +839,9 @@ describe("validateFilePath (shared with /api/file-content)", () => {
       "C:/x.png",
       "\\\\server\\x.png",
     ]) {
-      expect(() => validateFilePath(path)).toThrow();
+      expect(() => {
+        validateFilePath(path);
+      }).toThrow();
     }
   });
 
@@ -841,7 +854,9 @@ describe("validateFilePath (shared with /api/file-content)", () => {
       "dir\\...",
       "./x.png",
     ]) {
-      expect(() => validateFilePath(path)).toThrow();
+      expect(() => {
+        validateFilePath(path);
+      }).toThrow();
     }
   });
 });

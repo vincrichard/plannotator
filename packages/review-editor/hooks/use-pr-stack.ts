@@ -1,5 +1,6 @@
 import type { PRDiffScope } from "@plannotator/shared/pr-stack";
-import { useState, useCallback, type RefObject } from "react";
+import { useState, useCallback } from "react";
+import type { RefObject } from "react";
 
 import type { ReviewSnapshotResponse } from "./use-review-snapshot";
 
@@ -29,7 +30,9 @@ export function usePRStack(callbacksRef: RefObject<PRStackCallbacks | null>) {
   const handleScopeSelect = useCallback(
     async (scope: PRDiffScope) => {
       const cb = callbacksRef.current;
-      if (!cb) return;
+      if (!cb) {
+        return;
+      }
       setIsSwitchingPRScope(true);
       try {
         await cb.beforeSwitch?.();
@@ -43,9 +46,11 @@ export function usePRStack(callbacksRef: RefObject<PRStackCallbacks | null>) {
           throw new Error(data.error ?? "Failed to switch PR diff scope");
         }
         cb.applyPRResponse(data);
-      } catch (err) {
+      } catch (error) {
         cb.onError(
-          err instanceof Error ? err.message : "Failed to switch PR diff scope"
+          error instanceof Error
+            ? error.message
+            : "Failed to switch PR diff scope"
         );
       } finally {
         setIsSwitchingPRScope(false);
@@ -60,7 +65,9 @@ export function usePRStack(callbacksRef: RefObject<PRStackCallbacks | null>) {
   // keeps reviewing the partial diff while the notice shows progress.
   const handleLoadFullDiff = useCallback(async () => {
     const cb = callbacksRef.current;
-    if (!cb) return;
+    if (!cb) {
+      return;
+    }
     setIsLoadingFullDiff(true);
     try {
       await cb.beforeSwitch?.();
@@ -74,9 +81,9 @@ export function usePRStack(callbacksRef: RefObject<PRStackCallbacks | null>) {
         throw new Error(data.error ?? "Failed to load the full diff");
       }
       cb.applyPRResponse(data);
-    } catch (err) {
+    } catch (error) {
       cb.onError(
-        err instanceof Error ? err.message : "Failed to load the full diff"
+        error instanceof Error ? error.message : "Failed to load the full diff"
       );
     } finally {
       setIsLoadingFullDiff(false);
@@ -86,7 +93,9 @@ export function usePRStack(callbacksRef: RefObject<PRStackCallbacks | null>) {
   const handlePRSwitch = useCallback(
     async (prUrl: string) => {
       const cb = callbacksRef.current;
-      if (!cb) return;
+      if (!cb) {
+        return;
+      }
       setIsSwitchingPRScope(true);
       try {
         await cb.beforeSwitch?.();
@@ -100,8 +109,10 @@ export function usePRStack(callbacksRef: RefObject<PRStackCallbacks | null>) {
           throw new Error(data.error ?? "Failed to switch PR");
         }
         cb.applyPRResponse(data);
-      } catch (err) {
-        cb.onError(err instanceof Error ? err.message : "Failed to switch PR");
+      } catch (error) {
+        cb.onError(
+          error instanceof Error ? error.message : "Failed to switch PR"
+        );
       } finally {
         setIsSwitchingPRScope(false);
       }

@@ -222,8 +222,11 @@ describe("PLANNOTATOR_DATA_DIR", () => {
       expect(getPlanVersion(project, slug, 1)).toBe("# First version");
       expect(getVersionCount(project, slug)).toBe(1);
     } finally {
-      if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+      if (savedDataDir === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+      }
     }
   });
 });

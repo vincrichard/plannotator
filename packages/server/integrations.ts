@@ -2,14 +2,10 @@
  * Note-taking app integrations (Obsidian, Bear)
  */
 
-import { mkdirSync, existsSync, statSync } from "fs";
-import { join } from "path";
+import { mkdirSync, existsSync, statSync } from "node:fs";
+import { join } from "node:path";
 
 import {
-  type ObsidianConfig,
-  type BearConfig,
-  type OctarineConfig,
-  type IntegrationResult,
   extractTitle,
   generateFrontmatter,
   generateFilename,
@@ -18,6 +14,12 @@ import {
   buildHashtags,
   buildBearContent,
   detectObsidianVaults,
+} from "@plannotator/shared/integrations-common";
+import type {
+  ObsidianConfig,
+  BearConfig,
+  OctarineConfig,
+  IntegrationResult,
 } from "@plannotator/shared/integrations-common";
 import { resolveUserPath } from "@plannotator/shared/resolve-file";
 import { $ } from "bun";
@@ -67,13 +69,13 @@ export async function extractTags(markdown: string): Promise<string[]> {
   ]);
 
   // Extract from first H1 title
-  const h1Match = markdown.match(
-    /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im
+  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
+    markdown
   );
   if (h1Match) {
     const titleWords = h1Match[1]
       .toLowerCase()
-      .replace(/[^\w\s-]/g, " ")
+      .replaceAll(/[^\w\s-]/g, " ")
       .split(/\s+/)
       .filter((word) => word.length > 2 && !stopWords.has(word));
     titleWords.slice(0, 3).forEach((word) => tags.add(word));
@@ -95,7 +97,7 @@ export async function extractTags(markdown: string): Promise<string[]> {
     }
   }
 
-  return Array.from(tags).slice(0, 7);
+  return [...tags].slice(0, 7);
 }
 
 // --- Obsidian Integration ---
@@ -157,8 +159,8 @@ export async function saveToObsidian(
     await Bun.write(filePath, content);
 
     return { success: true, path: filePath };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
     return { success: false, error: message };
   }
 }
@@ -185,8 +187,8 @@ export async function saveToBear(
     await $`open ${url}`.quiet();
 
     return { success: true };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
     return { success: false, error: message };
   }
 }
@@ -200,7 +202,9 @@ export async function saveToOctarine(
   try {
     const { plan } = config;
     const workspace = config.workspace.trim();
-    if (!workspace) return { success: false, error: "Workspace is required" };
+    if (!workspace) {
+      return { success: false, error: "Workspace is required" };
+    }
     const folder = config.folder.trim() || "plannotator";
 
     const filename = generateFilename(plan);
@@ -217,8 +221,8 @@ export async function saveToOctarine(
     await $`open ${url}`.quiet();
 
     return { success: true, path };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
     return { success: false, error: message };
   }
 }

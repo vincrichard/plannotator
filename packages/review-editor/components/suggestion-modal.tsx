@@ -1,6 +1,6 @@
 import React from "react";
 
-import { ToolbarState } from "../hooks/use-annotation-toolbar";
+import type { ToolbarState } from "../hooks/use-annotation-toolbar";
 import { useTabIndent } from "../hooks/use-tab-indent";
 import { detectLanguage } from "../utils/detect-language";
 import { HighlightedCode } from "./highlighted-code";
@@ -56,11 +56,11 @@ export const SuggestionModal: React.FC<SuggestionModalProps> = ({
           <div className="flex items-center gap-1">
             {/* Layout toggle */}
             <button
-              onClick={() =>
+              onClick={() => {
                 setModalLayout(
                   modalLayout === "horizontal" ? "vertical" : "horizontal"
-                )
-              }
+                );
+              }}
               className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-1 transition-colors"
               title={
                 modalLayout === "horizontal"
@@ -149,7 +149,9 @@ export const SuggestionModal: React.FC<SuggestionModalProps> = ({
             </div>
             <textarea
               value={suggestedCode}
-              onChange={(e) => setSuggestedCode(e.target.value)}
+              onChange={(e) => {
+                setSuggestedCode(e.target.value);
+              }}
               placeholder={selectedOriginalCode || "Enter code suggestion..."}
               className="suggested-code-input min-h-[300px] flex-1 rounded-none border-0"
               autoFocus

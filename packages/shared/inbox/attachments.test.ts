@@ -17,8 +17,9 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync,
+  appendFileSync,
+  utimesSync,
 } from "node:fs";
-import { appendFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -38,8 +39,9 @@ import {
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function world() {
@@ -85,8 +87,9 @@ test("code and script files are recorded as kind code, with the sent bytes in a 
     "build.mjs": "export default {};\n",
     Makefile: "all:\n\techo hi\n",
   };
-  for (const [name, text] of Object.entries(files))
+  for (const [name, text] of Object.entries(files)) {
     writeFileSync(join(w.project, name), text);
+  }
   const recorded = await record(w, Object.keys(files));
   expect(recorded.map((a) => a.kind)).toEqual([
     "code",
@@ -97,8 +100,8 @@ test("code and script files are recorded as kind code, with the sent bytes in a 
   ]);
   for (const attachment of recorded) {
     expect(
-      readFileSync(inboxBlobPath(w.inbox, attachment.sent_sha256), "utf8")
-    ).toBe(files[attachment.path.slice(w.project.length + 1)]!);
+      readFileSync(inboxBlobPath(w.inbox, attachment.sent_sha256), "utf-8")
+    ).toBe(files[attachment.path.slice(w.project.length + 1)]);
   }
 });
 
@@ -163,7 +166,7 @@ test("the kind comes from the bytes: images, PDFs, other text as code, anything 
   });
   expect(recorded[1]).toMatchObject({ media_type: "image/svg+xml" });
   expect(recorded[3]).toMatchObject({ media_type: "application/pdf" });
-  expect(recorded[5]!.media_type).toBeUndefined();
+  expect(recorded[5].media_type).toBeUndefined();
 });
 
 test("documents keep their viewer by extension while their bytes are text", async () => {
@@ -240,33 +243,37 @@ test(".env is refused by name and through a symlink with another name; folders a
 test("a large file streams through: its hash and size are right, and nothing else is left in the blob folder", async () => {
   const w = world();
   const big = new Uint8Array(5 * 1024 * 1024 + 17);
-  for (let i = 0; i < big.length; i++) big[i] = (i * 31) & 0xff;
+  for (let i = 0; i < big.length; i++) {
+    big[i] = (i * 31) & 0xff;
+  }
   writeFileSync(join(w.project, "dump.bin"), big);
   const [attachment] = await record(w, ["dump.bin"]);
-  expect(attachment!.kind).toBe("file");
-  expect(attachment!.size).toBe(big.length);
-  expect(attachment!.sent_sha256).toBe(
+  expect(attachment.kind).toBe("file");
+  expect(attachment.size).toBe(big.length);
+  expect(attachment.sent_sha256).toBe(
     createHash("sha256").update(big).digest("hex")
   );
-  expect(blobs(w)).toEqual([attachment!.sent_sha256]);
+  expect(blobs(w)).toEqual([attachment.sent_sha256]);
 });
 
 test("the current file is re-hashed only when it changes; an image that stops being one reads as changed type, and the sent version still opens", async () => {
   const w = world();
   writeFileSync(join(w.project, "shot.png"), png(10, 10));
   const [attachment] = await record(w, ["shot.png"]);
-  const state = await inboxAttachmentState(attachment!, "msg_x");
+  const state = await inboxAttachmentState(attachment, "msg_x");
   expect(state.unavailable).toBeNull();
   expect(state.changed_since_sent).toBe(false);
   writeFileSync(join(w.project, "shot.png"), "now it is text");
-  const changed = await inboxAttachmentState(attachment!, "msg_x");
+  const changed = await inboxAttachmentState(attachment, "msg_x");
   expect(changed.unavailable?.code).toBe("attachment_changed_type");
-  const sent = await openInboxAttachmentVersion(w.inbox, attachment!, "sent");
+  const sent = await openInboxAttachmentVersion(w.inbox, attachment, "sent");
   expect(sent.ok).toBe(true);
-  if (sent.ok) await sent.handle.close();
+  if (sent.ok) {
+    await sent.handle.close();
+  }
   const current = await openInboxAttachmentVersion(
     w.inbox,
-    attachment!,
+    attachment,
     "current"
   );
   expect(current.ok).toBe(false);
@@ -334,20 +341,20 @@ test("a text file that grew past the view limit after it was sent answers too la
   const w = world();
   writeFileSync(join(w.project, "app.log"), "started\n");
   const [attachment] = await record(w, ["app.log"]);
-  expect(attachment!.kind).toBe("text");
+  expect(attachment.kind).toBe("text");
   expect(
-    await readInboxAttachmentText(w.inbox, attachment!, "current")
+    await readInboxAttachmentText(w.inbox, attachment, "current")
   ).toMatchObject({ ok: true });
   appendFileSync(
     join(w.project, "app.log"),
     Buffer.alloc(INBOX_VIEW_MAX_BYTES, 0x61)
   );
-  const grown = await readInboxAttachmentText(w.inbox, attachment!, "current");
+  const grown = await readInboxAttachmentText(w.inbox, attachment, "current");
   expect(grown).toMatchObject({ ok: false, code: "attachment_too_large" });
-  const sent = await readInboxAttachmentText(w.inbox, attachment!, "sent");
-  expect(sent.ok && sent.bytes.toString("utf8")).toBe("started\n");
+  const sent = await readInboxAttachmentText(w.inbox, attachment, "sent");
+  expect(sent.ok && sent.bytes.toString("utf-8")).toBe("started\n");
   // Listing judges the large changed file by its stat, without hashing it.
-  const listed = await inboxAttachmentState(attachment!, "msg_x", {
+  const listed = await inboxAttachmentState(attachment, "msg_x", {
     hash: "small",
   });
   expect(listed.changed_since_sent).toBe(true);
@@ -364,7 +371,7 @@ test("sending a large file does not block the event loop", async () => {
   const timer = setInterval(() => (ticks += 1), 1);
   try {
     const [attachment] = await record(w, ["big.bin"]);
-    expect(attachment!.size).toBe(48 * 1024 * 1024);
+    expect(attachment.size).toBe(48 * 1024 * 1024);
   } finally {
     clearInterval(timer);
   }

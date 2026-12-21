@@ -1,7 +1,7 @@
-import {
-  Viewer,
-  type ViewerAnnotationHeaderConfig,
-  type ViewerProps,
+import { Viewer } from "@plannotator/ui/components/viewer";
+import type {
+  ViewerAnnotationHeaderConfig,
+  ViewerProps,
 } from "@plannotator/ui/components/viewer";
 
 const annotationHeader: ViewerAnnotationHeaderConfig = {

@@ -1,6 +1,7 @@
 import type { Origin } from "@plannotator/core/agents";
 
-import { isSessionBridgeProvider, type AIProviderOption } from "./ai-provider";
+import { isSessionBridgeProvider } from "./ai-provider";
+import type { AIProviderOption } from "./ai-provider";
 
 /**
  * The command that installs the Plannotator extension into Oh My Pi. OMP loads
@@ -21,9 +22,13 @@ export const OMP_EXTENSION_INSTALL_COMMAND =
  */
 export function askSessionSetupHint(
   origin: Origin | null | undefined,
-  providers: ReadonlyArray<Pick<AIProviderOption, "name" | "sessionBridge">>
+  providers: readonly Pick<AIProviderOption, "name" | "sessionBridge">[]
 ): string | null {
-  if (origin !== "oh-my-pi") return null;
-  if (providers.some(isSessionBridgeProvider)) return null;
+  if (origin !== "oh-my-pi") {
+    return null;
+  }
+  if (providers.some(isSessionBridgeProvider)) {
+    return null;
+  }
   return `To ask your Oh My Pi session instead, install the Plannotator extension (${OMP_EXTENSION_INSTALL_COMMAND}) and open reviews with its /plannotator-* commands.`;
 }

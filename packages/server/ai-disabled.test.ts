@@ -150,14 +150,14 @@ async function verifyDisabledServers(): Promise<void> {
       url: "https://github.com/example/repo/pull/1",
     };
     const worktreePool: WorktreePool = {
-      get: () => undefined,
+      get: () => {},
       has: () => false,
-      resolve: () => undefined,
+      resolve: () => {},
       ensure: async () => {
         worktreeEnsureCalls += 1;
         throw new Error("disabled AI must not prepare a worktree");
       },
-      entries: function* () {},
+      *entries() {},
       cleanup: async () => {},
     };
     const piPRServer = await startPiReviewServer({
@@ -179,7 +179,9 @@ async function verifyDisabledServers(): Promise<void> {
     expect(disabledSessionResponse.status).toBe(503);
     expect(worktreeEnsureCalls).toBe(0);
   } finally {
-    for (const server of servers) server.stop();
+    for (const server of servers) {
+      server.stop();
+    }
   }
 }
 

@@ -13,12 +13,16 @@ export function TaterMark() {
   const [offscreen, setOffscreen] = useState(false);
   useEffect(() => {
     const el = ref.current;
-    if (el === null || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([entry]) =>
-      setOffscreen(!(entry?.isIntersecting ?? true))
-    );
+    if (el === null || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    const io = new IntersectionObserver(([entry]) => {
+      setOffscreen(!(entry?.isIntersecting ?? true));
+    });
     io.observe(el);
-    return () => io.disconnect();
+    return () => {
+      io.disconnect();
+    };
   }, []);
   return (
     <span

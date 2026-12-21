@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import { AnnotationType } from "../../types";
@@ -11,7 +10,9 @@ const hasDom = typeof document !== "undefined";
 const htmlViewerModule = hasDom ? await import("./html-viewer") : null;
 
 afterEach(() => {
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
@@ -20,10 +21,11 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
   // onUnanchoredChange. No reload happens here; the bridge's restore pass is
   // simulated by dispatching the message it would post.
   test("forwards the bridge unanchored report to onUnanchoredChange", async () => {
-    if (!htmlViewerModule)
+    if (!htmlViewerModule) {
       throw new Error("DOM test environment is not registered");
+    }
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
     const reports: string[][] = [];
 
@@ -62,7 +64,9 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
     });
 
     const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
+    if (!iframe?.contentWindow) {
+      throw new Error("HTML iframe missing");
+    }
     const dispatchBridgeMessage = (data: Record<string, unknown>) => {
       window.dispatchEvent(
         new MessageEvent("message", {
@@ -72,21 +76,23 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
       );
     };
 
-    act(() =>
+    act(() => {
       dispatchBridgeMessage({
         type: "plannotator-bridge-ready",
         protocolVersion: BRIDGE_PROTOCOL_VERSION,
-      })
-    );
-    act(() =>
+      });
+    });
+    act(() => {
       dispatchBridgeMessage({
         type: "plannotator-bridge-unanchored",
         ids: ["removed-text"],
-      })
-    );
+      });
+    });
 
     expect(reports).toEqual([["removed-text"]]);
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 
   test("copies only validated Vim text from the focused sandbox", async () => {
@@ -130,7 +136,9 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
       });
 
       const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
+      if (!iframe?.contentWindow) {
+        throw new Error("HTML iframe missing");
+      }
       const postCopy = (text: unknown) => {
         window.dispatchEvent(
           new MessageEvent("message", {
@@ -143,18 +151,32 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
         );
       };
 
-      act(() => outsideButton.focus());
-      act(() => postCopy("not focused"));
+      act(() => {
+        outsideButton.focus();
+      });
+      act(() => {
+        postCopy("not focused");
+      });
       expect(writes).toEqual([]);
 
-      act(() => iframe.focus());
-      act(() => postCopy("Raw copy target"));
+      act(() => {
+        iframe.focus();
+      });
+      act(() => {
+        postCopy("Raw copy target");
+      });
       expect(writes).toEqual(["Raw copy target"]);
       expect(document.activeElement).toBe(iframe);
 
-      act(() => postCopy(""));
-      act(() => postCopy({ unsafe: true }));
-      act(() => postCopy("x".repeat(2 * 1024 * 1024 + 1)));
+      act(() => {
+        postCopy("");
+      });
+      act(() => {
+        postCopy({ unsafe: true });
+      });
+      act(() => {
+        postCopy("x".repeat(2 * 1024 * 1024 + 1));
+      });
       act(() => {
         window.dispatchEvent(
           new MessageEvent("message", {
@@ -183,11 +205,17 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
           />
         );
       });
-      act(() => iframe.focus());
-      act(() => postCopy("disabled"));
+      act(() => {
+        iframe.focus();
+      });
+      act(() => {
+        postCopy("disabled");
+      });
       expect(writes).toEqual(["Raw copy target"]);
     } finally {
-      act(() => root.unmount());
+      act(() => {
+        root.unmount();
+      });
       if (clipboardDescriptor) {
         Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
       } else {
@@ -201,7 +229,7 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
       throw new Error("DOM test environment is not registered");
     }
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
 
     await act(async () => {
@@ -221,8 +249,12 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
     });
 
     const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
-    act(() => iframe.focus());
+    if (!iframe?.contentWindow) {
+      throw new Error("HTML iframe missing");
+    }
+    act(() => {
+      iframe.focus();
+    });
     act(() => {
       window.dispatchEvent(
         new MessageEvent("message", {
@@ -260,7 +292,9 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
     const mapToggle = document.querySelector<HTMLButtonElement>(
       "[data-vim-key-map-toggle]"
     );
-    act(() => mapToggle?.focus());
+    act(() => {
+      mapToggle?.focus();
+    });
     expect(document.activeElement).toBe(mapToggle);
     expect(document.querySelector("[data-vim-key-hud]")).not.toBeNull();
 
@@ -328,7 +362,9 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
         />
       );
     });
-    act(() => iframe.focus());
+    act(() => {
+      iframe.focus();
+    });
     expect(document.querySelector("[data-vim-key-hud]")).toBeNull();
 
     act(() => {
@@ -388,6 +424,8 @@ describe.if(hasDom)("HtmlViewer Vim HUD bridge", () => {
     });
     expect(document.querySelector("[data-vim-key-hud]")).toBeNull();
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 });

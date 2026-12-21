@@ -186,36 +186,36 @@ import AnnoReplace from './anno-replace.astro';
 
 <script is:inline>
   (function() {
-    var buttons = document.querySelectorAll('.agent-btn');
-    var commandEl = document.getElementById('install-command');
-    var detailEl = document.getElementById('install-detail');
-    var stepsEl = document.getElementById('install-steps');
-    var videoLink = document.getElementById('watch-demo-link');
-    var copyBtn = document.getElementById('install-copy-btn');
+    const buttons = document.querySelectorAll('.agent-btn');
+    const commandEl = document.querySelector('#install-command');
+    const detailEl = document.querySelector('#install-detail');
+    const stepsEl = document.querySelector('#install-steps');
+    const videoLink = document.querySelector('#watch-demo-link');
+    const copyBtn = document.querySelector('#install-copy-btn');
 
-    var copyIcon = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
-    var checkIcon = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>';
+    const copyIcon = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
+    const checkIcon = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>';
 
     function makeStep(el, text) {
       el.innerHTML = '';
-      var code = document.createElement('code');
+      const code = document.createElement('code');
       code.textContent = text;
-      var btn = document.createElement('button');
+      const btn = document.createElement('button');
       btn.className = 'step-copy-btn';
       btn.innerHTML = copyIcon;
       btn.setAttribute('aria-label', 'Copy');
-      btn.addEventListener('click', function() {
-        navigator.clipboard.writeText(text).then(function() {
+      btn.addEventListener('click', () => {
+        navigator.clipboard.writeText(text).then(() => {
           btn.innerHTML = checkIcon;
-          setTimeout(function() { btn.innerHTML = copyIcon; }, 1500);
+          setTimeout(() => { btn.innerHTML = copyIcon; }, 1500);
         });
       });
-      el.appendChild(code);
-      el.appendChild(btn);
+      el.append(code);
+      el.append(btn);
     }
 
     // Agent configs: steps array means show detail steps, detail string means simple text
-    var agents = {
+    const agents = {
       claude: {
         steps: [
           '/plugin marketplace add backnotprop/plannotator',
@@ -327,11 +327,11 @@ import AnnoReplace from './anno-replace.astro';
       }
     };
 
-    var installBlock = document.getElementById('install-block');
-    var linkEl = document.getElementById('install-link');
+    const installBlock = document.querySelector('#install-block');
+    let linkEl = document.querySelector('#install-link');
 
     function setAgent(btn) {
-      buttons.forEach(function(b) { b.classList.remove('active'); });
+      buttons.forEach((b) => { b.classList.remove('active'); });
       btn.classList.add('active');
       commandEl.textContent = btn.dataset.command;
       if (videoLink) {
@@ -343,7 +343,7 @@ import AnnoReplace from './anno-replace.astro';
         }
       }
 
-      var config = agents[btn.dataset.agent] || {};
+      const config = agents[btn.dataset.agent] || {};
       detailEl.textContent = config.detail || '';
 
       // Show install command block
@@ -354,10 +354,10 @@ import AnnoReplace from './anno-replace.astro';
 
       if (config.steps && config.steps.length) {
         stepsEl.classList.remove('hidden');
-        for (var i = 0; i < config.steps.length; i++) {
-          var stepEl = document.createElement('div');
+        for (let i = 0; i < config.steps.length; i++) {
+          const stepEl = document.createElement('div');
           stepEl.className = 'hero-detail-step';
-          stepsEl.appendChild(stepEl);
+          stepsEl.append(stepEl);
           makeStep(stepEl, config.steps[i]);
         }
       } else {
@@ -366,20 +366,20 @@ import AnnoReplace from './anno-replace.astro';
 
       // Handle documentation and marketplace links
       if (linkEl) { linkEl.remove(); linkEl = null; }
-      var links = config.links || (config.link ? [config.link] : []);
+      const links = config.links || (config.link ? [config.link] : []);
       if (links.length) {
-        var linkWrap = document.createElement('div');
+        const linkWrap = document.createElement('div');
         linkWrap.id = 'install-link';
         linkWrap.className = 'mt-3 hidden sm:flex flex-wrap items-center gap-x-4 gap-y-1';
 
-        links.forEach(function(link) {
-          var a = document.createElement('a');
+        links.forEach((link) => {
+          const a = document.createElement('a');
           a.href = link.url;
           a.target = link.url.charAt(0) === '/' ? '_self' : '_blank';
-          if (a.target === '_blank') a.rel = 'noopener noreferrer';
+          if (a.target === '_blank') {a.rel = 'noopener noreferrer';}
           a.className = 'text-sm inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors';
-          a.innerHTML = link.text + ' <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>';
-          linkWrap.appendChild(a);
+          a.innerHTML = `${link.text  } <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>`;
+          linkWrap.append(a);
         });
 
         installBlock.parentNode.insertBefore(linkWrap, installBlock.nextSibling);
@@ -387,19 +387,19 @@ import AnnoReplace from './anno-replace.astro';
       }
     }
 
-    buttons.forEach(function(btn) {
-      btn.addEventListener('click', function() { setAgent(btn); });
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => { setAgent(btn); });
     });
 
     // Init default
     setAgent(document.querySelector('.agent-btn[data-agent="claude"]') || buttons[0]);
 
     if (copyBtn) {
-      copyBtn.addEventListener('click', function() {
-        navigator.clipboard.writeText(commandEl.textContent).then(function() {
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(commandEl.textContent).then(() => {
           copyBtn.querySelector('.copy-icon').classList.add('hidden');
           copyBtn.querySelector('.check-icon').classList.remove('hidden');
-          setTimeout(function() {
+          setTimeout(() => {
             copyBtn.querySelector('.copy-icon').classList.remove('hidden');
             copyBtn.querySelector('.check-icon').classList.add('hidden');
           }, 1500);

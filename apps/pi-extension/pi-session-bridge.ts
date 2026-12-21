@@ -49,8 +49,8 @@ import type {
 import {
   isCtxAlive,
   isCurrentPiSessionDifferentFrom,
-  type PiSessionIdentity,
 } from "./current-pi-session.ts";
+import type { PiSessionIdentity } from "./current-pi-session.ts";
 import type {
   SessionBridge,
   SessionBridgeSink,
@@ -75,10 +75,10 @@ type BridgeCtx = Pick<
   "mode" | "isIdle" | "hasPendingMessages" | "abort"
 >;
 
-type HubPi = {
+interface HubPi {
   on(event: string, handler: (event: any, ctx?: unknown) => unknown): unknown;
   sendMessage: ExtensionAPI["sendMessage"];
-};
+}
 
 interface ActiveAsk {
   askId: string;
@@ -106,12 +106,16 @@ export interface PiSessionBridgeHub {
 }
 
 function clearWatchdog(ask: ActiveAsk): void {
-  if (ask.watchdog) clearTimeout(ask.watchdog);
+  if (ask.watchdog) {
+    clearTimeout(ask.watchdog);
+  }
   ask.watchdog = null;
 }
 
 function clearSettlePoll(ask: ActiveAsk): void {
-  if (ask.settlePoll) clearInterval(ask.settlePoll);
+  if (ask.settlePoll) {
+    clearInterval(ask.settlePoll);
+  }
   ask.settlePoll = null;
 }
 
@@ -121,11 +125,14 @@ const SETTLE_POLL_MS = 250;
 function lastAssistant(
   messages: unknown
 ): { stopReason?: string; errorMessage?: string } | undefined {
-  if (!Array.isArray(messages)) return undefined;
+  if (!Array.isArray(messages)) {
+    return undefined;
+  }
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i] as { role?: string } | null;
-    if (message?.role === "assistant")
+    if (message?.role === "assistant") {
       return message as { stopReason?: string; errorMessage?: string };
+    }
   }
   return undefined;
 }
@@ -149,18 +156,24 @@ export function createPiSessionBridgeHub(
   const clearTakenOver = () => {
     takenOverRun = false;
     takenOverIsIdle = null;
-    if (takenOverPoll) clearInterval(takenOverPoll);
+    if (takenOverPoll) {
+      clearInterval(takenOverPoll);
+    }
     takenOverPoll = null;
   };
 
   const finish = (ask: ActiveAsk) => {
     clearWatchdog(ask);
     clearSettlePoll(ask);
-    if (active === ask) active = null;
+    if (active === ask) {
+      active = null;
+    }
   };
 
   const reportPendingError = (ask: ActiveAsk) => {
-    if (active !== ask || ask.pendingError === null) return;
+    if (active !== ask || ask.pendingError === null) {
+      return;
+    }
     const message = ask.pendingError;
     finish(ask);
     ask.sink.error("failed", message);
@@ -195,7 +208,9 @@ export function createPiSessionBridgeHub(
       lastTurnFinal = false;
     }
     const ask = active;
-    if (!ask || !message) return;
+    if (!ask || !message) {
+      return;
+    }
     const ours =
       message.role === "custom" &&
       message.customType === PLANNOTATOR_ASK_CUSTOM_TYPE &&
@@ -208,8 +223,9 @@ export function createPiSessionBridgeHub(
     if (
       message.role === "custom" &&
       message.customType === PI_INBOX_REMINDER_CUSTOM_TYPE
-    )
+    ) {
       return;
+    }
     if (
       ask.started &&
       (message.role === "user" || (message.role === "custom" && inPrelude))
@@ -220,26 +236,34 @@ export function createPiSessionBridgeHub(
       takenOverRun = true;
       takenOverIsIdle = ask.isIdle;
       finish(ask);
-      if (answerFinished && ask.answer) ask.sink.done(ask.answer);
-      else ask.sink.error("taken_over");
+      if (answerFinished && ask.answer) {
+        ask.sink.done(ask.answer);
+      } else {
+        ask.sink.error("taken_over");
+      }
       return;
     }
     if (
       message.role === "custom" &&
       message.customType === PLANNOTATOR_ASK_CUSTOM_TYPE
-    )
+    ) {
       return;
+    }
     if (ask.started && message.role === "assistant") {
       // Pi retried (or continued after compaction): the run is still answering.
       ask.pendingError = null;
       clearSettlePoll(ask);
-      if (ask.answer.length > 0) ask.needsSeparator = true;
+      if (ask.answer.length > 0) {
+        ask.needsSeparator = true;
+      }
     }
   });
 
   pi.on("message_update", (event) => {
     const ask = active;
-    if (!ask?.started || ask.cancelled) return;
+    if (!ask?.started || ask.cancelled) {
+      return;
+    }
     const update = event?.assistantMessageEvent as
       | { type?: string; delta?: unknown }
       | undefined;
@@ -247,9 +271,10 @@ export function createPiSessionBridgeHub(
       update?.type !== "text_delta" ||
       typeof update.delta !== "string" ||
       !update.delta
-    )
+    ) {
       return;
-    let delta = update.delta;
+    }
+    let { delta } = update;
     if (ask.needsSeparator) {
       delta = `\n\n${delta}`;
       ask.needsSeparator = false;
@@ -260,8 +285,12 @@ export function createPiSessionBridgeHub(
 
   pi.on("tool_execution_start", (event) => {
     const ask = active;
-    if (!ask?.started || ask.cancelled) return;
-    if (typeof event?.toolName === "string") ask.sink.tool?.(event.toolName);
+    if (!ask?.started || ask.cancelled) {
+      return;
+    }
+    if (typeof event?.toolName === "string") {
+      ask.sink.tool?.(event.toolName);
+    }
   });
 
   pi.on("agent_end", (event) => {
@@ -278,12 +307,16 @@ export function createPiSessionBridgeHub(
         } catch {
           idle = true;
         }
-        if (idle) clearTakenOver();
+        if (idle) {
+          clearTakenOver();
+        }
       }, SETTLE_POLL_MS);
       (takenOverPoll as { unref?: () => void }).unref?.();
     }
     const ask = active;
-    if (!ask?.started) return;
+    if (!ask?.started) {
+      return;
+    }
     if (ask.cancelled) {
       finish(ask);
       ask.sink.error("aborted");
@@ -302,7 +335,9 @@ export function createPiSessionBridgeHub(
         } catch {
           idle = true;
         }
-        if (idle) reportPendingError(ask);
+        if (idle) {
+          reportPendingError(ask);
+        }
       }, SETTLE_POLL_MS);
       return;
     }
@@ -320,12 +355,16 @@ export function createPiSessionBridgeHub(
   pi.on("agent_settled", () => {
     clearTakenOver();
     const ask = active;
-    if (ask) reportPendingError(ask);
+    if (ask) {
+      reportPendingError(ask);
+    }
   });
 
   pi.on("session_shutdown", () => {
     const ask = active;
-    if (!ask) return;
+    if (!ask) {
+      return;
+    }
     finish(ask);
     ask.sink.error("gone");
   });
@@ -336,8 +375,9 @@ export function createPiSessionBridgeHub(
     },
     createBridge(ctx, origin) {
       const status = (): SessionBridgeStatus => {
-        if (!isCtxAlive(ctx) || isCurrentPiSessionDifferentFrom(origin))
+        if (!isCtxAlive(ctx) || isCurrentPiSessionDifferentFrom(origin)) {
           return "gone";
+        }
         try {
           return ctx.isIdle() && !ctx.hasPendingMessages() ? "ready" : "busy";
         } catch {
@@ -374,7 +414,9 @@ export function createPiSessionBridgeHub(
           signal.addEventListener(
             "abort",
             () => {
-              if (active !== ask) return;
+              if (active !== ask) {
+                return;
+              }
               ask.cancelled = true;
               if (!ask.started) {
                 // Not in the session yet: nothing of ours is running.
@@ -383,8 +425,11 @@ export function createPiSessionBridgeHub(
               }
               // Our turn is running: stop it. agent_end then clears `active`.
               try {
-                if (!ctx.isIdle()) ctx.abort();
-                else finish(ask);
+                if (ctx.isIdle()) {
+                  finish(ask);
+                } else {
+                  ctx.abort();
+                }
               } catch {
                 finish(ask);
               }
@@ -394,7 +439,9 @@ export function createPiSessionBridgeHub(
 
           const watchdog = () => {
             ask.watchdog = null;
-            if (active !== ask || ask.started) return;
+            if (active !== ask || ask.started) {
+              return;
+            }
             let idle = true;
             try {
               idle = ctx.isIdle();
@@ -424,11 +471,11 @@ export function createPiSessionBridgeHub(
               },
               { triggerTurn: true }
             );
-          } catch (err) {
+          } catch (error) {
             finish(ask);
             sink.error(
               status() === "gone" ? "gone" : "failed",
-              err instanceof Error ? err.message : String(err)
+              error instanceof Error ? error.message : String(error)
             );
           }
         },

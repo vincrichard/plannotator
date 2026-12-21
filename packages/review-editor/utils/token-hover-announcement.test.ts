@@ -12,8 +12,8 @@ import {
   resolveTokenHoverAnnouncementPending,
   shouldConsumeTokenHoverAnnouncement,
   tokenHoverAnnouncementCanShow,
-  type TokenHoverAnnouncementGateState,
 } from "./token-hover-announcement";
+import type { TokenHoverAnnouncementGateState } from "./token-hover-announcement";
 
 const SEEN_KEY = "plannotator-token-hover-announcement-seen";
 const TRIGGER_KEY = "plannotator-token-hover-trigger";

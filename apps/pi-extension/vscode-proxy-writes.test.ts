@@ -25,7 +25,9 @@ const saved: Record<string, string | undefined> = {};
 let dataDir: string;
 
 beforeEach(() => {
-  for (const key of KEYS) saved[key] = process.env[key];
+  for (const key of KEYS) {
+    saved[key] = process.env[key];
+  }
   dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-vscode-proxy-writes-"));
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   process.env.PLANNOTATOR_REMOTE = "0";
@@ -34,8 +36,11 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const key of KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key];
+    }
   }
   rmSync(dataDir, { recursive: true, force: true });
 });
@@ -52,7 +57,9 @@ function send(
       { method: "POST", headers: { "content-type": "text/plain", ...headers } },
       (res) => {
         res.resume();
-        res.on("end", () => resolve(res.statusCode ?? 0));
+        res.on("end", () => {
+          resolve(res.statusCode ?? 0);
+        });
       }
     );
     req.on("error", reject);
@@ -60,7 +67,7 @@ function send(
   });
 }
 
-const WRITES: Array<[string, string]> = [
+const WRITES: [string, string][] = [
   ["/api/config", JSON.stringify({ agentTool: true })],
   ["/api/review-progress?snapshot=none", JSON.stringify({})],
   ["/api/call-flow/install", "not json"],
@@ -74,8 +81,8 @@ describe("write endpoints behind the VS Code cookie proxy (Pi review server)", (
       htmlContent: MINIMAL_HTML,
     });
     try {
-      const host = new URL(server.url).host;
-      const foreign: Array<Record<string, string>> = [
+      const { host } = new URL(server.url);
+      const foreign: Record<string, string>[] = [
         { origin: "https://evil.example", "sec-fetch-site": "cross-site" },
         { origin: "http://127.0.0.1:9999", "sec-fetch-site": "same-site" },
         { origin: "null", "sec-fetch-site": "same-origin" },

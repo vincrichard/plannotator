@@ -9,12 +9,12 @@
  *   3. That's it — all UI components read from this config automatically
  */
 
-type AgentConfigEntry = {
+interface AgentConfigEntry {
   name: string;
   badge: string;
   /** AI provider type(s) that naturally match this origin, in preference order. */
   aiProviderTypes?: readonly string[];
-};
+}
 
 export const AGENT_CONFIG = {
   "claude-code": {
@@ -57,15 +57,17 @@ export type Origin = keyof typeof AGENT_CONFIG;
 
 /** Resolve an origin to a human-readable agent name. */
 export function getAgentName(origin: Origin | null | undefined): string {
-  if (origin && origin in AGENT_CONFIG)
-    return AGENT_CONFIG[origin as Origin].name;
+  if (origin && origin in AGENT_CONFIG) {
+    return AGENT_CONFIG[origin].name;
+  }
   return "Coding Agent";
 }
 
 /** Resolve an origin to Tailwind badge classes. */
 export function getAgentBadge(origin: Origin | null | undefined): string {
-  if (origin && origin in AGENT_CONFIG)
-    return AGENT_CONFIG[origin as Origin].badge;
+  if (origin && origin in AGENT_CONFIG) {
+    return AGENT_CONFIG[origin].badge;
+  }
   return "bg-zinc-500/20 text-zinc-400";
 }
 
@@ -74,7 +76,7 @@ export function getAgentAIProviderTypes(
   origin: Origin | null | undefined
 ): readonly string[] {
   if (origin && origin in AGENT_CONFIG) {
-    const config = AGENT_CONFIG[origin as Origin];
+    const config = AGENT_CONFIG[origin];
     return "aiProviderTypes" in config ? config.aiProviderTypes : [];
   }
   return [];

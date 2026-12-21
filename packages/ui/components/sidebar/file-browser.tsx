@@ -62,7 +62,7 @@ interface AggregateWorkspaceChange {
 const FILE_EXTENSION_RE = /\.(mdx?|txt|html?)$/i;
 
 function normalizeFilterText(value: string): string {
-  return value.replace(/\\/g, "/").toLowerCase();
+  return value.replaceAll("\\", "/").toLowerCase();
 }
 
 export function getFileTreeFilterTokens(query: string): string[] {
@@ -70,7 +70,9 @@ export function getFileTreeFilterTokens(query: string): string[] {
 }
 
 function nodeMatchesFilter(node: VaultNode, tokens: string[]): boolean {
-  if (tokens.length === 0) return true;
+  if (tokens.length === 0) {
+    return true;
+  }
   const displayName = node.name.replace(FILE_EXTENSION_RE, "");
   const haystack = normalizeFilterText(
     `${node.name} ${displayName} ${node.path}`
@@ -82,16 +84,23 @@ export function filterFileTree(
   nodes: VaultNode[],
   tokens: string[]
 ): VaultNode[] {
-  if (tokens.length === 0) return nodes;
+  if (tokens.length === 0) {
+    return nodes;
+  }
 
   return nodes.flatMap((node) => {
-    if (node.type === "file")
+    if (node.type === "file") {
       return nodeMatchesFilter(node, tokens) ? [node] : [];
+    }
 
-    if (nodeMatchesFilter(node, tokens)) return [node];
+    if (nodeMatchesFilter(node, tokens)) {
+      return [node];
+    }
 
     const children = filterFileTree(node.children ?? [], tokens);
-    if (children.length === 0) return [];
+    if (children.length === 0) {
+      return [];
+    }
     return [{ ...node, children }];
   });
 }
@@ -103,9 +112,12 @@ export function normalizePathForLookup(path: string): string {
 function joinLookupPath(rootPath: string, relativePath: string): string {
   const root = normalizePathForLookup(rootPath);
   const relative = normalizePathForLookup(relativePath).replace(/^\/+/, "");
-  if (!relative || relative === ".") return root;
-  if (root === "/" || /^[A-Za-z]:\/$/.test(root))
+  if (!relative || relative === ".") {
+    return root;
+  }
+  if (root === "/" || /^[A-Za-z]:\/$/.test(root)) {
     return normalizePathForLookup(`${root}${relative}`);
+  }
   return normalizePathForLookup(`${root}/${relative}`);
 }
 
@@ -121,7 +133,9 @@ export function getPathLookupCandidates(
   const seen = new Set<string>();
   return candidates.filter((path) => {
     const normalized = normalizePathForLookup(path);
-    if (seen.has(normalized)) return false;
+    if (seen.has(normalized)) {
+      return false;
+    }
     seen.add(normalized);
     return true;
   });
@@ -131,18 +145,25 @@ function getPathMapValue<T>(
   map: Map<string, T> | undefined,
   paths: string | string[]
 ): T | undefined {
-  if (!map) return undefined;
+  if (!map) {
+    return undefined;
+  }
   const candidates = Array.isArray(paths) ? paths : [paths];
   const normalizedCandidates = candidates.map(normalizePathForLookup);
   for (let index = 0; index < candidates.length; index += 1) {
     const path = candidates[index];
     const normalized = normalizedCandidates[index];
-    if (map.has(path)) return map.get(path);
-    if (map.has(normalized)) return map.get(normalized);
+    if (map.has(path)) {
+      return map.get(path);
+    }
+    if (map.has(normalized)) {
+      return map.get(normalized);
+    }
   }
   for (const [path, value] of map.entries()) {
-    if (normalizedCandidates.includes(normalizePathForLookup(path)))
+    if (normalizedCandidates.includes(normalizePathForLookup(path))) {
       return value;
+    }
   }
   return undefined;
 }
@@ -151,19 +172,23 @@ function pathSetHas(
   paths: Set<string> | undefined,
   candidates: string | string[]
 ): boolean {
-  if (!paths) return false;
+  if (!paths) {
+    return false;
+  }
   const candidatePaths = Array.isArray(candidates) ? candidates : [candidates];
   const normalizedCandidates = candidatePaths.map(normalizePathForLookup);
   for (let index = 0; index < candidatePaths.length; index += 1) {
     if (
       paths.has(candidatePaths[index]) ||
       paths.has(normalizedCandidates[index])
-    )
+    ) {
       return true;
+    }
   }
   for (const path of paths) {
-    if (normalizedCandidates.includes(normalizePathForLookup(path)))
+    if (normalizedCandidates.includes(normalizePathForLookup(path))) {
       return true;
+    }
   }
   return false;
 }
@@ -183,7 +208,9 @@ export function getFileEditStatus(
 function normalizeWorkspaceStatus(
   workspaceStatus?: WorkspaceStatusPayload
 ): WorkspaceStatusPayload | undefined {
-  if (!workspaceStatus) return workspaceStatus;
+  if (!workspaceStatus) {
+    return workspaceStatus;
+  }
   const files: WorkspaceStatusPayload["files"] = {};
   for (const [path, change] of Object.entries(workspaceStatus.files ?? {})) {
     const normalizedPath = normalizePathForLookup(path);
@@ -235,7 +262,9 @@ export function getWorkspaceChange(
   relativePath?: string
 ): WorkspaceFileChange | undefined {
   const files = workspaceStatus?.files;
-  if (!files) return undefined;
+  if (!files) {
+    return undefined;
+  }
   const candidates = getPathLookupCandidates(
     absolutePath,
     relativePath,
@@ -245,11 +274,14 @@ export function getWorkspaceChange(
   for (let index = 0; index < candidates.length; index += 1) {
     const direct =
       files[candidates[index]] ?? files[normalizedCandidates[index]];
-    if (direct) return direct;
+    if (direct) {
+      return direct;
+    }
   }
   for (const [path, change] of Object.entries(files)) {
-    if (normalizedCandidates.includes(normalizePathForLookup(path)))
+    if (normalizedCandidates.includes(normalizePathForLookup(path))) {
       return change;
+    }
   }
   return undefined;
 }
@@ -346,7 +378,9 @@ const TreeNode: React.FC<{
       <>
         <button
           disabled={forceExpandFolders}
-          onClick={() => onToggleFolder(folderKey)}
+          onClick={() => {
+            onToggleFolder(folderKey);
+          }}
           className={folderButtonClassName}
           style={{ paddingLeft }}
         >
@@ -501,7 +535,9 @@ const TreeNode: React.FC<{
   return (
     <button
       onClick={() => {
-        if (!isSelectionDisabled) onSelectFile(absolutePath, dirPath);
+        if (!isSelectionDisabled) {
+          onSelectFile(absolutePath, dirPath);
+        }
       }}
       disabled={isSelectionDisabled || selectionPending}
       aria-busy={isActive && selectionPending ? true : undefined}
@@ -675,22 +711,30 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const isFiltering = filterTokens.length > 0;
   const showFilterInput = isFilterOpen || filterQuery.trim().length > 0;
   const visibleDirs = React.useMemo(() => {
-    if (!isFiltering) return dirs;
+    if (!isFiltering) {
+      return dirs;
+    }
     return dirs
       .map((dir) => ({ ...dir, tree: filterFileTree(dir.tree, filterTokens) }))
       .filter((dir) => dir.isLoading || dir.error || dir.tree.length > 0);
   }, [dirs, filterTokens, isFiltering]);
   const handleFilterBlur = React.useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
-      if (filterQuery.trim()) return;
-      if (event.currentTarget.contains(event.relatedTarget)) return;
+      if (filterQuery.trim()) {
+        return;
+      }
+      if (event.currentTarget.contains(event.relatedTarget)) {
+        return;
+      }
       setIsFilterOpen(false);
     },
     [filterQuery]
   );
 
   React.useEffect(() => {
-    if (!showFilterInput) return;
+    if (!showFilterInput) {
+      return;
+    }
     inputRef.current?.focus();
   }, [showFilterInput]);
 
@@ -704,12 +748,14 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
   // Summary header
   const totalCount = annotationCounts
-    ? Array.from(annotationCounts.values()).reduce((s, c) => s + c, 0)
+    ? [...annotationCounts.values()].reduce((s, c) => s + c, 0)
     : 0;
   const fileCount = annotationCounts?.size ?? 0;
   const workspaceTotals = dirs.reduce(
     (total, dir) => {
-      if (!dir.workspaceStatus?.available) return total;
+      if (!dir.workspaceStatus?.available) {
+        return total;
+      }
       return {
         files: total.files + dir.workspaceStatus.totals.files,
         additions: total.additions + dir.workspaceStatus.totals.additions,
@@ -759,11 +805,18 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               ref={inputRef}
               type="search"
               value={filterQuery}
-              onChange={(event) => setFilterQuery(event.target.value)}
+              onChange={(event) => {
+                setFilterQuery(event.target.value);
+              }}
               onKeyDown={(event) => {
-                if (event.key !== "Escape") return;
-                if (filterQuery) setFilterQuery("");
-                else setIsFilterOpen(false);
+                if (event.key !== "Escape") {
+                  return;
+                }
+                if (filterQuery) {
+                  setFilterQuery("");
+                } else {
+                  setIsFilterOpen(false);
+                }
               }}
               placeholder="Filter"
               aria-label="Filter files"
@@ -791,7 +844,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         ) : (
           <button
             type="button"
-            onClick={() => setIsFilterOpen(true)}
+            onClick={() => {
+              setIsFilterOpen(true);
+            }}
             className="text-muted-foreground hover:bg-muted/40 hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground flex h-6 w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-[10px] focus-visible:outline-none"
             aria-label="Filter files"
             title="Filter files"
@@ -815,7 +870,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         return (
           <div key={dir.path}>
             <button
-              onClick={() => onToggleCollapse(dir.path)}
+              onClick={() => {
+                onToggleCollapse(dir.path);
+              }}
               className="border-border/30 hover:bg-muted/50 flex w-full items-center gap-1.5 border-b px-3 py-2 transition-colors"
               title={dir.path}
             >
@@ -848,7 +905,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 activeFile={activeFile}
                 onRetry={
                   dir.isVault && onRetryVaultDir
-                    ? () => onRetryVaultDir(dir.path)
+                    ? () => {
+                        onRetryVaultDir(dir.path);
+                      }
                     : onFetchAll
                 }
                 annotationCounts={annotationCounts}

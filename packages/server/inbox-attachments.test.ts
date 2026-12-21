@@ -22,17 +22,23 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function world() {
@@ -89,7 +95,9 @@ async function send(
     content: { text: string }[];
     structuredContent: Record<string, any>;
   };
-  if (result.isError) throw new Error(result.content[0]!.text);
+  if (result.isError) {
+    throw new TypeError(result.content[0].text);
+  }
   return result.structuredContent;
 }
 
@@ -144,7 +152,7 @@ test("annotations ride a Send without picks; a sent annotation is closed; the re
     }
   );
   expect(reply.status).toBe(200);
-  const body = ((await reply.json()) as { reply: { body: string } }).reply.body;
+  const { body } = ((await reply.json()) as { reply: { body: string } }).reply;
   expect(body.indexOf("One note.")).toBeLessThan(
     body.indexOf("Feedback on the attached files")
   );

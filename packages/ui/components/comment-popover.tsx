@@ -15,8 +15,8 @@ import {
   hasPrimaryCoarsePointer,
   shouldUseExpandedComposer,
   useVisibleViewportBounds,
-  type VisibleViewportBounds,
 } from "../hooks/use-viewport-environment";
+import type { VisibleViewportBounds } from "../hooks/use-viewport-environment";
 import type { ImageAttachment } from "../types";
 import { hasUnsavedCommentContent } from "../utils/comment-content";
 import { createComposerDraftStore } from "../utils/composer-drafts";
@@ -24,8 +24,8 @@ import {
   mentionTokenRanges,
   mergeTokenRanges,
   skillTokenRanges,
-  type ComposerTokenRange,
 } from "../utils/composer-tokens";
+import type { ComposerTokenRange } from "../utils/composer-tokens";
 import type { MentionPerson, MentionSource } from "../utils/mentions";
 import type { SkillReferenceToken } from "../utils/skill-references";
 import { AttachmentsButton } from "./attachments-button";
@@ -160,7 +160,9 @@ function useCommentDraftSync(
   images: ImageAttachment[]
 ) {
   useEffect(() => {
-    if (!draftKey) return;
+    if (!draftKey) {
+      return;
+    }
     if (hasUnsavedCommentContent(text, images)) {
       draftStore.set(draftKey, { text, images });
     } else {
@@ -277,7 +279,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
   );
 
   useEffect(() => {
-    if (prefersExpandedComposer && mode === "popover") setMode("dialog");
+    if (prefersExpandedComposer && mode === "popover") {
+      setMode("dialog");
+    }
   }, [mode, prefersExpandedComposer]);
 
   useEffect(() => {
@@ -297,17 +301,23 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
     resetDrag();
   }, [anchorEl, anchorRect, resetDrag]);
   useEffect(() => {
-    if (mode === "popover") resetDrag();
+    if (mode === "popover") {
+      resetDrag();
+    }
   }, [mode, resetDrag]);
 
   // Track anchor position on scroll and observed viewport changes (popover
   // mode only, not after user drag).
   useEffect(() => {
-    if (mode !== "popover" || wasDragged) return;
+    if (mode !== "popover" || wasDragged) {
+      return;
+    }
 
     const update = () => {
       const rect = anchorEl?.getBoundingClientRect() ?? anchorRect;
-      if (!rect) return;
+      if (!rect) {
+        return;
+      }
       const nextPosition = computeCommentPopoverPosition(rect, visibleBounds);
       if (nextPosition.requiresExpanded) {
         setDialogIsForced(true);
@@ -334,11 +344,17 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
     }
     const measure = () => {
       const el = popoverRef.current;
-      if (!el) return;
+      if (!el) {
+        return;
+      }
       const rect = el.getBoundingClientRect();
-      if (rect.bottom < visibleBounds.top) setOffscreen("above");
-      else if (rect.top > visibleBounds.bottom) setOffscreen("below");
-      else setOffscreen(null);
+      if (rect.bottom < visibleBounds.top) {
+        setOffscreen("above");
+      } else if (rect.top > visibleBounds.bottom) {
+        setOffscreen("below");
+      } else {
+        setOffscreen(null);
+      }
     };
     measure();
   }, [position, dragPosition, mode, visibleBounds]);
@@ -356,9 +372,13 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
   const focusOnMountRef = useCallback(
     (el: HTMLTextAreaElement | null) => {
       textareaRef.current = el;
-      if (!el || !shouldAutoFocus) return;
+      if (!el || !shouldAutoFocus) {
+        return;
+      }
       setTimeout(() => {
-        if (!el.isConnected) return;
+        if (!el.isConnected) {
+          return;
+        }
         el.focus();
         el.selectionStart = el.selectionEnd = el.value.length;
       }, 0);
@@ -370,18 +390,26 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
   // summon the software keyboard), but hardware-keyboard users still need a
   // coherent focus target and Escape dismissal.
   useEffect(() => {
-    if (mode !== "dialog" || shouldAutoFocus) return;
+    if (mode !== "dialog" || shouldAutoFocus) {
+      return;
+    }
     const timer = setTimeout(() => {
-      if (!popoverRef.current?.isConnected) return;
+      if (!popoverRef.current?.isConnected) {
+        return;
+      }
       popoverRef.current.focus({ preventScroll: true });
     }, 0);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [mode, shouldAutoFocus]);
 
   const restoreOpeningFocus = useCallback(() => {
     const target = openingFocusRef.current;
     requestAnimationFrame(() => {
-      if (!target?.isConnected) return;
+      if (!target?.isConnected) {
+        return;
+      }
       target.focus({ preventScroll: true });
     });
   }, []);
@@ -400,34 +428,49 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
         }
       }
       onClose();
-      if (focusDisposition === "restore-opener") restoreOpeningFocus();
+      if (focusDisposition === "restore-opener") {
+        restoreOpeningFocus();
+      }
     },
     [allowImages, draftKey, images, onClose, restoreOpeningFocus, text]
   );
 
   // Click-outside for popover mode
   useEffect(() => {
-    if (mode !== "popover") return;
+    if (mode !== "popover") {
+      return;
+    }
     const shiftSelectionActive = Boolean(targetChips?.length);
 
     const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
-      if (!target) return;
-      if (popoverRef.current?.contains(target)) return;
+      if (!target) {
+        return;
+      }
+      if (popoverRef.current?.contains(target)) {
+        return;
+      }
       // Don't close if clicking inside a child portal (AttachmentsButton, ImageAnnotator, etc.)
       const el = target as HTMLElement;
-      if (el.closest?.("[data-popover-layer]")) return;
-      if (hasUnsavedContentRef.current) return;
+      if (el.closest?.("[data-popover-layer]")) {
+        return;
+      }
+      if (hasUnsavedContentRef.current) {
+        return;
+      }
       // A same-document multi-select target receives pointerdown before click.
       // Preserve the existing draft so the following Shift-click can extend
       // it instead of silently replacing it with a new one.
-      if (shiftSelectionActive && e.shiftKey) return;
+      if (shiftSelectionActive && e.shiftKey) {
+        return;
+      }
       handleClose("preserve-pointer-target");
     };
 
     document.addEventListener("pointerdown", handlePointerDown, true);
-    return () =>
+    return () => {
       document.removeEventListener("pointerdown", handlePointerDown, true);
+    };
   }, [handleClose, mode, targetChips?.length]);
 
   // Focus choreography (multi-select): after a shift-click adds/removes a
@@ -435,8 +478,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
   // Focus only — the caret stays wherever the user left it mid-edit.
   const refocusSeenRef = useRef(refocusToken);
   useEffect(() => {
-    if (refocusToken === undefined || refocusToken === refocusSeenRef.current)
+    if (refocusToken === undefined || refocusToken === refocusSeenRef.current) {
       return;
+    }
     refocusSeenRef.current = refocusToken;
     textareaRef.current?.focus();
   }, [refocusToken]);
@@ -451,20 +495,30 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
   // plan-review scopes bind no bare printable single key. Any future single-
   // key binding on this surface must be reconciled with this handler.
   useEffect(() => {
-    if (!captureStrayKeys) return;
+    if (!captureStrayKeys) {
+      return;
+    }
     const handler = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (!e.key || e.key.length !== 1) return;
-      const target = e.target;
+      if (e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+      if (!e.key || e.key.length !== 1) {
+        return;
+      }
+      const { target } = e;
       const strayed =
         target === null ||
         target === document.body ||
         target === document.documentElement;
-      if (!strayed) return;
+      if (!strayed) {
+        return;
+      }
       const el = textareaRef.current;
-      if (!el || document.activeElement === el) return;
+      if (!el || document.activeElement === el) {
+        return;
+      }
       e.preventDefault();
-      const key = e.key;
+      const { key } = e;
       const start = el.selectionStart ?? el.value.length;
       const end = el.selectionEnd ?? start;
       setText((prev) => prev.slice(0, start) + key + prev.slice(end));
@@ -474,7 +528,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
       });
     };
     window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
+    return () => {
+      window.removeEventListener("keydown", handler, true);
+    };
   }, [captureStrayKeys]);
 
   // Composer yield (multi-select): fade near the pointer, click-through over
@@ -508,7 +564,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
             key={chip.key}
             data-target-chip={chip.key}
             data-target-chip-primary={i === 0 ? "true" : undefined}
-            onMouseEnter={() => onHoverTargetChip?.(chip.key)}
+            onMouseEnter={() => {
+              onHoverTargetChip?.(chip.key);
+            }}
             className={`inline-flex max-w-[180px] shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${
               i === 0
                 ? "border-primary/50 bg-primary/10 text-foreground"
@@ -523,7 +581,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
               <button
                 type="button"
                 data-target-chip-remove={chip.key}
-                onClick={() => onRemoveTargetChip(chip.key)}
+                onClick={() => {
+                  onRemoveTargetChip(chip.key);
+                }}
                 title="Remove this target"
                 className="hover:bg-muted text-muted-foreground hover:text-foreground shrink-0 rounded-full p-0.5 transition-colors"
               >
@@ -570,12 +630,17 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
   const handleSubmit = useCallback(() => {
     const canSubmitEmpty = allowEmptySubmit && initialText.trim().length > 0;
     if (hasUnsavedContent || canSubmitEmpty) {
-      if (draftKey) draftStore.delete(draftKey);
+      if (draftKey) {
+        draftStore.delete(draftKey);
+      }
       const submitImages =
         allowImages && images.length > 0 ? images : undefined;
       // Without a mentionSource this is the two-argument call it always was.
-      if (mentionSource) onSubmit(text, submitImages, mentionAc.mentionIds);
-      else onSubmit(text, submitImages);
+      if (mentionSource) {
+        onSubmit(text, submitImages, mentionAc.mentionIds);
+      } else {
+        onSubmit(text, submitImages);
+      }
       restoreOpeningFocus();
     }
   }, [
@@ -616,7 +681,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
       textareaRef.current?.focus();
       return;
     }
-    if (draftKey) draftStore.delete(draftKey);
+    if (draftKey) {
+      draftStore.delete(draftKey);
+    }
     onDraftChange?.("", allowImages ? [] : undefined);
     onClose();
   }, [
@@ -641,7 +708,7 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
     skillAc.onSelect();
     mentionAc.onSelect();
   }, [mentionAc, skillAc]);
-  const skillListboxId = `skill-reference-listbox-${useId().replace(/:/g, "")}`;
+  const skillListboxId = `skill-reference-listbox-${useId().replaceAll(":", "")}`;
   const mentionListboxId = `${skillListboxId}-mentions`;
   const activeSkillOptionId =
     skillAc.menu?.activeIndex === null ||
@@ -657,21 +724,28 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
     mentionAc.menu
   );
   const composerListboxId =
-    mentionAc.menu !== null ? mentionListboxId : skillListboxId;
+    mentionAc.menu === null ? skillListboxId : mentionListboxId;
   const composerListboxOpen = skillAc.menu !== null || mentionAc.menu !== null;
   const activeComposerOptionId = activeSkillOptionId ?? activeMentionOptionId;
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (skillAc.onKeyDown(e)) return;
-    if (mentionAc.onKeyDown(e)) return;
+    if (skillAc.onKeyDown(e)) {
+      return;
+    }
+    if (mentionAc.onKeyDown(e)) {
+      return;
+    }
     if (e.key === "Escape") {
       e.stopPropagation();
       if (mode === "dialog") {
         // Collapsing a forced dialog is geometrically impossible, so Escape
         // closes it (draft-preserving) instead of being swallowed by the
         // re-expand.
-        if (prefersExpandedComposer || forcedDialog) handleClose();
-        else setMode("popover");
+        if (prefersExpandedComposer || forcedDialog) {
+          handleClose();
+        } else {
+          setMode("popover");
+        }
       } else {
         handleClose();
       }
@@ -690,7 +764,7 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
   const headerLabel = isGlobal
     ? "Global Comment"
     : contextText
-      ? `"${contextText.length > 50 ? contextText.slice(0, 50) + "..." : contextText}"`
+      ? `"${contextText.length > 50 ? `${contextText.slice(0, 50)}...` : contextText}"`
       : "Comment";
 
   const canSubmit =
@@ -706,8 +780,12 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
   // file is scanned into the pinned guides.show viewer CSS, and every class
   // below already exists there, so the 👍 adds nothing to that bundle.
   const handleQuickLookGood = () => {
-    if (!onQuickLookGood || hasUnsavedContent) return;
-    if (draftKey) draftStore.delete(draftKey);
+    if (!onQuickLookGood || hasUnsavedContent) {
+      return;
+    }
+    if (draftKey) {
+      draftStore.delete(draftKey);
+    }
     onQuickLookGood();
     restoreOpeningFocus();
   };
@@ -743,7 +821,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
           type="button"
           aria-label="Dismiss comment"
           className="bg-background/80 absolute inset-0 backdrop-blur-sm"
-          onClick={() => handleClose()}
+          onClick={() => {
+            handleClose();
+          }}
         />
 
         {/* Dialog card */}
@@ -763,9 +843,13 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
           style={{
             animation: "comment-dialog-in 0.15s ease-out",
           }}
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+          }}
           onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
+            if (e.key !== "Escape") {
+              return;
+            }
             e.preventDefault();
             e.stopPropagation();
             handleClose();
@@ -797,7 +881,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
                 </button>
               )}
               <button
-                onClick={() => handleClose()}
+                onClick={() => {
+                  handleClose();
+                }}
                 className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-1 transition-colors"
                 title="Close"
               >
@@ -881,10 +967,12 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
               {allowImages && (
                 <AttachmentsButton
                   images={images}
-                  onAdd={(img) => setImages((prev) => [...prev, img])}
-                  onRemove={(path) =>
-                    setImages((prev) => prev.filter((i) => i.path !== path))
-                  }
+                  onAdd={(img) => {
+                    setImages((prev) => [...prev, img]);
+                  }}
+                  onRemove={(path) => {
+                    setImages((prev) => prev.filter((i) => i.path !== path));
+                  }}
                   variant="inline"
                 />
               )}
@@ -897,7 +985,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
   }
 
   // Popover mode
-  if (!position) return null;
+  if (!position) {
+    return null;
+  }
 
   return createPortal(
     <>
@@ -940,7 +1030,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
                   : "comment-popover-in 0.15s ease-out",
               }
         }
-        onPointerDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+        }}
       >
         <style>{`
         @keyframes comment-popover-in {
@@ -974,7 +1066,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
               <ExpandIcon />
             </button>
             <button
-              onClick={() => handleClose()}
+              onClick={() => {
+                handleClose();
+              }}
               className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-1 transition-colors"
               title="Close"
             >
@@ -1054,10 +1148,12 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
             {allowImages && (
               <AttachmentsButton
                 images={images}
-                onAdd={(img) => setImages((prev) => [...prev, img])}
-                onRemove={(path) =>
-                  setImages((prev) => prev.filter((i) => i.path !== path))
-                }
+                onAdd={(img) => {
+                  setImages((prev) => [...prev, img]);
+                }}
+                onRemove={(path) => {
+                  setImages((prev) => prev.filter((i) => i.path !== path));
+                }}
                 variant="inline"
               />
             )}
@@ -1088,7 +1184,7 @@ interface OverlayGutterState {
 }
 
 const cssPx = (value: string): number => {
-  const n = parseFloat(value);
+  const n = Number.parseFloat(value);
   return Number.isFinite(n) ? n : 0;
 };
 
@@ -1116,12 +1212,16 @@ function syncOverlayGutter(
   raw: number
 ): void {
   // Nothing measurable changed since the last sync — the common case.
-  if (overlay === state.overlay && raw === state.raw) return;
+  if (overlay === state.overlay && raw === state.raw) {
+    return;
+  }
   state.overlay = overlay;
   state.raw = raw;
 
   const clear = () => {
-    if (state.applied === 0) return; // never wrote anything; leave the DOM alone
+    if (state.applied === 0) {
+      return;
+    } // never wrote anything; leave the DOM alone
     overlay.style.removeProperty("padding-right");
     state.applied = 0;
   };
@@ -1139,7 +1239,7 @@ function syncOverlayGutter(
   // Base padding is read from the textarea (never the overlay, whose computed
   // value may already include a gutter we wrote), so the two can never drift
   // apart if COMPOSER_TEXT_CLASSES changes.
-  const base = parseFloat(style.paddingRight);
+  const base = Number.parseFloat(style.paddingRight);
   if (!Number.isFinite(base)) {
     clear(); // unmeasurable: fall back to the pre-fix behavior
     return;
@@ -1287,7 +1387,9 @@ const ComposerTextarea: React.FC<ComposerTextareaProps> = ({
 
   const syncScroll = useCallback((el: HTMLTextAreaElement) => {
     const overlay = overlayRef.current;
-    if (!overlay) return;
+    if (!overlay) {
+      return;
+    }
     // Reads before writes so a sync costs at most one forced layout.
     const { scrollTop, scrollLeft } = el;
     const raw = el.offsetWidth - el.clientWidth;
@@ -1325,7 +1427,9 @@ const ComposerTextarea: React.FC<ComposerTextareaProps> = ({
   // Keep the mirror aligned when the value changes without a scroll event
   // (e.g. programmatic insertion moving the caret into a scrolled region).
   useEffect(() => {
-    if (innerRef.current) syncScroll(innerRef.current);
+    if (innerRef.current) {
+      syncScroll(innerRef.current);
+    }
   }, [value, syncScroll]);
 
   // `syncScroll` otherwise only runs on scroll and on value change, so a
@@ -1333,12 +1437,18 @@ const ComposerTextarea: React.FC<ComposerTextareaProps> = ({
   // keystroke would leave the gutter stale until the next one.
   useEffect(() => {
     const el = innerRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
+    if (!el || typeof ResizeObserver === "undefined") {
+      return;
+    }
     const observer = new ResizeObserver(() => {
-      if (innerRef.current) syncScroll(innerRef.current);
+      if (innerRef.current) {
+        syncScroll(innerRef.current);
+      }
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [highlight, syncScroll]);
 
   if (!highlight) {
@@ -1357,7 +1467,7 @@ const ComposerTextarea: React.FC<ComposerTextareaProps> = ({
         onSelect={onSelectCaret}
         placeholder={placeholder}
         className={`${COMPOSER_TEXT_CLASSES} placeholder:text-muted-foreground resize-none focus:outline-none ${sizeClassName}`}
-        style={{ fieldSizing: "content" } as React.CSSProperties}
+        style={{ fieldSizing: "content" }}
       />
     );
   }
@@ -1365,7 +1475,9 @@ const ComposerTextarea: React.FC<ComposerTextareaProps> = ({
   const segments: React.ReactNode[] = [];
   let pos = 0;
   for (const range of ranges) {
-    if (range.start > pos) segments.push(value.slice(pos, range.start));
+    if (range.start > pos) {
+      segments.push(value.slice(pos, range.start));
+    }
     segments.push(
       renderTokenSpan(
         range,
@@ -1406,14 +1518,20 @@ const ComposerTextarea: React.FC<ComposerTextareaProps> = ({
         onChange={onChange}
         onKeyDown={onKeyDown}
         onSelect={onSelectCaret}
-        onScroll={(e) => syncScroll(e.currentTarget)}
-        onCompositionStart={() => setComposing(true)}
-        onCompositionEnd={() => setComposing(false)}
+        onScroll={(e) => {
+          syncScroll(e.currentTarget);
+        }}
+        onCompositionStart={() => {
+          setComposing(true);
+        }}
+        onCompositionEnd={() => {
+          setComposing(false);
+        }}
         placeholder={placeholder}
         className={`${COMPOSER_TEXT_CLASSES} placeholder:text-muted-foreground pn-ref-input relative resize-none focus:outline-none ${
           composing ? "pn-ref-composing" : ""
         } ${sizeClassName}`}
-        style={{ fieldSizing: "content" } as React.CSSProperties}
+        style={{ fieldSizing: "content" }}
       />
     </div>
   );

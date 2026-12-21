@@ -5,8 +5,8 @@
  * slash commands. Extracted from the event hook for modularity.
  */
 
-import { statSync } from "fs";
-import path from "path";
+import { statSync } from "node:fs";
+import path from "node:path";
 
 import {
   startAnnotateServer,
@@ -26,22 +26,20 @@ import {
   startReviewServer,
   handleReviewServerReady,
 } from "@plannotator/server/review";
+import { buildLocalWorkspaceReview } from "@plannotator/server/review-workspace";
+import type { WorkspaceDiffType } from "@plannotator/server/review-workspace";
 import {
-  buildLocalWorkspaceReview,
-  type WorkspaceDiffType,
-} from "@plannotator/server/review-workspace";
-import {
-  type DiffType,
   prepareLocalReviewDiff,
   detectManagedVcs,
   gitRuntime,
 } from "@plannotator/server/vcs";
+import type { DiffType } from "@plannotator/server/vcs";
 import { parseAnnotateArgs } from "@plannotator/shared/annotate-args";
 import {
   annotateBundleRoot,
   annotateBundleTargetText,
-  type AnnotateBundleFile,
 } from "@plannotator/shared/annotate-bundle";
+import type { AnnotateBundleFile } from "@plannotator/shared/annotate-bundle";
 import {
   annotateInputNamesExistingTarget,
   annotatePathExists,
@@ -142,17 +140,20 @@ export async function handleReviewCommand(event: any, deps: CommandDeps) {
     const target = resolveReviewTarget(reviewArgs, directory ?? process.cwd());
     reviewDirectory = target.directory;
     const notice = formatIgnoredReviewWords(target);
-    if (notice)
+    if (notice) {
       client.app.log({ level: "info", message: `[Plannotator] ${notice}` });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     client.app.log({ level: "error", message });
     // app.log never reaches the TUI; toast so a refused target is visible.
     try {
       const result = client.tui?.showToast?.({
         body: { title: "Plannotator", message, variant: "error" },
       });
-      if (result && typeof result.catch === "function") result.catch(() => {});
+      if (result && typeof result.catch === "function") {
+        result.catch(() => {});
+      }
     } catch {
       // Toast delivery is best-effort.
     }
@@ -214,12 +215,14 @@ export async function handleReviewCommand(event: any, deps: CommandDeps) {
 
     try {
       await checkPRAuth(prRef);
-    } catch (err) {
+    } catch (error) {
       const cliName = getCliName(prRef);
       client.app.log({
         level: "error",
         message:
-          err instanceof Error ? err.message : `${cliName} auth check failed`,
+          error instanceof Error
+            ? error.message
+            : `${cliName} auth check failed`,
       });
       return;
     }
@@ -229,12 +232,12 @@ export async function handleReviewCommand(event: any, deps: CommandDeps) {
       rawPatch = pr.rawPatch;
       gitRef = `${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`;
       prMetadata = pr.metadata;
-    } catch (err) {
+    } catch (error) {
       client.app.log({
         level: "error",
         message:
-          err instanceof Error
-            ? err.message
+          error instanceof Error
+            ? error.message
             : `Failed to fetch ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`,
       });
       return;
@@ -244,8 +247,9 @@ export async function handleReviewCommand(event: any, deps: CommandDeps) {
 
     const config = loadConfig();
     const managedVcs = await detectManagedVcs(reviewCwd, reviewArgs.vcsType);
-    if (reviewDirectory)
+    if (reviewDirectory) {
       reviewCwd = (await managedVcs?.getRoot?.(reviewCwd)) ?? reviewCwd;
+    }
     const cwd = reviewCwd;
     const forcedVcs = !!reviewArgs.vcsType && reviewArgs.vcsType !== "auto";
     if (managedVcs || forcedVcs) {
@@ -311,15 +315,16 @@ export async function handleReviewCommand(event: any, deps: CommandDeps) {
         // Forward the base the patch was computed against — without it the
         // server serves this patch under the detected default: a mixed-base
         // review.
-        if (openState.requestedBase !== undefined)
+        if (openState.requestedBase !== undefined) {
           initialBaseFromFlags = diffResult.base;
+        }
         initialFileIdentities = diffResult.fileIdentities;
-      } catch (err) {
+      } catch (error) {
         client.app.log({
           level: "error",
           message:
-            err instanceof Error
-              ? err.message
+            error instanceof Error
+              ? error.message
               : "Failed to prepare local review diff",
         });
         return;
@@ -592,10 +597,10 @@ export async function handleAnnotateCommand(event: any, deps: CommandDeps) {
       const result = await urlToMarkdown(filePath, { useJina });
       markdown = result.markdown;
       sourceConverted = isConvertedSource(result.source);
-    } catch (err) {
+    } catch (error) {
       client.app.log({
         level: "error",
-        message: `Failed to fetch URL: ${err instanceof Error ? err.message : String(err)}`,
+        message: `Failed to fetch URL: ${error instanceof Error ? error.message : String(error)}`,
       });
       return;
     }
@@ -850,11 +855,15 @@ export async function handleAnnotateLastCommand(
       i--
     ) {
       const msg = messages[i];
-      if (msg.info.role !== "assistant") continue;
+      if (msg.info.role !== "assistant") {
+        continue;
+      }
       const textParts = msg.parts
         .filter((p: any) => p.type === "text" && p.text?.trim())
         .map((p: any) => p.text);
-      if (textParts.length === 0) continue;
+      if (textParts.length === 0) {
+        continue;
+      }
       const messageId = msg.info.id ?? `opencode-${i}`;
       recentMessages.push({
         messageId,
@@ -915,7 +924,9 @@ export async function handleAnnotateLastCommand(
     return null;
   }
 
-  if (!result.feedback) return null;
+  if (!result.feedback) {
+    return null;
+  }
 
   // The agent that wrote the annotated message answers the feedback (#1612);
   // unknown or no longer addressable leaves the prompt unnamed as before.

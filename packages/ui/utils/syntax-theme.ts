@@ -81,7 +81,9 @@ export function resolveSyntaxTheme(
   mode: "dark" | "light"
 ): { dark: string; light: string } | undefined {
   const map = SHIKI_THEME_MAP[colorTheme];
-  if (!map || !map[mode]) return undefined;
+  if (!map || !map[mode]) {
+    return undefined;
+  }
   return {
     dark: map.dark || DEFAULT_SYNTAX_THEME.dark,
     light: map.light || DEFAULT_SYNTAX_THEME.light,
@@ -133,7 +135,9 @@ export function resolveFenceTheme(
     } catch {
       override = undefined; // a throwing host resolver must not break rendering
     }
-    if (typeof override === "string" && override) return override;
+    if (typeof override === "string" && override) {
+      return override;
+    }
   }
   return (
     resolveSyntaxTheme(colorTheme, mode)?.[mode] ?? DEFAULT_SYNTAX_THEME[mode]

@@ -43,7 +43,12 @@ export const SelectionActionsDropdown: React.FC<{
   onSelect: (action: SelectionAction) => void;
   onHover: (index: number) => void;
 }> = ({ actions, activeIndex, onSelect, onHover }) => (
-  <div className="py-1" onMouseDown={(e) => e.stopPropagation()}>
+  <div
+    className="py-1"
+    onMouseDown={(e) => {
+      e.stopPropagation();
+    }}
+  >
     {actions.map((action, index) => (
       <button
         key={action.id}
@@ -51,8 +56,12 @@ export const SelectionActionsDropdown: React.FC<{
         role="option"
         aria-selected={activeIndex === index}
         data-selection-action={action.id}
-        onClick={() => onSelect(action)}
-        onMouseEnter={() => onHover(index)}
+        onClick={() => {
+          onSelect(action);
+        }}
+        onMouseEnter={() => {
+          onHover(index);
+        }}
         className={`group flex w-full items-center gap-2 px-2 py-[5px] text-left transition-colors ${
           activeIndex === index
             ? "bg-muted"
@@ -96,7 +105,9 @@ export const FloatingSelectionActionsPicker: React.FC<{
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const update = () => setPosition(computePosition(anchorEl));
+    const update = () => {
+      setPosition(computePosition(anchorEl));
+    };
     update();
     window.addEventListener("scroll", update, true);
     window.addEventListener("resize", update);
@@ -108,7 +119,9 @@ export const FloatingSelectionActionsPicker: React.FC<{
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing) {
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         onDismiss();
@@ -117,9 +130,12 @@ export const FloatingSelectionActionsPicker: React.FC<{
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         setActiveIndex((prev) => {
-          if (actions.length === 0) return null;
-          if (prev === null)
+          if (actions.length === 0) {
+            return null;
+          }
+          if (prev === null) {
             return e.key === "ArrowDown" ? 0 : actions.length - 1;
+          }
           return e.key === "ArrowDown"
             ? (prev + 1) % actions.length
             : (prev - 1 + actions.length) % actions.length;
@@ -128,21 +144,29 @@ export const FloatingSelectionActionsPicker: React.FC<{
       }
       if (e.key === "Enter") {
         // Nothing preselected: Enter before the first arrow is not aimed here.
-        if (activeIndex === null) return;
+        if (activeIndex === null) {
+          return;
+        }
         e.preventDefault();
         const action = actions[activeIndex];
-        if (action) onSelect(action);
+        if (action) {
+          onSelect(action);
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown, true);
-    return () => window.removeEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
   }, [actions, activeIndex, onDismiss, onSelect]);
 
   // Click outside dismisses. Deferred capture-phase registration, so the click
   // that opened the dropdown does not immediately close it.
   useEffect(() => {
     const handlePointerDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onDismiss();
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        onDismiss();
+      }
     };
     const timer = setTimeout(() => {
       document.addEventListener("pointerdown", handlePointerDown, true);
@@ -153,7 +177,9 @@ export const FloatingSelectionActionsPicker: React.FC<{
     };
   }, [onDismiss]);
 
-  if (!position) return null;
+  if (!position) {
+    return null;
+  }
 
   return createPortal(
     <div
@@ -169,7 +195,9 @@ export const FloatingSelectionActionsPicker: React.FC<{
         width: PICKER_WIDTH,
         ...(position.flipAbove ? { transform: "translateY(-100%)" } : {}),
       }}
-      onMouseDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => {
+        e.stopPropagation();
+      }}
     >
       <div className="bg-popover border-border/60 overflow-hidden rounded-lg border shadow-xl">
         <SelectionActionsDropdown

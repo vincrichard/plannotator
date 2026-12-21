@@ -1,7 +1,8 @@
 import React from "react";
 
 import { __setGraphvizRuntimeLoaderForTests } from "../utils/graphviz";
-import { DiagramBlock, type DiagramBlockProps } from "./diagram-block";
+import { DiagramBlock } from "./diagram-block";
+import type { DiagramBlockProps } from "./diagram-block";
 
 /** Test hook: stand in for the engine import and shorten the retry delay
  * (the slot's, re-exported under the name the lazy-retry test uses). */

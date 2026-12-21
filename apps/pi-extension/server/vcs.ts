@@ -3,27 +3,26 @@ import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
 
-import { type ReviewGitButlerRuntime } from "../generated/gitbutler-core.ts";
+import type { ReviewGitButlerRuntime } from "../generated/gitbutler-core.ts";
+import { JJ_COLOR_FREE_ARGS } from "../generated/jj-core.ts";
+import type { ReviewJjRuntime } from "../generated/jj-core.ts";
 import {
-  JJ_COLOR_FREE_ARGS,
-  type ReviewJjRuntime,
-} from "../generated/jj-core.ts";
-import {
-  type DiffResult,
-  type DiffType,
-  type GitBytesCommandResult,
-  type GitCommandResult,
-  type GitCommandOptions,
-  type GitContext,
-  type GitDiffOptions,
-  type PreparedGitCommand,
-  type ReviewGitRuntime,
   getGitContext as getGitContextCore,
   prepareGitCommand,
   runGitDiff as runGitDiffCore,
 } from "../generated/review-core.ts";
+import type {
+  DiffResult,
+  DiffType,
+  GitBytesCommandResult,
+  GitCommandResult,
+  GitCommandOptions,
+  GitContext,
+  GitDiffOptions,
+  PreparedGitCommand,
+  ReviewGitRuntime,
+} from "../generated/review-core.ts";
 import {
-  type VcsSelection,
   createGitButlerProvider,
   createGitProvider,
   createJjProvider,
@@ -31,6 +30,7 @@ import {
   resolveAvailableDiffType,
   resolveInitialDiffType,
 } from "../generated/vcs-core.ts";
+import type { VcsSelection } from "../generated/vcs-core.ts";
 
 /**
  * Process-group leaders of commands started with `interaction: "forbid"`
@@ -57,7 +57,9 @@ function reapIsolatedProcessGroups(): void {
 }
 
 function trackIsolatedProcessGroup(pid: number): () => void {
-  if (process.platform === "win32") return () => {};
+  if (process.platform === "win32") {
+    return () => {};
+  }
   if (!isolatedExitHookInstalled) {
     isolatedExitHookInstalled = true;
     // "exit" only: it runs on every process.exit(), and the callback must be
@@ -140,7 +142,9 @@ function runCommandBytes(
             ["/pid", String(proc.pid), "/t", "/f"],
             { stdio: "ignore", windowsHide: true }
           );
-          if (killed.status === 0) return;
+          if (killed.status === 0) {
+            return;
+          }
         }
         proc.kill("SIGKILL");
       }, options.timeoutMs);
@@ -154,7 +158,9 @@ function runCommandBytes(
     let stdoutBytes = 0;
     let truncated = false;
     proc.stdout!.on("data", (chunk: Buffer) => {
-      if (truncated) return;
+      if (truncated) {
+        return;
+      }
       stdoutBytes += chunk.byteLength;
       if (
         options?.maxOutputBytes !== undefined &&
@@ -175,7 +181,9 @@ function runCommandBytes(
     }
 
     proc.on("close", (code) => {
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
       untrack?.();
       resolve({
         stdout: new Uint8Array(Buffer.concat(stdoutChunks)),
@@ -186,7 +194,9 @@ function runCommandBytes(
     });
 
     proc.on("error", () => {
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
       untrack?.();
       resolve({
         stdout: new Uint8Array(0),
@@ -245,7 +255,9 @@ export const reviewRuntime: ReviewGitRuntime = {
           buffer.byteLength - offset,
           null
         );
-        if (bytesRead === 0) break;
+        if (bytesRead === 0) {
+          break;
+        }
         offset += bytesRead;
       }
       return buffer.subarray(0, offset);

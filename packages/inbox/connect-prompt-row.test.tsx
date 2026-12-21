@@ -12,7 +12,8 @@
 import { afterEach, expect, jest, test } from "bun:test";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { Sidebar, CONNECT_COPIED_MS, CONNECT_COPY_FAILED_MS } = (
@@ -25,7 +26,7 @@ const { SidebarProvider } = (
 const BIN = "/Users/ada/.local/bin/plannotator";
 
 let root: Root | null = null;
-const restorers: Array<() => void> = [];
+const restorers: (() => void)[] = [];
 
 function override(target: object, key: string, value: unknown): void {
   const original = Object.getOwnPropertyDescriptor(target, key);
@@ -35,8 +36,11 @@ function override(target: object, key: string, value: unknown): void {
     writable: true,
   });
   restorers.push(() => {
-    if (original) Object.defineProperty(target, key, original);
-    else delete (target as Record<string, unknown>)[key];
+    if (original) {
+      Object.defineProperty(target, key, original);
+    } else {
+      delete (target as Record<string, unknown>)[key];
+    }
   });
 }
 
@@ -45,17 +49,19 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   document.body.innerHTML = "";
-  while (restorers.length > 0) restorers.pop()!();
+  while (restorers.length > 0) {
+    restorers.pop()!();
+  }
 });
 
 function render(mcpCommand: readonly string[] | null) {
   const host = document.createElement("div");
   host.className = "pn-inbox";
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   const noop = () => {};
-  const draw = (command: readonly string[] | null) =>
-    act(() =>
+  const draw = (command: readonly string[] | null) => {
+    act(() => {
       root!.render(
         <SidebarProvider>
           <Sidebar
@@ -77,8 +83,9 @@ function render(mcpCommand: readonly string[] | null) {
             mcpCommand={command}
           />
         </SidebarProvider>
-      )
-    );
+      );
+    });
+  };
   draw(mcpCommand);
   const row = () =>
     host.querySelector<HTMLButtonElement>("button[data-connect-prompt]")!;

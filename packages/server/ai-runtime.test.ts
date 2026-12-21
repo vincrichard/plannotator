@@ -14,7 +14,9 @@ afterEach(() => {
 
 describe("createAIRuntime Codex discovery", () => {
   test("capabilities does not execute Codex and session activation does", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
 
     const dir = mkdtempSync(join(tmpdir(), "plannotator-lazy-codex-"));
     tempDirs.push(dir);
@@ -79,7 +81,9 @@ describe("createAIRuntime Codex discovery", () => {
   }, 15_000);
 
   test("capabilities?activate= runs discovery once and shares it with the session path", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
 
     const dir = mkdtempSync(join(tmpdir(), "plannotator-activate-codex-"));
     tempDirs.push(dir);
@@ -159,7 +163,9 @@ describe("createAIRuntime Pi discovery", () => {
   // used to run at startup and hold every plain capabilities answer until it
   // finished; it now waits for ?activate= (or a session) like Codex.
   test("plain capabilities answers at once without spawning a slow pi; ?activate= spawns it", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
 
     const dir = mkdtempSync(join(tmpdir(), "plannotator-lazy-pi-"));
     tempDirs.push(dir);

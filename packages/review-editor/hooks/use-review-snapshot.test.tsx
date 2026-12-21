@@ -1,17 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  useReviewSnapshot,
-  type ReviewSnapshotResponse,
-} from "./use-review-snapshot";
+import { useReviewSnapshot } from "./use-review-snapshot";
+import type { ReviewSnapshotResponse } from "./use-review-snapshot";
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
 let snapshot: ReturnType<typeof useReviewSnapshot>;
-const rendered: Array<{ id?: string; paths: string[] }> = [];
+const rendered: { id?: string; paths: string[] }[] = [];
 const patch = (...paths: string[]) =>
   paths
     .map(
@@ -29,12 +28,18 @@ function Harness() {
 }
 async function mount() {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<Harness />));
+  await act(async () => {
+    root!.render(<Harness />);
+  });
 }
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root!.unmount();
+    });
+  }
   root = undefined;
   host?.remove();
   host = undefined;
@@ -76,8 +81,10 @@ describe.if(typeof document !== "undefined")(
         "unstaged.ts",
         "untracked.ts",
       ]);
-      const files = snapshot.files;
-      await act(async () => snapshot.setBaseBehindRemote(true));
+      const { files } = snapshot;
+      await act(async () => {
+        snapshot.setBaseBehindRemote(true);
+      });
       expect(snapshot.files).toBe(files);
       await act(async () => {
         snapshot.applySnapshot({

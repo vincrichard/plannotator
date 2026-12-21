@@ -43,7 +43,7 @@ describe("the keyboard on a phone", () => {
 });
 
 test("inbox.css spells PHONE_QUERY in its phone block, and no other phone break", () => {
-  const css = readFileSync(join(import.meta.dir, "inbox.css"), "utf8");
+  const css = readFileSync(join(import.meta.dir, "inbox.css"), "utf-8");
   expect(normalizeSource(css)).toContain(
     normalizeSource(`@media ${PHONE_QUERY} {`)
   );

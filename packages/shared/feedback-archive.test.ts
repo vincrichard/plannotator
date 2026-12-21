@@ -30,8 +30,8 @@ import {
   deriveFeedbackProject,
   normalizeFeedbackProject,
   parseFeedbackIndex,
-  type FeedbackRecord,
 } from "./feedback-archive";
+import type { FeedbackRecord } from "./feedback-archive";
 
 const PROJECT = "archive-test";
 
@@ -60,10 +60,14 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
-  for (const dir of tempDirs.splice(0))
+  if (savedDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+  }
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("feedback archive: record shape", () => {
@@ -240,7 +244,7 @@ describe("feedback archive: record shape", () => {
     // Disk-growth regression: guide history stores full patches and had to be
     // flagged loudly in the docs. A feedback record must stay text-sized.
     const dataDir = useTempDataDir();
-    const patch = "diff --git a/big.ts b/big.ts\n" + "+x\n".repeat(50_000);
+    const patch = `diff --git a/big.ts b/big.ts\n${"+x\n".repeat(50_000)}`;
     appendFeedbackRecord({
       project: PROJECT,
       surface: "review",
@@ -320,7 +324,7 @@ describe("feedback archive: append durability", () => {
     const indexPath = join(projectDir(dataDir), "index.jsonl");
     writeFileSync(
       indexPath,
-      readFileSync(indexPath, "utf-8") + '{"v":1,"ts":"2026',
+      `${readFileSync(indexPath, "utf-8")}{"v":1,"ts":"2026`,
       "utf-8"
     );
     const records = parseFeedbackIndex(readFileSync(indexPath, "utf-8"));
@@ -368,7 +372,7 @@ describe("feedback archive: append durability", () => {
     const blocker = join(dir, "blocker");
     writeFileSync(blocker, "not a directory", "utf-8");
     process.env.PLANNOTATOR_DATA_DIR = join(blocker, "nested");
-    expect(() =>
+    expect(() => {
       expect(
         appendFeedbackRecord({
           project: PROJECT,
@@ -376,8 +380,8 @@ describe("feedback archive: append durability", () => {
           decision: "feedback",
           feedback: "x",
         })
-      ).toBeNull()
-    ).not.toThrow();
+      ).toBeNull();
+    }).not.toThrow();
   });
 });
 
@@ -417,7 +421,7 @@ describe("feedback archive: shared index", () => {
     };
     writeFileSync(
       indexPath,
-      readFileSync(indexPath, "utf-8") + JSON.stringify(foreign) + "\n",
+      `${readFileSync(indexPath, "utf-8") + JSON.stringify(foreign)}\n`,
       "utf-8"
     );
 
@@ -512,7 +516,7 @@ describe("feedback archive: diagram anchors", () => {
         },
       ],
     });
-    const record = readIndex(dataDir)[0]!;
+    const record = readIndex(dataDir)[0];
     expect(record.annotations?.[0]?.diagramAnchor).toEqual(anchor);
     expect(record.annotations?.[1]).not.toHaveProperty("diagramAnchor");
     expect(record.annotations?.[2]).not.toHaveProperty("diagramAnchor");
@@ -565,7 +569,7 @@ describe("feedback archive: question answers", () => {
         },
       ],
     });
-    const record = readIndex(dataDir)[0]!;
+    const record = readIndex(dataDir)[0];
     expect(record.annotations?.[0]?.questionAnswer).toEqual(answer);
     expect(record.annotations?.[1]).not.toHaveProperty("questionAnswer");
     expect(record.annotations?.[2]).not.toHaveProperty("questionAnswer");
@@ -612,7 +616,7 @@ describe("feedback archive: element identity", () => {
         },
       ],
     });
-    const record = readIndex(dataDir)[0]!;
+    const record = readIndex(dataDir)[0];
     expect(record.annotations?.[0]).toMatchObject({
       elementTag: "nav",
       elementSelector: "nav#site-nav",

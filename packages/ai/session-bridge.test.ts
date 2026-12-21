@@ -4,8 +4,8 @@ import { BaseSession } from "./base-session.ts";
 import {
   createAIEndpoints,
   SESSION_BRIDGE_FORBIDDEN_HOST,
-  type AIEndpointDeps,
 } from "./endpoints.ts";
+import type { AIEndpointDeps } from "./endpoints.ts";
 import { ProviderRegistry } from "./provider.ts";
 import {
   SESSION_ASK_HEADER,
@@ -14,10 +14,12 @@ import {
   SESSION_BRIDGE_PROVIDER_NAME,
   SessionBridgeProvider,
   formatSessionAskText,
-  type SessionBridge,
-  type SessionBridgeAskRequest,
-  type SessionBridgeSink,
-  type SessionBridgeStatus,
+} from "./session-bridge.ts";
+import type {
+  SessionBridge,
+  SessionBridgeAskRequest,
+  SessionBridgeSink,
+  SessionBridgeStatus,
 } from "./session-bridge.ts";
 import { SessionManager } from "./session-manager.ts";
 import type { AIContext, AIMessage } from "./types.ts";
@@ -70,7 +72,9 @@ async function waitFor(
 ): Promise<void> {
   const start = Date.now();
   while (!predicate()) {
-    if (Date.now() - start > timeoutMs) throw new Error("timed out waiting");
+    if (Date.now() - start > timeoutMs) {
+      throw new Error("timed out waiting");
+    }
     await new Promise((resolve) => setTimeout(resolve, 2));
   }
 }
@@ -79,13 +83,15 @@ async function waitFor(
 function collect(iterable: AsyncIterable<AIMessage>) {
   const messages: AIMessage[] = [];
   const done = (async () => {
-    for await (const message of iterable) messages.push(message);
+    for await (const message of iterable) {
+      messages.push(message);
+    }
   })();
   return { messages, done };
 }
 
 async function newSession(provider: SessionBridgeProvider) {
-  return provider.createSession({ context: CONTEXT });
+  return await provider.createSession({ context: CONTEXT });
 }
 
 describe("SessionBridgeProvider", () => {

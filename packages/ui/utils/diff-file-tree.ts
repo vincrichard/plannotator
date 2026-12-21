@@ -129,7 +129,9 @@ function collapseSingleChild<F extends DiffFileTreeFile>(
   nodes: DiffFileTreeNode<F>[]
 ): DiffFileTreeNode<F>[] {
   return nodes.map((node) => {
-    if (node.type !== "folder" || !node.children) return node;
+    if (node.type !== "folder" || !node.children) {
+      return node;
+    }
 
     let current = node;
     while (
@@ -168,7 +170,9 @@ function fixDepths<F extends DiffFileTreeFile>(
 export function buildDiffFileTree<F extends DiffFileTreeFile>(
   files: readonly F[]
 ): DiffFileTreeNode<F>[] {
-  if (files.length === 0) return [];
+  if (files.length === 0) {
+    return [];
+  }
 
   const trie = buildTrie(files);
   let tree = trieToNodes(trie, "", 0);

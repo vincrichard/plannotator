@@ -20,7 +20,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { type Plugin, tool } from "@opencode-ai/plugin";
+import { tool } from "@opencode-ai/plugin";
+import type { Plugin } from "@opencode-ai/plugin";
 import {
   loadConfig,
   resolveInboxReminder,
@@ -31,11 +32,10 @@ import { inboxAgentTool } from "@plannotator/shared/inbox/connection";
 import { composeImproveContext } from "@plannotator/shared/pfm-reminder";
 
 import { resolveValidatedTargetAgent } from "./agent-switch";
-import {
-  handleCliCommand,
-  runCliPlanReview,
-  type OpenCodeBridgeContext,
-  type OpenCodePlanReviewResult,
+import { handleCliCommand, runCliPlanReview } from "./cli-bridge";
+import type {
+  OpenCodeBridgeContext,
+  OpenCodePlanReviewResult,
 } from "./cli-bridge";
 import {
   appendCommandFeedback,
@@ -43,9 +43,11 @@ import {
   createCommandTurnClient,
   resolveFeedbackTarget,
   retargetCommandMessage,
-  type CommandModelRef,
-  type FeedbackTarget,
-  type PendingCommandFeedback,
+} from "./command-turn";
+import type {
+  CommandModelRef,
+  FeedbackTarget,
+  PendingCommandFeedback,
 } from "./command-turn";
 import {
   addInboxReminderOpenCode1,
@@ -70,9 +72,8 @@ import {
   shouldInjectGenericPlanReminder,
   shouldModifyPrompts,
   shouldRegisterSubmitPlan,
-  type RuntimeMode,
-  type PlannotatorOpenCodeOptions,
 } from "./workflow";
+import type { RuntimeMode, PlannotatorOpenCodeOptions } from "./workflow";
 
 // Lazy-load HTML at first use instead of embedding in the bundle.
 // The two SPA files are ~20 MB combined — inlining them as string literals
@@ -116,12 +117,16 @@ function preloadBundledHtml(
 }
 
 function getPlanHtml(): string {
-  if (!_planHtml) _planHtml = readBundledHtml("plannotator.html");
+  if (!_planHtml) {
+    _planHtml = readBundledHtml("plannotator.html");
+  }
   return _planHtml;
 }
 
 function getReviewHtml(): string {
-  if (!_reviewHtml) _reviewHtml = readBundledHtml("review-editor.html");
+  if (!_reviewHtml) {
+    _reviewHtml = readBundledHtml("review-editor.html");
+  }
   return _reviewHtml;
 }
 
@@ -132,7 +137,9 @@ const DEFAULT_PLAN_TIMEOUT_SECONDS = 345_600; // 96 hours
 function getLastUserAgentFromMessages(
   messages: any[] | undefined
 ): string | undefined {
-  if (!messages) return undefined;
+  if (!messages) {
+    return undefined;
+  }
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i];
     if (msg.info?.role === "user" && typeof msg.info.agent === "string") {
@@ -164,7 +171,7 @@ function getEmbeddedRuntimeError(): string {
   return 'runtime "embedded" requires a Bun-hosted OpenCode plugin runtime. Use runtime "auto" or "cli" with this OpenCode host.';
 }
 
-type EmbeddedRuntimeModule = {
+interface EmbeddedRuntimeModule {
   runEmbeddedPlanReview: (input: {
     client: any;
     planContent: string;
@@ -189,7 +196,7 @@ type EmbeddedRuntimeModule = {
       directory?: string;
     }
   ) => Promise<{ feedback?: string | null }>;
-};
+}
 
 async function importEmbeddedRuntime(): Promise<EmbeddedRuntimeModule> {
   const builtPath = path.join(moduleDir, "embedded.js");
@@ -233,11 +240,15 @@ async function runPlanReview(input: {
         htmlContent: input.htmlContent,
         timeoutSeconds: input.timeoutSeconds,
         abortSignal: input.abortSignal,
-        logReady: (url) => announceSessionUrl(input.client, "plan review", url),
+        logReady: (url) => {
+          announceSessionUrl(input.client, "plan review", url);
+        },
       });
     } catch (error) {
       input.abortSignal.throwIfAborted();
-      if (input.runtime === "embedded") throw error;
+      if (input.runtime === "embedded") {
+        throw error;
+      }
       try {
         void input.client.app.log({
           level: "error",
@@ -340,8 +351,9 @@ const PlannotatorPlugin: Plugin = async (
           i >= 0 && !sessionModel;
           i--
         ) {
-          if (messages[i]?.info?.role === "user")
+          if (messages[i]?.info?.role === "user") {
             sessionModel = readModel(messages[i].info.model);
+          }
         }
       } catch {
         // Leave it to the message's own model.
@@ -372,7 +384,9 @@ const PlannotatorPlugin: Plugin = async (
       // `provider.getModel` in createUserMessage: an unknown model offers no
       // variants. Undefined only when the listing itself failed.
       modelVariants: (model) => {
-        if (!providerList) return undefined;
+        if (!providerList) {
+          return;
+        }
         const entry = providerList.find(
           (provider: any) => provider?.id === model.providerID
         )?.models?.[model.modelID];
@@ -432,7 +446,9 @@ const PlannotatorPlugin: Plugin = async (
 
   function getPlanTimeoutSeconds(): number | null {
     const raw = process.env.PLANNOTATOR_PLAN_TIMEOUT_SECONDS?.trim();
-    if (!raw) return DEFAULT_PLAN_TIMEOUT_SECONDS;
+    if (!raw) {
+      return DEFAULT_PLAN_TIMEOUT_SECONDS;
+    }
 
     const parsed = Number.parseInt(raw, 10);
     if (!Number.isFinite(parsed) || parsed < 0) {
@@ -442,7 +458,9 @@ const PlannotatorPlugin: Plugin = async (
       return DEFAULT_PLAN_TIMEOUT_SECONDS;
     }
 
-    if (parsed === 0) return null;
+    if (parsed === 0) {
+      return null;
+    }
     return parsed;
   }
 
@@ -460,7 +478,9 @@ const PlannotatorPlugin: Plugin = async (
     // that allows markdown file writing. OpenCode's original blocks ALL file edits,
     // but we need the agent to write plans, specs, docs, etc.
     "experimental.chat.messages.transform": async (input, output) => {
-      if (!shouldModifyPrompts(workflowOptions)) return;
+      if (!shouldModifyPrompts(workflowOptions)) {
+        return;
+      }
 
       const lastUserAgent = getLastUserAgentFromMessages(output.messages);
       if (
@@ -471,13 +491,16 @@ const PlannotatorPlugin: Plugin = async (
       }
 
       for (const message of output.messages) {
-        if (message.info.role !== "user") continue;
+        if (message.info.role !== "user") {
+          continue;
+        }
         for (const part of message.parts as any[]) {
           if (
             part.type !== "text" ||
             !part.text?.includes("STRICTLY FORBIDDEN")
-          )
+          ) {
             continue;
+          }
           part.text = `<system-reminder>
 # Plan Mode - System Reminder
 
@@ -504,7 +527,9 @@ tools (except writing markdown files), or otherwise make changes to the system.
     // Suppress plan_exit — redirect to submit_plan
     // Override todowrite — defer to submit_plan during planning
     "tool.definition": async (input, output) => {
-      if (!shouldApplyToolDefinitionRewrites(workflowOptions)) return;
+      if (!shouldApplyToolDefinitionRewrites(workflowOptions)) {
+        return;
+      }
 
       if (input.toolID === "plan_exit") {
         output.description =
@@ -518,7 +543,9 @@ tools (except writing markdown files), or otherwise make changes to the system.
 
     // Inject planning instructions into system prompt
     "experimental.chat.system.transform": async (input, output) => {
-      if (!shouldModifyPrompts(workflowOptions)) return;
+      if (!shouldModifyPrompts(workflowOptions)) {
+        return;
+      }
 
       const systemText = output.system.join("\n");
       if (
@@ -539,7 +566,9 @@ tools (except writing markdown files), or otherwise make changes to the system.
 
         lastUserAgent = getLastUserAgentFromMessages(messages);
 
-        if (!lastUserAgent) return;
+        if (!lastUserAgent) {
+          return;
+        }
 
         // Cache agents list (static per session)
         if (!cachedAgents) {
@@ -567,7 +596,9 @@ tools (except writing markdown files), or otherwise make changes to the system.
           improvementHookContent: hook?.content ?? null,
         });
         const parts = [...stripped, getPlanningPrompt()];
-        if (improveContext) parts.push(improveContext);
+        if (improveContext) {
+          parts.push(improveContext);
+        }
         output.system.length = 0;
         output.system.push(...composeSystemPrompt([], parts));
 
@@ -580,8 +611,9 @@ tools (except writing markdown files), or otherwise make changes to the system.
           isSubagent,
           workflowOptions
         )
-      )
+      ) {
         return;
+      }
 
       const planSubmissionReminder = `## Plan Submission
 
@@ -613,8 +645,9 @@ Do NOT proceed with implementation until your plan is approved.`;
         cmd !== "plannotator-last" &&
         cmd !== "plannotator-annotate" &&
         cmd !== "plannotator-review"
-      )
+      ) {
         return;
+      }
 
       output.parts.length = 0;
       commandFeedback.delete(input.sessionID);
@@ -634,12 +667,13 @@ Do NOT proceed with implementation until your plan is approved.`;
           const target = await resolveCommandFeedbackTarget(
             input.sessionID,
             feedback.agent
-          ).catch(() => undefined);
-          if (target)
+          ).catch(() => {});
+          if (target) {
             commandFeedback.set(input.sessionID, {
               text: feedback.text,
               target,
             });
+          }
         }
       }
     },
@@ -651,7 +685,9 @@ Do NOT proceed with implementation until your plan is approved.`;
     // One-shot, and only for the message carrying our text.
     "chat.message": async (input, output) => {
       const pending = commandFeedback.get(input.sessionID);
-      if (!pending) return;
+      if (!pending) {
+        return;
+      }
       commandFeedback.delete(input.sessionID);
       const message = output.message as { id?: unknown; agent?: unknown };
       const builtWith = message.agent;
@@ -828,7 +864,7 @@ Do NOT proceed with implementation until your plan is approved.`;
     const spec = inbox ? inboxAgentTool(inbox.tools, { wakes: false }) : null;
     if (inbox && spec) {
       plugin.tool = {
-        ...(plugin.tool ?? {}),
+        ...plugin.tool,
         [spec.name]: tool({
           description: spec.description,
           args: inboxToolArgs(spec.inputSchema, tool.schema),
@@ -837,7 +873,9 @@ Do NOT proceed with implementation until your plan is approved.`;
               sessionId: context.sessionID,
               cwd: context.directory,
             });
-            if (result.isError) throw new Error(result.text);
+            if (result.isError) {
+              throw new TypeError(result.text);
+            }
             return result.text;
           },
         }),
@@ -858,7 +896,9 @@ Do NOT proceed with implementation until your plan is approved.`;
           output
         ) => {
           await planTransform?.(input, output);
-          if (!input.sessionID) return;
+          if (!input.sessionID) {
+            return;
+          }
           let hasInbox: boolean;
           try {
             const messages = await ctx.client.session.messages({
@@ -868,7 +908,9 @@ Do NOT proceed with implementation until your plan is approved.`;
             let agent: { mode?: unknown; tools?: unknown } | undefined;
             if (name) {
               const agents = await getOpenCodeAgents();
-              if (!agents) throw new Error("agents unavailable");
+              if (!agents) {
+                throw new Error("agents unavailable");
+              }
               agent = agents.find(
                 (candidate: { name?: string }) => candidate.name === name
               );
@@ -877,10 +919,13 @@ Do NOT proceed with implementation until your plan is approved.`;
           } catch {
             hasInbox = lastAnswer.get(input.sessionID) ?? false;
           }
-          if (lastAnswer.size > 500 && !lastAnswer.has(input.sessionID))
+          if (lastAnswer.size > 500 && !lastAnswer.has(input.sessionID)) {
             lastAnswer.clear();
+          }
           lastAnswer.set(input.sessionID, hasInbox);
-          if (hasInbox) addInboxReminderOpenCode1(output.system);
+          if (hasInbox) {
+            addInboxReminderOpenCode1(output.system);
+          }
         };
       }
     }

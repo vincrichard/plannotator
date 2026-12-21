@@ -76,10 +76,10 @@
  *   PLANNOTATOR_PORT   - Fixed port to use (default: random locally, 19432 for remote)
  */
 
-import { rmSync, realpathSync, existsSync } from "fs";
+import { rmSync, realpathSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { createInterface } from "node:readline/promises";
-import { tmpdir } from "os";
-import path from "path";
 
 import {
   startPlannotatorServer as startPlannotatorServerUnguarded,
@@ -127,16 +127,14 @@ import {
   startReviewServer as startReviewServerUnguarded,
   handleReviewServerReady,
 } from "@plannotator/server/review";
-import {
-  buildLocalWorkspaceReview,
-  type WorkspaceDiffType,
-} from "@plannotator/server/review-workspace";
+import { buildLocalWorkspaceReview } from "@plannotator/server/review-workspace";
+import type { WorkspaceDiffType } from "@plannotator/server/review-workspace";
 import {
   registerSession,
   unregisterSession,
   listSessions,
-  type SessionInfo,
 } from "@plannotator/server/sessions";
+import type { SessionInfo } from "@plannotator/server/sessions";
 import { writeRemoteShareLink } from "@plannotator/server/share-url";
 import { enableTailscaleServe } from "@plannotator/server/tailscale-serve";
 import {
@@ -146,12 +144,13 @@ import {
   runPlannotatorUninstall,
 } from "@plannotator/server/uninstall";
 import {
-  type DiffType,
   detectManagedVcs,
   prepareLocalReviewDiff,
   gitRuntime,
 } from "@plannotator/server/vcs";
-import { AGENT_CONFIG, type Origin } from "@plannotator/shared/agents";
+import type { DiffType } from "@plannotator/server/vcs";
+import { AGENT_CONFIG } from "@plannotator/shared/agents";
+import type { Origin } from "@plannotator/shared/agents";
 import { annotateBundleRoot } from "@plannotator/shared/annotate-bundle";
 import {
   ANNOTATE_BUNDLE_HINT,
@@ -173,19 +172,15 @@ import {
   resolveUpdateCheck,
 } from "@plannotator/shared/config";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
-import {
-  normalizeGoalSetupBundle,
-  type GoalSetupStage,
-} from "@plannotator/shared/goal-setup";
+import { normalizeGoalSetupBundle } from "@plannotator/shared/goal-setup";
+import type { GoalSetupStage } from "@plannotator/shared/goal-setup";
 import { readImprovementHook } from "@plannotator/shared/improvement-hooks";
 import {
   LIVE_APP_REMOTE_MESSAGE,
   LIVE_APP_REQUIRES_URL_MESSAGE,
 } from "@plannotator/shared/live-probe";
-import {
-  resolvePatchBacking,
-  type PatchBacking,
-} from "@plannotator/shared/patch-backing";
+import { resolvePatchBacking } from "@plannotator/shared/patch-backing";
+import type { PatchBacking } from "@plannotator/shared/patch-backing";
 import { composeImproveContext } from "@plannotator/shared/pfm-reminder";
 import {
   waitForPlanReviewCloseDelay,
@@ -204,22 +199,18 @@ import {
   parseReviewArgs,
   resolveReviewTarget,
   withReviewDirectory,
-  type ParsedReviewArgs,
 } from "@plannotator/shared/review-args";
-import {
-  listBranches,
-  type AvailableBranches,
-} from "@plannotator/shared/review-core";
-import {
-  resolveReviewOpenState,
-  type ReviewOpenState,
-} from "@plannotator/shared/review-open-state";
+import type { ParsedReviewArgs } from "@plannotator/shared/review-args";
+import { listBranches } from "@plannotator/shared/review-core";
+import type { AvailableBranches } from "@plannotator/shared/review-core";
+import { resolveReviewOpenState } from "@plannotator/shared/review-open-state";
+import type { ReviewOpenState } from "@plannotator/shared/review-open-state";
 import { isAgentSdkEntrypoint } from "@plannotator/shared/t3-hook-command";
 import { takeUpdateHint } from "@plannotator/shared/update-check";
-import {
-  createWorktreePool,
-  type WorktreePool,
-  type PoolEntry,
+import { createWorktreePool } from "@plannotator/shared/worktree-pool";
+import type {
+  WorktreePool,
+  PoolEntry,
 } from "@plannotator/shared/worktree-pool";
 // Bridge sources for live app sessions: the CLI supplies them so
 // @plannotator/server never imports @plannotator/ui (mirrors the existing
@@ -283,12 +274,12 @@ import { readHostMessages, takeHostMessagesPath } from "./host-messages";
 import {
   annotateContextLine,
   annotateHostResult,
-  type AnnotateHostContext,
   planHostResult,
   publishHostResult,
   reviewHostResult,
   takeHostResultPath,
 } from "./host-result";
+import type { AnnotateHostContext } from "./host-result";
 import {
   runInboxCommand,
   selfCommand as inboxSelfCommand,
@@ -310,8 +301,8 @@ import {
   describeClaudeSessionResolutionFailure,
   resolveClaudeSessionLog,
   resolveVibeSessionLogForCwd,
-  type RenderedMessage,
 } from "./session-log";
+import type { RenderedMessage } from "./session-log";
 import { formatSessionsJson, formatSessionsTable } from "./sessions-output";
 import {
   annotateStartupFailureExitCode,
@@ -323,14 +314,17 @@ import {
 import { exitOnUnknownSubcommand } from "./unknown-subcommand";
 import { runUpdateCommand } from "./update-command";
 import { resolveLatestVibePlan } from "./vibe-plan";
+
 const planHtmlContent = planHtml as unknown as string;
 
 // @ts-ignore - Bun import attribute for text
 import reviewHtml from "../dist/review.html" with { type: "text" };
+
 const reviewHtmlContent = reviewHtml as unknown as string;
 
 // @ts-ignore - Bun import attribute for text
 import inboxHtml from "../dist/inbox.html" with { type: "text" };
+
 const inboxHtmlContent = inboxHtml as unknown as string;
 
 // The optional T3 Code hook (`t3-hook` with no arguments) runs on EVERY Bash
@@ -550,7 +544,9 @@ async function handleTailscaleReady(port: number): Promise<void> {
 // Global flag: --no-jina (disables Jina Reader for URL annotation)
 const noJinaIdx = args.indexOf("--no-jina");
 const cliNoJina = noJinaIdx !== -1;
-if (cliNoJina) args.splice(noJinaIdx, 1);
+if (cliNoJina) {
+  args.splice(noJinaIdx, 1);
+}
 
 // Annotate review-gate flags: --gate adds an Approve button, --json
 // switches stdout to structured decision output, --hook emits hook-native
@@ -558,29 +554,45 @@ if (cliNoJina) args.splice(noJinaIdx, 1);
 // hook protocols.
 const gateIdx = args.indexOf("--gate");
 let gateFlag = gateIdx !== -1;
-if (gateFlag) args.splice(gateIdx, 1);
+if (gateFlag) {
+  args.splice(gateIdx, 1);
+}
 const jsonIdx = args.indexOf("--json");
 const jsonFlag = jsonIdx !== -1;
-if (jsonFlag) args.splice(jsonIdx, 1);
+if (jsonFlag) {
+  args.splice(jsonIdx, 1);
+}
 const hookIdx = args.indexOf("--hook");
 const hookFlag = hookIdx !== -1;
-if (hookFlag) args.splice(hookIdx, 1);
-if (hookFlag) gateFlag = true;
+if (hookFlag) {
+  args.splice(hookIdx, 1);
+}
+if (hookFlag) {
+  gateFlag = true;
+}
 const renderHtmlIdx = args.indexOf("--render-html");
 const renderHtmlFlag = renderHtmlIdx !== -1;
-if (renderHtmlFlag) args.splice(renderHtmlIdx, 1);
+if (renderHtmlFlag) {
+  args.splice(renderHtmlIdx, 1);
+}
 const renderMarkdownIdx = args.indexOf("--markdown");
 const renderMarkdownFlag = renderMarkdownIdx !== -1;
-if (renderMarkdownFlag) args.splice(renderMarkdownIdx, 1);
+if (renderMarkdownFlag) {
+  args.splice(renderMarkdownIdx, 1);
+}
 // Live app annotation flags (annotate, loopback URLs): --app forces live
 // mode, --static forces the classic conversion pipeline. Transport-shape
 // flags: never echoed in the tolerant handoff's re-run flag list.
 const appFlagIdx = args.indexOf("--app");
 const appFlag = appFlagIdx !== -1;
-if (appFlag) args.splice(appFlagIdx, 1);
+if (appFlag) {
+  args.splice(appFlagIdx, 1);
+}
 const staticFlagIdx = args.indexOf("--static");
 const staticFlag = staticFlagIdx !== -1;
-if (staticFlag) args.splice(staticFlagIdx, 1);
+if (staticFlag) {
+  args.splice(staticFlagIdx, 1);
+}
 
 // Stdout matrix for annotate / annotate-last / copilot annotate-last.
 //
@@ -609,7 +621,9 @@ function resolveCliReviewDirectory(
   try {
     const target = resolveReviewTarget(reviewArgs, cwd);
     const notice = formatIgnoredReviewWords(target);
-    if (notice) console.error(notice);
+    if (notice) {
+      console.error(notice);
+    }
     return target.directory;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
@@ -680,7 +694,9 @@ async function resolveCliReviewOpenState(
     console.error(openState.error);
     process.exit(1);
   }
-  for (const notice of openState.notices) console.error(notice);
+  for (const notice of openState.notices) {
+    console.error(notice);
+  }
   return openState;
 }
 
@@ -745,9 +761,9 @@ async function readStaticPatch(
       gitRef: patchFile === "-" ? "stdin patch" : patchFile,
       backing: await resolvePatchBacking(gitRuntime, rawPatch, cwd),
     };
-  } catch (err) {
+  } catch (error) {
     console.error(
-      `Failed to read patch file: ${err instanceof Error ? err.message : String(err)}`
+      `Failed to read patch file: ${error instanceof Error ? error.message : String(error)}`
     );
     process.exit(1);
   }
@@ -811,7 +827,9 @@ if (args[0] === "uninstall") {
     environment
   );
   const formatted = formatUninstallResult(result);
-  if (formatted) console.log(formatted);
+  if (formatted) {
+    console.log(formatted);
+  }
 
   if (options.dryRun) {
     console.log("Dry run complete; no changes were made.");
@@ -866,7 +884,9 @@ if (isInteractiveNoArgInvocation(args, process.stdin.isTTY)) {
 }
 
 // Ensure session cleanup on exit
-process.on("exit", () => unregisterSession());
+process.on("exit", () => {
+  unregisterSession();
+});
 
 // Opt-in auto-update (#1634). Only this compiled-CLI entry point arms it; the
 // OpenCode and Pi servers never do. Both calls are no-ops for a dev/source run
@@ -879,16 +899,24 @@ enableAutoUpdateNotice(getCliVersion());
 // Claude Code mod's detached launch), and never inside an agent session.
 let updateHintArmed = false;
 process.on("exit", () => {
-  if (!updateHintArmed || !process.stderr.isTTY) return;
-  if (rawArgs.includes("--json") || rawArgs.includes("--hook")) return;
-  if (process.env.CLAUDECODE || process.env.PLANNOTATOR_SESSION_TAG) return;
+  if (!updateHintArmed || !process.stderr.isTTY) {
+    return;
+  }
+  if (rawArgs.includes("--json") || rawArgs.includes("--hook")) {
+    return;
+  }
+  if (process.env.CLAUDECODE || process.env.PLANNOTATOR_SESSION_TAG) {
+    return;
+  }
   try {
     const line = takeUpdateHint({
       current: getCliVersion(),
       enabled: resolveUpdateCheck(loadConfig()),
       now: Date.now(),
     });
-    if (line) process.stderr.write(`${line}\n`);
+    if (line) {
+      process.stderr.write(`${line}\n`);
+    }
   } catch {}
 });
 
@@ -973,19 +1001,19 @@ const detectedOrigin: Origin =
               ? "oh-my-pi"
               : "claude-code";
 
-type OpenCodeBridgeAgent = {
+interface OpenCodeBridgeAgent {
   name: string;
   description?: string;
   mode: string;
   hidden?: boolean;
-};
+}
 
-type OpenCodeBridgeInput = {
+interface OpenCodeBridgeInput {
   sharingEnabled?: unknown;
   shareBaseUrl?: unknown;
   pasteApiUrl?: unknown;
   agents?: unknown;
-};
+}
 
 function parseOpenCodeBridgeInput<T extends object>(
   mode: string,
@@ -1022,13 +1050,19 @@ function getBridgePasteApiUrl(input: OpenCodeBridgeInput): string | undefined {
 function normalizeOpenCodeBridgeAgents(
   value: unknown
 ): OpenCodeBridgeAgent[] | undefined {
-  if (!Array.isArray(value)) return undefined;
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
 
   const agents = value
     .map((agent): OpenCodeBridgeAgent | null => {
-      if (!agent || typeof agent !== "object") return null;
+      if (!agent || typeof agent !== "object") {
+        return null;
+      }
       const record = agent as Record<string, unknown>;
-      if (typeof record.name !== "string" || !record.name) return null;
+      if (typeof record.name !== "string" || !record.name) {
+        return null;
+      }
       return {
         name: record.name,
         ...(typeof record.description === "string" && {
@@ -1045,7 +1079,9 @@ function normalizeOpenCodeBridgeAgents(
 
 function makeOpenCodeBridgeClient(agents: unknown) {
   const data = normalizeOpenCodeBridgeAgents(agents);
-  if (!data) return undefined;
+  if (!data) {
+    return;
+  }
 
   return {
     app: {
@@ -1121,8 +1157,11 @@ if (args[0] === "sessions") {
 
   if (sessions.length === 0) {
     // --json: an empty list on stdout, so a script never parses a sentence.
-    if (sessionsJson) console.log("[]");
-    else console.error("No active Plannotator sessions.");
+    if (sessionsJson) {
+      console.log("[]");
+    } else {
+      console.error("No active Plannotator sessions.");
+    }
     process.exit(0);
   }
 
@@ -1130,7 +1169,7 @@ if (args[0] === "sessions") {
   if (openIdx !== -1) {
     // Open a session in the browser
     const nArg = args[openIdx + 1];
-    const n = nArg ? parseInt(nArg, 10) : 1;
+    const n = nArg ? Number.parseInt(nArg, 10) : 1;
     const session = sessions[n - 1];
     if (!session) {
       console.error(
@@ -1170,9 +1209,9 @@ if (args[0] === "sessions") {
   let bundle: Awaited<ReturnType<typeof loadGoalSetupBundle>>;
   try {
     bundle = await loadGoalSetupBundle(stage, bundlePath);
-  } catch (err) {
+  } catch (error) {
     console.error(
-      `Failed to load goal setup bundle: ${err instanceof Error ? err.message : String(err)}`
+      `Failed to load goal setup bundle: ${error instanceof Error ? error.message : String(error)}`
     );
     process.exit(1);
   }
@@ -1226,7 +1265,9 @@ if (args[0] === "sessions") {
   // nothing happened. Review has no strict-gate mode, so this is exit 1 like
   // every other review startup failure.
   if (reviewArgs.errors.length > 0) {
-    for (const parseError of reviewArgs.errors) console.error(parseError);
+    for (const parseError of reviewArgs.errors) {
+      console.error(parseError);
+    }
     console.error("Run 'plannotator review --help' for usage.");
     process.exit(1);
   }
@@ -1301,8 +1342,8 @@ if (args[0] === "sessions") {
 
     try {
       await checkPRAuth(prRef);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
       // REST-only platforms (Bitbucket) have no CLI to be missing; their auth
       // error already names the env vars and token scopes to set.
       if (cliName && (msg.includes("not found") || msg.includes("ENOENT"))) {
@@ -1325,8 +1366,10 @@ if (args[0] === "sessions") {
       gitRef = `${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`;
       prMetadata = pr.metadata;
       prPatchIncomplete = pr.patchIncomplete ?? false;
-    } catch (err) {
-      console.error(err instanceof Error ? err.message : "Failed to fetch PR");
+    } catch (error) {
+      console.error(
+        error instanceof Error ? error.message : "Failed to fetch PR"
+      );
       process.exit(1);
     }
 
@@ -1342,7 +1385,7 @@ if (args[0] === "sessions") {
       let sessionDir: string | undefined;
       try {
         const repoDir = process.cwd();
-        const identifier = `${getDisplayRepo(prMetadata).replace(/\//g, "-")}-${getPRNumber(prMetadata)}`;
+        const identifier = `${getDisplayRepo(prMetadata).replaceAll("/", "-")}-${getPRNumber(prMetadata)}`;
         const suffix = Math.random().toString(36).slice(2, 8);
         // Resolve tmpdir to its real path — on macOS, tmpdir() returns /var/folders/...
         // but processes report /private/var/folders/... which breaks path stripping.
@@ -1362,10 +1405,12 @@ if (args[0] === "sessions") {
         if (
           prMetadata.baseBranch.includes("..") ||
           prMetadata.baseBranch.startsWith("-")
-        )
+        ) {
           throw new Error(`Invalid base branch: ${prMetadata.baseBranch}`);
-        if (!/^[0-9a-f]{40,64}$/i.test(prMetadata.baseSha))
+        }
+        if (!/^[0-9a-f]{40,64}$/i.test(prMetadata.baseSha)) {
           throw new Error(`Invalid base SHA: ${prMetadata.baseSha}`);
+        }
 
         // Detect same-repo vs cross-repo (must match both owner/repo AND host)
         let isSameRepo = false;
@@ -1383,7 +1428,7 @@ if (args[0] === "sessions") {
               !!currentRepo &&
               currentRepo.toLowerCase() === prRepo.toLowerCase();
             // Extract host from remote URL to avoid cross-instance false positives (GHE)
-            const sshHost = remoteUrl.match(/^[^@]+@([^:]+):/)?.[1];
+            const sshHost = /^[^@]+@([^:]+):/.exec(remoteUrl)?.[1];
             const httpsHost = (() => {
               try {
                 return new URL(remoteUrl).hostname;
@@ -1406,8 +1451,9 @@ if (args[0] === "sessions") {
         const prRepo = getDisplayRepo(prMetadata);
         const cloneCommand = getPRCloneCommand(prMetadata, localPath);
         // Validate repo identifier to prevent flag injection via crafted URLs
-        if (/^-/.test(prRepo))
+        if (prRepo.startsWith("-")) {
           throw new Error(`Invalid repository identifier: ${prRepo}`);
+        }
 
         // Async spawn for background steps — spawnSync would block the event
         // loop and freeze the review server while cloning. Children are
@@ -1448,18 +1494,20 @@ if (args[0] === "sessions") {
                 ["git", "fetch", "origin", "--", baseBranch],
                 { cwd: repoDir }
               );
-              if (baseFetchRes.exitCode !== 0)
+              if (baseFetchRes.exitCode !== 0) {
                 throw new Error(
                   `git fetch origin ${baseBranch} failed: ${baseFetchRes.stderr.trim()}`
                 );
+              }
               // Best-effort baseSha availability — mirrors ensureObjectAvailable
               const catRes = await runStep(["git", "cat-file", "-t", baseSha], {
                 cwd: repoDir,
               });
-              if (catRes.exitCode !== 0)
+              if (catRes.exitCode !== 0) {
                 await runStep(["git", "fetch", "origin", "--", baseSha], {
                   cwd: repoDir,
                 });
+              }
               const headFetchRes = await runStep(
                 ["git", "fetch", headRemote, "--", fetchRefStr],
                 {
@@ -1470,15 +1518,16 @@ if (args[0] === "sessions") {
                         env: {
                           ...process.env,
                           GIT_TERMINAL_PROMPT: "0",
-                        } as Record<string, string>,
+                        },
                       }
                     : {}),
                 }
               );
-              if (headFetchRes.exitCode !== 0)
+              if (headFetchRes.exitCode !== 0) {
                 throw new Error(
                   `git fetch ${headRemote} ${fetchRefStr} failed: ${headFetchRes.stderr.trim()}`
                 );
+              }
 
               const addRes = await runStep(
                 [
@@ -1491,10 +1540,11 @@ if (args[0] === "sessions") {
                 ],
                 { cwd: repoDir }
               );
-              if (addRes.exitCode !== 0)
+              if (addRes.exitCode !== 0) {
                 throw new Error(
                   `git worktree add failed: ${addRes.stderr.trim()}`
                 );
+              }
               return { path: warmupPath, prUrl, number: prNumber, ready: true };
             })()
           : (async () => {
@@ -1526,10 +1576,11 @@ if (args[0] === "sessions") {
                   ...(cloneCommand.env ? { env: cloneEnv } : {}),
                 }
               );
-              if (fetchResult.exitCode !== 0)
+              if (fetchResult.exitCode !== 0) {
                 throw new Error(
                   `Failed to fetch PR head ref: ${fetchResult.stderr.trim()}`
                 );
+              }
 
               // Step 3: Checkout PR head (critical — if this fails, worktree is empty)
               const checkoutResult = await runStep(
@@ -1547,10 +1598,11 @@ if (args[0] === "sessions") {
                 ["git", "fetch", "--depth=200", "origin", baseSha],
                 { cwd: warmupPath }
               );
-              if (baseFetch.exitCode !== 0)
+              if (baseFetch.exitCode !== 0) {
                 console.error(
                   "Warning: failed to fetch baseSha, agent diffs may be inaccurate"
                 );
+              }
               await runStep(["git", "branch", "--", baseBranch, baseSha], {
                 cwd: warmupPath,
               });
@@ -1580,8 +1632,9 @@ if (args[0] === "sessions") {
         );
 
         worktreeCleanup = async () => {
-          if (isSameRepo && worktreePool)
+          if (isSameRepo && worktreePool) {
             await worktreePool.cleanup(gitRuntime);
+          }
           try {
             rmSync(warmupSessionDir, { recursive: true, force: true });
           } catch {}
@@ -1621,24 +1674,29 @@ if (args[0] === "sessions") {
             : `Cloning ${prRepo} (shallow) in the background...`
         );
         warmup.then(
-          () => console.error(`Local checkout ready at ${warmupPath}`),
-          (err) => {
+          () => {
+            console.error(`Local checkout ready at ${warmupPath}`);
+          },
+          (error) => {
             console.error(
               "Warning: local checkout failed — features needing local files (agents, full-stack diff) are limited"
             );
-            console.error(err instanceof Error ? err.message : String(err));
+            console.error(
+              error instanceof Error ? error.message : String(error)
+            );
             try {
               rmSync(warmupSessionDir, { recursive: true, force: true });
             } catch {}
           }
         );
-      } catch (err) {
+      } catch (error) {
         console.error(`Warning: --local failed, falling back to remote diff`);
-        console.error(err instanceof Error ? err.message : String(err));
-        if (sessionDir)
+        console.error(error instanceof Error ? error.message : String(error));
+        if (sessionDir) {
           try {
             rmSync(sessionDir, { recursive: true, force: true });
           } catch {}
+        }
         agentCwd = undefined;
         worktreePool = undefined;
         worktreeCleanup = undefined;
@@ -1648,8 +1706,9 @@ if (args[0] === "sessions") {
     // --- Local Review Mode ---
     const config = loadConfig();
     const managedVcs = await detectManagedVcs(reviewCwd, reviewArgs.vcsType);
-    if (reviewDirectory)
+    if (reviewDirectory) {
       reviewCwd = (await managedVcs?.getRoot?.(reviewCwd)) ?? reviewCwd;
+    }
     const forcedVcs = !!reviewArgs.vcsType && reviewArgs.vcsType !== "auto";
 
     if (managedVcs || forcedVcs) {
@@ -1683,8 +1742,9 @@ if (args[0] === "sessions") {
       // Forward the base the patch was actually computed against — without it
       // the server would serve this patch under the detected default: a
       // mixed-base review (wrong file-content fetches, wrong agent prompts).
-      if (openState.requestedBase !== undefined)
+      if (openState.requestedBase !== undefined) {
         initialBaseFromFlags = diffResult.base;
+      }
       initialFileIdentities = diffResult.fileIdentities;
     } else {
       // Multi-repo workspace review has no base parameter — the open-state
@@ -1901,12 +1961,16 @@ if (args[0] === "sessions") {
     });
     if (selection.kind === "bundle") {
       // --app needs a URL, exactly as for a single file.
-      if (appFlag) exitAnnotateStartupFailure(LIVE_APP_REQUIRES_URL_MESSAGE);
+      if (appFlag) {
+        exitAnnotateStartupFailure(LIVE_APP_REQUIRES_URL_MESSAGE);
+      }
       const checked = resolveAnnotateBundleFiles(
         selection.files.map((file) => file.value),
         { convertHtml: renderMarkdownFlag }
       );
-      if (!checked.ok) exitAnnotateStartupFailure(checked.message);
+      if (!checked.ok) {
+        exitAnnotateStartupFailure(checked.message);
+      }
       console.error(
         `Files (${checked.files.length}): ${checked.files.map((file) => file.path).join(", ")}`
       );
@@ -2168,7 +2232,9 @@ if (args[0] === "sessions") {
   const projectRoot = process.env.PLANNOTATOR_CWD || process.cwd();
   const stdinIdx = args.indexOf("--stdin");
   const stdinFlag = stdinIdx !== -1;
-  if (stdinFlag) args.splice(stdinIdx, 1);
+  if (stdinFlag) {
+    args.splice(stdinIdx, 1);
+  }
   const codexThreadId = process.env.CODEX_THREAD_ID;
   const isCodex = !!codexThreadId;
   const isDroid = detectedOrigin === "droid";
@@ -2342,7 +2408,9 @@ if (args[0] === "sessions") {
 
     /** Try each log path, return the first that yields a message. */
     function tryLogCandidates(label: string, getPaths: () => string[]): void {
-      if (lastMessage) return;
+      if (lastMessage) {
+        return;
+      }
       const paths = getPaths();
       if (process.env.PLANNOTATOR_DEBUG) {
         console.error(
@@ -2383,7 +2451,9 @@ if (args[0] === "sessions") {
     }
     if (!lastMessage) {
       const reason = describeClaudeSessionResolutionFailure(resolution);
-      if (reason) console.error(reason);
+      if (reason) {
+        console.error(reason);
+      }
     }
   }
 
@@ -2489,8 +2559,12 @@ if (args[0] === "sessions") {
     process.env,
     process.env.PLANNOTATOR_CWD || process.cwd()
   );
-  if (result.stdout) process.stdout.write(result.stdout);
-  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.stdout) {
+    process.stdout.write(result.stdout);
+  }
+  if (result.stderr) {
+    process.stderr.write(result.stderr);
+  }
   process.exit(result.code);
 } else if (args[0] === "archive") {
   // ============================================
@@ -2638,7 +2712,9 @@ if (args[0] === "sessions") {
   // Same refusal as the direct `review` branch. Errors go to stderr so the
   // bridge's machine-readable stdout contract stays untouched.
   if (reviewArgs.errors.length > 0) {
-    for (const parseError of reviewArgs.errors) console.error(parseError);
+    for (const parseError of reviewArgs.errors) {
+      console.error(parseError);
+    }
     console.error("Run 'plannotator review --help' for usage.");
     process.exit(1);
   }
@@ -2709,10 +2785,10 @@ if (args[0] === "sessions") {
 
     try {
       await checkPRAuth(prRef);
-    } catch (err) {
+    } catch (error) {
       const cliName = getCliName(prRef);
       console.error(
-        err instanceof Error ? err.message : `${cliName} auth check failed`
+        error instanceof Error ? error.message : `${cliName} auth check failed`
       );
       process.exit(1);
     }
@@ -2723,10 +2799,10 @@ if (args[0] === "sessions") {
       gitRef = `${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`;
       prMetadata = pr.metadata;
       prPatchIncomplete = pr.patchIncomplete ?? false;
-    } catch (err) {
+    } catch (error) {
       console.error(
-        err instanceof Error
-          ? err.message
+        error instanceof Error
+          ? error.message
           : `Failed to fetch ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`
       );
       process.exit(1);
@@ -2736,8 +2812,9 @@ if (args[0] === "sessions") {
 
     const config = loadConfig();
     const managedVcs = await detectManagedVcs(reviewCwd, reviewArgs.vcsType);
-    if (reviewDirectory)
+    if (reviewDirectory) {
       reviewCwd = (await managedVcs?.getRoot?.(reviewCwd)) ?? reviewCwd;
+    }
     const cwd = reviewCwd;
     const forcedVcs = !!reviewArgs.vcsType && reviewArgs.vcsType !== "auto";
 
@@ -2769,8 +2846,9 @@ if (args[0] === "sessions") {
       gitRef = diffResult.gitRef;
       diffError = diffResult.error;
       initialFingerprint = diffResult.fingerprint;
-      if (openState.requestedBase !== undefined)
+      if (openState.requestedBase !== undefined) {
         initialBaseFromFlags = diffResult.base;
+      }
       initialFileIdentities = diffResult.fileIdentities;
     } else {
       await resolveCliReviewOpenState(reviewArgs, {
@@ -2917,10 +2995,13 @@ if (args[0] === "sessions") {
           (
             message
           ): { messageId: string; text: string; timestamp?: string } | null => {
-            if (!message || typeof message !== "object") return null;
-            const record = message as Record<string, unknown>;
-            if (typeof record.text !== "string" || !record.text.trim())
+            if (!message || typeof message !== "object") {
               return null;
+            }
+            const record = message as Record<string, unknown>;
+            if (typeof record.text !== "string" || !record.text.trim()) {
+              return null;
+            }
             return {
               messageId:
                 typeof record.messageId === "string" && record.messageId
@@ -3225,7 +3306,9 @@ if (args[0] === "sessions") {
     improvementHookContent: hook?.content ?? null,
   });
 
-  if (context === null) process.exit(0);
+  if (context === null) {
+    process.exit(0);
+  }
 
   console.log(
     JSON.stringify({
@@ -3294,14 +3377,18 @@ if (args[0] === "sessions") {
   });
 
   let lastRevisionSeq = 0;
-  const revisionFile = input.revisionFile;
+  const { revisionFile } = input;
   const revisionTimer = revisionFile
     ? setInterval(() => {
         const revision = readModPlanRevision(revisionFile, lastRevisionSeq);
-        if (!revision) return;
+        if (!revision) {
+          return;
+        }
         lastRevisionSeq = revision.seq;
         const pushed = server.updatePlan(revision.plan);
-        if (pushed) currentPlan = revision.plan;
+        if (pushed) {
+          currentPlan = revision.plan;
+        }
         writeModPlanRevisionAck(
           revisionFile,
           pushed
@@ -3318,7 +3405,9 @@ if (args[0] === "sessions") {
     : null;
 
   const result = await server.waitForDecision();
-  if (revisionTimer) clearInterval(revisionTimer);
+  if (revisionTimer) {
+    clearInterval(revisionTimer);
+  }
   await Bun.sleep(1500);
   server.stop();
 
@@ -3345,8 +3434,10 @@ if (args[0] === "sessions") {
   let event: Record<string, any>;
   try {
     event = JSON.parse(eventJson);
-  } catch (e: any) {
-    console.error(`Failed to parse hook event from stdin: ${e?.message || e}`);
+  } catch (error: any) {
+    console.error(
+      `Failed to parse hook event from stdin: ${error?.message || error}`
+    );
     process.exit(1);
   }
 

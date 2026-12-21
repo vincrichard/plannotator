@@ -11,11 +11,10 @@ import { join } from "node:path";
 
 import { loadConfig } from "@plannotator/shared/config";
 
-import {
-  createFakeAgents,
-  type FakeAgents,
-} from "../../tests/helpers/fake-agents";
-import { startInboxServer, type InboxServer } from "./inbox";
+import { createFakeAgents } from "../../tests/helpers/fake-agents";
+import type { FakeAgents } from "../../tests/helpers/fake-agents";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { INBOX_NOTE_START } from "./inbox-agent-notes";
 import { createAgentEnvironmentFor } from "./inbox-agents";
 
@@ -81,13 +80,13 @@ async function start(
 const url = (s: InboxServer, path: string) =>
   `http://127.0.0.1:${s.port}${path}`;
 const get = async (s: InboxServer): Promise<Model> =>
-  (await fetch(url(s, "/api/inbox/agents"))).json() as Promise<Model>;
+  await ((await fetch(url(s, "/api/inbox/agents"))).json() as Promise<Model>);
 const post = async (
   s: InboxServer,
   path: string,
   body: Record<string, unknown>
 ) =>
-  fetch(url(s, path), {
+  await fetch(url(s, path), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ serverSession: s.serverSession, ...body }),
@@ -200,7 +199,7 @@ test("the card's question: the ticked notes are added, Not now adds none, and it
   expect(answer.results.map((r) => r.action)).toEqual(["added", "created"]);
   expect(answer.notes_offered).toBe(true);
   expect(
-    readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf8")
+    readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf-8")
   ).toContain(INBOX_NOTE_START);
   expect(existsSync(join(fake.home, ".gemini", "GEMINI.md"))).toBe(true);
   const off = (await (
@@ -338,7 +337,7 @@ test("PLANNOTATOR_INBOX_NOTES=0: no offer, no row for an agent without a note, a
     refused.status,
     ((await refused.json()) as { code: string }).code,
   ]).toEqual([400, "notes_disabled"]);
-  expect(readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf8")).toBe(
+  expect(readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf-8")).toBe(
     "Mine.\n"
   );
   const off = (await (

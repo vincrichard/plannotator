@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-type CloudFrontRequest = {
+interface CloudFrontRequest {
   uri: string;
-};
+}
 
 type CloudFrontResult =
   | CloudFrontRequest
@@ -13,8 +13,8 @@ type CloudFrontResult =
     };
 
 const source = readFileSync(
-  new URL("./url-rewrite.js", import.meta.url),
-  "utf8"
+  new URL("url-rewrite.js", import.meta.url),
+  "utf-8"
 );
 const handler = new Function(`${source}; return handler;`)() as (event: {
   request: CloudFrontRequest;
@@ -79,6 +79,6 @@ describe("marketing CloudFront URL handling", () => {
   });
 
   test("fits within the CloudFront Functions code-size limit", () => {
-    expect(Buffer.byteLength(source, "utf8")).toBeLessThanOrEqual(10_000);
+    expect(Buffer.byteLength(source, "utf-8")).toBeLessThanOrEqual(10_000);
   });
 });

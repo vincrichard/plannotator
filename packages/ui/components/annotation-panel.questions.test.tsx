@@ -11,15 +11,17 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
 import {
   buildQuestionPanelRows,
   questionAnswerToAnnotation,
-  type QuestionPanelRow,
 } from "../utils/question-answers";
+import type { QuestionPanelRow } from "../utils/question-answers";
 import { AnnotationPanel } from "./annotation-panel";
 
 const hasDom = typeof document !== "undefined";
@@ -77,9 +79,9 @@ let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement): Promise<HTMLElement> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(ui);
   });
   return host;
@@ -88,7 +90,7 @@ async function mount(ui: React.ReactElement): Promise<HTMLElement> {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
@@ -97,7 +99,7 @@ afterEach(async () => {
 });
 
 const cardIds = (el: HTMLElement) =>
-  Array.from(el.querySelectorAll("[data-annotation-id]")).map((c) =>
+  [...el.querySelectorAll("[data-annotation-id]")].map((c) =>
     c.getAttribute("data-annotation-id")
   );
 
@@ -120,9 +122,9 @@ describe("AnnotationPanel Questions section", () => {
           onSelectQuestion={(row) => selected.push(row)}
         />
       );
-      const rowEls = Array.from(
-        el.querySelectorAll<HTMLElement>("[data-question-row]")
-      );
+      const rowEls = [
+        ...el.querySelectorAll<HTMLElement>("[data-question-row]"),
+      ];
       expect(rowEls.map((r) => r.dataset.questionRowStatus)).toEqual([
         "answered",
         "open",
@@ -156,14 +158,14 @@ describe("AnnotationPanel Questions section", () => {
       );
       const orphanRow = el.querySelector<HTMLElement>(
         '[data-question-row="q-deadbeef"]'
-      )!;
+      );
       expect(
         orphanRow.querySelector("[data-annotation-unanchored]")
       ).not.toBeNull();
       expect(orphanRow.textContent).toContain("An old question?");
       await act(async () => {
-        Array.from(orphanRow.querySelectorAll("button"))
-          .find((b) => b.textContent === "Remove answer")!
+        [...orphanRow.querySelectorAll("button")]
+          .find((b) => b.textContent === "Remove answer")
           .click();
       });
       expect(deleted).toEqual([orphan.id]);

@@ -281,7 +281,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
   );
 
   const back = useCallback(() => {
-    if (!savedPlanState.current) return;
+    if (!savedPlanState.current) {
+      return;
+    }
     onBeforeNavigate?.();
 
     // Clear web-highlighter marks before swapping content to prevent React DOM mismatch
@@ -364,7 +366,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
       // raw-HTML header's Back control) passes false, and the sidebar is left
       // exactly as the user had it — closed stays closed, open stays put.
       const revealSidebar = options.revealSidebar ?? true;
-      if (snapshotCurrent) onBeforeNavigate?.();
+      if (snapshotCurrent) {
+        onBeforeNavigate?.();
+      }
 
       // Backlink detection: if a linked doc links back to the source file (e.g.,
       // original.md → design.md → link back to original.md), opening it as a linked
@@ -399,7 +403,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
         };
         let total = annotations.length + globalAttachments.length;
         for (const [fp, cached] of docCache.current.entries()) {
-          if (fp === data.filepath) continue; // destination becomes active — don't double-count
+          if (fp === data.filepath) {
+            continue;
+          } // destination becomes active — don't double-count
           total += cached.annotations.length + cached.globalAttachments.length;
         }
         setDocAnnotationCount(total);
@@ -417,7 +423,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
         });
         let total = 0;
         for (const [fp, cached] of docCache.current.entries()) {
-          if (fp === data.filepath) continue; // destination becomes active — don't double-count
+          if (fp === data.filepath) {
+            continue;
+          } // destination becomes active — don't double-count
           total += cached.annotations.length + cached.globalAttachments.length;
         }
         if (savedPlanState.current) {
@@ -466,7 +474,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
         versionInfo: diffBaseline.versionInfo,
       });
       setError(null);
-      if (revealSidebar) sidebar.open(targetTab ?? "toc");
+      if (revealSidebar) {
+        sidebar.open(targetTab ?? "toc");
+      }
       onDocumentActivated?.(data);
 
       // Re-apply cached annotations after DOM settles
@@ -562,7 +572,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
     [onBeforeNavigate, activateDocument]
   );
 
-  const dismissError = useCallback(() => setError(null), []);
+  const dismissError = useCallback(() => {
+    setError(null);
+  }, []);
 
   const snapshotSession = useCallback((): LinkedDocSessionState => {
     const docs = new Map(docCache.current);
@@ -669,8 +681,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
 
       // The active document's annotations live in host state, not the cache — a
       // write here would be silently overwritten the next time it is cached.
-      if (linkedDoc && wanted === normalizeBrowserPath(linkedDoc.filepath))
+      if (linkedDoc && wanted === normalizeBrowserPath(linkedDoc.filepath)) {
         return false;
+      }
 
       let cacheKey: string | undefined;
       for (const key of docCache.current.keys()) {
@@ -704,7 +717,9 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
       // that is active right now.
       let total = 0;
       for (const [fp, entry] of docCache.current.entries()) {
-        if (linkedDoc && fp === linkedDoc.filepath) continue;
+        if (linkedDoc && fp === linkedDoc.filepath) {
+          continue;
+        }
         total += entry.annotations.length + entry.globalAttachments.length;
       }
       if (linkedDoc && savedPlanState.current) {

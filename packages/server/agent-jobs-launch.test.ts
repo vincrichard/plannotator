@@ -192,7 +192,7 @@ describe("POST /api/agents/jobs — guide launch review plumbing (portable expor
         return { command: ["true"], launchReview };
       },
       async onJobComplete(_job, meta) {
-        seenMeta = meta as Record<string, unknown>;
+        seenMeta = meta;
         done?.();
       },
     });
@@ -214,12 +214,16 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
   // prints its physical working directory and argv; the job must run in the
   // review cwd (not the server's) and receive no `--dir`.
   test("the opencode job spawns with the build result's cwd and no --dir", async () => {
-    if (process.platform === "win32") return; // the fake binary relies on a shebang
+    if (process.platform === "win32") {
+      return;
+    } // the fake binary relies on a shebang
     const root = mkdtempSync(join(tmpdir(), "plannotator-opencode-cwd-"));
     const binDir = join(root, "bin");
     const reviewCwd = join(root, "review-checkout");
     const serverCwd = join(root, "server-cwd");
-    for (const dir of [binDir, reviewCwd, serverCwd]) mkdirSync(dir);
+    for (const dir of [binDir, reviewCwd, serverCwd]) {
+      mkdirSync(dir);
+    }
     const fake = join(binDir, "opencode");
     // A bun script, not /bin/sh: a POSIX shell rewrites an inherited PWD that does
     // not name its real directory, which would hide exactly the leak this guards.
@@ -288,8 +292,11 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
       handler.killAll();
     } finally {
       process.env.PATH = realPath;
-      if (realPwd === undefined) delete process.env.PWD;
-      else process.env.PWD = realPwd;
+      if (realPwd === undefined) {
+        delete process.env.PWD;
+      } else {
+        process.env.PWD = realPwd;
+      }
       rmSync(root, { recursive: true, force: true });
     }
   });

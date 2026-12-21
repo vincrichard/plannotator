@@ -49,7 +49,9 @@ export function isAllowedHostMessagesPath(
   path: string,
   dataDir: string = getPlannotatorDataDir()
 ): boolean {
-  if (!isAbsolute(path) || basename(path) !== "messages.json") return false;
+  if (!isAbsolute(path) || basename(path) !== "messages.json") {
+    return false;
+  }
   const root = resolve(dataDir, "claude-code-mod") + sep;
   return resolve(path).startsWith(root);
 }
@@ -95,20 +97,29 @@ export function parseHostMessages(text: string): HostMessagesParse {
   } catch {
     return fail("not JSON");
   }
-  if (!value || typeof value !== "object" || Array.isArray(value))
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     return fail("expected an object");
+  }
   const record = value as Record<string, unknown>;
-  if (record.v !== 1) return fail("unsupported version");
+  if (record.v !== 1) {
+    return fail("unsupported version");
+  }
   const list = record.messages;
-  if (!Array.isArray(list)) return fail("messages must be an array");
-  if (list.length === 0) return fail("no messages");
-  if (list.length > MAX_HOST_MESSAGES)
+  if (!Array.isArray(list)) {
+    return fail("messages must be an array");
+  }
+  if (list.length === 0) {
+    return fail("no messages");
+  }
+  if (list.length > MAX_HOST_MESSAGES) {
     return fail(`more than ${MAX_HOST_MESSAGES} messages`);
+  }
   const seen = new Set<string>();
   const messages: HostMessage[] = [];
   for (const [index, item] of list.entries()) {
-    if (!item || typeof item !== "object" || Array.isArray(item))
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
       return fail(`message ${index} is not an object`);
+    }
     const entry = item as Record<string, unknown>;
     const { messageId, text: body, timestamp } = entry;
     if (
@@ -118,12 +129,16 @@ export function parseHostMessages(text: string): HostMessagesParse {
     ) {
       return fail(`message ${index} has no valid messageId`);
     }
-    if (seen.has(messageId)) return fail(`duplicate messageId at ${index}`);
+    if (seen.has(messageId)) {
+      return fail(`duplicate messageId at ${index}`);
+    }
     seen.add(messageId);
-    if (typeof body !== "string" || !body.trim())
+    if (typeof body !== "string" || !body.trim()) {
       return fail(`message ${index} has no text`);
-    if (Buffer.byteLength(body, "utf8") > MAX_HOST_MESSAGE_BYTES)
+    }
+    if (Buffer.byteLength(body, "utf-8") > MAX_HOST_MESSAGE_BYTES) {
       return fail(`message ${index} is too large`);
+    }
     if (
       timestamp !== undefined &&
       (typeof timestamp !== "string" || timestamp.length > MAX_TIMESTAMP_LENGTH)
@@ -144,14 +159,18 @@ export function readHostMessages(path: string): HostMessagesParse {
   let size: number;
   try {
     const stat = statSync(path);
-    if (!stat.isFile()) return fail("not a regular file");
+    if (!stat.isFile()) {
+      return fail("not a regular file");
+    }
     size = stat.size;
   } catch {
     return fail("file not found");
   }
-  if (size > MAX_HOST_MESSAGES_FILE_BYTES) return fail("file is too large");
+  if (size > MAX_HOST_MESSAGES_FILE_BYTES) {
+    return fail("file is too large");
+  }
   try {
-    return parseHostMessages(readFileSync(path, "utf8"));
+    return parseHostMessages(readFileSync(path, "utf-8"));
   } catch {
     return fail("file could not be read");
   }

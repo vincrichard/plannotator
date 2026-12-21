@@ -14,9 +14,15 @@ export function notificationLine(
   enabled: boolean,
   permission: NotificationPermission | "unsupported"
 ): NotificationLine {
-  if (permission === "unsupported") return "on";
-  if (permission === "denied") return "blocked";
-  if (!enabled) return "off";
+  if (permission === "unsupported") {
+    return "on";
+  }
+  if (permission === "denied") {
+    return "blocked";
+  }
+  if (!enabled) {
+    return "off";
+  }
   return permission === "granted" ? "on" : "not-allowed";
 }
 
@@ -49,7 +55,9 @@ export function SoundIntroDialog({
   const shownLine = useRef(line);
   // The line changed under the person (Allow, Block, a change in another tab): focus follows it.
   useEffect(() => {
-    if (shownLine.current === line) return;
+    if (shownLine.current === line) {
+      return;
+    }
     shownLine.current = line;
     const dialog = wrap.current?.closest("dialog");
     const target =
@@ -145,7 +153,8 @@ export function SoundIntroDialog({
 /** Focus after the dialog when nothing focusable opened it: the page's heading. */
 function pageHeading(): HTMLElement | null {
   const heading = document.querySelector<HTMLElement>(".ib-main h1");
-  if (heading && !heading.hasAttribute("tabindex"))
+  if (heading && !heading.hasAttribute("tabindex")) {
     heading.setAttribute("tabindex", "-1");
+  }
   return heading;
 }

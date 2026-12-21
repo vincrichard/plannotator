@@ -8,7 +8,7 @@ const ACTIVE_MATCH_RING = "0 0 0 1px rgba(180, 83, 9, 0.35)";
 const MAX_SCROLL_ATTEMPTS = 10;
 
 function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 export function getSearchRoots(root: ParentNode): ParentNode[] {
@@ -43,7 +43,9 @@ export function clearSearchHighlights(root: ParentNode) {
   const marks = root.querySelectorAll("mark[data-review-search-match]");
   marks.forEach((mark) => {
     const parent = mark.parentNode;
-    if (!parent) return;
+    if (!parent) {
+      return;
+    }
     parent.replaceChild(document.createTextNode(mark.textContent || ""), mark);
     parent.normalize();
   });
@@ -98,7 +100,9 @@ export function applySearchHighlights(
 ) {
   clearSearchHighlights(root);
   const trimmed = query.trim();
-  if (!trimmed || searchMatches.length === 0) return;
+  if (!trimmed || searchMatches.length === 0) {
+    return;
+  }
 
   const regex = new RegExp(escapeRegExp(trimmed), "gi");
 
@@ -108,19 +112,27 @@ export function applySearchHighlights(
   searchMatches.forEach((match) => {
     const key = lineKey(match);
     const group = lineGroups.get(key);
-    if (group) group.push(match);
-    else lineGroups.set(key, [match]);
+    if (group) {
+      group.push(match);
+    } else {
+      lineGroups.set(key, [match]);
+    }
   });
 
   lineGroups.forEach((matches) => {
     const lineEl = root.querySelector(getLineSelector(matches[0]));
-    if (!lineEl) return;
+    if (!lineEl) {
+      return;
+    }
 
     const textWalker = document.createTreeWalker(lineEl, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) => {
-        if (!node.nodeValue?.trim()) return NodeFilter.FILTER_REJECT;
-        if (node.parentElement?.closest("mark[data-review-search-match]"))
+        if (!node.nodeValue?.trim()) {
           return NodeFilter.FILTER_REJECT;
+        }
+        if (node.parentElement?.closest("mark[data-review-search-match]")) {
+          return NodeFilter.FILTER_REJECT;
+        }
         return NodeFilter.FILTER_ACCEPT;
       },
     });
@@ -131,7 +143,7 @@ export function applySearchHighlights(
     while (textNode) {
       const value = textNode.nodeValue || "";
       regex.lastIndex = 0;
-      const matchesInNode = Array.from(value.matchAll(regex));
+      const matchesInNode = [...value.matchAll(regex)];
 
       if (matchesInNode.length === 0) {
         textNode = textWalker.nextNode() as Text | null;
@@ -145,9 +157,7 @@ export function applySearchHighlights(
         const index = nodeMatch.index ?? 0;
         const len = nodeMatch[0].length;
         if (index > cursor) {
-          fragment.appendChild(
-            document.createTextNode(value.slice(cursor, index))
-          );
+          fragment.append(document.createTextNode(value.slice(cursor, index)));
         }
 
         const matchObj = matches[matchIndex] ?? matches[matches.length - 1];
@@ -155,13 +165,13 @@ export function applySearchHighlights(
         mark.dataset.reviewSearchMatch = matchObj.id;
         decorateSearchMatch(mark, activeSearchMatchId === matchObj.id);
         mark.textContent = value.slice(index, index + len);
-        fragment.appendChild(mark);
+        fragment.append(mark);
         matchIndex += 1;
         cursor = index + len;
       });
 
       if (cursor < value.length) {
-        fragment.appendChild(document.createTextNode(value.slice(cursor)));
+        fragment.append(document.createTextNode(value.slice(cursor)));
       }
 
       const nextNode = textWalker.nextNode() as Text | null;
@@ -202,14 +212,20 @@ export function applyItemSearchHighlights(
   // Idle fast path: this runs on EVERY item render (every scroll frame) — when
   // search is not in use and this node was never marked, there is nothing to
   // clear, so skip the shadow-root walk entirely.
-  if (idle && !markedItemNodes.has(itemNode)) return;
+  if (idle && !markedItemNodes.has(itemNode)) {
+    return;
+  }
 
   const roots = getSearchRoots(itemNode);
   // Clear first so a node with stale marks (recycled element, query changed)
   // is reset even when this item now has no matches.
-  for (const root of roots) clearSearchHighlights(root);
+  for (const root of roots) {
+    clearSearchHighlights(root);
+  }
   markedItemNodes.delete(itemNode);
-  if (idle) return;
+  if (idle) {
+    return;
+  }
 
   for (const root of roots) {
     applySearchHighlights(root, query, matchesForItem, activeSearchMatchId);
@@ -220,9 +236,13 @@ export function applyItemSearchHighlights(
 /** Clear all search marks inside a single CodeView item's element (used when an
  * item leaves the rendered window so a future reuse starts clean). */
 export function clearItemSearchHighlights(itemNode: HTMLElement): void {
-  if (!markedItemNodes.has(itemNode)) return;
+  if (!markedItemNodes.has(itemNode)) {
+    return;
+  }
   const roots = getSearchRoots(itemNode);
-  for (const root of roots) clearSearchHighlights(root);
+  for (const root of roots) {
+    clearSearchHighlights(root);
+  }
   markedItemNodes.delete(itemNode);
 }
 
@@ -259,7 +279,9 @@ function scrollSearchTargetIntoContainer(
   const containerRect = scrollContainer.getBoundingClientRect();
   const targetRect = target.getBoundingClientRect();
 
-  if (targetRect.height === 0 && targetRect.width === 0) return;
+  if (targetRect.height === 0 && targetRect.width === 0) {
+    return;
+  }
 
   const margin = Math.min(
     Math.max(scrollContainer.clientHeight * 0.15, 24),
@@ -271,7 +293,9 @@ function scrollSearchTargetIntoContainer(
     targetTop >= margin &&
     targetBottom <= scrollContainer.clientHeight - margin;
 
-  if (isVisible) return;
+  if (isVisible) {
+    return;
+  }
 
   const centeredTop =
     scrollContainer.scrollTop +
@@ -292,7 +316,9 @@ export function scrollToSearchMatch(
   const lineEl = root.querySelector(
     getLineSelector(match)
   ) as HTMLElement | null;
-  if (!lineEl) return false;
+  if (!lineEl) {
+    return false;
+  }
 
   const mark = root.querySelector(
     `mark[data-review-search-match="${CSS.escape(match.id)}"]`
@@ -314,12 +340,16 @@ export function retryScrollToSearchMatch(
   let cancelled = false;
 
   const tryScroll = () => {
-    if (cancelled) return;
+    if (cancelled) {
+      return;
+    }
 
     const didScroll = getSearchRoots(container).some((root) =>
       scrollToSearchMatch(container, root, match)
     );
-    if (didScroll) return;
+    if (didScroll) {
+      return;
+    }
 
     attempts += 1;
     if (attempts < MAX_SCROLL_ATTEMPTS) {

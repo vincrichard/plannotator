@@ -5,8 +5,8 @@ import React, {
   useEffect,
   useState,
   useSyncExternalStore,
-  type ReactNode,
 } from "react";
+import type { ReactNode } from "react";
 
 const MAX_MOUNTED_CODE_VIEWS = 8;
 const INITIAL_MOUNTED_CODE_VIEWS = 2;
@@ -17,10 +17,10 @@ const INITIAL_MOUNTED_CODE_VIEWS = 2;
  * leaves while scrolling) costs more than the handful of CodeViews it saves.
  */
 export const GUIDE_EAGER_MOUNT_MAX_FILES = 15;
-const OUTER_OVERSCAN_PX = 1_200;
+const OUTER_OVERSCAN_PX = 1200;
 const FAST_SCROLL_VELOCITY_PX_PER_MS = 1.2;
 const SCROLL_IDLE_MS = 120;
-const FORCE_MOUNT_MS = 1_500;
+const FORCE_MOUNT_MS = 1500;
 
 interface RegisteredShell {
   element: HTMLElement;
@@ -41,10 +41,13 @@ type Subscriber = () => void;
 function findScrollRoot(host: HTMLElement): HTMLElement | null {
   let current = host.parentElement;
   while (current) {
-    if (current === document.body || current === document.documentElement)
+    if (current === document.body || current === document.documentElement) {
       return null;
-    const overflowY = getComputedStyle(current).overflowY;
-    if (overflowY === "auto" || overflowY === "scroll") return current;
+    }
+    const { overflowY } = getComputedStyle(current);
+    if (overflowY === "auto" || overflowY === "scroll") {
+      return current;
+    }
     current = current.parentElement;
   }
   return null;
@@ -54,9 +57,13 @@ function setEquals(
   left: ReadonlySet<string>,
   right: ReadonlySet<string>
 ): boolean {
-  if (left.size !== right.size) return false;
+  if (left.size !== right.size) {
+    return false;
+  }
   for (const value of left) {
-    if (!right.has(value)) return false;
+    if (!right.has(value)) {
+      return false;
+    }
   }
   return true;
 }
@@ -69,11 +76,11 @@ function setEquals(
  * rerender on every scroll-window update: subscribers are keyed per file id.
  */
 class GuideViewportManager {
-  private entries = new Map<string, RegisteredShell>();
-  private elementIds = new WeakMap<HTMLElement, string>();
+  private readonly entries = new Map<string, RegisteredShell>();
+  private readonly elementIds = new WeakMap<HTMLElement, string>();
   private mounted = new Set<string>();
-  private pinned = new Set<string>();
-  private subscribers = new Map<string, Set<Subscriber>>();
+  private readonly pinned = new Set<string>();
+  private readonly subscribers = new Map<string, Set<Subscriber>>();
   private observer: IntersectionObserver | null = null;
   private scrollRoot: HTMLElement | null = null;
   private host: HTMLElement | null = null;
@@ -97,23 +104,29 @@ class GuideViewportManager {
    * window machinery against the current host.
    */
   setEager = (eager: boolean): void => {
-    if (eager === this.eager) return;
+    if (eager === this.eager) {
+      return;
+    }
     this.eager = eager;
     if (eager) {
       this.cleanObservers();
       this.setMounted(new Set(this.entries.keys()));
       return;
     }
-    const host = this.host;
+    const { host } = this;
     this.host = null;
     this.attachHost(host);
   };
 
   attachHost = (host: HTMLElement | null): void => {
-    if (host === this.host) return;
+    if (host === this.host) {
+      return;
+    }
     this.cleanObservers();
     this.host = host;
-    if (!host) return;
+    if (!host) {
+      return;
+    }
     if (this.eager) {
       this.setMounted(new Set(this.entries.keys()));
       return;
@@ -132,7 +145,9 @@ class GuideViewportManager {
     });
 
     if (typeof IntersectionObserver === "undefined") {
-      for (const entry of this.entries.values()) entry.near = true;
+      for (const entry of this.entries.values()) {
+        entry.near = true;
+      }
       this.reconcile();
       return;
     }
@@ -142,13 +157,16 @@ class GuideViewportManager {
       rootMargin: `${OUTER_OVERSCAN_PX}px 0px`,
       threshold: 0,
     });
-    for (const entry of this.entries.values())
+    for (const entry of this.entries.values()) {
       this.observer.observe(entry.element);
+    }
   };
 
   register = (id: string, element: HTMLElement | null): void => {
     const previous = this.entries.get(id);
-    if (previous?.element === element) return;
+    if (previous?.element === element) {
+      return;
+    }
     if (previous) {
       this.observer?.unobserve(previous.element);
       this.elementIds.delete(previous.element);
@@ -180,7 +198,9 @@ class GuideViewportManager {
     if (this.mounted.size < INITIAL_MOUNTED_CODE_VIEWS) {
       this.setMounted(new Set([...this.mounted, id]));
     }
-    if (near || this.forcedId === id) this.scheduleReconcile();
+    if (near || this.forcedId === id) {
+      this.scheduleReconcile();
+    }
   };
 
   subscribe = (id: string, subscriber: Subscriber): (() => void) => {
@@ -192,19 +212,26 @@ class GuideViewportManager {
     listeners.add(subscriber);
     return () => {
       listeners?.delete(subscriber);
-      if (listeners?.size === 0) this.subscribers.delete(id);
+      if (listeners?.size === 0) {
+        this.subscribers.delete(id);
+      }
     };
   };
 
   isMounted = (id: string): boolean => this.mounted.has(id);
 
   setPinned = (id: string, pinned: boolean): void => {
-    if (pinned === this.pinned.has(id)) return;
+    if (pinned === this.pinned.has(id)) {
+      return;
+    }
     if (this.eager) {
       // Everything registered is already mounted; only track the pin so a later
       // switch back to the window keeps the focused file alive.
-      if (pinned) this.pinned.add(id);
-      else this.pinned.delete(id);
+      if (pinned) {
+        this.pinned.add(id);
+      } else {
+        this.pinned.delete(id);
+      }
       return;
     }
     if (!pinned) {
@@ -218,15 +245,18 @@ class GuideViewportManager {
     next.add(id);
     if (next.size > MAX_MOUNTED_CODE_VIEWS) {
       const eviction = this.farthestMountedFrom(id, next);
-      if (eviction) next.delete(eviction);
+      if (eviction) {
+        next.delete(eviction);
+      }
     }
     this.setMounted(next);
   };
 
   requestMount = (id: string): void => {
     if (this.eager) {
-      if (this.entries.has(id) && !this.mounted.has(id))
+      if (this.entries.has(id) && !this.mounted.has(id)) {
         this.setMounted(new Set([...this.mounted, id]));
+      }
       return;
     }
     this.forcedId = id;
@@ -234,26 +264,36 @@ class GuideViewportManager {
     next.add(id);
     if (next.size > MAX_MOUNTED_CODE_VIEWS) {
       const eviction = this.farthestMountedFrom(id, next);
-      if (eviction) next.delete(eviction);
+      if (eviction) {
+        next.delete(eviction);
+      }
     }
     this.setMounted(next);
 
-    if (this.forceTimer) clearTimeout(this.forceTimer);
+    if (this.forceTimer) {
+      clearTimeout(this.forceTimer);
+    }
     this.forceTimer = setTimeout(() => {
-      if (this.forcedId === id) this.forcedId = null;
+      if (this.forcedId === id) {
+        this.forcedId = null;
+      }
       this.forceTimer = null;
       this.reconcile();
     }, FORCE_MOUNT_MS);
   };
 
-  private handleIntersections = (
+  private readonly handleIntersections = (
     changes: IntersectionObserverEntry[]
   ): void => {
     for (const change of changes) {
-      if (!(change.target instanceof HTMLElement)) continue;
+      if (!(change.target instanceof HTMLElement)) {
+        continue;
+      }
       const id = this.elementIds.get(change.target);
       const entry = id ? this.entries.get(id) : undefined;
-      if (entry) entry.near = change.isIntersecting;
+      if (entry) {
+        entry.near = change.isIntersecting;
+      }
     }
     if (this.fastScrolling) {
       this.scheduleIdleReconcile();
@@ -262,7 +302,7 @@ class GuideViewportManager {
     }
   };
 
-  private handleOuterScroll = (): void => {
+  private readonly handleOuterScroll = (): void => {
     const now = performance.now();
     const scrollTop = this.readScrollTop();
     const elapsed = Math.max(1, now - this.lastScrollAt);
@@ -271,12 +311,17 @@ class GuideViewportManager {
     this.lastScrollAt = now;
     this.fastScrolling = velocity >= FAST_SCROLL_VELOCITY_PX_PER_MS;
 
-    if (this.fastScrolling) this.scheduleIdleReconcile();
-    else this.scheduleReconcile();
+    if (this.fastScrolling) {
+      this.scheduleIdleReconcile();
+    } else {
+      this.scheduleReconcile();
+    }
   };
 
   private scheduleIdleReconcile(): void {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+    }
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
       this.fastScrolling = false;
@@ -285,10 +330,14 @@ class GuideViewportManager {
   }
 
   private scheduleReconcile(): void {
-    if (this.reconcileRaf != null) return;
+    if (this.reconcileRaf != null) {
+      return;
+    }
     this.reconcileRaf = requestAnimationFrame(() => {
       this.reconcileRaf = null;
-      if (!this.fastScrolling) this.reconcile();
+      if (!this.fastScrolling) {
+        this.reconcile();
+      }
     });
   }
 
@@ -315,12 +364,18 @@ class GuideViewportManager {
 
     // Before the first observer delivery, retain the tiny eager seed rather
     // than flashing every CodeView off and back on.
-    if (candidates.length === 0 && this.mounted.size > 0) return;
+    if (candidates.length === 0 && this.mounted.size > 0) {
+      return;
+    }
 
     const next = new Set<string>();
     for (const id of this.pinned) {
-      if (next.size >= MAX_MOUNTED_CODE_VIEWS) break;
-      if (this.entries.has(id)) next.add(id);
+      if (next.size >= MAX_MOUNTED_CODE_VIEWS) {
+        break;
+      }
+      if (this.entries.has(id)) {
+        next.add(id);
+      }
     }
     if (
       this.forcedId &&
@@ -330,7 +385,9 @@ class GuideViewportManager {
       next.add(this.forcedId);
     }
     for (const candidate of candidates) {
-      if (next.size >= MAX_MOUNTED_CODE_VIEWS) break;
+      if (next.size >= MAX_MOUNTED_CODE_VIEWS) {
+        break;
+      }
       next.add(candidate.id);
     }
     this.setMounted(next);
@@ -343,38 +400,55 @@ class GuideViewportManager {
     const rootRect = this.getRootRect();
     let farthest: { id: string; distance: number } | null = null;
     for (const id of ids) {
-      if (id === protectedId || this.pinned.has(id)) continue;
+      if (id === protectedId || this.pinned.has(id)) {
+        continue;
+      }
       const entry = this.entries.get(id);
-      if (!entry) return id;
+      if (!entry) {
+        return id;
+      }
       const distance = this.distanceFromViewport(
         entry.element.getBoundingClientRect(),
         rootRect
       );
-      if (!farthest || distance > farthest.distance)
+      if (!farthest || distance > farthest.distance) {
         farthest = { id, distance };
+      }
     }
     return farthest?.id ?? null;
   }
 
   private setMounted(next: Set<string>): void {
-    if (setEquals(this.mounted, next)) return;
+    if (setEquals(this.mounted, next)) {
+      return;
+    }
     const changed = new Set<string>();
     for (const id of this.mounted) {
-      if (!next.has(id)) changed.add(id);
+      if (!next.has(id)) {
+        changed.add(id);
+      }
     }
     for (const id of next) {
-      if (!this.mounted.has(id)) changed.add(id);
+      if (!this.mounted.has(id)) {
+        changed.add(id);
+      }
     }
     this.mounted = next;
-    for (const id of changed) this.notify(id);
+    for (const id of changed) {
+      this.notify(id);
+    }
   }
 
   private notify(id: string): void {
-    for (const subscriber of this.subscribers.get(id) ?? []) subscriber();
+    for (const subscriber of this.subscribers.get(id) ?? []) {
+      subscriber();
+    }
   }
 
   private getRootRect(): DOMRectReadOnly {
-    if (this.scrollRoot) return this.scrollRoot.getBoundingClientRect();
+    if (this.scrollRoot) {
+      return this.scrollRoot.getBoundingClientRect();
+    }
     return new DOMRectReadOnly(0, 0, window.innerWidth, window.innerHeight);
   }
 
@@ -382,8 +456,12 @@ class GuideViewportManager {
     rect: DOMRectReadOnly,
     root: DOMRectReadOnly
   ): number {
-    if (rect.bottom < root.top) return root.top - rect.bottom;
-    if (rect.top > root.bottom) return rect.top - root.bottom;
+    if (rect.bottom < root.top) {
+      return root.top - rect.bottom;
+    }
+    if (rect.top > root.bottom) {
+      return rect.top - root.bottom;
+    }
     const rectCenter = rect.top + rect.height / 2;
     const rootCenter = root.top + root.height / 2;
     return Math.abs(rectCenter - rootCenter) * 0.1;
@@ -399,11 +477,17 @@ class GuideViewportManager {
     const scrollTarget: EventTarget = this.scrollRoot ?? window;
     scrollTarget.removeEventListener("scroll", this.handleOuterScroll);
     this.scrollRoot = null;
-    if (this.reconcileRaf != null) cancelAnimationFrame(this.reconcileRaf);
+    if (this.reconcileRaf != null) {
+      cancelAnimationFrame(this.reconcileRaf);
+    }
     this.reconcileRaf = null;
-    if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+    }
     this.idleTimer = null;
-    if (this.forceTimer) clearTimeout(this.forceTimer);
+    if (this.forceTimer) {
+      clearTimeout(this.forceTimer);
+    }
     this.forceTimer = null;
     this.forcedId = null;
     this.fastScrolling = false;
@@ -444,10 +528,11 @@ export function useGuideFileWindow(
   requestMount: () => void;
 } {
   const manager = useContext(GuideViewportContext);
-  if (!manager)
+  if (!manager) {
     throw new Error(
       "useGuideFileWindow must be used within GuideViewportProvider"
     );
+  }
 
   const subscribe = useCallback(
     (callback: Subscriber) => manager.subscribe(id, callback),
@@ -456,19 +541,22 @@ export function useGuideFileWindow(
   const getSnapshot = useCallback(() => manager.isMounted(id), [manager, id]);
   const mounted = useSyncExternalStore(subscribe, getSnapshot, () => false);
   const register = useCallback(
-    (element: HTMLElement | null) => manager.register(id, element),
+    (element: HTMLElement | null) => {
+      manager.register(id, element);
+    },
     [manager, id]
   );
-  const requestMount = useCallback(
-    () => manager.requestMount(id),
-    [manager, id]
-  );
+  const requestMount = useCallback(() => {
+    manager.requestMount(id);
+  }, [manager, id]);
 
   // The guide has one focus arbiter. Keeping that file pinned preserves any
   // portaled annotation composer and its draft-owning CodeView during scrolling.
   useEffect(() => {
     manager.setPinned(id, pinned);
-    return () => manager.setPinned(id, false);
+    return () => {
+      manager.setPinned(id, false);
+    };
   }, [manager, id, pinned]);
 
   return { mounted, register, requestMount };

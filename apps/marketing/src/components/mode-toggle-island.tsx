@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from "react";
 type Theme = "dark" | "light" | "system";
 
 function getCookie(key: string): string | null {
-  const match = document.cookie.match(new RegExp(`(?:^|; )${key}=([^;]*)`));
+  const match = new RegExp(`(?:^|; )${key}=([^;]*)`).exec(document.cookie);
   return match ? decodeURIComponent(match[1]) : null;
 }
 
@@ -37,11 +37,17 @@ export default function ModeToggleIsland() {
   }, [theme]);
 
   useEffect(() => {
-    if (theme !== "system") return;
+    if (theme !== "system") {
+      return;
+    }
     const mq = window.matchMedia("(prefers-color-scheme: light)");
-    const handler = () => applyTheme("system");
+    const handler = () => {
+      applyTheme("system");
+    };
     mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
+    return () => {
+      mq.removeEventListener("change", handler);
+    };
   }, [theme]);
 
   useEffect(() => {
@@ -51,7 +57,9 @@ export default function ModeToggleIsland() {
       }
     };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    return () => {
+      document.removeEventListener("mousedown", handler);
+    };
   }, []);
 
   const handleSelect = (t: Theme) => {
@@ -63,7 +71,9 @@ export default function ModeToggleIsland() {
   return (
     <div className="relative" ref={ref}>
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          setIsOpen(!isOpen);
+        }}
         className="text-muted-foreground hover:text-foreground hover:bg-muted rounded-md p-1.5 transition-colors"
         title="Toggle theme"
       >
@@ -95,7 +105,9 @@ export default function ModeToggleIsland() {
           {(["light", "dark", "system"] as const).map((t) => (
             <button
               key={t}
-              onClick={() => handleSelect(t)}
+              onClick={() => {
+                handleSelect(t);
+              }}
               className={`w-full px-3 py-1.5 text-left text-xs capitalize transition-colors ${
                 theme === t
                   ? "text-primary bg-primary/10 font-medium"

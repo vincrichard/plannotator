@@ -22,15 +22,15 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  createAnnotateDraftSession,
-  type AnnotateDraftSession,
-} from "@plannotator/shared/annotate-draft";
+import { createAnnotateDraftSession } from "@plannotator/shared/annotate-draft";
+import type { AnnotateDraftSession } from "@plannotator/shared/annotate-draft";
 import { contentHash } from "@plannotator/shared/draft";
 import { useAnnotationDraft } from "@plannotator/ui/hooks/use-annotation-draft";
-import { AnnotationType, type Annotation } from "@plannotator/ui/types";
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation } from "@plannotator/ui/types";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const originalFetch = globalThis.fetch;
@@ -39,14 +39,23 @@ let tempDir: string | null = null;
 let root: Root | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   globalThis.fetch = originalFetch;
-  if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
-  if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+  if (savedDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+  }
+  if (tempDir) {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
   tempDir = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 const comment = (id: string): Annotation => ({
@@ -74,7 +83,9 @@ function Harness({ annotations }: { annotations: Annotation[] }) {
 }
 
 const tick = (ms: number) =>
-  act(async () => new Promise<void>((r) => setTimeout(r, ms)));
+  act(async () => {
+    await new Promise<void>((r) => setTimeout(r, ms));
+  });
 
 function sandboxFile(): string {
   tempDir = realpathSync(
@@ -92,7 +103,9 @@ function serve(session: AnnotateDraftSession): number[] {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     const method = (init?.method ?? "GET").toUpperCase();
-    if (url.pathname !== "/api/draft") return Response.json({});
+    if (url.pathname !== "/api/draft") {
+      return Response.json({});
+    }
     if (method === "POST") {
       const body = JSON.parse(String(init?.body));
       posted.push(body.draftGeneration);
@@ -112,7 +125,7 @@ function serve(session: AnnotateDraftSession): number[] {
 
 async function mountHarness(): Promise<void> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<Harness annotations={[]} />);
@@ -212,9 +225,10 @@ describe.if(hasDom)("session draft saves the server refuses", () => {
       filePath,
     }).load();
     expect(kept.found).toBe(true);
-    if (kept.found)
+    if (kept.found) {
       expect((kept.draft.annotations as Annotation[]).map((a) => a.id)).toEqual(
         ["typed-at-close"]
       );
+    }
   });
 });

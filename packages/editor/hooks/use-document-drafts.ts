@@ -18,19 +18,14 @@ import type { ViewerHandle } from "@plannotator/ui/components/viewer";
 import type { FeedbackDocuments } from "@plannotator/ui/hooks/use-linked-doc";
 import type { Annotation, ImageAttachment } from "@plannotator/ui/types";
 import { annotationOwnsHighlight } from "@plannotator/ui/utils/annotation-owns-highlight";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 
 import {
   documentDraftAdditions,
   planDocumentDraftWrites,
-  type DocumentDraftState,
 } from "../document-drafts";
+import type { DocumentDraftState } from "../document-drafts";
 
 const DEBOUNCE_MS = 500;
 const HIGHLIGHT_REAPPLY_DELAY = 100;
@@ -104,7 +99,7 @@ export function useDocumentDrafts(
       path: string,
       saved: { annotations: unknown; globalAttachments: unknown }
     ) => {
-      const current = latest.current;
+      const { current } = latest;
       if (current.activePath === path) {
         const additions = documentDraftAdditions(
           {
@@ -115,7 +110,9 @@ export function useDocumentDrafts(
         );
         const count =
           additions.annotations.length + additions.globalAttachments.length;
-        if (count === 0) return;
+        if (count === 0) {
+          return;
+        }
         current.onBeforeMerge?.();
         const merged = [...current.annotations, ...additions.annotations];
         current.setAnnotations(merged);
@@ -146,20 +143,27 @@ export function useDocumentDrafts(
         added = additions.annotations.length;
         return added > 0 ? [...held, ...additions.annotations] : held;
       });
-      if (added > 0) current.onRestored?.(path, added);
+      if (added > 0) {
+        current.onRestored?.(path, added);
+      }
     },
     []
   );
 
   // Read a document's saved copy the first time it is opened.
   useEffect(() => {
-    if (!enabled || !activePath) return;
-    if (rootPath && activePath === rootPath) return;
+    if (!enabled || !activePath) {
+      return;
+    }
+    if (rootPath && activePath === rootPath) {
+      return;
+    }
     if (
       loadedRef.current.has(activePath) ||
       inFlightRef.current.has(activePath)
-    )
+    ) {
       return;
+    }
     const path = activePath;
     inFlightRef.current.add(path);
     fetch(`/api/draft/document?path=${encodeURIComponent(path)}`)
@@ -175,12 +179,16 @@ export function useDocumentDrafts(
           );
           return;
         }
-        if (!res.ok) return; // retried the next time the document opens
+        if (!res.ok) {
+          return;
+        } // retried the next time the document opens
         const body = (await res.json().catch(() => null)) as {
           annotations?: unknown;
           globalAttachments?: unknown;
         } | null;
-        if (!body) return;
+        if (!body) {
+          return;
+        }
         loadedRef.current.add(path);
         // The copy is what the server holds now: sending it back unchanged is
         // pointless, and anything the merge adds still differs from it.
@@ -203,12 +211,14 @@ export function useDocumentDrafts(
   }, [enabled, activePath, rootPath, mergeSaved]);
 
   const writeNow = useCallback((keepalive: boolean) => {
-    if (!canWriteRef.current || closedRef.current) return;
+    if (!canWriteRef.current || closedRef.current) {
+      return;
+    }
     if (writingRef.current) {
       rerunRef.current = true;
       return;
     }
-    const current = latest.current;
+    const { current } = latest;
     const { documents } = current.getFeedbackDocuments();
     const states = new Map<string, DocumentDraftState>();
     for (const [path, state] of documents) {
@@ -223,7 +233,9 @@ export function useDocumentDrafts(
       loaded: loadedRef.current,
       rootPath: current.rootPath,
     });
-    if (writes.length === 0) return;
+    if (writes.length === 0) {
+      return;
+    }
     writingRef.current = true;
     fetch("/api/draft/document", {
       method: "POST",
@@ -257,7 +269,9 @@ export function useDocumentDrafts(
       }
       return;
     }
-    if (timerRef.current) clearTimeout(timerRef.current);
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
       writeNow(false);
@@ -267,25 +281,33 @@ export function useDocumentDrafts(
   // Flush a pending write when the page is hidden or closed.
   useEffect(() => {
     const flush = () => {
-      if (timerRef.current === null) return;
+      if (timerRef.current === null) {
+        return;
+      }
       clearTimeout(timerRef.current);
       timerRef.current = null;
       writeNow(true);
     };
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") flush();
+      if (document.visibilityState === "hidden") {
+        flush();
+      }
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", flush);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", flush);
-      if (timerRef.current) clearTimeout(timerRef.current);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
     };
   }, [writeNow]);
 
   const flushPendingWrite = useCallback(() => {
-    if (timerRef.current === null) return;
+    if (timerRef.current === null) {
+      return;
+    }
     clearTimeout(timerRef.current);
     timerRef.current = null;
     writeNow(false);

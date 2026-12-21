@@ -31,23 +31,29 @@ export const CompactPlanStage: React.FC<CompactPlanStageProps> = ({
   }, []);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented) {
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       onClose();
       return;
     }
-    if (event.key !== "Tab") return;
+    if (event.key !== "Tab") {
+      return;
+    }
 
-    const focusable = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>(
+    const focusable = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>(
         'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
-      )
-    );
+      ),
+    ];
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
-    if (!first || !last) return;
+    if (!first || !last) {
+      return;
+    }
 
     if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();

@@ -3,16 +3,18 @@
  */
 
 import {
-  type CodeNavCorpus,
-  type CodeNavRequest,
-  type CodeNavRuntime,
-  type CodeNavResponse,
-  type CodeNavHoverResponse,
   CODE_NAV_MAX_FILE_BYTES,
   resolveCodeNav,
   resolveCodeNavHover,
   validateCodeNavRequest,
   extractChangedFiles,
+} from "@plannotator/shared/code-nav";
+import type {
+  CodeNavCorpus,
+  CodeNavRequest,
+  CodeNavRuntime,
+  CodeNavResponse,
+  CodeNavHoverResponse,
 } from "@plannotator/shared/code-nav";
 import { readContainedText } from "@plannotator/shared/patch-backing";
 
@@ -53,7 +55,9 @@ const bunCodeNavRuntime: CodeNavRuntime = {
       proc.exited,
     ]);
 
-    if (timer) clearTimeout(timer);
+    if (timer) {
+      clearTimeout(timer);
+    }
     return {
       stdout,
       stderr,
@@ -92,9 +96,12 @@ export async function handleCodeNavResolve(
     );
 
     return Response.json(result);
-  } catch (err) {
+  } catch (error) {
     return Response.json(
-      { error: err instanceof Error ? err.message : "Code navigation failed" },
+      {
+        error:
+          error instanceof Error ? error.message : "Code navigation failed",
+      },
       { status: 500 }
     );
   }
@@ -125,9 +132,12 @@ export async function handleCodeNavHover(
     );
 
     return Response.json(result);
-  } catch (err) {
+  } catch (error) {
     return Response.json(
-      { error: err instanceof Error ? err.message : "Code navigation failed" },
+      {
+        error:
+          error instanceof Error ? error.message : "Code navigation failed",
+      },
       { status: 500 }
     );
   }

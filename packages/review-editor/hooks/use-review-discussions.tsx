@@ -13,8 +13,8 @@ import React, {
   useMemo,
   useRef,
   useState,
-  type RefObject,
 } from "react";
+import type { RefObject } from "react";
 
 import type {
   ReviewDiscussion,
@@ -57,9 +57,11 @@ export function useReviewDiscussionState(
   const [error, setError] = useState<string>();
   const storageKey = `review-discussion-drafts:${logicalReviewId ?? `${location.pathname}:${currentServerSession() ?? "loading"}`}`;
   const readDraft = (suffix = "") => {
-    if (!logicalReviewId) return sessionStorage.getItem(storageKey + suffix);
+    if (!logicalReviewId) {
+      return sessionStorage.getItem(storageKey + suffix);
+    }
     const entries = [...durableDiscussionDrafts]
-      .filter(([key]) => key.startsWith(suffix + "/"))
+      .filter(([key]) => key.startsWith(`${suffix}/`))
       .map(([key, value]) => [key.slice(suffix.length + 1), JSON.parse(value)]);
     return JSON.stringify(
       suffix === ":messages" ? entries : Object.fromEntries(entries)
@@ -70,12 +72,15 @@ export function useReviewDiscussionState(
       const parsed = JSON.parse(value);
       const entries: [string, unknown][] =
         suffix === ":messages" ? parsed : Object.entries(parsed);
-      const keys = new Set(entries.map(([key]) => suffix + "/" + key));
-      for (const key of durableDiscussionDrafts.keys())
-        if (key.startsWith(suffix + "/") && !keys.has(key))
+      const keys = new Set(entries.map(([key]) => `${suffix}/${key}`));
+      for (const key of durableDiscussionDrafts.keys()) {
+        if (key.startsWith(`${suffix}/`) && !keys.has(key)) {
           durableDiscussionDrafts.delete(key);
-      for (const [key, item] of entries)
-        durableDiscussionDrafts.set(suffix + "/" + key, JSON.stringify(item));
+        }
+      }
+      for (const [key, item] of entries) {
+        durableDiscussionDrafts.set(`${suffix}/${key}`, JSON.stringify(item));
+      }
     }
     try {
       sessionStorage.setItem(storageKey + suffix, value);
@@ -149,27 +154,38 @@ export function useReviewDiscussionState(
   const refresh = useCallback(async () => {
     const before = revision.current;
     const response = await fetch("/api/review-discussions").catch(() => {
-      if (mounted.current) setDisconnected(true);
+      if (mounted.current) {
+        setDisconnected(true);
+      }
       throw new Error(disconnectedMessage);
     });
     if (response.status === 410) {
-      if (mounted.current) markEnded();
+      if (mounted.current) {
+        markEnded();
+      }
       return;
     }
-    if (response.status === 404) return;
+    if (response.status === 404) {
+      return;
+    }
     if (!response.ok) {
-      if (mounted.current) setDisconnected(true);
+      if (mounted.current) {
+        setDisconnected(true);
+      }
       throw new Error(disconnectedMessage);
     }
-    if (mounted.current) setDisconnected(false);
+    if (mounted.current) {
+      setDisconnected(false);
+    }
     const next: ReviewDiscussionsSnapshot = await response.json();
-    if (mounted.current && before === revision.current)
+    if (mounted.current && before === revision.current) {
       setState((previous) =>
         (next.version ?? 0) < (previous.version ?? 0) ||
         JSON.stringify(previous) === JSON.stringify(next)
           ? previous
           : next
       );
+    }
   }, [markEnded]);
   useEffect(() => {
     mounted.current = true;
@@ -179,9 +195,13 @@ export function useReviewDiscussionState(
       try {
         await refresh();
       } catch {
-        if (!cancelled) setDisconnected(true);
+        if (!cancelled) {
+          setDisconnected(true);
+        }
       }
-      if (!cancelled && !endedRef.current) timer = setTimeout(poll, 1000);
+      if (!cancelled && !endedRef.current) {
+        timer = setTimeout(poll, 1000);
+      }
     };
     void poll();
     return () => {
@@ -192,7 +212,9 @@ export function useReviewDiscussionState(
   }, [refresh]);
   const request = useCallback(
     async (path: string, method: string, body: object) => {
-      if (endedRef.current) throw new Error(endedMessage);
+      if (endedRef.current) {
+        throw new Error(endedMessage);
+      }
       revision.current++;
       setError(undefined);
       const response = await fetch(`/api/review-discussions${path}`, {
@@ -207,14 +229,16 @@ export function useReviewDiscussionState(
         markEnded();
         throw new Error(endedMessage);
       }
-      if (await noteServerSessionMismatch(response))
+      if (await noteServerSessionMismatch(response)) {
         throw new Error(
           "This address now belongs to a different review. Your question was not sent. Copy it before reloading."
         );
-      if (response.status === 401 || response.status === 403)
+      }
+      if (response.status === 401 || response.status === 403) {
         throw new Error(
           "Review access was lost. Your question is kept; reopen the original private access link."
         );
+      }
       const result = await response.json().catch(() => {
         throw new Error(disconnectedMessage);
       });
@@ -225,8 +249,9 @@ export function useReviewDiscussionState(
         markEnded();
         throw new Error(endedMessage);
       }
-      if (!response.ok)
+      if (!response.ok) {
         throw new Error(result.error ?? "Could not save discussion");
+      }
       revision.current++;
       try {
         await refresh();
@@ -277,12 +302,12 @@ export function useReviewDiscussionState(
           return next;
         });
         return true;
-      } catch (cause) {
+      } catch (error_) {
         saveFailedQuestions((previous) => ({
           ...previous,
           [question.id]: question,
         }));
-        setError(cause instanceof Error ? cause.message : String(cause));
+        setError(error_ instanceof Error ? error_.message : String(error_));
         return false;
       }
     },
@@ -338,7 +363,7 @@ export function useReviewDiscussionState(
           ? state.threads.find((thread) => thread.id === id)?.messages.at(-1)
               ?.id
           : undefined;
-      return request(`/${encodeURIComponent(id)}`, "PATCH", {
+      return await request(`/${encodeURIComponent(id)}`, "PATCH", {
         action,
         text,
         messageId,
@@ -347,7 +372,7 @@ export function useReviewDiscussionState(
     [request, state.threads]
   );
   const setDraft = useCallback(
-    (id: string, text: string) =>
+    (id: string, text: string) => {
       setDrafts((previous) => {
         const next = { ...previous, [id]: text };
         try {
@@ -356,18 +381,17 @@ export function useReviewDiscussionState(
           /* Keep the in-memory draft when storage is unavailable. */
         }
         return next;
-      }),
+      });
+    },
     [storageKey]
   );
-  const markRead = useCallback(
-    (thread: ReviewDiscussion) =>
-      setSeen((previous) =>
-        previous[thread.id] === thread.updatedAt
-          ? previous
-          : { ...previous, [thread.id]: thread.updatedAt }
-      ),
-    []
-  );
+  const markRead = useCallback((thread: ReviewDiscussion) => {
+    setSeen((previous) =>
+      previous[thread.id] === thread.updatedAt
+        ? previous
+        : { ...previous, [thread.id]: thread.updatedAt }
+    );
+  }, []);
   const markers = useMemo<CodeAnnotation[]>(
     () =>
       state.threads
@@ -474,7 +498,9 @@ export function useDiscussionCommentRecovery({
 }) {
   const recoveredIds = useRef(new Set<string>());
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      return;
+    }
     const recovered = threads.flatMap((thread) => {
       const { annotation } = thread;
       if (
@@ -482,8 +508,9 @@ export function useDiscussionCommentRecovery({
         !annotation ||
         thread.conversionSaved ||
         recoveredIds.current.has(thread.id)
-      )
+      ) {
         return [];
+      }
       recoveredIds.current.add(thread.id);
       return annotations.current.some(
         (existing) => existing.id === annotation.id

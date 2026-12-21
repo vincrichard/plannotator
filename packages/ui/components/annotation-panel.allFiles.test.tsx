@@ -16,9 +16,11 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import type { AnnotationDocumentGroup } from "../utils/annotation-scope";
 import { AnnotationPanel } from "./annotation-panel";
 
@@ -67,9 +69,9 @@ let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(ui);
   });
 }
@@ -77,13 +79,15 @@ async function mount(ui: React.ReactElement): Promise<void> {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 function card(id: string): HTMLElement | null {
@@ -91,9 +95,9 @@ function card(id: string): HTMLElement | null {
 }
 
 function deleteButtonOf(id: string): HTMLButtonElement | undefined {
-  return Array.from(
-    card(id)?.querySelectorAll<HTMLButtonElement>("button") ?? []
-  ).find((b) => b.getAttribute("title") === "Delete annotation");
+  return [
+    ...(card(id)?.querySelectorAll<HTMLButtonElement>("button") ?? []),
+  ].find((b) => b.getAttribute("title") === "Delete annotation");
 }
 
 function scopeButton(scope: "current" | "all"): HTMLButtonElement | null {
@@ -122,9 +126,9 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
     expect(card("other-1")).not.toBeNull();
     expect(card("other-2")).not.toBeNull();
 
-    const sections = Array.from(
-      document.querySelectorAll("[data-annotation-group]")
-    ).map((el) => el.getAttribute("data-annotation-group"));
+    const sections = [
+      ...document.querySelectorAll("[data-annotation-group]"),
+    ].map((el) => el.getAttribute("data-annotation-group"));
     expect(sections).toEqual([OPEN_PATH, OTHER_PATH]);
   });
 
@@ -146,13 +150,17 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
       />
     );
 
-    await act(async () => deleteButtonOf("other-1")!.click());
+    await act(async () => {
+      deleteButtonOf("other-1").click();
+    });
     expect(onDeleteInDocument).toHaveBeenCalledTimes(1);
     expect(onDeleteInDocument.mock.calls[0]).toEqual([OTHER_PATH, "other-1"]);
     expect(onDelete).not.toHaveBeenCalled();
 
     // A card in the open document keeps the incumbent path.
-    await act(async () => deleteButtonOf("open-1")!.click());
+    await act(async () => {
+      deleteButtonOf("open-1").click();
+    });
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onDeleteInDocument).toHaveBeenCalledTimes(1);
   });
@@ -175,11 +183,15 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
       />
     );
 
-    await act(async () => card("other-2")!.click());
+    await act(async () => {
+      card("other-2").click();
+    });
     expect(onSelectInDocument.mock.calls[0]).toEqual([OTHER_PATH, "other-2"]);
     expect(onSelect).not.toHaveBeenCalled();
 
-    await act(async () => card("open-1")!.click());
+    await act(async () => {
+      card("open-1").click();
+    });
     expect(onSelect.mock.calls[0]).toEqual(["open-1"]);
   });
 
@@ -200,9 +212,11 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
 
     const header = document.querySelector<HTMLButtonElement>(
       `[data-annotation-group="${OTHER_PATH}"] button`
-    )!;
+    );
     expect(header.getAttribute("aria-expanded")).toBe("true");
-    await act(async () => header.click());
+    await act(async () => {
+      header.click();
+    });
     expect(card("other-1")).toBeNull();
     // The open document is untouched by a collapse elsewhere.
     expect(card("open-1")).not.toBeNull();
@@ -229,7 +243,9 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
 
     // "This file" is the live view: only the open document's card is rendered.
     expect(card("other-1")).toBeNull();
-    await act(async () => scopeButton("all")!.click());
+    await act(async () => {
+      scopeButton("all").click();
+    });
     expect(onAnnotationScopeChange.mock.calls).toEqual([["all"]]);
     expect(onDelete).not.toHaveBeenCalled();
     expect(onEdit).not.toHaveBeenCalled();
@@ -262,7 +278,9 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
       '[data-annotation-view-all="true"]'
     );
     expect(viewAll).not.toBeNull();
-    await act(async () => viewAll!.click());
+    await act(async () => {
+      viewAll.click();
+    });
     expect(onAnnotationScopeChange.mock.calls).toEqual([["all"]]);
   });
 
@@ -283,11 +301,13 @@ describe.if(hasDom)("AnnotationPanel all-files view", () => {
 
     expect(document.querySelector("[data-annotation-scope-toggle]")).toBeNull();
     expect(document.querySelector("[data-annotation-group]")).toBeNull();
-    const legacy = Array.from(document.querySelectorAll("button")).find((b) =>
+    const legacy = [...document.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("in 1 other file")
     );
     expect(legacy).toBeDefined();
-    await act(async () => legacy!.click());
+    await act(async () => {
+      legacy.click();
+    });
     expect(onOtherFileAnnotationsClick).toHaveBeenCalledTimes(1);
   });
 });

@@ -58,12 +58,12 @@ import { INBOX_BRIDGE_POLL_PATH } from "../packages/shared/inbox/connection";
 import { InboxStore } from "../packages/shared/inbox/store";
 import { refuseRealDataDir } from "../tests/helpers/real-data-dir";
 
-type Agent = {
+interface Agent {
   kind: "agent";
   host: string;
   session: string;
   name: string | null;
-};
+}
 
 const CLAUDE: Agent = {
   kind: "agent",
@@ -209,16 +209,20 @@ const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
     let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xed_b8_83_20 ^ (c >>> 1) : c >>> 1;
+    }
     table[n] = c >>> 0;
   }
   return table;
 })();
 
 function crc32(bytes: Buffer): number {
-  let c = 0xffffffff;
-  for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
+  let c = 0xff_ff_ff_ff;
+  for (const byte of bytes) {
+    c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xff_ff_ff_ff) >>> 0;
 }
 
 /** A git repository at `src/<folder>` (a project root, as an agent's project_path resolves). */
@@ -261,10 +265,11 @@ export async function seedWorstCase(options: {
   const dataDir = resolve(
     refuseRealDataDir(options.dataDir, "inbox-worst-case")
   );
-  if (existsSync(join(dataDir, "inbox", "inbox.json")))
+  if (existsSync(join(dataDir, "inbox", "inbox.json"))) {
     throw new Error(
       `${dataDir} already has an Inbox: seed a fresh scratch data dir, before the Inbox starts`
     );
+  }
   mkdirSync(dataDir, { recursive: true });
   const src = resolve(options.src ?? join(dirname(dataDir), "src"));
   const today = options.now ?? new Date();
@@ -275,7 +280,7 @@ export async function seedWorstCase(options: {
   };
   // Successive lines a few seconds apart, so sections sort as they were written.
   const tick = () => {
-    clock = new Date(clock.getTime() + 5_000);
+    clock = new Date(clock.getTime() + 5000);
   };
   const daysAgo = (days: number, hour = 20, minute = 22) =>
     new Date(
@@ -503,7 +508,7 @@ export async function seedWorstCase(options: {
   const changedPath = join(docs, files.changed);
   writeFileSync(
     changedPath,
-    `${readFileSync(changedPath, "utf8")}\n\nEdited after it was sent: retries stop after five attempts.\n`
+    `${readFileSync(changedPath, "utf-8")}\n\nEdited after it was sent: retries stop after five attempts.\n`
   );
   // Sent two days ago and edited yesterday: every "when" about it names its day.
   const edited = daysAgo(1, 11, 4);
@@ -522,7 +527,7 @@ export async function seedWorstCase(options: {
     author: { ...PI, session: "ses_wc_longfile" },
     body: "The reconciliation file, final version.",
     subject: "Reconciliation file",
-    attachments: [longOnly!],
+    attachments: [longOnly],
   }).message.thread_id;
 
   // A thread read once, then eight new messages: on a phone "↓ N new" shows while they are below the view.
@@ -534,13 +539,14 @@ export async function seedWorstCase(options: {
   );
   threads.pill = first.thread_id;
   store.markSeen(first.thread_id, store.messageCursor(first.id) ?? undefined);
-  for (let n = 1; n <= 8; n++)
+  for (let n = 1; n <= 8; n++) {
     send(
       "long",
       CODEX,
       `Load test step ${n}: ${"p95 latency held under 400 ms while the refund worker drained its queue. ".repeat(3)}`,
       { thread: "load-test" }
     );
+  }
 
   // A message with a table and a tall screenshot, under a long thread name.
   const shots = join(roots.billing, "shots");
@@ -580,7 +586,7 @@ export async function seedWorstCase(options: {
     }
   );
   threads.replaced = old.thread_id;
-  const oldKey = store.questionsOf(old.id)[0]!.key;
+  const oldKey = store.questionsOf(old.id)[0].key;
   send(
     "billing",
     CLAUDE,
@@ -770,7 +776,7 @@ export async function seedWorstCase(options: {
       ...FIXTURE_V1_LOCAL.guide,
       sections: [
         {
-          ...FIXTURE_V1_LOCAL.guide.sections[0]!,
+          ...FIXTURE_V1_LOCAL.guide.sections[0],
           overview:
             "## Why it matters\n\nThe refresh function now rejects a missing token instead of echoing it back.",
         },
@@ -783,10 +789,11 @@ export async function seedWorstCase(options: {
     { snapshot: guideSnapshot },
     roots.billing
   );
-  if (!checkedGuide.ok)
+  if (!checkedGuide.ok) {
     throw new Error(
       `the seed's guided review is invalid: ${checkedGuide.error}`
     );
+  }
   const described = describeInboxGuide(
     checkedGuide.snapshot,
     inboxGuideInputHash({ snapshot: guideSnapshot })
@@ -801,7 +808,7 @@ export async function seedWorstCase(options: {
   writeBlob(
     store.dir,
     described.ref.sha256,
-    Buffer.from(described.text, "utf8")
+    Buffer.from(described.text, "utf-8")
   );
   threads.guide = guideMessage.thread_id;
 
@@ -829,7 +836,7 @@ export async function seedWorstCase(options: {
     { subject: "Idempotency cache and paging" }
   );
   threads.cards = cardsMessage.thread_id;
-  const paging = store.questionsOf(cardsMessage.id)[1]!;
+  const paging = store.questionsOf(cardsMessage.id)[1];
   tick();
   store.savePicks(cardsMessage.id, [
     {
@@ -904,7 +911,7 @@ export class LiveSessions {
     host = "claude-code"
   ) {
     const started = Date.now() - 60 * 60_000;
-    for (let n = 0; n < count; n++)
+    for (let n = 0; n < count; n++) {
       this.loops.push(
         this.run(
           `ses_wc_live_${String(n).padStart(2, "0")}`,
@@ -913,6 +920,7 @@ export class LiveSessions {
           started + n * 60_000
         )
       );
+    }
   }
 
   private async run(
@@ -923,7 +931,7 @@ export class LiveSessions {
   ): Promise<void> {
     while (!this.stopped) {
       const { port, token } = JSON.parse(
-        readFileSync(join(this.dataDir, "inbox", "inbox.json"), "utf8")
+        readFileSync(join(this.dataDir, "inbox", "inbox.json"), "utf-8")
       ) as { port: number; token: string };
       await fetch(`http://127.0.0.1:${port}${INBOX_BRIDGE_POLL_PATH}`, {
         method: "POST",
@@ -934,7 +942,7 @@ export class LiveSessions {
         body: JSON.stringify({
           session,
           host,
-          waitMs: 1_000,
+          waitMs: 1000,
           project_path: projectPath,
           started_at: startedAt,
           busy: false,
@@ -954,7 +962,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const flag = (name: string) => {
     const i = args.indexOf(name);
-    return i >= 0 ? args[i + 1] : undefined;
+    return i === -1 ? undefined : args[i + 1];
   };
   const dataDir = flag("--data-dir");
   if (!dataDir) {
@@ -976,7 +984,7 @@ async function main(): Promise<void> {
 if (
   typeof (globalThis as { Bun?: unknown }).Bun !== "undefined" &&
   process.argv[1] &&
-  /inbox-worst-case\.ts$/.test(process.argv[1])
+  process.argv[1].endsWith("inbox-worst-case.ts")
 ) {
   main().catch((error) => {
     process.stderr.write(

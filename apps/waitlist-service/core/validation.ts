@@ -77,9 +77,13 @@ export class ValidationError extends Error {
 }
 
 function trimStr(v: unknown, max: number): string | null {
-  if (typeof v !== "string") return null;
+  if (typeof v !== "string") {
+    return null;
+  }
   const s = v.trim();
-  if (!s) return null;
+  if (!s) {
+    return null;
+  }
   return s.slice(0, max);
 }
 
@@ -113,12 +117,18 @@ const COMPOUND_TLDS = new Set([
 
 function inferCompanyFromEmail(email: string): string | null {
   const at = email.lastIndexOf("@");
-  if (at < 0) return null;
+  if (at === -1) {
+    return null;
+  }
   const domain = email.slice(at + 1).toLowerCase();
-  if (FREE_EMAIL_DOMAINS.has(domain)) return null;
+  if (FREE_EMAIL_DOMAINS.has(domain)) {
+    return null;
+  }
 
   const parts = domain.replace(/^www\./, "").split(".");
-  if (parts.length < 2) return null;
+  if (parts.length < 2) {
+    return null;
+  }
 
   // Detect whether the last two segments form a known compound TLD; if so
   // the registrable label is the segment immediately before it. Otherwise
@@ -126,10 +136,14 @@ function inferCompanyFromEmail(email: string): string | null {
   const lastTwo = parts.slice(-2).join(".");
   const tldSegments = COMPOUND_TLDS.has(lastTwo) ? 2 : 1;
   const labelIndex = parts.length - tldSegments - 1;
-  if (labelIndex < 0) return null;
+  if (labelIndex < 0) {
+    return null;
+  }
 
   const label = parts[labelIndex];
-  if (!label) return null;
+  if (!label) {
+    return null;
+  }
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
@@ -141,9 +155,13 @@ export function normalizeSignup(raw: RawSignup): NormalizedSignup {
   }
 
   const emailRaw = trimStr(raw.email, 320);
-  if (!emailRaw) throw new ValidationError("Email is required");
+  if (!emailRaw) {
+    throw new ValidationError("Email is required");
+  }
   const email = emailRaw.toLowerCase();
-  if (!EMAIL_RE.test(email)) throw new ValidationError("Email looks invalid");
+  if (!EMAIL_RE.test(email)) {
+    throw new ValidationError("Email looks invalid");
+  }
 
   // Company is required by the form. If a caller leaves it blank we still
   // try the email-domain inference — better to capture *something* than to
@@ -157,7 +175,9 @@ export function normalizeSignup(raw: RawSignup): NormalizedSignup {
       companyInferred = true;
     }
   }
-  if (!company) throw new ValidationError("Company is required");
+  if (!company) {
+    throw new ValidationError("Company is required");
+  }
 
   const teamSizeRaw = trimStr(raw.team_size, 16)?.toLowerCase() ?? null;
   if (!teamSizeRaw || !ALLOWED_TEAM_SIZES.has(teamSizeRaw)) {

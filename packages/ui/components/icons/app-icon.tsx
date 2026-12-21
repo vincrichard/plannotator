@@ -58,7 +58,9 @@ interface AppIconProps {
  */
 export const AppIcon: React.FC<AppIconProps> = ({ id, className }) => {
   const src = APP_ICON_DATA[id];
-  if (!src) return null;
+  if (!src) {
+    return null;
+  }
   return (
     <img
       src={src}

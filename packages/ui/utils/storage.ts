@@ -23,11 +23,11 @@ export interface StorageBackend {
 const cookieBackend: StorageBackend = {
   getItem(key) {
     try {
-      const match = document.cookie.match(
-        new RegExp(`(?:^|; )${escapeRegex(key)}=([^;]*)`)
+      const match = new RegExp(`(?:^|; )${escapeRegex(key)}=([^;]*)`).exec(
+        document.cookie
       );
       return match ? decodeURIComponent(match[1]) : null;
-    } catch (e) {
+    } catch {
       return null;
     }
   },
@@ -35,14 +35,14 @@ const cookieBackend: StorageBackend = {
     try {
       const encoded = encodeURIComponent(value);
       document.cookie = `${key}=${encoded}; path=/; max-age=${ONE_YEAR_SECONDS}; SameSite=Lax`;
-    } catch (e) {
+    } catch {
       // Cookie not available
     }
   },
   removeItem(key) {
     try {
       document.cookie = `${key}=; path=/; max-age=0`;
-    } catch (e) {
+    } catch {
       // Cookie not available
     }
   },
@@ -88,7 +88,7 @@ export function removeItem(key: string): void {
  * Escape special regex characters in a string
  */
 function escapeRegex(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return str.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /**
@@ -129,8 +129,12 @@ export const AUTO_CLOSE_OPTIONS: {
 
 export function getAutoCloseDelay(): AutoCloseDelay {
   const val = getItem(AUTO_CLOSE_KEY);
-  if (val === "0" || val === "3" || val === "5") return val;
-  if (val === "true") return "0"; // backward compat
+  if (val === "0" || val === "3" || val === "5") {
+    return val;
+  }
+  if (val === "true") {
+    return "0";
+  } // backward compat
   return "off";
 }
 

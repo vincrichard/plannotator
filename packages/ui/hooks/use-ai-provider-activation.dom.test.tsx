@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { AIProviderOption } from "../utils/ai-provider";
 
@@ -14,7 +15,9 @@ let host: HTMLDivElement | null = null;
 
 afterEach(() => {
   globalThis.fetch = realFetch;
-  act(() => root?.unmount());
+  act(() => {
+    root?.unmount();
+  });
   host?.remove();
   root = null;
   host = null;
@@ -23,17 +26,21 @@ afterEach(() => {
 function mount(
   providers: AIProviderOption[] | undefined
 ): (id: string) => void {
-  const { useAIProviderActivation } = hookModule!;
+  const { useAIProviderActivation } = hookModule;
   let activate: ((id: string) => void) | null = null;
   function Harness() {
     activate = useAIProviderActivation({ providers, onCapabilities: () => {} });
     return null;
   }
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<Harness />));
-  return (id) => activate!(id);
+  act(() => {
+    root.render(<Harness />);
+  });
+  return (id) => {
+    activate(id);
+  };
 }
 
 function recordFetches(): string[] {

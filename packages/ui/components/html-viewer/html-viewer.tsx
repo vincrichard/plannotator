@@ -7,15 +7,13 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { useVimDocumentFocus } from "../../hooks/use-vim-document-focus";
-import {
-  isVimSelectionActionId,
-  type VimSelectionHudContext,
-} from "../../shortcuts";
+import { isVimSelectionActionId } from "../../shortcuts";
+import type { VimSelectionHudContext } from "../../shortcuts";
 import type {
   Annotation,
   EditorMode,
@@ -30,26 +28,20 @@ import type { MentionSource } from "../../utils/mentions";
 import { elementIdentityForAskAI } from "../../utils/parser";
 import { THUMBS_UP_LABEL } from "../../utils/quick-labels";
 import type { SelectionAction } from "../../utils/selection-actions";
-import {
-  createVimHudCommand,
-  getVimHudPhase,
-  type VimHudCommand,
-} from "../../utils/vim-hud";
+import { createVimHudCommand, getVimHudPhase } from "../../utils/vim-hud";
+import type { VimHudCommand } from "../../utils/vim-hud";
 import { AnnotationToolbar } from "../annotation-toolbar";
 import { AttachmentsButton } from "../attachments-button";
-import {
-  CommentPopover,
-  type CommentAskAIHandler,
-  type CommentTargetChip,
+import { CommentPopover } from "../comment-popover";
+import type {
+  CommentAskAIHandler,
+  CommentTargetChip,
 } from "../comment-popover";
 import type { ViewerHandle } from "../viewer";
 import { VimKeyHud } from "../vim-key-hud";
 import { buildSyncNumbering } from "./annotation-numbering";
-import {
-  computeComposerYield,
-  distanceToRect,
-  type ComposerYieldState,
-} from "./composer-yield";
+import { computeComposerYield, distanceToRect } from "./composer-yield";
+import type { ComposerYieldState } from "./composer-yield";
 import {
   THEME_TOKENS,
   buildSrcdocInjection,
@@ -65,8 +57,8 @@ import {
   formatBridgeProtocolWarning,
   rejectsLiveMessage,
   useHtmlAnnotation,
-  type HtmlLiveSession,
 } from "./use-html-annotation";
+import type { HtmlLiveSession } from "./use-html-annotation";
 
 const PREFIX = "plannotator-bridge-";
 
@@ -75,7 +67,9 @@ function readThemeTokens(): Record<string, string> {
   const tokens: Record<string, string> = {};
   for (const key of THEME_TOKENS) {
     const val = style.getPropertyValue(key).trim();
-    if (val) tokens[key] = val;
+    if (val) {
+      tokens[key] = val;
+    }
   }
   return tokens;
 }
@@ -471,7 +465,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
      *  token + concrete targetOrigin, srcdoc keeps "*" and no token. */
     const postToBridge = useCallback((msg: Record<string, unknown>) => {
       const win = iframeRef.current?.contentWindow;
-      if (!win) return;
+      if (!win) {
+        return;
+      }
       const live = liveSessionRef.current;
       if (live) {
         // Browsers silently drop posts whose targetOrigin does not match the
@@ -508,7 +504,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     bridgeUrlRef.current = bridgeUrl;
 
     const srcdoc = useMemo(() => {
-      if (liveMode) return undefined; // src mode: the proxy injects the bridge
+      if (liveMode) {
+        return;
+      } // src mode: the proxy injects the bridge
       const injection = buildSrcdocInjection({
         tokens: readThemeTokens(),
         isLight: isLightTheme(),
@@ -537,7 +535,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     const bridgeReadyTimeoutMsRef = useRef(bridgeReadyTimeoutMs);
     bridgeReadyTimeoutMsRef.current = bridgeReadyTimeoutMs;
     useEffect(() => {
-      if (!bridgeUrl || srcdoc === undefined) return;
+      if (!bridgeUrl || srcdoc === undefined) {
+        return;
+      }
       setBridgeError(null);
       setBridgeErrorDismissed(false);
       const url = bridgeUrl;
@@ -547,18 +547,24 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         setBridgeError({ kind: "timeout", url, timeoutMs });
       }, timeoutMs);
       return () => {
-        if (readyTimerRef.current !== null) clearTimeout(readyTimerRef.current);
+        if (readyTimerRef.current !== null) {
+          clearTimeout(readyTimerRef.current);
+        }
         readyTimerRef.current = null;
       };
     }, [bridgeUrl, srcdoc]);
     useEffect(() => {
       setBridgeErrorDismissed(false);
-      if (bridgeError) onBridgeUnavailableRef.current?.(bridgeError);
+      if (bridgeError) {
+        onBridgeUnavailableRef.current?.(bridgeError);
+      }
     }, [bridgeError]);
 
     const handleResize = useCallback(
       (height: number) => {
-        if (liveMode) return; // live surfaces are full-viewport; height is ignored
+        if (liveMode) {
+          return;
+        } // live surfaces are full-viewport; height is ignored
         setIframeHeight(height);
       },
       [liveMode]
@@ -576,15 +582,21 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
 
     const handleYieldPointer = useCallback(
       (clientX: number, clientY: number) => {
-        if (!shiftHeldRef.current) return;
+        if (!shiftHeldRef.current) {
+          return;
+        }
         const popover = document.querySelector("[data-comment-popover]");
-        if (!popover) return;
+        if (!popover) {
+          return;
+        }
         const rect = popover.getBoundingClientRect();
         const next = computeComposerYield(
           composerYieldRef.current,
           distanceToRect(clientX, clientY, rect)
         );
-        if (next !== composerYieldRef.current) setComposerYield(next);
+        if (next !== composerYieldRef.current) {
+          setComposerYield(next);
+        }
       },
       []
     );
@@ -601,7 +613,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           return;
         }
         const iframeRect = iframeRef.current?.getBoundingClientRect();
-        if (!iframeRect) return;
+        if (!iframeRect) {
+          return;
+        }
         handleYieldPointer(iframeRect.left + x, iframeRect.top + y);
       },
       [handleYieldPointer]
@@ -653,7 +667,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     const deliverUnanchored = useCallback(
       (ids: string[], onlyIfChanged: boolean) => {
         const key = JSON.stringify(ids);
-        if (onlyIfChanged && key === lastDeliveredUnanchoredRef.current) return;
+        if (onlyIfChanged && key === lastDeliveredUnanchoredRef.current) {
+          return;
+        }
         lastDeliveredUnanchoredRef.current = key;
         onUnanchoredChangeRef.current?.(ids);
       },
@@ -661,7 +677,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     );
     const handleBridgeUnanchored = useCallback(
       (ids: string[]) => {
-        if (awaitingReadyRef.current) return;
+        if (awaitingReadyRef.current) {
+          return;
+        }
         bridgeUnanchoredRef.current = ids;
         bridgeReportedRef.current = true;
         deliverUnanchored(
@@ -697,7 +715,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     createdIdsRef.current = hook.createdAnnotationIds;
 
     useEffect(() => {
-      if (!bridgeReportedRef.current) return;
+      if (!bridgeReportedRef.current) {
+        return;
+      }
       deliverUnanchored(
         mergeUnanchoredIds({
           bridgeIds: bridgeUnanchoredRef.current,
@@ -720,18 +740,24 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         return;
       }
       const down = (e: KeyboardEvent) => {
-        if (e.key === "Shift") shiftHeldRef.current = true;
+        if (e.key === "Shift") {
+          shiftHeldRef.current = true;
+        }
       };
       const release = () => {
         shiftHeldRef.current = false;
         setComposerYield("none");
       };
       const up = (e: KeyboardEvent) => {
-        if (e.key === "Shift") release();
+        if (e.key === "Shift") {
+          release();
+        }
       };
       const move = (e: MouseEvent) => {
         // Parent-side pointer (over app chrome or the composer itself).
-        if (e.shiftKey) shiftHeldRef.current = true;
+        if (e.shiftKey) {
+          shiftHeldRef.current = true;
+        }
         handleYieldPointer(e.clientX, e.clientY);
       };
       window.addEventListener("keydown", down);
@@ -748,11 +774,13 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
 
     // Chip data for the composer: semantic label + short excerpt per target.
     const targetChips = useMemo<CommentTargetChip[] | undefined>(() => {
-      if (!hook.draftTargets.length) return undefined;
+      if (!hook.draftTargets.length) {
+        return;
+      }
       return hook.draftTargets.map((t) => ({
         key: t.key,
         label: t.label,
-        excerpt: t.text.replace(/\s+/g, " ").trim().slice(0, 80),
+        excerpt: t.text.replaceAll(/\s+/g, " ").trim().slice(0, 80),
       }));
     }, [hook.draftTargets]);
 
@@ -770,10 +798,14 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // WebKit runner, the Inbox surface's proof).
     useLayoutEffect(() => {
       function handler(e: MessageEvent<unknown>) {
-        if (e.source !== iframeRef.current?.contentWindow) return;
+        if (e.source !== iframeRef.current?.contentWindow) {
+          return;
+        }
         // Live sessions verify origin + token before reading anything.
         const live = liveSessionRef.current;
-        if (live && rejectsLiveMessage(live, e.origin, e.data)) return;
+        if (live && rejectsLiveMessage(live, e.origin, e.data)) {
+          return;
+        }
         if (isBridgeReadyMessage(e.data)) {
           // Protocol stamp: one console warning on drift, naming both
           // versions. The ready is still honored (an older bridge answers
@@ -809,7 +841,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           // Live ready carries the page identity (validated like page-change)
           // so reloads and cross-page navigations re-anchor the restore filter.
           if (live && isRecord(e.data)) {
-            const pageUrl = e.data.pageUrl;
+            const { pageUrl } = e.data;
             if (
               typeof pageUrl === "string" &&
               pageUrl.length > 0 &&
@@ -839,13 +871,17 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           // a key the person pressed: the frame holds focus, the surface is
           // armed, and at most one step per STEP_MESSAGE_MIN_INTERVAL_MS (a
           // page cannot push itself out of view by posting in a loop).
-          const dir = e.data.dir;
-          if (!annotateModeActiveRef.current || (dir !== 1 && dir !== -1))
+          const { dir } = e.data;
+          if (!annotateModeActiveRef.current || (dir !== 1 && dir !== -1)) {
             return;
-          if (document.activeElement !== iframeRef.current) return;
+          }
+          if (document.activeElement !== iframeRef.current) {
+            return;
+          }
           const now = Date.now();
-          if (now - lastStepAtRef.current < STEP_MESSAGE_MIN_INTERVAL_MS)
+          if (now - lastStepAtRef.current < STEP_MESSAGE_MIN_INTERVAL_MS) {
             return;
+          }
           lastStepAtRef.current = now;
           onStepRef.current?.(dir);
           return;
@@ -863,7 +899,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           }
           return;
         }
-        if (!vimHudActive) return;
+        if (!vimHudActive) {
+          return;
+        }
         const vimHelp = parseVimBridgeHelp(e.data);
         if (vimHelp !== null) {
           setVimHelpOpen(vimHelp);
@@ -888,11 +926,15 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         }
       }
       window.addEventListener("message", handler);
-      return () => window.removeEventListener("message", handler);
+      return () => {
+        window.removeEventListener("message", handler);
+      };
     }, [readOnly, vimHudActive, vimModeEnabled]);
 
     useEffect(() => {
-      if (vimHudActive) return;
+      if (vimHudActive) {
+        return;
+      }
       setVimBridgePhase("inactive");
       setVimHudCommand(null);
       setVimHelpOpen(false);
@@ -904,16 +946,24 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     }, []);
 
     const handleVimHudFocusLeave = useCallback(() => {
-      if (iframeRef.current === document.activeElement) return;
+      if (iframeRef.current === document.activeElement) {
+        return;
+      }
       setIframeFocused(false);
     }, []);
 
     const focusVimDocument = useCallback((): boolean => {
       const iframe = iframeRef.current;
-      if (readOnly || !vimModeEnabled || !iframe) return false;
-      if (document.activeElement === iframe) return false;
+      if (readOnly || !vimModeEnabled || !iframe) {
+        return false;
+      }
+      if (document.activeElement === iframe) {
+        return false;
+      }
       iframe.focus({ preventScroll: true });
-      if (document.activeElement !== iframe) return false;
+      if (document.activeElement !== iframe) {
+        return false;
+      }
       postToBridge({ type: `${PREFIX}focus-vim` });
       return true;
     }, [readOnly, vimModeEnabled]);
@@ -936,7 +986,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     );
 
     useEffect(() => {
-      if (iframeReadyVersion === 0) return;
+      if (iframeReadyVersion === 0) {
+        return;
+      }
       const restorable = forCurrentPage(annotations);
       if (restorable.length > 0) {
         hook.applyAnnotations(restorable);
@@ -953,7 +1005,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // A linked document opened from a `#`-carrying link: the srcdoc document
     // has no URL, so the fragment is replayed once its bridge is ready.
     useEffect(() => {
-      if (iframeReadyVersion === 0 || !initialFragment) return;
+      if (iframeReadyVersion === 0 || !initialFragment) {
+        return;
+      }
       postToBridge({
         type: `${PREFIX}scroll-to-fragment`,
         fragment: initialFragment,
@@ -966,9 +1020,13 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // reconcile budget.
     const lastAppliedPageRef = useRef<string | undefined>(currentPageUrl);
     useEffect(() => {
-      if (lastAppliedPageRef.current === currentPageUrl) return;
+      if (lastAppliedPageRef.current === currentPageUrl) {
+        return;
+      }
       lastAppliedPageRef.current = currentPageUrl;
-      if (iframeReadyVersion === 0) return;
+      if (iframeReadyVersion === 0) {
+        return;
+      }
       postToBridge({ type: `${PREFIX}clear-marks` });
       const restorable = forCurrentPage(annotations);
       if (restorable.length > 0) {
@@ -995,7 +1053,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // for the contract. Renumbers on delete; the bridge's own registration
     // order is only a pre-sync fallback.
     useEffect(() => {
-      if (iframeReadyVersion === 0) return;
+      if (iframeReadyVersion === 0) {
+        return;
+      }
       postToBridge({
         type: `${PREFIX}sync-annotations`,
         annotations: buildSyncNumbering(annotations),
@@ -1005,7 +1065,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // Tell the bridge the current input method (drag vs pinpoint). Re-posts on
     // ready (fresh iframe) and whenever the user switches it in the toolstrip.
     useEffect(() => {
-      if (iframeReadyVersion === 0) return;
+      if (iframeReadyVersion === 0) {
+        return;
+      }
       postToBridge({ type: `${PREFIX}set-input-method`, method: inputMethod });
     }, [iframeReadyVersion, inputMethod]);
 
@@ -1013,7 +1075,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // set-input-method, so the mode survives live page changes / HMR reloads
     // and bridge re-injection without ever reloading the iframe.
     useEffect(() => {
-      if (iframeReadyVersion === 0) return;
+      if (iframeReadyVersion === 0) {
+        return;
+      }
       postToBridge({
         type: `${PREFIX}set-annotate-mode`,
         active: annotateModeActive,
@@ -1022,7 +1086,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
 
     // A native host decides link navigations itself (`hostNavigates`).
     useEffect(() => {
-      if (iframeReadyVersion === 0 || !hostNavigates) return;
+      if (iframeReadyVersion === 0 || !hostNavigates) {
+        return;
+      }
       postToBridge({ type: `${PREFIX}set-host-navigates`, active: true });
     }, [iframeReadyVersion, hostNavigates]);
 
@@ -1031,15 +1097,21 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // their state is read from this render's closure, so an Esc that closed
     // one this same keydown is not double-consumed here.
     useEffect(() => {
-      if (readOnly || !annotateModeActive || !onAnnotateModeExit) return;
+      if (readOnly || !annotateModeActive || !onAnnotateModeExit) {
+        return;
+      }
       const overlayOpen =
         !!hook.toolbarState ||
         !!hook.commentPopover ||
         !!hook.quickLabelPicker ||
         !!globalCommentPopover;
       const onKeyDown = (e: KeyboardEvent) => {
-        if (e.key !== "Escape" || e.defaultPrevented) return;
-        if (overlayOpen) return;
+        if (e.key !== "Escape" || e.defaultPrevented) {
+          return;
+        }
+        if (overlayOpen) {
+          return;
+        }
         // A text field or dialog owns its own Escape.
         const target = e.target as HTMLElement | null;
         if (
@@ -1047,14 +1119,20 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           (target.tagName === "INPUT" ||
             target.tagName === "TEXTAREA" ||
             target.isContentEditable)
-        )
+        ) {
           return;
-        if (document.querySelector('[data-plannotator-confirm-dialog="true"]'))
+        }
+        if (
+          document.querySelector('[data-plannotator-confirm-dialog="true"]')
+        ) {
           return;
+        }
         onAnnotateModeExit();
       };
       window.addEventListener("keydown", onKeyDown);
-      return () => window.removeEventListener("keydown", onKeyDown);
+      return () => {
+        window.removeEventListener("keydown", onKeyDown);
+      };
     }, [
       readOnly,
       annotateModeActive,
@@ -1066,7 +1144,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     ]);
 
     useEffect(() => {
-      if (iframeReadyVersion === 0) return;
+      if (iframeReadyVersion === 0) {
+        return;
+      }
       const iframe = iframeRef.current;
       postToBridge({
         type: `${PREFIX}set-vim-mode`,
@@ -1113,7 +1193,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     ]);
 
     useEffect(() => {
-      if (iframeReadyVersion === 0) return;
+      if (iframeReadyVersion === 0) {
+        return;
+      }
       function sendTheme() {
         postToBridge({
           type: `${PREFIX}theme`,
@@ -1128,18 +1210,24 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         attributes: true,
         attributeFilter: ["class", "style"],
       });
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+      };
     }, [iframeReadyVersion, hostTheme]);
 
     useImperativeHandle(ref, () => ({
       removeHighlight: hook.removeHighlight,
       clearAllHighlights: hook.clearAllHighlights,
       // Shared/draft restores respect the live page filter too.
-      applySharedAnnotations: (anns: Annotation[]) =>
-        hook.applyAnnotations(forCurrentPage(anns)),
-      stepPin: (direction: "parent" | "child") =>
-        postToBridge({ type: `${PREFIX}step-pin`, direction }),
-      revealPin: () => postToBridge({ type: `${PREFIX}reveal-pin` }),
+      applySharedAnnotations: (anns: Annotation[]) => {
+        hook.applyAnnotations(forCurrentPage(anns));
+      },
+      stepPin: (direction: "parent" | "child") => {
+        postToBridge({ type: `${PREFIX}step-pin`, direction });
+      },
+      revealPin: () => {
+        postToBridge({ type: `${PREFIX}reveal-pin` });
+      },
     }));
 
     const handleGlobalCommentSubmit = useCallback(
@@ -1148,7 +1236,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
         images?: ImageAttachment[],
         mentions?: readonly string[]
       ) => {
-        if (readOnly) return;
+        if (readOnly) {
+          return;
+        }
         onAddAnnotation({
           id: `global-${Date.now()}`,
           blockId: "",
@@ -1168,7 +1258,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     );
 
     useEffect(() => {
-      if (readOnly) setGlobalCommentPopover(null);
+      if (readOnly) {
+        setGlobalCommentPopover(null);
+      }
     }, [readOnly]);
 
     const hasActionButtons =
@@ -1218,7 +1310,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
             ref={globalCommentButtonRef}
             onClick={() => {
               const anchorEl = globalCommentButtonRef.current;
-              if (!anchorEl) return;
+              if (!anchorEl) {
+                return;
+              }
               setGlobalCommentPopover({ anchorEl, contextText: "" });
             }}
             className="text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
@@ -1336,7 +1430,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
                         border: "1px solid currentColor",
                         color: "inherit",
                       }}
-                      onClick={() => setBridgeErrorDismissed(true)}
+                      onClick={() => {
+                        setBridgeErrorDismissed(true);
+                      }}
                     >
                       Dismiss
                     </button>
@@ -1364,7 +1460,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
                 outline: !readOnly && vimModeEnabled ? "none" : undefined,
               }}
               title={title}
-              onFocus={() => setIframeFocused(true)}
+              onFocus={() => {
+                setIframeFocused(true);
+              }}
               onBlur={(event) => {
                 if (
                   event.relatedTarget instanceof Element &&
@@ -1419,8 +1517,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
               selectionActions={selectionActions}
               selectionActionsIcon={selectionActionsIcon}
               onQuickLabel={(label) => {
-                if (label.id === THUMBS_UP_LABEL.id)
+                if (label.id === THUMBS_UP_LABEL.id) {
                   hook.handleQuickLabel(label);
+                }
               }}
               onAnnotate={hook.handleAnnotate}
               onRequestComment={hook.handleRequestComment}
@@ -1480,7 +1579,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
               contextText={globalCommentPopover.contextText}
               isGlobal={true}
               onSubmit={handleGlobalCommentSubmit}
-              onClose={() => setGlobalCommentPopover(null)}
+              onClose={() => {
+                setGlobalCommentPopover(null);
+              }}
               mentionSource={mentionSource}
               skillReferences
               onAskAI={onAskAI}

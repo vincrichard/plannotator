@@ -56,7 +56,7 @@ describe("computePlanDiff — a quote holding a code fence diffs as one unit", (
     const changed = blocks.filter((b) => b.type !== "unchanged");
     expect(changed).toHaveLength(1);
     expect(changed[0].type).toBe("modified");
-    for (const side of [changed[0].oldContent!, changed[0].content]) {
+    for (const side of [changed[0].oldContent, changed[0].content]) {
       const parsed = parseMarkdownToBlocks(side, { frontmatter: false });
       expect(parsed.map((b) => b.type)).toEqual(["blockquote"]);
       const inner = parseMarkdownToBlocks(parsed[0].content, {
@@ -74,7 +74,9 @@ describe("computePlanDiff — a quote holding a code fence diffs as one unit", (
     const { blocks } = computePlanDiff(OLD, NEW);
     for (const block of blocks) {
       expect(fenceLines(block.content) % 2).toBe(0);
-      if (block.oldContent) expect(fenceLines(block.oldContent) % 2).toBe(0);
+      if (block.oldContent) {
+        expect(fenceLines(block.oldContent) % 2).toBe(0);
+      }
     }
   });
 
@@ -98,15 +100,15 @@ describe("computeInlineDiff — qualification gate", () => {
       "The slow brown fox.\n"
     );
     expect(result).not.toBeNull();
-    expect(result!.wrap.type).toBe("paragraph");
-    expect(result!.tokens.length).toBeGreaterThan(0);
+    expect(result.wrap.type).toBe("paragraph");
+    expect(result.tokens.length).toBeGreaterThan(0);
   });
 
   test("heading h2 → heading h2 qualifies", () => {
     const result = computeInlineDiff("## Title\n", "## New Title\n");
     expect(result).not.toBeNull();
-    expect(result!.wrap.type).toBe("heading");
-    expect(result!.wrap.level).toBe(2);
+    expect(result.wrap.type).toBe("heading");
+    expect(result.wrap.level).toBe(2);
   });
 
   test("heading h1 → heading h2 does NOT qualify (level mismatch)", () => {
@@ -117,8 +119,8 @@ describe("computeInlineDiff — qualification gate", () => {
   test("list-item → list-item same kind qualifies", () => {
     const result = computeInlineDiff("- first item\n", "- first entry\n");
     expect(result).not.toBeNull();
-    expect(result!.wrap.type).toBe("list-item");
-    expect(result!.wrap.ordered).toBeUndefined();
+    expect(result.wrap.type).toBe("list-item");
+    expect(result.wrap.ordered).toBeUndefined();
   });
 
   test("ordered → unordered list-item does NOT qualify", () => {
@@ -157,15 +159,15 @@ describe("computeInlineDiff — qualification gate", () => {
       "Call `bar()` here.\n"
     );
     expect(result).not.toBeNull();
-    const serialized = result!.tokens.map((t) => t.value).join("");
+    const serialized = result.tokens.map((t) => t.value).join("");
     // Sentinels must not leak through
     expect(serialized).not.toMatch(/PLDIFFCODE/);
     // The two code spans appear in the restored output, one on each side
-    const removed = result!.tokens
+    const removed = result.tokens
       .filter((t) => t.type === "removed")
       .map((t) => t.value)
       .join("");
-    const added = result!.tokens
+    const added = result.tokens
       .filter((t) => t.type === "added")
       .map((t) => t.value)
       .join("");
@@ -181,8 +183,8 @@ describe("computeInlineDiff — token content", () => {
       "The slow brown fox.\n"
     );
     expect(result).not.toBeNull();
-    const added = result!.tokens.filter((t) => t.type === "added");
-    const removed = result!.tokens.filter((t) => t.type === "removed");
+    const added = result.tokens.filter((t) => t.type === "added");
+    const removed = result.tokens.filter((t) => t.type === "removed");
     expect(added.map((t) => t.value.trim())).toContain("slow");
     expect(removed.map((t) => t.value.trim())).toContain("quick");
   });
@@ -199,10 +201,14 @@ describe("computeInlineDiff — token content", () => {
       "**critical** text\n"
     );
     expect(result).not.toBeNull();
-    const unified = result!.tokens
+    const unified = result.tokens
       .map((t) => {
-        if (t.type === "added") return `<ins>${t.value}</ins>`;
-        if (t.type === "removed") return `<del>${t.value}</del>`;
+        if (t.type === "added") {
+          return `<ins>${t.value}</ins>`;
+        }
+        if (t.type === "removed") {
+          return `<del>${t.value}</del>`;
+        }
         return t.value;
       })
       .join("");
@@ -217,8 +223,12 @@ describe("computeInlineDiff — token content", () => {
 function unify(result: { tokens: InlineDiffToken[] }) {
   return result.tokens
     .map((t) => {
-      if (t.type === "added") return `<ins>${t.value}</ins>`;
-      if (t.type === "removed") return `<del>${t.value}</del>`;
+      if (t.type === "added") {
+        return `<ins>${t.value}</ins>`;
+      }
+      if (t.type === "removed") {
+        return `<del>${t.value}</del>`;
+      }
       return t.value;
     })
     .join("");
@@ -228,7 +238,7 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
   test("single-word bold swap atomizes as one phrase per side", () => {
     const r = computeInlineDiff("**old** end", "**new** end");
     expect(r).not.toBeNull();
-    expect(unify(r!)).toBe("<del>**old**</del><ins>**new**</ins> end");
+    expect(unify(r)).toBe("<del>**old**</del><ins>**new**</ins> end");
   });
 
   test("multi-word bold with one-word change renders as balanced bold swap", () => {
@@ -240,13 +250,13 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
       "Review the **final analysis** today."
     );
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("<del>**preliminary analysis**</del>");
     expect(u).toContain("<ins>**final analysis**</ins>");
     // No literal unbalanced `**` outside diff tags.
     expect(u).not.toMatch(
       /\*\*[^*]*\*\*/g.test(
-        u.replace(/<(?:ins|del)>[\s\S]*?<\/(?:ins|del)>/g, "")
+        u.replaceAll(/<(?:ins|del)>[\s\S]*?<\/(?:ins|del)>/g, "")
       )
         ? /.*/
         : /never/
@@ -256,31 +266,31 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
   test("multi-word bold, both words change, renders as phrase swap", () => {
     const r = computeInlineDiff("**foo bar**", "**baz qux**");
     expect(r).not.toBeNull();
-    expect(unify(r!)).toBe("<del>**foo bar**</del><ins>**baz qux**</ins>");
+    expect(unify(r)).toBe("<del>**foo bar**</del><ins>**baz qux**</ins>");
   });
 
   test("italic `*…*` swap atomizes per pair", () => {
     const r = computeInlineDiff("*italic* stuff", "*bold* stuff");
     expect(r).not.toBeNull();
-    expect(unify(r!)).toBe("<del>*italic*</del><ins>*bold*</ins> stuff");
+    expect(unify(r)).toBe("<del>*italic*</del><ins>*bold*</ins> stuff");
   });
 
   test("strikethrough `~~…~~` swap atomizes per pair", () => {
     const r = computeInlineDiff("~~strike~~", "~~gone~~");
     expect(r).not.toBeNull();
-    expect(unify(r!)).toBe("<del>~~strike~~</del><ins>~~gone~~</ins>");
+    expect(unify(r)).toBe("<del>~~strike~~</del><ins>~~gone~~</ins>");
   });
 
   test("bold-alt `__…__` swap atomizes per pair", () => {
     const r = computeInlineDiff("__alt bold__", "__new stuff__");
     expect(r).not.toBeNull();
-    expect(unify(r!)).toBe("<del>__alt bold__</del><ins>__new stuff__</ins>");
+    expect(unify(r)).toBe("<del>__alt bold__</del><ins>__new stuff__</ins>");
   });
 
   test("italic-alt `_…_` swap atomizes per pair", () => {
     const r = computeInlineDiff("_alt italic_", "_new_");
     expect(r).not.toBeNull();
-    expect(unify(r!)).toBe("<del>_alt italic_</del><ins>_new_</ins>");
+    expect(unify(r)).toBe("<del>_alt italic_</del><ins>_new_</ins>");
   });
 
   test("word-boundary guard: `my__var__name` → `my__var__names` leaves intraword `__` alone", () => {
@@ -289,7 +299,7 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
     // single identifiers rather than mis-sentinelizing them.
     const r = computeInlineDiff("my__var__name", "my__var__names");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     // The exact diff shape can vary, but no token should contain an
     // unmatched sentinel fragment and the full identifiers must survive
     // the round-trip.
@@ -301,7 +311,7 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
   test("word-boundary guard: single-underscore intraword preserved (`snake_case`)", () => {
     const r = computeInlineDiff("snake_case", "snake_casey");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("snake_case");
     expect(u).toContain("snake_casey");
     expect(u).not.toMatch(/PLDIFFEMPH/);
@@ -310,13 +320,13 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
   test("nested triple `***foo***` atomizes as one token", () => {
     const r = computeInlineDiff("***foo***", "***bar***");
     expect(r).not.toBeNull();
-    expect(unify(r!)).toBe("<del>***foo***</del><ins>***bar***</ins>");
+    expect(unify(r)).toBe("<del>***foo***</del><ins>***bar***</ins>");
   });
 
   test("nested triple with multi-word inside", () => {
     const r = computeInlineDiff("***foo bar***", "***baz qux***");
     expect(r).not.toBeNull();
-    expect(unify(r!)).toBe("<del>***foo bar***</del><ins>***baz qux***</ins>");
+    expect(unify(r)).toBe("<del>***foo bar***</del><ins>***baz qux***</ins>");
   });
 
   test("stray unbalanced `**` in arithmetic context is preserved as literal", () => {
@@ -327,7 +337,7 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
       "2**4 and **bold** text"
     );
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     // `**bold**` unchanged
     expect(u).toContain("**bold**");
     // The stray `**` preserved literally; the 3→4 swap shows normally
@@ -344,7 +354,7 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
       "Call `bar()` inside **bold text** here."
     );
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("<del>`foo()`</del>");
     expect(u).toContain("<ins>`bar()`</ins>");
     expect(u).toContain("**bold text**");
@@ -359,7 +369,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
       "at least ninety-nine percent"
     );
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("<del>ninety-five</del>");
     expect(u).toContain("<ins>ninety-nine</ins>");
     // No partial-word fragmentation.
@@ -371,7 +381,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
   test("digit-letter compound swaps whole token (64-byte → 2048-bit)", () => {
     const r = computeInlineDiff("a 64-byte value", "a 2048-bit value");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("<del>64-byte</del>");
     expect(u).toContain("<ins>2048-bit</ins>");
     expect(u).not.toMatch(/PLDIFFHY/);
@@ -383,7 +393,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
       "the state-of-the-craft approach"
     );
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("<del>state-of-the-art</del>");
     expect(u).toContain("<ins>state-of-the-craft</ins>");
     expect(u).not.toMatch(/PLDIFFHY/);
@@ -395,7 +405,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
       "the cookie-based flow runs daily"
     );
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     // Compound must be intact in unchanged context — no PLDIFFHY leak.
     expect(u).toContain("cookie-based");
     expect(u).toContain("<del>nightly</del>");
@@ -407,7 +417,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
     // A dash with no word char on one side is a separator, not a compound.
     const r = computeInlineDiff("foo - bar end", "foo - baz end");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("<del>bar</del>");
     expect(u).toContain("<ins>baz</ins>");
     expect(u).not.toMatch(/PLDIFFHY/);
@@ -419,7 +429,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
       "**token-based** flow"
     );
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("<del>**cookie-based**</del>");
     expect(u).toContain("<ins>**token-based**</ins>");
     expect(u).not.toMatch(/PLDIFFHY/);
@@ -430,7 +440,7 @@ describe("computeInlineDiff — coalescing pass (Commit 2)", () => {
   test("two adjacent swaps separated by a single space coalesce into one swap", () => {
     const r = computeInlineDiff("foo bar baz", "qux quux baz");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     // Both word swaps merge into a single phrase swap ending at the
     // unchanged tail ` baz`.
     expect(u).toContain("<del>foo bar</del><ins>qux quux</ins>");
@@ -444,7 +454,7 @@ describe("computeInlineDiff — coalescing pass (Commit 2)", () => {
       "(and a small set of admins who opted in)"
     );
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toBe(
       "(and <del>the originating case</del><ins>a small set of admins who opted in</ins>)"
     );
@@ -453,7 +463,7 @@ describe("computeInlineDiff — coalescing pass (Commit 2)", () => {
   test("single isolated swap stays word-level (no coalescing)", () => {
     const r = computeInlineDiff("the quick brown fox", "the slow brown fox");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     // Only the `quick` → `slow` change should be diffed; `brown fox` must
     // stay as unchanged text.
     expect(u).toContain("<del>quick</del>");
@@ -467,7 +477,7 @@ describe("computeInlineDiff — coalescing pass (Commit 2)", () => {
   test("asymmetric coalesce: two removes + one add in dirty run", () => {
     const r = computeInlineDiff("foo bar baz end", "foo newword end");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     // `bar` and `baz` both removed, `newword` added — coalesce absorbs the
     // intervening space into the combined swap. The trailing space to the
     // unchanged `end` gets pulled into the ins/del because jsdiff pairs
@@ -480,14 +490,14 @@ describe("computeInlineDiff — coalescing pass (Commit 2)", () => {
   test("swap + swap separated by a comma coalesces (thin punctuation)", () => {
     const r = computeInlineDiff("alpha, beta end", "gamma, delta end");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("<del>alpha, beta</del><ins>gamma, delta</ins>");
   });
 
   test("swap + swap separated by unchanged word does NOT coalesce", () => {
     const r = computeInlineDiff("foo bar baz qux end", "zap bar zip end");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     // `bar` unchanged word between the two swaps must block coalescing.
     expect(u).toContain("<del>foo</del>");
     expect(u).toContain("<ins>zap</ins>");
@@ -507,7 +517,7 @@ describe("computeInlineDiff — coalescing pass (Commit 2)", () => {
       "see zop [docs](https://example.com) zip end"
     );
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("<del>foo</del>");
     expect(u).toContain("<ins>zop</ins>");
     expect(u).toContain("[docs](https://example.com)");
@@ -525,7 +535,7 @@ describe("computeInlineDiff — coalescing pass (Commit 2)", () => {
     // clean phrase swap.
     const r = computeInlineDiff("foo bar baz end", "foo **bar baz** end");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toContain("<del>bar baz");
     expect(u).toContain("<ins>**bar baz**");
   });
@@ -535,23 +545,23 @@ describe("computeInlineDiff — broader integration", () => {
   test("code-span swap adjacent to unchanged text still renders cleanly", () => {
     const r = computeInlineDiff("Call `foo()` now.", "Call `bar()` now.");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toBe("Call <del>`foo()`</del><ins>`bar()`</ins> now.");
   });
 
   test("link URL swap atomizes the whole link", () => {
     const r = computeInlineDiff("See [docs](old)", "See [docs](new)");
     expect(r).not.toBeNull();
-    const u = unify(r!);
+    const u = unify(r);
     expect(u).toBe("See <del>[docs](old)</del><ins>[docs](new)</ins>");
   });
 
   test("heading modification populates inlineTokens with heading wrap", () => {
     const r = computeInlineDiff("## **Plan** v1\n", "## **Plan** v2\n");
     expect(r).not.toBeNull();
-    expect(r!.wrap.type).toBe("heading");
-    expect(r!.wrap.level).toBe(2);
-    const u = unify(r!);
+    expect(r.wrap.type).toBe("heading");
+    expect(r.wrap.level).toBe(2);
+    const u = unify(r);
     expect(u).toContain("v");
     expect(u).toContain("<del>");
     expect(u).toContain("<ins>");
@@ -565,9 +575,9 @@ describe("computeInlineDiff — broader integration", () => {
     const { blocks } = computePlanDiff(old, neu);
     const mod = blocks.find((b) => b.type === "modified");
     expect(mod).toBeDefined();
-    expect(mod!.inlineTokens).toBeDefined();
-    const u = mod!
-      .inlineTokens!.map((t) =>
+    expect(mod.inlineTokens).toBeDefined();
+    const u = mod.inlineTokens
+      .map((t) =>
         t.type === "added"
           ? `<ins>${t.value}</ins>`
           : t.type === "removed"
@@ -589,8 +599,8 @@ describe("computePlanDiff — modified blocks populate inlineTokens when qualifi
     );
     const mod = blocks.find((b) => b.type === "modified");
     expect(mod).toBeDefined();
-    expect(mod!.inlineTokens).toBeDefined();
-    expect(mod!.inlineWrap?.type).toBe("paragraph");
+    expect(mod.inlineTokens).toBeDefined();
+    expect(mod.inlineWrap?.type).toBe("paragraph");
   });
 
   test("modification spanning multiple blocks does NOT populate inlineTokens", () => {
@@ -620,26 +630,26 @@ describe("computePlanDiff — reference-link definition edits (PR #1168)", () =>
     const { blocks } = computePlanDiff(oldText, newText);
     const modified = blocks.find((b) => b.type === "modified");
     expect(modified).toBeDefined();
-    expect(modified!.content.trim().length).toBeGreaterThan(0);
-    expect(modified!.oldContent!.trim().length).toBeGreaterThan(0);
+    expect(modified.content.trim().length).toBeGreaterThan(0);
+    expect(modified.oldContent.trim().length).toBeGreaterThan(0);
     // The isolated chunk must render as at least one visible block on each
     // side — this is exactly what PlanCleanDiffView's MarkdownChunk uses to
     // draw the change; zero blocks here is the "non-empty edit renders as
     // empty" bug.
-    expect(parseMarkdownToBlocks(modified!.oldContent!).length).toBeGreaterThan(
+    expect(parseMarkdownToBlocks(modified.oldContent).length).toBeGreaterThan(
       0
     );
-    expect(parseMarkdownToBlocks(modified!.content).length).toBeGreaterThan(0);
+    expect(parseMarkdownToBlocks(modified.content).length).toBeGreaterThan(0);
     // The isolated chunk resolves to a single paragraph on each side (no
     // co-located reference to consume the definition), so it qualifies for
     // word-level inline diffing and the URL change is actually visible.
-    expect(modified!.inlineTokens).toBeDefined();
-    const removedText = modified!
-      .inlineTokens!.filter((t) => t.type === "removed")
+    expect(modified.inlineTokens).toBeDefined();
+    const removedText = modified.inlineTokens
+      .filter((t) => t.type === "removed")
       .map((t) => t.value)
       .join("");
-    const addedText = modified!
-      .inlineTokens!.filter((t) => t.type === "added")
+    const addedText = modified.inlineTokens
+      .filter((t) => t.type === "added")
       .map((t) => t.value)
       .join("");
     expect(removedText).toContain("old");

@@ -13,8 +13,8 @@ import {
   heardRing,
   QUIET_GATE,
   RING_BURST_MS,
-  type RingGate,
 } from "./sound";
+import type { RingGate } from "./sound";
 
 const away = { enabled: true, inFront: false, otherTabInFront: false };
 
@@ -53,7 +53,7 @@ describe("decideRing", () => {
   });
 
   test("this tab or another Inbox tab in front: no ring, and the burst ends", () => {
-    let gate = decideRing(QUIET_GATE, { ...away, now: 0 }).gate;
+    let { gate } = decideRing(QUIET_GATE, { ...away, now: 0 });
     const front = decideRing(gate, { ...away, now: 1000, inFront: true });
     expect(front).toEqual({ ring: false, gate: QUIET_GATE });
     expect(
@@ -88,16 +88,14 @@ describe("the sound itself", () => {
   test("two triangle notes a major third apart, the second at +0.32 s, each with a quiet sine an octave up", () => {
     const triangles = DING_DONG.filter((n) => n.type === "triangle");
     expect(triangles.map((n) => n.t)).toEqual([0, 0.32]);
-    expect(triangles[0]!.freq / triangles[1]!.freq).toBeCloseTo(
-      Math.pow(2, 4 / 12),
-      6
-    );
-    for (const tri of triangles)
+    expect(triangles[0].freq / triangles[1].freq).toBeCloseTo(2 ** (4 / 12), 6);
+    for (const tri of triangles) {
       expect(
         DING_DONG.some(
           (n) => n.type === "sine" && n.t === tri.t && n.freq === tri.freq * 2
         )
       ).toBe(true);
+    }
   });
 });
 

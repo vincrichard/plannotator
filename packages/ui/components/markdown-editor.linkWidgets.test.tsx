@@ -15,12 +15,8 @@ import {
   refreshLinkWidgets as engineRefreshLinkWidgets,
 } from "@plannotator/atomic-editor";
 
-import {
-  linkWidgets,
-  refreshLinkWidgets,
-  type LinkWidgetSpec,
-  type LinkWidgetLink,
-} from "./markdown-editor";
+import { linkWidgets, refreshLinkWidgets } from "./markdown-editor";
+import type { LinkWidgetSpec, LinkWidgetLink } from "./markdown-editor";
 
 class ChipWidget extends WidgetType {
   constructor(readonly url: string) {

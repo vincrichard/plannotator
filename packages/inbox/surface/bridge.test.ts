@@ -11,12 +11,19 @@ import { listenToShell, postToShell } from "./bridge";
 // The bridge needs only a global `window`, not a DOM: the default run has no
 // happy-dom, so globalThis stands in for it here (this file runs in every sweep).
 const borrowed = typeof window === "undefined";
-if (borrowed) (globalThis as { window?: unknown }).window = globalThis;
+if (borrowed) {
+  (globalThis as { window?: unknown }).window = globalThis;
+}
 afterAll(() => {
-  if (borrowed) delete (globalThis as { window?: unknown }).window;
+  if (borrowed) {
+    delete (globalThis as { window?: unknown }).window;
+  }
 });
 
-type Channels = { webkit?: unknown; plannotatorShell?: unknown };
+interface Channels {
+  webkit?: unknown;
+  plannotatorShell?: unknown;
+}
 const win = window as unknown as Channels;
 
 function webkitChannel(): unknown[] {
@@ -73,16 +80,16 @@ describe("postToShell", () => {
   test("window.webkit without the surface handler still takes the first path: nothing reaches plannotatorShell", () => {
     win.webkit = { messageHandlers: {} };
     const android = androidChannel();
-    expect(() =>
-      postToShell({ type: "ready", bridge: 1, build: "test" })
-    ).not.toThrow();
+    expect(() => {
+      postToShell({ type: "ready", bridge: 1, build: "test" });
+    }).not.toThrow();
     expect(android).toEqual([]);
   });
 
   test("neither present: nothing is posted and nothing throws", () => {
-    expect(() =>
-      postToShell({ type: "ready", bridge: 1, build: "test" })
-    ).not.toThrow();
+    expect(() => {
+      postToShell({ type: "ready", bridge: 1, build: "test" });
+    }).not.toThrow();
   });
 });
 

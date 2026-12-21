@@ -17,7 +17,8 @@ import type {
   InboxConnectReport,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { AgentNoteDialog } = (
@@ -142,7 +143,7 @@ function mount(
 ) {
   host = document.createElement("div");
   host.className = "pn-inbox";
-  document.body.appendChild(host);
+  document.body.append(host);
   const seen = { closed: 0, settings: 0, models: [] as InboxAgentsModel[] };
   act(() => {
     root = createRoot(host!);
@@ -161,7 +162,7 @@ function mount(
     host!.querySelector(
       'dialog[data-dialog="agent-note"]'
     ) as HTMLDialogElement;
-  return { el: host!, dialog, seen };
+  return { el: host, dialog, seen };
 }
 
 const flush = () =>
@@ -242,18 +243,26 @@ test.skipIf(!hasDom)(
     const { el, seen } = mount([CODEX, GEMINI, CLAUDE], REPORT);
     const boxes = () =>
       [...el.querySelectorAll(".ib-anote-table input")] as HTMLInputElement[];
-    act(() => boxes()[2]!.click());
+    act(() => {
+      boxes()[2].click();
+    });
     expect(primary(el).textContent).toBe("Add to Codex and Gemini CLI");
     expect(el.querySelectorAll(".ib-anote-unpicked")).toHaveLength(1);
-    act(() => boxes()[0]!.click());
-    act(() => boxes()[1]!.click());
+    act(() => {
+      boxes()[0].click();
+    });
+    act(() => {
+      boxes()[1].click();
+    });
     expect(primary(el).textContent).toBe("Don't add a note");
     expect(primary(el).hasAttribute("disabled")).toBe(false);
     expect(el.querySelector("[data-anote-notnow]")).toBeNull();
     recordFetch(() =>
       model({ notes_asked: ["claude-code", "codex", "gemini"] })
     );
-    act(() => primary(el).click());
+    act(() => {
+      primary(el).click();
+    });
     await flush();
     expect(calls).toEqual([
       {
@@ -299,11 +308,11 @@ test.skipIf(!hasDom)(
   "Add: only the ticked notes are sent; results in the same rows, a failure with its reason and Try again; Done closes",
   async () => {
     const { el, seen } = mount([CODEX, GEMINI, CLAUDE], REPORT);
-    act(() =>
+    act(() => {
       (
         [...el.querySelectorAll(".ib-anote-table input")][2] as HTMLInputElement
-      ).click()
-    );
+      ).click();
+    });
     recordFetch((_path, body) =>
       (body.add as string[]).length === 2
         ? {
@@ -336,7 +345,9 @@ test.skipIf(!hasDom)(
             ],
           }
     );
-    act(() => primary(el).click());
+    act(() => {
+      primary(el).click();
+    });
     await flush();
     expect(calls).toEqual([
       {
@@ -376,7 +387,9 @@ test.skipIf(!hasDom)(
       "Added the note to Codex. Couldn't add the note to Gemini CLI."
     );
 
-    act(() => button(el, "Try again").click());
+    act(() => {
+      button(el, "Try again").click();
+    });
     await flush();
     expect(calls[1]).toEqual({
       path: "/api/inbox/agents/notes",
@@ -387,7 +400,9 @@ test.skipIf(!hasDom)(
     expect(el.querySelector(".ib-anote-err")).toBeNull();
     expect(document.activeElement).toBe(button(el, "Done"));
 
-    act(() => button(el, "Done").click());
+    act(() => {
+      button(el, "Done").click();
+    });
     expect(seen.closed).toBe(1);
   }
 );
@@ -401,10 +416,12 @@ test.skipIf(!hasDom)(
         status: 500,
         headers: { "Content-Type": "application/json" },
       })) as unknown as typeof fetch;
-    act(() => primary(el).click());
+    act(() => {
+      primary(el).click();
+    });
     await flush();
     expect(title(el)).toBe("The note was not added");
-    expect(rowsOf(el)[0]!.state).toBe("Not added");
+    expect(rowsOf(el)[0].state).toBe("Not added");
     expect(button(el, "Try again")).toBeDefined();
     expect(button(el, "Done")).toBeDefined();
   }
@@ -434,9 +451,11 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)("Not now without news: seen is false", async () => {
   const { el } = mount([CODEX]);
   recordFetch(() => model());
-  act(() => button(el, "Not now").click());
+  act(() => {
+    button(el, "Not now").click();
+  });
   await flush();
-  expect(calls[0]!.body).toEqual({ add: [], asked: ["codex"], seen: false });
+  expect(calls[0].body).toEqual({ add: [], asked: ["codex"], seen: false });
 });
 
 test.skipIf(!hasDom)(
@@ -444,16 +463,20 @@ test.skipIf(!hasDom)(
   async () => {
     const { el, seen } = mount([CODEX], REPORT);
     recordFetch(() => model());
-    act(() => button(el, "Settings → Agents").click());
+    act(() => {
+      button(el, "Settings → Agents").click();
+    });
     await flush();
-    expect(calls[0]!.body).toEqual({ add: [], asked: ["codex"], seen: true });
+    expect(calls[0].body).toEqual({ add: [], asked: ["codex"], seen: true });
     expect(seen).toMatchObject({ closed: 1, settings: 1 });
   }
 );
 
 test.skipIf(!hasDom)("Show the note opens the exact block", () => {
   const { el } = mount([CODEX, GEMINI]);
-  act(() => button(el, "Show the note").click());
+  act(() => {
+    button(el, "Show the note").click();
+  });
   expect(el.querySelector(".ib-anote-note pre")?.textContent).toBe(NOTE);
   expect(button(el, "Hide the note").getAttribute("aria-expanded")).toBe(
     "true"
@@ -479,9 +502,9 @@ test.skipIf(!hasDom)(
       "AGENTS.override.md"
     );
     expect(
-      [
-        ...el.querySelectorAll(".ib-anote-path")[1]!.querySelectorAll("bdi"),
-      ].map((b) => b.textContent)
+      [...el.querySelectorAll(".ib-anote-path")[1].querySelectorAll("bdi")].map(
+        (b) => b.textContent
+      )
     ).toEqual(["Users", "ジョン・スミス", ".config", "مشاريع", "AGENTS.md"]);
     expect(el.querySelector(".ib-anote-name")?.getAttribute("dir")).toBe(
       "auto"

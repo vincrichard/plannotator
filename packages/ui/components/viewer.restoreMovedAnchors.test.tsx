@@ -21,10 +21,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
 
 const hasDom = typeof document !== "undefined";
@@ -32,7 +34,7 @@ const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.consumer.test).
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer as (typeof import("./viewer"))["Viewer"];
+const Viewer = viewerMod?.Viewer;
 
 interface ViewerHandle {
   applySharedAnnotations: (annotations: Annotation[]) => void;
@@ -47,10 +49,10 @@ async function restore(
 ): Promise<AnnotationRestoreReport[]> {
   const reports: AnnotationRestoreReport[] = [];
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const ref = React.createRef<ViewerHandle>();
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <Viewer
         ref={ref as never}
@@ -68,7 +70,7 @@ async function restore(
     );
   });
   await act(async () => {
-    ref.current!.applySharedAnnotations(annotations);
+    ref.current.applySharedAnnotations(annotations);
   });
   return reports;
 }
@@ -76,13 +78,15 @@ async function restore(
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 const ORIGINAL = [
@@ -97,7 +101,9 @@ const blockIdOf = (markdown: string, needle: string): string => {
   const block = parseMarkdownToBlocks(markdown).find((b) =>
     b.content.includes(needle)
   );
-  if (!block) throw new Error(`no block holds "${needle}"`);
+  if (!block) {
+    throw new Error(`no block holds "${needle}"`);
+  }
   return block.id;
 };
 
@@ -120,8 +126,8 @@ describe.skipIf(!hasDom)("restore report: moved anchors", () => {
   test("an unchanged document reports nothing moved", async () => {
     const reports = await restore(ORIGINAL, [retry()]);
     expect(reports).toHaveLength(1);
-    expect(reports[0]!.unanchored).toEqual([]);
-    expect(reports[0]!.moved).toBeUndefined();
+    expect(reports[0].unanchored).toEqual([]);
+    expect(reports[0].moved).toBeUndefined();
   });
 
   test("a heading inserted above shifts the block id; the verified positions are kept", async () => {
@@ -137,7 +143,7 @@ describe.skipIf(!hasDom)("restore report: moved anchors", () => {
       "Cache keys collide.",
     ].join("\n");
     const reports = await restore(edited, [retry()]);
-    expect(reports[0]!.moved).toEqual([
+    expect(reports[0].moved).toEqual([
       {
         id: "annRetry",
         blockId: blockIdOf(edited, "The retry loop"),
@@ -156,8 +162,8 @@ describe.skipIf(!hasDom)("restore report: moved anchors", () => {
       "Now: The retry loop is slow.",
     ].join("\n");
     const reports = await restore(edited, [retry()]);
-    expect(reports[0]!.unanchored).toEqual([]);
-    expect(reports[0]!.moved).toEqual([
+    expect(reports[0].unanchored).toEqual([]);
+    expect(reports[0].moved).toEqual([
       {
         id: "annRetry",
         blockId: blockIdOf(edited, "The retry loop"),
@@ -172,8 +178,8 @@ describe.skipIf(!hasDom)("restore report: moved anchors", () => {
     const reports = await restore(edited, [
       retry({ startMeta: undefined, endMeta: undefined }),
     ]);
-    expect(reports[0]!.unanchored).toEqual(["annRetry"]);
-    expect(reports[0]!.moved).toEqual([
+    expect(reports[0].unanchored).toEqual(["annRetry"]);
+    expect(reports[0].moved).toEqual([
       { id: "annRetry", blockId: "", positionsStale: true },
     ]);
   });
@@ -195,7 +201,7 @@ describe.skipIf(!hasDom)("restore report: moved anchors", () => {
         endMeta: undefined,
       }),
     ]);
-    expect(reports[0]!.moved).toBeUndefined();
+    expect(reports[0].moved).toBeUndefined();
   });
 
   test("diff-view comments and checkbox toggles are skipped, never reported", async () => {

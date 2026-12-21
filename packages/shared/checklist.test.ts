@@ -14,8 +14,8 @@ describe("renderCompletedChecklist", () => {
       "",
     ].join("\r\n");
     const items = parseChecklist(content);
-    items[0]!.completed = true;
-    items[2]!.completed = true;
+    items[0].completed = true;
+    items[2].completed = true;
 
     expect(renderCompletedChecklist(content, items)).toBe(
       [
@@ -48,7 +48,7 @@ describe("renderCompletedChecklist", () => {
     const items = parseChecklist(content);
     expect(items.map((item) => item.text)).toEqual(["Step one", "Step two"]);
 
-    items[0]!.completed = true;
+    items[0].completed = true;
     expect(renderCompletedChecklist(content, items)).toBe(
       [
         "# Plan",
@@ -61,7 +61,7 @@ describe("renderCompletedChecklist", () => {
       ].join("\n")
     );
 
-    items[1]!.completed = true;
+    items[1].completed = true;
     expect(renderCompletedChecklist(content, items)).toBe(
       [
         "# Plan",
@@ -78,7 +78,7 @@ describe("renderCompletedChecklist", () => {
   test("does not clear existing completed items", () => {
     const content = "- [x] Completed step\n- [ ] Unfinished step\n";
     const items = parseChecklist(content);
-    items[0]!.completed = false;
+    items[0].completed = false;
 
     expect(renderCompletedChecklist(content, items)).toBe(content);
   });

@@ -10,8 +10,8 @@ import {
   enableEditSuggestionsFromAnnouncement,
   markEditModeAnnouncementSeen,
   needsEditModeAnnouncement,
-  type EditModeAnnouncementGateState,
 } from "./edit-mode-announcement";
+import type { EditModeAnnouncementGateState } from "./edit-mode-announcement";
 
 const SEEN_KEY = "plannotator-edit-mode-announcement-seen";
 const SETTING_KEY = "plannotator-experimental-edit-suggestions";

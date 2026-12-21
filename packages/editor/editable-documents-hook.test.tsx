@@ -1,13 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  useEditableDocuments,
-  type EnabledSourceSaveCapability,
-} from "./editable-documents";
+import { useEditableDocuments } from "./editable-documents";
+import type { EnabledSourceSaveCapability } from "./editable-documents";
 
 const hasDom = typeof document !== "undefined";
 
@@ -42,7 +40,7 @@ async function mountEditableDocuments(): Promise<{
   unmount: () => Promise<void>;
 }> {
   const container = document.createElement("div");
-  document.body.appendChild(container);
+  document.body.append(container);
   const root = createRoot(container);
   roots.push(root);
   containers.push(container);
@@ -59,7 +57,9 @@ async function mountEditableDocuments(): Promise<{
 
   return {
     current: () => {
-      if (!latest) throw new Error("hook was not mounted");
+      if (!latest) {
+        throw new Error("hook was not mounted");
+      }
       return latest;
     },
     unmount: async () => {
@@ -79,7 +79,9 @@ afterEach(async () => {
       root.unmount();
     });
   }
-  for (const container of containers.splice(0)) container.remove();
+  for (const container of containers.splice(0)) {
+    container.remove();
+  }
 });
 
 describe("useEditableDocuments conflict actions", () => {
@@ -327,7 +329,7 @@ describe("useEditableDocuments return identity", () => {
     "stable across unrelated re-renders, new only after a document mutation",
     async () => {
       const container = document.createElement("div");
-      document.body.appendChild(container);
+      document.body.append(container);
       const root = createRoot(container);
       roots.push(root);
       containers.push(container);

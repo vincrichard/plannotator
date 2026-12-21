@@ -80,19 +80,26 @@ export function AgentToolAnnouncementDialog({
 
   // Never closed mid-save: the outcome has to be shown.
   const dismiss = useCallback(() => {
-    if (saveRef.current.kind === "saving") return;
+    if (saveRef.current.kind === "saving") {
+      return;
+    }
     onDismissRef.current();
   }, []);
 
   const turnOn = useCallback(async () => {
-    if (saveRef.current.kind === "saving" || saveRef.current.kind === "saved")
+    if (saveRef.current.kind === "saving" || saveRef.current.kind === "saved") {
       return;
+    }
     setSave({ kind: "saving" });
     try {
       await onTurnOn();
-      if (mountedRef.current) setSave({ kind: "saved" });
+      if (mountedRef.current) {
+        setSave({ kind: "saved" });
+      }
     } catch (error) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current) {
+        return;
+      }
       setSave({
         kind: "failed",
         message:
@@ -105,11 +112,15 @@ export function AgentToolAnnouncementDialog({
 
   // Focus follows the outcome: Done once saved.
   useEffect(() => {
-    if (save.kind === "saved") doneRef.current?.focus();
+    if (save.kind === "saved") {
+      doneRef.current?.focus();
+    }
   }, [save.kind]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
 
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement
@@ -133,17 +144,21 @@ export function AgentToolAnnouncementDialog({
         event.stopPropagation();
         return;
       }
-      if (event.key !== "Tab") return;
+      if (event.key !== "Tab") {
+        return;
+      }
 
       const dialog = document.querySelector<HTMLElement>(
         "[data-agent-tool-announcement-dialog]"
       );
-      const focusable = Array.from(
-        dialog?.querySelectorAll<HTMLElement>(
+      const focusable = [
+        ...(dialog?.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-        ) ?? []
-      ).filter((element) => element.getAttribute("tabindex") !== "-1");
-      if (focusable.length === 0) return;
+        ) ?? []),
+      ].filter((element) => element.getAttribute("tabindex") !== "-1");
+      if (focusable.length === 0) {
+        return;
+      }
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -164,14 +179,18 @@ export function AgentToolAnnouncementDialog({
     };
   }, [isOpen, dismiss]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   const saving = save.kind === "saving";
   return createPortal(
     <div
       className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) dismiss();
+        if (event.target === event.currentTarget) {
+          dismiss();
+        }
       }}
     >
       <div
@@ -249,7 +268,9 @@ export function AgentToolAnnouncementDialog({
                 <button
                   ref={doneRef}
                   type="button"
-                  onClick={() => onDismissRef.current()}
+                  onClick={() => {
+                    onDismissRef.current();
+                  }}
                   className={`${PRIMARY_BUTTON_CLASS} w-full sm:w-auto`}
                 >
                   Done

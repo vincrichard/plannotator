@@ -14,8 +14,8 @@ import {
   mentionTrigger,
   sanitizeMentionLabel,
   survivingMentions,
-  type MentionPerson,
 } from "./mentions";
+import type { MentionPerson } from "./mentions";
 
 const person = (
   over: Partial<MentionPerson> & { id: string; label: string }
@@ -105,7 +105,7 @@ describe("mentionMatches", () => {
 describe("applyMentionPick", () => {
   test("replaces the typed query with the readable token plus one space", () => {
     const text = "ping @mar please";
-    const t = mentionTrigger(text, "ping @mar".length)!;
+    const t = mentionTrigger(text, "ping @mar".length);
     expect(applyMentionPick(text, t, marcus)).toEqual({
       text: "ping @Marcus Chen  please",
       caret: "ping @Marcus Chen ".length,

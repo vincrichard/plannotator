@@ -17,9 +17,8 @@ import {
   isSameProject,
   parsePRUrl,
   prRefFromMetadata,
-  type BitbucketPRMetadata,
-  type PRMetadata,
 } from "./pr-types";
+import type { BitbucketPRMetadata, PRMetadata } from "./pr-types";
 import { prDraftTargetKey } from "./review-draft";
 
 const bbMeta: BitbucketPRMetadata = {

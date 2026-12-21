@@ -5,7 +5,7 @@ import type {
   SinceBaseSections,
 } from "@plannotator/shared/types";
 import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-area";
-import { CodeAnnotation } from "@plannotator/ui/types";
+import type { CodeAnnotation } from "@plannotator/ui/types";
 import React, {
   useCallback,
   useEffect,
@@ -307,8 +307,9 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         hideViewedFiles &&
         viewedFiles.has(file.path) &&
         index !== activeFileIndex
-      )
+      ) {
         return;
+      }
       const entry = sections.files[file.path];
       // A file in the composite patch with no status entry has a clean
       // working tree — it is committed branch work.
@@ -321,7 +322,9 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
       // sidecar snapshot still says untracked until the next diff refresh —
       // anticipate the server and show it under Changes now. Unstaging drops
       // it from the effective set, which falls back to the sidecar group.
-      if (group === "untracked" && staged) group = "changes";
+      if (group === "untracked" && staged) {
+        group = "changes";
+      }
       // Mirror image: a file that was ALREADY staged when the sidecar was
       // computed (entry.staged — the snapshot flag, deliberately used here
       // to detect "was pre-staged") and is an ADD becomes untracked again
@@ -387,7 +390,9 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
     // results replace the sections (or Committed is collapsed / empty) the
     // block is null, and measuring `content − 0` against unrelated content
     // would yield a nonsensical (negative) fit; keep the last good value.
-    if (!scrollport || !content || !committedBlock) return;
+    if (!scrollport || !content || !committedBlock) {
+      return;
+    }
     const committedH = committedBlock.offsetHeight;
     const rowEl = committedBlock?.querySelector(".file-tree-item");
     const rowH =
@@ -418,10 +423,16 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
 
   useEffect(() => {
     const el = scrollportRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => remeasureCommittedFit());
+    if (!el) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      remeasureCommittedFit();
+    });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [remeasureCommittedFit]);
 
   // "N added" mirrors the rows' staged dots. stagedFiles is the EFFECTIVE
@@ -436,20 +447,31 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
   const visualOrder = useMemo(() => {
     const order: number[] = [];
     if (!collapsed.has("committed")) {
-      for (const it of items.committed.slice(0, committedVisibleCount))
+      for (const it of items.committed.slice(0, committedVisibleCount)) {
         order.push(it.index);
+      }
     }
-    if (!collapsed.has("changes"))
-      for (const it of items.changes) order.push(it.index);
-    if (!collapsed.has("untracked"))
-      for (const it of items.untracked) order.push(it.index);
+    if (!collapsed.has("changes")) {
+      for (const it of items.changes) {
+        order.push(it.index);
+      }
+    }
+    if (!collapsed.has("untracked")) {
+      for (const it of items.untracked) {
+        order.push(it.index);
+      }
+    }
     return order;
   }, [items, committedVisibleCount, collapsed]);
 
   useEffect(() => {
-    if (enableKeyboardNav === false) return;
+    if (enableKeyboardNav === false) {
+      return;
+    }
     const handler = (e: KeyboardEvent) => {
-      if (searchQuery.trim()) return; // search results own the panel
+      if (searchQuery.trim()) {
+        return;
+      } // search results own the panel
       // composedPath()[0] pierces shadow DOM (same guard as AllFilesCodeView):
       // window-level e.target retargets to the shadow HOST, so keystrokes in
       // the Pierre editor's contenteditable (edit sessions) would otherwise
@@ -460,24 +482,29 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         (origin.tagName === "INPUT" ||
           origin.tagName === "TEXTAREA" ||
           origin.isContentEditable)
-      )
+      ) {
         return;
+      }
       const active = document.activeElement;
       if (
         active instanceof HTMLElement &&
         // Base UI popups carry ARIA roles directly (Menu.Popup role="menu",
         // Popover.Popup role="dialog") — no wrapper attribute needed.
         active.closest('[role="menu"], [role="dialog"], [role="listbox"]')
-      )
+      ) {
         return;
-      if (visualOrder.length === 0) return;
+      }
+      if (visualOrder.length === 0) {
+        return;
+      }
       const navKey = ["j", "k", "ArrowDown", "ArrowUp", "Home", "End"].includes(
         e.key
       );
       // Clear focus from a previously-clicked row so its focus ring doesn't
       // linger on the wrong file while keyboard nav moves the active highlight.
-      if (navKey && document.activeElement instanceof HTMLElement)
+      if (navKey && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
+      }
       const pos = visualOrder.indexOf(activeFileIndex);
       if (e.key === "j" || e.key === "ArrowDown") {
         e.preventDefault();
@@ -498,7 +525,9 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
       }
     };
     window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    return () => {
+      window.removeEventListener("keydown", handler);
+    };
   }, [
     enableKeyboardNav,
     visualOrder,
@@ -510,8 +539,11 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
   const toggleSection = useCallback((group: SectionGroup) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
-      if (next.has(group)) next.delete(group);
-      else next.add(group);
+      if (next.has(group)) {
+        next.delete(group);
+      } else {
+        next.add(group);
+      }
       return next;
     });
   }, []);
@@ -532,12 +564,22 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         }
         isViewed={viewedFiles.has(item.file.path)}
         annotationCount={annotationCounts.get(item.file.path) ?? 0}
-        onSelect={() => onSelectFile(item.index)}
+        onSelect={() => {
+          onSelectFile(item.index);
+        }}
         onDoubleClick={
-          onDoubleClickFile ? () => onDoubleClickFile(item.index) : undefined
+          onDoubleClickFile
+            ? () => {
+                onDoubleClickFile(item.index);
+              }
+            : undefined
         }
         onToggleViewed={
-          onToggleViewed ? () => onToggleViewed(item.file.path) : undefined
+          onToggleViewed
+            ? () => {
+                onToggleViewed(item.file.path);
+              }
+            : undefined
         }
         showViewedControl={showViewedControls}
         showStageButton={
@@ -547,13 +589,21 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
         reserveStageSlot={showStageControls && !!canStage && !!onStageFile}
         isStaged={item.staged}
         isStaging={stagingFile === item.file.path}
-        onStage={onStageFile ? () => onStageFile(item.file.path) : undefined}
+        onStage={
+          onStageFile
+            ? () => {
+                onStageFile(item.file.path);
+              }
+            : undefined
+        }
       />
     ));
 
   const sectionHeader = (group: SectionGroup) => (
     <button
-      onClick={() => toggleSection(group)}
+      onClick={() => {
+        toggleSection(group);
+      }}
       className="text-muted-foreground hover:text-foreground flex w-full items-center gap-1.5 px-2 py-1.5 transition-colors"
     >
       <svg
@@ -598,7 +648,9 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
       query={searchQuery}
       resultCount={searchMatches.length}
       isPending={isSearchPending}
-      onChange={(value) => onSearchChange?.(value)}
+      onChange={(value) => {
+        onSearchChange?.(value);
+      }}
       onKeyDown={(event) => {
         if (
           (event.metaKey || event.ctrlKey) &&
@@ -741,7 +793,9 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
                         )}
                         {committedVisibleCount < items.committed.length && (
                           <button
-                            onClick={() => setCommittedExpanded(true)}
+                            onClick={() => {
+                              setCommittedExpanded(true);
+                            }}
                             className="text-primary/80 decoration-primary/40 hover:text-primary hover:decoration-primary w-full px-2 py-1 text-left text-[11px] underline underline-offset-2 transition-colors"
                           >
                             {items.committed.length - committedVisibleCount}{" "}
@@ -751,7 +805,9 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
                         {committedExpanded &&
                           items.committed.length > MIN_COMMITTED_ROWS && (
                             <button
-                              onClick={() => setCommittedExpanded(false)}
+                              onClick={() => {
+                                setCommittedExpanded(false);
+                              }}
                               className="text-primary/80 decoration-primary/40 hover:text-primary hover:decoration-primary w-full px-2 py-1 text-left text-[11px] underline underline-offset-2 transition-colors"
                             >
                               Show fewer

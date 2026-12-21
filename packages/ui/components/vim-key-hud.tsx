@@ -5,10 +5,12 @@ import type { InputMethod } from "../types";
 import {
   getVimHudLegendGroups,
   isVimHudLegendGroupActive,
-  type VimHudCommand,
-  type VimHudLegendGroup,
-  type VimHudLegendGroupId,
-  type VimHudPhase,
+} from "../utils/vim-hud";
+import type {
+  VimHudCommand,
+  VimHudLegendGroup,
+  VimHudLegendGroupId,
+  VimHudPhase,
 } from "../utils/vim-hud";
 
 const HUD_MONO_FONT =
@@ -282,7 +284,9 @@ export function VimKeyHud({
 
   useLayoutEffect(() => {
     if (!command) {
-      if (releaseTimerRef.current) clearTimeout(releaseTimerRef.current);
+      if (releaseTimerRef.current) {
+        clearTimeout(releaseTimerRef.current);
+      }
       releaseTimerRef.current = null;
       setHistory((current) => (current.length === 0 ? current : []));
       setPressedSequence(null);
@@ -290,11 +294,15 @@ export function VimKeyHud({
     }
 
     setHistory((current) => {
-      if (current.at(-1)?.sequence === command.sequence) return current;
+      if (current.at(-1)?.sequence === command.sequence) {
+        return current;
+      }
       return [...current, command].slice(-4);
     });
     setPressedSequence(command.sequence);
-    if (releaseTimerRef.current) clearTimeout(releaseTimerRef.current);
+    if (releaseTimerRef.current) {
+      clearTimeout(releaseTimerRef.current);
+    }
     releaseTimerRef.current = setTimeout(() => {
       setPressedSequence((current) =>
         current === command.sequence ? null : current
@@ -302,7 +310,9 @@ export function VimKeyHud({
     }, PRESSED_DURATION_MS);
 
     return () => {
-      if (releaseTimerRef.current) clearTimeout(releaseTimerRef.current);
+      if (releaseTimerRef.current) {
+        clearTimeout(releaseTimerRef.current);
+      }
       releaseTimerRef.current = null;
     };
   }, [command]);
@@ -500,7 +510,9 @@ export function VimKeyHud({
             // toggles this fixed HUD control.
             event.preventDefault();
           }}
-          onClick={() => onExpandedChange(!expanded)}
+          onClick={() => {
+            onExpandedChange(!expanded);
+          }}
           className="vim-key-hud__map-toggle"
           style={{
             width: 92,

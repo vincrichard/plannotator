@@ -10,9 +10,8 @@
 import {
   piCatalogFromRpc,
   piThinkingLevelsSupported,
-  type CatalogModel,
-  type PiRpcModel,
 } from "@plannotator/core/model-catalog";
+import type { CatalogModel, PiRpcModel } from "@plannotator/core/model-catalog";
 
 import { BaseSession } from "../base-session.ts";
 import { buildEffectivePrompt, buildSystemPrompt } from "../context.ts";
@@ -44,8 +43,8 @@ type EventListener = (event: Record<string, unknown>) => void;
 
 class PiProcess {
   private proc: ReturnType<typeof Bun.spawn> | null = null;
-  private listeners: EventListener[] = [];
-  private pendingRequests = new Map<
+  private readonly listeners: EventListener[] = [];
+  private readonly pendingRequests = new Map<
     string,
     {
       resolve: (data: Record<string, unknown>) => void;
@@ -72,8 +71,9 @@ class PiProcess {
         stdout: "pipe",
         stderr: "ignore",
       });
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
+    } catch (error_) {
+      const error =
+        error_ instanceof Error ? error_ : new Error(String(error_));
       this.handleProcessEnd(error);
       throw error;
     }
@@ -91,11 +91,13 @@ class PiProcess {
    * child, leaving `alive` false so the next query re-spawns.
    */
   private failProcess(error: Error): void {
-    const proc = this.proc;
+    const { proc } = this;
     this.handleProcessEnd(error);
     if (proc) {
       try {
-        if (!killWindowsProcessTree(proc.pid)) proc.kill();
+        if (!killWindowsProcessTree(proc.pid)) {
+          proc.kill();
+        }
       } catch {
         // Already gone.
       }
@@ -103,7 +105,9 @@ class PiProcess {
   }
 
   private handleProcessEnd(error: Error): void {
-    if (!this.proc && this.pendingRequests.size === 0) return;
+    if (!this.proc && this.pendingRequests.size === 0) {
+      return;
+    }
 
     this._alive = false;
     this.proc = null;
@@ -118,14 +122,18 @@ class PiProcess {
   }
 
   private async readStream(): Promise<void> {
-    if (!this.proc?.stdout || typeof this.proc.stdout === "number") return;
+    if (!this.proc?.stdout || typeof this.proc.stdout === "number") {
+      return;
+    }
     const reader = (this.proc.stdout as ReadableStream<Uint8Array>).getReader();
     const decoder = new TextDecoder();
 
     try {
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          break;
+        }
 
         this.buffer += decoder.decode(value, { stream: true });
         const lines = this.buffer.split("\n");
@@ -133,7 +141,9 @@ class PiProcess {
 
         for (const line of lines) {
           const trimmed = line.replace(/\r$/, "");
-          if (!trimmed) continue;
+          if (!trimmed) {
+            continue;
+          }
           try {
             const parsed = JSON.parse(trimmed);
             this.routeMessage(parsed);
@@ -189,18 +199,18 @@ class PiProcess {
       sink.write(`${JSON.stringify(command)}\n`);
       const flushed = sink.flush();
       if (flushed && typeof (flushed as Promise<number>).then === "function") {
-        (flushed as Promise<number>).catch((err: unknown) => {
+        (flushed as Promise<number>).catch((error: unknown) => {
           this.failProcess(
             new Error(
-              `Pi process stdin write failed: ${err instanceof Error ? err.message : String(err)}`
+              `Pi process stdin write failed: ${error instanceof Error ? error.message : String(error)}`
             )
           );
         });
       }
-    } catch (err) {
+    } catch (error) {
       this.failProcess(
         new Error(
-          `Pi process stdin write failed: ${err instanceof Error ? err.message : String(err)}`
+          `Pi process stdin write failed: ${error instanceof Error ? error.message : String(error)}`
         )
       );
     }
@@ -222,7 +232,9 @@ class PiProcess {
     this.listeners.push(listener);
     return () => {
       const idx = this.listeners.indexOf(listener);
-      if (idx >= 0) this.listeners.splice(idx, 1);
+      if (idx !== -1) {
+        this.listeners.splice(idx, 1);
+      }
     };
   }
 
@@ -232,7 +244,7 @@ class PiProcess {
 
   kill(): void {
     this._alive = false;
-    const proc = this.proc;
+    const { proc } = this;
     this.proc = null;
     if (proc) {
       if (!killWindowsProcessTree(proc.pid)) {
@@ -261,9 +273,9 @@ export class PiSDKProvider implements AIProvider {
   };
   models?: CatalogModel[];
 
-  private config: PiSDKConfig;
-  private sessions = new Map<string, PiSDKSession>();
-  private versionProbe = createPiVersionProbe(
+  private readonly config: PiSDKConfig;
+  private readonly sessions = new Map<string, PiSDKSession>();
+  private readonly versionProbe = createPiVersionProbe(
     () => this.config.piExecutablePath ?? "pi"
   );
 
@@ -325,7 +337,9 @@ export class PiSDKProvider implements AIProvider {
       const data = await Promise.race([
         proc.sendAndWait({ type: "get_available_models" }),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("Timeout")), 10_000)
+          setTimeout(() => {
+            reject(new Error("Timeout"));
+          }, 10_000)
         ),
       ]);
 
@@ -334,7 +348,9 @@ export class PiSDKProvider implements AIProvider {
         // Levels are offered only once the version says pi takes them
         // session-scoped; the probe ran alongside get_available_models.
         const models = piCatalogFromRpc(rawModels, await versionProbe);
-        if (models.length > 0) this.models = models;
+        if (models.length > 0) {
+          this.models = models;
+        }
       }
     } catch {
       // Pi not configured or no models available
@@ -365,7 +381,7 @@ interface SessionConfig {
 }
 
 class PiSDKSession extends BaseSession {
-  private config: SessionConfig;
+  private readonly config: SessionConfig;
   private process: PiProcess | null = null;
 
   constructor(config: SessionConfig) {
@@ -494,11 +510,11 @@ class PiSDKSession extends BaseSession {
           type: "prompt",
           message: effectivePrompt,
         });
-      } catch (err) {
+      } catch (error) {
         unsubscribe();
         yield {
           type: "error",
-          error: `Pi rejected prompt: ${err instanceof Error ? err.message : String(err)}`,
+          error: `Pi rejected prompt: ${error instanceof Error ? error.message : String(error)}`,
           code: "pi_prompt_rejected",
         };
         return;
@@ -520,10 +536,10 @@ class PiSDKSession extends BaseSession {
       } finally {
         unsubscribe();
       }
-    } catch (err) {
+    } catch (error) {
       yield {
         type: "error",
-        error: err instanceof Error ? err.message : String(err),
+        error: error instanceof Error ? error.message : String(error),
         code: "provider_error",
       };
     } finally {
@@ -550,6 +566,7 @@ class PiSDKSession extends BaseSession {
 // ---------------------------------------------------------------------------
 
 import { mapPiEvent } from "./pi-events.ts";
+
 export { mapPiEvent } from "./pi-events.ts";
 
 // ---------------------------------------------------------------------------

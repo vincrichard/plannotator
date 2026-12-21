@@ -33,16 +33,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
-import { seedSearchWorld, type SearchWorld } from "./inbox-search-world";
+import { seedSearchWorld } from "./inbox-search-world";
+import type { SearchWorld } from "./inbox-search-world";
 
 const repo = resolve(__dirname, "../..");
 const binary = resolve(
@@ -108,7 +104,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -121,14 +117,17 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
 });
 
 test.afterAll(async () => {
   try {
-    if (world)
+    if (world) {
       await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
+    }
     await context?.close();
   } finally {
     await removeInboxScratch();
@@ -215,7 +214,9 @@ test("↓ moves the highlight; Enter on a message lands on it with the words hig
     .evaluateAll((o) => o.map((x) => x.getAttribute("data-result-id")));
   const at = options.indexOf(world.retryBudget);
   expect(at).toBeGreaterThanOrEqual(0);
-  for (let i = 0; i < at; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < at; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
   await expect(input(page)).toHaveAttribute(
     "aria-activedescendant",
     (await target.getAttribute("id"))!
@@ -277,11 +278,11 @@ test("↓ moves the highlight; Enter on a message lands on it with the words hig
 
 /** The project a thread is in (its root message's). */
 async function projectOf(p: Page, threadId: string): Promise<string> {
-  return p.evaluate(async (id) => {
+  return await p.evaluate(async (id) => {
     const body = (await (await fetch(`/api/inbox/threads/${id}`)).json()) as {
       thread: { messages: { project_id: string }[] };
     };
-    return body.thread.messages[0]!.project_id;
+    return body.thread.messages[0].project_id;
   }, threadId);
 }
 
@@ -462,7 +463,9 @@ test("filters: a chip menu by keyboard, Escape closes the menu before the palett
   const menu = palette(page).getByRole("menu");
   await expect(menu).toBeVisible();
   await shot(page, "06-filter-menu", ["light"]);
-  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
   await page.keyboard.press("Enter");
   await expect(menu).toHaveCount(0);
   await settled(page);

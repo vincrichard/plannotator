@@ -86,8 +86,9 @@ function jj(args: string[]): string {
     stdout: "pipe",
     stderr: "pipe",
   });
-  if (result.exitCode !== 0)
+  if (result.exitCode !== 0) {
     throw new Error(result.stderr.toString() || `jj ${args.join(" ")} failed`);
+  }
   return result.stdout.toString().trim();
 }
 
@@ -146,12 +147,16 @@ function treeOf(snapshotCwd: string, commit: string): string[] {
       stderr: "pipe",
     }
   );
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.toString());
+  }
   return result.stdout.toString().split("\n").filter(Boolean).sort();
 }
 
 afterEach(() => {
-  if (workspace) rmSync(workspace, { recursive: true, force: true });
+  if (workspace) {
+    rmSync(workspace, { recursive: true, force: true });
+  }
   workspace = "";
 });
 

@@ -19,7 +19,9 @@ afterEach(() => {
 
 describe("createPiAIRuntime Codex discovery", () => {
   test("capabilities does not execute Codex and session activation does", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
 
     const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-lazy-codex-"));
     tempDirs.push(dir);
@@ -85,7 +87,9 @@ describe("createPiAIRuntime Codex discovery", () => {
   }, 15_000);
 
   test("capabilities?activate= runs discovery once and shares it with the session path", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
 
     const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-activate-codex-"));
     tempDirs.push(dir);
@@ -165,7 +169,9 @@ describe("createPiAIRuntime Pi discovery", () => {
   // Pi's model discovery spawns `pi` and waits up to 10s; it must not hold a
   // plain capabilities answer, only an explicit ?activate= (or a session).
   test("plain capabilities answers at once without spawning a slow pi; ?activate= spawns it", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
 
     const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-lazy-pi-"));
     tempDirs.push(dir);
@@ -238,7 +244,9 @@ describe("createPiAIRuntime with a session bridge", () => {
   // / Codex catalogs from ?activate=<id> (under `catalogProviders`). Without
   // a bridge, Codex is offered as before.
   test("serves only the bridge for Ask AI, keeps launcher catalogs, and refuses other providers", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
 
     const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-bridge-only-"));
     tempDirs.push(dir);

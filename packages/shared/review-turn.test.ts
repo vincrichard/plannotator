@@ -19,12 +19,13 @@ import {
 
 const dirs: string[] = [];
 afterEach(() => {
-  for (const dir of dirs.splice(0))
+  for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 const session = "12345678-1234-1234-1234-123456789abc";
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  execFileSync("git", args, { cwd, encoding: "utf-8" }).trim();
 function repo() {
   const cwd = mkdtempSync(join(tmpdir(), "plannotator-turn-test-"));
   dirs.push(cwd);
@@ -196,7 +197,7 @@ test("rollback survives garbage collection and repeated stop hooks without retai
   expect(await readReviewTurn(cwd, session)).toBe(first);
 });
 
-for (const chained of [false, true])
+for (const chained of [false, true]) {
   test(`upgrading preserves ${chained ? "chained" : "single-turn"} legacy snapshots used by pre-pin reviews`, async () => {
     const cwd = repo();
     await captureReviewTurn("start", cwd, session, "first");
@@ -241,6 +242,7 @@ for (const chained of [false, true])
       git(cwd, "rev-list", "--count", (await readReviewTurn(cwd, session))!)
     ).toBe("2");
   }, 20_000);
+}
 
 test("native review launch advertises the turn as an immutable selectable diff with both file sides", async () => {
   const { prepareLocalReviewDiff, runVcsDiff, getVcsFileContentsForDiff } =
@@ -280,11 +282,12 @@ test("native review launch advertises the turn as an immutable selectable diff w
       newContent: "turn edit\n",
     });
   } finally {
-    if (env.PLANNOTATOR_DISCUSSION_SESSION_ID === undefined)
+    if (env.PLANNOTATOR_DISCUSSION_SESSION_ID === undefined) {
       delete process.env.PLANNOTATOR_DISCUSSION_SESSION_ID;
-    else
+    } else {
       process.env.PLANNOTATOR_DISCUSSION_SESSION_ID =
         env.PLANNOTATOR_DISCUSSION_SESSION_ID;
+    }
   }
 });
 

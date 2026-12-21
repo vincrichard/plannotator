@@ -30,14 +30,16 @@ export function parseInertSvg(markup: string): SVGSVGElement | null {
   const template = document.createElement("template");
   template.innerHTML = markup;
   const root = template.content.querySelector("svg");
-  if (root === null) return null;
-  return (
-    root.ownerDocument === document ? root : document.adoptNode(root)
-  ) as SVGSVGElement;
+  if (root === null) {
+    return null;
+  }
+  return root.ownerDocument === document ? root : document.adoptNode(root);
 }
 
 /** Install the inert parser; returns the restore. */
 export function installInertDiagramSvgParser(): () => void {
   __setDiagramSvgParserForTests(parseInertSvg);
-  return () => __setDiagramSvgParserForTests(undefined);
+  return () => {
+    __setDiagramSvgParserForTests(undefined);
+  };
 }

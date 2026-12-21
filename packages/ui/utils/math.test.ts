@@ -42,8 +42,8 @@ import {
   setMathRenderer,
   setMathRendererLoader,
   subscribeMathRenderer,
-  type MathRenderer,
 } from "./math";
+import type { MathRenderer } from "./math";
 
 const savedRenderer = getMathRenderer();
 const savedSource = getMathRendererSource();
@@ -64,7 +64,9 @@ beforeEach(() => {
 afterEach(() => {
   resetMathRenderer();
   setMathRendererLoader(null);
-  if (savedRenderer) setMathRenderer(savedRenderer, savedSource ?? "host");
+  if (savedRenderer) {
+    setMathRenderer(savedRenderer, savedSource ?? "host");
+  }
 });
 
 describe("empty slot", () => {
@@ -162,7 +164,9 @@ describe("loadMathRenderer", () => {
     let attempts = 0;
     setMathRendererLoader(async () => {
       attempts += 1;
-      if (attempts === 1) throw new Error("chunk failed");
+      if (attempts === 1) {
+        throw new Error("chunk failed");
+      }
       return katex;
     });
     await expect(loadMathRenderer()).rejects.toThrow("chunk failed");

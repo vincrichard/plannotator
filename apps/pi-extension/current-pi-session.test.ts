@@ -10,13 +10,15 @@ import {
   notifyCurrentPiSession,
   registerCurrentPiSession,
   sendUserMessageToCurrentPiSession,
-  type CurrentPiSessionRegistration,
 } from "./current-pi-session.ts";
+import type { CurrentPiSessionRegistration } from "./current-pi-session.ts";
 
 const registrations: CurrentPiSessionRegistration[] = [];
 
 afterEach(() => {
-  for (const registration of registrations.splice(0)) registration.clear();
+  for (const registration of registrations.splice(0)) {
+    registration.clear();
+  }
 });
 
 function createContext(

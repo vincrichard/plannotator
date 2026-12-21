@@ -1,7 +1,7 @@
-import {
-  MarkdownDiff as PackagedMarkdownDiff,
-  type MarkdownDiffHandle,
-  type MarkdownDiffProps as PackagedMarkdownDiffProps,
+import { MarkdownDiff as PackagedMarkdownDiff } from "@plannotator/markdown-editor";
+import type {
+  MarkdownDiffHandle,
+  MarkdownDiffProps as PackagedMarkdownDiffProps,
 } from "@plannotator/markdown-editor";
 import React from "react";
 

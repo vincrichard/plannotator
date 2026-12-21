@@ -76,7 +76,7 @@ process.stdin.on("data", (chunk) => {
 `;
 
 function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
+  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function createFakePi(version: string): {
@@ -114,8 +114,8 @@ function createFakePi(version: string): {
   return { dir, executable, logPath };
 }
 
-function sentCommands(logPath: string): Array<Record<string, unknown>> {
-  return readFileSync(logPath, "utf8")
+function sentCommands(logPath: string): Record<string, unknown>[] {
+  return readFileSync(logPath, "utf-8")
     .split("\n")
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line));

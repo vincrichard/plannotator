@@ -30,7 +30,7 @@ function htmlComment(
     text: `note about ${originalText}`,
     originalText,
     createdA,
-  } as Annotation;
+  };
 }
 
 function globalComment(id: string, createdA: number, text: string): Annotation {
@@ -43,14 +43,16 @@ function globalComment(id: string, createdA: number, text: string): Annotation {
     text,
     originalText: "",
     createdA,
-  } as Annotation;
+  };
 }
 
 /** The `## N.` number of the export section containing `needle`. */
 function exportNumberOf(output: string, needle: string): number {
   const sections = output.split(/^## /m).slice(1);
   const section = sections.find((s) => s.includes(needle));
-  if (!section) throw new Error(`no export section contains: ${needle}`);
+  if (!section) {
+    throw new Error(`no export section contains: ${needle}`);
+  }
   return Number.parseInt(section, 10);
 }
 
@@ -87,7 +89,7 @@ describe("buildSyncNumbering", () => {
       "ann-b": "beta passage",
     };
     for (const entry of payload) {
-      expect(exportNumberOf(output, needleById[entry.id]!)).toBe(entry.number);
+      expect(exportNumberOf(output, needleById[entry.id])).toBe(entry.number);
     }
   });
 
@@ -131,7 +133,7 @@ describe("buildSyncNumbering", () => {
       ext: "external passage",
     };
     for (const entry of payload) {
-      expect(exportNumberOf(output, needleById[entry.id]!)).toBe(entry.number);
+      expect(exportNumberOf(output, needleById[entry.id])).toBe(entry.number);
     }
   });
 

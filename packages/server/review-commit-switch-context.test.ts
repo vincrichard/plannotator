@@ -41,8 +41,9 @@ function makeTempDir(prefix: string): string {
 
 function git(cwd: string, args: string[]): string {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0)
+  if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
+  }
   return result.stdout.trim();
 }
 
@@ -65,26 +66,32 @@ async function reservePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   return port;
 }
 
-type SwitchResponse = {
+interface SwitchResponse {
   diffType?: string;
   rawPatch?: string;
   gitContext?: {
-    recentCommits?: Array<{
+    recentCommits?: {
       hash?: string;
       sha?: string;
       subject?: string;
       message?: string;
-    }>;
+    }[];
   };
-};
+}
 
 async function switchDiff(
   url: string,
@@ -98,15 +105,24 @@ async function switchDiff(
 }
 
 afterEach(() => {
-  if (originalDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-  if (originalPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = originalPort;
-  if (originalSession === undefined)
+  if (originalDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+  }
+  if (originalPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = originalPort;
+  }
+  if (originalSession === undefined) {
     delete process.env.PLANNOTATOR_DISCUSSION_SESSION_ID;
-  else process.env.PLANNOTATOR_DISCUSSION_SESSION_ID = originalSession;
-  for (const dir of tempDirs.splice(0))
+  } else {
+    process.env.PLANNOTATOR_DISCUSSION_SESSION_ID = originalSession;
+  }
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("same-cwd commit switch keeps the client's git context", () => {
@@ -182,7 +198,9 @@ describe("same-cwd commit switch keeps the client's git context", () => {
       try {
         const second = await turn(2);
         await switchDiff(server.url, { diffType: "uncommitted" });
-        for (let n = 3; n <= 5; n++) await turn(n);
+        for (let n = 3; n <= 5; n++) {
+          await turn(n);
+        }
         git(repoDir, ["reflog", "expire", "--expire=now", "--all"]);
         git(repoDir, ["gc", "--prune=now"]);
         expect(
@@ -216,8 +234,9 @@ describe("same-cwd commit switch keeps the client's git context", () => {
       process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
         "plannotator-commit-switch-data-"
       );
-      if (runtime === "Pi")
+      if (runtime === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       const repoDir = initRepo();
       const gitContext = await getVcsContext(repoDir, "git");
       const diff = await runVcsDiff("uncommitted", "main", repoDir);

@@ -39,14 +39,15 @@ function paethPredictor(
   const aboveDistance = Math.abs(prediction - above);
   const upperLeftDistance = Math.abs(prediction - upperLeft);
 
-  if (leftDistance <= aboveDistance && leftDistance <= upperLeftDistance)
+  if (leftDistance <= aboveDistance && leftDistance <= upperLeftDistance) {
     return left;
+  }
   return aboveDistance <= upperLeftDistance ? above : upperLeft;
 }
 
 function inspectRgbaPng(bytes: Uint8Array): PngStats {
   const buffer = Buffer.from(bytes);
-  expect(Array.from(buffer.subarray(0, 8))).toEqual([
+  expect([...buffer.subarray(0, 8)]).toEqual([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
   ]);
 
@@ -106,16 +107,20 @@ function inspectRgbaPng(bytes: Uint8Array): PngStats {
   let opaquePixels = 0;
   for (let offset = 3; offset < pixels.length; offset += bytesPerPixel) {
     const alpha = pixels[offset];
-    if (alpha === 0) transparentPixels += 1;
-    else if (alpha === 0xff) opaquePixels += 1;
-    else partialAlphaPixels += 1;
+    if (alpha === 0) {
+      transparentPixels += 1;
+    } else if (alpha === 0xff) {
+      opaquePixels += 1;
+    } else {
+      partialAlphaPixels += 1;
+    }
   }
 
   return { width, height, transparentPixels, partialAlphaPixels, opaquePixels };
 }
 
 async function readRepoFile(path: string): Promise<Buffer> {
-  return readFile(new URL(`../${path}`, import.meta.url));
+  return await readFile(new URL(`../${path}`, import.meta.url));
 }
 
 describe("favicon surfaces", () => {

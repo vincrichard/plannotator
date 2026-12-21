@@ -20,8 +20,8 @@ import { dirname, join } from "node:path";
 
 import { getPlannotatorDataDir } from "./data-dir";
 
-const DEFAULT_STALE_AFTER_MS = 30 * 60 * 1_000;
-const DEFAULT_WAIT_TIMEOUT_MS = 30 * 60 * 1_000;
+const DEFAULT_STALE_AFTER_MS = 30 * 60 * 1000;
+const DEFAULT_WAIT_TIMEOUT_MS = 30 * 60 * 1000;
 const DEFAULT_POLL_INTERVAL_MS = 250;
 
 export interface CallFlowInstallLockOptions {
@@ -45,8 +45,9 @@ function hasErrorCode(error: unknown, code: string): boolean {
 
 function removeOwnedLock(lockPath: string, token: string): void {
   try {
-    if (readFileSync(lockPath, "utf8") === token)
+    if (readFileSync(lockPath, "utf-8") === token) {
       rmSync(lockPath, { force: true });
+    }
   } catch {
     // A crashed or stale-recovery peer may already have removed the lease.
   }
@@ -76,13 +77,15 @@ export async function withCallFlowInstallLock<T>(
     try {
       const descriptor = openSync(lockPath, "wx", 0o600);
       try {
-        writeFileSync(descriptor, token, "utf8");
+        writeFileSync(descriptor, token, "utf-8");
       } finally {
         closeSync(descriptor);
       }
       break;
     } catch (error) {
-      if (!hasErrorCode(error, "EEXIST")) throw error;
+      if (!hasErrorCode(error, "EEXIST")) {
+        throw error;
+      }
 
       try {
         if (now() - statSync(lockPath).mtimeMs > staleAfterMs) {
@@ -90,13 +93,16 @@ export async function withCallFlowInstallLock<T>(
           continue;
         }
       } catch (statError) {
-        if (hasErrorCode(statError, "ENOENT")) continue;
+        if (hasErrorCode(statError, "ENOENT")) {
+          continue;
+        }
         throw statError;
       }
 
       if (now() >= deadline) {
         throw new Error(
-          "Timed out waiting for another Call flow runtime install to finish."
+          "Timed out waiting for another Call flow runtime install to finish.",
+          { cause: error }
         );
       }
       await sleep(pollIntervalMs);

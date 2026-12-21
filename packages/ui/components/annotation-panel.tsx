@@ -7,12 +7,12 @@ import React, { useState, useRef, useEffect, useId } from "react";
 import { useIsMobile } from "../hooks/use-is-mobile";
 import { useMentionAutocomplete } from "../hooks/use-mention-autocomplete";
 import { cn } from "../lib/utils";
-import {
-  AnnotationType,
-  type Annotation,
-  type Block,
-  type CodeAnnotation,
-  type EditorAnnotation,
+import { AnnotationType } from "../types";
+import type {
+  Annotation,
+  Block,
+  CodeAnnotation,
+  EditorAnnotation,
 } from "../types";
 import { ROOT_DOCUMENT_GROUP_KEY } from "../utils/annotation-scope";
 import type {
@@ -93,14 +93,17 @@ const TrashCardIcon = () => (
  */
 export function threadReplies(
   sorted: Annotation[]
-): Array<{ annotation: Annotation; isReply: boolean }> {
-  if (!sorted.some((a) => a.inReplyTo))
+): { annotation: Annotation; isReply: boolean }[] {
+  if (!sorted.some((a) => a.inReplyTo)) {
     return sorted.map((annotation) => ({ annotation, isReply: false }));
+  }
   const parents = resolveReplyParents(sorted);
   const byParent = new Map<string, Annotation[]>();
   for (const a of sorted) {
     const parent = parents.get(a.id);
-    if (!parent) continue;
+    if (!parent) {
+      continue;
+    }
     const list = byParent.get(parent) ?? [];
     list.push(a);
     byParent.set(parent, list);
@@ -108,16 +111,21 @@ export function threadReplies(
   // Depth-first, iteratively: a 5,000-deep chain must not recurse 5,000
   // frames deep. The stack holds each node's replies in reverse so they pop
   // in creation order.
-  const out: Array<{ annotation: Annotation; isReply: boolean }> = [];
-  const stack: Array<{ annotation: Annotation; isReply: boolean }> = [];
+  const out: { annotation: Annotation; isReply: boolean }[] = [];
+  const stack: { annotation: Annotation; isReply: boolean }[] = [];
   const pushReplies = (a: Annotation) => {
     const replies = byParent.get(a.id);
-    if (!replies) return;
-    for (let i = replies.length - 1; i >= 0; i--)
+    if (!replies) {
+      return;
+    }
+    for (let i = replies.length - 1; i >= 0; i--) {
       stack.push({ annotation: replies[i], isReply: true });
+    }
   };
   for (const a of sorted) {
-    if (parents.get(a.id)) continue;
+    if (parents.get(a.id)) {
+      continue;
+    }
     out.push({ annotation: a, isReply: false });
     pushReplies(a);
     while (stack.length > 0) {
@@ -282,9 +290,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
   // With a Questions section, answers are listed there, not as comments.
   const showQuestions = questionRows !== undefined && questionRows.length > 0;
   const timelineAnnotations =
-    questionRows !== undefined
-      ? annotations.filter((a) => a.questionAnswer == null)
-      : annotations;
+    questionRows === undefined
+      ? annotations
+      : annotations.filter((a) => a.questionAnswer == null);
   const sortedAnnotations = [...timelineAnnotations].sort(
     (a, b) => a.createdA - b.createdA
   );
@@ -316,7 +324,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
       isReply: false,
     })),
   ].sort((a, b) => {
-    if (a.threadTs !== b.threadTs) return a.threadTs - b.threadTs;
+    if (a.threadTs !== b.threadTs) {
+      return a.threadTs - b.threadTs;
+    }
     return a.ts - b.ts;
   });
   const totalCount =
@@ -352,8 +362,11 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
   const toggleGroup = (path: string) => {
     setCollapsedGroups((prev) => {
       const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
       return next;
     });
   };
@@ -371,7 +384,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
           data-pn-touch-target="true"
           data-annotation-scope={value}
           aria-pressed={scope === value}
-          onClick={() => onAnnotationScopeChange!(value)}
+          onClick={() => {
+            onAnnotationScopeChange!(value);
+          }}
           className={cn(
             "cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
             scope === value
@@ -387,7 +402,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
 
   // Scroll selected annotation card into view
   useEffect(() => {
-    if (!selectedId || !listRef.current) return;
+    if (!selectedId || !listRef.current) {
+      return;
+    }
     const card = listRef.current.querySelector(
       `[data-annotation-id="${selectedId}"]`
     );
@@ -396,7 +413,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
     }
   }, [selectedId]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   const panel = (
     <aside
@@ -517,7 +536,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                   readOnly
                     ? undefined
                     : (row) => {
-                        if (row.annotationId) onDelete(row.annotationId);
+                        if (row.annotationId) {
+                          onDelete(row.annotationId);
+                        }
                       }
                 }
               />
@@ -547,7 +568,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                     <button
                       type="button"
                       data-pn-touch-target="true"
-                      onClick={() => toggleGroup(group.path)}
+                      onClick={() => {
+                        toggleGroup(group.path);
+                      }}
                       aria-expanded={!collapsed}
                       className="hover:bg-surface-1/50 flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors"
                     >
@@ -601,35 +624,37 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                               annotation={annotation}
                               isSelected={selectedId === annotation.id}
                               isMe={isCurrentUser(annotation.author)}
-                              onSelect={() =>
+                              onSelect={() => {
                                 group.isCurrent
                                   ? onSelect(annotation.id)
                                   : onSelectInDocument?.(
                                       group.path,
                                       annotation.id
-                                    )
-                              }
-                              onDelete={() =>
+                                    );
+                              }}
+                              onDelete={() => {
                                 group.isCurrent
                                   ? onDelete(annotation.id)
                                   : onDeleteInDocument?.(
                                       group.path,
                                       annotation.id
-                                    )
-                              }
+                                    );
+                              }}
                               onEdit={
                                 group.isCurrent
                                   ? onEdit
-                                    ? (updates: Partial<Annotation>) =>
-                                        onEdit(annotation.id, updates)
+                                    ? (updates: Partial<Annotation>) => {
+                                        onEdit(annotation.id, updates);
+                                      }
                                     : undefined
                                   : onEditInDocument
-                                    ? (updates: Partial<Annotation>) =>
+                                    ? (updates: Partial<Annotation>) => {
                                         onEditInDocument(
                                           group.path,
                                           annotation.id,
                                           updates
-                                        )
+                                        );
+                                      }
                                     : undefined
                               }
                               readOnly={readOnly}
@@ -685,12 +710,17 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                       annotation={annotation}
                       isSelected={selectedId === annotation.id}
                       isMe={isCurrentUser(annotation.author)}
-                      onSelect={() => onSelectCodeAnnotation?.(annotation.id)}
-                      onDelete={() => onDeleteCodeAnnotation?.(annotation.id)}
+                      onSelect={() => {
+                        onSelectCodeAnnotation?.(annotation.id);
+                      }}
+                      onDelete={() => {
+                        onDeleteCodeAnnotation?.(annotation.id);
+                      }}
                       onEdit={
                         onEditCodeAnnotation
-                          ? (updates: Partial<CodeAnnotation>) =>
-                              onEditCodeAnnotation(annotation.id, updates)
+                          ? (updates: Partial<CodeAnnotation>) => {
+                              onEditCodeAnnotation(annotation.id, updates);
+                            }
                           : undefined
                       }
                       readOnly={readOnly}
@@ -714,7 +744,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                       onDelete={
                         readOnly
                           ? undefined
-                          : () => onDeleteEditorAnnotation?.(ann.id)
+                          : () => {
+                              onDeleteEditorAnnotation?.(ann.id);
+                            }
                       }
                     />
                   ))}
@@ -752,7 +784,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                     type="button"
                     data-pn-touch-target="true"
                     data-annotation-view-all="true"
-                    onClick={() => onAnnotationScopeChange!("all")}
+                    onClick={() => {
+                      onAnnotationScopeChange!("all");
+                    }}
                     className="text-primary/80 hover:bg-surface-1 hover:text-primary mt-3 cursor-pointer rounded-md px-2 py-1 text-[11px] transition-colors"
                   >
                     View all {otherGroupCount} in {otherGroups.length} other
@@ -775,12 +809,17 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                         annotation={entry.annotation}
                         isSelected={selectedId === entry.annotation.id}
                         isMe={isCurrentUser(entry.annotation.author)}
-                        onSelect={() => onSelect(entry.annotation.id)}
-                        onDelete={() => onDelete(entry.annotation.id)}
+                        onSelect={() => {
+                          onSelect(entry.annotation.id);
+                        }}
+                        onDelete={() => {
+                          onDelete(entry.annotation.id);
+                        }}
                         onEdit={
                           onEdit
-                            ? (updates: Partial<Annotation>) =>
-                                onEdit(entry.annotation.id, updates)
+                            ? (updates: Partial<Annotation>) => {
+                                onEdit(entry.annotation.id, updates);
+                              }
                             : undefined
                         }
                         readOnly={readOnly}
@@ -798,12 +837,17 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                       annotation={entry.annotation}
                       isSelected={selectedId === entry.annotation.id}
                       isMe={isCurrentUser(entry.annotation.author)}
-                      onSelect={() => onSelect(entry.annotation.id)}
-                      onDelete={() => onDelete(entry.annotation.id)}
+                      onSelect={() => {
+                        onSelect(entry.annotation.id);
+                      }}
+                      onDelete={() => {
+                        onDelete(entry.annotation.id);
+                      }}
                       onEdit={
                         onEdit
-                          ? (updates: Partial<Annotation>) =>
-                              onEdit(entry.annotation.id, updates)
+                          ? (updates: Partial<Annotation>) => {
+                              onEdit(entry.annotation.id, updates);
+                            }
                           : undefined
                       }
                       readOnly={readOnly}
@@ -821,16 +865,17 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                     annotation={entry.annotation}
                     isSelected={selectedId === entry.annotation.id}
                     isMe={isCurrentUser(entry.annotation.author)}
-                    onSelect={() =>
-                      onSelectCodeAnnotation?.(entry.annotation.id)
-                    }
-                    onDelete={() =>
-                      onDeleteCodeAnnotation?.(entry.annotation.id)
-                    }
+                    onSelect={() => {
+                      onSelectCodeAnnotation?.(entry.annotation.id);
+                    }}
+                    onDelete={() => {
+                      onDeleteCodeAnnotation?.(entry.annotation.id);
+                    }}
                     onEdit={
                       onEditCodeAnnotation
-                        ? (updates: Partial<CodeAnnotation>) =>
-                            onEditCodeAnnotation(entry.annotation.id, updates)
+                        ? (updates: Partial<CodeAnnotation>) => {
+                            onEditCodeAnnotation(entry.annotation.id, updates);
+                          }
                         : undefined
                     }
                     readOnly={readOnly}
@@ -855,7 +900,9 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                       onDelete={
                         readOnly
                           ? undefined
-                          : () => onDeleteEditorAnnotation?.(ann.id)
+                          : () => {
+                              onDeleteEditorAnnotation?.(ann.id);
+                            }
                       }
                     />
                   ))}
@@ -873,9 +920,13 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
             <button
               onClick={async () => {
                 const result = await onQuickCopy();
-                if (result === false) return;
+                if (result === false) {
+                  return;
+                }
                 setCopiedText(true);
-                setTimeout(() => setCopiedText(false), 2000);
+                setTimeout(() => {
+                  setCopiedText(false);
+                }, 2000);
               }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors ${
                 copiedText
@@ -969,10 +1020,18 @@ function formatTimestamp(ts: number): string {
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
 
-  if (seconds < 60) return "now";
-  if (minutes < 60) return `${minutes}m`;
-  if (hours < 24) return `${hours}h`;
-  if (days < 7) return `${days}d`;
+  if (seconds < 60) {
+    return "now";
+  }
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  if (hours < 24) {
+    return `${hours}h`;
+  }
+  if (days < 7) {
+    return `${days}d`;
+  }
 
   return new Date(ts).toLocaleDateString(undefined, {
     month: "short",
@@ -1005,16 +1064,24 @@ const DirectEditsCard: React.FC<{
 
   // Auto-cancel the discard confirmation after a beat.
   useEffect(() => {
-    if (!confirmDiscard) return;
-    const t = setTimeout(() => setConfirmDiscard(false), 3000);
-    return () => clearTimeout(t);
+    if (!confirmDiscard) {
+      return;
+    }
+    const t = setTimeout(() => {
+      setConfirmDiscard(false);
+    }, 3000);
+    return () => {
+      clearTimeout(t);
+    };
   }, [confirmDiscard]);
 
   // Show from the first hunk header; the ---/+++ preamble is noise here.
   const diffLines = React.useMemo(() => {
     const lines = diffText.split("\n");
     const fileSeparators = lines.filter((l) => l.startsWith("===")).length;
-    if (fileSeparators > 1) return lines;
+    if (fileSeparators > 1) {
+      return lines;
+    }
     const firstHunk = lines.findIndex((l) => l.startsWith("@@"));
     return firstHunk === -1 ? lines : lines.slice(firstHunk);
   }, [diffText]);
@@ -1039,7 +1106,9 @@ const DirectEditsCard: React.FC<{
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setExpanded((v) => !v)}
+            onClick={() => {
+              setExpanded((v) => !v);
+            }}
             className="text-muted-foreground hover:bg-surface-1 hover:text-foreground cursor-pointer rounded px-1.5 py-0.5 text-[10px] transition-colors"
             aria-expanded={expanded}
           >
@@ -1128,7 +1197,7 @@ const AnnotationEditComposer: React.FC<{
     textareaRef,
     source: mentionSource,
   });
-  const listboxId = `annotation-card-mentions-${useId().replace(/:/g, "")}`;
+  const listboxId = `annotation-card-mentions-${useId().replaceAll(":", "")}`;
   const menuOpen = mention.menu !== null;
 
   // Focus-on-open, unchanged: this component mounts exactly when editing starts.
@@ -1143,7 +1212,9 @@ const AnnotationEditComposer: React.FC<{
     // The menu is offered the key FIRST: while it is open Escape closes it
     // (and only a second Escape cancels the edit), and an arrowed-to row
     // takes Enter. Mod+Enter is never consumed by the menu.
-    if (mention.onKeyDown(e)) return;
+    if (mention.onKeyDown(e)) {
+      return;
+    }
     if (
       e.key === "Enter" &&
       (e.metaKey || e.ctrlKey) &&
@@ -1158,7 +1229,11 @@ const AnnotationEditComposer: React.FC<{
   };
 
   return (
-    <div onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+    <div
+      onClick={(e: React.MouseEvent) => {
+        e.stopPropagation();
+      }}
+    >
       <textarea
         data-pn-mobile-editable="true"
         ref={textareaRef}
@@ -1186,7 +1261,9 @@ const AnnotationEditComposer: React.FC<{
         <Button
           size="xxs"
           disabled={!value.trim()}
-          onClick={() => onSave(mention.mentionIds)}
+          onClick={() => {
+            onSave(mention.mentionIds);
+          }}
         >
           Save
         </Button>
@@ -1250,9 +1327,11 @@ const AnnotationCard: React.FC<{
       // only when a source was supplied AND at least one id survived to save,
       // so an untouched or pick-less edit can never wipe tags the annotation
       // already carries.
-      if (mentionSource && mentions.length > 0)
+      if (mentionSource && mentions.length > 0) {
         onEdit({ text: editText, mentions });
-      else onEdit({ text: editText });
+      } else {
+        onEdit({ text: editText });
+      }
     }
     setIsEditing(false);
   };
@@ -1339,8 +1418,12 @@ const AnnotationCard: React.FC<{
           <div
             data-annotation-card-header="true"
             className="flex min-w-0 items-center"
-            onClick={(e: React.MouseEvent) => e.stopPropagation()}
-            onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}
+            onClick={(e: React.MouseEvent) => {
+              e.stopPropagation();
+            }}
+            onKeyDown={(e: React.KeyboardEvent) => {
+              e.stopPropagation();
+            }}
           >
             {header}
           </div>
@@ -1425,8 +1508,12 @@ const AnnotationCard: React.FC<{
         <div
           data-annotation-card-footer="true"
           className="mt-2"
-          onClick={(e: React.MouseEvent) => e.stopPropagation()}
-          onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}
+          onClick={(e: React.MouseEvent) => {
+            e.stopPropagation();
+          }}
+          onKeyDown={(e: React.KeyboardEvent) => {
+            e.stopPropagation();
+          }}
         >
           {footer}
         </div>
@@ -1464,7 +1551,9 @@ const CodeAnnotationCard: React.FC<{
   }, [isEditing]);
 
   useEffect(() => {
-    if (!isEditing) setEditText(annotation.text || "");
+    if (!isEditing) {
+      setEditText(annotation.text || "");
+    }
   }, [annotation.text, isEditing]);
 
   const handleSaveEdit = () => {
@@ -1559,12 +1648,19 @@ const CodeAnnotationCard: React.FC<{
       )}
 
       {isEditing ? (
-        <div className="mt-1.5" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="mt-1.5"
+          onClick={(e) => {
+            e.stopPropagation();
+          }}
+        >
           <textarea
             data-pn-mobile-editable="true"
             ref={textareaRef}
             value={editText}
-            onChange={(e) => setEditText(e.target.value)}
+            onChange={(e) => {
+              setEditText(e.target.value);
+            }}
             onKeyDown={(e) => {
               if (
                 e.key === "Enter" &&

@@ -40,20 +40,20 @@ function parseArguments(argv) {
 }
 
 function readJsonVersion(root, relativePath) {
-  const parsed = JSON.parse(readFileSync(resolve(root, relativePath), "utf8"));
+  const parsed = JSON.parse(readFileSync(resolve(root, relativePath), "utf-8"));
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error(`${relativePath} must contain a JSON object`);
   }
 
   const version = Object.getOwnPropertyDescriptor(parsed, "version")?.value;
   if (typeof version !== "string") {
-    throw new Error(`${relativePath} must contain a string version field`);
+    throw new TypeError(`${relativePath} must contain a string version field`);
   }
   return version;
 }
 
 function readOpenpackageVersion(root) {
-  const contents = readFileSync(resolve(root, OPENPACKAGE_PATH), "utf8");
+  const contents = readFileSync(resolve(root, OPENPACKAGE_PATH), "utf-8");
   const matches = [...contents.matchAll(/^version:\s*([^\s#]+)\s*(?:#.*)?$/gm)];
   if (matches.length !== 1 || !matches[0]?.[1]) {
     throw new Error(

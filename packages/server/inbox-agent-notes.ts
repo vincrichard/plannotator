@@ -34,8 +34,10 @@ import { basename, dirname, join } from "node:path";
 import {
   INBOX_AGENT_LABELS,
   INBOX_NOTE_AGENT_IDS,
-  type InboxAgentNoteStatus,
-  type InboxNoteAgentId,
+} from "@plannotator/core/inbox-types";
+import type {
+  InboxAgentNoteStatus,
+  InboxNoteAgentId,
 } from "@plannotator/core/inbox-types";
 import { loadConfig, saveConfig } from "@plannotator/shared/config";
 import { inboxDir } from "@plannotator/shared/inbox/schema";
@@ -58,9 +60,8 @@ import {
   inboxAgentReach,
   piAgentDir,
   readInboxAgents,
-  type AgentEnvironment,
-  type ConnectOptions,
 } from "./inbox-agents";
+import type { AgentEnvironment, ConnectOptions } from "./inbox-agents";
 
 export const INBOX_NOTE_VERSION = 1;
 export const INBOX_NOTE_START = `<!-- plannotator-inbox:start v${INBOX_NOTE_VERSION} · added by Plannotator. Remove it in the Inbox's Settings or with \`plannotator uninstall\` -->`;
@@ -120,7 +121,7 @@ export function inboxAgentNotesPath(dataDir: string): string {
 export function readInboxAgentNotes(dataDir: string): InboxAgentNotesFile {
   try {
     const parsed = JSON.parse(
-      readFileSync(inboxAgentNotesPath(dataDir), "utf8")
+      readFileSync(inboxAgentNotesPath(dataDir), "utf-8")
     ) as Partial<InboxAgentNotesFile>;
     if (
       parsed &&
@@ -137,8 +138,9 @@ export function readInboxAgentNotes(dataDir: string): InboxAgentNotesFile {
           record &&
           typeof record.path === "string" &&
           typeof record.block_sha256 === "string"
-        )
+        ) {
           notes[id] = record;
+        }
       }
       return { v: 1, notes };
     }
@@ -160,7 +162,7 @@ function writeInboxAgentNotes(
 }
 
 const sha256 = (text: string) =>
-  createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
+  createHash("sha256").update(text.replaceAll("\r\n", "\n")).digest("hex");
 
 /** Where a path leads, as far as it exists (a symlinked folder on its way included). */
 function resolved(path: string): string {
@@ -192,16 +194,15 @@ function geminiContextFile(e: AgentEnvironment): string {
   const read = readAgentFile(join(geminiDir(e), "settings.json"));
   if (read.kind === "file") {
     try {
-      const context = (
-        JSON.parse(stripJsonComments(read.text)) as {
-          context?: { fileName?: unknown };
-        }
-      ).context;
+      const { context } = JSON.parse(stripJsonComments(read.text)) as {
+        context?: { fileName?: unknown };
+      };
       const name = Array.isArray(context?.fileName)
         ? context?.fileName[0]
         : context?.fileName;
-      if (typeof name === "string" && /^[^/\\]+$/.test(name.trim()))
+      if (typeof name === "string" && /^[^/\\]+$/.test(name.trim())) {
         return name.trim();
+      }
     } catch {
       // The default.
     }
@@ -220,22 +221,26 @@ export function noteTarget(
 ): NoteTarget {
   const exists = (path: string) => existsSync(path);
   switch (agent) {
-    case "claude-code":
+    case "claude-code": {
       return {
         path: claudeRulesFile(e),
         create: !exists(claudeRulesFile(e)),
         reason: null,
       };
+    }
     case "codex": {
       const override = join(codexHome(e), "AGENTS.override.md");
-      if (exists(override))
+      if (exists(override)) {
         return { path: override, create: false, reason: null };
+      }
       const file = join(codexHome(e), "AGENTS.md");
       return { path: file, create: !exists(file), reason: null };
     }
     case "opencode": {
       const file = join(openCodeConfigDir(e), "AGENTS.md");
-      if (exists(file)) return { path: file, create: false, reason: null };
+      if (exists(file)) {
+        return { path: file, create: false, reason: null };
+      }
       return {
         path: file,
         create: false,
@@ -252,8 +257,9 @@ export function noteTarget(
         "CLAUDE.md",
         "CLAUDE.MD",
       ]) {
-        if (exists(join(dir, name)))
+        if (exists(join(dir, name))) {
           return { path: join(dir, name), create: false, reason: null };
+        }
       }
       return { path: join(dir, "AGENTS.md"), create: true, reason: null };
     }
@@ -274,22 +280,25 @@ type BlockFind =
 
 /** The block's span: from its start marker to the end of its end marker line (its CR included, not its LF). */
 function findBlock(text: string): BlockFind {
-  const starts = [...text.matchAll(START_LINE)].map((m) => m.index!);
+  const starts = [...text.matchAll(START_LINE)].map((m) => m.index);
   const ends = [...text.matchAll(END_LINE)].map((m) => ({
-    index: m.index!,
+    index: m.index,
     length: m[0].replace(/\r$/, "").length,
   }));
-  if (starts.length === 0 && ends.length === 0) return { kind: "none" };
-  if (starts.length !== 1 || ends.length !== 1 || ends[0]!.index < starts[0]!)
+  if (starts.length === 0 && ends.length === 0) {
+    return { kind: "none" };
+  }
+  if (starts.length !== 1 || ends.length !== 1 || ends[0].index < starts[0]) {
     return { kind: "damaged" };
-  const start = starts[0]!;
-  const end = ends[0]!.index + ends[0]!.length;
+  }
+  const start = starts[0];
+  const end = ends[0].index + ends[0].length;
   return { kind: "one", start, end, block: text.slice(start, end) };
 }
 
 /** The block in the file's dominant line ending. */
 function blockIn(nl: string): string {
-  return INBOX_NOTE_BLOCK.replace(/\n/g, nl);
+  return INBOX_NOTE_BLOCK.replaceAll("\n", nl);
 }
 
 /**
@@ -306,17 +315,22 @@ function blockIn(nl: string): string {
  * it, so the block is the file's last bytes there too.
  */
 function appendBlock(text: string, nl: string): string {
-  if (!text.trim())
+  if (!text.trim()) {
     return text && !/\r?\n$/.test(text)
       ? `${text}${nl}${blockIn(nl)}`
       : `${text}${blockIn(nl)}${nl}`;
-  if (/\r?\n$/.test(text)) return `${text}${nl}${blockIn(nl)}${nl}`;
+  }
+  if (/\r?\n$/.test(text)) {
+    return `${text}${nl}${blockIn(nl)}${nl}`;
+  }
   return `${text}${nl}${nl}${blockIn(nl)}`;
 }
 
 /** The length of the line break that ends just before `i` (2 for CRLF, 1 for LF), or 0. */
 function breakBefore(text: string, i: number): number {
-  if (i >= 2 && text[i - 2] === "\r" && text[i - 1] === "\n") return 2;
+  if (i >= 2 && text[i - 2] === "\r" && text[i - 1] === "\n") {
+    return 2;
+  }
   return i >= 1 && text[i - 1] === "\n" ? 1 : 0;
 }
 
@@ -331,26 +345,35 @@ function stripBlock(text: string, start: number, end: number): string {
     const first = breakBefore(text, from);
     if (first) {
       const head = text.slice(0, from - first);
-      if (!head.trim()) return head;
+      if (!head.trim()) {
+        return head;
+      }
       const second = breakBefore(text, from - first);
-      if (second && text.slice(0, from - first - second).trim())
+      if (second && text.slice(0, from - first - second).trim()) {
         return text.slice(0, from - first - second);
+      }
     }
   }
-  if (text.startsWith("\r\n", to)) to += 2;
-  else if (text[to] === "\n") to += 1;
+  if (text.startsWith("\r\n", to)) {
+    to += 2;
+  } else if (text[to] === "\n") {
+    to += 1;
+  }
   // The blank line is the one line break right before the block, after the previous line's own
   // ending, whichever ending that line had ("c\n\r\n" in a mostly-CRLF file ending in a lone LF).
   // Only whitespace before the block: appendBlock wrote no blank line there, so none is taken.
-  if (!text.slice(0, from).trim()) return text.slice(0, from) + text.slice(to);
+  if (!text.slice(0, from).trim()) {
+    return text.slice(0, from) + text.slice(to);
+  }
   if (
     from >= 3 &&
     text.slice(from - 2, from) === "\r\n" &&
     text[from - 3] === "\n"
-  )
+  ) {
     from -= 2;
-  else if (from >= 2 && text[from - 1] === "\n" && text[from - 2] === "\n")
+  } else if (from >= 2 && text[from - 1] === "\n" && text[from - 2] === "\n") {
     from -= 1;
+  }
   return text.slice(0, from) + text.slice(to);
 }
 
@@ -389,17 +412,24 @@ export function noteStatus(
     reason: null,
     shared_with: shared,
   };
-  if (!target.path)
+  if (!target.path) {
     return { ...base, state: "unavailable", reason: target.reason };
+  }
   const read = readAgentFile(target.path);
   // The note this agent's record names, in a file the agent no longer reads first (Codex's
   // AGENTS.override.md appeared after the note went into AGENTS.md): still on, so Off can remove it.
   const elsewhere = (): InboxAgentNoteStatus | null => {
-    if (!record || record.path === real) return null;
+    if (!record || record.path === real) {
+      return null;
+    }
     const there = readAgentFile(record.path);
-    if (there.kind !== "file") return null;
+    if (there.kind !== "file") {
+      return null;
+    }
     const block = findBlock(there.text);
-    if (block.kind !== "one") return null;
+    if (block.kind !== "one") {
+      return null;
+    }
     const shownThere = displayPath(record.path, e);
     return {
       ...base,
@@ -415,17 +445,21 @@ export function noteStatus(
         : { ...base, state: "absent" })
     );
   }
-  if (read.kind === "refused")
+  if (read.kind === "refused") {
     return { ...base, state: "refused", reason: read.reason };
+  }
   const found = findBlock(read.text);
-  if (found.kind === "none") return elsewhere() ?? { ...base, state: "absent" };
-  if (found.kind === "damaged")
+  if (found.kind === "none") {
+    return elsewhere() ?? { ...base, state: "absent" };
+  }
+  if (found.kind === "damaged") {
     return {
       ...base,
       state: "damaged",
       reason:
         "the Plannotator section's markers are broken; fix or delete it by hand",
     };
+  }
   const hash = sha256(found.block);
   const owner =
     record ??
@@ -434,7 +468,9 @@ export function noteStatus(
     ? owner.block_sha256 === hash
     : hash === sha256(INBOX_NOTE_BLOCK);
   // A block another agent's record owns in this shared file is on for this agent only once it has its own record.
-  if (!record && shared.length > 0) return { ...base, state: "absent" };
+  if (!record && shared.length > 0) {
+    return { ...base, state: "absent" };
+  }
   return { ...base, state: untouched ? "added" : "edited" };
 }
 
@@ -462,8 +498,11 @@ function recordNote(
   record: InboxAgentNoteRecord | null
 ): void {
   const file = readInboxAgentNotes(dataDir);
-  if (record) file.notes[agent] = record;
-  else delete file.notes[agent];
+  if (record) {
+    file.notes[agent] = record;
+  } else {
+    delete file.notes[agent];
+  }
   writeInboxAgentNotes(dataDir, file);
 }
 
@@ -476,28 +515,31 @@ export function addInboxNote(
 ): NoteChange {
   const target = noteTarget(agent, e);
   const shown = displayPath(target.path, e);
-  if (!agentHomeAllowed(e))
+  if (!agentHomeAllowed(e)) {
     return {
       ok: false,
       agent,
       reason: "not in a test's scratch home",
       path: shown,
     };
-  if (!target.path)
+  }
+  if (!target.path) {
     return {
       ok: false,
       agent,
       reason: target.reason ?? "no file to add the note to",
       path: null,
     };
+  }
   const read = readAgentFile(target.path);
-  if (read.kind === "refused")
+  if (read.kind === "refused") {
     return {
       ok: false,
       agent,
       reason: `${shown} can't be edited: ${read.reason}`,
       path: shown,
     };
+  }
   if (read.kind === "missing" && (!target.create || target.reason)) {
     return {
       ok: false,
@@ -506,17 +548,18 @@ export function addInboxNote(
       path: shown,
     };
   }
-  const notes = readInboxAgentNotes(dataDir).notes;
+  const { notes } = readInboxAgentNotes(dataDir);
   const original = read.kind === "file" ? read.text : "";
   const nl = read.kind === "file" && read.crlf ? "\r\n" : "\n";
   const found = findBlock(original);
-  if (found.kind === "damaged")
+  if (found.kind === "damaged") {
     return {
       ok: false,
       agent,
       reason: `the Plannotator section in ${shown} is damaged; fix or delete it by hand`,
       path: shown,
     };
+  }
   const real = resolved(target.path);
   const owner =
     notes[agent] ??
@@ -584,7 +627,9 @@ export function removeInboxNote(
   e: AgentEnvironment,
   path?: string
 ): NoteChange {
-  if (path) return removeNoteFrom(agent, dataDir, e, path);
+  if (path) {
+    return removeNoteFrom(agent, dataDir, e, path);
+  }
   // Switching off removes the note from the file the record names AND from the file the agent reads
   // now, when they differ (Codex: the note went into AGENTS.md, then AGENTS.override.md appeared).
   const record = readInboxAgentNotes(dataDir).notes[agent];
@@ -594,23 +639,30 @@ export function removeInboxNote(
     noteTarget(agent, e).path,
     ...candidatePaths(agent, e),
   ]) {
-    if (file && !files.some((known) => resolved(known) === resolved(file)))
+    if (file && !files.some((known) => resolved(known) === resolved(file))) {
       files.push(file);
+    }
   }
-  if (files.length === 0) return removeNoteFrom(agent, dataDir, e, undefined);
+  if (files.length === 0) {
+    return removeNoteFrom(agent, dataDir, e, undefined);
+  }
   const results = files.map((file) => removeNoteFrom(agent, dataDir, e, file));
   const failed = results.find((result) => !result.ok);
   if (failed) {
     // Keep the record while a copy is left, so Off (or uninstall) can try again.
-    if (record) recordNote(dataDir, agent, record);
+    if (record) {
+      recordNote(dataDir, agent, record);
+    }
     return failed;
   }
   const order = ["deleted", "removed", "kept-shared", "unchanged"] as const;
   for (const action of order) {
     const hit = results.find((result) => result.ok && result.action === action);
-    if (hit) return hit;
+    if (hit) {
+      return hit;
+    }
   }
-  return results[0]!;
+  return results[0];
 }
 
 function removeNoteFrom(
@@ -619,18 +671,21 @@ function removeNoteFrom(
   e: AgentEnvironment,
   path: string | undefined
 ): NoteChange {
-  const notes = readInboxAgentNotes(dataDir).notes;
+  const { notes } = readInboxAgentNotes(dataDir);
   const record = notes[agent];
   const file = path ?? record?.path ?? noteTarget(agent, e).path;
   const shown = displayPath(file, e);
-  if (!agentHomeAllowed(e))
+  if (!agentHomeAllowed(e)) {
     return {
       ok: false,
       agent,
       reason: "not in a test's scratch home",
       path: shown,
     };
-  if (!file) return { ok: true, agent, action: "unchanged", path: "" };
+  }
+  if (!file) {
+    return { ok: true, agent, action: "unchanged", path: "" };
+  }
   const real = resolved(file);
   if (sharers(agent, real, dataDir).length > 0) {
     recordNote(dataDir, agent, null);
@@ -641,21 +696,23 @@ function removeNoteFrom(
     recordNote(dataDir, agent, null);
     return { ok: true, agent, action: "unchanged", path: shown! };
   }
-  if (read.kind === "refused")
+  if (read.kind === "refused") {
     return {
       ok: false,
       agent,
       reason: `${shown} can't be edited: ${read.reason}`,
       path: shown,
     };
+  }
   const found = findBlock(read.text);
-  if (found.kind === "damaged")
+  if (found.kind === "damaged") {
     return {
       ok: false,
       agent,
       reason: `the Plannotator section in ${shown} is damaged; fix or delete it by hand`,
       path: shown,
     };
+  }
   if (found.kind === "none") {
     recordNote(dataDir, agent, null);
     return { ok: true, agent, action: "unchanged", path: shown! };
@@ -689,12 +746,13 @@ function candidatePaths(
   e: AgentEnvironment
 ): string[] {
   switch (agent) {
-    case "codex":
+    case "codex": {
       return [
         join(codexHome(e), "AGENTS.override.md"),
         join(codexHome(e), "AGENTS.md"),
       ];
-    case "pi":
+    }
+    case "pi": {
       return [
         "AGENTS.override.md",
         "AGENTS.md",
@@ -702,8 +760,10 @@ function candidatePaths(
         "CLAUDE.md",
         "CLAUDE.MD",
       ].map((name) => join(piAgentDir(e), name));
-    case "opencode":
+    }
+    case "opencode": {
       return [join(openCodeConfigDir(e), "AGENTS.md")];
+    }
     default: {
       const target = noteTarget(agent, e);
       return target.path ? [target.path] : [];
@@ -730,7 +790,9 @@ export function planInboxNoteRemoval(
   e: AgentEnvironment,
   labels: Record<InboxNoteAgentId, string>
 ): NoteRemovalPlan {
-  if (!agentHomeAllowed(e)) return { items: [], skipped: [] };
+  if (!agentHomeAllowed(e)) {
+    return { items: [], skipped: [] };
+  }
   const records = readInboxAgentNotes(dataDir).notes;
   const items: NoteRemovalItem[] = [];
   const skipped: string[] = [];
@@ -742,9 +804,13 @@ export function planInboxNoteRemoval(
     for (const path of paths) {
       const read = readAgentFile(path);
       const real = resolved(read.kind === "missing" ? path : read.target);
-      if (read.kind !== "file" || seen.has(real)) continue;
+      if (read.kind !== "file" || seen.has(real)) {
+        continue;
+      }
       const found = findBlock(read.text);
-      if (found.kind === "none") continue;
+      if (found.kind === "none") {
+        continue;
+      }
       seen.add(real);
       const shown = displayPath(path, e)!;
       if (found.kind === "damaged") {
@@ -771,8 +837,11 @@ export function planInboxNoteRemoval(
         describe: `Note for ${labels[agent]} (${shown}, ${how}${edited ? "; you edited it" : ""})`,
         apply: () => {
           // A shared file: drop the other owners' records first, so the section goes once.
-          for (const other of owners)
-            if (other !== agent) recordNote(dataDir, other, null);
+          for (const other of owners) {
+            if (other !== agent) {
+              recordNote(dataDir, other, null);
+            }
+          }
           return removeInboxNote(agent, dataDir, e, path);
         },
       });
@@ -787,7 +856,9 @@ export function planInboxNoteRemoval(
 
 /** A valid list of note agents, or null when `value` is not a list. Unknown ids are dropped. */
 function noteAgentIds(value: unknown): InboxNoteAgentId[] | null {
-  if (!Array.isArray(value)) return null;
+  if (!Array.isArray(value)) {
+    return null;
+  }
   return INBOX_NOTE_AGENT_IDS.filter((id) => value.includes(id));
 }
 
@@ -806,9 +877,15 @@ export async function noteCandidateIds(
   );
   const out: InboxNoteAgentId[] = [];
   for (const id of INBOX_NOTE_AGENT_IDS) {
-    if (failed.has(id) || !agentSpec(id).detect(e)) continue;
-    if (noteStatus(id, options.dataDir, e).state !== "absent") continue;
-    if ((await inboxAgentReach(id, options)).on) out.push(id);
+    if (failed.has(id) || !agentSpec(id).detect(e)) {
+      continue;
+    }
+    if (noteStatus(id, options.dataDir, e).state !== "absent") {
+      continue;
+    }
+    if ((await inboxAgentReach(id, options)).on) {
+      out.push(id);
+    }
   }
   return out;
 }
@@ -825,9 +902,13 @@ export function noteHolderIds(
 ): InboxNoteAgentId[] {
   const records = readInboxAgentNotes(options.dataDir).notes;
   return INBOX_NOTE_AGENT_IDS.filter((id) => {
-    if (records[id]) return true;
-    if (!agentSpec(id).detect(options.environment)) return false;
-    const state = noteStatus(id, options.dataDir, options.environment).state;
+    if (records[id]) {
+      return true;
+    }
+    if (!agentSpec(id).detect(options.environment)) {
+      return false;
+    }
+    const { state } = noteStatus(id, options.dataDir, options.environment);
     return state === "added" || state === "edited";
   });
 }
@@ -856,10 +937,11 @@ export async function notesAsked(
   );
   // Saved when it differs from the file: the 0.28.18 read, or a note that came another way (Settings, an older Inbox, by hand).
   if (!recorded || asked.length !== recorded.length) {
-    if (recorded || asked.length > 0)
+    if (recorded || asked.length > 0) {
       saveConfig({
-        inboxAgentNotes: { ...(loadConfig().inboxAgentNotes ?? {}), asked },
+        inboxAgentNotes: { ...loadConfig().inboxAgentNotes, asked },
       });
+    }
   }
   return asked;
 }
@@ -869,14 +951,16 @@ export async function markNotesAsked(
   ids: readonly InboxNoteAgentId[],
   options: ConnectOptions
 ): Promise<void> {
-  if (ids.length === 0) return;
+  if (ids.length === 0) {
+    return;
+  }
   const before = await notesAsked(options);
   const asked = INBOX_NOTE_AGENT_IDS.filter(
     (id) => before.includes(id) || ids.includes(id)
   );
   saveConfig({
     inboxAgentNotes: {
-      ...(loadConfig().inboxAgentNotes ?? {}),
+      ...loadConfig().inboxAgentNotes,
       offered: true,
       asked,
     },

@@ -7,9 +7,9 @@ import { normalizeMathTex, renderMathToHtml } from "../../utils/math";
 // Kept as re-exports: InlineMarkdown and older consumers import them from here.
 export { normalizeMathTex, renderMathToHtml };
 
-type MathBlockProps = {
+interface MathBlockProps {
   block: Block;
-};
+}
 
 export const MathBlock: React.FC<MathBlockProps> = ({ block }) => {
   const tex = normalizeMathTex(block.content);

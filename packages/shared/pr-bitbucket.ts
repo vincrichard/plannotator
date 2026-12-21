@@ -12,15 +12,15 @@
  * Server-only (reads config.json, writes failed comments to the data dir).
  */
 
-import { mkdirSync, writeFileSync } from "fs";
-import { join } from "path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import {
   loadConfig,
   resolveBitbucketApiUrl,
   resolveBitbucketCredentials,
-  type BitbucketCredentials,
 } from "./config";
+import type { BitbucketCredentials } from "./config";
 import { getPlannotatorDataDir } from "./data-dir";
 import type {
   BitbucketPRRef,
@@ -84,7 +84,9 @@ function authHeader(credentials: BitbucketCredentials): string {
     const raw = `${credentials.email}:${credentials.token}`;
     const bytes = new TextEncoder().encode(raw);
     let binary = "";
-    for (const b of bytes) binary += String.fromCharCode(b);
+    for (const b of bytes) {
+      binary += String.fromCharCode(b);
+    }
     return `Basic ${btoa(binary)}`;
   }
   return `Bearer ${credentials.token}`;
@@ -130,7 +132,9 @@ async function errorDetail(res: Response): Promise<string> {
             ? `missing scope ${required.join(", ")}`
             : "";
       const combined = [message, detail].filter(Boolean).join(": ");
-      if (combined) return combined.slice(0, 300);
+      if (combined) {
+        return combined.slice(0, 300);
+      }
     } catch {
       /* not JSON */
     }
@@ -188,8 +192,9 @@ async function bbRequest(
   pathOrUrl: string,
   init: { method?: string; body?: unknown; accept?: string } = {}
 ): Promise<Response> {
-  if (!ctx.credentials)
+  if (!ctx.credentials) {
     throw new BitbucketApiError(BITBUCKET_MISSING_TOKEN_MESSAGE, 401);
+  }
   let url = pathOrUrl.startsWith("/")
     ? `${ctx.apiBase}${pathOrUrl}`
     : pathOrUrl;
@@ -203,12 +208,14 @@ async function bbRequest(
     Authorization: authHeader(ctx.credentials),
     Accept: init.accept ?? "application/json",
   };
-  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  if (init.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
   for (let hop = 0; hop < 5; hop++) {
     const res = await ctx.fetch(url, {
       method: init.method ?? "GET",
       headers,
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
       redirect: "manual",
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
@@ -233,7 +240,9 @@ async function bbJson<T>(
   what: string
 ): Promise<T> {
   const res = await bbRequest(ctx, path);
-  if (!res.ok) throw await failure(res, what);
+  if (!res.ok) {
+    throw await failure(res, what);
+  }
   return (await res.json()) as T;
 }
 
@@ -253,10 +262,13 @@ async function bbPaginate<T>(
   let next: string | undefined = path;
   for (let page = 0; next && page < maxPages; page++) {
     const body: BbPage<T> = await bbJson<BbPage<T>>(ctx, next, what);
-    if (Array.isArray(body.values)) out.push(...body.values);
+    if (Array.isArray(body.values)) {
+      out.push(...body.values);
+    }
     next = typeof body.next === "string" && body.next ? body.next : undefined;
-    if (next && new URL(next, ctx.apiBase).origin !== ctx.apiOrigin)
+    if (next && new URL(next, ctx.apiBase).origin !== ctx.apiOrigin) {
       next = undefined;
+    }
   }
   return out;
 }
@@ -288,13 +300,13 @@ interface BbPullRequest {
   author?: BbAccount;
   source?: BbEndpoint;
   destination?: BbEndpoint;
-  participants?: Array<{
+  participants?: {
     user?: BbAccount;
     role?: string;
     approved?: boolean;
     state?: string | null;
     participated_on?: string | null;
-  }>;
+  }[];
   links?: { html?: { href?: string } };
 }
 
@@ -345,16 +357,21 @@ function webUrl(ref: BitbucketPRRef): string {
 
 export async function checkBbAuth(runtime: PRRuntime): Promise<void> {
   const ctx = context(runtime);
-  if (!ctx.credentials)
+  if (!ctx.credentials) {
     throw new BitbucketApiError(BITBUCKET_MISSING_TOKEN_MESSAGE, 401);
+  }
   const res = await bbRequest(ctx, "/user");
-  if (!res.ok) throw await failure(res, "read the current Bitbucket user");
+  if (!res.ok) {
+    throw await failure(res, "read the current Bitbucket user");
+  }
 }
 
 export async function getBbUser(runtime: PRRuntime): Promise<string | null> {
   try {
     const ctx = context(runtime);
-    if (!ctx.credentials) return null;
+    if (!ctx.credentials) {
+      return null;
+    }
     const user = await bbJson<BbAccount>(ctx, "/user", "read the current user");
     return accountName(user) || null;
   } catch {
@@ -370,7 +387,9 @@ async function resolveCommit(
   fullName: string,
   hash: string
 ): Promise<string> {
-  if (/^[0-9a-f]{40,64}$/i.test(hash)) return hash;
+  if (/^[0-9a-f]{40,64}$/i.test(hash)) {
+    return hash;
+  }
   try {
     const commit = await bbJson<{ hash?: string }>(
       ctx,
@@ -431,7 +450,9 @@ export async function fetchBbPR(
     ).catch(() => null),
   ]);
 
-  if (!diffRes.ok) throw await failure(diffRes, "fetch the PR diff");
+  if (!diffRes.ok) {
+    throw await failure(diffRes, "fetch the PR diff");
+  }
   const rawPatch = await diffRes.text();
 
   let patchIncomplete = false;
@@ -454,8 +475,9 @@ export async function fetchBbPR(
       `${refRepoPath(ref)}/merge-base/${encodeURIComponent(`${headSha}..${baseSha}`)}`,
       "compute the merge base"
     );
-    if (typeof mb.hash === "string" && mb.hash)
+    if (typeof mb.hash === "string" && mb.hash) {
       mergeBaseSha = await resolveCommit(ctx, destFullName, mb.hash);
+    }
   } catch {
     /* fall back to baseSha */
   }
@@ -513,28 +535,34 @@ export function bitbucketDiffHunk(
   for (const file of files) {
     const header = file.slice(
       0,
-      file.indexOf("\n@@") === -1 ? file.length : file.indexOf("\n@@")
+      file.includes("\n@@") ? file.indexOf("\n@@") : file.length
     );
     const names = [
       ...header.matchAll(/^(?:---|\+\+\+) (?:a\/|b\/)?(.+)$/gm),
     ].map((m) => m[1]);
-    if (!names.includes(path)) continue;
+    if (!names.includes(path)) {
+      continue;
+    }
     const lines = file.split("\n");
     let hunkStart = -1;
     let oldLine = 0;
     let newLine = 0;
     for (let i = 0; i < lines.length; i++) {
       const text = lines[i];
-      const h = text.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
       if (h) {
         hunkStart = i;
         oldLine = Number(h[1]);
         newLine = Number(h[2]);
         continue;
       }
-      if (hunkStart < 0 || text.startsWith("\\")) continue;
+      if (hunkStart < 0 || text.startsWith("\\")) {
+        continue;
+      }
       const kind = text[0];
-      if (kind !== " " && kind !== "+" && kind !== "-") continue;
+      if (kind !== " " && kind !== "+" && kind !== "-") {
+        continue;
+      }
       const onOld = kind !== "+";
       const onNew = kind !== "-";
       if (
@@ -543,8 +571,12 @@ export function bitbucketDiffHunk(
       ) {
         return lines.slice(hunkStart, i + 1).join("\n");
       }
-      if (onOld) oldLine++;
-      if (onNew) newLine++;
+      if (onOld) {
+        oldLine++;
+      }
+      if (onNew) {
+        newLine++;
+      }
     }
   }
   return undefined;
@@ -606,7 +638,7 @@ export function mapBitbucketComments(
     }
     let thread = threads.get(root.id);
     if (!thread) {
-      const inline = root.inline;
+      const { inline } = root;
       const to = typeof inline.to === "number" ? inline.to : null;
       const from = typeof inline.from === "number" ? inline.from : null;
       const startTo =
@@ -619,8 +651,8 @@ export function mapBitbucketComments(
         isOutdated: inline.outdated === true,
         path: inline.path ?? "",
         line: to ?? from,
-        startLine: to !== null ? startTo : startFrom,
-        diffSide: to !== null ? "RIGHT" : from !== null ? "LEFT" : null,
+        startLine: to === null ? startFrom : startTo,
+        diffSide: to === null ? (from === null ? null : "LEFT") : "RIGHT",
         comments: [],
       };
       threads.set(root.id, thread);
@@ -676,9 +708,14 @@ export async function fetchBbPRContext(
         : p.state === "changes_requested"
           ? "CHANGES_REQUESTED"
           : null;
-    if (!decided) continue;
-    if (decided === "APPROVED") anyApproved = true;
-    else anyChangesRequested = true;
+    if (!decided) {
+      continue;
+    }
+    if (decided === "APPROVED") {
+      anyApproved = true;
+    } else {
+      anyChangesRequested = true;
+    }
     const avatarUrl = avatarOf(p.user);
     reviews.push({
       id: p.user?.account_id ?? p.user?.uuid ?? accountName(p.user),
@@ -743,7 +780,9 @@ export async function fetchBbFileContent(
     const res = await bbRequest(ctx, srcPath(ref, sha, filePath), {
       accept: "*/*",
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      return null;
+    }
     return await res.text();
   } catch {
     return null;
@@ -766,20 +805,32 @@ export async function fetchBbFileBytes(
     ctx,
     `${srcPath(ref, sha, filePath)}?format=meta`
   );
-  if (metaRes.status === 404) return { kind: "missing" };
-  if (!metaRes.ok) throw await failure(metaRes, "read file metadata");
-  const meta = (await metaRes.json()) as { type?: string; size?: number };
-  if (meta.type !== "commit_file" || typeof meta.size !== "number")
+  if (metaRes.status === 404) {
     return { kind: "missing" };
-  if (meta.size > maxBytes) return { kind: "too-large", size: meta.size };
+  }
+  if (!metaRes.ok) {
+    throw await failure(metaRes, "read file metadata");
+  }
+  const meta = (await metaRes.json()) as { type?: string; size?: number };
+  if (meta.type !== "commit_file" || typeof meta.size !== "number") {
+    return { kind: "missing" };
+  }
+  if (meta.size > maxBytes) {
+    return { kind: "too-large", size: meta.size };
+  }
   const res = await bbRequest(ctx, srcPath(ref, sha, filePath), {
     accept: "*/*",
   });
-  if (res.status === 404) return { kind: "missing" };
-  if (!res.ok) throw await failure(res, "read file contents");
+  if (res.status === 404) {
+    return { kind: "missing" };
+  }
+  if (!res.ok) {
+    throw await failure(res, "read file contents");
+  }
   const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.byteLength > maxBytes)
+  if (bytes.byteLength > maxBytes) {
     return { kind: "too-large", size: bytes.byteLength };
+  }
   return { kind: "ok", bytes };
 }
 
@@ -790,12 +841,18 @@ export function bitbucketInlineAnchor(
   comment: PRReviewFileComment
 ): Record<string, unknown> {
   const inline: Record<string, unknown> = { path: comment.path };
-  if (comment.side === "LEFT") inline.from = comment.line;
-  else inline.to = comment.line;
+  if (comment.side === "LEFT") {
+    inline.from = comment.line;
+  } else {
+    inline.to = comment.line;
+  }
   if (comment.start_line != null && comment.start_line !== comment.line) {
     const startSide = comment.start_side ?? comment.side;
-    if (startSide === "LEFT") inline.start_from = comment.start_line;
-    else inline.start_to = comment.start_line;
+    if (startSide === "LEFT") {
+      inline.start_from = comment.start_line;
+    } else {
+      inline.start_to = comment.start_line;
+    }
   }
   return inline;
 }
@@ -882,9 +939,9 @@ export async function submitBbPRReview(
           2
         )
       );
-    } catch (writeErr) {
+    } catch (error) {
       console.error(
-        `[plannotator] Failed to persist unposted comments: ${writeErr instanceof Error ? writeErr.message : String(writeErr)}`
+        `[plannotator] Failed to persist unposted comments: ${error instanceof Error ? error.message : String(error)}`
       );
     }
     recoveryFile = savedTo ?? undefined;
@@ -918,7 +975,9 @@ export async function submitBbPRReview(
     }
     if (reviewBodyError) {
       // Nothing reached the PR yet: surface it as an error (replay is safe).
-      if (postedFileCommentCount === 0) throw new Error(reviewBodyError);
+      if (postedFileCommentCount === 0) {
+        throw new Error(reviewBodyError);
+      }
       console.error(`[plannotator] ${reviewBodyError}`);
     }
   }

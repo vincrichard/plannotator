@@ -35,26 +35,35 @@ type VimReticleSemanticTarget = Pick<SemanticTarget, "kind" | "label">;
 
 function semanticDescriptor(target: VimReticleSemanticTarget): string {
   switch (target.kind) {
-    case "code":
+    case "code": {
       return "CODE";
-    case "math":
+    }
+    case "math": {
       return "FORMULA";
-    case "table":
+    }
+    case "table": {
       return "TABLE";
-    case "row":
+    }
+    case "row": {
       return "ROW";
-    case "cell":
+    }
+    case "cell": {
       return "CELL";
-    case "group":
+    }
+    case "group": {
       return target.label.toUpperCase();
+    }
     case "inline":
-    case "block":
+    case "block": {
       return (target.label.split(":")[0] || target.kind).toUpperCase();
+    }
   }
 }
 
 function cursorDescriptor(command: VimHudCommand | null): string {
-  if (!command) return "TEXT";
+  if (!command) {
+    return "TEXT";
+  }
   if (command.actionId === "moveOut" || command.actionId === "refine") {
     const characterMotion =
       command.context === "text" || command.context === "visual";
@@ -72,13 +81,17 @@ export function getVimReticleLabel(
   target: VimReticleSemanticTarget | null,
   command: VimHudCommand | null
 ): string {
-  if (state.phase === "text") return `CURSOR · ${cursorDescriptor(command)}`;
+  if (state.phase === "text") {
+    return `CURSOR · ${cursorDescriptor(command)}`;
+  }
   if (state.phase === "visual") {
     return `VISUAL · ${
       command ? (VISUAL_DESCRIPTORS[command.actionId] ?? "RANGE") : "RANGE"
     }`;
   }
-  if (state.phase === "visual-block") return "VISUAL · BLOCK RANGE";
+  if (state.phase === "visual-block") {
+    return "VISUAL · BLOCK RANGE";
+  }
   return `${state.phase === "inline" ? "INLINE" : "BLOCK"} · ${
     target ? semanticDescriptor(target) : "TARGET"
   }`;

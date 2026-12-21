@@ -73,7 +73,7 @@ interface ToolbarHostProps {
  * the parent diff list. Parents talk to it through the imperative handle.
  */
 export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
-  function ToolbarHost(
+  (
     {
       patch,
       filePath,
@@ -90,7 +90,7 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
       aiHistoryMessages,
     },
     ref
-  ) {
+  ) => {
     const discussions = useReviewDiscussions();
     const toolbar = useAnnotationToolbar({
       patch,
@@ -112,10 +112,12 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
     // Replaces the parent's `onMouseMove={toolbar.handleMouseMove}` on its scroll
     // container — the hook only stashes clientX/Y for toolbar placement, so a
     // window-level listener is functionally equivalent for that purpose.
-    const handleMouseMove = toolbar.handleMouseMove;
+    const { handleMouseMove } = toolbar;
     useEffect(() => {
       window.addEventListener("mousemove", handleMouseMove);
-      return () => window.removeEventListener("mousemove", handleMouseMove);
+      return () => {
+        window.removeEventListener("mousemove", handleMouseMove);
+      };
     }, [handleMouseMove]);
 
     useImperativeHandle(
@@ -134,10 +136,9 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
       ]
     );
 
-    const handleCloseCodeModal = useCallback(
-      () => toolbar.setShowCodeModal(false),
-      [toolbar.setShowCodeModal]
-    );
+    const handleCloseCodeModal = useCallback(() => {
+      toolbar.setShowCodeModal(false);
+    }, [toolbar.setShowCodeModal]);
     const handleCollapseCommentModal = useCallback(() => {
       if (toolbar.expandedComposerRequired) {
         toolbar.handleDismiss();
@@ -168,10 +169,16 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
     ]);
     const handleExpandedAskAI = useCallback(
       async (question: string) => {
-        if (!onAskAI) return;
-        if ((await onAskAI(question)) === false) return false;
+        if (!onAskAI) {
+          return;
+        }
+        if ((await onAskAI(question)) === false) {
+          return false;
+        }
         toolbar.setCommentText("");
-        if (discussions?.supported) toolbar.handleCancel();
+        if (discussions?.supported) {
+          toolbar.handleCancel();
+        }
         toolbar.setAskAIMode(true);
         toolbar.setShowCommentModal(false);
       },
@@ -186,11 +193,16 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
     );
 
     const expandedCommentTitle = useMemo(() => {
-      const toolbarState = toolbar.toolbarState;
-      if (!toolbarState) return "Comment";
-      if (toolbar.editingAnnotationId) return "Edit annotation";
-      if (toolbarState.tokenSelection)
+      const { toolbarState } = toolbar;
+      if (!toolbarState) {
+        return "Comment";
+      }
+      if (toolbar.editingAnnotationId) {
+        return "Edit annotation";
+      }
+      if (toolbarState.tokenSelection) {
         return formatTokenContext(toolbarState.tokenSelection);
+      }
       return formatLineRange(toolbarState.range.start, toolbarState.range.end);
     }, [toolbar.editingAnnotationId, toolbar.toolbarState]);
 

@@ -9,10 +9,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  startFakeBitbucket,
-  type FakeBitbucket,
-} from "../../tests/test-fixtures/bitbucket/fake-bitbucket.ts";
+import { startFakeBitbucket } from "../../tests/test-fixtures/bitbucket/fake-bitbucket.ts";
+import type { FakeBitbucket } from "../../tests/test-fixtures/bitbucket/fake-bitbucket.ts";
 import { fetchPR, parsePRUrl } from "./server/pr.ts";
 import { startReviewServer } from "./server/server-review.ts";
 
@@ -31,10 +29,15 @@ let dataDir: string | undefined;
 afterEach(() => {
   fake?.stop();
   for (const k of KEYS) {
-    if (saved[k] === undefined) delete process.env[k];
-    else process.env[k] = saved[k];
+    if (saved[k] === undefined) {
+      delete process.env[k];
+    } else {
+      process.env[k] = saved[k];
+    }
   }
-  if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+  if (dataDir) {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
 });
 
 test("Pi reviews a Bitbucket PR: diff, comments, and a posted review", async () => {

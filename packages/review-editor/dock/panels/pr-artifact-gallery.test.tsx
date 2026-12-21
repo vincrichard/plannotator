@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { PRArtifact } from "../../utils/pr-artifacts";
 import { PRArtifactGallery } from "./pr-artifact-gallery";
@@ -47,7 +48,9 @@ afterEach(async () => {
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 describe("PRArtifactGallery", () => {
@@ -56,7 +59,7 @@ describe("PRArtifactGallery", () => {
     async () => {
       const selected: string[] = [];
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       await act(async () => {
         root = createRoot(host!);
         root.render(

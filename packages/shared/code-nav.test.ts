@@ -19,9 +19,8 @@ import {
   scanDocComment,
   validateCodeNavRequest,
   extractChangedFiles,
-  type CodeNavLocation,
-  type CodeNavRuntime,
 } from "./code-nav";
+import type { CodeNavLocation, CodeNavRuntime } from "./code-nav";
 
 // ---------------------------------------------------------------------------
 // classifyMatch
@@ -525,7 +524,7 @@ describe("parseRgJsonOutput", () => {
 
   test("reads Windows paths as repository paths, and keeps a backslash in a POSIX name", () => {
     const pathOf = (path: string) =>
-      parseRgJsonOutput(rgMatch(path, 1, "x"), "x").locations[0]!.filePath;
+      parseRgJsonOutput(rgMatch(path, 1, "x"), "x").locations[0].filePath;
     expect(pathOf(String.raw`.\src\deep\a.ts`)).toBe("src/deep/a.ts");
     expect(pathOf(String.raw`./src/odd\name.ts`)).toBe(
       String.raw`src/odd\name.ts`
@@ -536,10 +535,10 @@ describe("parseRgJsonOutput", () => {
   test("the column is the symbol's own, in UTF-16 units", () => {
     const columnOf = (text: string) =>
       parseRgJsonOutput(rgMatch("a.ts", 1, text), "x", "typescript")
-        .locations[0]!.column;
+        .locations[0].column;
     expect(columnOf("export function x() {}\n")).toBe(16);
     expect(columnOf("x(); export function x() {}\n")).toBe(21);
-    expect(columnOf("/* \u00e9\u{1f600} */ ax.x();\n")).toBe(13);
+    expect(columnOf("/* \u00E9\u{1F600} */ ax.x();\n")).toBe(13);
     expect(columnOf("\uFEFFx();\n")).toBe(0);
   });
 
@@ -683,8 +682,8 @@ describe("ripgrep matches that are not UTF-8", () => {
 
   test("a Latin-1 line is listed as the file reads, and a name that cannot be spelled is left out", () => {
     const output = [
-      match({ bytes: base64("caf\u00e9.py") }, { text: "marker()" }),
-      match({ text: "./b.py" }, { bytes: base64("marker() # caf\u00e9\n") }),
+      match({ bytes: base64("caf\u00E9.py") }, { text: "marker()" }),
+      match({ text: "./b.py" }, { bytes: base64("marker() # caf\u00E9\n") }),
       match({ text: "./c.py" }, { text: "marker()\n" }),
     ].join("\n");
     expect(
@@ -692,7 +691,7 @@ describe("ripgrep matches that are not UTF-8", () => {
         ({ filePath, line, snippet }) => [filePath, line, snippet]
       )
     ).toEqual([
-      ["b.py", 2, "marker() # caf\ufffd"],
+      ["b.py", 2, "marker() # caf\uFFFD"],
       ["c.py", 2, "marker()"],
     ]);
   });
@@ -702,7 +701,7 @@ describe("classifyMatchDetailed", () => {
   // One case per kind the tables can produce. A pattern-table edit that
   // silently reclassifies (splitting `const|let|var` the wrong way, dropping
   // go's receiver form) fails here rather than shipping a wrong badge.
-  const cases: Array<[string, string, string | undefined, string | null]> = [
+  const cases: [string, string, string | undefined, string | null][] = [
     ["export function charge(amount) {", "charge", "typescript", "function"],
     ["const MAX_ATTEMPTS = 3;", "MAX_ATTEMPTS", "typescript", "const"],
     ["let attempts = 0;", "attempts", "typescript", "variable"],
@@ -729,7 +728,7 @@ describe("classifyMatchDetailed", () => {
   for (const [snippet, symbol, language, symbolKind] of cases) {
     test(`${language ?? "generic"}: ${snippet.trim()}`, () => {
       const result = classifyMatchDetailed(snippet, symbol, language);
-      expect(result.symbolKind).toBe(symbolKind as never);
+      expect(result.symbolKind).toBe(symbolKind);
       expect(result.kind).toBe(
         symbolKind === null ? "reference" : "definition"
       );
@@ -847,7 +846,7 @@ describe("scanDocComment", () => {
   // failure this scan exists to prevent, and the most common comment line
   // sitting directly above a definition in a real codebase.
   test("a lone tooling directive is not documentation", () => {
-    const cases: Array<[string[], string | undefined]> = [
+    const cases: [string[], string | undefined][] = [
       [
         ["// eslint-disable-next-line no-console", "function charge() {}"],
         "typescript",
@@ -1070,8 +1069,9 @@ function stubRuntime(
 ): CodeNavRuntime {
   return {
     async runCommand(_command, args) {
-      if (args[0] === "--version")
+      if (args[0] === "--version") {
         return { stdout: "rg 14", stderr: "", exitCode: 0 };
+      }
       return { stdout, stderr: "", exitCode: 0 };
     },
     ...(files ? { readFile: async (path: string) => files[path] ?? null } : {}),
@@ -1348,7 +1348,9 @@ describeRg("resolveCodeNav against real ripgrep (#1558)", () => {
   });
 
   afterAll(async () => {
-    if (root) await rm(root, { recursive: true, force: true });
+    if (root) {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   const resolve = (filePath: string) => {
@@ -1659,8 +1661,9 @@ describe("patch corpus", () => {
     resetRgCache();
     const runtime: CodeNavRuntime = {
       runCommand: async (_command, args) => {
-        if (args[0] === "--version")
+        if (args[0] === "--version") {
           return { stdout: "", stderr: "", exitCode: 0 };
+        }
         throw new Error("spawn failed");
       },
     };
@@ -1880,8 +1883,9 @@ describe("patch corpus", () => {
       ]);
       const root = mkdtempSync(join(tmpdir(), "plannotator-rg-types-"));
       try {
-        for (const path of paths)
+        for (const path of paths) {
           writeFileSync(join(root, path), "charge();\n");
+        }
         const text = paths.map((path) => added(path, ["charge();"])).join("");
         for (const [language, type] of [
           ["c", "c"],
@@ -1892,7 +1896,7 @@ describe("patch corpus", () => {
           const ripgrep = spawnSync(
             "rg",
             ["--no-config", "--files", "--type", type],
-            { cwd: root, encoding: "utf8" }
+            { cwd: root, encoding: "utf-8" }
           )
             .stdout.trim()
             .split("\n");

@@ -1,9 +1,6 @@
 import type { InboxMessageWire } from "@plannotator/core/inbox-types";
-import {
-  useEffect,
-  useRef,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from "react";
+import { useEffect, useRef } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { LiveSession, LiveSessionsModel } from "../api";
 import { whenTime } from "../format";
@@ -89,8 +86,9 @@ export function askerHasEnded(
     !askerCanEnd(asking) ||
     !live?.asker ||
     live.asker.session !== asking.session
-  )
+  ) {
     return false;
+  }
   return !live.asker.live;
 }
 
@@ -123,7 +121,9 @@ export function mergeRouteRows(
       : { ...row, ended: true };
   });
   for (const session of sessions) {
-    if (rows.some((row) => row.live.session === session.session)) continue;
+    if (rows.some((row) => row.live.session === session.session)) {
+      continue;
+    }
     rows.push({
       live: session,
       ended: false,
@@ -134,17 +134,20 @@ export function mergeRouteRows(
   if (askerBack) {
     const index = rows.findIndex((row) => row.live.session === asking.session);
     const [row] = rows.splice(index, 1);
-    rows.unshift({ ...row!, asker: true });
+    rows.unshift({ ...row, asker: true });
     cameBack = !current.rows.some(
       (r) => r.live.session === asking.session && !r.ended
     );
   }
   const pickable = (id: string | null) =>
     id === LEAVE || rows.some((row) => row.live.session === id && !row.ended);
-  let selected = current.selected;
-  if (cameBack && current.open) selected = asking.session;
-  if (!pickable(selected))
+  let { selected } = current;
+  if (cameBack && current.open) {
+    selected = asking.session;
+  }
+  if (!pickable(selected)) {
     selected = rows.find((row) => !row.ended)?.live.session ?? LEAVE;
+  }
   return { ...current, rows, selected };
 }
 
@@ -222,7 +225,9 @@ export function RouteChoice({
   const formRef = useRef<HTMLFormElement>(null);
   // Send (or Cmd/Ctrl+Enter) puts focus on the selected radio; so does the race.
   useEffect(() => {
-    if (!state.open) return;
+    if (!state.open) {
+      return;
+    }
     formRef.current
       ?.querySelector<HTMLInputElement>("input[type=radio]:checked")
       ?.focus();
@@ -237,7 +242,7 @@ export function RouteChoice({
     ? state.rows
     : state.rows.slice(0, Math.max(FIRST_ROWS, selectedIndex + 1));
   const selectedRow =
-    selectedIndex >= 0 ? state.rows[selectedIndex] : undefined;
+    selectedIndex === -1 ? undefined : state.rows[selectedIndex];
   const hidden = state.rows.length - visible.length;
   const target = state.selected === LEAVE ? null : (selectedRow?.live ?? null);
   const primary = target
@@ -262,7 +267,9 @@ export function RouteChoice({
       // Escape is marked used, so the window's own Esc (close the thread)
       // leaves it alone.
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape") {
+          return;
+        }
         event.preventDefault();
         onBack();
       }}
@@ -296,7 +303,9 @@ export function RouteChoice({
               checked={state.selected === row.live.session}
               disabled={row.ended}
               aria-describedby={labelId}
-              onChange={() => onSelect(row.live.session)}
+              onChange={() => {
+                onSelect(row.live.session);
+              }}
               onKeyDown={onRadioKey}
             />
             <HostMark host={row.live.host} />
@@ -325,7 +334,9 @@ export function RouteChoice({
             name={name}
             value={LEAVE}
             checked={state.selected === LEAVE}
-            onChange={() => onSelect(LEAVE)}
+            onChange={() => {
+              onSelect(LEAVE);
+            }}
             onKeyDown={onRadioKey}
           />
           <span className="ib-mk">
@@ -407,7 +418,9 @@ export function redirectedName(
   asked: InboxMessageWire | undefined
 ): string {
   const name = hostName(to.host);
-  if (!asked || asked.author.kind !== "agent") return name;
+  if (!asked || asked.author.kind !== "agent") {
+    return name;
+  }
   const sameHost =
     asked.author.host !== null && hostName(asked.author.host) === name;
   return sameHost && asked.author.session !== to.session

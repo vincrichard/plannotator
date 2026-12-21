@@ -23,26 +23,26 @@ import { t3HookCommand } from "@plannotator/shared/t3-hook-command";
 import {
   formatPurgeWarning,
   runPlannotatorUninstall,
-  type UninstallEnvironment,
   WINDOWS_PATH_RESTORE_SCRIPT,
   WINDOWS_PATH_SCRIPT,
   WINDOWS_SELF_DELETE_SCRIPT,
 } from "./uninstall";
+import type { UninstallEnvironment } from "./uninstall";
 
-type CommandCall = {
+interface CommandCall {
   command: string;
   args: readonly string[];
   env?: Readonly<Record<string, string>>;
-};
+}
 
-type Fixture = {
+interface Fixture {
   root: string;
   homeDir: string;
   dataDir: string;
   commandCalls: CommandCall[];
-  scheduledDeletes: Array<{ target: string; parent: string | null }>;
+  scheduledDeletes: { target: string; parent: string | null }[];
   environment: UninstallEnvironment;
-};
+}
 
 const temporaryRoots: string[] = [];
 let supportsCaseVariantPaths = false;
@@ -116,9 +116,10 @@ describe("Windows PATH scripts", () => {
       remove: "Write-Output (ConvertTo-Json",
       restore: "Write-Output 'PLANNOTATOR_PATH_RESTORED'",
     } as const;
-    for (const [name, script] of Object.entries(scripts) as Array<
-      [keyof typeof scripts, string]
-    >) {
+    for (const [name, script] of Object.entries(scripts) as [
+      keyof typeof scripts,
+      string,
+    ][]) {
       const writeIndex = script.indexOf("$k.SetValue(");
       const echoIndex = script.indexOf(echoes[name]);
       const broadcastIndex = script.indexOf("SendMessageTimeout(");
@@ -184,7 +185,7 @@ function createFixture(overrides: Partial<UninstallEnvironment> = {}): Fixture {
   mkdirSync(dataDir, { recursive: true });
 
   const commandCalls: CommandCall[] = [];
-  const scheduledDeletes: Array<{ target: string; parent: string | null }> = [];
+  const scheduledDeletes: { target: string; parent: string | null }[] = [];
   const environment: UninstallEnvironment = {
     platform: "linux",
     homeDir,
@@ -222,7 +223,7 @@ function createFixture(overrides: Partial<UninstallEnvironment> = {}): Fixture {
 
 function writeText(filePath: string, content = "owned"): void {
   mkdirSync(dirname(filePath), { recursive: true });
-  writeFileSync(filePath, content, "utf8");
+  writeFileSync(filePath, content, "utf-8");
 }
 
 function writeJson(filePath: string, value: unknown): void {
@@ -230,7 +231,7 @@ function writeJson(filePath: string, value: unknown): void {
 }
 
 function readJson(filePath: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(filePath, "utf8")) as Record<string, unknown>;
+  return JSON.parse(readFileSync(filePath, "utf-8")) as Record<string, unknown>;
 }
 
 function snapshotTree(root: string): string[] {
@@ -286,8 +287,9 @@ async function startFakeT3Worker(dataDir: string) {
     stderr: "ignore",
   });
   const deadline = Date.now() + 10_000;
-  while (!existsSync(join(directory, "daemon.json")) && Date.now() < deadline)
+  while (!existsSync(join(directory, "daemon.json")) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 20));
+  }
   return child;
 }
 
@@ -576,7 +578,7 @@ describe("default uninstall", () => {
           {
             matcher: "ExitPlanMode",
             hooks: [
-              { type: "command", command: binary, timeout: 345600 },
+              { type: "command", command: binary, timeout: 345_600 },
               { type: "command", command: "custom-review-hook" },
             ],
           },
@@ -602,7 +604,7 @@ describe("default uninstall", () => {
         Stop: [
           {
             hooks: [
-              { type: "command", command: binary, timeout: 345600 },
+              { type: "command", command: binary, timeout: 345_600 },
               { type: "command", command: "custom-stop-hook" },
             ],
           },
@@ -620,7 +622,7 @@ describe("default uninstall", () => {
           {
             matcher: "exit_plan_mode",
             hooks: [
-              { type: "command", command: "plannotator", timeout: 345600 },
+              { type: "command", command: "plannotator", timeout: 345_600 },
               { type: "command", command: "custom-gemini-hook" },
             ],
           },
@@ -696,7 +698,7 @@ describe("default uninstall", () => {
     expect(
       existsSync(join(homeDir, ".vibe", "skills", "my-custom-skill"))
     ).toBe(true);
-    const vibeHooksAfter = readFileSync(vibeHooks, "utf8");
+    const vibeHooksAfter = readFileSync(vibeHooks, "utf-8");
     expect(vibeHooksAfter).toContain("my-own-hook");
     expect(vibeHooksAfter).not.toContain("plannotator-managed-vibe-hooks");
     expect(vibeHooksAfter).not.toContain("exit_plan_mode");
@@ -751,7 +753,7 @@ describe("default uninstall", () => {
         ],
       },
     });
-    expect(readFileSync(codexConfig, "utf8")).toContain('model = "custom"');
+    expect(readFileSync(codexConfig, "utf-8")).toContain('model = "custom"');
     expect(readJson(geminiSettings)).toEqual({
       theme: "custom",
       hooks: {
@@ -834,7 +836,7 @@ describe("default uninstall", () => {
     }
     for (const path of userOwned) {
       expect(existsSync(path), `${path} must survive uninstall`).toBe(true);
-      expect(readFileSync(path, "utf8")).toBe("the user's own file");
+      expect(readFileSync(path, "utf-8")).toBe("the user's own file");
     }
   });
 
@@ -915,7 +917,7 @@ describe("default uninstall", () => {
     expect(result.removed).toContain(
       `Plannotator Vibe plan-review hook in ${vibeHooks}`
     );
-    expect(readFileSync(vibeHooks, "utf8")).toBe(
+    expect(readFileSync(vibeHooks, "utf-8")).toBe(
       '[[hooks]]\r\nname = "my-own-hook"\r\ncommand = "/usr/local/bin/notify"\r\n'
     );
   });
@@ -948,7 +950,7 @@ describe("default uninstall", () => {
       fixture.environment
     );
 
-    const updated = readFileSync(configPath, "utf8");
+    const updated = readFileSync(configPath, "utf-8");
     expect(updated).toContain("// custom JSONC");
     expect(updated).toContain(
       "// keep this plugin because it configures the user's workflow"
@@ -977,7 +979,7 @@ describe("default uninstall", () => {
       fixture.environment
     );
 
-    expect(readFileSync(configPath, "utf8")).toBe(contents);
+    expect(readFileSync(configPath, "utf-8")).toBe(contents);
     expect(existsSync(binary)).toBe(true);
     expect(result.ok).toBe(false);
     expect(result.errors[0]).toContain(
@@ -1007,7 +1009,7 @@ describe("default uninstall", () => {
           {
             matcher: "exit_plan_mode",
             hooks: [
-              { type: "command", command: "plannotator", timeout: 345600 },
+              { type: "command", command: "plannotator", timeout: 345_600 },
               { type: "command", command: "my-custom-plan-hook" },
             ],
           },
@@ -1059,7 +1061,7 @@ describe("default uninstall", () => {
     );
 
     expect(result.ok).toBe(true);
-    expect(readFileSync(settingsPath, "utf8")).toBe(
+    expect(readFileSync(settingsPath, "utf-8")).toBe(
       ["{", '    "theme": "custom"', "}", ""].join("\r\n")
     );
   });
@@ -1091,7 +1093,7 @@ describe("default uninstall", () => {
 
       expect(blocked.ok).toBe(false);
       expect(existsSync(binary)).toBe(true);
-      expect(readFileSync(settingsPath, "utf8")).toContain("plannotator");
+      expect(readFileSync(settingsPath, "utf-8")).toContain("plannotator");
       expect(blocked.errors[0]).toContain(`Could not update ${settingsPath}`);
       expect(blocked.errors[0]).toContain(
         'Remove only Plannotator command hooks from hooks.BeforeTool entries whose matcher is "exit_plan_mode"'
@@ -1171,7 +1173,7 @@ describe("default uninstall", () => {
 
     expect(blocked.ok).toBe(false);
     expect(existsSync(binary)).toBe(true);
-    expect(readFileSync(settingsPath, "utf8")).toBe(contents);
+    expect(readFileSync(settingsPath, "utf-8")).toBe(contents);
     expect(blocked.errors[0]).toContain(
       `Preserved ${settingsPath}: it is not strict JSON, so managed Gemini hooks cannot be classified safely.`
     );
@@ -1227,8 +1229,8 @@ describe("default uninstall", () => {
         error.includes("Then rerun `plannotator uninstall`.")
       )
     ).toBe(true);
-    expect(readFileSync(settingsPath, "utf8")).toBe(contents);
-    expect(readFileSync(kiroAgentPath, "utf8")).toBe(kiroContents);
+    expect(readFileSync(settingsPath, "utf-8")).toBe(contents);
+    expect(readFileSync(kiroAgentPath, "utf-8")).toBe(kiroContents);
   });
 
   test("skips data-contained runtimes when the configured data root is broad", async () => {
@@ -1410,16 +1412,18 @@ describe("purge uninstall", () => {
       `Refusing to remove managed paths under ${fixture.dataDir}: the data directory changed after initial validation (the data directory is a symlink; set PLANNOTATOR_DATA_DIR to its resolved target and retry).`
     );
     expect(
-      readFileSync(join(validatedDirectory, "plans", "original.md"), "utf8")
+      readFileSync(join(validatedDirectory, "plans", "original.md"), "utf-8")
     ).toBe("original data");
-    expect(readFileSync(replacementPlan, "utf8")).toBe(
+    expect(readFileSync(replacementPlan, "utf-8")).toBe(
       "unrelated replacement data"
     );
     expect(existsSync(binary)).toBe(true);
   });
 
   test("refuses a case-variant data-dir spelling that resolves to HOME", async () => {
-    if (!supportsCaseVariantPaths) return;
+    if (!supportsCaseVariantPaths) {
+      return;
+    }
     const fixture = createFixture();
     const caseVariantHome = join(dirname(fixture.homeDir), "HOME");
     const plan = join(fixture.homeDir, "plans", "must-survive.md");
@@ -1437,7 +1441,7 @@ describe("purge uninstall", () => {
 
     expect(result.ok).toBe(false);
     expect(result.errors[0]).toContain("home directory");
-    expect(readFileSync(plan, "utf8")).toBe("local-only data");
+    expect(readFileSync(plan, "utf-8")).toBe("local-only data");
     expect(existsSync(binary)).toBe(true);
   });
 
@@ -1501,10 +1505,10 @@ describe("purge uninstall", () => {
     );
 
     expect(result.ok).toBe(true);
-    expect(readFileSync(externalDirectoryFile, "utf8")).toBe(
+    expect(readFileSync(externalDirectoryFile, "utf-8")).toBe(
       "keep directory target"
     );
-    expect(readFileSync(externalFile, "utf8")).toBe("keep hardlink target");
+    expect(readFileSync(externalFile, "utf-8")).toBe("keep hardlink target");
   });
 
   test("refuses a symlinked purge target before removing any component", async () => {
@@ -1932,7 +1936,7 @@ describe("host and platform integrations", () => {
         // catchable and ends the process with an NTSTATUS code; the echo
         // already on stdout still proves the write completed.
         runCommand: async () => ({
-          exitCode: -1073741819,
+          exitCode: -1_073_741_819,
           timedOut: false,
           stdout: `${JSON.stringify(originalPath)}\n`,
         }),
@@ -1954,7 +1958,7 @@ describe("host and platform integrations", () => {
   test("treats a restore that printed its sentinel as completed however the process ended", async () => {
     for (const ending of [
       { exitCode: 124, timedOut: true, needle: "timed out" },
-      { exitCode: -1073741819, timedOut: false, needle: "exit -1073741819" },
+      { exitCode: -1_073_741_819, timedOut: false, needle: "exit -1073741819" },
     ]) {
       const fixture = createFixture();
       const localAppData = join(fixture.homeDir, "AppData", "Local");
@@ -2216,7 +2220,7 @@ describe("the Inbox's agent connections (inbox-agents.ts)", () => {
       `Note for Codex (${join("~", ".codex", "AGENTS.md")}, marked section only; you edited it)`
     );
     expect(
-      readFileSync(join(fixture.homeDir, ".codex", "AGENTS.md"), "utf8")
+      readFileSync(join(fixture.homeDir, ".codex", "AGENTS.md"), "utf-8")
     ).toBe("Mine.\n");
   });
 

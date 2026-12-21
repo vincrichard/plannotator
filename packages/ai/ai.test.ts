@@ -1,6 +1,10 @@
 import { describe, test, expect } from "bun:test";
 
-import { buildSystemPrompt, buildForkPreamble } from "./context.ts";
+import {
+  buildSystemPrompt,
+  buildForkPreamble,
+  buildEffectivePrompt,
+} from "./context.ts";
 import {
   AI_ENDPOINT_PATHS,
   createAIEndpoints,
@@ -71,7 +75,7 @@ function mockProvider(name = "mock"): AIProvider {
       return mockSession(`session-${++sessionCounter}`, null);
     },
     async forkSession(opts) {
-      const parent = opts.context.parent;
+      const { parent } = opts.context;
       return mockSession(
         `forked-${++sessionCounter}`,
         parent?.sessionId ?? null
@@ -204,11 +208,11 @@ describe("command path helpers", () => {
   });
 
   test("killWindowsProcessTree invokes taskkill with tree flags on Windows", () => {
-    const calls: Array<{
+    const calls: {
       command: string;
       args: string[];
       options: { stdio: "ignore"; windowsHide: boolean };
-    }> = [];
+    }[] = [];
     const killed = killWindowsProcessTree(
       1234,
       "win32",
@@ -597,9 +601,9 @@ describe("ProviderRegistry", () => {
   });
 
   test("createProvider via factory (does not auto-register)", async () => {
-    registerProviderFactory("test-factory", async (config) => {
-      return mockProvider(config.type);
-    });
+    registerProviderFactory("test-factory", async (config) =>
+      mockProvider(config.type)
+    );
 
     const provider = await createProvider({ type: "test-factory" });
     expect(provider.name).toBe("test-factory");
@@ -741,7 +745,7 @@ describe("AI endpoints", () => {
     const reg = new ProviderRegistry();
     const sm = new SessionManager();
     const provider = mockProvider("pi-sdk") as AIProvider & {
-      models?: Array<{ id: string; label: string; default?: boolean }>;
+      models?: { id: string; label: string; default?: boolean }[];
     };
     reg.register(provider);
     const endpoints = createAIEndpoints({
@@ -964,7 +968,7 @@ describe("AI endpoints", () => {
   test("session creation snaps an unlisted model to the discovered default on every session", async () => {
     const reg = new ProviderRegistry();
     const sm = new SessionManager();
-    const createdModels: Array<string | undefined> = [];
+    const createdModels: (string | undefined)[] = [];
     const provider = {
       ...mockProvider("codex-sdk"),
       models: [{ id: "static-model", label: "Static", default: true }],
@@ -1036,7 +1040,7 @@ describe("AI endpoints", () => {
   test("session creation forwards only an effort the resolved model accepts", async () => {
     const reg = new ProviderRegistry();
     const sm = new SessionManager();
-    const efforts: Array<string | undefined> = [];
+    const efforts: (string | undefined)[] = [];
     reg.register(
       {
         ...mockProvider("claude-agent-sdk"),
@@ -1248,7 +1252,7 @@ describe("AI endpoints", () => {
     const listRes = await endpoints["/api/ai/sessions"](
       new Request("http://localhost/api/ai/sessions")
     );
-    const sessions = (await listRes.json()) as Array<{ mode: string }>;
+    const sessions = (await listRes.json()) as { mode: string }[];
     expect(sessions.length).toBe(2);
   });
 });
@@ -1533,8 +1537,9 @@ describe("mapCodexAppServerEvent", () => {
       "thr-1"
     );
     expect(result[0].type).toBe("error");
-    if (result[0].type === "error")
+    if (result[0].type === "error") {
       expect(result[0].code).toBe("provider_error");
+    }
   });
 
   test("informational notifications are ignored", () => {
@@ -1662,8 +1667,6 @@ describe("Multi-provider endpoints", () => {
 // ---------------------------------------------------------------------------
 // buildEffectivePrompt
 // ---------------------------------------------------------------------------
-
-import { buildEffectivePrompt } from "./context.ts";
 
 describe("buildEffectivePrompt", () => {
   test("prepends preamble on first query", () => {

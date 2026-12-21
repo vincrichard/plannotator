@@ -36,7 +36,7 @@ export async function createProvider(
         `Available: ${[...factories.keys()].join(", ") || "(none)"}`
     );
   }
-  return factory(config);
+  return await factory(config);
 }
 
 // ---------------------------------------------------------------------------
@@ -44,7 +44,7 @@ export async function createProvider(
 // ---------------------------------------------------------------------------
 
 export class ProviderRegistry {
-  private instances = new Map<string, AIProvider>();
+  private readonly instances = new Map<string, AIProvider>();
 
   /**
    * Register a provider instance under an ID.
@@ -65,7 +65,9 @@ export class ProviderRegistry {
   /** Get the first registered provider (convenience for single-provider setups). */
   getDefault(): { id: string; provider: AIProvider } | undefined {
     const first = this.instances.entries().next();
-    if (first.done) return undefined;
+    if (first.done) {
+      return undefined;
+    }
     return { id: first.value[0], provider: first.value[1] };
   }
 

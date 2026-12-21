@@ -47,18 +47,14 @@ describe("MarkdownBody", () => {
 
   test("renders a bare video URL as a player too", () => {
     const html = renderToString(
-      <MarkdownBody markdown={"https://cdn.example/demo.mp4?sig=abc"} />
+      <MarkdownBody markdown="https://cdn.example/demo.mp4?sig=abc" />
     );
     expect(html).toContain("<video");
   });
 
   test("leaves non-video links and mixed paragraphs alone", () => {
     const html = renderToString(
-      <MarkdownBody
-        markdown={
-          "See [the docs](https://example.com/page) and https://x.test/a.webm plus text"
-        }
-      />
+      <MarkdownBody markdown="See [the docs](https://example.com/page) and https://x.test/a.webm plus text" />
     );
     expect(html).not.toContain("<video");
   });

@@ -111,7 +111,9 @@ export function createInboxLiveSessions(options: {
   };
   /** A tool call named this agent session. */
   const seenOverMcp = (session: string) => {
-    if (session) mcpEntry(session).lastSeen = now();
+    if (session) {
+      mcpEntry(session).lastSeen = now();
+    }
   };
   /** A wait_for_reply for this session is open: present until it answers. */
   const holdOverMcp = (session: string): (() => void) => {
@@ -120,7 +122,9 @@ export function createInboxLiveSessions(options: {
     entry.lastSeen = now();
     let released = false;
     return () => {
-      if (released) return;
+      if (released) {
+        return;
+      }
       released = true;
       entry.holding = Math.max(0, entry.holding - 1);
       entry.lastSeen = now();
@@ -130,7 +134,9 @@ export function createInboxLiveSessions(options: {
   const roots = new Map<string, Promise<string | null>>();
 
   const rootOf = (path: unknown): Promise<string | null> => {
-    if (typeof path !== "string" || !path) return Promise.resolve(null);
+    if (typeof path !== "string" || !path) {
+      return Promise.resolve(null);
+    }
     let pending = roots.get(path);
     if (!pending) {
       pending = options.resolveRoot(path).catch(() => null);
@@ -144,7 +150,9 @@ export function createInboxLiveSessions(options: {
     body: Record<string, unknown>,
     at: number
   ) => {
-    if (typeof body.busy !== "boolean") return;
+    if (typeof body.busy !== "boolean") {
+      return;
+    }
     if (body.busy) {
       entry.busy = true;
       entry.idleSince = null;
@@ -175,7 +183,9 @@ export function createInboxLiveSessions(options: {
       idleSince: null,
     };
     entry.host = host;
-    if (root !== null) entry.root = root;
+    if (root !== null) {
+      entry.root = root;
+    }
     entry.startedAt = finiteMs(body.started_at) ?? entry.startedAt;
     entry.lastSeen = at;
     entry.holding += 1;
@@ -194,7 +204,9 @@ export function createInboxLiveSessions(options: {
     body: Record<string, unknown>
   ) => {
     const entry = sessions.get(session);
-    if (!entry) return;
+    if (!entry) {
+      return;
+    }
     const at = now();
     entry.host = host;
     entry.lastSeen = at;
@@ -216,8 +228,9 @@ export function createInboxLiveSessions(options: {
     const recent = (entry: { holding: number; lastSeen: number } | undefined) =>
       !!entry &&
       (entry.holding > 0 || now() - entry.lastSeen <= INBOX_ASKER_GRACE_MS);
-    if (recent(sessions.get(session)) || recent(mcpSeen.get(session)))
+    if (recent(sessions.get(session)) || recent(mcpSeen.get(session))) {
       return true;
+    }
     return now() - startedAt <= INBOX_ASKER_GRACE_MS;
   };
 
@@ -237,21 +250,25 @@ export function createInboxLiveSessions(options: {
       );
     }
     const { host, session } = to as Record<string, unknown>;
-    if (typeof session !== "string" || !session)
+    if (typeof session !== "string" || !session) {
       throw new InboxError(
         "validation_error",
         "to.session: the live session to send to.",
         { field: "to.session" }
       );
-    if (host !== undefined && typeof host !== "string")
+    }
+    if (host !== undefined && typeof host !== "string") {
       throw new InboxError("validation_error", "to.host: a string.", {
         field: "to.host",
       });
+    }
     const target =
       liveFor(threadId).sessions.find(
         (candidate) => candidate.session === session
       ) ?? null;
-    if (!target || (host !== undefined && target.host !== host)) return null;
+    if (!target || (host !== undefined && target.host !== host)) {
+      return null;
+    }
     return { host: target.host, session: target.session };
   };
 
@@ -260,21 +277,23 @@ export function createInboxLiveSessions(options: {
     threadId: string
   ): { project: InboxProject; sessions: InboxLiveSession[] } => {
     const thread = store.thread(threadId);
-    if (!thread)
+    if (!thread) {
       throw new InboxError("thread_not_found", `No thread ${threadId}.`);
-    const project = thread.project;
+    }
+    const { project } = thread;
     const lastWrote = new Map<string, number>();
     thread.messages.forEach((message, index) => {
-      if (message.author.kind === "agent" && message.author.session)
+      if (message.author.kind === "agent" && message.author.session) {
         lastWrote.set(message.author.session, index);
+      }
     });
     let wroteInProject: Set<string> | null = null;
     const out: (InboxLiveSession & { order: number; started: number })[] = [];
     for (const [session, entry] of sessions) {
-      if (!isLive(entry)) continue;
-      if (entry.root !== null) {
-        if (entry.root !== project.root) continue;
-      } else {
+      if (!isLive(entry)) {
+        continue;
+      }
+      if (entry.root === null) {
         wroteInProject ??= new Set(
           store
             .threadsOf(project.id)
@@ -287,7 +306,13 @@ export function createInboxLiveSessions(options: {
                 : []
             )
         );
-        if (!wroteInProject.has(session)) continue;
+        if (!wroteInProject.has(session)) {
+          continue;
+        }
+      } else {
+        if (entry.root !== project.root) {
+          continue;
+        }
       }
       out.push({
         session,
@@ -331,8 +356,10 @@ export function createInboxLiveSessions(options: {
     const sessionsMatch =
       /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/sessions$/.exec(path);
     if (sessionsMatch) {
-      if (req.method !== "GET") return answer({ error: "Use GET." }, 405);
-      const live = liveFor(sessionsMatch[1]!);
+      if (req.method !== "GET") {
+        return answer({ error: "Use GET." }, 405);
+      }
+      const live = liveFor(sessionsMatch[1]);
       const asker = new URL(req.url).searchParams.get("asker");
       return answer({
         serverSession,
@@ -344,8 +371,12 @@ export function createInboxLiveSessions(options: {
     }
     const messageMatch =
       /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/message$/.exec(path);
-    if (!messageMatch) return null;
-    if (req.method !== "POST") return answer({ error: "Use POST." }, 405);
+    if (!messageMatch) {
+      return null;
+    }
+    if (req.method !== "POST") {
+      return answer({ error: "Use POST." }, 405);
+    }
     let body: Record<string, unknown>;
     try {
       const value = await req.json();
@@ -356,11 +387,12 @@ export function createInboxLiveSessions(options: {
     } catch {
       throw new InboxError("validation_error", "body: expected a JSON object.");
     }
-    if (checkServerSession(body, serverSession) === "mismatch")
+    if (checkServerSession(body, serverSession) === "mismatch") {
       return answer(
         serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
         409
       );
+    }
     if (typeof body.session !== "string" || !body.session) {
       throw new InboxError(
         "validation_error",
@@ -368,7 +400,7 @@ export function createInboxLiveSessions(options: {
         { field: "session" }
       );
     }
-    const threadId = messageMatch[1]!;
+    const threadId = messageMatch[1];
     const target =
       liveFor(threadId).sessions.find(
         (candidate) => candidate.session === body.session

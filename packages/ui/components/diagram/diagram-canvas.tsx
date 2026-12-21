@@ -6,9 +6,11 @@ import React, {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
+} from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
 } from "react";
 
 import { cn } from "../../lib/utils";
@@ -23,9 +25,8 @@ import {
   useDiagramViewport,
   WHEEL_ZOOM_SENSITIVITY,
   ZOOM_STEP,
-  type ContentSize,
-  type Viewport,
 } from "./use-diagram-viewport";
+import type { ContentSize, Viewport } from "./use-diagram-viewport";
 
 /**
  * The canvas: the rendered svg inside a transformed wrapper, edge to edge in
@@ -140,7 +141,9 @@ export function DiagramCanvas({
   // diagram's own box so the transform scales real pixels.
   useLayoutEffect(() => {
     const wrapper = wrapperRef.current;
-    if (wrapper === null) return;
+    if (wrapper === null) {
+      return;
+    }
     if (svgNode === null) {
       wrapper.replaceChildren();
       setContent(null);
@@ -156,22 +159,30 @@ export function DiagramCanvas({
     }
     setContent(size);
     onSvgRoot(svgNode);
-    return () => onSvgRoot(null);
+    return () => {
+      onSvgRoot(null);
+    };
   }, [onSvgRoot, svgNode]);
 
   useEffect(() => {
-    if (autoFocus) hostRef.current?.focus();
+    if (autoFocus) {
+      hostRef.current?.focus();
+    }
   }, [autoFocus]);
 
   // Wheel zoom needs a non-passive listener (React's onWheel is passive,
   // so preventDefault there cannot stop the page from scrolling).
   useEffect(() => {
     const host = hostRef.current;
-    if (host === null) return;
+    if (host === null) {
+      return;
+    }
     const onWheel = (event: WheelEvent) => {
       // A sub-pixel delta (a trackpad coming to rest, a horizontal swipe)
       // is neither a zoom nor a reason to hold the page's scroll.
-      if (Math.abs(event.deltaY) < 0.1) return;
+      if (Math.abs(event.deltaY) < 0.1) {
+        return;
+      }
       event.preventDefault();
       zoomBy(
         Math.exp(-event.deltaY * WHEEL_ZOOM_SENSITIVITY),
@@ -180,17 +191,23 @@ export function DiagramCanvas({
       );
     };
     host.addEventListener("wheel", onWheel, { passive: false });
-    return () => host.removeEventListener("wheel", onWheel);
+    return () => {
+      host.removeEventListener("wheel", onWheel);
+    };
   }, [zoomBy]);
 
   const targetUnder = useCallback(
     (event: ReactPointerEvent): Element | null => {
       const wrapper = wrapperRef.current;
-      if (wrapper === null) return null;
+      if (wrapper === null) {
+        return null;
+      }
       // The zoom strip and the composer are painted OVER the canvas and are
       // not in the svg, so the walk below would step past them to whatever
       // part sits underneath. A press on chrome addresses no part.
-      if (isDiagramControlEvent(event)) return null;
+      if (isDiagramControlEvent(event)) {
+        return null;
+      }
       // Everything under the pointer, topmost first. Without a layout
       // engine (happy-dom) the event's own target is all there is.
       const doc = wrapper.ownerDocument;
@@ -206,7 +223,9 @@ export function DiagramCanvas({
             : [];
       const candidates: Element[] = [];
       for (const el of under) {
-        if (!wrapper.contains(el)) continue;
+        if (!wrapper.contains(el)) {
+          continue;
+        }
         // A hit path stands for the visible edge it was made from.
         const node = diagramHitSource(el) ?? el;
         const target = node.closest(targetSelector);
@@ -214,10 +233,13 @@ export function DiagramCanvas({
           target !== null &&
           wrapper.contains(target) &&
           !candidates.includes(target)
-        )
+        ) {
           candidates.push(target);
+        }
       }
-      if (candidates.length === 0) return null;
+      if (candidates.length === 0) {
+        return null;
+      }
       return pickTarget ? pickTarget(candidates) : (candidates[0] ?? null);
     },
     [pickTarget, targetSelector]
@@ -228,15 +250,23 @@ export function DiagramCanvas({
   // copy, not a question about the part under the pointer), and on blur.
   useEffect(() => {
     const win = hostRef.current?.ownerDocument.defaultView;
-    if (!win) return;
+    if (!win) {
+      return;
+    }
     const modKey = isMac ? "Meta" : "Control";
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.key === modKey) onHoverElement(null);
+      if (event.key === modKey) {
+        onHoverElement(null);
+      }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== modKey) onHoverElement(null);
+      if (event.key !== modKey) {
+        onHoverElement(null);
+      }
     };
-    const onBlur = () => onHoverElement(null);
+    const onBlur = () => {
+      onHoverElement(null);
+    };
     win.addEventListener("keyup", onKeyUp);
     win.addEventListener("keydown", onKeyDown);
     win.addEventListener("blur", onBlur);
@@ -262,7 +292,9 @@ export function DiagramCanvas({
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0) {
+        return;
+      }
       // Pressing a control is not the start of a pan either.
       if (isDiagramControlEvent(event)) {
         pressRef.current = null;
@@ -299,7 +331,9 @@ export function DiagramCanvas({
           event.clientX - press.x,
           event.clientY - press.y
         );
-        if (travelled < press.threshold) return;
+        if (travelled < press.threshold) {
+          return;
+        }
         press.panning = true;
         setPanning(true);
         onHoverElement(null);
@@ -317,13 +351,17 @@ export function DiagramCanvas({
   const endPress = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>, click: boolean) => {
       const press = pressRef.current;
-      if (press === null || press.id !== event.pointerId) return;
+      if (press === null || press.id !== event.pointerId) {
+        return;
+      }
       pressRef.current = null;
       // Released over a control (the press began on the canvas): not a click
       // on the diagram, and `targetUnder` answering null would otherwise
       // read as "comment on the whole diagram".
       if (isDiagramControlEvent(event)) {
-        if (press.panning) setPanning(false);
+        if (press.panning) {
+          setPanning(false);
+        }
         return;
       }
       if (press.panning) {
@@ -337,7 +375,9 @@ export function DiagramCanvas({
         }
         return;
       }
-      if (click) onClickElement(targetUnder(event), event.shiftKey);
+      if (click) {
+        onClickElement(targetUnder(event), event.shiftKey);
+      }
     },
     [onClickElement, targetUnder]
   );
@@ -345,40 +385,54 @@ export function DiagramCanvas({
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       // Keys act on the canvas itself, never on the composer's textarea.
-      if (event.target !== event.currentTarget) return;
+      if (event.target !== event.currentTarget) {
+        return;
+      }
       // Mod+0, Mod+-, Alt+Arrow belong to the browser (page zoom, history).
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
       switch (event.key) {
         case "+":
-        case "=":
+        case "=": {
           zoomBy(ZOOM_STEP);
           break;
+        }
         case "-":
-        case "_":
+        case "_": {
           zoomBy(1 / ZOOM_STEP);
           break;
-        case "0":
+        }
+        case "0": {
           fit();
           break;
-        case "ArrowLeft":
+        }
+        case "ArrowLeft": {
           panBy(event.shiftKey ? KEY_PAN_PX * 5 : KEY_PAN_PX, 0);
           break;
-        case "ArrowRight":
+        }
+        case "ArrowRight": {
           panBy(event.shiftKey ? -KEY_PAN_PX * 5 : -KEY_PAN_PX, 0);
           break;
-        case "ArrowUp":
+        }
+        case "ArrowUp": {
           panBy(0, event.shiftKey ? KEY_PAN_PX * 5 : KEY_PAN_PX);
           break;
-        case "ArrowDown":
+        }
+        case "ArrowDown": {
           panBy(0, event.shiftKey ? -KEY_PAN_PX * 5 : -KEY_PAN_PX);
           break;
+        }
         case "Escape": {
-          if (onEscape() !== "consumed") return;
+          if (onEscape() !== "consumed") {
+            return;
+          }
           event.stopPropagation();
           break;
         }
-        default:
+        default: {
           return;
+        }
       }
       event.preventDefault();
     },
@@ -403,9 +457,15 @@ export function DiagramCanvas({
       )}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={(event) => endPress(event, true)}
-      onPointerCancel={(event) => endPress(event, false)}
-      onPointerLeave={() => onHoverElement(null)}
+      onPointerUp={(event) => {
+        endPress(event, true);
+      }}
+      onPointerCancel={(event) => {
+        endPress(event, false);
+      }}
+      onPointerLeave={() => {
+        onHoverElement(null);
+      }}
       onKeyDown={onKeyDown}
     >
       <div
@@ -441,7 +501,9 @@ export function DiagramCanvas({
           className="size-7"
           aria-label="Zoom out"
           title="Zoom out (-)"
-          onClick={() => zoomBy(1 / ZOOM_STEP)}
+          onClick={() => {
+            zoomBy(1 / ZOOM_STEP);
+          }}
         >
           <Minus aria-hidden="true" />
         </Button>
@@ -463,7 +525,9 @@ export function DiagramCanvas({
           className="size-7"
           aria-label="Zoom in"
           title="Zoom in (+)"
-          onClick={() => zoomBy(ZOOM_STEP)}
+          onClick={() => {
+            zoomBy(ZOOM_STEP);
+          }}
         >
           <Plus aria-hidden="true" />
         </Button>

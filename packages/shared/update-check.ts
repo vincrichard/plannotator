@@ -59,9 +59,13 @@ export const CLAUDE_PLUGIN_UPDATE_COMMANDS = [
 export function parseStableVersion(
   value: unknown
 ): [number, number, number] | null {
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string") {
+    return null;
+  }
   const m = /^v?(\d{1,9})\.(\d{1,9})\.(\d{1,9})$/.exec(value.trim());
-  if (!m) return null;
+  if (!m) {
+    return null;
+  }
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
@@ -69,9 +73,13 @@ export function parseStableVersion(
 export function compareStableVersions(a: string, b: string): number | null {
   const pa = parseStableVersion(a);
   const pb = parseStableVersion(b);
-  if (!pa || !pb) return null;
+  if (!pa || !pb) {
+    return null;
+  }
   for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+    if (pa[i] !== pb[i]) {
+      return pa[i] > pb[i] ? 1 : -1;
+    }
   }
   return 0;
 }
@@ -162,7 +170,7 @@ export function writeUpdateState(state: UpdateState, dataDir?: string): void {
   const { state: path } = updateCheckPaths(dataDir);
   mkdirSync(join(path, ".."), { recursive: true });
   const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  writeFileSync(tmp, JSON.stringify(state, null, 2) + "\n", "utf-8");
+  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, "utf-8");
   renameSync(tmp, path);
 }
 
@@ -196,10 +204,16 @@ export function cachedLatestTag(
   now: number
 ): string | null {
   const cached = state.latestRelease;
-  if (!cached || typeof cached !== "object") return null;
+  if (!cached || typeof cached !== "object") {
+    return null;
+  }
   const at = cached.fetchedAt;
-  if (typeof at !== "number" || !Number.isFinite(at) || at > now) return null;
-  if (now - at >= RELEASE_CHECK_INTERVAL_MS) return null;
+  if (typeof at !== "number" || !Number.isFinite(at) || at > now) {
+    return null;
+  }
+  if (now - at >= RELEASE_CHECK_INTERVAL_MS) {
+    return null;
+  }
   return normalizeStableVersion(cached.tag);
 }
 
@@ -208,9 +222,13 @@ export function knownLatestRelease(
   state: UpdateState
 ): { version: string; fetchedAt: number; publishedAt?: string } | null {
   const cached = state.latestRelease;
-  if (!cached || typeof cached !== "object") return null;
+  if (!cached || typeof cached !== "object") {
+    return null;
+  }
   const version = normalizeStableVersion(cached.tag);
-  if (!version || typeof cached.fetchedAt !== "number") return null;
+  if (!version || typeof cached.fetchedAt !== "number") {
+    return null;
+  }
   return {
     version,
     fetchedAt: cached.fetchedAt,
@@ -226,7 +244,9 @@ export function knownLatestRelease(
  * process's request still in flight).
  */
 export function isReleaseCheckDue(state: UpdateState, now: number): boolean {
-  if (cachedLatestTag(state, now)) return false;
+  if (cachedLatestTag(state, now)) {
+    return false;
+  }
   const attempt = state.releaseCheck?.attemptedAt;
   // A clock that moved backwards must not freeze checks until it catches up.
   if (
@@ -261,7 +281,9 @@ export interface ReleaseNotes {
 /** Cut a byte cap on a code point boundary. */
 function capUtf8(text: string, maxBytes: number): string {
   const bytes = new TextEncoder().encode(text);
-  if (bytes.length <= maxBytes) return text;
+  if (bytes.length <= maxBytes) {
+    return text;
+  }
   return new TextDecoder().decode(bytes.slice(0, maxBytes)).replace(/�+$/, "");
 }
 
@@ -270,15 +292,18 @@ export function extractReleaseNotes(body: unknown): {
   notes: string;
   highlights: ReleaseHighlight[];
 } {
-  if (typeof body !== "string") return { notes: "", highlights: [] };
-  const text = body.replace(/\r\n/g, "\n");
+  if (typeof body !== "string") {
+    return { notes: "", highlights: [] };
+  }
+  const text = body.replaceAll("\r\n", "\n");
   const highlights: ReleaseHighlight[] = [];
   for (const m of text.matchAll(
     /^\|\s*\[v?(\d+\.\d+\.\d+)\]\([^)]*\)\s*\|\s*(.+?)\s*\|\s*$/gm
   )) {
     const version = normalizeStableVersion(m[1]);
-    if (version && highlights.length < 50)
-      highlights.push({ version, text: m[2]!.slice(0, 500) });
+    if (version && highlights.length < 50) {
+      highlights.push({ version, text: m[2].slice(0, 500) });
+    }
   }
   const start = text.search(/^## What's New in\b/m);
   let notes = start >= 0 ? text.slice(start) : "";
@@ -286,7 +311,9 @@ export function extractReleaseNotes(body: unknown): {
     // Drop the heading itself (the page carries its own) and the generic install block.
     notes = notes.replace(/^## What's New in[^\n]*\n+/, "");
     const end = notes.search(/^## Install \/ Update\b/m);
-    if (end >= 0) notes = notes.slice(0, end);
+    if (end >= 0) {
+      notes = notes.slice(0, end);
+    }
   }
   return { notes: capUtf8(notes.trim(), RELEASE_NOTES_MAX_BYTES), highlights };
 }
@@ -298,10 +325,12 @@ function notesPath(version: string, dataDir?: string): string | null {
 
 export function writeReleaseNotes(notes: ReleaseNotes, dataDir?: string): void {
   const path = notesPath(notes.version, dataDir);
-  if (!path) return;
+  if (!path) {
+    return;
+  }
   mkdirSync(join(path, ".."), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(notes) + "\n", "utf-8");
+  writeFileSync(tmp, `${JSON.stringify(notes)}\n`, "utf-8");
   renameSync(tmp, path);
 }
 
@@ -310,7 +339,9 @@ export function readReleaseNotes(
   dataDir?: string
 ): ReleaseNotes | null {
   const path = notesPath(version, dataDir);
-  if (!path) return null;
+  if (!path) {
+    return null;
+  }
   try {
     const raw = JSON.parse(
       readFileSync(path, "utf-8")
@@ -319,8 +350,9 @@ export function readReleaseNotes(
       !raw ||
       typeof raw.notes !== "string" ||
       normalizeStableVersion(raw.version) === null
-    )
+    ) {
       return null;
+    }
     return {
       version: normalizeStableVersion(raw.version)!,
       ...(typeof raw.publishedAt === "string" && {
@@ -350,8 +382,10 @@ export function hasReleaseNotesContent(
 export function releaseSummary(notes: string): string {
   for (const para of notes.split(/\n{2,}/)) {
     const t = para.trim();
-    if (!t || /^(#|[-*]\s|\||```|<)/.test(t)) continue;
-    return t.replace(/\s+/g, " ").slice(0, 600);
+    if (!t || /^(#|[-*]\s|\||```|<)/.test(t)) {
+      continue;
+    }
+    return t.replaceAll(/\s+/g, " ").slice(0, 600);
   }
   return "";
 }
@@ -384,10 +418,16 @@ export function releaseApiUrl(env: NodeJS.ProcessEnv = process.env): string {
 export function isAllowedOverrideUrl(raw: string): boolean {
   try {
     const url = new URL(raw);
-    if (url.username || url.password) return false;
-    if (url.protocol === "https:") return true;
-    if (url.protocol !== "http:") return false;
-    const host = url.hostname.replace(/^\[|\]$/g, "");
+    if (url.username || url.password) {
+      return false;
+    }
+    if (url.protocol === "https:") {
+      return true;
+    }
+    if (url.protocol !== "http:") {
+      return false;
+    }
+    const host = url.hostname.replaceAll(/^\[|\]$/g, "");
     return (
       host === "localhost" ||
       host === "::1" ||
@@ -427,7 +467,9 @@ async function fetchReleaseObject(
       },
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
     const body = (await res.json()) as {
       tag_name?: unknown;
       draft?: unknown;
@@ -435,8 +477,9 @@ async function fetchReleaseObject(
       published_at?: unknown;
       body?: unknown;
     };
-    if (typeof body.tag_name !== "string")
+    if (typeof body.tag_name !== "string") {
       return { ok: false, error: "no tag_name in the answer" };
+    }
     return {
       ok: true,
       draft: body.draft === true,
@@ -449,10 +492,10 @@ async function fetchReleaseObject(
         ...(typeof body.body === "string" && { body: body.body }),
       },
     };
-  } catch (err) {
+  } catch (error) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: error instanceof Error ? error.message : String(error),
     };
   }
 }
@@ -466,9 +509,12 @@ export async function fetchLatestRelease(
   fetchImpl: typeof fetch = fetch
 ): Promise<FetchReleaseResult> {
   const result = await fetchReleaseObject(url, fetchImpl);
-  if (!result.ok) return result;
-  if (result.draft || result.prerelease)
+  if (!result.ok) {
+    return result;
+  }
+  if (result.draft || result.prerelease) {
     return { ok: false, error: "the latest release is not a stable release" };
+  }
   return { ok: true, release: result.release };
 }
 
@@ -478,10 +524,16 @@ export async function fetchReleaseByTag(
   fetchImpl: typeof fetch = fetch
 ): Promise<FetchReleaseResult> {
   const url = releaseTagApiUrl(version);
-  if (!url) return { ok: false, error: "not a stable version" };
+  if (!url) {
+    return { ok: false, error: "not a stable version" };
+  }
   const result = await fetchReleaseObject(url, fetchImpl);
-  if (!result.ok) return result;
-  if (result.draft) return { ok: false, error: "the release is a draft" };
+  if (!result.ok) {
+    return result;
+  }
+  if (result.draft) {
+    return { ok: false, error: "the release is a draft" };
+  }
   return { ok: true, release: result.release };
 }
 
@@ -505,9 +557,11 @@ export type ReleaseCheckOutcome =
 export async function runReleaseCheck(
   deps: ReleaseCheckDeps
 ): Promise<ReleaseCheckOutcome> {
-  const dataDir = deps.dataDir;
+  const { dataDir } = deps;
   const now = (deps.now ?? Date.now)();
-  if (!deps.force && !deps.enabled()) return { outcome: "disabled" };
+  if (!deps.force && !deps.enabled()) {
+    return { outcome: "disabled" };
+  }
   let state: UpdateState;
   try {
     state = readUpdateState(dataDir);
@@ -522,8 +576,8 @@ export async function runReleaseCheck(
       (s) => ({ ...s, releaseCheck: { attemptedAt: now } }),
       dataDir
     );
-  } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
+  } catch (error_) {
+    const error = error_ instanceof Error ? error_.message : String(error_);
     updateLog(`could not write update-state.json: ${error}`, dataDir);
     return { outcome: "failed", error };
   }
@@ -554,7 +608,7 @@ export async function runReleaseCheck(
     } catch {}
     return { outcome: "failed", error };
   }
-  const release = result.release;
+  const { release } = result;
   try {
     const { notes, highlights } = extractReleaseNotes(release.body);
     writeReleaseNotes(
@@ -566,9 +620,9 @@ export async function runReleaseCheck(
       },
       dataDir
     );
-  } catch (err) {
+  } catch (error) {
     updateLog(
-      `could not save the release notes: ${err instanceof Error ? err.message : String(err)}`,
+      `could not save the release notes: ${error instanceof Error ? error.message : String(error)}`,
       dataDir
     );
   }
@@ -604,12 +658,12 @@ export function scheduleReleaseCheck(
   const timer = setTimeout(() => {
     runReleaseCheck(deps)
       .then((outcome) => then?.(outcome))
-      .catch((err) =>
+      .catch((error) => {
         updateLog(
-          `check failed: ${err instanceof Error ? err.message : String(err)}`,
+          `check failed: ${error instanceof Error ? error.message : String(error)}`,
           deps.dataDir
-        )
-      );
+        );
+      });
   }, 0);
   (timer as { unref?: () => void }).unref?.();
 }
@@ -634,8 +688,9 @@ export function isNotesFetchDue(
 ): boolean {
   const record = state.notesFetch?.[version];
   const at = record?.attemptedAt;
-  if (!record || typeof at !== "number" || !Number.isFinite(at) || at > now)
+  if (!record || typeof at !== "number" || !Number.isFinite(at) || at > now) {
     return true;
+  }
   return (
     now - at >=
     (record.failedAt ? RELEASE_CHECK_RETRY_MS : RELEASE_CHECK_INTERVAL_MS)
@@ -667,13 +722,18 @@ export type ReleaseNotesFetchOutcome =
 export async function fetchReleaseNotesFor(
   deps: ReleaseNotesFetchDeps
 ): Promise<ReleaseNotesFetchOutcome> {
-  const dataDir = deps.dataDir;
+  const { dataDir } = deps;
   const version = normalizeStableVersion(deps.version);
-  if (!version) return { outcome: "failed", error: "not a stable version" };
+  if (!version) {
+    return { outcome: "failed", error: "not a stable version" };
+  }
   const stored = readReleaseNotes(version, dataDir);
-  if (hasReleaseNotesContent(stored))
+  if (hasReleaseNotesContent(stored)) {
     return { outcome: "present", notes: stored };
-  if (!deps.enabled()) return { outcome: "disabled" };
+  }
+  if (!deps.enabled()) {
+    return { outcome: "disabled" };
+  }
   const now = (deps.now ?? Date.now)();
   const record = (patch: {
     attemptedAt: number;
@@ -682,7 +742,7 @@ export async function fetchReleaseNotesFor(
   }) =>
     patchUpdateState((s) => {
       const entries = Object.entries({
-        ...(s.notesFetch ?? {}),
+        ...s.notesFetch,
         [version]: patch,
       })
         .filter(([, r]) => r && typeof r.attemptedAt === "number")
@@ -691,12 +751,13 @@ export async function fetchReleaseNotesFor(
       return { ...s, notesFetch: Object.fromEntries(entries) };
     }, dataDir);
   try {
-    if (!isNotesFetchDue(readUpdateState(dataDir), version, now))
+    if (!isNotesFetchDue(readUpdateState(dataDir), version, now)) {
       return { outcome: "not-due" };
+    }
     // Claim the attempt before the network call so concurrent processes ask once.
     record({ attemptedAt: now });
-  } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
+  } catch (error_) {
+    const error = error_ instanceof Error ? error_.message : String(error_);
     updateLog(`could not write update-state.json: ${error}`, dataDir);
     return { outcome: "failed", error };
   }
@@ -717,7 +778,7 @@ export async function fetchReleaseNotesFor(
     } catch {}
     return { outcome: "failed", error };
   }
-  const release = result.release;
+  const { release } = result;
   const { notes, highlights } = extractReleaseNotes(release.body);
   const saved: ReleaseNotes = {
     version,
@@ -727,9 +788,9 @@ export async function fetchReleaseNotesFor(
   };
   try {
     writeReleaseNotes(saved, dataDir);
-  } catch (err) {
+  } catch (error) {
     updateLog(
-      `could not save the release notes: ${err instanceof Error ? err.message : String(err)}`,
+      `could not save the release notes: ${error instanceof Error ? error.message : String(error)}`,
       dataDir
     );
   }
@@ -774,7 +835,7 @@ export const INSTALL_FLAG_SPELLINGS = {
 
 export type InstallFlagId = keyof typeof INSTALL_FLAG_SPELLINGS;
 
-const MUTUALLY_EXCLUSIVE: Array<[InstallFlagId, InstallFlagId]> = [
+const MUTUALLY_EXCLUSIVE: [InstallFlagId, InstallFlagId][] = [
   ["minimal", "no-minimal"],
   ["verify-attestation", "skip-attestation"],
   ["with-t3", "without-t3"],
@@ -782,8 +843,7 @@ const MUTUALLY_EXCLUSIVE: Array<[InstallFlagId, InstallFlagId]> = [
 
 function isInstallFlagId(value: unknown): value is InstallFlagId {
   return (
-    typeof value === "string" &&
-    Object.prototype.hasOwnProperty.call(INSTALL_FLAG_SPELLINGS, value)
+    typeof value === "string" && Object.hasOwn(INSTALL_FLAG_SPELLINGS, value)
   );
 }
 
@@ -810,8 +870,11 @@ export function parseInstallFlags(raw: unknown): InstallFlagsRead {
   const present = new Set<InstallFlagId>();
   let dropped = 0;
   for (const entry of entries) {
-    if (isInstallFlagId(entry)) present.add(entry);
-    else dropped++;
+    if (isInstallFlagId(entry)) {
+      present.add(entry);
+    } else {
+      dropped++;
+    }
   }
   for (const [a, b] of MUTUALLY_EXCLUSIVE) {
     if (present.has(a) && present.has(b)) {
@@ -917,9 +980,13 @@ export function buildUpdateAdvert(input: {
   flags?: readonly InstallFlagId[];
 }): UpdateAdvert | null {
   const current = normalizeStableVersion(input.current);
-  if (!current) return null;
+  if (!current) {
+    return null;
+  }
   const latest = knownLatestRelease(input.state);
-  if (!latest || !isNewerStableVersion(latest.version, current)) return null;
+  if (!latest || !isNewerStableVersion(latest.version, current)) {
+    return null;
+  }
   return {
     version: latest.version,
     current,
@@ -943,20 +1010,27 @@ export function takeUpdateHint(input: {
   now: number;
   dataDir?: string;
 }): string | null {
-  if (!input.enabled) return null;
+  if (!input.enabled) {
+    return null;
+  }
   const current = normalizeStableVersion(input.current);
-  if (!current) return null;
+  if (!current) {
+    return null;
+  }
   try {
     const state = readUpdateState(input.dataDir);
     const latest = knownLatestRelease(state);
-    if (!latest || !isNewerStableVersion(latest.version, current)) return null;
+    if (!latest || !isNewerStableVersion(latest.version, current)) {
+      return null;
+    }
     const last = state.hintShownAt;
     if (
       typeof last === "number" &&
       last <= input.now &&
       input.now - last < UPDATE_HINT_INTERVAL_MS
-    )
+    ) {
       return null;
+    }
     patchUpdateState((s) => ({ ...s, hintShownAt: input.now }), input.dataDir);
     return `Plannotator ${latest.version} is available (you have ${current}). Update: plannotator update`;
   } catch {

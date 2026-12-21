@@ -24,7 +24,8 @@ import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
 import type { SelectedLineRange } from "@plannotator/ui/types";
 import React, { act, useCallback, useImperativeHandle, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { getSideFromNode } from "../utils/diff-selection";
 
@@ -38,7 +39,7 @@ interface CapturedFileDiffProps {
 }
 
 let lastFileDiffProps: CapturedFileDiffProps | null = null;
-let toolbarSelections: Array<SelectedLineRange | null> = [];
+let toolbarSelections: (SelectedLineRange | null)[] = [];
 
 // Spread-captured before the mock replaces the module record — a bare namespace
 // handle would be a live view of the record `mock.module` rewrites, so the
@@ -71,7 +72,7 @@ mock.module("@pierre/diffs/react", () => ({
 }));
 
 mock.module("./toolbar-host", () => ({
-  ToolbarHost: React.forwardRef(function MockToolbarHost(_props, ref) {
+  ToolbarHost: React.forwardRef((_props, ref) => {
     useImperativeHandle(ref, () => ({
       handleLineSelectionEnd: (range: SelectedLineRange | null) => {
         toolbarSelections.push(range);
@@ -163,9 +164,9 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
       new Response(JSON.stringify({ oldContent: null, newContent: null }), {
         headers: { "content-type": "application/json" },
       })) as typeof fetch;
-    const selections: Array<SelectedLineRange | null> = [];
+    const selections: (SelectedLineRange | null)[] = [];
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root!.render(
@@ -180,13 +181,17 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
   }
 
   function pierre() {
-    if (lastFileDiffProps == null) throw new Error("FileDiff never rendered");
+    if (lastFileDiffProps == null) {
+      throw new Error("FileDiff never rendered");
+    }
     return lastFileDiffProps;
   }
 
   afterEach(async () => {
     if (root) {
-      await act(async () => root!.unmount());
+      await act(async () => {
+        root!.unmount();
+      });
       root = null;
     }
     host?.remove();

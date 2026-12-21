@@ -26,7 +26,7 @@ describe("the gestures that open References", () => {
       "components/diff-viewer.tsx",
       "components/all-files-code-view.tsx",
     ]) {
-      const source = readFileSync(join(import.meta.dir, "..", view), "utf8");
+      const source = readFileSync(join(import.meta.dir, "..", view), "utf-8");
       expect(source).toMatch(
         /event\.metaKey \|\| event\.ctrlKey \|\| event\.altKey/
       );
@@ -45,7 +45,7 @@ describe("the gestures that open References", () => {
  */
 describe("the modifier gate paints the navigable-target affordance", () => {
   test("App passes onModifierGate and the handler toggles pn-token-nav", () => {
-    const source = readFileSync(APP, "utf8");
+    const source = readFileSync(APP, "utf-8");
 
     expect(source).toContain("onModifierGate: handleModifierGate");
 
@@ -65,7 +65,7 @@ describe("the modifier gate paints the navigable-target affordance", () => {
       "components/diff-viewer.tsx",
       "components/all-files-code-view.tsx",
     ]) {
-      const source = readFileSync(join(import.meta.dir, "..", view), "utf8");
+      const source = readFileSync(join(import.meta.dir, "..", view), "utf-8");
       const start = source.indexOf("const handleTokenEnter =");
       expect(start).toBeGreaterThan(0);
       const body = normalizeSource(

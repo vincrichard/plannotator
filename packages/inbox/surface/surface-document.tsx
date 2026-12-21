@@ -9,26 +9,29 @@
 import {
   diagramTargetName,
   diagramTargetText,
-  type DiagramAnchor,
 } from "@plannotator/core/diagram-anchor";
+import type { DiagramAnchor } from "@plannotator/core/diagram-anchor";
 import { sliceText } from "@plannotator/core/inbox-questions";
 import {
   inboxAttachmentKindLabel,
   isInboxTextKind,
   readInboxAttachmentKind,
-  type InboxAnnotationRecord,
-  type SurfaceOpenAttachment,
+} from "@plannotator/core/inbox-types";
+import type {
+  InboxAnnotationRecord,
+  SurfaceOpenAttachment,
 } from "@plannotator/core/inbox-types";
 import { AnnotationToolstrip } from "@plannotator/ui/components/annotation-toolstrip";
 import type { DiagramHostDraft } from "@plannotator/ui/components/diagram/diagram-viewer";
 import { HtmlViewer } from "@plannotator/ui/components/html-viewer";
-import { Viewer, type ViewerHandle } from "@plannotator/ui/components/viewer";
-import {
-  AnnotationType,
-  type Annotation,
-  type EditorMode,
-  type HostDraft,
-  type InputMethod,
+import { Viewer } from "@plannotator/ui/components/viewer";
+import type { ViewerHandle } from "@plannotator/ui/components/viewer";
+import { AnnotationType } from "@plannotator/ui/types";
+import type {
+  Annotation,
+  EditorMode,
+  HostDraft,
+  InputMethod,
 } from "@plannotator/ui/types";
 import { annotationOwnsHighlight } from "@plannotator/ui/utils/annotation-owns-highlight";
 import { getIdentity } from "@plannotator/ui/utils/identity";
@@ -73,14 +76,16 @@ function newId(): string {
 
 /** A quote as a sheet's title names it: one line, cut at a word. */
 function shortLabel(text: string): string {
-  const line = text.replace(/\s+/g, " ").trim();
-  if (line.length <= 60) return line;
+  const line = text.replaceAll(/\s+/g, " ").trim();
+  if (line.length <= 60) {
+    return line;
+  }
   const cut = line.slice(0, 60);
   return `${cut.lastIndexOf(" ") > 30 ? cut.slice(0, cut.lastIndexOf(" ")) : sliceText(line, 60)}…`;
 }
 
 export const SurfaceDocument = forwardRef<SurfaceDocumentHandle, Props>(
-  function SurfaceDocument({ open, records, interact }, ref) {
+  ({ open, records, interact }, ref) => {
     const { attachment, version } = open;
     const viewerRef = useRef<ViewerHandle>(null);
     const [inputMethod, setInputMethod] = useState<InputMethod>("drag");
@@ -123,7 +128,9 @@ export const SurfaceDocument = forwardRef<SurfaceDocumentHandle, Props>(
     // once the marks are painted, that one is brought to the middle of the screen.
     const painted = useRef(false);
     useEffect(() => {
-      if (!isText || painted.current) return;
+      if (!isText || painted.current) {
+        return;
+      }
       const id = requestAnimationFrame(() => {
         painted.current = true;
         viewerRef.current?.applySharedAnnotations(
@@ -138,7 +145,9 @@ export const SurfaceDocument = forwardRef<SurfaceDocumentHandle, Props>(
           mark?.scrollIntoView({ block: "center" });
         }
       });
-      return () => cancelAnimationFrame(id);
+      return () => {
+        cancelAnimationFrame(id);
+      };
     }, [isText, annotations, open.focus]);
 
     const dropDraft = () => {
@@ -154,26 +163,31 @@ export const SurfaceDocument = forwardRef<SurfaceDocumentHandle, Props>(
         if (
           record.attachment_id !== attachment.id ||
           record.version !== version
-        )
+        ) {
           return;
+        }
         dropDraft();
         // A diagram draws its comments from `records`; text and HTML paint the saved mark.
-        if (!isDiagram)
+        if (!isDiagram) {
           viewerRef.current?.applySharedAnnotations([annotationOf(record)]);
+        }
       },
       remove: (id) => {
         if (draft.current?.id === id) {
           dropDraft();
           return;
         }
-        if (!isDiagram) viewerRef.current?.removeHighlight(id);
+        if (!isDiagram) {
+          viewerRef.current?.removeHighlight(id);
+        }
       },
     }));
 
     const onHostDraft = useCallback((next: HostDraft | null) => {
       if (next === null) {
-        if (draft.current?.intent === "selection")
+        if (draft.current?.intent === "selection") {
           postToShell({ type: "selection", quote: null, draft: null });
+        }
         draft.current = null;
         return;
       }
@@ -260,33 +274,46 @@ export const SurfaceDocument = forwardRef<SurfaceDocumentHandle, Props>(
     // The shell's panel covers the page's lower part and shrinks the web view:
     // the pin being written about stays in sight.
     useEffect(() => {
-      if (!isHtml) return;
+      if (!isHtml) {
+        return;
+      }
       const onResize = () => {
-        if (draft.current?.intent === "compose")
+        if (draft.current?.intent === "compose") {
           viewerRef.current?.revealPin?.();
+        }
       };
       window.addEventListener("resize", onResize);
-      return () => window.removeEventListener("resize", onResize);
+      return () => {
+        window.removeEventListener("resize", onResize);
+      };
     }, [isHtml]);
 
     // A press anywhere in the document puts down a settled selection (the shell
     // closes its edit menu); a new selection then starts fresh. Pins and
     // composer drafts stay until the shell answers.
     useEffect(() => {
-      if (!isText) return;
+      if (!isText) {
+        return;
+      }
       const onPointerDown = (event: PointerEvent) => {
-        if ((event.target as Element | null)?.closest?.(".sf-toolstrip"))
+        if ((event.target as Element | null)?.closest?.(".sf-toolstrip")) {
           return;
-        if (draft.current?.intent === "selection") draft.current.cancel();
+        }
+        if (draft.current?.intent === "selection") {
+          draft.current.cancel();
+        }
       };
       document.addEventListener("pointerdown", onPointerDown, true);
-      return () =>
+      return () => {
         document.removeEventListener("pointerdown", onPointerDown, true);
+      };
     }, [isText]);
 
     const select = useCallback((id: string | null) => {
       setSelectedId(id);
-      if (id) postToShell({ type: "annotation", id });
+      if (id) {
+        postToShell({ type: "annotation", id });
+      }
     }, []);
 
     return (

@@ -38,7 +38,7 @@ function isAbsolutePath(path: string): boolean {
 
 /** `a/b/../c/./d` as `a/c/d`, with `\` read as `/` so Windows paths compare. */
 export function normalizeLinkPath(path: string): string {
-  const slashed = path.replace(/\\/g, "/");
+  const slashed = path.replaceAll("\\", "/");
   const drive = /^[a-z]:/i.test(slashed)
     ? slashed.slice(0, 2).toLowerCase()
     : "";
@@ -46,10 +46,15 @@ export function normalizeLinkPath(path: string): string {
   const absolute = rest.startsWith("/");
   const out: string[] = [];
   for (const segment of rest.split("/")) {
-    if (segment === "" || segment === ".") continue;
+    if (segment === "" || segment === ".") {
+      continue;
+    }
     if (segment === "..") {
-      if (out.length > 0 && out[out.length - 1] !== "..") out.pop();
-      else if (!absolute) out.push("..");
+      if (out.length > 0 && out[out.length - 1] !== "..") {
+        out.pop();
+      } else if (!absolute) {
+        out.push("..");
+      }
       continue;
     }
     out.push(segment);
@@ -60,12 +65,16 @@ export function normalizeLinkPath(path: string): string {
 /** The paths a link may mean: as written without `?`/`#`, and percent-decoded. */
 function linkCandidates(href: string): string[] {
   const stripped = href.trim().replace(/[?#].*$/s, "");
-  if (!stripped) return [];
+  if (!stripped) {
+    return [];
+  }
   const out = [stripped];
   if (stripped.includes("%")) {
     try {
       const decoded = decodeURIComponent(stripped);
-      if (decoded !== stripped) out.push(decoded);
+      if (decoded !== stripped) {
+        out.push(decoded);
+      }
     } catch {
       // Not percent-encoded after all.
     }
@@ -83,12 +92,15 @@ export function attachmentForLink<T extends LinkableAttachment>(
   options: { attachments: readonly T[]; root: string; base?: string | null }
 ): T | null {
   const { attachments } = options;
-  if (attachments.length === 0) return null;
+  if (attachments.length === 0) {
+    return null;
+  }
   const known = new Map<string, T>();
   for (const attachment of attachments) {
     known.set(normalizeLinkPath(attachment.path), attachment);
-    if (attachment.named_path)
+    if (attachment.named_path) {
       known.set(normalizeLinkPath(attachment.named_path), attachment);
+    }
   }
   const dirs = [
     ...new Set(
@@ -104,16 +116,22 @@ export function attachmentForLink<T extends LinkableAttachment>(
       : dirs.map((dir) => normalizeLinkPath(`${dir}/${candidate}`));
     for (const path of absolute) {
       const hit = known.get(path);
-      if (hit) return hit;
+      if (hit) {
+        return hit;
+      }
     }
   }
   // A bare file name: the one attachment of the message with that name.
   for (const candidate of candidates) {
-    if (/[\\/]/.test(candidate)) continue;
+    if (/[\\/]/.test(candidate)) {
+      continue;
+    }
     const named = attachments.filter(
       (attachment) => attachment.name === candidate
     );
-    if (named.length === 1) return named[0]!;
+    if (named.length === 1) {
+      return named[0];
+    }
   }
   return null;
 }
@@ -128,8 +146,9 @@ export function attachmentDisplayPath(
 ): string {
   const path = normalizeLinkPath(attachment.named_path || attachment.path);
   const base = normalizeLinkPath(root);
-  if (base && path.startsWith(`${base.replace(/\/$/, "")}/`))
+  if (base && path.startsWith(`${base.replace(/\/$/, "")}/`)) {
     return path.slice(base.replace(/\/$/, "").length + 1);
+  }
   return path;
 }
 

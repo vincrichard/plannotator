@@ -17,11 +17,11 @@ import * as identityModule from "./identity";
 
 // Capture real function references at import time (before configure.test.ts's
 // mock.module() runs and replaces setIdentityProvider/resetIdentityProvider exports).
-const setIdentityProvider = identityModule.setIdentityProvider;
-const resetIdentityProvider = identityModule.resetIdentityProvider;
-const getIdentity = identityModule.getIdentity;
-const isCurrentUser = identityModule.isCurrentUser;
-const isIdentityEditable = identityModule.isIdentityEditable;
+const { setIdentityProvider } = identityModule;
+const { resetIdentityProvider } = identityModule;
+const { getIdentity } = identityModule;
+const { isCurrentUser } = identityModule;
+const { isIdentityEditable } = identityModule;
 
 afterEach(() => {
   resetIdentityProvider();
@@ -47,7 +47,7 @@ describe("IdentityProvider seam", () => {
   });
 
   it("routes isCurrentUser() through the fake provider", () => {
-    const checked: Array<string | undefined> = [];
+    const checked: (string | undefined)[] = [];
     const fake = {
       getIdentity: () => "user@example.com",
       isCurrentUser: (author: string | undefined) => {

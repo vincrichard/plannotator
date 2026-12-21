@@ -11,15 +11,11 @@
 import { describe, test, expect } from "bun:test";
 
 import { EditorView } from "@codemirror/view";
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
-import {
-  MarkdownDiff,
-  type MarkdownDiffHandle,
-  type MarkdownDiffProps,
-} from "./markdown-diff";
+import { MarkdownDiff } from "./markdown-diff";
+import type { MarkdownDiffHandle, MarkdownDiffProps } from "./markdown-diff";
 import { wikiLinks } from "./markdown-editor";
 import { ThemeProvider } from "./theme-provider";
 
@@ -72,7 +68,7 @@ async function mountDiff(
   const host = document.createElement("div");
   host.style.width = "600px";
   host.style.height = "400px";
-  document.body.appendChild(host);
+  document.body.append(host);
   const handleRef: { current: MarkdownDiffHandle | null } = { current: null };
   const root = createRoot(host);
   await act(async () => {
@@ -131,16 +127,16 @@ describe("MarkdownDiff shim: frozen surface", () => {
       expect(handle).not.toBeNull();
 
       // Frozen at the view boundary: CM6's content element must never be editable.
-      const content = handle!.getContentDOM();
+      const content = handle.getContentDOM();
       expect(content).not.toBeNull();
-      expect(content!.getAttribute("contenteditable")).toBe("false");
+      expect(content.getAttribute("contenteditable")).toBe("false");
 
       // The comparison is real: changed regions exist and the review cursor moves.
-      expect(handle!.getChangeCount()).toBeGreaterThan(0);
+      expect(handle.getChangeCount()).toBeGreaterThan(0);
       // Navigation updates the toolbar's React state — keep it inside act.
       let moved = false;
       await act(async () => {
-        moved = handle!.goToNextChange();
+        moved = handle.goToNextChange();
       });
       expect(moved).toBe(true);
 
@@ -205,7 +201,7 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
         ".pn-markdown-editor.pn-markdown-diff"
       );
       expect(wrapper).not.toBeNull();
-      expect(wrapper!.getAttribute("data-theme")).toBe("light");
+      expect(wrapper.getAttribute("data-theme")).toBe("light");
       await mounted.unmount();
     }
   );
@@ -217,7 +213,7 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
       const wrapper = mounted.host.querySelector(
         ".pn-markdown-editor.pn-markdown-diff"
       );
-      expect(wrapper!.getAttribute("data-theme")).toBe("light");
+      expect(wrapper.getAttribute("data-theme")).toBe("light");
       await mounted.unmount();
     }
   );
@@ -229,7 +225,7 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
       const wrapper = mounted.host.querySelector(
         ".pn-markdown-editor.pn-markdown-diff"
       );
-      expect(wrapper!.getAttribute("data-theme")).toBeNull();
+      expect(wrapper.getAttribute("data-theme")).toBeNull();
       await mounted.unmount();
     }
   );
@@ -244,12 +240,12 @@ describe("MarkdownDiff shim: theme and host-class forwarding", () => {
       const wrapper = mounted.host.querySelector(
         ".pn-markdown-editor.pn-markdown-diff"
       );
-      expect(wrapper!.classList.contains("host-outer-probe")).toBe(true);
+      expect(wrapper.classList.contains("host-outer-probe")).toBe(true);
 
       // gridEnabled maps to the same design-system card chrome the editor uses.
       const card = mounted.host.querySelector(".pn-markdown-editor-card");
       expect(card).not.toBeNull();
-      expect(card!.classList.contains("shadow-xl")).toBe(true);
+      expect(card.classList.contains("shadow-xl")).toBe(true);
       await mounted.unmount();
     }
   );

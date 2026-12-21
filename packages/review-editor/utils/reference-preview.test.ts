@@ -110,7 +110,9 @@ describe("unchanged reference files", () => {
       expect(parsed.hunks).toHaveLength(1);
       expect(parseDiffToFiles(file.patch)).toEqual([file]);
       const lines = content.split("\n");
-      if (content.endsWith("\n")) lines.pop();
+      if (content.endsWith("\n")) {
+        lines.pop();
+      }
       for (const side of ["old", "new"] as const) {
         expect(readPatchLines(file.patch, side, 1, lines.length)).toBe(
           lines.join("\n")

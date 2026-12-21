@@ -1,10 +1,5 @@
-import {
-  useCallback,
-  useState,
-  useSyncExternalStore,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
+import type { Dispatch, SetStateAction } from "react";
 
 import {
   composerDraftVersion,
@@ -37,7 +32,9 @@ export function useComposerDraftState<T>(
           typeof update === "function"
             ? (update as (previous: T) => T)(before)
             : update;
-        if (key && version) fields.set(key, next);
+        if (key && version) {
+          fields.set(key, next);
+        }
         return { version, value: next };
       });
     },

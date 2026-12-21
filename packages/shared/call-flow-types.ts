@@ -175,11 +175,11 @@ export interface ParsedCallDiffWorkerResult {
   diagnostics: CallFlowDiagnostic[];
 }
 
-const MAX_TREES = 2_000;
-const MAX_NODES = 5_000;
+const MAX_TREES = 2000;
+const MAX_NODES = 5000;
 const MAX_TREE_DEPTH = 32;
 const MAX_DIAGNOSTICS = 100;
-const MAX_TEXT_LENGTH = 2_000;
+const MAX_TEXT_LENGTH = 2000;
 const MAX_RAW_LENGTH = 1024 * 1024;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -199,7 +199,7 @@ function boundedString(
 
 function boundedRaw(value: unknown): string {
   if (typeof value !== "string") {
-    throw new Error("CallDiff worker response is missing its raw diff.");
+    throw new TypeError("CallDiff worker response is missing its raw diff.");
   }
   if (value.length > MAX_RAW_LENGTH) {
     throw new Error("CallDiff raw diff exceeded Plannotator's 1 MB limit.");
@@ -214,7 +214,9 @@ function optionalPositiveInteger(value: unknown): number | undefined {
 }
 
 function boundedRelativeFile(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length === 0) return undefined;
+  if (typeof value !== "string" || value.length === 0) {
+    return undefined;
+  }
   const normalized = value.replaceAll("\\", "/");
   if (
     normalized.startsWith("/") ||
@@ -261,16 +263,16 @@ export function parseCallDiffWorkerResult(
     ) {
       throw new Error("CallDiff result exceeded Plannotator's tree limits.");
     }
-    const status = candidate.status;
+    const { status } = candidate;
     if (status !== "same" && status !== "added" && status !== "removed") {
       throw new Error("CallDiff worker returned an invalid node status.");
     }
-    const kind = candidate.kind;
+    const { kind } = candidate;
     if (kind !== undefined && kind !== "call" && kind !== "branch") {
       throw new Error("CallDiff worker returned an invalid node kind.");
     }
     if (!Array.isArray(candidate.children)) {
-      throw new Error("CallDiff worker returned a node without children.");
+      throw new TypeError("CallDiff worker returned a node without children.");
     }
     const file = boundedRelativeFile(candidate.file);
     const line = optionalPositiveInteger(candidate.line);
@@ -289,8 +291,9 @@ export function parseCallDiffWorkerResult(
 
   const raw = boundedRaw(value.result.ascii);
   const trees = boundedTreeCandidates.map((candidate): CallFlowTree => {
-    if (!isRecord(candidate))
+    if (!isRecord(candidate)) {
       throw new Error("CallDiff worker returned an invalid tree.");
+    }
     const entry = boundedString(candidate.entry, "tree entry");
     const tree = parseNode(candidate.tree, 0);
     const treeRaw =
@@ -300,10 +303,14 @@ export function parseCallDiffWorkerResult(
         ? candidate.ascii
         : undefined;
     const rawOffset = treeRaw ? raw.indexOf(treeRaw) : -1;
-    if (treeRaw === undefined || rawOffset === -1) return { entry, tree };
+    if (treeRaw === undefined || rawOffset === -1) {
+      return { entry, tree };
+    }
     let rawLineStart = 1;
     for (let index = 0; index < rawOffset; index += 1) {
-      if (raw.charCodeAt(index) === 10) rawLineStart += 1;
+      if (raw.charCodeAt(index) === 10) {
+        rawLineStart += 1;
+      }
     }
     return {
       entry,
@@ -316,8 +323,9 @@ export function parseCallDiffWorkerResult(
   const diagnostics: CallFlowDiagnostic[] = [];
   if (Array.isArray(value.diagnostics)) {
     for (const candidate of value.diagnostics.slice(0, MAX_DIAGNOSTICS)) {
-      if (!isRecord(candidate) || typeof candidate.message !== "string")
+      if (!isRecord(candidate) || typeof candidate.message !== "string") {
         continue;
+      }
       diagnostics.push({
         level: candidate.level === "error" ? "error" : "warning",
         message: candidate.message.slice(0, MAX_TEXT_LENGTH),
@@ -349,7 +357,9 @@ function treeContainsChangedNodeInFiles(
   node: CallFlowNode,
   files: ReadonlySet<string>
 ): boolean {
-  if (node.status !== "same" && node.file && files.has(node.file)) return true;
+  if (node.status !== "same" && node.file && files.has(node.file)) {
+    return true;
+  }
   return node.children.some((child) =>
     treeContainsChangedNodeInFiles(child, files)
   );
@@ -365,7 +375,9 @@ export function getCallFlowTreesForFiles(
   filePaths: readonly string[]
 ): CallFlowTree[] {
   const files = new Set(filePaths.filter(Boolean));
-  if (files.size === 0) return [];
+  if (files.size === 0) {
+    return [];
+  }
   return trees.filter(({ tree }) =>
     treeContainsChangedNodeInFiles(tree, files)
   );
@@ -394,13 +406,18 @@ export function indexCallFlowImpacts(trees: readonly CallFlowTree[]): {
       ].join("\0");
       if (!uniqueChangedNodes.has(identity)) {
         uniqueChangedNodes.add(identity);
-        if (node.status === "added") added += 1;
-        else removed += 1;
+        if (node.status === "added") {
+          added += 1;
+        } else {
+          removed += 1;
+        }
       }
       if (node.file) {
         const existing = impactByLocation.get(identity);
         if (existing) {
-          if (!existing.entries.includes(entry)) existing.entries.push(entry);
+          if (!existing.entries.includes(entry)) {
+            existing.entries.push(entry);
+          }
         } else {
           const impact: CallFlowFileImpact = {
             entry,
@@ -419,10 +436,14 @@ export function indexCallFlowImpacts(trees: readonly CallFlowTree[]): {
         }
       }
     }
-    for (const child of node.children) visit(entry, child, depth + 1);
+    for (const child of node.children) {
+      visit(entry, child, depth + 1);
+    }
   };
 
-  for (const tree of trees) visit(tree.entry, tree.tree, 0);
+  for (const tree of trees) {
+    visit(tree.entry, tree.tree, 0);
+  }
   return {
     fileImpacts,
     summary: {

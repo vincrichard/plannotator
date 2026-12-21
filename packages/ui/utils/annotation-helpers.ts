@@ -15,13 +15,15 @@ export function getAnnotationCountBySection(
     (b) => b.type === "heading" && (b.level ?? 0) <= 3
   );
 
-  if (headings.length === 0) return counts;
+  if (headings.length === 0) {
+    return counts;
+  }
 
   // For each heading, determine which blocks belong to its section
   for (let i = 0; i < headings.length; i++) {
     const heading = headings[i];
     const currentLevel = heading.level ?? 1;
-    const startLine = heading.startLine;
+    const { startLine } = heading;
 
     // Find the end of this section (next heading of same/higher level)
     let endLine = Infinity;

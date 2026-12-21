@@ -8,11 +8,10 @@ import {
 } from "../utils/parser";
 import { buildHeadingSlugMap } from "../utils/slugify";
 import { BlockRenderer } from "./block-renderer";
-import {
-  ImageResolverContext,
-  type ImageResolver,
-} from "./image-resolver-context";
-import { LocalLinkContext, type LocalLinkResolver } from "./local-link-context";
+import { ImageResolverContext } from "./image-resolver-context";
+import type { ImageResolver } from "./image-resolver-context";
+import { LocalLinkContext } from "./local-link-context";
+import type { LocalLinkResolver } from "./local-link-context";
 
 /**
  * Full markdown renderer for surfaces outside the plan editor (e.g. the PR

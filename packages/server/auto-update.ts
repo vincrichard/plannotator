@@ -74,14 +74,17 @@ import {
   releaseUrlFor,
   runReleaseCheck,
   updateLog,
-  type FetchReleaseResult,
-  type InstallFlagId,
-  type UpdateAction,
-  type UpdateAdvert,
-  type UpdateState,
+} from "@plannotator/shared/update-check";
+import type {
+  FetchReleaseResult,
+  InstallFlagId,
+  UpdateAction,
+  UpdateAdvert,
+  UpdateState,
 } from "@plannotator/shared/update-check";
 
-import { listSessions, type SessionInfo } from "./sessions";
+import { listSessions } from "./sessions";
+import type { SessionInfo } from "./sessions";
 
 // The version helpers and the install-flag allowlist moved to
 // @plannotator/shared/update-check (vendored to Pi); re-exported so existing
@@ -138,9 +141,13 @@ export function autoUpdatePaths(dataDir: string = getPlannotatorDataDir()) {
 
 export function isCheckDue(state: AutoUpdateState, now: number): boolean {
   const last = state.lastCheckAt;
-  if (typeof last !== "number" || !Number.isFinite(last)) return true;
+  if (typeof last !== "number" || !Number.isFinite(last)) {
+    return true;
+  }
   // A clock that moved backwards must not freeze updates until it catches up.
-  if (last > now) return true;
+  if (last > now) {
+    return true;
+  }
   return now - last >= AUTO_UPDATE_INTERVAL_MS;
 }
 
@@ -158,8 +165,10 @@ export function deriveAutoUpdateNotice(
   currentVersion: string,
   logPath: string
 ): AutoUpdateNotice | undefined {
-  const pending = state.pending;
-  if (!pending) return undefined;
+  const { pending } = state;
+  if (!pending) {
+    return undefined;
+  }
   const version = pending.version.replace(/^v/, "");
   const id = `${version}@${pending.startedAt}`;
   const cmp = compareStableVersions(currentVersion, version);
@@ -246,8 +255,9 @@ export function readAutoUpdateResult(
     !raw ||
     typeof raw.version !== "string" ||
     typeof raw.exitCode !== "number"
-  )
+  ) {
     return null;
+  }
   return raw;
 }
 
@@ -261,7 +271,9 @@ export function acquireUpdateLock(lockPath: string): boolean {
     if (existsSync(lockPath)) {
       // Wall clock, not the injected clock: this compares against a file mtime.
       const age = Date.now() - statSync(lockPath).mtimeMs;
-      if (age < AUTO_UPDATE_LOCK_STALE_MS) return false;
+      if (age < AUTO_UPDATE_LOCK_STALE_MS) {
+        return false;
+      }
       unlinkSync(lockPath);
     }
     const fd = openSync(lockPath, "wx");
@@ -333,7 +345,9 @@ export type AutoUpdateOutcome =
 function releaseFetcher(
   deps: Pick<AutoUpdateDeps, "fetchRelease" | "fetchLatestTag">
 ): () => Promise<FetchReleaseResult> {
-  if (deps.fetchRelease) return deps.fetchRelease;
+  if (deps.fetchRelease) {
+    return deps.fetchRelease;
+  }
   const fetchTag = deps.fetchLatestTag;
   return async () => {
     const tag = fetchTag ? await fetchTag() : null;
@@ -347,15 +361,25 @@ export async function runAutoUpdateCheck(
   deps: AutoUpdateDeps
 ): Promise<AutoUpdateOutcome> {
   const current = deps.currentVersion;
-  if (!current || !parseStableVersion(current)) return "dev-build";
-  if (!deps.enabled()) return "disabled";
-  if (deps.checksEnabled && !deps.checksEnabled()) return "checks-off";
-  if (!deps.isManaged()) return "unmanaged";
+  if (!current || !parseStableVersion(current)) {
+    return "dev-build";
+  }
+  if (!deps.enabled()) {
+    return "disabled";
+  }
+  if (deps.checksEnabled && !deps.checksEnabled()) {
+    return "checks-off";
+  }
+  if (!deps.isManaged()) {
+    return "unmanaged";
+  }
 
   const paths = autoUpdatePaths(deps.dataDir);
   const state = readAutoUpdateState(deps.dataDir);
   const now = deps.now();
-  if (!isCheckDue(state, now)) return "throttled";
+  if (!isCheckDue(state, now)) {
+    return "throttled";
+  }
 
   // Claim the window before the network call so concurrent session starts do
   // not all query GitHub.
@@ -366,8 +390,11 @@ export async function runAutoUpdateCheck(
   const restoreWindow = () =>
     patchUpdateState((s) => {
       const next = { ...s };
-      if (state.lastCheckAt === undefined) delete next.lastCheckAt;
-      else next.lastCheckAt = state.lastCheckAt;
+      if (state.lastCheckAt === undefined) {
+        delete next.lastCheckAt;
+      } else {
+        next.lastCheckAt = state.lastCheckAt;
+      }
       return next;
     }, deps.dataDir);
 
@@ -388,7 +415,9 @@ export async function runAutoUpdateCheck(
       return "no-release";
     }
   }
-  if (!isNewerStableVersion(latest, current)) return "up-to-date";
+  if (!isNewerStableVersion(latest, current)) {
+    return "up-to-date";
+  }
 
   const others = otherOpenSessions(deps.listSessions(), deps.pid);
   if (others.length > 0) {
@@ -421,7 +450,9 @@ export async function runAutoUpdateCheck(
       deps.dataDir
     );
     const remembered = readInstallFlags(deps.dataDir);
-    if (remembered.problem) log(remembered.problem, deps.dataDir);
+    if (remembered.problem) {
+      log(remembered.problem, deps.dataDir);
+    }
     const flagNote =
       remembered.flags.length > 0 ? ` with ${remembered.flags.join(", ")}` : "";
     log(`installing v${version} (from v${current})${flagNote}`, deps.dataDir);
@@ -434,8 +465,8 @@ export async function runAutoUpdateCheck(
       flags: remembered.flags,
     });
     return "launched";
-  } catch (err) {
-    abortLaunch(version, err, deps.dataDir);
+  } catch (error) {
+    abortLaunch(version, error, deps.dataDir);
     return "launch-failed";
   }
 }
@@ -450,8 +481,10 @@ function abortLaunch(version: string, err: unknown, dataDir?: string): void {
   try {
     writeFileSync(
       paths.result,
-      JSON.stringify({ version: version.replace(/^v/, ""), exitCode: -1 }) +
-        "\n"
+      `${JSON.stringify({
+        version: version.replace(/^v/, ""),
+        exitCode: -1,
+      })}\n`
     );
   } catch {}
   try {
@@ -492,12 +525,19 @@ export type ManualUpdateBegin =
  */
 export function beginManualUpdate(deps: ManualUpdateDeps): ManualUpdateBegin {
   const current = deps.currentVersion;
-  if (!current || !parseStableVersion(current)) return { outcome: "dev-build" };
-  if (!deps.isManaged()) return { outcome: "unmanaged" };
+  if (!current || !parseStableVersion(current)) {
+    return { outcome: "dev-build" };
+  }
+  if (!deps.isManaged()) {
+    return { outcome: "unmanaged" };
+  }
   const latest = knownLatestRelease(readAutoUpdateState(deps.dataDir));
-  if (!latest) return { outcome: "no-release" };
-  if (!isNewerStableVersion(latest.version, current))
+  if (!latest) {
+    return { outcome: "no-release" };
+  }
+  if (!isNewerStableVersion(latest.version, current)) {
     return { outcome: "up-to-date" };
+  }
   const paths = autoUpdatePaths(deps.dataDir);
   if (!acquireUpdateLock(paths.lock)) {
     log("Update now: another update is already running", deps.dataDir);
@@ -520,7 +560,9 @@ export function beginManualUpdate(deps: ManualUpdateDeps): ManualUpdateBegin {
     deps.dataDir
   );
   const remembered = readInstallFlags(deps.dataDir);
-  if (remembered.problem) log(remembered.problem, deps.dataDir);
+  if (remembered.problem) {
+    log(remembered.problem, deps.dataDir);
+  }
   const flagNote =
     remembered.flags.length > 0 ? ` with ${remembered.flags.join(", ")}` : "";
   log(
@@ -560,13 +602,15 @@ export function startManualUpdate(
   }
 ): ManualUpdateOutcome {
   const begun = beginManualUpdate(deps);
-  if (begun.outcome !== "ready") return begun;
+  if (begun.outcome !== "ready") {
+    return begun;
+  }
   const version = begun.launch.version.replace(/^v/, "");
   try {
     deps.launchInstaller(begun.launch);
     return { outcome: "launched", version };
-  } catch (err) {
-    abortLaunch(version, err, deps.dataDir);
+  } catch (error) {
+    abortLaunch(version, error, deps.dataDir);
     return { outcome: "launch-failed", version };
   }
 }
@@ -699,7 +743,9 @@ export function installScriptUrl(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   const raw = env.PLANNOTATOR_INSTALL_SCRIPT_URL?.trim();
-  if (raw && isAllowedOverrideUrl(raw)) return raw;
+  if (raw && isAllowedOverrideUrl(raw)) {
+    return raw;
+  }
   return platform === "win32" ? INSTALL_PS1_URL : INSTALL_SH_URL;
 }
 
@@ -784,8 +830,8 @@ export function runInstallerForeground(
         env,
         windowsHide: true,
       });
-    } catch (err) {
-      abortLaunch(launch.version, err, join(launch.logPath, ".."));
+    } catch (error) {
+      abortLaunch(launch.version, error, join(launch.logPath, ".."));
       resolve(-1);
       return;
     }
@@ -796,7 +842,9 @@ export function runInstallerForeground(
     child.stderr?.on("data", tee);
     let settled = false;
     const finish = () => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
       unhook();
       const raw = readJson<AutoUpdateResult>(launch.resultPath);
@@ -812,7 +860,9 @@ export function runInstallerForeground(
       resolve(-1);
     };
     child.on("error", (err) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
       unhook();
       abortLaunch(launch.version, err, join(launch.logPath, ".."));
@@ -843,10 +893,14 @@ let noticeVersion: string | undefined;
 export function scheduleAutoUpdateCheck(
   currentVersion: string | undefined
 ): void {
-  if (scheduled) return;
+  if (scheduled) {
+    return;
+  }
   scheduled = true;
   // No check at all in dev/source runs.
-  if (!currentVersion || !parseStableVersion(currentVersion)) return;
+  if (!currentVersion || !parseStableVersion(currentVersion)) {
+    return;
+  }
   const timer = setTimeout(() => {
     const dataDir = getPlannotatorDataDir();
     void (async () => {
@@ -866,12 +920,12 @@ export function scheduleAutoUpdateCheck(
         listSessions,
         launchInstaller,
       });
-    })().catch((err) =>
+    })().catch((error) => {
       log(
-        `check failed: ${err instanceof Error ? err.message : String(err)}`,
+        `check failed: ${error instanceof Error ? error.message : String(error)}`,
         dataDir
-      )
-    );
+      );
+    });
   }, 0);
   // Never hold a finished CLI process open for the check.
   (timer as { unref?: () => void }).unref?.();
@@ -881,8 +935,9 @@ export function scheduleAutoUpdateCheck(
 export function enableAutoUpdateNotice(
   currentVersion: string | undefined
 ): void {
-  if (currentVersion && parseStableVersion(currentVersion))
+  if (currentVersion && parseStableVersion(currentVersion)) {
     noticeVersion = currentVersion;
+  }
 }
 
 /** Tests only: set or clear the version enableAutoUpdateNotice recorded (restore it in finally). */
@@ -901,7 +956,9 @@ export function cliNoticeVersion(): string | undefined {
  * redundant "new version available" toast.
  */
 export function isAutoUpdateActive(): boolean {
-  if (!noticeVersion) return false;
+  if (!noticeVersion) {
+    return false;
+  }
   try {
     const config = loadConfig();
     return (
@@ -925,7 +982,9 @@ export function getAutoUpdateAdvert(): {
   autoUpdateActive?: true;
   autoUpdateNotice?: AutoUpdateNotice;
 } {
-  if (!noticeVersion) return {};
+  if (!noticeVersion) {
+    return {};
+  }
   let managed = false;
   try {
     managed = isManagedBinary(process.execPath);
@@ -940,7 +999,9 @@ export function getAutoUpdateAdvert(): {
 
 /** The notice for the UI, or undefined (always undefined outside the compiled CLI). */
 export function getAutoUpdateNotice(): AutoUpdateNotice | undefined {
-  if (!noticeVersion) return undefined;
+  if (!noticeVersion) {
+    return undefined;
+  }
   try {
     const dataDir = getPlannotatorDataDir();
     return deriveAutoUpdateNotice(
@@ -960,8 +1021,12 @@ export function updateActionFor(
   managed: boolean,
   exposed = false
 ): UpdateAction {
-  if (origin === "opencode") return "opencode";
-  if (origin === "pi") return "pi";
+  if (origin === "opencode") {
+    return "opencode";
+  }
+  if (origin === "pi") {
+    return "pi";
+  }
   // A session other devices can reach (remote mode, --tailscale) never offers
   // to start the installer: it shows the command instead.
   return managed && !exposed ? "script" : "copy";
@@ -976,9 +1041,13 @@ export function getUpdateAdvert(
   origin?: string | null,
   options: { exposed?: boolean } = {}
 ): { updateAvailable?: UpdateAdvert } {
-  if (!noticeVersion) return {};
+  if (!noticeVersion) {
+    return {};
+  }
   try {
-    if (!resolveUpdateCheck(loadConfig())) return {};
+    if (!resolveUpdateCheck(loadConfig())) {
+      return {};
+    }
     const dataDir = getPlannotatorDataDir();
     const advert = buildUpdateAdvert({
       state: readAutoUpdateState(dataDir),
@@ -1018,10 +1087,13 @@ export function handleUpdateRoute(
     serverSession: string;
   }
 ): Promise<Response> | null {
-  if (url.pathname !== "/api/update") return null;
+  if (url.pathname !== "/api/update") {
+    return null;
+  }
   return (async () => {
-    if (req.method !== "POST")
+    if (req.method !== "POST") {
       return Response.json({ error: "Use POST." }, { status: 405 });
+    }
     if (!isLoopbackHostHeader(req.headers.get("host"), ctx.port)) {
       return Response.json(
         { error: "Update answers only this computer.", code: "forbidden_host" },
@@ -1054,11 +1126,13 @@ export function handleUpdateRoute(
     try {
       body = await req.json();
     } catch {}
-    if (checkServerSession(body, ctx.serverSession) === "mismatch")
+    if (checkServerSession(body, ctx.serverSession) === "mismatch") {
       return Response.json(serverSessionMismatchBody(), { status: 409 });
+    }
     const result = startManualUpdateForThisBinary(noticeVersion);
-    if (result.outcome === "launched")
+    if (result.outcome === "launched") {
       return Response.json({ ok: true, version: result.version });
+    }
     const refused: Record<string, string> = {
       locked: "An update is already running.",
       unmanaged:
@@ -1072,7 +1146,7 @@ export function handleUpdateRoute(
     return Response.json(
       {
         error: refused[result.outcome] ?? "The update could not start.",
-        code: `update_${result.outcome.replace(/-/g, "_")}`,
+        code: `update_${result.outcome.replaceAll("-", "_")}`,
       },
       { status: 409 }
     );

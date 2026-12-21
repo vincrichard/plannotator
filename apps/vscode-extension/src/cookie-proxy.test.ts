@@ -165,7 +165,7 @@ describe("createCookieProxy", () => {
 
   it("proxies requests to upstream and injects script into HTML", async () => {
     // Start a simple upstream server
-    const { createServer } = await import("http");
+    const { createServer } = await import("node:http");
     const upstream = createServer((_, res) => {
       res.writeHead(200, { "content-type": "text/html" });
       res.end(
@@ -206,7 +206,7 @@ describe("createCookieProxy", () => {
   });
 
   it("passes through non-HTML responses without modification", async () => {
-    const { createServer } = await import("http");
+    const { createServer } = await import("node:http");
     const upstream = createServer((_, res) => {
       res.writeHead(200, { "content-type": "application/json" });
       res.end('{"status":"ok"}');

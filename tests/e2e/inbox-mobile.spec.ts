@@ -29,16 +29,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  chromium,
-  devices,
-  expect,
-  test,
-  webkit,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { chromium, devices, expect, test, webkit } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   DEMO_MESSAGES,
@@ -82,7 +74,7 @@ const LONG_ID = `idem_01HZX9QW3E5R7T9Y1U3I5O7P9A1S3D5F7G9H1J3K5L7Z9X1C3V5B7N9M1Q
 
 /** The question card and its eyebrow's tags stay inside the thread's column. */
 async function cardFits(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  return await page.evaluate(() => {
     const out: string[] = [];
     const body = document
       .querySelector("section.ib-pane .ib-pbody")!
@@ -91,17 +83,21 @@ async function cardFits(page: Page): Promise<string[]> {
       "section.ib-pane [data-question-key]"
     )) {
       const box = card.getBoundingClientRect();
-      if (box.right > body.right + 1)
+      if (box.right > body.right + 1) {
         out.push(
           `the card ends at ${Math.round(box.right)}, past the column at ${Math.round(body.right)}`
         );
+      }
       for (const part of card.querySelectorAll("*")) {
         const r = part.getBoundingClientRect();
-        if (r.width === 0) continue;
-        if (r.right > box.right + 1)
+        if (r.width === 0) {
+          continue;
+        }
+        if (r.right > box.right + 1) {
           out.push(
             `${part.tagName.toLowerCase()} "${(part.textContent ?? "").trim().slice(0, 30)}" leaves the card (${Math.round(r.right)} > ${Math.round(box.right)})`
           );
+        }
       }
     }
     return out;
@@ -135,7 +131,7 @@ test.beforeAll(async () => {
   expect(env.PLANNOTATOR_DATA_DIR.startsWith(root)).toBe(true);
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -143,7 +139,7 @@ test.beforeAll(async () => {
   const port = () =>
     (
       JSON.parse(
-        readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8")
+        readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8")
       ) as { port: number }
     ).port;
 
@@ -255,7 +251,7 @@ test.beforeAll(async () => {
     body: DEMO_MESSAGES.stopped,
   });
   // Enough rows that the list scrolls on a phone.
-  for (let i = 1; i <= 10; i++)
+  for (let i = 1; i <= 10; i++) {
     await (
       await agent("OpenCode", "opencode")
     ).send({
@@ -263,6 +259,7 @@ test.beforeAll(async () => {
       subject: `Docs build ${i} finished`,
       body: DEMO_MESSAGES.news,
     });
+  }
   world = {
     root,
     dataDir,
@@ -281,8 +278,9 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   try {
-    if (world)
+    if (world) {
       await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
+    }
   } finally {
     // Stops only the Inbox this spec provably started, even when beforeAll failed half way (inbox-scratch.ts).
     await removeInboxScratch();
@@ -291,19 +289,24 @@ test.afterAll(async () => {
 
 /** What sticks out sideways: the page itself, any box past the window, any container that scrolls sideways. */
 async function sideways(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  return await page.evaluate(() => {
     const W = window.innerWidth;
     const out: string[] = [];
     const scroller = document.scrollingElement!;
-    if (scroller.scrollWidth > W + 1)
+    if (scroller.scrollWidth > W + 1) {
       out.push(`the page is ${scroller.scrollWidth}px wide in a ${W}px window`);
+    }
     const name = (el: Element) =>
       `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 2).join(".")}`;
     for (const el of document.querySelectorAll(".pn-inbox *")) {
       const style = getComputedStyle(el);
-      if (style.display === "none" || style.visibility === "hidden") continue;
+      if (style.display === "none" || style.visibility === "hidden") {
+        continue;
+      }
       // A code block may scroll its own long lines; nothing else scrolls sideways.
-      if (el.closest("pre, code, table, [data-code-view], .ib-cmd")) continue;
+      if (el.closest("pre, code, table, [data-code-view], .ib-cmd")) {
+        continue;
+      }
       if (
         (style.overflowX === "auto" || style.overflowX === "scroll") &&
         el.scrollWidth > el.clientWidth + 1 &&
@@ -318,13 +321,18 @@ async function sideways(page: Page): Promise<string[]> {
       ".ib-listcol, section.ib-pane, .ib-view, .ib-dpage, .ib-spage, .ib-phead, .ib-lhead, .ib-pfoot, .ib-vhead"
     )) {
       const style = getComputedStyle(el);
-      if (style.display === "none" || style.visibility === "hidden") continue;
+      if (style.display === "none" || style.visibility === "hidden") {
+        continue;
+      }
       const r = el.getBoundingClientRect();
-      if (r.width === 0) continue;
-      if (r.left < -1 || r.right > W + 1)
+      if (r.width === 0) {
+        continue;
+      }
+      if (r.left < -1 || r.right > W + 1) {
         out.push(
           `${name(el)} spans ${Math.round(r.left)} to ${Math.round(r.right)} in a ${W}px window`
         );
+      }
     }
     return out;
   });
@@ -336,14 +344,18 @@ async function overlaps(
   selector: string,
   parts: string
 ): Promise<string[]> {
-  return page.evaluate(
+  return await page.evaluate(
     ({ selector, parts }) => {
       const out: string[] = [];
       for (const row of document.querySelectorAll(selector)) {
         const style = getComputedStyle(row);
-        if (style.display === "none" || style.visibility === "hidden") continue;
+        if (style.display === "none" || style.visibility === "hidden") {
+          continue;
+        }
         const box = row.getBoundingClientRect();
-        if (box.width === 0) continue;
+        if (box.width === 0) {
+          continue;
+        }
         const items = [...row.querySelectorAll(parts)].filter((el) => {
           const r = el.getBoundingClientRect();
           return (
@@ -356,19 +368,24 @@ async function overlaps(
           `${[...el.classList].join(".") || el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 24)}"`;
         for (const el of items) {
           const r = el.getBoundingClientRect();
-          if (r.left < box.left - 1 || r.right > box.right + 1)
+          if (r.left < box.left - 1 || r.right > box.right + 1) {
             out.push(`${label(el)} leaves its row`);
+          }
         }
         for (let i = 0; i < items.length; i++) {
           for (let j = i + 1; j < items.length; j++) {
-            const a = items[i]!;
-            const b = items[j]!;
-            if (a.contains(b) || b.contains(a)) continue;
+            const a = items[i];
+            const b = items[j];
+            if (a.contains(b) || b.contains(a)) {
+              continue;
+            }
             const ra = a.getBoundingClientRect();
             const rb = b.getBoundingClientRect();
             const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
             const y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
-            if (x > 1 && y > 1) out.push(`${label(a)} over ${label(b)}`);
+            if (x > 1 && y > 1) {
+              out.push(`${label(a)} over ${label(b)}`);
+            }
           }
         }
       }
@@ -380,7 +397,7 @@ async function overlaps(
 
 /** The primary actions on screen smaller than a thumb (44 by 44). */
 async function smallTargets(page: Page, selector: string): Promise<string[]> {
-  return page.locator(selector).evaluateAll((els) =>
+  return await page.locator(selector).evaluateAll((els) =>
     els
       .filter(
         (el) =>
@@ -406,15 +423,16 @@ async function shortHitAreas(
   page: Page,
   selector: string
 ): Promise<{ measured: number; short: string[] }> {
-  return page.locator(selector).evaluateAll((els) => {
+  return await page.locator(selector).evaluateAll((els) => {
     const short: string[] = [];
     let measured = 0;
     for (const el of els) {
       if (
         el.getBoundingClientRect().width === 0 ||
         getComputedStyle(el).visibility === "hidden"
-      )
+      ) {
         continue;
+      }
       el.scrollIntoView({ block: "center", inline: "nearest" });
       const r = el.getBoundingClientRect();
       measured++;
@@ -472,7 +490,7 @@ for (const phone of [
     async function open(): Promise<Page> {
       const context = await browser!.newContext(device);
       contexts.push(context);
-      return context.newPage();
+      return await context.newPage();
     }
     const tag = phone.browserName;
 
@@ -550,10 +568,11 @@ for (const phone of [
         world.threads.stopped,
         world.threads.tokens,
         world.threads.holding,
-      ])
+      ]) {
         await expect(
           page.locator(`.ib-mrow[data-thread-id="${id}"]`)
         ).toBeVisible();
+      }
       const pane = page.locator("section.ib-pane");
       // Scrolled down to a row whose section opening it does not change, it opens its thread; Back returns to the list scrolled where it was.
       const holdingRow = page.locator(
@@ -574,7 +593,9 @@ for (const phone of [
       expect(await list.evaluate((el) => el.scrollTop)).toBe(scrolled);
       expect(await page.evaluate(() => window.location.hash)).toBe("");
 
-      await list.evaluate((el) => el.scrollTo({ top: 0 }));
+      await list.evaluate((el) => {
+        el.scrollTo({ top: 0 });
+      });
       await page
         .locator(`.ib-mrow[data-thread-id="${world.threads.stopped}"]`)
         .click();
@@ -618,7 +639,9 @@ for (const phone of [
       const box = pane.getByRole("textbox", { name: "Reply to Claude Code" });
       await expect(box).toBeVisible();
       expect(
-        await box.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+        await box.evaluate((el) =>
+          Number.parseFloat(getComputedStyle(el).fontSize)
+        )
       ).toBeGreaterThanOrEqual(16);
       await shot(page, "5-reply");
       expect(await sideways(page)).toEqual([]);
@@ -811,9 +834,9 @@ for (const phone of [
           .locator(`.ib-mrow[data-thread-id="${world.threads.holding}"]`)
           .click();
         await expect(pane).toBeVisible();
-        if (leave === "double tap")
+        if (leave === "double tap") {
           await page.locator("[data-phone-back]").dblclick();
-        else {
+        } else {
           await page.keyboard.press("Escape");
           await page.keyboard.press("Escape");
         }
@@ -823,8 +846,9 @@ for (const phone of [
         await expect(page.locator(".ib-listcol")).toBeVisible();
         await expect(pane).toHaveCount(0);
         // A second tap that lands after the list is back hits the list's menu button, which opens the navigation: close it.
-        if (await page.getByRole("dialog").isVisible())
+        if (await page.getByRole("dialog").isVisible()) {
           await page.keyboard.press("Escape");
+        }
         await expect(page.getByRole("dialog")).toHaveCount(0);
       }
     });
@@ -912,8 +936,9 @@ for (const phone of [
             await page.evaluate(
               () => !!document.activeElement?.closest(".ib-toolstrip")
             )
-          )
+          ) {
             break;
+          }
           await page.keyboard.press("Tab");
         }
         const ring = await page.evaluate(() => {
@@ -924,7 +949,8 @@ for (const phone of [
             visible: el.matches(":focus-visible"),
             style: style.outlineStyle,
             reach:
-              parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset),
+              Number.parseFloat(style.outlineWidth) +
+              Number.parseFloat(style.outlineOffset),
             clip: style.clipPath,
           };
         });
@@ -1279,7 +1305,9 @@ for (const narrow of [
                 getComputedStyle(list).visibility !== "hidden" &&
                 list.getBoundingClientRect().width > 0
             );
-            if (performance.now() - start < 900) requestAnimationFrame(tick);
+            if (performance.now() - start < 900) {
+              requestAnimationFrame(tick);
+            }
           };
           requestAnimationFrame(tick);
         });

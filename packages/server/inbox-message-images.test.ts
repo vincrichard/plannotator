@@ -26,7 +26,8 @@ import {
   readInboxMessageImage,
 } from "@plannotator/shared/inbox/message-images";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
@@ -38,12 +39,20 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
-  if (previousDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+  }
+  if (previousDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+  }
 });
 
 /** A PNG's signature and IHDR (2 x 3 px): enough for the sniffer and the dimension read. */
@@ -133,7 +142,9 @@ async function send(
     content: { text: string }[];
     structuredContent: Record<string, any>;
   };
-  if (result.isError) throw new Error(result.content[0]!.text);
+  if (result.isError) {
+    throw new TypeError(result.content[0].text);
+  }
   return result.structuredContent;
 }
 

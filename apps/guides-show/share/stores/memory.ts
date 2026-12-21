@@ -2,11 +2,8 @@
  * In-memory GuideStore for tests and throwaway local runs. Expiry is checked
  * lazily on read, exactly like the durable stores.
  */
-import {
-  isStoredGuideExpired,
-  type GuideStore,
-  type StoredGuideMeta,
-} from "../core/storage";
+import { isStoredGuideExpired } from "../core/storage";
+import type { GuideStore, StoredGuideMeta } from "../core/storage";
 
 export class MemoryGuideStore implements GuideStore {
   private readonly entries = new Map<
@@ -24,7 +21,9 @@ export class MemoryGuideStore implements GuideStore {
     id: string
   ): Promise<{ body: string; meta: StoredGuideMeta } | null> {
     const entry = this.entries.get(id);
-    if (!entry) return null;
+    if (!entry) {
+      return null;
+    }
     if (isStoredGuideExpired(entry.meta, this.now())) {
       this.entries.delete(id);
       return null;

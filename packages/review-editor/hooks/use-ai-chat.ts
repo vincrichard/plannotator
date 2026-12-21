@@ -1,15 +1,16 @@
-import {
-  useAIChat as useSharedAIChat,
-  type AIChatEntry,
-  type AIRetryOptions,
-  type AskAIParams,
-  type PendingPermission,
+import { useAIChat as useSharedAIChat } from "@plannotator/ui/hooks/use-ai-chat";
+import type {
+  AIChatEntry,
+  AIRetryOptions,
+  AskAIParams,
+  PendingPermission,
 } from "@plannotator/ui/hooks/use-ai-chat";
 import {
   buildReviewContextPreamble,
   buildSessionReviewIdentity,
 } from "@plannotator/ui/utils/ai-prompt";
 import { useCallback, useRef } from "react";
+
 export type { AIChatEntry, PendingPermission };
 
 interface Viewing {
@@ -107,7 +108,9 @@ export function useAIChat({
   // the full "changes under review" block instead of the bridge's identity.
   const retry = useCallback(
     (questionId: string, options: AIRetryOptions = {}) => {
-      if (!options.providerId) return chat.retry(questionId, options);
+      if (!options.providerId) {
+        return chat.retry(questionId, options);
+      }
       const ctx = reviewContextRef.current;
       lastSentContextRef.current = ctx;
       return chat.retry(questionId, {

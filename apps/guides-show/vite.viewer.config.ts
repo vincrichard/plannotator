@@ -59,7 +59,7 @@ export default defineConfig({
     emptyOutDir: true,
     cssCodeSplit: false,
     assetsInlineLimit: 0,
-    chunkSizeWarningLimit: 2_000,
+    chunkSizeWarningLimit: 2000,
     rollupOptions: {
       input: { viewer: path.resolve(__dirname, "viewer/main.tsx") },
       output: {
@@ -68,9 +68,12 @@ export default defineConfig({
         chunkFileNames: "chunks/[name].[hash].js",
         assetFileNames: (info) => {
           const name = info.names?.[0] ?? info.name ?? "asset";
-          if (name.endsWith(".css")) return "viewer.[hash].css";
-          if (/\.(woff2?|ttf|otf)$/.test(name))
+          if (name.endsWith(".css")) {
+            return "viewer.[hash].css";
+          }
+          if (/\.(woff2?|ttf|otf)$/.test(name)) {
             return "fonts/[name].[hash][extname]";
+          }
           return "assets/[name].[hash][extname]";
         },
       },

@@ -30,8 +30,8 @@
 import {
   classifyForgeHost,
   normalizeForgeHost,
-  type ForgePlatform,
 } from "@plannotator/core/forge-refs";
+import type { ForgePlatform } from "@plannotator/core/forge-refs";
 
 import { parseRemoteUrl, parseRemoteHost } from "./repo";
 
@@ -65,20 +65,24 @@ export interface AvatarRemote {
 export function classifyAvatarRemote(remoteUrl: string): AvatarRemote | null {
   const host = normalizeForgeHost(parseRemoteHost(remoteUrl));
   const path = parseRemoteUrl(remoteUrl);
-  if (!host || !path) return null;
+  if (!host || !path) {
+    return null;
+  }
   const platform = classifyForgeHost(host);
   return platform ? { platform, host, path } : null;
 }
 
 /** Mirrors pr-github's hostnameArgs: `--hostname` only off github.com. */
 function ghArgs(host: string, args: string[]): string[] {
-  return host !== "github.com" ? [...args, "--hostname", host] : args;
+  return host === "github.com" ? args : [...args, "--hostname", host];
 }
 
 /** Mirrors pr-gitlab's apiArgs: `--hostname` only off gitlab.com. */
 function glabArgs(host: string, endpoint: string): string[] {
   const args = ["api", endpoint];
-  if (host !== "gitlab.com") args.push("--hostname", host);
+  if (host !== "gitlab.com") {
+    args.push("--hostname", host);
+  }
   return args;
 }
 
@@ -91,9 +95,13 @@ export function buildGitHubEmailAvatarMap(
   payload: unknown
 ): Map<string, string> {
   const map = new Map<string, string>();
-  if (!Array.isArray(payload)) return map;
+  if (!Array.isArray(payload)) {
+    return map;
+  }
   for (const entry of payload) {
-    if (typeof entry !== "object" || entry === null) continue;
+    if (typeof entry !== "object" || entry === null) {
+      continue;
+    }
     const e = entry as Record<string, unknown>;
     const email = (
       (e.commit as Record<string, unknown> | undefined)?.author as
@@ -170,7 +178,9 @@ export function createCommitAvatarResolver(
   ): Promise<AvatarRemote | null> {
     const key = cwd ?? "";
     const cached = remoteCache.get(key);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) {
+      return cached;
+    }
     let remote: AvatarRemote | null = null;
     try {
       const result = await runner.runCommand("git", [
@@ -179,8 +189,9 @@ export function createCommitAvatarResolver(
         "get-url",
         "origin",
       ]);
-      if (result.exitCode === 0)
+      if (result.exitCode === 0) {
         remote = classifyAvatarRemote(result.stdout.trim());
+      }
     } catch {
       remote = null;
     }
@@ -189,7 +200,9 @@ export function createCommitAvatarResolver(
   }
 
   async function fetchGitHubAvatars(remote: AvatarRemote): Promise<void> {
-    if (githubFetched.has(remote.path) || brokenPlatforms.has("github")) return;
+    if (githubFetched.has(remote.path) || brokenPlatforms.has("github")) {
+      return;
+    }
     githubFetched.add(remote.path);
     try {
       const result = await runner.runCommand(
@@ -205,7 +218,9 @@ export function createCommitAvatarResolver(
       }
       const map = buildGitHubEmailAvatarMap(JSON.parse(result.stdout));
       for (const [email, url] of map) {
-        if (!emailCache.get(email)) emailCache.set(email, url);
+        if (!emailCache.get(email)) {
+          emailCache.set(email, url);
+        }
       }
     } catch {
       brokenPlatforms.add("github");
@@ -243,11 +258,15 @@ export function createCommitAvatarResolver(
       const collect = (unique: Set<string>) => {
         for (const email of unique) {
           const url = emailCache.get(email);
-          if (url) resolved.set(email, url);
+          if (url) {
+            resolved.set(email, url);
+          }
         }
       };
       const unique = new Set(emails.filter(Boolean));
-      if (unique.size === 0) return resolved;
+      if (unique.size === 0) {
+        return resolved;
+      }
 
       const pending = [...unique].filter((email) => !emailCache.has(email));
       if (pending.length === 0) {
@@ -261,19 +280,25 @@ export function createCommitAvatarResolver(
       const attempted = new Set<string>();
       const attempt = (async () => {
         const remote = await classifyRemote(cwd);
-        if (!remote || brokenPlatforms.has(remote.platform)) return;
+        if (!remote || brokenPlatforms.has(remote.platform)) {
+          return;
+        }
         if (remote.platform === "github") {
           // One commits-list fetch covers the whole email map — every pending
           // email counts as attempted whether or not it resolved (unresolved
           // means the forge has no linked account for it).
           await fetchGitHubAvatars(remote);
-          for (const email of pending) attempted.add(email);
+          for (const email of pending) {
+            attempted.add(email);
+          }
         } else {
           // Parallel, not sequential: these lookups sit on /api/commits'
           // critical path, and ten serial subprocess spawns added seconds to
           // the rail's first paint on multi-author GitLab histories.
           const batch = pending.slice(0, MAX_GITLAB_EMAIL_LOOKUPS_PER_CALL);
-          for (const email of batch) attempted.add(email);
+          for (const email of batch) {
+            attempted.add(email);
+          }
           await Promise.all(
             batch.map((email) => fetchGitLabAvatar(remote, email))
           );
@@ -286,7 +311,9 @@ export function createCommitAvatarResolver(
           () => false
         ),
         new Promise<boolean>((res) => {
-          timer = setTimeout(() => res(true), fetchTimeoutMs);
+          timer = setTimeout(() => {
+            res(true);
+          }, fetchTimeoutMs);
         }),
       ]);
       clearTimeout(timer);
@@ -297,7 +324,9 @@ export function createCommitAvatarResolver(
       }
 
       for (const email of attempted) {
-        if (!emailCache.has(email)) emailCache.set(email, null);
+        if (!emailCache.has(email)) {
+          emailCache.set(email, null);
+        }
       }
       collect(unique);
       return resolved;

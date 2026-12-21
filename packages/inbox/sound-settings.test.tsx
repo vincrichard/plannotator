@@ -11,7 +11,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { SettingsModel } from "./api";
 import type { InboxSound } from "./sound";
@@ -47,7 +48,7 @@ afterEach(() => {
 function mount(node: React.ReactNode): HTMLElement {
   host = document.createElement("div");
   host.className = "pn-inbox";
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(node);
@@ -159,13 +160,13 @@ describe.if(hasDom)("Settings: the sound row", () => {
   test("the switch saves; off, the slider is disabled and Play still plays", () => {
     const on = fakeSound();
     let block = renderSettings(on.sound);
-    act(() =>
+    act(() => {
       (
         block.querySelector(
           '[data-settings-sound] [role="switch"]'
         ) as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     expect(on.seen).toEqual(["enabled:false"]);
     act(() => root?.unmount());
     const off = fakeSound({
@@ -175,9 +176,9 @@ describe.if(hasDom)("Settings: the sound row", () => {
     expect(
       (block.querySelector('input[type="range"]') as HTMLInputElement).disabled
     ).toBe(true);
-    act(() =>
-      (block.querySelector("[data-sound-play]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (block.querySelector("[data-sound-play]") as HTMLButtonElement).click();
+    });
     expect(off.seen).toEqual(["preview:40"]);
   });
 
@@ -225,11 +226,11 @@ describe.if(hasDom)("Settings: the sound row", () => {
 describe.if(hasDom)("around the page", () => {
   test('the notification ask says "Sound is on." while it is', () => {
     const noop = () => {};
-    let el = mount(
+    const el = mount(
       <NotificationAsk kind="ask" soundOn onTurnOn={noop} onNotNow={noop} />
     );
     expect(el.textContent).toContain("Your browser asks once. Sound is on.");
-    act(() =>
+    act(() => {
       root!.render(
         <NotificationAsk
           kind="ask"
@@ -237,8 +238,8 @@ describe.if(hasDom)("around the page", () => {
           onTurnOn={noop}
           onNotNow={noop}
         />
-      )
-    );
+      );
+    });
     expect(el.textContent).not.toContain("Sound is on.");
   });
 
@@ -270,7 +271,9 @@ describe.if(hasDom)("around the page", () => {
     expect(el.querySelector("[data-sound-hint]")?.textContent).toBe(
       "Click to turn on sound"
     );
-    act(() => root!.render(sidebar(false)));
+    act(() => {
+      root!.render(sidebar(false));
+    });
     expect(el.querySelector("[data-sound-hint]")).toBeNull();
   });
 });
@@ -341,9 +344,11 @@ function installStubs() {
 function restoreStubs() {
   (window as unknown as { AudioContext: unknown }).AudioContext = saved.ctx;
   document.hasFocus = saved.hasFocus!;
-  if (saved.visibility)
+  if (saved.visibility) {
     Object.defineProperty(document, "visibilityState", saved.visibility);
-  else delete (document as unknown as Record<string, unknown>).visibilityState;
+  } else {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+  }
   try {
     window.localStorage.clear();
   } catch {}
@@ -366,12 +371,16 @@ describe.if(hasDom)("useInboxSound", () => {
     front = { visible: true, focused: true };
     installStubs();
   });
-  afterEach(() => restoreStubs());
+  afterEach(() => {
+    restoreStubs();
+  });
 
   test("before the first click a question rings nothing; the first click arms it; then a hidden tab rings once per burst", () => {
     const el = mount(<Probe />);
     front = { visible: false, focused: false };
-    act(() => api.questionsArrived());
+    act(() => {
+      api.questionsArrived();
+    });
     expect(rings()).toBe(0);
     expect(el.querySelector("[data-armed]")?.getAttribute("data-armed")).toBe(
       "no"
@@ -389,9 +398,15 @@ describe.if(hasDom)("useInboxSound", () => {
       window.dispatchEvent(new Event("focus"));
     });
     front = { visible: false, focused: false };
-    act(() => api.questionsArrived());
-    act(() => api.questionsArrived());
-    act(() => api.questionsArrived());
+    act(() => {
+      api.questionsArrived();
+    });
+    act(() => {
+      api.questionsArrived();
+    });
+    act(() => {
+      api.questionsArrived();
+    });
     expect(rings()).toBe(1);
   });
 
@@ -419,9 +434,11 @@ describe.if(hasDom)("useInboxSound", () => {
         "yes"
       );
     } finally {
-      if (before) Object.defineProperty(navigator, "userActivation", before);
-      else
+      if (before) {
+        Object.defineProperty(navigator, "userActivation", before);
+      } else {
         delete (navigator as unknown as Record<string, unknown>).userActivation;
+      }
     }
   });
 
@@ -430,9 +447,13 @@ describe.if(hasDom)("useInboxSound", () => {
     act(() => {
       window.dispatchEvent(new Event("pointerdown"));
     });
-    act(() => api.questionsArrived());
+    act(() => {
+      api.questionsArrived();
+    });
     expect(rings()).toBe(0);
-    act(() => api.preview());
+    act(() => {
+      api.preview();
+    });
     expect(rings()).toBe(1);
     expect(api.playing).toBe(true);
   });

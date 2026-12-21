@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { ImageAnnotator } from "./index";
 
@@ -10,7 +11,11 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;

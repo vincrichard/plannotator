@@ -1,6 +1,7 @@
 import type { WaitlistStore } from "./storage";
 import { verifyTurnstile } from "./turnstile";
-import { normalizeSignup, ValidationError, type RawSignup } from "./validation";
+import { normalizeSignup, ValidationError } from "./validation";
+import type { RawSignup } from "./validation";
 
 export interface HandlerOptions {
   /** Max signups per IP per UTC day before we start 429-ing. */
@@ -45,7 +46,7 @@ export async function handleRequest(
   }
 
   if (url.pathname === "/signup" && request.method === "POST") {
-    return handleSignup(request, store, cors, ctx, opts);
+    return await handleSignup(request, store, cors, ctx, opts);
   }
 
   if (url.pathname === "/admin/count" && request.method === "GET") {
@@ -67,7 +68,10 @@ export async function handleRequest(
       );
     }
     const limit = Math.min(
-      Math.max(parseInt(url.searchParams.get("limit") ?? "500", 10) || 500, 1),
+      Math.max(
+        Number.parseInt(url.searchParams.get("limit") ?? "500", 10) || 500,
+        1
+      ),
       5000
     );
     const rows = await store.list(limit);
@@ -81,7 +85,9 @@ export async function handleRequest(
 }
 
 function authorizeAdmin(request: Request, adminToken?: string): boolean {
-  if (!adminToken) return false;
+  if (!adminToken) {
+    return false;
+  }
   const auth = request.headers.get("Authorization") ?? "";
   const expected = `Bearer ${adminToken}`;
   // Constant-time-ish: rely on TextEncoder length check; not security-critical
@@ -101,7 +107,7 @@ async function handleSignup(
   // which streams from a bounded request body in Workers.
   const declaredLength = request.headers.get("Content-Length");
   if (declaredLength) {
-    const n = parseInt(declaredLength, 10);
+    const n = Number.parseInt(declaredLength, 10);
     if (Number.isFinite(n) && n > MAX_BODY_BYTES) {
       return Response.json(
         { error: "Request body too large" },
@@ -139,18 +145,18 @@ async function handleSignup(
   let normalized;
   try {
     normalized = normalizeSignup(body);
-  } catch (e) {
-    if (e instanceof ValidationError) {
+  } catch (error) {
+    if (error instanceof ValidationError) {
       // Honeypot: pretend success. Bot can't distinguish.
-      if (e.message === "__honeypot__") {
+      if (error.message === "__honeypot__") {
         return Response.json({ ok: true }, { status: 200, headers: cors });
       }
       return Response.json(
-        { error: e.message },
-        { status: e.status, headers: cors }
+        { error: error.message },
+        { status: error.status, headers: cors }
       );
     }
-    throw e;
+    throw error;
   }
 
   // Verify Turnstile token if a secret is configured. We treat this as the
@@ -184,8 +190,8 @@ async function handleSignup(
           { status: 429, headers: cors }
         );
       }
-    } catch (e) {
-      console.error("rate-limit bump failed:", e);
+    } catch (error) {
+      console.error("rate-limit bump failed:", error);
     }
   }
 
@@ -200,8 +206,8 @@ async function handleSignup(
     // existed. Surfacing the duplicate flag would let anyone probe for which
     // emails are on the list.
     return Response.json({ ok: true }, { status: 201, headers: cors });
-  } catch (e) {
-    console.error("signup insert failed:", e);
+  } catch (error) {
+    console.error("signup insert failed:", error);
     return Response.json(
       { error: "Failed to record signup" },
       { status: 500, headers: cors }

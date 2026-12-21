@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import {
-  getAllFolderPaths,
-  getAncestorPaths,
-  type DiffFileTreeFile,
-  type DiffFileTreeNode,
+import { getAllFolderPaths, getAncestorPaths } from "../utils/diff-file-tree";
+import type {
+  DiffFileTreeFile,
+  DiffFileTreeNode,
 } from "../utils/diff-file-tree";
 
 /** Which folders start open: every folder (the review's behavior), none, or
@@ -15,8 +14,12 @@ function initialSet(
   allFolderPaths: string[],
   defaultExpanded: DiffFileTreeDefaultExpanded
 ): Set<string> {
-  if (defaultExpanded === "all") return new Set(allFolderPaths);
-  if (defaultExpanded === "none") return new Set();
+  if (defaultExpanded === "all") {
+    return new Set(allFolderPaths);
+  }
+  if (defaultExpanded === "none") {
+    return new Set();
+  }
   return new Set(defaultExpanded);
 }
 
@@ -51,9 +54,13 @@ export function useDiffFileTreeExpansion<F extends DiffFileTreeFile>(
       const ancestors = getAncestorPaths(activePath);
       setExpandedFolders((prev) => {
         const missing = ancestors.filter((p) => !prev.has(p));
-        if (missing.length === 0) return prev;
+        if (missing.length === 0) {
+          return prev;
+        }
         const next = new Set(prev);
-        for (const p of missing) next.add(p);
+        for (const p of missing) {
+          next.add(p);
+        }
         return next;
       });
     }
@@ -73,10 +80,15 @@ export function useDiffFileTreeExpansion<F extends DiffFileTreeFile>(
 
   const setFolderExpanded = useCallback((path: string, expanded: boolean) => {
     setExpandedFolders((prev) => {
-      if (prev.has(path) === expanded) return prev;
+      if (prev.has(path) === expanded) {
+        return prev;
+      }
       const next = new Set(prev);
-      if (expanded) next.add(path);
-      else next.delete(path);
+      if (expanded) {
+        next.add(path);
+      } else {
+        next.delete(path);
+      }
       return next;
     });
   }, []);

@@ -28,20 +28,15 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   LiveSessions,
   LONG_DECISION,
   seedWorstCase,
-  type WorstCaseWorld,
 } from "../../scripts/inbox-worst-case";
+import type { WorstCaseWorld } from "../../scripts/inbox-worst-case";
 import {
   inboxScratch,
   rememberInboxOf,
@@ -103,7 +98,7 @@ test.beforeAll(async () => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -158,24 +153,30 @@ async function open(
 
 /** The shapes every screen keeps: nothing scrolls the page sideways, and a visible primary button is inside the window. */
 async function shapes(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  return await page.evaluate(() => {
     const out: string[] = [];
     const W = window.innerWidth;
     const H = window.innerHeight;
     const scroller = document.scrollingElement!;
-    if (scroller.scrollWidth > W + 1)
+    if (scroller.scrollWidth > W + 1) {
       out.push(`the page is ${scroller.scrollWidth}px wide in a ${W}px window`);
+    }
     for (const el of document.querySelectorAll<HTMLElement>(".pn-inbox *")) {
       const style = getComputedStyle(el);
-      if (style.position === "fixed" || style.position === "absolute") continue;
+      if (style.position === "fixed" || style.position === "absolute") {
+        continue;
+      }
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || style.visibility === "hidden") continue;
+      if (r.width === 0 || style.visibility === "hidden") {
+        continue;
+      }
       if (
         el.closest(
           "pre, code, table, [data-code-view], .ib-cmd, .ib-docarea, .ib-imgstage, .ib-gbody"
         )
-      )
+      ) {
         continue;
+      }
       // Drawn past the window, and not clipped by a box of its own (a name cut with "…" is clipped by its cell).
       let clipped = false;
       for (
@@ -206,12 +207,14 @@ async function shapes(page: Page): Promise<string[]> {
         r.width === 0 ||
         getComputedStyle(button).visibility === "hidden" ||
         button.closest("[inert], [hidden]")
-      )
+      ) {
         continue;
-      if (r.bottom > H + 1 || r.right > W + 1 || r.top < -1)
+      }
+      if (r.bottom > H + 1 || r.right > W + 1 || r.top < -1) {
         out.push(
           `"${button.textContent?.trim()}" is outside the window (${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)})`
         );
+      }
     }
     return out;
   });
@@ -224,8 +227,8 @@ async function shot(page: Page, name: string): Promise<void> {
 // Every width in light, and the widest and a phone in dark too.
 for (const [w, scheme] of [
   ...WIDTHS.map((w) => [w, "light"] as const),
-  [WIDTHS[0]!, "dark"] as const,
-  [WIDTHS[4]!, "dark"] as const,
+  [WIDTHS[0], "dark"] as const,
+  [WIDTHS[4], "dark"] as const,
 ]) {
   test(`${w.name}${scheme === "dark" ? " dark" : ""}: the list, a thread with files, a message table, Decisions and Settings hold their shapes`, async ({
     browser,
@@ -338,7 +341,7 @@ for (const [w, scheme] of [
 test('the names: real folder names, a parent folder for two "api", days and years, hover text on what is cut', async ({
   browser,
 }) => {
-  const { context, page } = await open(browser, WIDTHS[0]!);
+  const { context, page } = await open(browser, WIDTHS[0]);
   try {
     const sidebar = await page
       .locator(".ib-side .ib-proj .ib-name")
@@ -351,13 +354,17 @@ test('the names: real folder names, a parent folder for two "api", days and year
       "api · work",
       "api · personal",
       "northwind-industries-holdings-platform-billing-service",
-    ])
+    ]) {
       expect(sidebar).toContain(name);
+    }
     // With 46 projects the nav items keep their 32 px (row 28).
     for (const height of await page
       .locator(".ib-side > .ib-nav")
-      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height)))
+      .evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().height)
+      )) {
       expect(height).toBe(32);
+    }
     // Last year's thread says its year (row 12).
     await page.goto(`${world.url}/#project=${world.ids.billing}`);
     await page.waitForSelector(
@@ -369,8 +376,9 @@ test('the names: real folder names, a parent folder for two "api", days and year
     // No subject is cut inside a character (row 26).
     for (const subject of await page
       .locator(".ib-lbody .ib-st")
-      .allTextContents())
-      expect(subject).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+      .allTextContents()) {
+      expect(subject).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    }
     // Hovered, what the list cuts with "…" has its full text as its title, and what it does not cut has none (row 23).
     const titles = await page.evaluate(() =>
       [
@@ -415,8 +423,8 @@ test("things that grow: the reply chooser with 50 sessions, the New message list
     setTimeout(r, Math.max(0, world.startedAt + 70_000 - Date.now()))
   );
   for (const [w, thread] of [
-    [WIDTHS[2]!, world.seed.threads.ended],
-    [WIDTHS[6]!, world.seed.threads.ended2],
+    [WIDTHS[2], world.seed.threads.ended],
+    [WIDTHS[6], world.seed.threads.ended2],
   ] as const) {
     const { context, page } = await open(browser, w, `thread=${thread}`);
     try {
@@ -444,7 +452,7 @@ test("things that grow: the reply chooser with 50 sessions, the New message list
   // New message with 50 live sessions: the list starts inside the window (row 35).
   const { context, page } = await open(
     browser,
-    WIDTHS[2]!,
+    WIDTHS[2],
     `thread=${world.seed.threads.kitchen}`
   );
   try {
@@ -467,7 +475,7 @@ test("a long file name never widens the window: the stepping guard, the header (
 }) => {
   const { context, page } = await open(
     browser,
-    WIDTHS[0]!,
+    WIDTHS[0],
     `thread=${world.seed.threads.files}`
   );
   try {
@@ -515,7 +523,7 @@ test("message HTML keeps its own alignment; an Arabic paragraph reads right to l
 }) => {
   const { context, page } = await open(
     browser,
-    WIDTHS[0]!,
+    WIDTHS[0],
     `thread=${world.seed.threads.centered}`
   );
   try {
@@ -532,8 +540,9 @@ test("message HTML keeps its own alignment; an Arabic paragraph reads right to l
           const box = p.getBoundingClientRect();
           const style = getComputedStyle(p);
           return {
-            left: text.left - box.left - parseFloat(style.paddingLeft),
-            right: box.right - parseFloat(style.paddingRight) - text.right,
+            left: text.left - box.left - Number.parseFloat(style.paddingLeft),
+            right:
+              box.right - Number.parseFloat(style.paddingRight) - text.right,
             align: style.textAlign,
           };
         });
@@ -573,7 +582,7 @@ test("a file name cut in two copies whole, and reads whole to a screen reader (r
 }) => {
   const { context, page } = await open(
     browser,
-    WIDTHS[2]!,
+    WIDTHS[2],
     `thread=${world.seed.threads.files}`
   );
   try {
@@ -805,7 +814,7 @@ test("a panorama keeps a readable height, a 1×1 image stays one pixel, a minifi
 }) => {
   const { context, page } = await open(
     browser,
-    WIDTHS[0]!,
+    WIDTHS[0],
     `thread=${world.seed.threads.kinds}`
   );
   try {
@@ -883,7 +892,7 @@ test("a phone opens a PDF with no Comments button (row 61)", async ({
 }) => {
   const { context, page } = await open(
     browser,
-    WIDTHS[4]!,
+    WIDTHS[4],
     `thread=${world.seed.threads.kinds}`
   );
   try {

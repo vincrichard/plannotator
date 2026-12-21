@@ -70,8 +70,9 @@ function makeTempDir(prefix: string): string {
 
 function git(cwd: string, args: string[]): string {
   const result = spawnSync(REAL_GIT, args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0)
+  if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
+  }
   return result.stdout.trim();
 }
 
@@ -133,7 +134,9 @@ exec ${JSON.stringify(REAL_GIT)} "$@"
 }
 
 function lsRemoteCount(log: string): number {
-  if (!existsSync(log)) return 0;
+  if (!existsSync(log)) {
+    return 0;
+  }
   return readFileSync(log, "utf-8").split("\n").filter(Boolean).length;
 }
 
@@ -141,17 +144,24 @@ async function reservePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   return port;
 }
 
 async function preparePiPort(runtime: "Bun" | "Pi"): Promise<void> {
-  if (runtime === "Pi")
+  if (runtime === "Pi") {
     process.env.PLANNOTATOR_PORT = String(await reservePort());
+  }
 }
 
 async function finishSession(server: {
@@ -170,12 +180,15 @@ async function finishSession(server: {
   await server.waitForDecision();
 }
 
-type FreshResponse = { fresh: boolean; baseBehindRemote?: boolean };
-type DiffResponse = {
+interface FreshResponse {
+  fresh: boolean;
+  baseBehindRemote?: boolean;
+}
+interface DiffResponse {
   base?: string;
   baseBehindRemote?: boolean;
   snapshotId?: string;
-};
+}
 
 async function fetchDiff(url: string): Promise<DiffResponse> {
   return (await fetch(`${url}/api/diff`).then((r) => r.json())) as DiffResponse;
@@ -187,7 +200,9 @@ async function waitFor(
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (await predicate()) return true;
+    if (await predicate()) {
+      return true;
+    }
     await Bun.sleep(50);
   }
   return false;
@@ -204,22 +219,34 @@ async function settleStartupProbes(url: string, log: string): Promise<number> {
   for (let i = 0; i < 10; i++) {
     await Bun.sleep(100);
     const now = lsRemoteCount(log);
-    if (now === stable) return stable;
+    if (now === stable) {
+      return stable;
+    }
     stable = now;
   }
   return stable;
 }
 
 afterEach(() => {
-  if (originalDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-  if (originalPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = originalPort;
-  if (originalPath === undefined) delete process.env.PATH;
-  else process.env.PATH = originalPath;
+  if (originalDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+  }
+  if (originalPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = originalPort;
+  }
+  if (originalPath === undefined) {
+    delete process.env.PATH;
+  } else {
+    process.env.PATH = originalPath;
+  }
   delete process.env.PLANNOTATOR_GIT_REMOTE_CHECK;
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("review remote-check traffic", () => {
@@ -251,7 +278,7 @@ describe("review remote-check traffic", () => {
       try {
         const afterStartup = await settleStartupProbes(server.url, log);
         expect(afterStartup).toBeGreaterThan(0);
-        const snapshotId = (await fetchDiff(server.url)).snapshotId;
+        const { snapshotId } = await fetchDiff(server.url);
 
         // The clock is pushed WELL past the probe interval before the polls
         // run, which is what makes this a real reproduction: the old code's
@@ -262,7 +289,7 @@ describe("review remote-check traffic", () => {
 
         // The client's own cadence, compressed: every one of these is a poll
         // the old code hung a network probe off.
-        const behind: Array<boolean | undefined> = [];
+        const behind: (boolean | undefined)[] = [];
         for (let i = 0; i < 12; i++) {
           const res = (await fetch(
             `${server.url}/api/diff/fresh${snapshotId ? `?snapshot=${snapshotId}` : ""}`
@@ -325,7 +352,7 @@ describe("review remote-check traffic", () => {
         // Past the interval, the same interaction refreshes. The clock is
         // faked rather than waited out: the gate reads Date.now() and the
         // server runs in this process.
-        const skew = REMOTE_BASE_CHECK_INTERVAL_MS + 5_000;
+        const skew = REMOTE_BASE_CHECK_INTERVAL_MS + 5000;
         Date.now = () => realNow() + skew;
         await fetch(`${server.url}/api/diff/switch`, {
           method: "POST",
@@ -387,7 +414,7 @@ describe("review remote-check traffic", () => {
           await Bun.sleep(20);
         }
 
-        Date.now = () => realNow() + REMOTE_BASE_CHECK_INTERVAL_MS + 5_000;
+        Date.now = () => realNow() + REMOTE_BASE_CHECK_INTERVAL_MS + 5000;
         await fetch(`${server.url}/api/diff/switch`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },

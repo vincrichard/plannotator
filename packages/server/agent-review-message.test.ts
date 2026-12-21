@@ -438,17 +438,17 @@ describe("getLocalDiffInstruction", () => {
 
 describe("buildClaudeCommand", () => {
   test("defaults to the opus alias (the CLI resolves latest) when the caller passes no model", () => {
-    const command = buildClaudeCommand("review").command;
+    const { command } = buildClaudeCommand("review");
     expect(command[command.indexOf("--model") + 1]).toBe("opus");
   });
 
   test("still honours an explicitly requested model", () => {
-    const command = buildClaudeCommand("review", "claude-sonnet-5").command;
+    const { command } = buildClaudeCommand("review", "claude-sonnet-5");
     expect(command[command.indexOf("--model") + 1]).toBe("claude-sonnet-5");
   });
 
   test("allows read-only JJ commands", () => {
-    const command = buildClaudeCommand("review").command;
+    const { command } = buildClaudeCommand("review");
     const allowedTools = command[command.indexOf("--allowedTools") + 1];
 
     expect(allowedTools).toContain("Bash(jj status:*)");

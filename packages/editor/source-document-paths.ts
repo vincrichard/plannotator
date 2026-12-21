@@ -22,7 +22,9 @@ export function buildSourceWatchSubscription(
     ...new Set(paths.map(normalizeBrowserPath).filter(Boolean)),
   ].sort();
   const params = new URLSearchParams();
-  for (const path of normalizedPaths) params.append("filePath", path);
+  for (const path of normalizedPaths) {
+    params.append("filePath", path);
+  }
 
   return {
     query: params.toString(),

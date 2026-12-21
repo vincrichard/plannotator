@@ -30,8 +30,8 @@ import { parseDiffToFiles } from "@plannotator/core/diff-files";
 import {
   parseGuideSnapshot,
   parseGuideSnapshotJson,
-  type GuideSnapshot,
 } from "@plannotator/core/guide-format";
+import type { GuideSnapshot } from "@plannotator/core/guide-format";
 import {
   GUIDE_REVIEW_PROMPT,
   GUIDE_SCHEMA_JSON,
@@ -59,8 +59,8 @@ import {
   ok,
   sendAgentMessage,
   sendProject,
-  type InboxMcpContext,
 } from "./inbox-mcp";
+import type { InboxMcpContext } from "./inbox-mcp";
 
 /** How to read the diff to send as `patch` (Workspaces' local-diff steps, for this machine). */
 export const GUIDE_DIFF_STEPS =
@@ -151,15 +151,18 @@ export function checkInboxGuide(
       typeof input.snapshot === "string"
         ? parseGuideSnapshotJson(input.snapshot)
         : parseGuideSnapshot(input.snapshot);
-    if (!parsed.ok)
+    if (!parsed.ok) {
       return {
         ok: false,
         error: `Invalid guide snapshot (${parsed.error.path}): ${parsed.error.message}`,
       };
+    }
     const snapshot = parsed.value;
     // Focused snapshots already passed exact coverage and captured-context validation;
     // re-authoring them would replace their frozen excerpts with today's checkout.
-    if (snapshot.guide.focused) return { ok: true, snapshot };
+    if (snapshot.guide.focused) {
+      return { ok: true, snapshot };
+    }
     // The strict placement checks, on the snapshot's own guide and patch. The
     // snapshot format lets a file reference omit its summary (a shipped
     // fixture does); the authored form wants a string, so an absent one is "".
@@ -182,8 +185,9 @@ export function checkInboxGuide(
       ? { ok: true, snapshot }
       : { ok: false, error: strict.error };
   }
-  if (input.guide === undefined || typeof input.patch !== "string")
+  if (input.guide === undefined || typeof input.patch !== "string") {
     return { ok: false, error: "`guide` and `patch` go together." };
+  }
   const built = buildAuthoredGuideSnapshot(
     typeof input.guide === "string" ? input.guide : JSON.stringify(input.guide),
     input.patch,
@@ -207,9 +211,9 @@ export function inboxGuideInputHash(input: {
   const text = (value: unknown) =>
     typeof value === "string" ? value : JSON.stringify(value ?? null);
   const sent =
-    input.snapshot !== undefined
-      ? ["snapshot", text(input.snapshot)]
-      : ["guide", text(input.guide), input.patch ?? ""];
+    input.snapshot === undefined
+      ? ["guide", text(input.guide), input.patch ?? ""]
+      : ["snapshot", text(input.snapshot)];
   return createHash("sha256").update(sent.join("\0")).digest("hex");
 }
 
@@ -221,9 +225,9 @@ export function describeInboxGuide(
   const text = JSON.stringify(snapshot);
   const files = parseDiffToFiles(snapshot.review.rawPatch);
   const ref: InboxGuideRef = {
-    sha256: createHash("sha256").update(text, "utf8").digest("hex"),
+    sha256: createHash("sha256").update(text, "utf-8").digest("hex"),
     input_sha256: inputSha256,
-    bytes: Buffer.byteLength(text, "utf8"),
+    bytes: Buffer.byteLength(text, "utf-8"),
     title: snapshot.guide.title,
     sections: snapshot.guide.sections.length,
     files: files.length,
@@ -259,7 +263,9 @@ export async function inboxGuideRoute(
   const reviewedMatch =
     /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide\/reviewed$/.exec(path);
   if (reviewedMatch) {
-    if (req.method !== "POST") return answer({ error: "Use POST." }, 405);
+    if (req.method !== "POST") {
+      return answer({ error: "Use POST." }, 405);
+    }
     let body: Record<string, unknown>;
     try {
       const value = await req.json();
@@ -273,18 +279,21 @@ export async function inboxGuideRoute(
         422
       );
     }
-    if (checkServerSession(body, serverSession) === "mismatch")
+    if (checkServerSession(body, serverSession) === "mismatch") {
       return answer(
         serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
         409
       );
+    }
     try {
       return answer({
         message_id: reviewedMatch[1],
         reviewed: store.saveGuideReviewed(reviewedMatch[1]!, body.reviewed),
       });
     } catch (error) {
-      if (!(error instanceof InboxError)) throw error;
+      if (!(error instanceof InboxError)) {
+        throw error;
+      }
       const status = error.code === "validation_error" ? 422 : 404;
       return answer(
         { error: error.message, code: error.code, ...error.details },
@@ -293,15 +302,20 @@ export async function inboxGuideRoute(
     }
   }
   const match = /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide$/.exec(path);
-  if (!match) return null;
-  if (req.method !== "GET") return answer({ error: "Use GET." }, 405);
+  if (!match) {
+    return null;
+  }
+  if (req.method !== "GET") {
+    return answer({ error: "Use GET." }, 405);
+  }
   const message = store.message(match[1]!);
-  if (!message)
+  if (!message) {
     return answer(
       { error: "No such message.", code: "message_not_found" },
       404
     );
-  if (!message.guide)
+  }
+  if (!message.guide) {
     return answer(
       {
         error: "This message carries no guided review.",
@@ -309,13 +323,17 @@ export async function inboxGuideRoute(
       },
       404
     );
+  }
   let text: string | null = null;
   try {
-    text = readFileSync(inboxBlobPath(store.dir, message.guide.sha256), "utf8");
+    text = readFileSync(
+      inboxBlobPath(store.dir, message.guide.sha256),
+      "utf-8"
+    );
   } catch {
     // Gone from the store (or not a blob hash): answered as missing below.
   }
-  if (text === null)
+  if (text === null) {
     return answer(
       {
         error: "The guided review is missing from the store.",
@@ -323,6 +341,7 @@ export async function inboxGuideRoute(
       },
       404
     );
+  }
   return new Response(
     `{"message_id":${JSON.stringify(message.id)},"guide":${JSON.stringify(message.guide)},"snapshot":${text}}`,
     { headers: JSON_HEADERS }
@@ -405,10 +424,12 @@ export function registerInboxGuideTools(
       },
     },
     async (input, ctx) =>
-      guarded(async () => {
+      await guarded(async () => {
         const project = await sendProject(context, input);
         const checked = checkInboxGuide(input, project.root);
-        if (!checked.ok) throw new InboxError("invalid_guide", checked.error);
+        if (!checked.ok) {
+          throw new InboxError("invalid_guide", checked.error);
+        }
         const described = describeInboxGuide(
           checked.snapshot,
           inboxGuideInputHash(input)
@@ -430,12 +451,13 @@ export function registerInboxGuideTools(
         );
         // The blob is written once the message has landed, in the same turn (nothing can ask for it
         // in between); a refused send writes none, and a retry answers the first message's guide.
-        if (!sent.replayed)
+        if (!sent.replayed) {
           writeBlob(
             context.store.dir,
             described.ref.sha256,
-            Buffer.from(described.text, "utf8")
+            Buffer.from(described.text, "utf-8")
           );
+        }
         const guide =
           context.store.message(String(sent.structured.message_id))?.guide ??
           described.ref;

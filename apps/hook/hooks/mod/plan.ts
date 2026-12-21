@@ -53,9 +53,12 @@ export function planCallAction(
   planHash: string,
   state: { approval: PendingApproval | null; open: OpenPlanReview | null }
 ): PlanCallAction {
-  if (state.approval && state.approval.hash === planHash)
+  if (state.approval && state.approval.hash === planHash) {
     return { kind: "pass-approved", approval: state.approval };
-  if (state.open) return { kind: "revise", review: state.open };
+  }
+  if (state.open) {
+    return { kind: "revise", review: state.open };
+  }
   return { kind: "start" };
 }
 
@@ -119,7 +122,7 @@ export function revisionPendingDenyText(version: number): string {
 export function cliLacksModPlan(stderr: string): boolean {
   return (
     /Unknown command: claude-mod-plan\b/.test(stderr) ||
-    /No plan content in hook event/.test(stderr)
+    stderr.includes("No plan content in hook event")
   );
 }
 

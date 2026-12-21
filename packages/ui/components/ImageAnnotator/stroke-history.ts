@@ -1,4 +1,5 @@
-import { DEFAULT_STATE, type AnnotatorState, type Stroke } from "./types";
+import { DEFAULT_STATE } from "./types";
+import type { AnnotatorState, Stroke } from "./types";
 
 /** Internal image-annotator state that adds redo without widening the published state contract. */
 export interface StrokeHistoryState extends AnnotatorState {
@@ -28,7 +29,9 @@ export function recordStroke(
 /** Move the latest visible stroke to the redo stack. */
 export function undoStroke(state: StrokeHistoryState): StrokeHistoryState {
   const stroke = state.strokes.at(-1);
-  if (!stroke) return state;
+  if (!stroke) {
+    return state;
+  }
   return {
     ...state,
     strokes: state.strokes.slice(0, -1),
@@ -40,7 +43,9 @@ export function undoStroke(state: StrokeHistoryState): StrokeHistoryState {
 /** Restore the latest stroke removed by undo. */
 export function redoStroke(state: StrokeHistoryState): StrokeHistoryState {
   const stroke = state.futureStrokes.at(-1);
-  if (!stroke) return state;
+  if (!stroke) {
+    return state;
+  }
   return {
     ...state,
     strokes: [...state.strokes, stroke],
@@ -57,8 +62,9 @@ export function clearStrokeHistory(
     state.strokes.length === 0 &&
     state.futureStrokes.length === 0 &&
     state.currentStroke === null
-  )
+  ) {
     return state;
+  }
   return {
     ...state,
     strokes: [],

@@ -1,8 +1,8 @@
-import {
-  indexQuestionBlocks,
-  type IndexedQuestion,
-  type ParsedQuestion,
-  type QuestionAnswer,
+import { indexQuestionBlocks } from "@plannotator/core/question-block";
+import type {
+  IndexedQuestion,
+  ParsedQuestion,
+  QuestionAnswer,
 } from "@plannotator/core/question-block";
 import React, {
   useRef,
@@ -20,15 +20,15 @@ import { createPortal } from "react-dom";
 
 import { useFenceTheme } from "../hooks/use-fence-theme";
 import { useValidatedCodePaths } from "../hooks/use-validated-code-paths";
-import {
-  AnnotationType,
-  type Block,
-  type Annotation,
-  type EditorMode,
-  type InputMethod,
-  type ImageAttachment,
-  type ActionsLabelMode,
-  type HostDraft,
+import { AnnotationType } from "../types";
+import type {
+  Block,
+  Annotation,
+  EditorMode,
+  InputMethod,
+  ImageAttachment,
+  ActionsLabelMode,
+  HostDraft,
 } from "../types";
 import { copyTextToClipboard } from "../utils/clipboard";
 import { paintCodeBlockMark } from "../utils/code-block-mark";
@@ -42,9 +42,8 @@ import {
   computeListIndices,
   groupBlocks,
   selectionSourceLines,
-  type Frontmatter,
-  type FrontmatterValue,
 } from "../utils/parser";
+import type { Frontmatter, FrontmatterValue } from "../utils/parser";
 import { resolveQuestionAnswers } from "../utils/question-answers";
 import { buildHeadingSlugMap } from "../utils/slugify";
 import { AnnotationToolbar } from "./annotation-toolbar";
@@ -57,7 +56,8 @@ import { TableToolbar } from "./blocks/table-toolbar";
 import { CodePathValidationContext } from "./code-path-validation-context";
 import { FloatingQuickLabelPicker } from "./floating-quick-label-picker";
 import { ImageLightbox } from "./image-lightbox";
-import { LocalLinkContext, type LocalLinkResolver } from "./local-link-context";
+import { LocalLinkContext } from "./local-link-context";
+import type { LocalLinkResolver } from "./local-link-context";
 
 /**
  * The diagram engine — the renderer slot, the canvas, the comment overlay,
@@ -113,10 +113,8 @@ class ToolbarErrorBoundary extends React.Component<
   }
 }
 
-import {
-  useAnnotationHighlighter,
-  type AnnotationRestoreReport,
-} from "../hooks/use-annotation-highlighter";
+import { useAnnotationHighlighter } from "../hooks/use-annotation-highlighter";
+import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
 import { usePinpoint } from "../hooks/use-pinpoint";
 import {
   getScrollViewportIntersectionRoot,
@@ -129,11 +127,12 @@ import { useVimSelection } from "../hooks/use-vim-selection";
 import { decodeAnchorHash } from "../utils/anchors";
 import { getIdentity } from "../utils/identity";
 import type { MentionSource } from "../utils/mentions";
-import { type QuickLabel } from "../utils/quick-labels";
+import type { QuickLabel } from "../utils/quick-labels";
 import type { SelectionAction } from "../utils/selection-actions";
 import { AnnotationToolstrip } from "./annotation-toolstrip";
 import { AttachmentsButton } from "./attachments-button";
-import { CommentPopover, type CommentAskAIHandler } from "./comment-popover";
+import { CommentPopover } from "./comment-popover";
+import type { CommentAskAIHandler } from "./comment-popover";
 import {
   resolveCompactHeaderGeometry,
   snapCompactHeaderWidth,
@@ -144,11 +143,8 @@ import {
   DiagramAnchorClaimsContext,
 } from "./diagram/anchor-claims";
 import { DiagramBlockPending } from "./diagram/diagram-pending";
-import {
-  DocBadges,
-  type DocBadgesProps,
-  type LinkedDocBadgeInfo,
-} from "./doc-badges";
+import { DocBadges } from "./doc-badges";
+import type { DocBadgesProps, LinkedDocBadgeInfo } from "./doc-badges";
 import { MessagesIcon } from "./icons/messages-icon";
 import { PinpointOverlay } from "./pinpoint-overlay";
 import { TaterSpriteSitting } from "./tater-sprite-sitting";
@@ -448,7 +444,7 @@ interface CodeBlockToolbarTarget {
 // Named type guard so both taken and fallthrough branches narrow.
 function isFrontmatterMap(
   value: FrontmatterValue
-): value is { [key: string]: FrontmatterValue } {
+): value is Record<string, FrontmatterValue> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -541,7 +537,9 @@ const FrontmatterCard: React.FC<{ frontmatter: Frontmatter }> = ({
   frontmatter,
 }) => {
   const entries = Object.entries(frontmatter);
-  if (entries.length === 0) return null;
+  if (entries.length === 0) {
+    return null;
+  }
 
   return (
     <div className="bg-muted/30 border-border/50 mt-4 mb-6 rounded-lg border p-4">
@@ -584,7 +582,9 @@ const StickyActionsLane: React.FC<{
 
   useLayoutEffect(() => {
     const el = actionsRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const measure = () => {
       const style = window.getComputedStyle(el);
       const next: StickyActionsBox = {
@@ -687,24 +687,32 @@ const ViewerDocumentHeader: React.FC<ViewerDocumentHeaderProps> = ({
 
   useEffect(() => {
     const header = headerRef.current;
-    if (!header) return;
+    if (!header) {
+      return;
+    }
     const observer = new ResizeObserver(([entry]) => {
       const next = snapCompactHeaderWidth(entry.contentRect.width);
       setHeaderWidth((current) => (current === next ? current : next));
     });
     observer.observe(header);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
   useEffect(() => {
     const actionCluster = actionsRef.current;
-    if (!actionCluster) return;
+    if (!actionCluster) {
+      return;
+    }
     const observer = new ResizeObserver(([entry]) => {
       const next = snapCompactHeaderWidth(entry.contentRect.width);
       setActionsWidth((current) => (current === next ? current : next));
     });
     observer.observe(actionCluster);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
   const geometry = resolveCompactHeaderGeometry({
@@ -879,7 +887,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
     const handleCopyPlan = async () => {
       if (await copyTextToClipboard(markdown)) {
         setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        setTimeout(() => {
+          setCopied(false);
+        }, 2000);
       } else {
         console.error("Failed to copy");
       }
@@ -906,7 +916,8 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
         return;
       }
       const measure = () => {
-        const pad = parseFloat(getComputedStyle(article).paddingTop) || 0;
+        const pad =
+          Number.parseFloat(getComputedStyle(article).paddingTop) || 0;
         const overflow = el.offsetTop + el.offsetHeight - pad;
         setBadgeClearance(overflow > 1 ? overflow + 4 : 0);
       };
@@ -1062,7 +1073,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
         quickLabelTip?: string,
         mentions?: readonly string[]
       ) => {
-        if (readOnlyRef.current) return;
+        if (readOnlyRef.current) {
+          return;
+        }
 
         const id = `codeblock-${Date.now()}`;
         const codeText = codeEl.textContent || "";
@@ -1109,8 +1122,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
     // the state update, and keeping it would block a later restore that brings
     // the same annotation (same id) back from a draft.
     for (const id of removedAnnotationIdsRef.current) {
-      if (!annotations.some((a) => a.id === id))
+      if (!annotations.some((a) => a.id === id)) {
         removedAnnotationIdsRef.current.delete(id);
+      }
     }
 
     // A highlight swap replaces a `<code>` element's children — that is how the
@@ -1127,13 +1141,19 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
       () =>
         onCodeHighlightSwap((codeEl) => {
           const container = containerRef.current;
-          if (!container || !container.contains(codeEl)) return;
+          if (!container || !container.contains(codeEl)) {
+            return;
+          }
           // The swap always clears the element, so a surviving mark means this write
           // was not the one that owns this block's contents.
-          if (codeEl.querySelector("[data-bind-id]")) return;
+          if (codeEl.querySelector("[data-bind-id]")) {
+            return;
+          }
 
           const codeText = codeEl.textContent ?? "";
-          if (!codeText) return;
+          if (!codeText) {
+            return;
+          }
           const blockId =
             codeEl.closest("[data-block-id]")?.getAttribute("data-block-id") ??
             "";
@@ -1157,7 +1177,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
             )
             .at(-1);
 
-          if (owner) paintCodeBlockMark(codeEl, owner.id, owner.type);
+          if (owner) {
+            paintCodeBlockMark(codeEl, owner.id, owner.type);
+          }
         }),
       []
     );
@@ -1165,11 +1187,15 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
     // Pinpoint mode: hover + click to select elements
     const handlePinpointCodeBlockClick = useCallback(
       (blockId: string, element: HTMLElement) => {
-        if (readOnlyRef.current) return;
+        if (readOnlyRef.current) {
+          return;
+        }
 
         const block = blocks.find((candidate) => candidate.id === blockId);
         const codeEl = element.querySelector("code");
-        if (!block || !codeEl) return;
+        if (!block || !codeEl) {
+          return;
+        }
         // In pinpoint mode, apply code block annotation based on current editor mode
         if (modeRef.current === "redline") {
           applyCodeBlockAnnotation(blockId, codeEl, AnnotationType.DELETION);
@@ -1194,11 +1220,15 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
 
     const handleKeyboardCodeBlockAction = useCallback(
       (blockId: string, element: HTMLElement, modeOverride?: EditorMode) => {
-        if (readOnlyRef.current) return;
+        if (readOnlyRef.current) {
+          return;
+        }
 
         const block = blocks.find((candidate) => candidate.id === blockId);
         const codeEl = element.querySelector("code");
-        if (!block || !codeEl) return;
+        if (!block || !codeEl) {
+          return;
+        }
 
         const effectiveMode = modeOverride ?? modeRef.current;
         if (effectiveMode === "redline") {
@@ -1264,7 +1294,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
 
     // With the composer handed to the host, a pinpoint tap opens it at once.
     const hostPinpointRange = useCallback(
-      (range: Range) => highlightRange(range, "comment"),
+      (range: Range) => {
+        highlightRange(range, "comment");
+      },
       [highlightRange]
     );
     const noHostCodeBlockClick = useCallback(() => {}, []);
@@ -1304,7 +1336,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
       : ((inputMethod === "pinpoint" ? hoverTarget : null) ?? legacyVimTarget);
 
     useEffect(() => {
-      if (!authoringOff) return;
+      if (!authoringOff) {
+        return;
+      }
       if (hoverTimeoutRef.current) {
         clearTimeout(hoverTimeoutRef.current);
         hoverTimeoutRef.current = null;
@@ -1316,7 +1350,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
     }, [authoringOff]);
 
     useEffect(() => {
-      if (!vimOwnsDocumentNavigation) return;
+      if (!vimOwnsDocumentNavigation) {
+        return;
+      }
       if (hoverTimeoutRef.current) {
         clearTimeout(hoverTimeoutRef.current);
         hoverTimeoutRef.current = null;
@@ -1330,15 +1366,18 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
     // Suppress native context menu on touch devices (prevents cut/copy/paste overlay on mobile)
     useEffect(() => {
       const container = containerRef.current;
-      if (!container || !isTouchDevice) return;
+      if (!container || !isTouchDevice) {
+        return;
+      }
 
       const handleContextMenu = (e: Event) => {
         e.preventDefault();
       };
 
       container.addEventListener("contextmenu", handleContextMenu);
-      return () =>
+      return () => {
         container.removeEventListener("contextmenu", handleContextMenu);
+      };
     }, []);
 
     // Detect when sticky action bar is "stuck" to show card background.
@@ -1349,16 +1388,22 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
         setIsStuck(false);
         return;
       }
-      if (!stickySentinelRef.current || !scrollViewport) return;
+      if (!stickySentinelRef.current || !scrollViewport) {
+        return;
+      }
       const observer = new IntersectionObserver(
-        ([entry]) => setIsStuck(!entry.isIntersecting),
+        ([entry]) => {
+          setIsStuck(!entry.isIntersecting);
+        },
         {
           root: getScrollViewportIntersectionRoot(scrollViewport),
           threshold: 0,
         }
       );
       observer.observe(stickySentinelRef.current);
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+      };
     }, [hasViewerAnnotationHeader, stickyActions, scrollViewport]);
 
     useEffect(() => {
@@ -1368,19 +1413,27 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
       };
 
       window.addEventListener("hashchange", handleHashChange);
-      return () => window.removeEventListener("hashchange", handleHashChange);
+      return () => {
+        window.removeEventListener("hashchange", handleHashChange);
+      };
     }, []);
 
     const scrollToAnchor = useCallback(
       (hash: string) => {
         const anchor = decodeAnchorHash(hash);
-        if (!anchor) return false;
+        if (!anchor) {
+          return false;
+        }
 
         const container = containerRef.current;
-        if (!container || !scrollViewport) return false;
+        if (!container || !scrollViewport) {
+          return false;
+        }
 
-        const target = document.getElementById(anchor);
-        if (!target || !container.contains(target)) return false;
+        const target = document.querySelector(`#${anchor}`);
+        if (!target || !container.contains(target)) {
+          return false;
+        }
 
         const documentHeader = stickyActions
           ? (container.querySelector<HTMLElement>(
@@ -1418,14 +1471,17 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
         !scrollViewport ||
         !locationHash ||
         lastAutoScrolledHashRef.current === locationHash
-      )
+      ) {
         return;
+      }
       const timer = window.setTimeout(() => {
         if (scrollToAnchor(locationHash)) {
           lastAutoScrolledHashRef.current = locationHash;
         }
       }, 0);
-      return () => window.clearTimeout(timer);
+      return () => {
+        window.clearTimeout(timer);
+      };
     }, [blocks, locationHash, scrollToAnchor, scrollViewport]);
 
     // Use the native copy event so clipboard writes are synchronous (Safari
@@ -1435,7 +1491,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
     useEffect(() => {
       const handleCopy = (e: ClipboardEvent) => {
         const tag = (e.target as HTMLElement)?.tagName;
-        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        if (tag === "INPUT" || tag === "TEXTAREA") {
+          return;
+        }
 
         if (toolbarState?.selectionText) {
           e.preventDefault();
@@ -1444,7 +1502,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
       };
 
       document.addEventListener("copy", handleCopy);
-      return () => document.removeEventListener("copy", handleCopy);
+      return () => {
+        document.removeEventListener("copy", handleCopy);
+      };
     }, [toolbarState]);
 
     // Imperative handle — delegates to hook, extends removeHighlight for code blocks
@@ -1504,17 +1564,25 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
     // --- Viewer-specific: code block annotation ---
 
     const handleCodeBlockAnnotate = (type: AnnotationType) => {
-      if (readOnlyRef.current || !codeBlockToolbar) return;
+      if (readOnlyRef.current || !codeBlockToolbar) {
+        return;
+      }
       const codeEl = codeBlockToolbar.element.querySelector("code");
-      if (!codeEl) return;
+      if (!codeEl) {
+        return;
+      }
       applyCodeBlockAnnotation(codeBlockToolbar.block.id, codeEl, type);
       setCodeBlockToolbar(null);
     };
 
     const handleCodeBlockQuickLabel = (label: QuickLabel) => {
-      if (readOnlyRef.current || !codeBlockToolbar) return;
+      if (readOnlyRef.current || !codeBlockToolbar) {
+        return;
+      }
       const codeEl = codeBlockToolbar.element.querySelector("code");
-      if (!codeEl) return;
+      if (!codeEl) {
+        return;
+      }
       applyCodeBlockAnnotation(
         codeBlockToolbar.block.id,
         codeEl,
@@ -1534,7 +1602,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
     // Viewer-specific comment popover handlers (code blocks + global comments)
 
     const handleCodeBlockRequestComment = (initialChar?: string) => {
-      if (readOnlyRef.current || !codeBlockToolbar) return;
+      if (readOnlyRef.current || !codeBlockToolbar) {
+        return;
+      }
       const codeText =
         codeBlockToolbar.element.querySelector("code")?.textContent || "";
       setViewerCommentPopover({
@@ -1553,7 +1623,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
       images?: ImageAttachment[],
       mentions?: readonly string[]
     ) => {
-      if (readOnlyRef.current || !viewerCommentPopover) return;
+      if (readOnlyRef.current || !viewerCommentPopover) {
+        return;
+      }
 
       if (viewerCommentPopover.isGlobal) {
         const newAnnotation: Annotation = {
@@ -1643,7 +1715,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
             ref={globalCommentButtonRef}
             onClick={() => {
               const anchorEl = globalCommentButtonRef.current;
-              if (!anchorEl) return;
+              if (!anchorEl) {
+                return;
+              }
               setViewerCommentPopover({
                 anchorEl,
                 contextText: "",
@@ -1745,14 +1819,18 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
     // With no diagram in the document nobody can resolve a diagram comment:
     // it is unanchored, and the highlighter (which skips it) will not say so.
     useEffect(() => {
-      if (diagramBlockKey !== "" || onRestoreReport === undefined) return;
+      if (diagramBlockKey !== "" || onRestoreReport === undefined) {
+        return;
+      }
       // `!= null`, not `!== undefined`: a nullish anchor is no anchor at all —
       // the highlighter restores such a row by text, so it must not be counted
       // here as a diagram comment nothing could resolve.
       const ids = annotations
         .filter((ann) => ann.diagramAnchor != null)
         .map((ann) => ann.id);
-      if (ids.length > 0) onRestoreReport({ attempted: ids, unanchored: ids });
+      if (ids.length > 0) {
+        onRestoreReport({ attempted: ids, unanchored: ids });
+      }
     }, [annotations, diagramBlockKey, onRestoreReport]);
 
     return (
@@ -1785,12 +1863,10 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                 onBlur={vim.onBlur}
                 onMouseDown={vim.onMouseDown}
                 className={`bg-card relative w-full rounded-xl py-5 md:py-8 lg:py-10 xl:py-12 ${gridEnabled ? "border-border/50 border px-5 shadow-xl md:px-8 lg:px-10 xl:px-12" : ""} ${inputMethod === "pinpoint" ? "cursor-pointer" : ""}`}
-                style={
-                  {
-                    WebkitTouchCallout: "none",
-                    ...(vimModeActive ? { outline: "none" } : {}),
-                  } as React.CSSProperties
-                }
+                style={{
+                  WebkitTouchCallout: "none",
+                  ...(vimModeActive ? { outline: "none" } : {}),
+                }}
               >
                 {/* Legacy badge placement remains byte-for-byte opt-out behavior. */}
                 {!viewerAnnotationHeader &&
@@ -1904,9 +1980,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                           {group.blocks.map((block, i) => (
                             <BlockRenderer
                               imageBaseDir={imageBaseDir}
-                              onImageClick={(src, alt) =>
-                                setLightbox({ src, alt })
-                              }
+                              onImageClick={(src, alt) => {
+                                setLightbox({ src, alt });
+                              }}
                               key={block.id}
                               block={block}
                               orderedIndex={indices[i]}
@@ -1980,7 +2056,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                       key={group.block.id}
                       block={group.block}
                       imageBaseDir={imageBaseDir}
-                      onImageClick={(src, alt) => setLightbox({ src, alt })}
+                      onImageClick={(src, alt) => {
+                        setLightbox({ src, alt });
+                      }}
                       onOpenLinkedDoc={onOpenLinkedDoc}
                       onOpenCodeFile={onOpenCodeFile}
                       githubRepo={linkRepo?.display}
@@ -2043,7 +2121,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                         inputMethod === "pinpoint"
                           ? undefined
                           : () => {
-                              if (keyboardCodeBlockToolbarOpen) return;
+                              if (keyboardCodeBlockToolbarOpen) {
+                                return;
+                              }
                               // Delay then start exit animation
                               hoverTimeoutRef.current = setTimeout(() => {
                                 setIsCodeBlockToolbarExiting(true);
@@ -2088,7 +2168,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                       return (
                         <BlockRenderer
                           imageBaseDir={imageBaseDir}
-                          onImageClick={(src, alt) => setLightbox({ src, alt })}
+                          onImageClick={(src, alt) => {
+                            setLightbox({ src, alt });
+                          }}
                           key={group.block.id}
                           block={group.block}
                           onOpenLinkedDoc={onOpenLinkedDoc}
@@ -2225,8 +2307,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                           setIsCodeBlockToolbarExiting(false);
                         }}
                         onMouseLeave={() => {
-                          if (codeBlockToolbar.activation === "keyboard")
+                          if (codeBlockToolbar.activation === "keyboard") {
                             return;
+                          }
                           hoverTimeoutRef.current = setTimeout(() => {
                             setIsCodeBlockToolbarExiting(true);
                             setTimeout(() => {
@@ -2245,10 +2328,14 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                   <TablePopout
                     block={popoutTable}
                     open={!!popoutTable}
-                    onClose={() => setPopoutTable(null)}
+                    onClose={() => {
+                      setPopoutTable(null);
+                    }}
                     container={containerRef.current}
                     imageBaseDir={imageBaseDir}
-                    onImageClick={(src, alt) => setLightbox({ src, alt })}
+                    onImageClick={(src, alt) => {
+                      setLightbox({ src, alt });
+                    }}
                     onOpenLinkedDoc={onOpenLinkedDoc}
                     onOpenCodeFile={onOpenCodeFile}
                     githubRepo={linkRepo?.display}
@@ -2278,7 +2365,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                     onHelpOpenChange={vim.onHelpOpenChange}
                     onKeyPanelHide={
                       onVimHudKeyPanelChange
-                        ? () => onVimHudKeyPanelChange(false)
+                        ? () => {
+                            onVimHudKeyPanelChange(false);
+                          }
                         : undefined
                     }
                     onHudFocusLeave={vim.onHudFocusLeave}
@@ -2394,7 +2483,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
                   <ImageLightbox
                     src={lightbox.src}
                     alt={lightbox.alt}
-                    onClose={() => setLightbox(null)}
+                    onClose={() => {
+                      setLightbox(null);
+                    }}
                   />,
                   document.body
                 )}

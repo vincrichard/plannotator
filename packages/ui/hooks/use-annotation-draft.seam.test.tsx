@@ -14,24 +14,27 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import * as useAnnotationDraftModule from "./use-annotation-draft";
 import type { DraftTransport } from "./use-annotation-draft";
 
 // Capture real function references at import time.
-const setDraftTransport = useAnnotationDraftModule.setDraftTransport;
-const resetDraftTransport = useAnnotationDraftModule.resetDraftTransport;
-const useAnnotationDraft = useAnnotationDraftModule.useAnnotationDraft;
+const { setDraftTransport } = useAnnotationDraftModule;
+const { resetDraftTransport } = useAnnotationDraftModule;
+const { useAnnotationDraft } = useAnnotationDraftModule;
 
 const hasDom = typeof document !== "undefined";
 
 afterEach(() => {
   resetDraftTransport();
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 function makeFakeTransport(): {
@@ -82,7 +85,7 @@ async function mountHook(opts: HookOptions): Promise<{
   unmount: () => Promise<void>;
 }> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
   let root: Root;
   await act(async () => {
@@ -101,7 +104,9 @@ async function mountHook(opts: HookOptions): Promise<{
 }
 
 const tick = (ms: number) =>
-  act(async () => new Promise<void>((r) => setTimeout(r, ms)));
+  act(async () => {
+    await new Promise<void>((r) => setTimeout(r, ms));
+  });
 
 describe("DraftTransport seam", () => {
   test.skipIf(!hasDom)(
@@ -144,7 +149,7 @@ describe("DraftTransport seam", () => {
       await tick(50); // let the mount-load settle + hasMountedRef = true
 
       await act(async () => {
-        session.result.current!.scheduleDraftSave();
+        session.result.current.scheduleDraftSave();
       });
 
       // scheduleDraftSave has a 500 ms debounce; wait for it to fire.
@@ -230,12 +235,12 @@ describe("DraftTransport seam", () => {
       });
       await tick(50);
       await act(async () => {
-        session.result.current!.scheduleDraftSave();
+        session.result.current.scheduleDraftSave();
       });
       await tick(600);
       expect(state.saved.length).toBeGreaterThanOrEqual(1);
       const savedBody = state.saved.at(-1) as { annotations: Annotation[] };
-      expect(savedBody.annotations[0]!.htmlAdditionalTargets).toEqual(
+      expect(savedBody.annotations[0].htmlAdditionalTargets).toEqual(
         MULTI_ANNOTATION.htmlAdditionalTargets
       );
       await session.unmount();
@@ -262,9 +267,9 @@ describe("DraftTransport seam", () => {
         submitted: false,
       });
       await tick(50);
-      expect(restoreSession.result.current!.draftBanner?.count).toBe(1);
-      const restored = restoreSession.result.current!.restoreDraft();
-      expect(restored.annotations[0]!.htmlAdditionalTargets).toEqual(
+      expect(restoreSession.result.current.draftBanner?.count).toBe(1);
+      const restored = restoreSession.result.current.restoreDraft();
+      expect(restored.annotations[0].htmlAdditionalTargets).toEqual(
         MULTI_ANNOTATION.htmlAdditionalTargets
       );
       await restoreSession.unmount();

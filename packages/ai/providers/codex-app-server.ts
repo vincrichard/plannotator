@@ -25,14 +25,15 @@
  * #965 "Ask AI outside git repos" fix needs no special handling here.
  */
 
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 
 import {
   CODEX_FALLBACK_MODELS,
   cliVersionFrom,
   effortList,
-  type CatalogModel,
 } from "@plannotator/core/model-catalog";
+import type { CatalogModel } from "@plannotator/core/model-catalog";
 
 import { BaseSession } from "../base-session.ts";
 import { buildEffectivePrompt, buildSystemPrompt } from "../context.ts";
@@ -66,7 +67,7 @@ const RPC_TIMEOUT_MS = 30_000;
  *  RPCs much shorter than RPC_TIMEOUT_MS so a codex that's installed but not
  *  logged in (or otherwise unresponsive) falls back to the static model list
  *  fast instead of blocking /api/ai/capabilities for the full timeout. */
-const MODEL_DISCOVERY_TIMEOUT_MS = 6_000;
+const MODEL_DISCOVERY_TIMEOUT_MS = 6000;
 
 const CMD_APPROVAL_METHOD = "item/commandExecution/requestApproval";
 const FILE_APPROVAL_METHOD = "item/fileChange/requestApproval";
@@ -164,7 +165,7 @@ export function mapCodexAppServerEvent(
   notification: { method: string; params?: RpcMessage },
   sessionId: string
 ): AIMessage[] {
-  const method = notification.method;
+  const { method } = notification;
   const params = notification.params ?? {};
 
   switch (method) {
@@ -180,7 +181,7 @@ export function mapCodexAppServerEvent(
           {
             type: "tool_use",
             toolName: "Bash",
-            toolInput: { command: (item.command as string) ?? "" },
+            toolInput: { command: item.command ?? "" },
             toolUseId: (item.id as string) ?? "",
           },
         ];
@@ -198,7 +199,7 @@ export function mapCodexAppServerEvent(
             type: "tool_result",
             toolUseId: (item.id as string) ?? "",
             result:
-              exitCode != null ? `${output}\n[exit code: ${exitCode}]` : output,
+              exitCode == null ? output : `${output}\n[exit code: ${exitCode}]`,
           },
         ];
       }
@@ -230,7 +231,9 @@ export function mapCodexAppServerEvent(
       // Transient errors carry willRetry=true: Codex retries on its own and the
       // turn keeps going, so don't surface them — that would flash a spurious
       // failure right before the real answer arrives.
-      if (params.willRetry === true) return [];
+      if (params.willRetry === true) {
+        return [];
+      }
       // Codex's ErrorNotification nests the text under `error` (a TurnError with
       // a `message`); fall back to a top-level message for forward-compat.
       const errObj = params.error as { message?: string } | undefined;
@@ -244,7 +247,7 @@ export function mapCodexAppServerEvent(
       ];
     }
 
-    case "process_exited":
+    case "process_exited": {
       return [
         {
           type: "error",
@@ -252,6 +255,7 @@ export function mapCodexAppServerEvent(
           code: "provider_error",
         },
       ];
+    }
 
     // Streaming-only / informational notifications we intentionally ignore.
     case "thread/started":
@@ -260,11 +264,13 @@ export function mapCodexAppServerEvent(
     case "turn/plan/updated":
     case "item/reasoning/textDelta":
     case "item/reasoning/summaryTextDelta":
-    case "thread/tokenUsage/updated":
+    case "thread/tokenUsage/updated": {
       return [];
+    }
 
-    default:
+    default: {
       return [{ type: "unknown", raw: notification }];
+    }
   }
 }
 
@@ -287,7 +293,7 @@ export function mapApprovalRequest(
       requestId,
       toolName: "Bash",
       toolInput: {
-        command: (params.command as string) ?? "",
+        command: params.command ?? "",
         ...(params.cwd ? { cwd: params.cwd } : {}),
       },
       ...(reason ? { description: reason } : {}),
@@ -333,9 +339,9 @@ type RequestHandler = (
 
 export class CodexAppServerProcess {
   private proc: ChildProcess | null = null;
-  private listeners: NotificationListener[] = [];
-  private requestHandlers: RequestHandler[] = [];
-  private pendingRequests = new Map<
+  private readonly listeners: NotificationListener[] = [];
+  private readonly requestHandlers: RequestHandler[] = [];
+  private readonly pendingRequests = new Map<
     string,
     { resolve: (data: RpcMessage) => void; reject: (err: Error) => void }
   >();
@@ -343,7 +349,7 @@ export class CodexAppServerProcess {
   private buffer = "";
   // Streaming decoder: a multi-byte UTF-8 char can split across stdout chunks;
   // decoding per-chunk with toString() would corrupt the boundary into U+FFFD.
-  private decoder = new TextDecoder();
+  private readonly decoder = new TextDecoder();
   private _alive = false;
   private startPromise: Promise<void> | null = null;
   /** The initialize response's `userAgent` ("plannotator/<codex version> (…)"). */
@@ -363,9 +369,9 @@ export class CodexAppServerProcess {
         cwd,
         initTimeoutMs,
         args
-      ).catch((err) => {
+      ).catch((error) => {
         this.startPromise = null;
-        throw err;
+        throw error;
       });
     }
     return this.startPromise;
@@ -389,8 +395,9 @@ export class CodexAppServerProcess {
       // stderr is "ignore", not "pipe": we never read it, and an un-drained
       // stderr pipe deadlocks the child once its buffer fills.
       proc = spawn(file, args, { cwd, stdio: ["pipe", "pipe", "ignore"] });
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
+    } catch (error_) {
+      const error =
+        error_ instanceof Error ? error_ : new Error(String(error_));
       this.handleProcessEnd(error);
       throw error;
     }
@@ -399,9 +406,9 @@ export class CodexAppServerProcess {
     // Cover every pipe BEFORE the spawn handshake: an `error` event on a child
     // stream with no listener becomes an uncaughtException and kills the host
     // process, not just this provider (#1378).
-    guardChildStreams(proc, CODEX_PROCESS_LABEL, (error) =>
-      this.failProcess(error)
-    );
+    guardChildStreams(proc, CODEX_PROCESS_LABEL, (error) => {
+      this.failProcess(error);
+    });
     proc.once("exit", () => {
       this.handleProcessEnd(new Error("Codex app-server exited unexpectedly"));
     });
@@ -445,10 +452,12 @@ export class CodexAppServerProcess {
         },
         initTimeoutMs
       );
-      if (typeof init.userAgent === "string") this.userAgent = init.userAgent;
-    } catch (err) {
+      if (typeof init.userAgent === "string") {
+        this.userAgent = init.userAgent;
+      }
+    } catch (error) {
       this.kill();
-      throw err;
+      throw error;
     }
     this.send({ method: "initialized", params: {} });
   }
@@ -458,12 +467,14 @@ export class CodexAppServerProcess {
    * child, leaving `alive` false so the next query re-spawns (#1378).
    */
   private failProcess(error: Error): void {
-    const proc = this.proc;
+    const { proc } = this;
     this.startPromise = null;
     this.handleProcessEnd(error);
     if (proc) {
       try {
-        if (!killWindowsProcessTree(proc.pid)) proc.kill();
+        if (!killWindowsProcessTree(proc.pid)) {
+          proc.kill();
+        }
       } catch {
         // Already gone.
       }
@@ -471,10 +482,14 @@ export class CodexAppServerProcess {
   }
 
   private handleProcessEnd(error: Error): void {
-    if (!this.proc && this.pendingRequests.size === 0) return;
+    if (!this.proc && this.pendingRequests.size === 0) {
+      return;
+    }
     this._alive = false;
     this.proc = null;
-    for (const [, pending] of this.pendingRequests) pending.reject(error);
+    for (const [, pending] of this.pendingRequests) {
+      pending.reject(error);
+    }
     this.pendingRequests.clear();
     for (const listener of this.listeners) {
       listener({
@@ -485,14 +500,18 @@ export class CodexAppServerProcess {
   }
 
   private readStream(): void {
-    if (!this.proc?.stdout) return;
+    if (!this.proc?.stdout) {
+      return;
+    }
     this.proc.stdout.on("data", (chunk: Buffer) => {
       this.buffer += this.decoder.decode(chunk, { stream: true });
       const lines = this.buffer.split("\n");
       this.buffer = lines.pop() ?? "";
       for (const line of lines) {
         const trimmed = line.replace(/\r$/, "");
-        if (!trimmed) continue;
+        if (!trimmed) {
+          continue;
+        }
         try {
           this.routeMessage(JSON.parse(trimmed));
         } catch {
@@ -507,7 +526,9 @@ export class CodexAppServerProcess {
     switch (classified.kind) {
       case "response": {
         const pending = this.pendingRequests.get(String(classified.id));
-        if (!pending) return;
+        if (!pending) {
+          return;
+        }
         this.pendingRequests.delete(String(classified.id));
         if (msg.error) {
           const err = msg.error as RpcMessage;
@@ -529,8 +550,9 @@ export class CodexAppServerProcess {
         }
         return;
       }
-      default:
+      default: {
         return;
+      }
     }
   }
 
@@ -547,9 +569,13 @@ export class CodexAppServerProcess {
       this.proc,
       `${JSON.stringify(message)}\n`,
       CODEX_PROCESS_LABEL,
-      (err) => this.failProcess(err)
+      (err) => {
+        this.failProcess(err);
+      }
     );
-    if (error) this.failProcess(error);
+    if (error) {
+      this.failProcess(error);
+    }
   }
 
   sendAndWait(
@@ -593,14 +619,16 @@ export class CodexAppServerProcess {
 
   /** Answer an inbound server request with a JSON-RPC error. */
   respondError(id: string | number, message: string): void {
-    this.send({ id, error: { code: -32601, message } });
+    this.send({ id, error: { code: -32_601, message } });
   }
 
   onEvent(listener: NotificationListener): () => void {
     this.listeners.push(listener);
     return () => {
       const idx = this.listeners.indexOf(listener);
-      if (idx >= 0) this.listeners.splice(idx, 1);
+      if (idx !== -1) {
+        this.listeners.splice(idx, 1);
+      }
     };
   }
 
@@ -608,7 +636,9 @@ export class CodexAppServerProcess {
     this.requestHandlers.push(handler);
     return () => {
       const idx = this.requestHandlers.indexOf(handler);
-      if (idx >= 0) this.requestHandlers.splice(idx, 1);
+      if (idx !== -1) {
+        this.requestHandlers.splice(idx, 1);
+      }
     };
   }
 
@@ -619,10 +649,12 @@ export class CodexAppServerProcess {
   kill(): void {
     this._alive = false;
     this.startPromise = null;
-    const proc = this.proc;
+    const { proc } = this;
     this.proc = null;
     if (proc) {
-      if (!killWindowsProcessTree(proc.pid)) proc.kill();
+      if (!killWindowsProcessTree(proc.pid)) {
+        proc.kill();
+      }
     }
     this.listeners.length = 0;
     this.requestHandlers.length = 0;
@@ -652,8 +684,8 @@ export class CodexAppServerProvider implements AIProvider {
   /** The codex version, read from the discovery handshake's userAgent. */
   toolVersion: string | undefined;
 
-  private config: CodexSDKConfig;
-  private sessions = new Set<CodexAppServerSession>();
+  private readonly config: CodexSDKConfig;
+  private readonly sessions = new Set<CodexAppServerSession>();
 
   constructor(config: CodexSDKConfig) {
     this.config = config;
@@ -695,14 +727,20 @@ export class CodexAppServerProvider implements AIProvider {
         );
         data.push(...((res.data as RpcMessage[] | undefined) ?? []));
         cursor = (res.nextCursor as string | undefined) ?? undefined;
-        if (!cursor) break;
+        if (!cursor) {
+          break;
+        }
       }
       const models = codexCatalogFromModelList(data);
-      if (models.length === 0) throw new Error("codex reported no models");
+      if (models.length === 0) {
+        throw new Error("codex reported no models");
+      }
       this.models = models;
       this.modelsSource = "discovered";
     } finally {
-      if (version) this.toolVersion = version;
+      if (version) {
+        this.toolVersion = version;
+      }
       proc.kill();
     }
   }
@@ -743,7 +781,9 @@ export class CodexAppServerProvider implements AIProvider {
   }
 
   dispose(): void {
-    for (const session of this.sessions) session.dispose();
+    for (const session of this.sessions) {
+      session.dispose();
+    }
     this.sessions.clear();
   }
 }
@@ -764,7 +804,7 @@ interface SessionConfig {
 }
 
 class CodexAppServerSession extends BaseSession {
-  private config: SessionConfig;
+  private readonly config: SessionConfig;
   private process: CodexAppServerProcess | null = null;
   private threadStarted = false;
   /**
@@ -778,7 +818,7 @@ class CodexAppServerSession extends BaseSession {
    *  flushing output on the shared thread before Codex stops it). */
   private abandonedTurnId: string | null = null;
   /** requestId → inbound JSON-RPC request id awaiting a decision. */
-  private pendingApprovals = new Map<string, string | number>();
+  private readonly pendingApprovals = new Map<string, string | number>();
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(config: SessionConfig) {
@@ -787,7 +827,9 @@ class CodexAppServerSession extends BaseSession {
       initialId: config.resumeThreadId,
     });
     this.config = config;
-    if (config.resumeThreadId) this._resolvedId = config.resumeThreadId;
+    if (config.resumeThreadId) {
+      this._resolvedId = config.resumeThreadId;
+    }
   }
 
   async *query(prompt: string): AsyncIterable<AIMessage> {
@@ -801,10 +843,10 @@ class CodexAppServerSession extends BaseSession {
 
     try {
       yield* this.runTurn(prompt, gen, signal);
-    } catch (err) {
+    } catch (error) {
       yield {
         type: "error",
-        error: err instanceof Error ? err.message : String(err),
+        error: error instanceof Error ? error.message : String(error),
         code: "provider_error",
       };
     } finally {
@@ -821,7 +863,9 @@ class CodexAppServerSession extends BaseSession {
     await this.ensureThread();
     // Stopped (or superseded by a newer query) during startup — bail before
     // creating a turn so Codex doesn't run one in the background.
-    if (signal.aborted) return;
+    if (signal.aborted) {
+      return;
+    }
 
     const proc = this.process;
     if (!proc || !proc.alive) {
@@ -872,7 +916,9 @@ class CodexAppServerSession extends BaseSession {
         : (notif.params.turnId as string | undefined);
 
     const unsubEvents = proc.onEvent((notif) => {
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        return;
+      }
       if (notif.method !== "process_exited") {
         const evTurn = eventTurnId(notif);
         // Reject an aborted turn's stragglers, or — once our turn id is known —
@@ -884,7 +930,9 @@ class CodexAppServerSession extends BaseSession {
           return;
         }
       }
-      for (const msg of mapCodexAppServerEvent(notif, this.id)) push(msg);
+      for (const msg of mapCodexAppServerEvent(notif, this.id)) {
+        push(msg);
+      }
       if (
         notif.method === "turn/completed" ||
         notif.method === "process_exited"
@@ -913,8 +961,11 @@ class CodexAppServerSession extends BaseSession {
         (evTurn === this.abandonedTurnId ||
           (!!myTurnId && evTurn !== myTurnId));
       if (!isCurrent() || staleTurn) {
-        if (isApproval) proc.respond(id, { decision: "cancel" });
-        else proc.respondError(id, `Unsupported request: ${method}`);
+        if (isApproval) {
+          proc.respond(id, { decision: "cancel" });
+        } else {
+          proc.respondError(id, `Unsupported request: ${method}`);
+        }
         return;
       }
       if (isApproval) {
@@ -928,7 +979,9 @@ class CodexAppServerSession extends BaseSession {
 
     // End the drain loop promptly on abort instead of waiting for turn/completed
     // (which may never arrive if startup was interrupted).
-    const onAbort = () => finish();
+    const onAbort = () => {
+      finish();
+    };
     signal.addEventListener("abort", onAbort);
 
     const cleanup = () => {
@@ -956,11 +1009,11 @@ class CodexAppServerSession extends BaseSession {
       });
       myTurnId = ((res.turn as RpcMessage | undefined)?.id as string) ?? null;
       this.activeTurnId = myTurnId;
-    } catch (err) {
+    } catch (error) {
       cleanup();
       yield {
         type: "error",
-        error: `Codex rejected the turn: ${err instanceof Error ? err.message : String(err)}`,
+        error: `Codex rejected the turn: ${error instanceof Error ? error.message : String(error)}`,
         code: "codex_turn_rejected",
       };
       return;
@@ -970,7 +1023,9 @@ class CodexAppServerSession extends BaseSession {
     // Aborted while turn/start was in flight — now that we know the turn id,
     // interrupt it and stop, instead of streaming a turn the user cancelled.
     if (signal.aborted) {
-      if (myTurnId) this.abandonedTurnId = myTurnId;
+      if (myTurnId) {
+        this.abandonedTurnId = myTurnId;
+      }
       this.interruptActiveTurn();
       cleanup();
       return;
@@ -1007,7 +1062,9 @@ class CodexAppServerSession extends BaseSession {
 
   /** Ensure a live process + an active thread (start fresh or resume). */
   private async ensureThread(): Promise<void> {
-    if (this.process?.alive && this.threadStarted) return;
+    if (this.process?.alive && this.threadStarted) {
+      return;
+    }
 
     if (!this.process || !this.process.alive) {
       this.process = new CodexAppServerProcess();
@@ -1017,7 +1074,9 @@ class CodexAppServerSession extends BaseSession {
       );
       this.threadStarted = false;
     }
-    if (this.threadStarted) return;
+    if (this.threadStarted) {
+      return;
+    }
 
     if (this._resolvedId) {
       // Resume an existing thread (explicit resume, or after an idle restart).
@@ -1051,7 +1110,9 @@ class CodexAppServerSession extends BaseSession {
 
   respondToPermission(requestId: string, allow: boolean): void {
     const id = this.pendingApprovals.get(requestId);
-    if (id === undefined || !this.process) return;
+    if (id === undefined || !this.process) {
+      return;
+    }
     this.pendingApprovals.delete(requestId);
     this.process.respond(id, { decision: allow ? "accept" : "decline" });
   }
@@ -1080,7 +1141,9 @@ class CodexAppServerSession extends BaseSession {
       }
       this.pendingApprovals.clear();
       // Remember the turn so any output it keeps flushing is ignored.
-      if (this.activeTurnId) this.abandonedTurnId = this.activeTurnId;
+      if (this.activeTurnId) {
+        this.abandonedTurnId = this.activeTurnId;
+      }
       this.interruptActiveTurn();
     }
     super.abort();

@@ -32,12 +32,10 @@ import {
   PLANNOTATOR_REVIEW_RESULT_CHANNEL,
   registerPlannotatorEventListeners,
   writeReviewStatusesAtomically,
-  type PlannotatorReviewStatusResult,
 } from "./plannotator-events.ts";
-import {
-  startPlanReviewServer,
-  type PlanServerResult,
-} from "./server/server-plan.ts";
+import type { PlannotatorReviewStatusResult } from "./plannotator-events.ts";
+import { startPlanReviewServer } from "./server/server-plan.ts";
+import type { PlanServerResult } from "./server/server-plan.ts";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const STALE_MESSAGE =
@@ -55,7 +53,9 @@ const servers: PlanServerResult[] = [];
 const savedEnv: Record<string, string | undefined> = {};
 
 function sandbox(): string {
-  for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    savedEnv[key] = process.env[key];
+  }
   const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-events-"));
   tempDirs.push(dir);
   process.env.PLANNOTATOR_DATA_DIR = join(dir, "data");
@@ -67,13 +67,19 @@ function sandbox(): string {
 }
 
 afterEach(() => {
-  for (const server of servers.splice(0)) server.stop();
-  for (const key of ENV_KEYS) {
-    if (savedEnv[key] === undefined) delete process.env[key];
-    else process.env[key] = savedEnv[key]!;
+  for (const server of servers.splice(0)) {
+    server.stop();
   }
-  for (const dir of tempDirs.splice(0))
+  for (const key of ENV_KEYS) {
+    if (savedEnv[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = savedEnv[key]!;
+    }
+  }
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 type Handler = (data: unknown, ctx?: unknown) => unknown;
@@ -97,10 +103,15 @@ function createHarness(dir: string) {
         ]),
       // Pi's guard: a replaced runtime's bus throws synchronously.
       emit: (channel: string, data: unknown) => {
-        if (stale) throw new Error(STALE_MESSAGE);
-        if (channel === PLANNOTATOR_REVIEW_RESULT_CHANNEL) results.push(data);
-        for (const handler of busHandlers.get(channel) ?? [])
+        if (stale) {
+          throw new Error(STALE_MESSAGE);
+        }
+        if (channel === PLANNOTATOR_REVIEW_RESULT_CHANNEL) {
+          results.push(data);
+        }
+        for (const handler of busHandlers.get(channel) ?? []) {
           void handler(data);
+        }
       },
     },
   };
@@ -143,12 +154,14 @@ function createHarness(dir: string) {
     results,
     request,
     async startSession() {
-      for (const handler of sessionHandlers.get("session_start") ?? [])
+      for (const handler of sessionHandlers.get("session_start") ?? []) {
         await handler({ reason: "startup" }, { hasUI: true, cwd: dir });
+      }
     },
     async shutdown() {
-      for (const handler of sessionHandlers.get("session_shutdown") ?? [])
+      for (const handler of sessionHandlers.get("session_shutdown") ?? []) {
         await handler({ type: "session_shutdown", reason: "reload" });
+      }
       stale = true;
     },
     /** A teardown that never reaches our session_shutdown handler. */
@@ -335,9 +348,9 @@ describe("review-status file", () => {
     const target = join(dir, "status.json");
     mkdirSync(target);
     writeFileSync(join(target, "keep"), "x");
-    expect(() =>
-      writeReviewStatusesAtomically(target, { r: { status: "pending" } })
-    ).toThrow();
+    expect(() => {
+      writeReviewStatusesAtomically(target, { r: { status: "pending" } });
+    }).toThrow();
     expect(readdirSync(dir)).toEqual(["status.json"]);
     expect(readdirSync(target)).toEqual(["keep"]);
   });

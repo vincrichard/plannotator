@@ -10,7 +10,7 @@ const MermaidBlock = lazy(async () => ({
 }));
 
 function renderCodeBlock(block: Block) {
-  if (block.language === "mermaid")
+  if (block.language === "mermaid") {
     return (
       <Suspense
         fallback={<pre className="overflow-x-auto">{block.content}</pre>}
@@ -18,7 +18,8 @@ function renderCodeBlock(block: Block) {
         <MermaidBlock block={block} readOnly />
       </Suspense>
     );
-  if (block.language === "draft")
+  }
+  if (block.language === "draft") {
     return (
       <div className="border-border my-2 min-w-0 rounded border p-2">
         <div className="text-muted-foreground mb-2 flex items-center justify-between gap-2 text-xs">
@@ -34,6 +35,7 @@ function renderCodeBlock(block: Block) {
         </pre>
       </div>
     );
+  }
 }
 
 export function DiscussionMarkdown({ text }: { text: string }) {

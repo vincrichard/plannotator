@@ -97,8 +97,9 @@ describe("diagramAskAIContext", () => {
 
   test("a long diagram sends a bounded excerpt around the part, in document lines", () => {
     const lines = ["flowchart TD"];
-    for (let i = 1; i <= 300; i += 1)
+    for (let i = 1; i <= 300; i += 1) {
       lines.push(`  N${i}[Step ${i}] --> N${i + 1}`);
+    }
     const source = lines.join("\n");
     const anchor: DiagramAnchor = {
       v: 1,
@@ -136,8 +137,9 @@ describe("diagramAskAIContext", () => {
     // 100 lines of ~300 chars, part on line 65: the cap must not trim from
     // the end of a window that started 20 lines above the part.
     const lines = ["flowchart TD"];
-    for (let i = 1; i < 100; i += 1)
+    for (let i = 1; i < 100; i += 1) {
       lines.push(`  N${i}[${"x".repeat(290)}] --> N${i + 1}`);
+    }
     const anchor: DiagramAnchor = {
       v: 1,
       family: "flowchart",
@@ -155,7 +157,7 @@ describe("diagramAskAIContext", () => {
     const body = quotedBody(detail);
     expect(body).toContain("  N64[");
     expect(body.length).toBeLessThanOrEqual(MAX_ASK_AI_DIAGRAM_SOURCE_CHARS);
-    const range = /document lines (\d+)–(\d+)/.exec(detail)!;
+    const range = /document lines (\d+)–(\d+)/.exec(detail);
     const [first, last] = [Number(range[1]), Number(range[2])];
     // Symmetric: the part sits in the middle of what was kept.
     expect(65 - first).toBeGreaterThan(0);
@@ -163,8 +165,9 @@ describe("diagramAskAIContext", () => {
 
     // 30 lines of ~1000 chars, part on line 25.
     const wide = ["flowchart TD"];
-    for (let i = 1; i < 30; i += 1)
+    for (let i = 1; i < 30; i += 1) {
       wide.push(`  W${i}[${"y".repeat(990)}] --> W${i + 1}`);
+    }
     const wideAnchor: DiagramAnchor = {
       v: 1,
       family: "flowchart",
@@ -187,7 +190,7 @@ describe("diagramAskAIContext", () => {
   });
 
   test("a single huge line is cut with a visible marker, so the question stays bounded", () => {
-    const dot = `digraph G { ${Array.from({ length: 40000 }, (_, i) => `n${i} -> n${i + 1};`).join(" ")} }`;
+    const dot = `digraph G { ${Array.from({ length: 40_000 }, (_, i) => `n${i} -> n${i + 1};`).join(" ")} }`;
     expect(dot.length).toBeGreaterThan(500_000);
     const anchor: DiagramAnchor = {
       v: 1,

@@ -36,17 +36,23 @@ import type {
 } from "@plannotator/core/inbox-types";
 import { parseInboxLine } from "@plannotator/shared/inbox/schema";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function tempRoot(): string {
@@ -93,31 +99,32 @@ async function post(
   path: string,
   body: unknown
 ): Promise<Response> {
-  return fetch(`http://127.0.0.1:${server.port}${path}`, {
+  return await fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
 
-type Sent = {
+interface Sent {
   message_id: string;
   thread_id: string;
   new_thread: boolean;
   thread_name: string | null;
   replayed: boolean;
-};
+}
 
 function structured<T>(result: unknown): T {
   const value = (result as { structuredContent?: unknown }).structuredContent;
-  if (!value)
+  if (!value) {
     throw new Error(`no structuredContent: ${JSON.stringify(result)}`);
+  }
   return value as T;
 }
 
 function errorText(result: unknown): string {
   expect((result as { isError?: boolean }).isError).toBe(true);
-  return (result as { content: { text: string }[] }).content[0]!.text;
+  return (result as { content: { text: string }[] }).content[0].text;
 }
 
 interface ListModel {
@@ -131,7 +138,7 @@ async function list(server: InboxServer, project?: string): Promise<ListModel> {
     `http://127.0.0.1:${server.port}/api/inbox/threads${project ? `?project=${project}` : ""}`
   );
   expect(res.status).toBe(200);
-  return res.json();
+  return await res.json();
 }
 
 /** Section id → the subjects in it, in order: what the person sees. */
@@ -216,7 +223,7 @@ describe("send_message routing: a row is a thread", () => {
     ).toBe(a1.thread_id);
 
     // The thread holds every message, with its first subject.
-    const thread = structured<{
+    const { thread } = structured<{
       thread: {
         subject: string;
         thread_name: string | null;
@@ -227,7 +234,7 @@ describe("send_message routing: a row is a thread", () => {
         name: "read_thread",
         arguments: { thread_id: a1.thread_id },
       })
-    ).thread;
+    );
     expect(thread.subject).toBe("Retry worker");
     expect(thread.messages.map((m) => m.body)).toEqual([
       "Starting the retry worker.",
@@ -451,13 +458,13 @@ describe("the list: per-thread sections across projects", () => {
         {
           questions: [
             {
-              key: q!.key,
-              revision: q!.revision,
+              key: q.key,
+              revision: q.revision,
               answer: {
                 v: 1,
-                key: q!.key,
-                kind: q!.kind,
-                prompt: q!.prompt,
+                key: q.key,
+                kind: q.kind,
+                prompt: q.prompt,
                 selected: ["Yes"],
               },
             },
@@ -465,7 +472,7 @@ describe("the list: per-thread sections across projects", () => {
         }
       );
       expect(res.status).toBe(200);
-      return q!;
+      return q;
     };
 
     const stopped = await send(api, "s1", STOPPED, "Stopped worker");
@@ -921,7 +928,7 @@ describe("routing edges, through the real doors", () => {
           (key) =>
             readFileSync(
               join(dataDir, "inbox", "projects", key, "messages.jsonl"),
-              "utf8"
+              "utf-8"
             )
               .split("\n")
               .filter(Boolean).length
@@ -1006,14 +1013,14 @@ function rawPost(
   return new Promise((resolve, reject) => {
     const socket = connect(port, "127.0.0.1");
     let data = "";
-    socket.on("data", (chunk) => (data += chunk.toString("utf8")));
+    socket.on("data", (chunk) => (data += chunk.toString("utf-8")));
     socket.on("error", reject);
-    socket.on("end", () =>
+    socket.on("end", () => {
       resolve({
         status: Number(/^HTTP\/1\.1 (\d{3})/.exec(data)?.[1] ?? 0),
         text: data,
-      })
-    );
+      });
+    });
     const head = [
       `POST ${path} HTTP/1.1`,
       ...headers,
@@ -1062,13 +1069,13 @@ describe("a store written by step 1", () => {
       const file = join(dataDir, "inbox", "projects", key, "project.json");
       writeFileSync(
         file,
-        `${JSON.stringify(JSON.parse(readFileSync(file, "utf8")))}\n`
+        `${JSON.stringify(JSON.parse(readFileSync(file, "utf-8")))}\n`
       );
     }
     const records = projects.flatMap((key) =>
       readFileSync(
         join(dataDir, "inbox", "projects", key, "messages.jsonl"),
-        "utf8"
+        "utf-8"
       )
         .split("\n")
         .map((line) => parseInboxLine(line))
@@ -1076,9 +1083,9 @@ describe("a store written by step 1", () => {
     );
     // Step 1 put every root-less send in its own thread: two roots from ses_old1 in api.
     const roots1 = records.filter(
-      (l) => l!.record.id === (l!.record as { thread_id: string }).thread_id
+      (l) => l.record.id === (l.record as { thread_id: string }).thread_id
     );
-    expect(new Set(roots1.map((l) => l!.id)).size).toBe(3);
+    expect(new Set(roots1.map((l) => l.id)).size).toBe(3);
 
     let server = await start(dataDir);
     const model = await list(server);
@@ -1097,14 +1104,14 @@ describe("a store written by step 1", () => {
     for (const line of records) {
       const { thread } = await (
         await fetch(
-          `http://127.0.0.1:${server.port}/api/inbox/threads/${(line!.record as { thread_id: string }).thread_id}`
+          `http://127.0.0.1:${server.port}/api/inbox/threads/${(line.record as { thread_id: string }).thread_id}`
         )
       ).json();
       const read = thread.messages.find(
-        (m: { id: string }) => m.id === line!.id
+        (m: { id: string }) => m.id === line.id
       );
-      const { resolved_at: _r, ...unchanged } = line!
-        .record as unknown as Record<string, unknown>;
+      const { resolved_at: _r, ...unchanged } =
+        line.record as unknown as Record<string, unknown>;
       expect(read).toMatchObject(unchanged);
     }
     const webId = model.projects.find((p) => p.name === "web")!.id;

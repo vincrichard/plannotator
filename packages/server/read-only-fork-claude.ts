@@ -29,7 +29,7 @@ export const claudeAnswer: ForkAnswer = async (
       "--include-partial-messages",
       "--resume",
       sessionId ?? parent.sessionId,
-      ...(!sessionId ? ["--fork-session"] : []),
+      ...(sessionId ? [] : ["--fork-session"]),
       "--tools",
       "Read,Glob,Grep",
       "--allowedTools",
@@ -46,22 +46,28 @@ export const claudeAnswer: ForkAnswer = async (
       "--disable-slash-commands",
     ],
     onLine: (event) => {
-      if (event.type === "system" && event.subtype === "init")
+      if (event.type === "system" && event.subtype === "init") {
         remember(event.session_id);
+      }
       if (
         ["system", "assistant", "user", "stream_event", "result"].includes(
           event.type
         )
-      )
+      ) {
         onActivity?.();
-      if (event.type !== "result") return;
+      }
+      if (event.type !== "result") {
+        return;
+      }
       remember(event.session_id);
-      if (event.is_error || event.subtype !== "success")
+      if (event.is_error || event.subtype !== "success") {
         throw new Error(
           event.errors?.join("\n") || "Claude did not complete its answer"
         );
-      if (typeof event.result !== "string")
-        throw new Error("Claude completed without a final answer");
+      }
+      if (typeof event.result !== "string") {
+        throw new TypeError("Claude completed without a final answer");
+      }
       return event.result;
     },
   })) as string;

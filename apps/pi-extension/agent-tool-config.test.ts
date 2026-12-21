@@ -32,7 +32,9 @@ const saved: Record<string, string | undefined> = {};
 let dataDir: string;
 
 beforeEach(() => {
-  for (const key of KEYS) saved[key] = process.env[key];
+  for (const key of KEYS) {
+    saved[key] = process.env[key];
+  }
   dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-agent-tool-config-"));
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   process.env.PLANNOTATOR_REMOTE = "0";
@@ -43,8 +45,11 @@ beforeEach(() => {
 afterEach(() => {
   setPiHost("pi");
   for (const key of KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key];
+    }
   }
   rmSync(dataDir, { recursive: true, force: true });
 });
@@ -194,7 +199,7 @@ describe("the agent tool advert on the Pi servers", () => {
           agentToolEnabled: true,
         });
       }
-      const annotate = servers[2]!;
+      const annotate = servers[2];
       await post(annotate.url, { agentTool: false });
       expect(await serverConfig(annotate.url)).toMatchObject({
         agentTool: false,
@@ -207,7 +212,9 @@ describe("the agent tool advert on the Pi servers", () => {
         agentToolEnabled: true,
       });
     } finally {
-      for (const server of servers) server.stop();
+      for (const server of servers) {
+        server.stop();
+      }
     }
   });
 });

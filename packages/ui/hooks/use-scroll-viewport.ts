@@ -1,9 +1,5 @@
-import {
-  createContext,
-  useContext,
-  createElement,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, createElement } from "react";
+import type { ReactNode } from "react";
 
 /** Return whether this element is the browser's page-scrolling element. */
 export function isDocumentScrollViewport(
@@ -26,8 +22,9 @@ export function getDocumentScrollViewport(
  * content rect. Element-backed scroll areas retain their incumbent geometry.
  */
 export function getScrollViewportRect(viewport: HTMLElement): DOMRect {
-  if (!isDocumentScrollViewport(viewport))
+  if (!isDocumentScrollViewport(viewport)) {
     return viewport.getBoundingClientRect();
+  }
 
   const targetWindow = viewport.ownerDocument.defaultView;
   const visualViewport = targetWindow?.visualViewport;
@@ -44,7 +41,9 @@ export function getScrollViewportRect(viewport: HTMLElement): DOMRect {
 }
 
 export function getScrollViewportTop(viewport: HTMLElement): number {
-  if (!isDocumentScrollViewport(viewport)) return viewport.scrollTop;
+  if (!isDocumentScrollViewport(viewport)) {
+    return viewport.scrollTop;
+  }
   return viewport.ownerDocument.defaultView?.scrollY ?? viewport.scrollTop;
 }
 
@@ -81,7 +80,9 @@ export function addScrollViewportListener(
     ? (viewport.ownerDocument.defaultView ?? viewport)
     : viewport;
   target.addEventListener("scroll", listener, { passive: true });
-  return () => target.removeEventListener("scroll", listener);
+  return () => {
+    target.removeEventListener("scroll", listener);
+  };
 }
 
 /** A document scroll uses the browser viewport as its IntersectionObserver root. */

@@ -59,12 +59,13 @@ function normalizeShortcutHandler(
 
 function getShortcutEntries<TScope extends ShortcutScopeDefinition<any>>(
   scope: TScope
-): Array<[ShortcutActionId<TScope>, ShortcutDefinition]> {
+): [ShortcutActionId<TScope>, ShortcutDefinition][] {
   // SAFETY: ShortcutScopeDefinition constrains every own value in `shortcuts`
   // to ShortcutDefinition; Object.entries preserves those own keys and values.
-  return Object.entries(scope.shortcuts) as Array<
-    [ShortcutActionId<TScope>, ShortcutDefinition]
-  >;
+  return Object.entries(scope.shortcuts) as [
+    ShortcutActionId<TScope>,
+    ShortcutDefinition,
+  ][];
 }
 
 // TODO(migration): no cross-scope arbitration. When two scopes bind the
@@ -87,16 +88,21 @@ export function dispatchShortcutEvent<
 
   for (const [actionId, shortcut] of getShortcutEntries(scope)) {
     const handler = handlers[actionId];
-    if (!handler) continue;
+    if (!handler) {
+      continue;
+    }
     if (
       !shortcut.bindings.some((binding) =>
         matchesShortcutBinding(event, binding)
       )
-    )
+    ) {
       continue;
+    }
 
     const { when, handle } = normalizeShortcutHandler(handler);
-    if (when && !when(event)) continue;
+    if (when && !when(event)) {
+      continue;
+    }
 
     if (shortcut.preventDefault) {
       event.preventDefault();
@@ -146,10 +152,14 @@ export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
 
   useEffect(() => {
     const eventTarget = getEventTarget(target);
-    if (!eventTarget || !("addEventListener" in eventTarget)) return;
+    if (!eventTarget || !("addEventListener" in eventTarget)) {
+      return;
+    }
 
     const handleKeyDown = (event: Event) => {
-      if (!(event instanceof KeyboardEvent)) return;
+      if (!(event instanceof KeyboardEvent)) {
+        return;
+      }
       const keyboardEvent = event;
       if (
         dispatchShortcutEvent(scope, handlersRef.current, keyboardEvent, {
@@ -169,15 +179,22 @@ export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
 
       for (const candidate of active) {
         const group = candidate.groups[candidate.nextIndex];
-        if (!group || !matchesShortcutBindingGroup(keyboardEvent, group))
+        if (!group || !matchesShortcutBindingGroup(keyboardEvent, group)) {
           continue;
+        }
         if (candidate.nextIndex === candidate.groups.length - 1) {
           const shortcut = scope.shortcuts[candidate.actionId];
           const handler = handlersRef.current[candidate.actionId];
-          if (!shortcut || !handler) continue;
+          if (!shortcut || !handler) {
+            continue;
+          }
           const { when, handle } = normalizeShortcutHandler(handler);
-          if (when && !when(keyboardEvent)) continue;
-          if (shortcut.preventDefault) keyboardEvent.preventDefault();
+          if (when && !when(keyboardEvent)) {
+            continue;
+          }
+          if (shortcut.preventDefault) {
+            keyboardEvent.preventDefault();
+          }
           handle(keyboardEvent);
           sequenceRef.current = null;
           return;
@@ -197,9 +214,13 @@ export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
       const started: ShortcutSequenceCandidate[] = [];
       for (const [actionId, shortcut] of getShortcutEntries(scope)) {
         const handler = handlersRef.current[actionId];
-        if (!handler) continue;
+        if (!handler) {
+          continue;
+        }
         const { when } = normalizeShortcutHandler(handler);
-        if (when && !when(keyboardEvent)) continue;
+        if (when && !when(keyboardEvent)) {
+          continue;
+        }
 
         for (const binding of shortcut.bindings) {
           const groups = binding.trim().split(/\s+/).filter(Boolean);
@@ -224,7 +245,9 @@ export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
               expiresAt: now + SHORTCUT_SEQUENCE_WINDOW_MS,
             }
           : null;
-      if (started.length > 0) keyboardEvent.preventDefault();
+      if (started.length > 0) {
+        keyboardEvent.preventDefault();
+      }
     };
 
     eventTarget.addEventListener("keydown", handleKeyDown);
@@ -296,11 +319,11 @@ export function useDoubleTapShortcuts<
 
   useEffect(() => {
     // Pre-parse which actions have double-tap bindings
-    const doubleTapActions: Array<{
+    const doubleTapActions: {
       actionId: ShortcutActionId<TScope>;
       keyName: string;
       preventDefault: boolean;
-    }> = [];
+    }[] = [];
     for (const [actionId, shortcut] of getShortcutEntries(scope)) {
       for (const binding of shortcut.bindings) {
         const keyName = parseDoubleTapBinding(binding);
@@ -314,7 +337,9 @@ export function useDoubleTapShortcuts<
       }
     }
 
-    if (doubleTapActions.length === 0) return;
+    if (doubleTapActions.length === 0) {
+      return;
+    }
 
     // Track last keyup timestamp per key
     const lastKeyUp = new Map<string, number>();
@@ -336,16 +361,22 @@ export function useDoubleTapShortcuts<
       for (const { keyName } of doubleTapActions) {
         if (matchesKeyName(event, keyName)) {
           tracked = true;
-          if (!event.repeat) cleanPress.set(keyName, true);
+          if (!event.repeat) {
+            cleanPress.set(keyName, true);
+          }
         }
       }
       // Any non-tracked keydown breaks both the current press and the sequence.
-      if (!tracked) invalidateSequence();
+      if (!tracked) {
+        invalidateSequence();
+      }
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
       for (const { actionId, keyName, preventDefault } of doubleTapActions) {
-        if (!matchesKeyName(event, keyName)) continue;
+        if (!matchesKeyName(event, keyName)) {
+          continue;
+        }
 
         // Release with another modifier still held (Mod+Shift+B) or after a
         // non-solo press: not a tap, and it resets the sequence.
@@ -360,15 +391,21 @@ export function useDoubleTapShortcuts<
         cleanPress.delete(keyName); // release consumes the press
 
         const handler = handlersRef.current[actionId];
-        if (!handler) continue;
+        if (!handler) {
+          continue;
+        }
 
         const { when, handle } = normalizeShortcutHandler(handler);
-        if (when && !when(event)) continue;
+        if (when && !when(event)) {
+          continue;
+        }
 
         const now = Date.now();
         const prev = lastKeyUp.get(keyName) ?? 0;
         if (now - prev < tapWindow) {
-          if (preventDefault) event.preventDefault();
+          if (preventDefault) {
+            event.preventDefault();
+          }
           handle(event);
           lastKeyUp.set(keyName, 0); // reset so triple-tap doesn't re-fire
         } else {

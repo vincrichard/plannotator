@@ -41,7 +41,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { InboxApp } = (
@@ -53,13 +54,13 @@ const SERVER_SCRIPT = resolve(
   "../../tests/helpers/inbox-dom-server.ts"
 );
 
-type World = {
+interface World {
   project: string;
   stopped: string;
   waiting: string;
   mixed: string;
   filed: string;
-};
+}
 let child: ReturnType<typeof Bun.spawn> | null = null;
 let port = 0;
 let worlds: World[] = [];
@@ -89,16 +90,18 @@ function loopback(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () =>
+        res.on("end", () => {
           done({
             status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf8"),
-          })
-        );
+            text: Buffer.concat(chunks).toString("utf-8"),
+          });
+        });
       }
     );
     req.on("error", fail);
-    if (body) req.write(body);
+    if (body) {
+      req.write(body);
+    }
     req.end();
   });
 }
@@ -115,7 +118,9 @@ async function setArchived(threadId: string, resolved: boolean) {
 }
 
 beforeAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   dir = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-archived-dom-"))
   );
@@ -141,7 +146,9 @@ beforeAll(async () => {
   let line = "";
   while (!line.includes("\n")) {
     const { value, done } = await reader.read();
-    if (done) throw new Error("the Inbox did not start");
+    if (done) {
+      throw new Error("the Inbox did not start");
+    }
     line += new TextDecoder().decode(value);
   }
   reader.releaseLock();
@@ -151,16 +158,22 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   child?.kill();
   await child?.exited;
   child = null;
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) {
+    rmSync(dir, { recursive: true, force: true });
+  }
   dir = null;
 });
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   savedFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const answer = await loopback(
@@ -183,7 +196,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -202,7 +217,9 @@ async function settle(ms = 40) {
 
 async function until(check: () => boolean | Promise<boolean>, what: string) {
   for (let i = 0; i < 100; i++) {
-    if (await check()) return;
+    if (await check()) {
+      return;
+    }
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
@@ -213,7 +230,7 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 async function renderApp(hash = "") {
   window.location.hash = hash;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(<InboxApp />);
@@ -224,13 +241,14 @@ async function renderApp(hash = "") {
 
 function button(el: ParentNode, text: string): HTMLButtonElement {
   const found = [...el.querySelectorAll("button")].find(
-    (b) => b.textContent?.replace(/\s+/g, " ").trim() === text
+    (b) => b.textContent?.replaceAll(/\s+/g, " ").trim() === text
   );
-  if (!found)
+  if (!found) {
     throw new Error(
       `no button "${text}" in ${[...el.querySelectorAll("button")].map((b) => b.textContent?.trim()).join(" | ")}`
     );
-  return found as HTMLButtonElement;
+  }
+  return found;
 }
 
 const listRow = (el: HTMLElement, threadId: string) =>
@@ -263,7 +281,7 @@ test.skipIf(!hasDom)("Settings says when nothing is archived", async () => {
 test.skipIf(!hasDom)(
   "archive the open thread: its row stays until the person leaves; Settings lists it; Unarchive puts it back and opens it",
   async () => {
-    const world = worlds[0]!;
+    const world = worlds[0];
     const el = await renderApp(`#thread=${world.waiting}`);
     await until(
       () =>
@@ -272,13 +290,13 @@ test.skipIf(!hasDom)(
       "the thread and its row"
     );
 
-    act(() =>
+    act(() => {
       (
         el.querySelector(
           '[aria-label="Archive the thread"]'
         ) as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     await until(
       () =>
         el.textContent?.includes("Archived. The next message from") ?? false,
@@ -289,13 +307,13 @@ test.skipIf(!hasDom)(
     expect(held).not.toBeNull();
     expect(held.textContent).toContain("Archived");
 
-    act(() =>
+    act(() => {
       (
         el.querySelector(
           '.ib-phead [aria-label="Close the thread"]'
         ) as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     await until(
       () => listRow(el, world.waiting) === null,
       "the row gone from the list"
@@ -318,7 +336,9 @@ test.skipIf(!hasDom)(
       "1 archived thread"
     );
 
-    act(() => button(row, "Unarchive").click());
+    act(() => {
+      button(row, "Unarchive").click();
+    });
     await until(
       () => window.location.hash === `#thread=${world.waiting}`,
       "the thread opened"
@@ -344,7 +364,7 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "a deep link opens an archived thread with Unarchive in its foot, and the list leaves it out",
   async () => {
-    const world = worlds[0]!;
+    const world = worlds[0];
     await setArchived(world.mixed, true);
     try {
       const el = await renderApp(`#thread=${world.mixed}`);
@@ -354,18 +374,20 @@ test.skipIf(!hasDom)(
         "the archived foot"
       );
       expect(listRow(el, world.mixed)).toBeNull();
-      act(() => button(el.querySelector(".ib-acts")!, "Unarchive").click());
+      act(() => {
+        button(el.querySelector(".ib-acts")!, "Unarchive").click();
+      });
       await until(
         () => el.querySelector('[aria-label="Archive the thread"]') !== null,
         "the thread unarchived"
       );
-      act(() =>
+      act(() => {
         (
           el.querySelector(
             '.ib-phead [aria-label="Close the thread"]'
           ) as HTMLButtonElement
-        ).click()
-      );
+        ).click();
+      });
       await until(
         () => listRow(el, world.mixed) !== null,
         "the row back in the list"
@@ -379,7 +401,7 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "several projects: rows grouped under a header per project with its count, newest archived first, no dropdown",
   async () => {
-    const [a, b] = [worlds[0]!, worlds[1]!];
+    const [a, b] = [worlds[0], worlds[1]];
     await setArchived(a.stopped, true);
     await setArchived(b.waiting, true);
     await setArchived(a.filed, true);
@@ -402,19 +424,19 @@ test.skipIf(!hasDom)(
       ]);
       expect(
         groups.map((g) =>
-          g.querySelector("h3")?.textContent?.replace(/\s+/g, " ").trim()
+          g.querySelector("h3")?.textContent?.replaceAll(/\s+/g, " ").trim()
         )
       ).toEqual([
         expect.stringMatching(/ · 2$/),
         expect.stringMatching(/ · 1$/),
       ]);
       expect(
-        [...groups[0]!.querySelectorAll("[data-archived-thread]")].map((r) =>
+        [...groups[0].querySelectorAll("[data-archived-thread]")].map((r) =>
           r.getAttribute("data-archived-thread")
         )
       ).toEqual([a.filed, a.stopped]);
       expect(
-        [...groups[1]!.querySelectorAll("[data-archived-thread]")].map((r) =>
+        [...groups[1].querySelectorAll("[data-archived-thread]")].map((r) =>
           r.getAttribute("data-archived-thread")
         )
       ).toEqual([b.waiting]);
@@ -463,12 +485,12 @@ function agentReply(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () =>
+        res.on("end", () => {
           done({
             status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf8"),
-          })
-        );
+            text: Buffer.concat(chunks).toString("utf-8"),
+          });
+        });
       }
     );
     req.on("error", fail);
@@ -480,7 +502,7 @@ function agentReply(
 test.skipIf(!hasDom)(
   "an agent's reply into an archived thread brings it back to the list and out of the Archived block",
   async () => {
-    const world = worlds[1]!;
+    const world = worlds[1];
     await setArchived(world.filed, true);
     try {
       const el = await renderApp("#settings/archived");
@@ -546,7 +568,7 @@ function type(el: HTMLElement, words: string) {
 test.skipIf(!hasDom)(
   "a came-back thread is answered without unarchiving: its later message takes a reply, the foot says so, the thread stays archived",
   async () => {
-    const world = worlds[0]!;
+    const world = worlds[0];
     await setArchived(world.waiting, true);
     try {
       const answer = await agentReply(
@@ -565,10 +587,14 @@ test.skipIf(!hasDom)(
       );
       // Not the read-only archived foot: the reply box is offered.
       expect(el.textContent).not.toContain("starts a new thread");
-      act(() => button(el.querySelector(".ib-pfoot")!, "Reply").click());
+      act(() => {
+        button(el.querySelector(".ib-pfoot")!, "Reply").click();
+      });
       await settle();
       type(el, "Keep it for a week.");
-      act(() => button(el.querySelector(".ib-pfoot")!, "Send").click());
+      act(() => {
+        button(el.querySelector(".ib-pfoot")!, "Send").click();
+      });
       await until(() => el.querySelector("textarea") === null, "the Send");
       const model = JSON.parse(
         (await loopback(`/api/inbox/threads/${world.waiting}`)).text

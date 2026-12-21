@@ -4,8 +4,8 @@ import {
   findReviewSearchMatches,
   getReviewSearchSideLabel,
   groupReviewSearchMatches,
-  type ReviewSearchableDiffFile,
 } from "./review-search";
+import type { ReviewSearchableDiffFile } from "./review-search";
 
 const diffFiles: ReviewSearchableDiffFile[] = [
   {

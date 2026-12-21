@@ -29,7 +29,7 @@ function isEntry(value: unknown): value is Omit<T3WorkerEntry, "directory"> {
     (v.pid as number) > 0 &&
     Number.isInteger(v.port) &&
     (v.port as number) > 0 &&
-    (v.port as number) < 65536 &&
+    (v.port as number) < 65_536 &&
     typeof v.token === "string" &&
     v.token.length >= 32
   );
@@ -38,7 +38,9 @@ function isEntry(value: unknown): value is Omit<T3WorkerEntry, "directory"> {
 /** Every worker registry under the data dir (running or left behind by a crash). */
 export function listT3Workers(dataDir: string): T3WorkerEntry[] {
   const root = join(dataDir, "t3-code");
-  if (!existsSync(root)) return [];
+  if (!existsSync(root)) {
+    return [];
+  }
   const entries: T3WorkerEntry[] = [];
   for (const endpoint of safeReaddir(root)) {
     const threads = join(root, endpoint, "threads");
@@ -46,9 +48,11 @@ export function listT3Workers(dataDir: string): T3WorkerEntry[] {
       const directory = join(threads, thread);
       try {
         const value: unknown = JSON.parse(
-          readFileSync(join(directory, "daemon.json"), "utf8")
+          readFileSync(join(directory, "daemon.json"), "utf-8")
         );
-        if (isEntry(value)) entries.push({ ...value, directory });
+        if (isEntry(value)) {
+          entries.push({ ...value, directory });
+        }
       } catch {
         /* No registry: no worker listening there. */
       }
@@ -80,7 +84,9 @@ async function workerAnswers(entry: T3WorkerEntry): Promise<boolean> {
       headers: { authorization: `Bearer ${entry.token}` },
       signal: AbortSignal.timeout(2000),
     });
-    if (!response.ok) return false;
+    if (!response.ok) {
+      return false;
+    }
     const body = (await response.json()) as Record<string, unknown>;
     return (
       body.pid === entry.pid &&
@@ -92,10 +98,10 @@ async function workerAnswers(entry: T3WorkerEntry): Promise<boolean> {
   }
 }
 
-export type T3WorkerStop = {
+export interface T3WorkerStop {
   entry: T3WorkerEntry;
   state: "stopped" | "not_running" | "still_running";
-};
+}
 
 /** Stop the running workers (optionally only one endpoint's). Reviews stay open. */
 export async function stopT3Workers(
@@ -104,7 +110,9 @@ export async function stopT3Workers(
 ): Promise<T3WorkerStop[]> {
   const results: T3WorkerStop[] = [];
   for (const entry of listT3Workers(dataDir)) {
-    if (endpoint !== undefined && entry.endpoint !== endpoint) continue;
+    if (endpoint !== undefined && entry.endpoint !== endpoint) {
+      continue;
+    }
     if (!(await workerAnswers(entry))) {
       results.push({ entry, state: "not_running" });
       continue;
@@ -123,8 +131,9 @@ export async function stopT3Workers(
       /* It may close the connection while it exits. */
     }
     const deadline = Date.now() + 5000;
-    while (alive(entry.pid) && Date.now() < deadline)
+    while (alive(entry.pid) && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     results.push({
       entry,
       state:
@@ -141,7 +150,10 @@ export async function runningT3Workers(
   dataDir: string
 ): Promise<T3WorkerEntry[]> {
   const running: T3WorkerEntry[] = [];
-  for (const entry of listT3Workers(dataDir))
-    if (await workerAnswers(entry)) running.push(entry);
+  for (const entry of listT3Workers(dataDir)) {
+    if (await workerAnswers(entry)) {
+      running.push(entry);
+    }
+  }
   return running;
 }

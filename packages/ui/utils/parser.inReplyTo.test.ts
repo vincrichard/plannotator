@@ -6,7 +6,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { exportAnnotations, parseMarkdownToBlocks } from "./parser";
 
 const PLAN =
@@ -19,7 +20,7 @@ function comment(
   text: string,
   extra: Partial<Annotation> = {}
 ): Annotation {
-  const block = blocks.find((b) => b.content.includes(quote))!;
+  const block = blocks.find((b) => b.content.includes(quote));
   return {
     id,
     blockId: block.id,
@@ -108,8 +109,9 @@ describe("exportAnnotations with inReplyTo", () => {
     });
     const out = exportAnnotations(blocks, [x, y, self, reply]);
     expect(out).toContain("have 4 pieces of feedback");
-    for (const text of ["X says", "Y says", "Self says"])
+    for (const text of ["X says", "Y says", "Self says"]) {
       expect(out).toContain(text);
+    }
     // Three roots, numbered consecutively; the valid reply nests under x.
     expect(out).toContain("## 1. ");
     expect(out).toContain("## 2. ");

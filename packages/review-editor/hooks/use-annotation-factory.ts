@@ -77,8 +77,9 @@ export function useAnnotationFactory(
   const withPRContext = useCallback(
     (annotation: CodeAnnotation, file?: DiffFile): CodeAnnotation => {
       const stamped = { ...annotation, ...prContext };
-      if (!prMetadata || !files || (stamped.scope ?? "line") !== "line")
+      if (!prMetadata || !files || (stamped.scope ?? "line") !== "line") {
         return stamped;
+      }
       return {
         ...stamped,
         ...captureAnchor(stamped, file ? [file] : files),

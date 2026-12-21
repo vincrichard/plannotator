@@ -26,10 +26,15 @@ function isInexactTypeScriptSpecifier(specifier: string): boolean {
 
 function collectTsFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
-    if (SKIP_DIRS.has(name)) continue;
+    if (SKIP_DIRS.has(name)) {
+      continue;
+    }
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) collectTsFiles(full, out);
-    else if (name.endsWith(".ts") || name.endsWith(".tsx")) out.push(full);
+    if (statSync(full).isDirectory()) {
+      collectTsFiles(full, out);
+    } else if (name.endsWith(".ts") || name.endsWith(".tsx")) {
+      out.push(full);
+    }
   }
   return out;
 }
@@ -37,7 +42,7 @@ function collectTsFiles(dir: string, out: string[] = []): string[] {
 test("relative import specifiers name the .ts files that actually ship", () => {
   const offenders: string[] = [];
   for (const file of collectTsFiles(ROOT)) {
-    const text = readFileSync(file, "utf8");
+    const text = readFileSync(file, "utf-8");
     let match: RegExpExecArray | null;
     RELATIVE_SPECIFIER.lastIndex = 0;
     while ((match = RELATIVE_SPECIFIER.exec(text))) {

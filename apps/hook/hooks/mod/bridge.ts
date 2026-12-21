@@ -36,7 +36,7 @@ export const BRIDGE_POLL_WAIT_MS = 15_000;
  */
 export const BRIDGE_SUPERSEDED_WAIT_MS = {
   min: 10_000,
-  jitter: 5_000,
+  jitter: 5000,
 } as const;
 /** Statuses that mean the server will never take this client: stop for good. */
 export const BRIDGE_REFUSED_STATUSES: readonly number[] = [
@@ -176,7 +176,9 @@ export function createBridge(options: BridgeOptions): BridgeHandle {
   let serverTakesTakenOver = false;
 
   const post = async (events: BridgeEvent[]): Promise<void> => {
-    if (events.length === 0) return;
+    if (events.length === 0) {
+      return;
+    }
     try {
       const response = await host.fetch(`${base}${BRIDGE_EVENT_PATH}`, {
         method: "POST",
@@ -186,7 +188,9 @@ export function createBridge(options: BridgeOptions): BridgeHandle {
       if (response.status === 409) {
         // The server no longer runs a question we are answering: stop ours.
         for (const event of events) {
-          if ("askId" in event) void stopAsk(event.askId);
+          if ("askId" in event) {
+            void stopAsk(event.askId);
+          }
         }
       }
     } catch {
@@ -212,26 +216,36 @@ export function createBridge(options: BridgeOptions): BridgeHandle {
     } else {
       outbox.push(event.type === "delta" ? { ...event } : event);
     }
-    if (immediate) void flush();
+    if (immediate) {
+      void flush();
+    }
   };
 
   const stopAsk = async (askId: string) => {
     const turnId = turns.cancelAsk(askId);
-    if (turnId) await host.abortTurn(turnId).catch(() => undefined);
+    if (turnId) {
+      await host.abortTurn(turnId).catch(() => {});
+    }
   };
 
   const runAsk = (command: Extract<BridgeCommand, { type: "ask" }>) => {
-    if (seenAsks.has(command.askId)) return;
+    if (seenAsks.has(command.askId)) {
+      return;
+    }
     seenAsks.add(command.askId);
-    const askId = command.askId;
+    const { askId } = command;
     let streamed = "";
     const sink: AskSink = {
       delta: (text) => {
         streamed += text;
         emit({ type: "delta", askId, text }, false);
       },
-      tool: (name) => emit({ type: "tool", askId, name }),
-      done: (answer) => emit({ type: "done", askId, answer }),
+      tool: (name) => {
+        emit({ type: "tool", askId, name });
+      },
+      done: (answer) => {
+        emit({ type: "done", askId, answer });
+      },
       error: (code, message) => {
         if (code === "taken_over" && !serverTakesTakenOver) {
           const fallback = takenOverFallback(streamed, message);
@@ -261,7 +275,9 @@ export function createBridge(options: BridgeOptions): BridgeHandle {
   };
 
   const runInterrupt = async (interruptId: string) => {
-    if (seenInterrupts.has(interruptId)) return;
+    if (seenInterrupts.has(interruptId)) {
+      return;
+    }
     seenInterrupts.add(interruptId);
     const running = turns.runningTurnId;
     if (!running) {
@@ -293,22 +309,30 @@ export function createBridge(options: BridgeOptions): BridgeHandle {
 
   const handle = (command: BridgeCommand) => {
     switch (command.type) {
-      case "ask":
+      case "ask": {
         runAsk(command);
         break;
-      case "cancel":
-        if (turns.isActiveAsk(command.askId)) void stopAsk(command.askId);
-        else emit({ type: "error", askId: command.askId, code: "aborted" });
+      }
+      case "cancel": {
+        if (turns.isActiveAsk(command.askId)) {
+          void stopAsk(command.askId);
+        } else {
+          emit({ type: "error", askId: command.askId, code: "aborted" });
+        }
         break;
-      case "interrupt":
+      }
+      case "interrupt": {
         void runInterrupt(command.interruptId);
         break;
+      }
     }
   };
 
   const pushStatus = () => {
     const status: "ready" | "busy" = turns.busy ? "busy" : "ready";
-    if (status === lastStatus) return;
+    if (status === lastStatus) {
+      return;
+    }
     lastStatus = status;
     emit({ type: "status", status });
   };
@@ -326,7 +350,9 @@ export function createBridge(options: BridgeOptions): BridgeHandle {
     let connected = false;
     while (options.isLive()) {
       // Deltas are batched per poll round.
-      if (outbox.length > 0) await flush();
+      if (outbox.length > 0) {
+        await flush();
+      }
       const status: "ready" | "busy" = turns.busy ? "busy" : "ready";
       lastStatus = status;
       let response;
@@ -342,17 +368,21 @@ export function createBridge(options: BridgeOptions): BridgeHandle {
         });
       } catch {
         failures += 1;
-        if (failures >= maxFailures) return { reason: "failures", connected };
-        await host.sleep(Math.min(4_000, 500 * 2 ** (failures - 1)));
+        if (failures >= maxFailures) {
+          return { reason: "failures", connected };
+        }
+        await host.sleep(Math.min(4000, 500 * 2 ** (failures - 1)));
         continue;
       }
-      if (BRIDGE_REFUSED_STATUSES.includes(response.status))
+      if (BRIDGE_REFUSED_STATUSES.includes(response.status)) {
         return { reason: "refused", status: response.status, connected };
+      }
       if (!response.ok) {
         failures += 1;
-        if (failures >= maxFailures)
+        if (failures >= maxFailures) {
           return { reason: "failures", status: response.status, connected };
-        await host.sleep(Math.min(4_000, 500 * 2 ** (failures - 1)));
+        }
+        await host.sleep(Math.min(4000, 500 * 2 ** (failures - 1)));
         continue;
       }
       failures = 0;
@@ -365,7 +395,9 @@ export function createBridge(options: BridgeOptions): BridgeHandle {
         host.debug(`bridge ${base}: ${command.type}`);
         handle(command);
       }
-      if (closing) return { reason: "closing", connected };
+      if (closing) {
+        return { reason: "closing", connected };
+      }
       if (superseded) {
         // Someone else polls this server now. Stay away a while instead of
         // taking it back at once, which only starts a ping-pong.

@@ -44,14 +44,20 @@ export function mergeComposerBackup({ base, drafts }: Backup, remote: Drafts) {
     const local = entries(drafts[name]);
     const latest = entries(remote[name]);
     for (const key of new Set([...before.keys(), ...local.keys()])) {
-      if (equal(before.get(key), local.get(key))) continue;
+      if (equal(before.get(key), local.get(key))) {
+        continue;
+      }
       if (
         !equal(latest.get(key), before.get(key)) &&
         !equal(latest.get(key), local.get(key))
-      )
+      ) {
         conflict = true;
-      if (local.has(key)) latest.set(key, local.get(key));
-      else latest.delete(key);
+      }
+      if (local.has(key)) {
+        latest.set(key, local.get(key));
+      } else {
+        latest.delete(key);
+      }
     }
     merged[name] = [...latest];
   }
@@ -69,7 +75,9 @@ export function useReviewLifecycle() {
   const needsSave = useRef(false);
   const flushRef = useRef<() => Promise<void>>(async () => {});
   const load = useCallback(async (value?: ReviewLifecycle) => {
-    if (!value) return;
+    if (!value) {
+      return;
+    }
     setDraftRequestHeaders(() => {
       const nonce = currentServerSession();
       return nonce ? { "X-Plannotator-Session": nonce } : {};
@@ -78,17 +86,20 @@ export function useReviewLifecycle() {
     setReady(false);
     try {
       const response = await fetch(`${endpoint}/drafts`);
-      if (!response.ok)
+      if (!response.ok) {
         throw new Error(
           "Saved unfinished comments could not be loaded. Reload to retry."
         );
+      }
       const data = await response.json();
       base.current = data.drafts ?? {};
       revision.current = data.revision ?? 0;
       let backup: Backup | undefined;
       try {
         const saved = localStorage.getItem(`review-composers:${value.id}`);
-        if (saved) backup = JSON.parse(saved);
+        if (saved) {
+          backup = JSON.parse(saved);
+        }
       } catch {
         /* Server copy remains available. */
       }
@@ -105,20 +116,21 @@ export function useReviewLifecycle() {
         setReady(true);
       }
       setError(undefined);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : String(error_));
     }
   }, []);
   const recover = useCallback(
     (useBrowser: boolean) => {
       restoreComposerDrafts(useBrowser && recovery ? recovery : base.current);
       needsSave.current = useBrowser;
-      if (!useBrowser && review)
+      if (!useBrowser && review) {
         try {
           localStorage.removeItem(`review-composers:${review.id}`);
         } catch {
           /* Optional browser backup. */
         }
+      }
       setRecovery(undefined);
       setReady(true);
     },
@@ -126,7 +138,9 @@ export function useReviewLifecycle() {
   );
 
   useEffect(() => {
-    if (!review || !ready) return;
+    if (!review || !ready) {
+      return;
+    }
     const backupKey = `review-composers:${review.id}`;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let dirty = needsSave.current;
@@ -148,7 +162,9 @@ export function useReviewLifecycle() {
     };
     const flush = (): Promise<void> => {
       clearTimeout(timer);
-      if (saving) return saving;
+      if (saving) {
+        return saving;
+      }
       saving = (async () => {
         // Drain changes typed while a request is in flight before allowing snapshot refresh.
         while (dirty) {
@@ -164,34 +180,44 @@ export function useReviewLifecycle() {
               body,
               keepalive: body.length < 32_000,
             });
-            if (await noteServerSessionMismatch(response))
+            if (await noteServerSessionMismatch(response)) {
               throw new Error(
                 "This review resumed in another session. Reload before continuing."
               );
-            if (response.status === 409)
+            }
+            if (response.status === 409) {
               throw new Error(
                 "Drafts changed in another tab. Reload to compare them with your unsaved browser edits."
               );
-            if (!response.ok)
+            }
+            if (!response.ok) {
               throw new Error(
                 "Unfinished comments are not saved to the server. Keep this tab open and retry."
               );
+            }
             const result = await response.json();
             revision.current = result.revision;
             base.current = drafts;
-            if (dirty) backup();
-            else
+            if (dirty) {
+              backup();
+            } else {
               try {
                 localStorage.removeItem(backupKey);
               } catch {
                 /* Optional browser backup. */
               }
-            if (!stopped) setError(undefined);
-          } catch (cause) {
+            }
+            if (!stopped) {
+              setError(undefined);
+            }
+          } catch (error_) {
             dirty = true;
-            if (!stopped)
-              setError(cause instanceof Error ? cause.message : String(cause));
-            throw cause;
+            if (!stopped) {
+              setError(
+                error_ instanceof Error ? error_.message : String(error_)
+              );
+            }
+            throw error_;
           }
         }
       })().finally(() => {
@@ -209,27 +235,36 @@ export function useReviewLifecycle() {
       }, 250);
     };
     const unsubscribe = subscribeComposerDrafts(changed);
-    if (dirty) changed();
+    if (dirty) {
+      changed();
+    }
     let lastActivity = -Infinity;
     const activity = (event: Event) => {
-      if (!event.isTrusted) return;
+      if (!event.isTrusted) {
+        return;
+      }
       // Raw scroll also fires for layout/navigation; wheel/touch/key/pointer indicate user input.
       const now = Date.now();
-      if (now - lastActivity < 30_000) return;
+      if (now - lastActivity < 30_000) {
+        return;
+      }
       lastActivity = now;
       void fetch(`${endpoint}/activity`, {
         method: "POST",
         headers: { "X-Plannotator-Session": currentServerSession() ?? "" },
         keepalive: true,
       }).catch(() => {});
-      if (dirty) void flush().catch(() => {});
+      if (dirty) {
+        void flush().catch(() => {});
+      }
     };
     const events = ["keydown", "pointerdown", "wheel", "touchmove"];
-    for (const event of events)
+    for (const event of events) {
       window.addEventListener(event, activity, {
         capture: true,
         passive: true,
       });
+    }
     const hide = () => {
       void flush().catch(() => {});
     };
@@ -240,8 +275,9 @@ export function useReviewLifecycle() {
       clearTimeout(timer);
       hide();
       window.removeEventListener("pagehide", hide);
-      for (const event of events)
+      for (const event of events) {
         window.removeEventListener(event, activity, true);
+      }
     };
   }, [review?.id, ready]);
 
@@ -249,10 +285,11 @@ export function useReviewLifecycle() {
     async (update: () => Promise<boolean>) => {
       setRefreshing(true);
       try {
-        if (!ready)
+        if (!ready) {
           throw new Error(
             "Restore saved drafts before refreshing the snapshot."
           );
+        }
         await flushRef.current();
         const response = await fetch(`${endpoint}/refresh`, {
           method: "POST",
@@ -263,14 +300,15 @@ export function useReviewLifecycle() {
           (await noteServerSessionMismatch(response)) ||
           !response.ok ||
           !(await update())
-        )
+        ) {
           throw new Error(
             "Could not refresh the saved snapshot. Please retry."
           );
+        }
         setReview((previous) => previous && { ...previous, frozen: false });
         setError(undefined);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+      } catch (error_) {
+        setError(error_ instanceof Error ? error_.message : String(error_));
       } finally {
         setRefreshing(false);
       }

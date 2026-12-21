@@ -10,11 +10,8 @@
  * than as a body with no way to know its mode. Expired guides are deleted
  * lazily on read.
  */
-import {
-  isStoredGuideExpired,
-  type GuideStore,
-  type StoredGuideMeta,
-} from "../core/storage";
+import { isStoredGuideExpired } from "../core/storage";
+import type { GuideStore, StoredGuideMeta } from "../core/storage";
 
 /** The slice of `R2Bucket` this store touches; typed structurally so tests can hand in a fake without the Workers types. */
 export interface R2GuideBucket {
@@ -56,7 +53,9 @@ export class R2GuideStore implements GuideStore {
     id: string
   ): Promise<{ body: string; meta: StoredGuideMeta } | null> {
     const metaObject = await this.bucket.get(this.metaKey(id));
-    if (!metaObject) return null;
+    if (!metaObject) {
+      return null;
+    }
     let meta: StoredGuideMeta;
     try {
       meta = JSON.parse(await metaObject.text()) as StoredGuideMeta;
@@ -68,7 +67,9 @@ export class R2GuideStore implements GuideStore {
       return null;
     }
     const bodyObject = await this.bucket.get(this.bodyKey(id));
-    if (!bodyObject) return null;
+    if (!bodyObject) {
+      return null;
+    }
     return { body: await bodyObject.text(), meta };
   }
 

@@ -48,7 +48,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function joinText(parts: unknown): string {
-  if (!Array.isArray(parts)) return "";
+  if (!Array.isArray(parts)) {
+    return "";
+  }
   return parts
     .filter(
       (part): part is { type: string; text: string } =>
@@ -64,8 +66,9 @@ function bindingProxy<T extends object>(
 ): T {
   return new Proxy(target, {
     get(object, key) {
-      if (Object.prototype.hasOwnProperty.call(overrides, key))
+      if (Object.hasOwn(overrides, key)) {
         return overrides[key];
+      }
       const value = Reflect.get(object, key, object);
       // SDK methods read `this` (the generated client keeps its transport on
       // the instance), so unbound access through the proxy would break them.
@@ -97,7 +100,9 @@ export function createCommandTurnClient<T>(
 } {
   const recorded: CommandFeedback[] = [];
   const take = (): CommandFeedback | undefined => {
-    if (recorded.length === 0) return undefined;
+    if (recorded.length === 0) {
+      return undefined;
+    }
     const entries = recorded.splice(0);
     const agent = entries
       .map((entry) => entry.agent)
@@ -138,7 +143,7 @@ export function createCommandTurnClient<T>(
   };
 
   const overrides: Record<PropertyKey, unknown> = { prompt };
-  const messageAgents = options.messageAgents;
+  const { messageAgents } = options;
   if (messageAgents && typeof session.messages === "function") {
     const list = (session.messages as (request: unknown) => unknown).bind(
       session
@@ -185,18 +190,23 @@ export class CommandMessageAgents {
     originalAgent: unknown,
     currentAgent: unknown
   ): void {
-    if (typeof messageID !== "string" || !messageID) return;
+    if (typeof messageID !== "string" || !messageID) {
+      return;
+    }
     if (
       typeof originalAgent !== "string" ||
       !originalAgent ||
       originalAgent === currentAgent
-    )
+    ) {
       return;
+    }
     this.agents.delete(messageID);
     this.agents.set(messageID, originalAgent);
     while (this.agents.size > this.limit) {
       const oldest = this.agents.keys().next().value;
-      if (oldest === undefined) break;
+      if (oldest === undefined) {
+        break;
+      }
       this.agents.delete(oldest);
     }
   }
@@ -217,18 +227,22 @@ export class CommandMessageAgents {
       this.agents.size === 0 ||
       !isRecord(response) ||
       !Array.isArray(response.data)
-    )
+    ) {
       return response;
+    }
     let changed = false;
     const data = response.data.map((entry: unknown) => {
       if (
         !isRecord(entry) ||
         !isRecord(entry.info) ||
         entry.info.role !== "user"
-      )
+      ) {
         return entry;
+      }
       const original = this.originalOf(entry.info.id);
-      if (!original) return entry;
+      if (!original) {
+        return entry;
+      }
       changed = true;
       return { ...entry, info: { ...entry.info, agent: original } };
     });
@@ -268,15 +282,18 @@ export interface FeedbackTarget {
 }
 
 function modelRef(value: unknown): CommandModelRef | undefined {
-  if (!isRecord(value)) return undefined;
+  if (!isRecord(value)) {
+    return undefined;
+  }
   const modelID =
     typeof value.modelID === "string"
       ? value.modelID
       : typeof value.id === "string"
         ? value.id
         : undefined;
-  if (typeof value.providerID !== "string" || !value.providerID || !modelID)
+  if (typeof value.providerID !== "string" || !value.providerID || !modelID) {
     return undefined;
+  }
   return { providerID: value.providerID, modelID };
 }
 
@@ -311,14 +328,24 @@ export function agentVariantRule(
   hostVersion: string | undefined
 ): AgentVariantRule {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(hostVersion ?? "");
-  if (!match) return "agent-model";
+  if (!match) {
+    return "agent-model";
+  }
   const [major, minor, patch] = match.slice(1).map(Number);
   const before = (a: number, b: number, c: number) =>
     major < a || (major === a && (minor < b || (minor === b && patch < c)));
-  if (major !== 1) return "agent-model";
-  if (before(1, 1, 49)) return "none";
-  if (before(1, 1, 54)) return "agent-model-unchecked";
-  if (before(1, 3, 14)) return "offered";
+  if (major !== 1) {
+    return "agent-model";
+  }
+  if (before(1, 1, 49)) {
+    return "none";
+  }
+  if (before(1, 1, 54)) {
+    return "agent-model-unchecked";
+  }
+  if (before(1, 3, 14)) {
+    return "offered";
+  }
   return "agent-model";
 }
 
@@ -371,7 +398,9 @@ export function resolveFeedbackTarget(input: {
         visible.find((entry) => entry.name === name)
       ).find(Boolean) ?? visible[0];
   }
-  if (!agent?.name) return undefined;
+  if (!agent?.name) {
+    return undefined;
+  }
 
   const agentModel = modelRef(agent.model);
   const model = agentModel ?? input.sessionModel;
@@ -431,8 +460,9 @@ export function retargetCommandMessage(input: {
   message: unknown;
   parts: unknown;
 }): boolean {
-  if (input.hook.sessionID !== input.sessionID || !isRecord(input.message))
+  if (input.hook.sessionID !== input.sessionID || !isRecord(input.message)) {
     return false;
+  }
   if (
     !Array.isArray(input.parts) ||
     !input.parts.some(
@@ -441,15 +471,13 @@ export function retargetCommandMessage(input: {
         part.type === "text" &&
         part.text === input.pending.text
     )
-  )
+  ) {
     return false;
+  }
 
   const { target } = input.pending;
-  const message = input.message;
-  const topLevelVariant = Object.prototype.hasOwnProperty.call(
-    message,
-    "variant"
-  );
+  const { message } = input;
+  const topLevelVariant = Object.hasOwn(message, "variant");
   const model = target.model ?? modelRef(message.model);
   message.agent = target.agent;
   if (model) {
@@ -460,8 +488,11 @@ export function retargetCommandMessage(input: {
     };
   }
   if (topLevelVariant) {
-    if (target.variant) message.variant = target.variant;
-    else delete message.variant;
+    if (target.variant) {
+      message.variant = target.variant;
+    } else {
+      delete message.variant;
+    }
   }
   return true;
 }

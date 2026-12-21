@@ -14,7 +14,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CodeAnnotation } from "@plannotator/ui/types";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { ReviewSidebar } from "./review-sidebar";
 
@@ -42,12 +43,12 @@ const OUTDATED: CodeAnnotation = {
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
-let edits: Array<[string, string]> = [];
+let edits: [string, string][] = [];
 let deletes: string[] = [];
 
 async function render(annotations: CodeAnnotation[]): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(
@@ -71,7 +72,9 @@ function card(text: string): HTMLElement {
   const el = [...document.querySelectorAll<HTMLElement>("div.group")].find(
     (d) => d.textContent?.includes(text)
   );
-  if (!el) throw new Error(`no card for ${text}`);
+  if (!el) {
+    throw new Error(`no card for ${text}`);
+  }
   return el;
 }
 
@@ -80,13 +83,17 @@ function button(scope: HTMLElement, title: string): HTMLButtonElement | null {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   edits = [];
   deletes = [];
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe.if(hasDom)("outdated comments in the review sidebar", () => {
@@ -104,7 +111,9 @@ describe.if(hasDom)("outdated comments in the review sidebar", () => {
 
   test("editing an outdated comment commits the trimmed text once", async () => {
     await render([OUTDATED]);
-    await act(async () => button(card("stale remark"), "Edit")!.click());
+    await act(async () => {
+      button(card("stale remark"), "Edit")!.click();
+    });
     const input = document.querySelector<HTMLTextAreaElement>(
       'textarea[aria-label="Edit comment"]'
     )!;
@@ -119,7 +128,9 @@ describe.if(hasDom)("outdated comments in the review sidebar", () => {
     const save = [...document.querySelectorAll("button")].find(
       (b) => b.textContent === "Save"
     )!;
-    await act(async () => save.click());
+    await act(async () => {
+      save.click();
+    });
     expect(edits).toEqual([["stale", "revised remark"]]);
     expect(
       document.querySelector('textarea[aria-label="Edit comment"]')
@@ -128,7 +139,9 @@ describe.if(hasDom)("outdated comments in the review sidebar", () => {
 
   test("an outdated comment can still be deleted", async () => {
     await render([OUTDATED]);
-    await act(async () => button(card("stale remark"), "Delete")!.click());
+    await act(async () => {
+      button(card("stale remark"), "Delete")!.click();
+    });
     expect(deletes).toEqual(["stale"]);
   });
 });

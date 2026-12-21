@@ -40,7 +40,9 @@ async function sandboxed(
   run: (dataDir: string) => Promise<void>
 ): Promise<void> {
   const saved: Record<string, string | undefined> = {};
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    saved[key] = process.env[key];
+  }
   const dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-plan-revision-"));
   try {
     process.env.PLANNOTATOR_DATA_DIR = dataDir;
@@ -51,8 +53,11 @@ async function sandboxed(
     await run(dataDir);
   } finally {
     for (const key of ENV_KEYS) {
-      if (saved[key] === undefined) delete process.env[key];
-      else process.env[key] = saved[key]!;
+      if (saved[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = saved[key]!;
+      }
     }
     rmSync(dataDir, { recursive: true, force: true });
   }
@@ -71,7 +76,7 @@ async function getJson(url: string) {
 }
 
 async function post(url: string, body: Record<string, unknown>) {
-  return fetch(url, {
+  return await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -79,8 +84,8 @@ async function post(url: string, body: Record<string, unknown>) {
 }
 
 describe("pi plan server revisions", () => {
-  test("a pushed revision is served with its version diff and a bumped revision", async () =>
-    sandboxed(async (dataDir) => {
+  test("a pushed revision is served with its version diff and a bumped revision", async () => {
+    await sandboxed(async (dataDir) => {
       const { v1, v2 } = planPair();
       const server = await startPlanReviewServer({
         plan: v1,
@@ -116,10 +121,11 @@ describe("pi plan server revisions", () => {
       } finally {
         server.stop();
       }
-    }));
+    });
+  });
 
-  test("an identical push changes nothing", async () =>
-    sandboxed(async (dataDir) => {
+  test("an identical push changes nothing", async () => {
+    await sandboxed(async (dataDir) => {
       const { v1 } = planPair();
       const server = await startPlanReviewServer({
         plan: v1,
@@ -136,10 +142,11 @@ describe("pi plan server revisions", () => {
       } finally {
         server.stop();
       }
-    }));
+    });
+  });
 
-  test("a decision on an older revision is refused; one on the current revision settles with the current plan", async () =>
-    sandboxed(async (dataDir) => {
+  test("a decision on an older revision is refused; one on the current revision settles with the current plan", async () => {
+    await sandboxed(async (dataDir) => {
       const { v1, v2 } = planPair();
       const dir = join(dataDir, "custom-plans");
       const server = await startPlanReviewServer({
@@ -189,10 +196,11 @@ describe("pi plan server revisions", () => {
       } finally {
         server.stop();
       }
-    }));
+    });
+  });
 
-  test("a decision body without planRevision (older client) is accepted", async () =>
-    sandboxed(async (dataDir) => {
+  test("a decision body without planRevision (older client) is accepted", async () => {
+    await sandboxed(async (dataDir) => {
       const { v1, v2 } = planPair();
       const server = await startPlanReviewServer({
         plan: v1,
@@ -214,5 +222,6 @@ describe("pi plan server revisions", () => {
       } finally {
         server.stop();
       }
-    }));
+    });
+  });
 });

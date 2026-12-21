@@ -9,8 +9,8 @@ import {
   INBOX_AGENT_PROJECT_PATH_DESCRIPTION,
   inboxAgentTool,
   inboxToolCall,
-  type InboxToolInfo,
 } from "./connection";
+import type { InboxToolInfo } from "./connection";
 
 const tools: InboxToolInfo[] = [
   {
@@ -46,13 +46,14 @@ test("the agent's schema offers project_path, optional, and still hides the othe
     string,
     { type: string; description: string }
   >;
-  expect(properties.project_path!.type).toBe("string");
-  expect(properties.project_path!.description).toContain(
+  expect(properties.project_path.type).toBe("string");
+  expect(properties.project_path.description).toContain(
     INBOX_AGENT_PROJECT_PATH_DESCRIPTION
   );
   expect(spec.inputSchema.required).toEqual(["action"]);
-  for (const hidden of ["agent_session", "agent_host", "agent_name"])
+  for (const hidden of ["agent_session", "agent_host", "agent_name"]) {
     expect(properties[hidden]).toBeUndefined();
+  }
 });
 
 test("a call without project_path fills the working folder; with one, it comes back to resolve", () => {
@@ -77,7 +78,9 @@ test("a call without project_path fills the working folder; with one, it comes b
     filled
   );
   expect("error" in named).toBe(false);
-  if ("error" in named) return;
+  if ("error" in named) {
+    return;
+  }
   expect(named.projectPath).toBe("../api");
   expect(named.arguments.project_path).toBe("/work/notes");
 });

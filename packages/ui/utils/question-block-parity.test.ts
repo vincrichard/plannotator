@@ -34,7 +34,7 @@ const FIXTURES: Record<string, string> = {
   frontmatter: `---\ntitle: Plan\ntags: [a, b]\n---\n\n${Q("After frontmatter?")}`,
   "reference link in the prompt": `${Q("Use [the store][s]?")}\n\n[s]: https://example.com/store\n`,
   "unclosed question at the end": `Intro\n\n:::question\nNever closed?\n\n- [ ] A\n`,
-  crlf: `${Q("Windows?")}\r\n\r\n${Q("Again?")}`.replace(/\n/g, "\r\n"),
+  crlf: `${Q("Windows?")}\r\n\r\n${Q("Again?")}`.replaceAll("\n", "\r\n"),
   "indented opener": `   :::question\nIndented opener?\n:::\n`,
   "no prompt is not a question": `:::question\n- [ ] Only a choice\n:::\n\n${Q("Counted?")}\n\n${Q("Counted?")}`,
   "decision lines": `${Q("Flagged?", "Decision: when answered\n\n- [ ] A")}\n\n${Q("Linked?", "- [ ] A\n\nDecision: [Do A](https://x.test/d/1)")}`,
@@ -48,7 +48,7 @@ const uiView = (markdown: string, frontmatter?: boolean) => {
   const total = markdown.split("\n").length;
   const byId = new Map(blocks.map((b) => [b.id, b]));
   return indexQuestionBlocks(blocks).map(({ blockId, question }) => {
-    const block = byId.get(blockId)!;
+    const block = byId.get(blockId);
     const bodyLines = block.content.split("\n").length;
     return {
       key: question.key,

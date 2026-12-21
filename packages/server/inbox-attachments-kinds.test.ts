@@ -33,7 +33,8 @@ import {
 } from "@modelcontextprotocol/client";
 import { INBOX_VIEW_MAX_BYTES } from "@plannotator/core/inbox-types";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { contentDisposition } from "./inbox-attachments";
 
 const roots: string[] = [];
@@ -43,12 +44,20 @@ const clients: Client[] = [];
 const savedRelay = process.env.PLANNOTATOR_RELAY_URL;
 
 afterEach(async () => {
-  if (savedRelay === undefined) delete process.env.PLANNOTATOR_RELAY_URL;
-  else process.env.PLANNOTATOR_RELAY_URL = savedRelay;
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  if (savedRelay === undefined) {
+    delete process.env.PLANNOTATOR_RELAY_URL;
+  } else {
+    process.env.PLANNOTATOR_RELAY_URL = savedRelay;
+  }
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 /** A real 1x1 PNG. */
@@ -129,7 +138,9 @@ async function send(
     content: { text: string }[];
     structuredContent: Json;
   };
-  if (result.isError) throw new Error(result.content[0]!.text);
+  if (result.isError) {
+    throw new TypeError(result.content[0].text);
+  }
   return result.structuredContent;
 }
 
@@ -187,7 +198,7 @@ test("served headers per kind: an image as its sniffed type for <img>, a PDF and
   const [png, svg, pdf, zip, code] = sent.attachments as Json[];
   const base = `http://127.0.0.1:${server.port}/api/inbox/attachments`;
 
-  const image = await fetch(`${base}/${png!.id}/image`);
+  const image = await fetch(`${base}/${png.id}/image`);
   expect(image.status).toBe(200);
   expect(image.headers.get("content-type")).toBe("image/png");
   expect(image.headers.get("x-content-type-options")).toBe("nosniff");
@@ -202,18 +213,18 @@ test("served headers per kind: an image as its sniffed type for <img>, a PDF and
   const etag = image.headers.get("etag")!;
   expect(
     (
-      await fetch(`${base}/${png!.id}/image`, {
+      await fetch(`${base}/${png.id}/image`, {
         headers: { "If-None-Match": etag },
       })
     ).status
   ).toBe(304);
 
   // An SVG goes out as an image (for <img>, where its script never runs), still sandboxed when opened directly.
-  const vector = await fetch(`${base}/${svg!.id}/image?version=sent`);
+  const vector = await fetch(`${base}/${svg.id}/image?version=sent`);
   expect(vector.headers.get("content-type")).toBe("image/svg+xml");
   expect(vector.headers.get("content-security-policy")).toStartWith("sandbox");
 
-  const download = await fetch(`${base}/${pdf!.id}/download`);
+  const download = await fetch(`${base}/${pdf.id}/download`);
   expect(download.status).toBe(200);
   expect(download.headers.get("content-type")).toBe("application/pdf");
   expect(download.headers.get("content-disposition")).toBe(
@@ -226,34 +237,34 @@ test("served headers per kind: an image as its sniffed type for <img>, a PDF and
   );
   expect(await download.text()).toBe(PDF);
 
-  const file = await fetch(`${base}/${zip!.id}/download`);
+  const file = await fetch(`${base}/${zip.id}/download`);
   expect(file.headers.get("content-type")).toBe("application/octet-stream");
   expect(file.headers.get("content-disposition")).toStartWith("attachment;");
   expect(new Uint8Array(await file.arrayBuffer())).toEqual(ZIP);
   // Every kind downloads, code included.
   expect(
-    (await fetch(`${base}/${code!.id}/download`)).headers.get(
+    (await fetch(`${base}/${code.id}/download`)).headers.get(
       "content-disposition"
     )
   ).toStartWith("attachment;");
 
   // The text routes never stream a binary kind as text; the image route takes images only.
-  for (const id of [png!.id, pdf!.id, zip!.id]) {
+  for (const id of [png.id, pdf.id, zip.id]) {
     expect((await fetch(`${base}/${id}`)).status).toBe(415);
     expect((await fetch(`${base}/${id}/view`)).status).toBe(415);
   }
-  expect((await fetch(`${base}/${pdf!.id}/image`)).status).toBe(415);
+  expect((await fetch(`${base}/${pdf.id}/image`)).status).toBe(415);
   // Another site's request is refused before anything is read.
   expect(
     (
-      await fetch(`${base}/${png!.id}/image`, {
+      await fetch(`${base}/${png.id}/image`, {
         headers: { "Sec-Fetch-Site": "cross-site" },
       })
     ).status
   ).toBe(403);
   expect(
     (
-      await fetch(`${base}/${zip!.id}/download`, {
+      await fetch(`${base}/${zip.id}/download`, {
         headers: { "Sec-Fetch-Site": "same-site" },
       })
     ).status
@@ -275,7 +286,7 @@ test("an image that stops being one: the current version answers 409 and the sen
     body: "Shot.",
     attachments: ["shots/checkout.png"],
   });
-  const id = sent.attachments[0].id;
+  const { id } = sent.attachments[0];
   writeFileSync(
     join(project, "shots", "checkout.png"),
     "<html>not an image</html>"
@@ -439,12 +450,13 @@ test("the phone's door: an image, a PDF and a file with the window's own headers
     );
     const fromPhone = await door(`attachments/${id}/${route}`);
     expect([route, fromPhone.status]).toEqual([route, 200]);
-    for (const name of HEADERS)
+    for (const name of HEADERS) {
       expect([route, name, fromPhone.headers.get(name)]).toEqual([
         route,
         name,
         fromWindow.headers.get(name),
       ]);
+    }
     expect(
       Buffer.from(await fromPhone.arrayBuffer()).equals(
         Buffer.from(await fromWindow.arrayBuffer())
@@ -482,7 +494,7 @@ test("the phone's door: an image, a PDF and a file with the window's own headers
       },
     ],
   });
-  const envId = forged.message.attachments![0]!.id;
+  const envId = forged.message.attachments![0].id;
   const windowAnswer = await fetch(
     `${origin}/api/inbox/attachments/${envId}/download`
   );

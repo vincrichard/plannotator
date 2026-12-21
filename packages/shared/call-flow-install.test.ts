@@ -241,7 +241,9 @@ describe("CallFlowInstallCoordinator", () => {
       preflight: async () => ({ ok: true }),
       install: async (id) => {
         calls.push(id);
-        if (id === "python") return first.promise;
+        if (id === "python") {
+          return await first.promise;
+        }
         return { ...installed, languageId: id };
       },
     });

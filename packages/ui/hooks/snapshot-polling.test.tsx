@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useAgentJobs } from "./use-agent-jobs";
 import { useExternalAnnotations } from "./use-external-annotations";
@@ -11,11 +12,17 @@ const originalFetch = globalThis.fetch;
 const originalEventSource = globalThis.EventSource;
 let root: Root | undefined;
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root.unmount();
+    });
+  }
   root = undefined;
   globalThis.fetch = originalFetch;
   globalThis.EventSource = originalEventSource;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 // A proxy without SSE must not replace the viewer's annotations every 500 ms
@@ -26,19 +33,22 @@ describe.if(hasDom)("idle snapshot polling", () => {
       globalThis.EventSource = class {
         onerror: (() => void) | null = null;
         constructor() {
-          queueMicrotask(() => this.onerror?.());
+          queueMicrotask(() => {
+            this.onerror?.();
+          });
         }
         close() {}
       } as unknown as typeof EventSource;
       let version = 0;
-      let items: Array<{ id: string }> = [];
+      let items: { id: string }[] = [];
       let current: unknown[] = [];
       const requests: string[] = [];
       globalThis.fetch = Object.assign(
         async (input: string | URL | Request) => {
           const url = String(input);
-          if (url.endsWith("/capabilities"))
+          if (url.endsWith("/capabilities")) {
             return Response.json({ providers: [] });
+          }
           requests.push(url);
           const since = new URL(url, "http://localhost").searchParams.get(
             "since"
@@ -58,15 +68,16 @@ describe.if(hasDom)("idle snapshot polling", () => {
         return null;
       }
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
-      await act(async () =>
-        root!.render(kind === "jobs" ? <Jobs /> : <Annotations />)
-      );
-      const tick = async () =>
-        act(async () => {
+      await act(async () => {
+        root.render(kind === "jobs" ? <Jobs /> : <Annotations />);
+      });
+      const tick = async () => {
+        await act(async () => {
           await new Promise((resolve) => setTimeout(resolve, 550));
         });
+      };
       const initial = current;
       await tick();
       expect(requests.at(-1)).toEndWith("?since=0");

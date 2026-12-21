@@ -23,13 +23,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   DEMO_MESSAGES,
@@ -59,11 +54,11 @@ interface World {
 }
 
 let world: World;
-const curves: Record<string, Array<[number, number]>> = {};
+const curves: Record<string, [number, number][]> = {};
 
 function registry(): { pid: number } {
   return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf8")
+    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
   );
 }
 
@@ -76,21 +71,24 @@ async function sampleWidth(
   page: Page,
   act: () => Promise<void>,
   ms = 900
-): Promise<Array<[number, number]>> {
+): Promise<[number, number][]> {
   const sampling = page.evaluate(
     (ms) =>
-      new Promise<Array<[number, number]>>((done) => {
-        const out: Array<[number, number]> = [];
+      new Promise<[number, number][]>((done) => {
+        const out: [number, number][] = [];
         const t0 = performance.now();
         const tick = () => {
           const gap = document.querySelector(".ib-sb-gap");
           const t = performance.now() - t0;
           out.push([
             Math.round(t),
-            gap ? parseFloat(getComputedStyle(gap).width) : -1,
+            gap ? Number.parseFloat(getComputedStyle(gap).width) : -1,
           ]);
-          if (t < ms) requestAnimationFrame(tick);
-          else done(out);
+          if (t < ms) {
+            requestAnimationFrame(tick);
+          } else {
+            done(out);
+          }
         };
         requestAnimationFrame(tick);
       }),
@@ -98,16 +96,16 @@ async function sampleWidth(
   );
   await page.waitForTimeout(32);
   await act();
-  return sampling;
+  return await sampling;
 }
 
 /** The widths strictly between the ends: the frames the spring drew. */
-function travel(samples: Array<[number, number]>, end: number): number[] {
+function travel(samples: [number, number][], end: number): number[] {
   return samples.map(([, w]) => w).filter((w) => w > 0.5 && w < end - 0.5);
 }
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(150);
@@ -131,8 +129,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     `build the binary first: ${builtBinary}`
   ).toBe(true);
   mkdirSync(proofDir, { recursive: true });
-  for (const file of readdirSync(proofDir))
+  for (const file of readdirSync(proofDir)) {
     rmSync(join(proofDir, file), { recursive: true, force: true });
+  }
   const root = inboxScratch("plannotator-inbox-sidebar-e2e-");
   const dataDir = join(root, "data");
   const home = join(root, "home");
@@ -147,7 +146,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   expect(env.PLANNOTATOR_DATA_DIR.startsWith(root)).toBe(true);
   const started = spawnSync(builtBinary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -177,20 +176,27 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   world = { root, dataDir, url, agent, context, page, errors };
 });
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await world.agent.close().catch(() => {});
     const video = world.page.video();
     await world.context.close();
-    if (video)
+    if (video) {
       await video.saveAs(join(proofDir, "sidebar.webm")).catch(() => {});
-    if (video) await video.delete().catch(() => {});
+    }
+    if (video) {
+      await video.delete().catch(() => {});
+    }
     writeFileSync(
       join(proofDir, "curves.json"),
       JSON.stringify(curves, null, 1)
@@ -223,8 +229,9 @@ test("the toggle closes and opens the sidebar on the spring, and the list takes 
   expect(closing.at(-1)?.[1]).toBe(0);
   // A spring, not a jump: many frames between the ends, never growing on the way down.
   expect(travel(closing, WIDTH).length).toBeGreaterThanOrEqual(10);
-  for (let i = 1; i < closing.length; i++)
-    expect(closing[i]![1]).toBeLessThanOrEqual(closing[i - 1]![1]);
+  for (let i = 1; i < closing.length; i++) {
+    expect(closing[i][1]).toBeLessThanOrEqual(closing[i - 1][1]);
+  }
   await expect(side(page)).toBeHidden();
   await expect(page.locator(".ib-sb-panel")).toHaveAttribute("inert", "");
   expect(await list.evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
@@ -282,7 +289,7 @@ test("Copy connect prompt copies the prompt naming this binary, says Copied, and
   await shot("connect-prompt-copied");
   await expect(foot.locator("button[data-connect-prompt]")).toHaveText(
     "Copy connect prompt",
-    { timeout: 4_000 }
+    { timeout: 4000 }
   );
 });
 
@@ -400,7 +407,9 @@ test("the edge: a click collapses, a drag resizes, past half the minimum it clos
   await expect(edge).toHaveAttribute("aria-valuenow", "270");
   await page.keyboard.press("Home");
   await expect(edge).toHaveAttribute("aria-valuenow", "200");
-  await edge.evaluate((el) => (el as HTMLElement).blur());
+  await edge.evaluate((el) => {
+    (el as HTMLElement).blur();
+  });
 
   // A click on the edge collapses.
   await page.mouse.click(200, 500);

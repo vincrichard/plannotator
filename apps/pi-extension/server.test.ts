@@ -74,8 +74,11 @@ interface PiTreeNode {
 function flattenTree(nodes: PiTreeNode[]): string[] {
   const paths: string[] = [];
   for (const node of nodes) {
-    if (node.type === "file") paths.push(node.path);
-    else paths.push(...flattenTree(node.children ?? []));
+    if (node.type === "file") {
+      paths.push(node.path);
+    } else {
+      paths.push(...flattenTree(node.children ?? []));
+    }
   }
   return paths;
 }
@@ -218,7 +221,9 @@ function makeBlockingSem(dir: string): {
 
 async function waitForFile(path: string): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (existsSync(path)) return;
+    if (existsSync(path)) {
+      return;
+    }
     await Bun.sleep(10);
   }
   throw new Error(`Timed out waiting for ${path}`);
@@ -336,7 +341,9 @@ function observePiWarmState(projectRoot: string): Promise<"ready" | "warm"> {
     () => "warm" as const
   );
   const ready = new Promise<"ready">((resolve) => {
-    queueMicrotask(() => resolve("ready"));
+    queueMicrotask(() => {
+      resolve("ready");
+    });
   });
   return Promise.race([warm, ready]);
 }
@@ -580,10 +587,9 @@ describe("pi annotate client lease", () => {
     const first = await Promise.race([
       reader.read(),
       new Promise<never>((_, reject) => {
-        setTimeout(
-          () => reject(new Error("Timed out waiting for ready comment")),
-          1000
-        );
+        setTimeout(() => {
+          reject(new Error("Timed out waiting for ready comment"));
+        }, 1000);
       }),
     ]);
     expect(first.done).toBe(false);
@@ -981,7 +987,7 @@ describe("pi review server", () => {
           rawPatch: string;
           snapshotId: string;
           diffType: string;
-          gitContext?: { vcsType?: string; diffOptions: Array<{ id: string }> };
+          gitContext?: { vcsType?: string; diffOptions: { id: string }[] };
         };
         expect(initial.diffType).toBe("gitbutler:workspace");
         expect(initial.gitContext?.vcsType).toBe("gitbutler");
@@ -1005,7 +1011,7 @@ describe("pi review server", () => {
 
         const updatedStatus = JSON.parse(status) as {
           mergeBase: { commitId: string };
-          stacks: Array<{ branches: Array<Record<string, unknown>> }>;
+          stacks: { branches: Record<string, unknown>[] }[];
         };
         updatedStatus.stacks[0]?.branches.unshift({
           cliId: "h0",
@@ -1014,7 +1020,7 @@ describe("pi review server", () => {
           upstreamCommits: [],
         });
         writeFileSync(statusPath, JSON.stringify(updatedStatus), "utf-8");
-        await Bun.sleep(1_050);
+        await Bun.sleep(1050);
 
         const refreshedResponse = await fetch(`${server.url}/api/diff/switch`, {
           method: "POST",
@@ -1025,7 +1031,7 @@ describe("pi review server", () => {
         const refreshed = (await refreshedResponse.json()) as {
           rawPatch: string;
           snapshotId: string;
-          gitContext?: { diffOptions: Array<{ id: string }> };
+          gitContext?: { diffOptions: { id: string }[] };
         };
         expect(refreshed.rawPatch).toBe(initial.rawPatch);
         expect(refreshed.snapshotId).not.toBe(initial.snapshotId);
@@ -1044,7 +1050,7 @@ describe("pi review server", () => {
           (response) => response.json()
         )) as {
           snapshotId: string;
-          gitContext?: { diffOptions: Array<{ id: string }> };
+          gitContext?: { diffOptions: { id: string }[] };
         };
         expect(reloaded.snapshotId).toBe(refreshed.snapshotId);
         expect(
@@ -1143,7 +1149,7 @@ describe("pi review server", () => {
 
         updatedStatus.mergeBase.commitId = tip;
         writeFileSync(statusPath, JSON.stringify(updatedStatus), "utf-8");
-        await Bun.sleep(1_050);
+        await Bun.sleep(1050);
         const rebasedResponse = await fetch(`${server.url}/api/diff/switch`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1220,8 +1226,9 @@ describe("pi review server", () => {
           gitRef: "Initial snapshot",
         });
       } finally {
-        if (!existsSync(blocker.releasePath))
+        if (!existsSync(blocker.releasePath)) {
           writeFileSync(blocker.releasePath, "release\n", "utf-8");
+        }
         server.stop();
       }
     },
@@ -1266,11 +1273,11 @@ describe("pi review server", () => {
       ).then((response) => response.json())) as {
         status: string;
         summary?: { added: number; fileCount: number };
-        changes?: Array<{
+        changes?: {
           entityType: string;
           entityName: string;
           filePath: string;
-        }>;
+        }[];
       };
       expect(semanticPayload).toMatchObject({
         status: "ok",
@@ -1421,7 +1428,7 @@ describe("pi review server", () => {
       const diffPayload = (await diffResponse.json()) as {
         rawPatch: string;
         snapshotId: string;
-        gitContext?: { diffOptions: Array<{ id: string }> };
+        gitContext?: { diffOptions: { id: string }[] };
         origin?: string;
         repoInfo?: { display: string };
       };
@@ -1491,7 +1498,7 @@ describe("pi review server", () => {
         `${server.url}/api/editor-annotations`
       );
       const annotationsPayload = (await annotationsList.json()) as {
-        annotations: Array<{ id: string }>;
+        annotations: { id: string }[];
       };
       expect(annotationsPayload.annotations).toHaveLength(1);
       expect(annotationsPayload.annotations[0].id).toBe(createdAnnotation.id);
@@ -1722,7 +1729,7 @@ describe("pi review server", () => {
     workspace.getFingerprint = async () => {
       fingerprintCalls += 1;
       await Bun.sleep(25);
-      return getFingerprint();
+      return await getFingerprint();
     };
 
     const server = await startReviewServer({
@@ -1742,7 +1749,7 @@ describe("pi review server", () => {
         mode?: string;
         agentCwd?: string;
         diffType?: string;
-        diffOptions?: Array<{ id: string }>;
+        diffOptions?: { id: string }[];
         semanticDiff?: { available: boolean };
       };
       expect(diffPayload.mode).toBe("workspace");
@@ -1780,7 +1787,7 @@ describe("pi review server", () => {
       expect(switchResponse.status).toBe(200);
       const switched = (await switchResponse.json()) as {
         diffType?: string;
-        diffOptions?: Array<{ id: string }>;
+        diffOptions?: { id: string }[];
         semanticDiff?: { available: boolean };
       };
       expect(switched.diffType).toBe("workspace-last");
@@ -2072,7 +2079,7 @@ describe("pi review server", () => {
         );
         expect(switchResponse.status).toBe(200);
         const switched = (await switchResponse.json()) as {
-          gitContext?: { vcsType?: string; diffOptions: Array<{ id: string }> };
+          gitContext?: { vcsType?: string; diffOptions: { id: string }[] };
         };
         expect(switched.gitContext?.vcsType).toBe("git");
         expect(
@@ -2104,7 +2111,7 @@ describe("pi review server", () => {
           diffType: string;
           rawPatch: string;
           base?: string;
-          gitContext?: { vcsType?: string; diffOptions: Array<{ id: string }> };
+          gitContext?: { vcsType?: string; diffOptions: { id: string }[] };
         };
         expect(initial.diffType).toBe("jj-current");
         expect(initial.base).toBe(expectedJjBase);

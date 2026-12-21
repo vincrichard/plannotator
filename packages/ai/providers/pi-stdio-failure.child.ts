@@ -25,11 +25,14 @@ import { PiProcessNode, PiSDKNodeProvider } from "./pi-sdk-node.ts";
 
 const fakePi = process.env.FAKE_PI;
 const modeFile = process.env.FAKE_PI_MODE_FILE;
-if (!fakePi || !modeFile)
+if (!fakePi || !modeFile) {
   throw new Error("FAKE_PI and FAKE_PI_MODE_FILE are required");
+}
 
 const cwd = process.cwd();
-const setMode = (mode: string) => writeFileSync(modeFile, mode);
+const setMode = (mode: string) => {
+  writeFileSync(modeFile, mode);
+};
 
 /** Resolve once the fake has announced itself on stdout. */
 function waitForEvent(
@@ -60,7 +63,9 @@ async function collect(
   const deadline = Date.now() + capMs;
   for await (const msg of iter) {
     out.push(msg);
-    if (Date.now() > deadline) break;
+    if (Date.now() > deadline) {
+      break;
+    }
   }
   return out;
 }
@@ -80,15 +85,18 @@ const results: Record<string, unknown> = {};
 
   let sawProcessExited = false;
   proc.onEvent((event) => {
-    if (event.type === "process_exited") sawProcessExited = true;
+    if (event.type === "process_exited") {
+      sawProcessExited = true;
+    }
   });
 
   try {
     await proc.sendAndWait({ type: "get_state" });
     results.brokenRejected = false;
-  } catch (err) {
+  } catch (error) {
     results.brokenRejected = true;
-    results.brokenMessage = err instanceof Error ? err.message : String(err);
+    results.brokenMessage =
+      error instanceof Error ? error.message : String(error);
   }
   results.brokenAliveAfter = proc.alive;
   results.brokenSawProcessExited = sawProcessExited;

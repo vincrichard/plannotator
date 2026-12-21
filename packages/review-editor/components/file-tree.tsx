@@ -10,16 +10,16 @@ import type {
 import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-area";
 import { PRPlatformIcon } from "@plannotator/ui/components/pr-platform-icon";
 import { useDiffFileTreeExpansion } from "@plannotator/ui/hooks/use-diff-file-tree-expansion";
-import { CodeAnnotation } from "@plannotator/ui/types";
+import type { CodeAnnotation } from "@plannotator/ui/types";
 import { Paperclip } from "lucide-react";
 import React, { useEffect, useCallback, useState, useMemo } from "react";
 
 import type { DiffFile } from "../types";
 import { buildFileTree, getVisualFileOrder } from "../utils/build-file-tree";
-import {
-  getReviewSearchSideLabel,
-  type ReviewSearchFileGroup,
-  type ReviewSearchMatch,
+import { getReviewSearchSideLabel } from "../utils/review-search";
+import type {
+  ReviewSearchFileGroup,
+  ReviewSearchMatch,
 } from "../utils/review-search";
 import { BaseBranchPicker } from "./base-branch-picker";
 import { DiffTypePicker } from "./diff-type-picker";
@@ -32,7 +32,8 @@ import {
   CallFlowRow,
   AllFilesRow,
 } from "./panel-nav-rows";
-import { PanelViewToggle, type ReviewPanelView } from "./panel-view-toggle";
+import { PanelViewToggle } from "./panel-view-toggle";
+import type { ReviewPanelView } from "./panel-view-toggle";
 import { WorktreePicker } from "./worktree-picker";
 
 interface FileTreeProps {
@@ -226,7 +227,9 @@ export const FileTree: React.FC<FileTreeProps> = ({
 
   // Since-base sidecar lookup for per-row lifecycle markers + stage buttons.
   const getSectionEntry = useMemo(() => {
-    if (!sinceBaseSections) return undefined;
+    if (!sinceBaseSections) {
+      return;
+    }
     return (filePath: string) => sinceBaseSections.files[filePath];
   }, [sinceBaseSections]);
   const visualOrder = useMemo(() => getVisualFileOrder(tree), [tree]);
@@ -234,7 +237,9 @@ export const FileTree: React.FC<FileTreeProps> = ({
   // Keyboard navigation: j/k or arrow keys
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (!enableKeyboardNav || e.defaultPrevented) return;
+      if (!enableKeyboardNav || e.defaultPrevented) {
+        return;
+      }
 
       // Don't interfere with input fields. composedPath()[0] pierces shadow DOM
       // (same guard as AllFilesCodeView): window-level e.target retargets to the
@@ -290,7 +295,9 @@ export const FileTree: React.FC<FileTreeProps> = ({
 
   useEffect(() => {
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [handleKeyDown]);
 
   const annotationCountMap = useMemo(() => {
@@ -302,9 +309,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
   }, [annotations]);
 
   const getAnnotationCount = useCallback(
-    (filePath: string) => {
-      return annotationCountMap.get(filePath) ?? 0;
-    },
+    (filePath: string) => annotationCountMap.get(filePath) ?? 0,
     [annotationCountMap]
   );
 
@@ -349,7 +354,9 @@ export const FileTree: React.FC<FileTreeProps> = ({
       query={searchQuery}
       resultCount={searchMatches.length}
       isPending={isSearchPending}
-      onChange={(value) => onSearchChange?.(value)}
+      onChange={(value) => {
+        onSearchChange?.(value);
+      }}
       onKeyDown={(event) => {
         if (
           (event.metaKey || event.ctrlKey) &&
@@ -403,9 +410,13 @@ export const FileTree: React.FC<FileTreeProps> = ({
             showSections={!!onSwitchToSections}
             showCommits={!!onSwitchToCommits}
             onSelect={(view) => {
-              if (view === "sections") onSwitchToSections?.();
-              else if (view === "commits") onSwitchToCommits?.();
-              else onSwitchToTree?.();
+              if (view === "sections") {
+                onSwitchToSections?.();
+              } else if (view === "commits") {
+                onSwitchToCommits?.();
+              } else {
+                onSwitchToTree?.();
+              }
             }}
           />
         ) : (
@@ -622,9 +633,11 @@ export const FileTree: React.FC<FileTreeProps> = ({
 
 function highlightQuery(text: string, query: string) {
   const trimmed = query.trim();
-  if (!trimmed) return text;
+  if (!trimmed) {
+    return text;
+  }
   const regex = new RegExp(
-    `(${trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`,
+    `(${trimmed.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")})`,
     "gi"
   );
   const parts = text.split(regex);
@@ -657,7 +670,9 @@ export const SearchFileGroup: React.FC<{
       {/* File header */}
       <button
         className="hover:bg-muted group flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-xs transition-colors"
-        onClick={() => setCollapsed((prev) => !prev)}
+        onClick={() => {
+          setCollapsed((prev) => !prev);
+        }}
       >
         <svg
           className={`text-muted-foreground/50 h-3 w-3 flex-shrink-0 transition-transform ${collapsed ? "" : "rotate-90"}`}

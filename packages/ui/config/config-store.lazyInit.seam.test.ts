@@ -12,11 +12,8 @@
  */
 import { describe, test, expect, afterAll, beforeEach } from "bun:test";
 
-import {
-  setStorageBackend,
-  resetStorageBackend,
-  type StorageBackend,
-} from "../utils/storage";
+import { setStorageBackend, resetStorageBackend } from "../utils/storage";
+import type { StorageBackend } from "../utils/storage";
 import { ConfigStoreForTest } from "./config-store";
 
 describe("configStore lazy resolution", () => {

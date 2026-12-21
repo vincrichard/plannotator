@@ -27,13 +27,19 @@ export function parseUninstallOptions(
 
   for (const arg of args) {
     if (arg === "--purge") {
-      if (purge) throw new Error("--purge may only be specified once");
+      if (purge) {
+        throw new Error("--purge may only be specified once");
+      }
       purge = true;
     } else if (arg === "--yes" || arg === "-y") {
-      if (yes) throw new Error("--yes/-y may only be specified once");
+      if (yes) {
+        throw new Error("--yes/-y may only be specified once");
+      }
       yes = true;
     } else if (arg === "--dry-run") {
-      if (dryRun) throw new Error("--dry-run may only be specified once");
+      if (dryRun) {
+        throw new Error("--dry-run may only be specified once");
+      }
       dryRun = true;
     } else {
       throw new Error(`Unknown uninstall option: ${arg}`);
@@ -127,11 +133,11 @@ declare const __CLI_VERSION__: string;
 
 /** The release version baked in at compile time; undefined for dev/source runs. */
 export function getCliVersion(): string | undefined {
-  return typeof __CLI_VERSION__ !== "undefined" ? __CLI_VERSION__ : undefined;
+  return typeof __CLI_VERSION__ === "undefined" ? undefined : __CLI_VERSION__;
 }
 
 export function formatVersion(): string {
-  return `plannotator ${typeof __CLI_VERSION__ !== "undefined" ? __CLI_VERSION__ : "dev"}`;
+  return `plannotator ${typeof __CLI_VERSION__ === "undefined" ? "dev" : __CLI_VERSION__}`;
 }
 
 export function isInteractiveNoArgInvocation(
@@ -439,9 +445,13 @@ export const SUBCOMMAND_HELP_ALIASES: Record<string, string> = {
  */
 export function isSubcommandHelpInvocation(args: string[]): string | null {
   const sub = args[0];
-  if (!sub) return null;
+  if (!sub) {
+    return null;
+  }
   const canonical = SUBCOMMAND_HELP_ALIASES[sub] ?? sub;
-  if (!(canonical in SUBCOMMAND_HELP)) return null;
+  if (!(canonical in SUBCOMMAND_HELP)) {
+    return null;
+  }
   return hasHelpFlag(args.slice(1)) ? canonical : null;
 }
 

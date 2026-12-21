@@ -2,10 +2,8 @@ import { REVIEW_ENGINE_LABEL } from "@plannotator/ui/components/agents-tab";
 import type { AgentLaunchParams } from "@plannotator/ui/hooks/use-agent-jobs";
 import { useAgentSettings } from "@plannotator/ui/hooks/use-agent-settings";
 import type { ReviewEngine } from "@plannotator/ui/hooks/use-agent-settings";
-import {
-  useModelCatalogs,
-  type ModelCatalogs,
-} from "@plannotator/ui/hooks/use-model-catalogs";
+import { useModelCatalogs } from "@plannotator/ui/hooks/use-model-catalogs";
+import type { ModelCatalogs } from "@plannotator/ui/hooks/use-model-catalogs";
 import type { AgentCapabilities } from "@plannotator/ui/types";
 import { useEffect } from "react";
 
@@ -18,7 +16,10 @@ const OPENCODE_FALLBACK = [{ value: "", label: "Default" }];
 const PI_FALLBACK = [{ value: "", label: "Default" }];
 const COPILOT_FALLBACK = [{ value: "", label: "Default" }];
 
-export type GuideModelOption = { value: string; label: string };
+export interface GuideModelOption {
+  value: string;
+  label: string;
+}
 
 export interface GuideLaunchState {
   /** The persisted agent settings bundle (pickers read/write through this). */
@@ -90,7 +91,9 @@ export function useGuideLaunch(
     : (availableEngines[0] ?? guideEngine);
   const loadCatalog = catalogs.load;
   useEffect(() => {
-    if (loadModels && !forkProvider) loadCatalog(engine);
+    if (loadModels && !forkProvider) {
+      loadCatalog(engine);
+    }
   }, [loadModels, loadCatalog, engine, forkProvider]);
 
   // Marker model catalogs are discovered server-side and delivered on the
@@ -106,7 +109,9 @@ export function useGuideLaunch(
     fallback: GuideModelOption[]
   ): GuideModelOption[] => {
     const models = capabilities?.providers.find((p) => p.id === id)?.models;
-    if (!models || models.length === 0) return fallback;
+    if (!models || models.length === 0) {
+      return fallback;
+    }
     const discovered = models.map((m) => ({ value: m.id, label: m.label }));
     return id === "cursor" ? discovered : [...fallback, ...discovered];
   };

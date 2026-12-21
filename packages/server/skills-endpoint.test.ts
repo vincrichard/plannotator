@@ -82,7 +82,9 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    savedEnv[key] = process.env[key];
+  }
   process.env.HOME = home;
   process.env.CLAUDE_CONFIG_DIR = join(home, ".claude");
   process.env.CODEX_HOME = join(home, ".codex");
@@ -95,8 +97,11 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of ENV_KEYS) {
     const value = savedEnv[key];
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
   }
 });
 
@@ -157,7 +162,7 @@ describe("GET /api/skills route wiring", () => {
         );
 
         const body = (await response.json()) as {
-          skills: Array<{ name: string; root: string; humanOnly: boolean }>;
+          skills: { name: string; root: string; humanOnly: boolean }[];
         };
         expect(Array.isArray(body.skills)).toBe(true);
         const byName = new Map(body.skills.map((s) => [s.name, s]));

@@ -16,7 +16,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { AnnotationType, type Annotation, type Block } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation, Block } from "../types";
 import {
   exportAnnotations,
   exportLinkedDocAnnotations,
@@ -133,7 +134,9 @@ describe("version-diff comments in exported feedback", () => {
       if (a.blockId !== b.blockId) {
         const byBlock =
           (order.get(a.blockId) ?? -1) - (order.get(b.blockId) ?? -1);
-        if (byBlock) return byBlock;
+        if (byBlock) {
+          return byBlock;
+        }
       }
       return a.startOffset - b.startOffset;
     });
@@ -142,7 +145,7 @@ describe("version-diff comments in exported feedback", () => {
   test("without diff comments the root export is byte-identical to the pre-fix order (fuzzed)", () => {
     let seed = 1696;
     const rand = (n: number) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
       return seed % n;
     };
     const ids = [
@@ -155,14 +158,16 @@ describe("version-diff comments in exported feedback", () => {
     for (let round = 0; round < 200; round += 1) {
       const count = 1 + rand(8);
       const annotations = Array.from({ length: count }, (_, i) =>
-        ann(`a${round}-${i}`, ids[rand(ids.length)]!, `TEXT-${round}-${i}`, {
+        ann(`a${round}-${i}`, ids[rand(ids.length)], `TEXT-${round}-${i}`, {
           startOffset: rand(5),
         })
       );
       // Every entry's text is unique, so its position in the output is its rank.
       const out = exportAnnotations(BLOCKS, annotations);
-      const expected = preFixSort(annotations, BLOCKS).map((a) => a.text!);
-      for (const text of expected) expect(out).toContain(text);
+      const expected = preFixSort(annotations, BLOCKS).map((a) => a.text);
+      for (const text of expected) {
+        expect(out).toContain(text);
+      }
       const emitted = [...expected].sort(
         (x, y) => out.indexOf(x) - out.indexOf(y)
       );

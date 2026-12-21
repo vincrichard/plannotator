@@ -44,7 +44,9 @@ const tempDirs: string[] = [];
 function sandbox(): string {
   if (!saved) {
     saved = {};
-    for (const key of ENV_KEYS) saved[key] = process.env[key];
+    for (const key of ENV_KEYS) {
+      saved[key] = process.env[key];
+    }
   }
   const dir = mkdtempSync(join(tmpdir(), "plannotator-server-session-"));
   tempDirs.push(dir);
@@ -58,13 +60,17 @@ function sandbox(): string {
 afterEach(() => {
   if (saved) {
     for (const key of ENV_KEYS) {
-      if (saved[key] === undefined) delete process.env[key];
-      else process.env[key] = saved[key]!;
+      if (saved[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = saved[key]!;
+      }
     }
     saved = null;
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 interface Running {
@@ -82,7 +88,7 @@ interface Case {
   /** The payload that advertises the nonce. */
   payloadPath: "/api/plan" | "/api/diff";
   /** Decision posts with a JSON body. */
-  decisions: Array<{ path: string; body: Record<string, unknown> }>;
+  decisions: { path: string; body: Record<string, unknown> }[];
 }
 
 const planDecisions = [
@@ -115,11 +121,11 @@ const cases: Case[] = [
     name: "Bun plan",
     surface: "plan",
     start: async () =>
-      (await startPlannotatorServer({
+      await startPlannotatorServer({
         plan: planText(),
         htmlContent: MINIMAL_HTML,
         origin: "claude-code",
-      })) as unknown as Running,
+      }),
     payloadPath: "/api/plan",
     decisions: planDecisions,
   },
@@ -127,11 +133,11 @@ const cases: Case[] = [
     name: "Pi plan",
     surface: "plan",
     start: async () =>
-      (await startPiPlanServer({
+      await startPiPlanServer({
         plan: planText(),
         htmlContent: MINIMAL_HTML,
         origin: "pi",
-      })) as unknown as Running,
+      }),
     payloadPath: "/api/plan",
     decisions: planDecisions,
   },
@@ -139,12 +145,12 @@ const cases: Case[] = [
     name: "Bun annotate",
     surface: "annotate",
     start: async (dir) =>
-      (await startBunAnnotateServer({
+      await startBunAnnotateServer({
         markdown: "# Doc\n",
         filePath: docFile(dir),
         htmlContent: MINIMAL_HTML,
         gate: true,
-      })) as unknown as Running,
+      }),
     payloadPath: "/api/plan",
     decisions: annotateDecisions,
   },
@@ -152,12 +158,12 @@ const cases: Case[] = [
     name: "Pi annotate",
     surface: "annotate",
     start: async (dir) =>
-      (await startPiAnnotateServer({
+      await startPiAnnotateServer({
         markdown: "# Doc\n",
         filePath: docFile(dir),
         htmlContent: MINIMAL_HTML,
         gate: true,
-      })) as unknown as Running,
+      }),
     payloadPath: "/api/plan",
     decisions: annotateDecisions,
   },
@@ -165,12 +171,12 @@ const cases: Case[] = [
     name: "Bun review",
     surface: "review",
     start: async () =>
-      (await startBunReviewServer({
+      await startBunReviewServer({
         rawPatch: PATCH,
         gitRef: "HEAD",
         origin: "claude-code",
         htmlContent: MINIMAL_HTML,
-      })) as unknown as Running,
+      }),
     payloadPath: "/api/diff",
     decisions: reviewDecisions,
   },
@@ -178,19 +184,19 @@ const cases: Case[] = [
     name: "Pi review",
     surface: "review",
     start: async () =>
-      (await startPiReviewServer({
+      await startPiReviewServer({
         rawPatch: PATCH,
         gitRef: "HEAD",
         origin: "pi",
         htmlContent: MINIMAL_HTML,
-      })) as unknown as Running,
+      }),
     payloadPath: "/api/diff",
     decisions: reviewDecisions,
   },
 ];
 
 async function post(url: string, body?: Record<string, unknown>) {
-  return fetch(url, {
+  return await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -207,9 +213,13 @@ async function nonceOf(server: Running, path: string): Promise<string> {
 
 /** Whether the decision promise settled within a short wait. */
 async function settled(promise: Promise<unknown>): Promise<boolean> {
-  return Promise.race([
+  return await Promise.race([
     promise.then(() => true),
-    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 150)),
+    new Promise<boolean>((resolve) =>
+      setTimeout(() => {
+        resolve(false);
+      }, 150)
+    ),
   ]);
 }
 
@@ -329,9 +339,9 @@ for (const runtime of ["bun", "pi"] as const) {
       const server =
         runtime === "bun"
           ? await startBunReviewServer(options)
-          : await startPiReviewServer(options as never);
+          : await startPiReviewServer(options);
       try {
-        const nonce = await nonceOf(server as never, "/api/diff");
+        const nonce = await nonceOf(server, "/api/diff");
         const body = {
           action: "comment",
           body: "Looks off.",

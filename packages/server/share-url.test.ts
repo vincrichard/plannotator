@@ -59,10 +59,10 @@ describe("generateRemoteShareUrl", () => {
     ) as typeof fetch;
     const originalWrite = process.stderr.write;
     let stderr = "";
-    process.stderr.write = ((chunk: string | Uint8Array) => {
+    process.stderr.write = (chunk: string | Uint8Array) => {
       stderr += String(chunk);
       return true;
-    }) as typeof process.stderr.write;
+    };
 
     try {
       await writeRemoteShareLink(

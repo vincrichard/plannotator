@@ -1,4 +1,5 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -11,15 +12,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 /** Real desktop review, isolated repository/data directory; never opens or replaces a user's session. */
-import {
-  chromium,
-  firefox,
-  webkit,
-  expect,
-  test,
-  type Locator,
-  type Page,
-} from "@playwright/test";
+import { chromium, firefox, webkit, expect, test } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? ".local/plannotator"
@@ -44,7 +38,7 @@ async function review(
   mkdirSync(repo);
   const git = (...args: string[]) => {
     const result = spawnSync("git", ["-C", repo, ...args], {
-      encoding: "utf8",
+      encoding: "utf-8",
       env: {
         ...process.env,
         GIT_CONFIG_GLOBAL: "/dev/null",
@@ -66,49 +60,49 @@ async function review(
   );
   writeFileSync(
     join(repo, "helper.ts"),
-    "export function widget(value: number) {\n" +
-      (methods && guided ? "  // unchanged method context\n".repeat(80) : "") +
-      "  return value * 2;\n}\n"
+    `export function widget(value: number) {\n${
+      methods && guided ? "  // unchanged method context\n".repeat(80) : ""
+    }  return value * 2;\n}\n`
   );
-  const distant =
-    "import { widget } from './helper';\nexport const setting = 1;\n" +
-    Array.from({ length: contextLines }, (_, i) =>
+  const distant = `import { widget } from './helper';\nexport const setting = 1;\n${Array.from(
+    { length: contextLines },
+    (_, i) =>
       contextLines > 60 && i === 499
         ? "export const middle = widget(6);\n"
         : `// context ${i}\n`
-    ).join("") +
-    "export const distant = widget(4);\n" +
-    (contextLines > 60
+  ).join("")}export const distant = widget(4);\n${
+    contextLines > 60
       ? Array.from({ length: 400 }, (_, i) => `// tail ${i}\n`).join("")
-      : "");
+      : ""
+  }`;
   writeFileSync(join(repo, "c-distant.ts"), distant);
-  const methodSource =
-    "# before method\n".repeat(20) +
-    "class Runner:\n    @staticmethod\n    def run(value):\n" +
-    Array.from({ length: 240 }, (_, i) => `        v${i} = ${i}\n`).join("") +
-    "        return value\n" +
-    "# unrelated tail\n".repeat(80);
+  const methodSource = `${"# before method\n".repeat(
+    20
+  )}class Runner:\n    @staticmethod\n    def run(value):\n${Array.from(
+    { length: 240 },
+    (_, i) => `        v${i} = ${i}\n`
+  ).join("")}        return value\n${"# unrelated tail\n".repeat(80)}`;
   const methodFile = methods === "go" ? "methods.go" : "methods.py";
-  const goSource =
-    "package example\n" +
-    "// before method\n".repeat(19) +
-    "type Runner struct{}\nfunc (r *Runner) Run(value int) int {\n" +
-    Array.from({ length: 240 }, (_, i) => `  v${i} := ${i}; _ = v${i}\n`).join(
-      ""
-    ) +
-    "  return value\n}\n" +
-    "// unrelated tail\n".repeat(80);
-  if (methods)
+  const goSource = `package example\n${"// before method\n".repeat(
+    19
+  )}type Runner struct{}\nfunc (r *Runner) Run(value int) int {\n${Array.from(
+    { length: 240 },
+    (_, i) => `  v${i} := ${i}; _ = v${i}\n`
+  ).join("")}  return value\n}\n${"// unrelated tail\n".repeat(80)}`;
+  if (methods) {
     writeFileSync(
       join(repo, methodFile),
       methods === "go" ? goSource : methodSource
     );
+  }
   const docSource =
     'def judge():\n    """Judge the level.\n\n    Spread across the target level\'s lessons.\n    """\n    old = 1\n    return old\n';
-  if (guided === "docstring") writeFileSync(join(repo, "e-doc.py"), docSource);
+  if (guided === "docstring") {
+    writeFileSync(join(repo, "e-doc.py"), docSource);
+  }
   git("add", ".");
   git("commit", "-m", "base");
-  if (methods)
+  if (methods) {
     writeFileSync(
       join(repo, methodFile),
       methods === "go"
@@ -119,6 +113,7 @@ async function review(
             .replace("v30 = 30", "v30 = 300\n        added = 1")
             .replace("v190 = 190", "v190 = 1900")
     );
+  }
   writeFileSync(
     join(repo, "c-distant.ts"),
     distant
@@ -129,11 +124,12 @@ async function review(
     join(repo, "a-main.ts"),
     "import { widget } from './helper';\nexport const main = widget(10);\n"
   );
-  if (guided === "docstring")
+  if (guided === "docstring") {
     writeFileSync(
       join(repo, "e-doc.py"),
       docSource.replace("old = 1", "old = 2")
     );
+  }
   writeFileSync(
     join(repo, "b-other.ts"),
     "import { widget } from './helper';\nexport const next = widget(2);\nexport const extra = widget(3);\n"
@@ -281,17 +277,14 @@ async function review(
     );
     writeFileSync(
       join(root, "bin", "claude"),
-      '#!/bin/sh\ncat >"' +
-        join(root, "captured-guide-prompt") +
-        '"\n' +
-        (guided === "running"
-          ? 'while [ ! -f "' +
-            join(root, "complete-guide") +
-            '" ]; do sleep 0.1; done\n'
-          : "") +
-        'cat "' +
-        join(root, "guide.json") +
-        '"\n',
+      `#!/bin/sh\ncat >"${join(root, "captured-guide-prompt")}"\n${
+        guided === "running"
+          ? `while [ ! -f "${join(
+              root,
+              "complete-guide"
+            )}" ]; do sleep 0.1; done\n`
+          : ""
+      }cat "${join(root, "guide.json")}"\n`,
       { mode: 0o700 }
     );
   }
@@ -326,8 +319,8 @@ async function review(
       stdio: ["ignore", "pipe", "pipe"],
     }
   );
-  let stdout = "",
-    stderr = "";
+  let stderr = "";
+  let stdout = "";
   child.stdout!.on("data", (data) => {
     stdout += data;
   });
@@ -336,13 +329,13 @@ async function review(
   });
   try {
     await expect
-      .poll(() => (existsSync(ready) ? readFileSync(ready, "utf8") : stderr), {
+      .poll(() => (existsSync(ready) ? readFileSync(ready, "utf-8") : stderr), {
         timeout: 30_000,
       })
       .toContain('"url"');
-    const url = JSON.parse(
-      readFileSync(ready, "utf8").trim().split("\n")[0]
-    ).url;
+    const { url } = JSON.parse(
+      readFileSync(ready, "utf-8").trim().split("\n")[0]
+    );
     await page.context().addCookies(
       [
         ["plannotator-plan-look-choice-resolved", "true"],
@@ -368,7 +361,7 @@ async function review(
       );
       expect(launched.ok()).toBe(true);
       const { job } = await launched.json();
-      if (guided !== "running")
+      if (guided !== "running") {
         await expect
           .poll(
             async () => {
@@ -378,22 +371,25 @@ async function review(
               const current = jobs.find(
                 (item: { id: string }) => item.id === job.id
               );
-              if (current?.status === "failed") throw new Error(current.error);
+              if (current?.status === "failed") {
+                throw new Error(current.error);
+              }
               return current?.status;
             },
             { timeout: 30_000 }
           )
           .toBe("done");
+      }
     }
     await page.goto(url);
-    if (guided && guided !== "running")
+    if (guided && guided !== "running") {
       await expect(
         page.getByRole("heading", {
           name: "Reference navigation walkthrough",
           exact: true,
         })
       ).toBeVisible();
-    else
+    } else {
       await expect(
         page
           .locator("diffs-container")
@@ -401,15 +397,20 @@ async function review(
           .locator('[data-line="2"]')
           .first()
       ).toBeVisible();
+    }
     return {
       repo,
       url,
       output: () => stdout,
       capturedGuidePrompt: () =>
-        readFileSync(join(root, "captured-guide-prompt"), "utf8"),
-      completeGuide: () => writeFileSync(join(root, "complete-guide"), ""),
+        readFileSync(join(root, "captured-guide-prompt"), "utf-8"),
+      completeGuide: () => {
+        writeFileSync(join(root, "complete-guide"), "");
+      },
       async close() {
-        if (child.exitCode === null) child.kill("SIGTERM"); // This test's own review child.
+        if (child.exitCode === null) {
+          child.kill("SIGTERM");
+        } // This test's own review child.
         await expect
           .poll(() => child.exitCode !== null || child.signalCode !== null)
           .toBe(true);
@@ -494,7 +495,7 @@ async function comment(page: Page, text: string) {
 }
 
 async function annotations(page: Page) {
-  return page.evaluate(
+  return await page.evaluate(
     async () => (await (await fetch("/api/draft")).json()).codeAnnotations ?? []
   );
 }
@@ -779,7 +780,9 @@ test("recovers native scroll resets in embedded WebKit without affecting Chromiu
               (viewport.getRootNode() as ShadowRoot).host ??
               null;
           }
-          if (!viewport) throw new Error("Reference scroll viewport missing");
+          if (!viewport) {
+            throw new Error("Reference scroll viewport missing");
+          }
           const before = viewport.scrollTop;
           viewport.scrollTop = 0;
           viewport.dispatchEvent(new Event("scroll"));
@@ -953,7 +956,9 @@ test("line jumps recover interrupted rendering and yield to manual scrolling", a
             (viewport.getRootNode() as ShadowRoot).host ??
             null;
         }
-        if (!viewport) throw new Error("Reference viewport missing");
+        if (!viewport) {
+          throw new Error("Reference viewport missing");
+        }
         el.replaceWith(el.cloneNode(true));
         viewport.scrollTop -= 900;
         viewport.dispatchEvent(new Event("scroll"));
@@ -1089,7 +1094,7 @@ test("back past the first reference closes its pane; forward restores width and 
       steps: 8,
     });
     await page.mouse.up();
-    const width = (await group.boundingBox())!.width;
+    const { width } = (await group.boundingBox())!;
     await selectLine(page, side, 2, "unified");
     await page
       .getByPlaceholder("Leave feedback...")
@@ -1118,7 +1123,7 @@ test("back past the first reference closes its pane; forward restores width and 
   }
 });
 
-for (const language of ["python", "go"] as const)
+for (const language of ["python", "go"] as const) {
   test(`${language} method control expands all its hunks in all-files and single-file views`, async ({
     page,
   }) => {
@@ -1228,6 +1233,7 @@ for (const language of ["python", "go"] as const)
       await session.close();
     }
   });
+}
 
 // The proxy deliberately uses snapshot polling. Version zero used to rebuild
 // the single-file renderer every tick, dropping hover affordances in References.
@@ -1259,9 +1265,12 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
           viewport.scrollHeight > viewport.clientHeight &&
           getComputedStyle(viewport).overflowY === "auto"
         )
-      )
+      ) {
         viewport = viewport.parentElement;
-      if (!viewport) throw new Error("Missing diff scroll viewport");
+      }
+      if (!viewport) {
+        throw new Error("Missing diff scroll viewport");
+      }
       viewport.scrollTop = 120;
       viewport.dispatchEvent(new Event("scroll"));
     });
@@ -1274,8 +1283,12 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
     await expect(token).toHaveClass(/pn-token-nav/);
     const underlineStable = await token.evaluate(async (element) => {
       for (let i = 0; i < 40; i++) {
-        if (!element.isConnected || !element.classList.contains("pn-token-nav"))
+        if (
+          !element.isConnected ||
+          !element.classList.contains("pn-token-nav")
+        ) {
           return false;
+        }
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
       return true;
@@ -1294,8 +1307,9 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
           if (
             !element.isConnected ||
             getComputedStyle(element).visibility === "hidden"
-          )
+          ) {
             return false;
+          }
           await new Promise((resolve) => setTimeout(resolve, 50));
         }
         return true;
@@ -1311,9 +1325,12 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
             viewport.scrollHeight > viewport.clientHeight &&
             getComputedStyle(viewport).overflowY === "auto"
           )
-        )
+        ) {
           viewport = viewport.parentElement;
-        if (!viewport) throw new Error("Missing diff scroll viewport");
+        }
+        if (!viewport) {
+          throw new Error("Missing diff scroll viewport");
+        }
         viewport.scrollTop = 120;
         viewport.dispatchEvent(new Event("scroll"));
         const offsets: number[] = [];
@@ -1353,7 +1370,7 @@ for (const modifier of ["Meta", "Control"] as const) {
       ] as const) {
         const block = page.locator(`[data-guide-block="${id}"]`);
         await block.scrollIntoViewIfNeeded();
-        if (id === "part-0")
+        if (id === "part-0") {
           await block.locator("diffs-container").evaluate((element) => {
             let viewport = element.parentElement;
             while (
@@ -1362,13 +1379,16 @@ for (const modifier of ["Meta", "Control"] as const) {
                 viewport.scrollHeight > viewport.clientHeight &&
                 getComputedStyle(viewport).overflowY === "auto"
               )
-            )
+            ) {
               viewport = viewport.parentElement;
-            if (!viewport)
+            }
+            if (!viewport) {
               throw new Error("Missing guide code scroll viewport");
+            }
             viewport.scrollTop = viewport.scrollHeight;
             viewport.dispatchEvent(new Event("scroll"));
           });
+        }
         const token = block
           .locator(`[data-${side}] [data-line="${line}"] [data-char]`)
           .filter({ hasText: /^widget$/ });
@@ -1378,8 +1398,9 @@ for (const modifier of ["Meta", "Control"] as const) {
         await expect(token).toBeInViewport();
         // Let pointer activation and the virtualized header finish measuring.
         await token.evaluate(async () => {
-          for (let frame = 0; frame < 5; frame++)
+          for (let frame = 0; frame < 5; frame++) {
             await new Promise(requestAnimationFrame);
+          }
         });
         const before = await token.evaluate((el) => {
           const scroll: number[] = [];
@@ -1395,8 +1416,9 @@ for (const modifier of ["Meta", "Control"] as const) {
             if (
               parent.scrollHeight > parent.clientHeight &&
               /auto|scroll/.test(getComputedStyle(parent).overflowY)
-            )
+            ) {
               scroll.push(parent.scrollTop);
+            }
           }
           return { top: el.getBoundingClientRect().top, scroll };
         });
@@ -1446,15 +1468,16 @@ for (const modifier of ["Meta", "Control"] as const) {
             if (
               parent.scrollHeight > parent.clientHeight &&
               /auto|scroll/.test(getComputedStyle(parent).overflowY)
-            )
+            ) {
               scroll.push(parent.scrollTop);
+            }
           }
           return scroll;
         });
         expect(afterScroll).toHaveLength(before.scroll.length);
-        afterScroll.forEach((position, index) =>
-          expect(Math.abs(position - before.scroll[index])).toBeLessThan(2)
-        );
+        afterScroll.forEach((position, index) => {
+          expect(Math.abs(position - before.scroll[index])).toBeLessThan(2);
+        });
       }
     } finally {
       await session.close();
@@ -1474,8 +1497,9 @@ for (const state of ["done", "running"] as const) {
     const page = await context.newPage();
     const guideRequests: string[] = [];
     page.on("request", (request) => {
-      if (new URL(request.url()).pathname.startsWith("/api/guide/"))
+      if (new URL(request.url()).pathname.startsWith("/api/guide/")) {
         guideRequests.push(request.url());
+      }
     });
     const session = await review(
       page,
@@ -1495,7 +1519,9 @@ for (const state of ["done", "running"] as const) {
           .getByRole("button", { name: "Guided Review", exact: true })
           .click();
       };
-      if (state === "running") await openGuide();
+      if (state === "running") {
+        await openGuide();
+      }
       const heading = page.getByRole("heading", {
         name:
           state === "running"
@@ -1618,7 +1644,7 @@ for (const state of ["done", "running"] as const) {
 test.describe("mobile inline discussion layout", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  for (const overflow of ["scroll", "wrap"])
+  for (const overflow of ["scroll", "wrap"]) {
     test(`threads use the line-number gutter with ${overflow} in guided and regular reviews`, async ({
       page,
     }) => {
@@ -1665,13 +1691,14 @@ test.describe("mobile inline discussion layout", () => {
           })
         );
         for (const guided of [true, false]) {
-          if (!guided)
+          if (!guided) {
             await page
               .getByRole("button", {
                 name: "Back to the diff workspace",
                 exact: true,
               })
               .click();
+          }
           const scope = guided
             ? page.locator('[data-guide-block="a-main.ts"]')
             : page.locator("body");
@@ -1685,15 +1712,15 @@ test.describe("mobile inline discussion layout", () => {
               const code = el
                 .closest("diffs-container")!
                 .shadowRoot!.querySelector("[data-code]")!;
-              const pane = code.getBoundingClientRect(),
-                card = el.getBoundingClientRect();
+              const pane = code.getBoundingClientRect();
+              const card = el.getBoundingClientRect();
               const line = code.querySelector("[data-line]")!;
               const stage = el.closest<HTMLElement>(
                 "[data-pn-compact-review-shell]"
               )!;
               const right =
                 stage.getBoundingClientRect().right -
-                parseFloat(getComputedStyle(stage).paddingRight);
+                Number.parseFloat(getComputedStyle(stage).paddingRight);
               return {
                 overflow: code.parentElement!.getAttribute("data-overflow"),
                 threadLeft: Math.round(card.left - pane.left),
@@ -1710,8 +1737,9 @@ test.describe("mobile inline discussion layout", () => {
             linePadding: "0px",
           };
           const toggle = thread.getByRole("button", { name: /^Discussion/ });
-          if ((await toggle.getAttribute("aria-expanded")) === "true")
+          if ((await toggle.getAttribute("aria-expanded")) === "true") {
             await toggle.click();
+          }
           await expect.poll(insets).toEqual(expected);
           // The left edge of the toggle is inside the former line-number gutter.
           await toggle.click({ position: { x: 2, y: 8 } });
@@ -1733,6 +1761,7 @@ test.describe("mobile inline discussion layout", () => {
         await session.close();
       }
     });
+  }
 });
 
 test("opening a long inline thread lets the reader scroll the guided review", async ({
@@ -1822,7 +1851,7 @@ test("guided questions retain chapter context and file badges follow comments an
     if (route.request().method() === "POST") {
       submitted = route.request().postDataJSON();
       await route.fulfill({ status: 201, json: { thread: {} } });
-    } else
+    } else {
       await route.fulfill({
         json: {
           supported: true,
@@ -1860,6 +1889,7 @@ test("guided questions retain chapter context and file badges follow comments an
             : [],
         },
       });
+    }
   });
   const session = await review(page, false, 60, true, false, 1000, true);
   try {
@@ -1937,17 +1967,18 @@ test("guided questions retain chapter context and file badges follow comments an
   }
 });
 
-for (const singleFile of [false, true])
+for (const singleFile of [false, true]) {
   test(`search result navigation keeps the word highlighted in ${singleFile ? "a file tab" : "all files"}`, async ({
     page,
   }) => {
     const session = await review(page);
     try {
-      if (singleFile)
+      if (singleFile) {
         await page
           .locator(".file-tree-item")
           .filter({ hasText: "a-main.ts" })
           .click();
+      }
       await page.keyboard.press("ControlOrMeta+f");
       const search = page.getByPlaceholder("Search diff...");
       await search.fill("widget");
@@ -1975,10 +2006,11 @@ for (const singleFile of [false, true])
       await session.close();
     }
   });
+}
 
 // Revealing the first gap removes its separator. The method control must move
 // to a remaining gap, including when CodeView virtualizes the other lines.
-for (const mode of ["all", "file"] as const)
+for (const mode of ["all", "file"] as const) {
   test(`native context then full method expansion in ${mode} view`, async ({
     page,
   }) => {
@@ -1989,11 +2021,12 @@ for (const mode of ["all", "file"] as const)
         await page
           .getByRole("button", { name: "Unified", exact: true })
           .click();
-      } else
+      } else {
         await page
           .getByText("methods.py", { exact: true })
           .last()
           .scrollIntoViewIfNeeded();
+      }
       // methods.py is the last file; unlike a button-based locator this survives expansion.
       const viewer =
         mode === "file"
@@ -2030,6 +2063,7 @@ for (const mode of ["all", "file"] as const)
       await session.close();
     }
   });
+}
 
 // A focused guide must re-enable normal context controls when showing the full patch.
 test("guided full-file diff expands context and methods and returns to the focused excerpt", async ({
@@ -2057,9 +2091,12 @@ test("guided full-file diff expands context and methods and returns to the focus
           viewport.scrollHeight > viewport.clientHeight &&
           getComputedStyle(viewport).overflowY === "auto"
         )
-      )
+      ) {
         viewport = viewport.parentElement;
-      if (!viewport) throw new Error("Missing guide code scroll viewport");
+      }
+      if (!viewport) {
+        throw new Error("Missing guide code scroll viewport");
+      }
       viewport.scrollTop = viewport.scrollHeight;
       viewport.dispatchEvent(new Event("scroll"));
     });
@@ -2114,9 +2151,11 @@ test("focused guided excerpt starting inside a docstring highlights code after i
         .first()
         .evaluate((row, word) => {
           const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-          for (let node = walker.nextNode(); node; node = walker.nextNode())
-            if (node.textContent!.includes(word))
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (node.textContent!.includes(word)) {
               return getComputedStyle(node.parentElement!).color;
+            }
+          }
           return null;
         }, word);
     await expect
@@ -2180,7 +2219,7 @@ test("guided explanations render tables, emphasis and Mermaid using the editable
   }
 });
 
-for (const guided of [false, true])
+for (const guided of [false, true]) {
   test(`mobile file header saves viewed state in ${guided ? "guided" : "regular"} review`, async ({
     browser,
   }) => {
@@ -2209,9 +2248,9 @@ for (const guided of [false, true])
       const progress = () =>
         page.evaluate(async () => {
           const { snapshotId } = await (await fetch("/api/diff")).json();
-          return (
+          return await (
             await fetch(
-              "/api/review-progress?snapshot=" + encodeURIComponent(snapshotId)
+              `/api/review-progress?snapshot=${encodeURIComponent(snapshotId)}`
             )
           ).json();
         });
@@ -2233,6 +2272,7 @@ for (const guided of [false, true])
       await session.close();
     }
   });
+}
 
 test("focused guided Go blocks expand previous lines and named methods without a full-file prerequisite", async ({
   page,
@@ -2448,13 +2488,14 @@ test("a large source keeps changed lines navigable without sending all its folde
     const sizes: number[] = [];
     Object.assign(window, { reviewHighlightSizes: sizes });
     const post = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (
+    Worker.prototype.postMessage = function postMessage(
       ...args: Parameters<Worker["postMessage"]>
     ) {
       const request = args[0];
-      if (request?.type === "diff")
+      if (request?.type === "diff") {
         sizes.push(request.diff.additionLines.length);
-      return Reflect.apply(post, this, args);
+      }
+      Reflect.apply(post, this, args);
     };
   });
   const session = await review(page, false, 6500);

@@ -12,7 +12,7 @@ function scanImports(filename: string): {
   dynamic: Set<string>;
 } {
   const source = readFileSync(join(extensionDirectory, filename), "utf-8");
-  const imports = new Bun.Transpiler({ loader: "ts" }).scan(source).imports;
+  const { imports } = new Bun.Transpiler({ loader: "ts" }).scan(source);
   return {
     eager: new Set(
       imports

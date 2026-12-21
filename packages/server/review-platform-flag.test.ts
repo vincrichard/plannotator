@@ -42,12 +42,16 @@ function useTempDataDir(): void {
 
 afterEach(() => {
   if (dataDirSaved) {
-    if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-    else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+    if (savedDataDir === undefined) {
+      delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+    }
     dataDirSaved = false;
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 interface RunningReview {
@@ -56,7 +60,7 @@ interface RunningReview {
   waitForDecision(): Promise<Record<string, unknown>>;
 }
 
-const runtimes: Array<{ name: string; start: () => Promise<RunningReview> }> = [
+const runtimes: { name: string; start: () => Promise<RunningReview> }[] = [
   {
     name: "Bun review",
     start: () =>
@@ -65,7 +69,7 @@ const runtimes: Array<{ name: string; start: () => Promise<RunningReview> }> = [
         gitRef: "HEAD",
         origin: "claude-code",
         htmlContent: MINIMAL_HTML,
-      }) as unknown as Promise<RunningReview>,
+      }),
   },
   {
     name: "Pi review",
@@ -75,7 +79,7 @@ const runtimes: Array<{ name: string; start: () => Promise<RunningReview> }> = [
         gitRef: "HEAD",
         origin: "pi",
         htmlContent: MINIMAL_HTML,
-      }) as unknown as Promise<RunningReview>,
+      }),
   },
 ];
 

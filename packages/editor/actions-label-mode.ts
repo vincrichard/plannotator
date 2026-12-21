@@ -25,7 +25,11 @@ export function observeActionsLabelMode(
   };
 
   update();
-  const observer = new ResizeObserver((entries) => update(entries));
+  const observer = new ResizeObserver((entries) => {
+    update(entries);
+  });
   observer.observe(element, { box: "border-box" });
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+  };
 }

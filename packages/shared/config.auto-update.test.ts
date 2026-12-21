@@ -3,12 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  getServerConfig,
-  resolveAutoUpdate,
-  saveConfig,
-  type PlannotatorConfig,
-} from "./config";
+import { getServerConfig, resolveAutoUpdate, saveConfig } from "./config";
+import type { PlannotatorConfig } from "./config";
 
 describe("resolveAutoUpdate (#1634)", () => {
   test("defaults to off: absent key, garbage, and no env var", () => {
@@ -74,11 +70,16 @@ describe("resolveAutoUpdate (#1634)", () => {
       expect(getServerConfig(null).autoUpdate).toBe(true);
       expect(getServerConfig(null).autoUpdateEnv).toBe(false);
     } finally {
-      if (originalDataDir === undefined)
+      if (originalDataDir === undefined) {
         delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-      if (originalEnv === undefined) delete process.env.PLANNOTATOR_AUTO_UPDATE;
-      else process.env.PLANNOTATOR_AUTO_UPDATE = originalEnv;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+      }
+      if (originalEnv === undefined) {
+        delete process.env.PLANNOTATOR_AUTO_UPDATE;
+      } else {
+        process.env.PLANNOTATOR_AUTO_UPDATE = originalEnv;
+      }
       rmSync(tempDir, { recursive: true, force: true });
     }
   });

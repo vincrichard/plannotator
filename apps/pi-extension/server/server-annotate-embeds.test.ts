@@ -33,13 +33,21 @@ describe("pi annotate server: embedded local documents", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
-    if (savedHistoryFlag === undefined)
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
+    if (savedHistoryFlag === undefined) {
       delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
-    else process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    } else {
+      process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    }
   });
 
   // realpath: containment realpaths the root but keeps a missing target's

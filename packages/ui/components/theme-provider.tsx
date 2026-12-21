@@ -25,16 +25,14 @@ import {
   seedThemePair,
   setDefaultThemePair,
   themeSupportsHalf,
-  type ThemeHalf,
-  type ThemeInfo,
-  type ThemePair,
 } from "../utils/theme-registry";
+import type { ThemeHalf, ThemeInfo, ThemePair } from "../utils/theme-registry";
 import type { Mode } from "./theme-modes";
 
 // Kept here because published consumers already import Mode from ThemeProvider.
 export type { Mode } from "./theme-modes";
 
-type ThemeProviderState = {
+interface ThemeProviderState {
   // Mode (dark/light/system) — backward-compatible with old "theme" API
   theme: Mode;
   setTheme: (mode: Mode) => void;
@@ -56,7 +54,7 @@ type ThemeProviderState = {
    * changes nothing is worse than no knob.
    */
   manageFavicon: boolean;
-};
+}
 
 const ThemeProviderContext = createContext<ThemeProviderState>({
   theme: "dark",
@@ -86,16 +84,21 @@ function applyThemeClasses(
   if (
     el.classList.contains(themeClass) &&
     el.classList.contains("light") === wantLight
-  )
+  ) {
     return;
+  }
 
-  for (const cls of Array.from(el.classList)) {
-    if (cls.startsWith("theme-")) el.classList.remove(cls);
+  for (const cls of [...el.classList]) {
+    if (cls.startsWith("theme-")) {
+      el.classList.remove(cls);
+    }
   }
   el.classList.remove("light");
 
   el.classList.add(themeClass);
-  if (wantLight) el.classList.add("light");
+  if (wantLight) {
+    el.classList.add("light");
+  }
 }
 
 /** Read system preference synchronously */
@@ -168,17 +171,21 @@ export function ThemeProvider({
 
   const storePair = useConfigValue("themePair");
   const pair = pendingSeed.current ?? storePair;
-  const mode = pair.mode;
+  const { mode } = pair;
   const faviconStyle = useConfigValue("faviconStyle");
 
   useEffect(() => {
-    if (!manageFavicon) return;
-    if (typeof document === "undefined") return;
+    if (!manageFavicon) {
+      return;
+    }
+    if (typeof document === "undefined") {
+      return;
+    }
     let link = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!link) {
       link = document.createElement("link");
       link.rel = "icon";
-      document.head.appendChild(link);
+      document.head.append(link);
     }
     if (faviconStyle === "classic") {
       link.type = "image/svg+xml";
@@ -197,7 +204,9 @@ export function ThemeProvider({
   // theme from any cookie-less visit.
   useEffect(() => {
     const seed = pendingSeed.current;
-    if (!seed) return;
+    if (!seed) {
+      return;
+    }
     pendingSeed.current = null;
     configStore.seed("themePair", seed);
     setSeedApplied(true);
@@ -219,8 +228,12 @@ export function ThemeProvider({
     // Applied from inside `beforeprint`, because the print snapshot is taken
     // before React would flush the state update below. The re-render then
     // applies the same classes, so the two can never disagree.
-    onEnter: () => printThemeRef.current.enter(),
-    onExit: () => printThemeRef.current.exit(),
+    onEnter: () => {
+      printThemeRef.current.enter();
+    },
+    onExit: () => {
+      printThemeRef.current.exit();
+    },
   });
 
   // Keep the OS-resolved preference separate from the half it selects.
@@ -237,8 +250,12 @@ export function ThemeProvider({
     applyThemeClasses(theme, resolveThemeMode(theme, half));
   }, []);
   printThemeRef.current = {
-    enter: () => applyHalf("light"),
-    exit: () => applyHalf(screenPreferredMode),
+    enter: () => {
+      applyHalf("light");
+    },
+    exit: () => {
+      applyHalf(screenPreferredMode);
+    },
   };
 
   // Read by the legacy setColorTheme, which must target the half on screen
@@ -269,16 +286,22 @@ export function ThemeProvider({
   // [P2 fix] Listen for system theme changes AND re-read current value when
   // entering system mode (OS may have changed while pinned to explicit mode)
   useEffect(() => {
-    if (mode !== "system") return;
+    if (mode !== "system") {
+      return;
+    }
 
     // Sync immediately — OS preference may have changed since we last checked
     setSystemIsLight(getSystemIsLight());
 
     const mediaQuery = window.matchMedia("(prefers-color-scheme: light)");
-    const handleChange = () => setSystemIsLight(mediaQuery.matches);
+    const handleChange = () => {
+      setSystemIsLight(mediaQuery.matches);
+    };
 
     mediaQuery.addEventListener("change", handleChange);
-    return () => mediaQuery.removeEventListener("change", handleChange);
+    return () => {
+      mediaQuery.removeEventListener("change", handleChange);
+    };
   }, [mode]);
 
   const setMode = useCallback((newMode: Mode) => {
@@ -290,7 +313,9 @@ export function ThemeProvider({
 
   /** Assign one palette to one half of the pair. */
   const setHalfTheme = useCallback((half: ThemeHalf, newTheme: string) => {
-    if (!themeSupportsHalf(newTheme, half)) return;
+    if (!themeSupportsHalf(newTheme, half)) {
+      return;
+    }
     configStore.set("themePair", {
       ...configStore.get("themePair"),
       [half]: newTheme,

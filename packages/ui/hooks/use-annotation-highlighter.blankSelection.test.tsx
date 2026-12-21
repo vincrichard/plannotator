@@ -24,19 +24,19 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useRef, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 
 const hasDom = typeof document !== "undefined";
 
 // web-highlighter reads `window` at module-eval time; import lazily (the same
 // pattern every DOM-gated sibling of this hook uses).
 const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const useAnnotationHighlighter =
-  mod?.useAnnotationHighlighter as (typeof import("./use-annotation-highlighter"))["useAnnotationHighlighter"];
+const useAnnotationHighlighter = mod?.useAnnotationHighlighter;
 type Report = import("./use-annotation-highlighter").AnnotationRestoreReport;
 
 const FIRST = "First paragraph alpha.";
@@ -71,7 +71,7 @@ function Harness({
     onAddAnnotation: onAdd,
     onRestoreReport: onReport,
   });
-  hookRef.current = hook as unknown as HookHandle;
+  hookRef.current = hook;
   return (
     <div ref={containerRef}>
       <p data-block-id="block-1">{FIRST}</p>
@@ -87,7 +87,7 @@ let errorListener: ((event: Event) => void) | null = null;
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
@@ -97,7 +97,9 @@ afterEach(async () => {
     window.removeEventListener("error", errorListener);
     errorListener = null;
   }
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 interface Mounted {
@@ -113,13 +115,13 @@ async function mount(
   annotations: Annotation[] = []
 ): Promise<Mounted> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const added: Annotation[] = [];
   const reports: Report[] = [];
   const hook: { current: HookHandle | null } = { current: null };
   root = createRoot(host);
   await act(async () => {
-    root!.render(
+    root.render(
       <Harness
         mode={mode}
         onAdd={(ann) => added.push(ann)}
@@ -168,7 +170,7 @@ const select = (
   const range = document.createRange();
   range.setStart(start, startOffset);
   range.setEnd(end, endOffset);
-  const selection = window.getSelection()!;
+  const selection = window.getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
   return selection;
@@ -194,9 +196,9 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       // non-collapsed selection that starts at the end of one block's text and
       // ends at the start of the next one's, carrying only the break between.
       const selection = select(
-        first.firstChild!,
+        first.firstChild,
         FIRST.length,
-        second.firstChild!,
+        second.firstChild,
         0
       );
       expect(selection.isCollapsed).toBe(false);
@@ -205,9 +207,9 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       await pointerEnd(container);
 
       expect(added).toEqual([]);
-      expect(hook.current!.commentPopover).toBeNull();
-      expect(hook.current!.toolbarState).toBeNull();
-      expect(hook.current!.quickLabelPicker).toBeNull();
+      expect(hook.current.commentPopover).toBeNull();
+      expect(hook.current.toolbarState).toBeNull();
+      expect(hook.current.quickLabelPicker).toBeNull();
       // Before the guard the library painted one empty <mark> per block.
       expect(container.querySelectorAll("mark").length).toBe(0);
       expect(uncaught).toEqual([]);
@@ -221,7 +223,7 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       // path from the boundary gesture to a stored `originalText: "\n"`.
       const { container, added, uncaught } = await mount("redline");
       const { first, second } = paragraphs(container);
-      select(first.firstChild!, FIRST.length, second.firstChild!, 0);
+      select(first.firstChild, FIRST.length, second.firstChild, 0);
 
       await pointerEnd(container);
 
@@ -240,7 +242,7 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       // `endOffset === childNodes.length` is legal in the DOM and is what a
       // browser reports for a double-click at the end of the last block.
       const selection = select(
-        first.firstChild!,
+        first.firstChild,
         0,
         first,
         first.childNodes.length
@@ -266,10 +268,10 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       const { container, added, uncaught } = await mount("selection");
       const { second } = paragraphs(container);
       const outside = document.createElement("div");
-      container.parentElement!.appendChild(outside);
+      container.parentElement.append(outside);
       expect(container.contains(outside)).toBe(false);
 
-      select(second.firstChild!, SECOND.length, outside, 0);
+      select(second.firstChild, SECOND.length, outside, 0);
       await pointerEnd(container);
 
       expect(uncaught).toEqual([]);
@@ -286,12 +288,12 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       // of a whole-paragraph selection, unchanged by this fix.
       const { container, added, uncaught } = await mount("redline");
       const { first } = paragraphs(container);
-      select(first.firstChild!, 0, first.firstChild!, FIRST.length);
+      select(first.firstChild, 0, first.firstChild, FIRST.length);
 
       await pointerEnd(container);
 
       expect(added.length).toBe(1);
-      const ann = added[0]!;
+      const ann = added[0];
       expect(ann.originalText).toBe(FIRST);
       expect(ann.type).toBe(AnnotationType.DELETION);
       expect(ann.blockId).toBe("block-1");
@@ -323,7 +325,7 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       // drop those everyday selections.
       const { container, added, uncaught } = await mount("redline");
       const { first, second } = paragraphs(container);
-      const selection = select(first.firstChild!, 0, second, 0);
+      const selection = select(first.firstChild, 0, second, 0);
       expect(selection.isCollapsed).toBe(false);
       // Read before the gesture: committing in redline mode clears the selection.
       const quote = selection.toString();
@@ -332,7 +334,7 @@ describe("useAnnotationHighlighter: a selection with nothing to quote (#881)", (
       await pointerEnd(container);
 
       expect(added.length).toBe(1);
-      expect(added[0]!.originalText).toBe(quote);
+      expect(added[0].originalText).toBe(quote);
       expect(uncaught).toEqual([]);
     }
   );
@@ -373,20 +375,20 @@ describe("useAnnotationHighlighter: restoring a stored blank quote (#881)", () =
       );
 
       await act(async () => {
-        hook.current!.applyAnnotations(annotations);
+        hook.current.applyAnnotations(annotations);
         await new Promise((r) => setTimeout(r, 20));
       });
 
       const last = reports[reports.length - 1];
       expect(last).toBeDefined();
-      expect(last!.attempted).not.toContain(BLANK_ROW.id);
-      expect(last!.unanchored).not.toContain(BLANK_ROW.id);
+      expect(last.attempted).not.toContain(BLANK_ROW.id);
+      expect(last.unanchored).not.toContain(BLANK_ROW.id);
       expect(
         container.querySelector(`[data-bind-id="${BLANK_ROW.id}"]`)
       ).toBeNull();
       // The valid row beside it is untouched by the skip.
-      expect(last!.attempted).toContain(REAL_ROW.id);
-      expect(last!.unanchored).not.toContain(REAL_ROW.id);
+      expect(last.attempted).toContain(REAL_ROW.id);
+      expect(last.unanchored).not.toContain(REAL_ROW.id);
       expect(
         container.querySelector(`[data-bind-id="${REAL_ROW.id}"]`)?.textContent
       ).toBe(SECOND);

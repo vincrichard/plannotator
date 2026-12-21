@@ -2,8 +2,8 @@ import {
   inboxAttachmentKindLabel,
   isInboxAnnotatableKind,
   readInboxAttachmentKind,
-  type InboxAttachmentState,
 } from "@plannotator/core/inbox-types";
+import type { InboxAttachmentState } from "@plannotator/core/inbox-types";
 import { useState } from "react";
 
 import {
@@ -14,24 +14,30 @@ import {
   WIDE_IMAGE_RATIO,
 } from "../attachments";
 import { formatBytes, plural, shortTime, whenTime } from "../format";
-import { Icon, type IconName } from "../icons";
+import { Icon } from "../icons";
+import type { IconName } from "../icons";
 import { FileName } from "./file-name";
 
 /** The icon a tile (and the stepper's list) shows for a file of this kind. */
 export function iconOf(attachment: InboxAttachmentState): IconName {
   switch (readInboxAttachmentKind(attachment.kind)) {
     case "html":
-    case "code":
+    case "code": {
       return "code";
+    }
     case "mermaid":
-    case "graphviz":
+    case "graphviz": {
       return "diagram";
-    case "image":
+    }
+    case "image": {
       return "photo";
-    case "file":
+    }
+    case "file": {
       return "cube";
-    default:
+    }
+    default: {
       return "doc";
+    }
   }
 }
 
@@ -42,8 +48,9 @@ function sizeLine(attachment: InboxAttachmentState): string {
     readInboxAttachmentKind(attachment.kind) === "image" &&
     attachment.width &&
     attachment.height
-  )
+  ) {
     return `${attachment.width} × ${attachment.height}, ${size}`;
+  }
   return `${inboxAttachmentKindLabel(attachment.kind, attachment.name, attachment.media_type)}, ${size}`;
 }
 
@@ -53,10 +60,11 @@ export function changedLine(
   short = false
 ): string | null {
   if (attachment.unavailable) {
-    if (short)
+    if (short) {
       return attachment.unavailable.code === "attachment_missing"
         ? "No longer on disk"
         : "Changed type";
+    }
     return attachment.unavailable.code === "attachment_missing"
       ? "No longer on disk; the sent version opens"
       : "Changed type; the sent version opens";
@@ -93,7 +101,9 @@ export function ImageGallery({
   annotationCounts: ReadonlyMap<string, number>;
   onOpen: (attachment: InboxAttachmentState) => void;
 }) {
-  if (images.length === 0) return null;
+  if (images.length === 0) {
+    return null;
+  }
   return (
     <div className="ib-gallery" data-image-gallery="">
       {images.map((image) => (
@@ -144,7 +154,9 @@ function GalleryImage({
         flex: `${shown} 1 ${Math.round(shown * 160)}px`,
         maxWidth: `min(100%, ${Math.round(shown * 230)}px)`,
       }}
-      onClick={() => onOpen(image)}
+      onClick={() => {
+        onOpen(image);
+      }}
       aria-label={label}
       data-gallery-image={image.id}
       data-attachment-name={image.name}
@@ -168,13 +180,16 @@ function GalleryImage({
             draggable={false}
             onLoad={(event) => {
               const img = event.currentTarget;
-              if (img.naturalWidth > 0 && img.naturalHeight > 0)
+              if (img.naturalWidth > 0 && img.naturalHeight > 0) {
                 setNatural({
                   width: img.naturalWidth,
                   height: img.naturalHeight,
                 });
+              }
             }}
-            onError={() => setFailed(true)}
+            onError={() => {
+              setFailed(true);
+            }}
           />
         )}
         {count > 0 && <span className="ib-gal-count">{count}</span>}
@@ -213,7 +228,9 @@ export function AttachmentTiles({
   /** Where the tiles sit: at the foot of the message (with their heading and the image gallery), or in the header's band. */
   placement?: "foot" | "header";
 }) {
-  if (attachments.length === 0) return null;
+  if (attachments.length === 0) {
+    return null;
+  }
   const header = placement === "header";
   const images = header
     ? []
@@ -317,7 +334,9 @@ export function AttachmentTiles({
               type="button"
               className={`ib-att-t${isOpen ? " ib-open-beside" : ""}`}
               key={attachment.id}
-              onClick={() => onOpen(attachment)}
+              onClick={() => {
+                onOpen(attachment);
+              }}
               aria-label={
                 isOpen
                   ? `${attachment.name}, open beside the thread`

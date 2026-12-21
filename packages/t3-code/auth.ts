@@ -14,11 +14,13 @@ import {
   Client,
   StreamableHTTPClientTransport,
   UnauthorizedError,
-  type OAuthClientProvider,
-  type OAuthClientMetadata,
-  type OAuthDiscoveryState,
-  type StoredOAuthClientInformation,
-  type StoredOAuthTokens,
+} from "@modelcontextprotocol/client";
+import type {
+  OAuthClientProvider,
+  OAuthClientMetadata,
+  OAuthDiscoveryState,
+  StoredOAuthClientInformation,
+  StoredOAuthTokens,
 } from "@modelcontextprotocol/client";
 
 interface Credentials {
@@ -55,19 +57,23 @@ export class T3Credentials {
   }
 
   read(): Credentials | undefined {
-    if (!existsSync(this.path)) return undefined;
-    const value = JSON.parse(readFileSync(this.path, "utf8")) as Credentials;
+    if (!existsSync(this.path)) {
+      return undefined;
+    }
+    const value = JSON.parse(readFileSync(this.path, "utf-8")) as Credentials;
     if (
       value.endpoint !== this.endpoint.href ||
       typeof value.epoch !== "string"
-    )
+    ) {
       throw new Error("T3 credential scope does not match this endpoint.");
+    }
     if (
       value.tokens &&
       (typeof value.tokens.access_token !== "string" ||
         typeof value.tokens.token_type !== "string")
-    )
+    ) {
       throw new Error("Invalid saved T3 credentials; run login again.");
+    }
     return value;
   }
 
@@ -79,14 +85,16 @@ export class T3Credentials {
 
   /** Delete the saved grant (`plannotator t3 logout`). True when there was one. */
   forget(): boolean {
-    if (!existsSync(this.path)) return false;
+    if (!existsSync(this.path)) {
+      return false;
+    }
     rmSync(this.path, { force: true });
     return true;
   }
 }
 
 export class T3OAuthProvider implements OAuthClientProvider {
-  private credentials: Credentials;
+  private readonly credentials: Credentials;
   private verifier = "";
   private discovery: OAuthDiscoveryState | undefined;
   readonly expectedState = randomBytes(32).toString("base64url");
@@ -131,7 +139,9 @@ export class T3OAuthProvider implements OAuthClientProvider {
     this.verifier = verifier;
   }
   codeVerifier(): string {
-    if (!this.verifier) throw new Error("No pending T3 authorization.");
+    if (!this.verifier) {
+      throw new Error("No pending T3 authorization.");
+    }
     return this.verifier;
   }
   discoveryState(): OAuthDiscoveryState | undefined {
@@ -146,10 +156,18 @@ export class T3OAuthProvider implements OAuthClientProvider {
   invalidateCredentials(
     scope: "all" | "client" | "tokens" | "verifier" | "discovery"
   ): void {
-    if (scope === "all" || scope === "client") delete this.credentials.client;
-    if (scope === "all" || scope === "tokens") delete this.credentials.tokens;
-    if (scope === "all" || scope === "verifier") this.verifier = "";
-    if (scope === "all" || scope === "discovery") this.discovery = undefined;
+    if (scope === "all" || scope === "client") {
+      delete this.credentials.client;
+    }
+    if (scope === "all" || scope === "tokens") {
+      delete this.credentials.tokens;
+    }
+    if (scope === "all" || scope === "verifier") {
+      this.verifier = "";
+    }
+    if (scope === "all" || scope === "discovery") {
+      this.discovery = undefined;
+    }
   }
 }
 
@@ -176,15 +194,17 @@ export async function loginT3(
     port: 0,
     async fetch(request) {
       const url = new URL(request.url);
-      if (url.pathname !== "/callback" || request.method !== "GET")
+      if (url.pathname !== "/callback" || request.method !== "GET") {
         return new Response("Not found", { status: 404 });
+      }
       if (
         url.host !== `127.0.0.1:${callback.port}` ||
         !provider ||
         url.searchParams.get("state") !== provider.expectedState ||
         used
-      )
+      ) {
         return new Response("Invalid authorization state", { status: 403 });
+      }
       used = true;
       try {
         await transport.finishAuth(url.searchParams);
@@ -206,10 +226,9 @@ export async function loginT3(
       }
     },
   });
-  const timer = setTimeout(
-    () => rejectLogin(new Error("T3 login timed out.")),
-    timeoutMs
-  );
+  const timer = setTimeout(() => {
+    rejectLogin(new Error("T3 login timed out."));
+  }, timeoutMs);
   const client = new Client({ name: "plannotator-t3", version: "0.0.1" });
   try {
     provider = new T3OAuthProvider(
@@ -224,10 +243,14 @@ export async function loginT3(
     try {
       await client.connect(transport);
     } catch (error) {
-      if (!(error instanceof UnauthorizedError)) throw error;
+      if (!(error instanceof UnauthorizedError)) {
+        throw error;
+      }
       await completed;
     }
-    if (!store.token()) throw new Error("T3 did not return an OAuth grant.");
+    if (!store.token()) {
+      throw new Error("T3 did not return an OAuth grant.");
+    }
   } finally {
     clearTimeout(timer);
     callback.stop(false);

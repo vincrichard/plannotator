@@ -31,14 +31,18 @@ function ReviewMarkdownViewControl({
   touch: boolean;
 }) {
   const preview = useReviewStateOptional()?.markdownPreview;
-  if (!preview) return null;
+  if (!preview) {
+    return null;
+  }
   return (
     <MarkdownViewMenu
       filePath={file.path}
       view={preview.viewOf(file.path)}
       views={preview.viewsFor(file)}
       status={file.status}
-      onChoose={(view) => preview.choose(file.path, view)}
+      onChoose={(view) => {
+        preview.choose(file.path, view);
+      }}
       iconOnly={iconOnly}
       touch={touch}
       disabledReason={preview.lockReason(file.path)}
@@ -53,10 +57,10 @@ export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
   // its files folded — the description gives the "what/why", the collapsed
   // file list the shape, and each file expands on demand. The card rides
   // INSIDE the scroller (leadingContent), so it scrolls away with the diff.
-  const commitInfo = state.commitInfo;
+  const { commitInfo } = state;
   // Before/After previews for changed images (#1598), only when the server
   // advertised it. Stable per snapshot so header slots do not churn.
-  const snapshotId = state.snapshotId;
+  const { snapshotId } = state;
   const compact = state.isCompactTouchLayout;
   const renderImagePreview = useMemo(
     () =>
@@ -93,7 +97,7 @@ export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
   // file). The card fetches its own contents, lazily, when CodeView mounts
   // its header slot.
   const preview = state.markdownPreview;
-  const reviewBase = state.reviewBase;
+  const { reviewBase } = state;
   const reviewSnapshotId = state.feedbackDiffContext?.snapshotId;
   const imagesAvailable = state.imagePreviewAvailable === true;
   const markdownPreview = useMemo(

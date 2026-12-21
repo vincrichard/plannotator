@@ -114,17 +114,29 @@ const REVIEW_STATE_STYLES: Record<
 // ---------------------------------------------------------------------------
 
 function formatRelativeTime(iso: string): string {
-  if (!iso) return "";
+  if (!iso) {
+    return "";
+  }
   const then = new Date(iso).getTime();
-  if (isNaN(then)) return "";
+  if (isNaN(then)) {
+    return "";
+  }
   const diff = Date.now() - then;
-  const minutes = Math.floor(diff / 60000);
+  const minutes = Math.floor(diff / 60_000);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  if (hours < 24) return `${hours}h ago`;
-  if (days < 30) return `${days}d ago`;
+  if (minutes < 1) {
+    return "just now";
+  }
+  if (minutes < 60) {
+    return `${minutes}m ago`;
+  }
+  if (hours < 24) {
+    return `${hours}h ago`;
+  }
+  if (days < 30) {
+    return `${days}d ago`;
+  }
   return new Date(iso).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
@@ -132,31 +144,42 @@ function formatRelativeTime(iso: string): string {
 }
 
 function getEntryTime(entry: TimelineEntry): string {
-  if (entry.kind === "comment") return entry.data.createdAt;
-  if (entry.kind === "review") return entry.data.submittedAt;
+  if (entry.kind === "comment") {
+    return entry.data.createdAt;
+  }
+  if (entry.kind === "review") {
+    return entry.data.submittedAt;
+  }
   return entry.data.comments[0]?.createdAt ?? "";
 }
 
 function getEntryAuthor(entry: TimelineEntry): string {
-  if (entry.kind === "thread") return entry.data.comments[0]?.author ?? "";
+  if (entry.kind === "thread") {
+    return entry.data.comments[0]?.author ?? "";
+  }
   return entry.data.author;
 }
 
 function getEntryBody(entry: TimelineEntry): string {
-  if (entry.kind === "thread")
+  if (entry.kind === "thread") {
     return entry.data.comments.map((c) => c.body).join(" ");
+  }
   return entry.data.body;
 }
 
 /** True when the entry's author is a bot (threads key off the first comment). */
 function entryIsBot(entry: TimelineEntry): boolean {
-  if (entry.kind === "thread") return entry.data.comments[0]?.isBot === true;
+  if (entry.kind === "thread") {
+    return entry.data.comments[0]?.isBot === true;
+  }
   return entry.data.isBot === true;
 }
 
 /** Author avatar URL for the entry (threads key off the first comment). */
 function getEntryAvatar(entry: TimelineEntry): string | undefined {
-  if (entry.kind === "thread") return entry.data.comments[0]?.avatarUrl;
+  if (entry.kind === "thread") {
+    return entry.data.comments[0]?.avatarUrl;
+  }
   return entry.data.avatarUrl;
 }
 
@@ -175,7 +198,9 @@ function matchesSearch(entry: TimelineEntry, query: string): boolean {
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
-  if (!target || !(target instanceof HTMLElement)) return false;
+  if (!target || !(target instanceof HTMLElement)) {
+    return false;
+  }
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
 }
@@ -300,22 +325,30 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
 
     // --- Scroll to selected ---
     useEffect(() => {
-      if (!selectedId || !containerRef.current) return;
+      if (!selectedId || !containerRef.current) {
+        return;
+      }
       const el = containerRef.current.querySelector(
         `[data-comment-id="${CSS.escape(selectedId)}"]`
       );
-      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
     }, [selectedId]);
 
     // --- Reveal a comment from the sidebar (clicking a "PR comment" annotation) ---
     // Select + un-collapse + scroll. The token bumps per click, so re-selecting the
     // same comment re-scrolls even though selectedId doesn't change.
     useEffect(() => {
-      if (!commentScrollTarget) return;
+      if (!commentScrollTarget) {
+        return;
+      }
       const { commentId } = commentScrollTarget;
       setSelectedId(commentId);
       setCollapsedIds((prev) => {
-        if (!prev.has(commentId)) return prev;
+        if (!prev.has(commentId)) {
+          return prev;
+        }
         const next = new Set(prev);
         next.delete(commentId);
         return next;
@@ -343,15 +376,20 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
       };
 
       window.addEventListener("keydown", handler);
-      return () => window.removeEventListener("keydown", handler);
+      return () => {
+        window.removeEventListener("keydown", handler);
+      };
     }, []);
 
     // --- Collapse helpers ---
     const toggleCollapsed = useCallback((id: string) => {
       setCollapsedIds((prev) => {
         const next = new Set(prev);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
+        if (next.has(id)) {
+          next.delete(id);
+        } else {
+          next.add(id);
+        }
         return next;
       });
     }, []);
@@ -360,7 +398,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
       setCollapsedIds(new Set(displayTimeline.map((e) => e.data.id)));
     }, [displayTimeline]);
 
-    const expandAll = useCallback(() => setCollapsedIds(new Set()), []);
+    const expandAll = useCallback(() => {
+      setCollapsedIds(new Set());
+    }, []);
 
     // --- Search input keyboard ---
     const handleSearchKeyDown = useCallback(
@@ -464,7 +504,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
               <input
                 ref={searchInputRef}
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                }}
                 onKeyDown={handleSearchKeyDown}
                 placeholder="Search comments..."
                 className="bg-muted text-foreground placeholder:text-muted-foreground/40 focus:ring-primary/50 h-7 w-full rounded-md pr-20 pl-8 text-xs focus:ring-1 focus:outline-none"
@@ -477,7 +519,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                 )}
                 {searchQuery && (
                   <button
-                    onClick={() => setSearchQuery("")}
+                    onClick={() => {
+                      setSearchQuery("");
+                    }}
                     className="text-muted-foreground hover:text-foreground rounded p-0.5 transition-colors"
                   >
                     <svg
@@ -563,12 +607,16 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                       <FilterSwitch
                         label="Resolved threads"
                         checked={!hideResolved}
-                        onChange={() => setHideResolved((v) => !v)}
+                        onChange={() => {
+                          setHideResolved((v) => !v);
+                        }}
                       />
                       <FilterSwitch
                         label="Outdated threads"
                         checked={!hideOutdated}
-                        onChange={() => setHideOutdated((v) => !v)}
+                        onChange={() => {
+                          setHideOutdated((v) => !v);
+                        }}
                       />
 
                       {humanAuthors.length > 0 && (
@@ -581,7 +629,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                             <div className="flex items-center gap-1.5 text-[10px]">
                               <button
                                 type="button"
-                                onClick={() => setExcludedAuthors(new Set())}
+                                onClick={() => {
+                                  setExcludedAuthors(new Set());
+                                }}
                                 className="text-primary hover:underline"
                               >
                                 All
@@ -591,9 +641,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                               </span>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setExcludedAuthors(new Set(humanAuthors))
-                                }
+                                onClick={() => {
+                                  setExcludedAuthors(new Set(humanAuthors));
+                                }}
                                 className="text-primary hover:underline"
                               >
                                 None
@@ -610,14 +660,17 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                                     : author
                                 }
                                 checked={!excludedAuthors.has(author)}
-                                onChange={() =>
+                                onChange={() => {
                                   setExcludedAuthors((prev) => {
                                     const next = new Set(prev);
-                                    if (next.has(author)) next.delete(author);
-                                    else next.add(author);
+                                    if (next.has(author)) {
+                                      next.delete(author);
+                                    } else {
+                                      next.add(author);
+                                    }
                                     return next;
-                                  })
-                                }
+                                  });
+                                }}
                               />
                             ))}
                           </div>
@@ -632,13 +685,17 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
             {/* Sort + collapse */}
             <div className="flex flex-shrink-0 items-center gap-1">
               <button
-                onClick={() => setSortNewestFirst((v) => !v)}
+                onClick={() => {
+                  setSortNewestFirst((v) => !v);
+                }}
                 className="bg-muted text-muted-foreground hover:text-foreground inline-flex h-7 items-center rounded-md px-2 text-xs transition-colors"
               >
                 {sortNewestFirst ? "Newest" : "Oldest"}
               </button>
               <button
-                onClick={() => (allCollapsed ? expandAll() : collapseAll())}
+                onClick={() => {
+                  allCollapsed ? expandAll() : collapseAll();
+                }}
                 className="bg-muted text-muted-foreground hover:text-foreground inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors"
                 title={allCollapsed ? "Expand all" : "Collapse all"}
               >
@@ -682,7 +739,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                 </div>
               ) : (
                 displayTimeline.map((entry) => {
-                  const id = entry.data.id;
+                  const { id } = entry.data;
                   const isSelected = selectedId === id;
                   const isCollapsed = collapsedIds.has(id);
 
@@ -693,15 +750,19 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                         thread={entry.data}
                         isSelected={isSelected}
                         isCollapsed={isCollapsed}
-                        onSelect={() => setSelectedId(isSelected ? null : id)}
-                        onToggleCollapse={() => toggleCollapsed(id)}
+                        onSelect={() => {
+                          setSelectedId(isSelected ? null : id);
+                        }}
+                        onToggleCollapse={() => {
+                          toggleCollapsed(id);
+                        }}
                         onAnnotate={handleAnnotate}
                       />
                     );
                   }
 
                   const isReview = entry.kind === "review";
-                  const review = isReview ? (entry.data as PRReview) : null;
+                  const review = isReview ? entry.data : null;
                   const style =
                     review && review.state !== "COMMENTED"
                       ? (REVIEW_STATE_STYLES[review.state] ?? null)
@@ -711,7 +772,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                     <div
                       key={id}
                       data-comment-id={id}
-                      onClick={() => setSelectedId(isSelected ? null : id)}
+                      onClick={() => {
+                        setSelectedId(isSelected ? null : id);
+                      }}
                       className={`group/card bg-card cursor-pointer rounded-lg border px-3 py-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors ${
                         isSelected
                           ? "border-primary/30 bg-primary/5 ring-primary/10 ring-1"
@@ -775,8 +838,8 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
                         <PRCommentLinkActions
                           url={
                             entry.kind === "comment"
-                              ? (entry.data as PRComment).url
-                              : (entry.data as PRReview).url
+                              ? entry.data.url
+                              : entry.data.url
                           }
                           body={entry.data.body}
                           commentId={id}
@@ -811,7 +874,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
               );
               setAnnotating(null);
             }}
-            onClose={() => setAnnotating(null)}
+            onClose={() => {
+              setAnnotating(null);
+            }}
             onAskAI={onAskAIForComment}
             askAIContext={{
               kind: "selection",
@@ -846,7 +911,9 @@ function ThreadCard({
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const first = thread.comments[0];
-  if (!first) return null;
+  if (!first) {
+    return null;
+  }
   const replies = thread.comments.slice(1);
   const isDimmed = thread.isResolved || thread.isOutdated;
   const lineLabel =
@@ -1036,7 +1103,9 @@ function PRCommentLinkActions({
   author?: string;
   onAnnotate?: AnnotateFn;
 }) {
-  if (!url && !body && !onAnnotate) return null;
+  if (!url && !body && !onAnnotate) {
+    return null;
+  }
 
   return (
     <div className="border-border/20 mt-2 flex items-center justify-end gap-1 border-t pt-2 opacity-0 transition-opacity duration-100 group-hover/card:opacity-100">
@@ -1070,7 +1139,9 @@ function PRCommentLinkActions({
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+          }}
           className="text-muted-foreground hover:text-foreground hover:bg-muted/30 flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] transition-colors"
         >
           <svg

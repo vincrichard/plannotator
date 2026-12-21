@@ -63,10 +63,12 @@ const TOKEN_RE = new RegExp(
 function tokenize(html: string): Token[] {
   const tokens: Token[] = [];
   const matches = html.match(TOKEN_RE);
-  if (!matches) return tokens;
+  if (!matches) {
+    return tokens;
+  }
   for (const value of matches) {
     let kind: TokenKind;
-    if (value[0] === "<") {
+    if (value.startsWith("<")) {
       kind = "tag";
     } else if (/^\s+$/.test(value)) {
       kind = "space";
@@ -111,11 +113,13 @@ export function htmlDiff(oldHtml: string, newHtml: string): string {
   const out: string[] = [];
 
   for (const part of parts) {
-    const tokens = part.value as Token[];
+    const tokens = part.value;
 
     if (!part.added && !part.removed) {
       // Equal run: emit verbatim.
-      for (const t of tokens) out.push(t.value);
+      for (const t of tokens) {
+        out.push(t.value);
+      }
       continue;
     }
 
@@ -125,10 +129,14 @@ export function htmlDiff(oldHtml: string, newHtml: string): string {
       // avoid noisy <del> wrappers around invisible content.
       let buffer: Token[] = [];
       const flush = () => {
-        if (buffer.length === 0) return;
+        if (buffer.length === 0) {
+          return;
+        }
         if (!isAllWhitespace(buffer)) {
           out.push('<del class="plannotator-diff">');
-          for (const t of buffer) out.push(t.value);
+          for (const t of buffer) {
+            out.push(t.value);
+          }
           out.push("</del>");
         }
         // else: removed whitespace-only run is dropped.
@@ -151,13 +159,19 @@ export function htmlDiff(oldHtml: string, newHtml: string): string {
     // contiguous text runs in a single <ins>, keeping tags outside the wrapper.
     let buffer: Token[] = [];
     const flush = () => {
-      if (buffer.length === 0) return;
+      if (buffer.length === 0) {
+        return;
+      }
       if (isAllWhitespace(buffer)) {
         // Added whitespace-only run: emit verbatim, no <ins> noise.
-        for (const t of buffer) out.push(t.value);
+        for (const t of buffer) {
+          out.push(t.value);
+        }
       } else {
         out.push('<ins class="plannotator-diff">');
-        for (const t of buffer) out.push(t.value);
+        for (const t of buffer) {
+          out.push(t.value);
+        }
         out.push("</ins>");
       }
       buffer = [];

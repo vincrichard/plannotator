@@ -6,11 +6,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import {
-  computePlanDiff,
-  foldUnchangedPlanDiff,
-  type PlanDiffBlock,
-} from "./plan-diff-engine";
+import { computePlanDiff, foldUnchangedPlanDiff } from "./plan-diff-engine";
+import type { PlanDiffBlock } from "./plan-diff-engine";
 
 type Ranges = Pick<
   PlanDiffBlock,
@@ -20,8 +17,12 @@ type Ranges = Pick<
 function ranges(blocks: PlanDiffBlock[]): Ranges[] {
   return blocks.map(({ type, oldStart, oldEnd, newStart, newEnd }) => {
     const out: Ranges = { type };
-    if (oldStart !== undefined) Object.assign(out, { oldStart, oldEnd });
-    if (newStart !== undefined) Object.assign(out, { newStart, newEnd });
+    if (oldStart !== undefined) {
+      Object.assign(out, { oldStart, oldEnd });
+    }
+    if (newStart !== undefined) {
+      Object.assign(out, { newStart, newEnd });
+    }
     return out;
   });
 }
@@ -71,13 +72,13 @@ describe("computePlanDiff line ranges", () => {
     for (const block of blocks) {
       if (block.oldStart !== undefined) {
         const source =
-          block.type === "modified" ? block.oldContent! : block.content;
-        expect(linesOf(oldText, block.oldStart, block.oldEnd!)).toBe(
+          block.type === "modified" ? block.oldContent : block.content;
+        expect(linesOf(oldText, block.oldStart, block.oldEnd)).toBe(
           source.trim()
         );
       }
       if (block.newStart !== undefined) {
-        expect(linesOf(newText, block.newStart, block.newEnd!)).toBe(
+        expect(linesOf(newText, block.newStart, block.newEnd)).toBe(
           block.content.trim()
         );
       }
@@ -117,7 +118,7 @@ describe("computePlanDiff line ranges", () => {
       "",
     ].join("\n");
     const { blocks } = computePlanDiff(oldText, newText);
-    const modified = blocks.find((b) => b.type === "modified")!;
+    const modified = blocks.find((b) => b.type === "modified");
     expect(modified).toMatchObject({
       oldStart: 3,
       oldEnd: 6,
@@ -185,7 +186,7 @@ describe("computePlanDiff line ranges", () => {
 
   test("an all-blank chunk has no range on either side", () => {
     const { blocks } = computePlanDiff("A\n", "A\n\n\n");
-    const blank = blocks.find((b) => b.type === "added")!;
+    const blank = blocks.find((b) => b.type === "added");
     expect(blank.newStart).toBeUndefined();
     expect(blank.oldStart).toBeUndefined();
   });
@@ -258,10 +259,10 @@ describe("foldUnchangedPlanDiff", () => {
     expect(pieces.join("")).toBe(unchanged.content);
     // Each piece's range points at its own lines.
     for (const piece of fold.pieces) {
-      expect(linesOf(newText, piece.newStart!, piece.newEnd!)).toBe(
+      expect(linesOf(newText, piece.newStart, piece.newEnd)).toBe(
         piece.content.trim()
       );
-      expect(linesOf(oldText, piece.oldStart!, piece.oldEnd!)).toBe(
+      expect(linesOf(oldText, piece.oldStart, piece.oldEnd)).toBe(
         piece.content.trim()
       );
     }

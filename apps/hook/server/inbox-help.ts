@@ -27,26 +27,23 @@ import { INBOX_SET_ASIDE_HEADING } from "@plannotator/core/inbox-questions";
 import {
   INBOX_SECTIONS,
   INBOX_THREAD_NAME_MAX,
-  type InboxSectionId,
-} from "@plannotator/core/inbox-types";
-import {
   INBOX_AGENT_LABELS,
   INBOX_NOTE_AGENT_IDS,
 } from "@plannotator/core/inbox-types";
+import type { InboxSectionId } from "@plannotator/core/inbox-types";
 import { QUESTION_AUTHORING_GUIDE } from "@plannotator/core/question-block";
 import {
   HARNESSES,
   harnessPanel,
   shellLine,
-  type ConnectContext,
-  type Harness,
 } from "@plannotator/inbox/harnesses";
+import type { ConnectContext, Harness } from "@plannotator/inbox/harnesses";
 import { noteTarget } from "@plannotator/server/inbox-agent-notes";
 import {
   createAgentEnvironment,
   displayPath,
-  type AgentEnvironment,
 } from "@plannotator/server/inbox-agents";
+import type { AgentEnvironment } from "@plannotator/server/inbox-agents";
 import {
   INBOX_MCP_TOOLS,
   INBOX_WAIT_DEFAULT_MS,
@@ -211,7 +208,7 @@ function oneLine(text: string): string {
   try {
     return JSON.stringify(JSON.parse(text));
   } catch {
-    return text.replace(/\s*\n\s*/g, " ");
+    return text.replaceAll(/\s*\n\s*/g, " ");
   }
 }
 
@@ -239,11 +236,13 @@ export function harnessHelpLine(harness: Harness, ctx: ConnectContext): string {
     );
     return `- **${harness.label}**: ${parts.join("; ")}.${panel.note ? ` ${sentence(panel.note)}` : ""}`;
   }
-  const another = panel.another;
+  const { another } = panel;
   if (another?.body?.kind === "code") {
     return `- **${harness.label}**: ${another.summary}: ${code(oneLine(another.body.text))}`;
   }
-  if (another) return `- **${harness.label}**: ${sentence(another.summary)}`;
+  if (another) {
+    return `- **${harness.label}**: ${sentence(another.summary)}`;
+  }
   const link = panel.artefacts.find((artefact) => artefact.kind === "link");
   return `- **${harness.label}**: ${link?.kind === "link" ? `${link.label}: ${link.href}` : "see the Inbox window"}`;
 }
@@ -292,8 +291,9 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
   const noteLines = INBOX_NOTE_AGENT_IDS.map((id) => {
     const target = noteTarget(id, agents);
     const shown = displayPath(target.path, agents);
-    if (target.reason)
+    if (target.reason) {
       return `- ${INBOX_AGENT_LABELS[id]} (\`${id}\`): none. ${target.reason}`;
+    }
     return `- ${INBOX_AGENT_LABELS[id]} (\`${id}\`): ${code(shown ?? "")}, ${target.create ? "creates the file" : "adds a marked section"}.`;
   });
   const on = INBOX_TOOL_HOSTS.filter((host) => INBOX_TOOL_DEFAULTS[host]).map(

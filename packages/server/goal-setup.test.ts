@@ -3,7 +3,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { normalizeGoalSetupBundle } from "@plannotator/shared/goal-setup";
 
 import { FAVICON_PNG_BYTES } from "../core/favicon";
-import { startGoalSetupServer, type GoalSetupServerResult } from "./goal-setup";
+import { startGoalSetupServer } from "./goal-setup";
+import type { GoalSetupServerResult } from "./goal-setup";
 
 let server: GoalSetupServerResult | null = null;
 
@@ -58,8 +59,9 @@ describe("goal setup server", () => {
     expect(submitted.ok).toBe(true);
     const result = await decision;
     expect(result.result?.stage).toBe("interview");
-    if (result.result?.stage !== "interview")
+    if (result.result?.stage !== "interview") {
       throw new Error("expected interview");
+    }
     expect(result.result.answers[0].answer).toBe("UI, server, and skill text.");
   });
 });

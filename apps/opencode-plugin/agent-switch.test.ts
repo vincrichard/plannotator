@@ -29,7 +29,7 @@ describe("OpenCode agent switch validation", () => {
     const agents = mock(async () => ({
       data: [{ name: "plan" }, { name: "build" }],
     }));
-    const showToast = mock(() => undefined);
+    const showToast = mock(() => {});
     const client = {
       app: { agents },
       tui: { showToast },
@@ -49,8 +49,8 @@ describe("OpenCode agent switch validation", () => {
 
   test("omits invalid explicit agents and warns visibly", async () => {
     const agents = mock(async () => ({ data: [{ name: "plan" }] }));
-    const log = mock(() => undefined);
-    const showToast = mock(() => undefined);
+    const log = mock(() => {});
+    const showToast = mock(() => {});
     const client = {
       app: { agents, log },
       tui: { showToast },
@@ -80,8 +80,8 @@ describe("OpenCode agent switch validation", () => {
 
   test("names plan approval in the warning on the plan path", async () => {
     const agents = mock(async () => ({ data: [{ name: "plan" }] }));
-    const log = mock(() => undefined);
-    const showToast = mock(() => undefined);
+    const log = mock(() => {});
+    const showToast = mock(() => {});
     const client = {
       app: { agents, log },
       tui: { showToast },
@@ -106,7 +106,7 @@ describe("OpenCode agent switch validation", () => {
     const agents = mock(async () => {
       throw new Error("agents unavailable");
     });
-    const showToast = mock(() => undefined);
+    const showToast = mock(() => {});
     const client = {
       app: { agents },
       tui: { showToast },

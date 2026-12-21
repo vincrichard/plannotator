@@ -31,7 +31,9 @@ const saved: Record<string, string | undefined> = {};
 const tempDirs: string[] = [];
 
 beforeEach(() => {
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    saved[key] = process.env[key];
+  }
   const dir = mkdtempSync(join(tmpdir(), "plannotator-host-control-"));
   tempDirs.push(dir);
   process.env.PLANNOTATOR_DATA_DIR = dir;
@@ -44,11 +46,15 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const key of ENV_KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key]!;
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key]!;
+    }
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 const auth = { Authorization: `Bearer ${TOKEN}` };
@@ -80,15 +86,21 @@ async function waitForEvent(
   try {
     while (Date.now() < deadline) {
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       buffer += decoder.decode(value, { stream: true });
       let index: number;
       while ((index = buffer.indexOf("\n\n")) >= 0) {
         const chunk = buffer.slice(0, index);
         buffer = buffer.slice(index + 2);
-        if (!chunk.startsWith("data: ")) continue;
+        if (!chunk.startsWith("data: ")) {
+          continue;
+        }
         const event = JSON.parse(chunk.slice(6)) as Record<string, unknown>;
-        if (want(event)) return event;
+        if (want(event)) {
+          return event;
+        }
       }
       if (!acted) {
         acted = true;
@@ -97,7 +109,7 @@ async function waitForEvent(
     }
     return null;
   } finally {
-    await reader.cancel().catch(() => undefined);
+    await reader.cancel().catch(() => {});
   }
 }
 
@@ -233,7 +245,7 @@ describe("host control: review", () => {
       htmlContent: MINIMAL_HTML,
       origin: "claude-code",
       hostControlToken: TOKEN,
-    } as Parameters<typeof startReviewServer>[0]);
+    });
     try {
       await saveDraft(server.url, {
         annotations: [],

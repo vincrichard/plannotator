@@ -5,9 +5,8 @@ import {
   getAllFolderPaths,
   getAncestorPaths,
   getVisualFileOrder,
-  type DiffFileTreeFile,
-  type DiffFileTreeNode,
 } from "./diff-file-tree";
+import type { DiffFileTreeFile, DiffFileTreeNode } from "./diff-file-tree";
 
 const f = (
   path: string,
@@ -24,7 +23,9 @@ const f = (
 function outline(nodes: DiffFileTreeNode[], out: string[] = []): string[] {
   for (const n of nodes) {
     out.push(`${n.depth}:${n.type === "folder" ? "d" : "f"}:${n.name}`);
-    if (n.children) outline(n.children, out);
+    if (n.children) {
+      outline(n.children, out);
+    }
   }
   return out;
 }
@@ -48,7 +49,7 @@ describe("buildDiffFileTree", () => {
     ]);
     // A merged folder keeps its full path, which is what expansion state keys on.
     expect(tree[0].path).toBe("packages/app/src");
-    expect(tree[0].children![0].children![0].path).toBe(
+    expect(tree[0].children[0].children[0].path).toBe(
       "packages/app/src/components/deep/nested"
     );
   });
@@ -88,11 +89,9 @@ describe("buildDiffFileTree", () => {
       f("a/two.ts", { additions: 2, deletions: 4 }),
       f("c.ts", { additions: 7 }),
     ]);
-    const a = tree.find((n) => n.name === "a")!;
+    const a = tree.find((n) => n.name === "a");
     expect([a.additions, a.deletions]).toEqual([5, 5]);
-    expect([a.children![0].additions, a.children![0].deletions]).toEqual([
-      3, 1,
-    ]);
+    expect([a.children[0].additions, a.children[0].deletions]).toEqual([3, 1]);
   });
 
   test("file nodes carry the caller object and its input index", () => {
@@ -119,6 +118,8 @@ describe("tree helpers", () => {
     const tree = buildDiffFileTree([f("x/y/z/file.ts"), f("x/other.ts")]);
     const folders = getAllFolderPaths(tree);
     const ancestors = new Set(getAncestorPaths("x/y/z/file.ts"));
-    for (const folder of folders) expect(ancestors.has(folder)).toBe(true);
+    for (const folder of folders) {
+      expect(ancestors.has(folder)).toBe(true);
+    }
   });
 });

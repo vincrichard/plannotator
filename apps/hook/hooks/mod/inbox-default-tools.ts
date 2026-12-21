@@ -140,7 +140,7 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
           description: "The cursor a previous call returned.",
           type: "integer",
           minimum: 0,
-          maximum: 9007199254740991,
+          maximum: 9_007_199_254_740_991,
         },
         timeout_seconds: {
           description: "Wait at most this long (default 50).",

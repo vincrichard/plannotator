@@ -1,4 +1,4 @@
-import * as path from "path";
+import * as path from "node:path";
 
 import * as vscode from "vscode";
 
@@ -6,16 +6,22 @@ import { buildWrapperThemeScript } from "./vscode-theme";
 
 // Messages the app iframe sends up to the extension host (see the clipboard
 // bridge injected in cookie-proxy.ts).
-type ClipboardWriteMessage = {
+interface ClipboardWriteMessage {
   type: "plannotator-clipboard-write";
   text: string;
-};
-type ClipboardReadMessage = { type: "plannotator-clipboard-read"; id: number };
+}
+interface ClipboardReadMessage {
+  type: "plannotator-clipboard-read";
+  id: number;
+}
 // External links (PR pages, release notes): the nested app iframe inherits the
 // webview's sandbox, which has no allow-popups, so window.open and
 // target=_blank links are dead there. The cookie-proxy bridge routes absolute
 // http(s) URLs up here instead (#1583).
-type OpenExternalMessage = { type: "plannotator-open-external"; url: string };
+interface OpenExternalMessage {
+  type: "plannotator-open-external";
+  url: string;
+}
 type WebviewMessage =
   | ClipboardWriteMessage
   | ClipboardReadMessage
@@ -23,10 +29,14 @@ type WebviewMessage =
 
 /** The http(s) URL an open-external message may open, or null. */
 export function externalUrlToOpen(raw: unknown): string | null {
-  if (typeof raw !== "string" || raw.length > 4096) return null;
+  if (typeof raw !== "string" || raw.length > 4096) {
+    return null;
+  }
   try {
     const url = new URL(raw);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return null;
+    }
     return url.toString();
   } catch {
     return null;
@@ -34,7 +44,7 @@ export function externalUrlToOpen(raw: unknown): string | null {
 }
 
 export class PanelManager {
-  private panels: Set<vscode.WebviewPanel> = new Set();
+  private readonly panels = new Set<vscode.WebviewPanel>();
   private extensionPath: string = "";
 
   setExtensionPath(p: string): void {
@@ -72,7 +82,9 @@ export class PanelManager {
         } else if (msg.type === "plannotator-open-external") {
           const target = externalUrlToOpen(msg.url);
           // VS Code asks before opening an untrusted domain.
-          if (target) await vscode.env.openExternal(vscode.Uri.parse(target));
+          if (target) {
+            await vscode.env.openExternal(vscode.Uri.parse(target));
+          }
         }
       }
     );

@@ -95,7 +95,9 @@ function makeTempDir(prefix: string): string {
 
 /** Point every git/jj call at the hostile sandboxed config; restored in afterEach. */
 function sandboxConfig(): void {
-  for (const key of ENV_KEYS) savedEnv.set(key, process.env[key]);
+  for (const key of ENV_KEYS) {
+    savedEnv.set(key, process.env[key]);
+  }
   const configDir = makeTempDir("plannotator-color-config-");
   const gitConfig = join(configDir, "gitconfig");
   const jjConfig = join(configDir, "jj.toml");
@@ -109,12 +111,16 @@ function sandboxConfig(): void {
 
 afterEach(() => {
   for (const [key, value] of savedEnv) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
   }
   savedEnv.clear();
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function run(cmd: string, cwd: string, args: string[]): string {
@@ -123,8 +129,9 @@ function run(cmd: string, cwd: string, args: string[]): string {
     encoding: "utf-8",
     env: process.env,
   });
-  if (result.status !== 0)
+  if (result.status !== 0) {
     throw new Error(result.stderr || `${cmd} ${args.join(" ")} failed`);
+  }
   return result.stdout;
 }
 
@@ -154,11 +161,17 @@ async function reservePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   return port;
 }
 
@@ -182,7 +195,7 @@ describe("code review with color forced on in the user's git config (#1661)", ()
     // assertion below pass against plain output.
     sandboxConfig();
     const repo = initGitRepo();
-    expect(run("git", repo, ["diff"])).toContain("\x1b[");
+    expect(run("git", repo, ["diff"])).toContain("\u001B[");
   });
 
   test("agent jobs' environment keeps the git they run themselves color-free", () => {
@@ -197,21 +210,22 @@ describe("code review with color forced on in the user's git config (#1661)", ()
       env,
     });
     expect(result.stdout).toContain("diff --git a.txt a.txt");
-    expect(result.stdout).not.toContain("\x1b");
+    expect(result.stdout).not.toContain("\u001B");
   });
 
   for (const runtime of RUNTIMES) {
     test(`${runtime.name}: files, identities, commits, sections and expansion all work`, async () => {
       sandboxConfig();
-      if (runtime.name === "Pi")
+      if (runtime.name === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       const repo = initGitRepo();
 
       const gitContext = await runtime.getVcsContext(repo, "git");
       const diff = await runtime.runVcsDiff("since-base", "main", repo, {
         captureFileIdentities: true,
       });
-      expect(diff.patch).not.toContain("\x1b");
+      expect(diff.patch).not.toContain("\u001B");
       expect(fileSummary(diff.patch)).toEqual([
         "a.txt +1/-1",
         "b.txt +1/-0",
@@ -248,7 +262,7 @@ describe("code review with color forced on in the user's git config (#1661)", ()
           snapshotId: string;
           sections?: { files: Record<string, { group: string }> };
         };
-        expect(switched.rawPatch).not.toContain("\x1b");
+        expect(switched.rawPatch).not.toContain("\u001B");
         expect(fileSummary(switched.rawPatch)).toEqual([
           "a.txt +1/-1",
           "b.txt +1/-0",
@@ -278,7 +292,7 @@ describe("code review with color forced on in the user's git config (#1661)", ()
 
         const commits = (await fetch(`${server.url}/api/commits?limit=10`).then(
           (r) => r.json()
-        )) as { commits: Array<{ subject: string; shortSha: string }> };
+        )) as { commits: { subject: string; shortSha: string }[] };
         expect(commits.commits.map((c) => c.subject)).toEqual([
           "feat: add c",
           "feat: change a",
@@ -330,7 +344,7 @@ describe("code review with color forced on in the user's git config (#1661)", ()
         writeFileSync(join(repo, "base.txt"), "base\n");
         run("jj", repo, ["commit", "-m", "base"]);
         writeFileSync(join(repo, "base.txt"), "base\nchanged\n");
-        expect(run("jj", repo, ["diff", "--git"])).toContain("\x1b[");
+        expect(run("jj", repo, ["diff", "--git"])).toContain("\u001B[");
 
         // A child process, so the runtime's own jj spawns start from the
         // sandboxed environment (Bun.spawn without `env` does not see variables
@@ -345,7 +359,7 @@ process.stdout.write(JSON.stringify(d.patch));`;
         });
         expect(child.stderr).toBe("");
         const patch = JSON.parse(child.stdout) as string;
-        expect(patch).not.toContain("\x1b");
+        expect(patch).not.toContain("\u001B");
         expect(fileSummary(patch)).toEqual(["base.txt +1/-0"]);
       },
       30_000

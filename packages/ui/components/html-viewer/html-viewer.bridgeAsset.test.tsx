@@ -11,8 +11,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import { BRIDGE_PROTOCOL_VERSION, BRIDGE_SCRIPT } from "./bridge-script";
@@ -21,44 +20,51 @@ import type { BridgeUnavailableInfo } from "./html-viewer";
 const hasDom = typeof document !== "undefined";
 const htmlViewerModule = hasDom ? await import("./html-viewer") : null;
 
-const mountedRoots: Array<{ unmount: () => void }> = [];
+const mountedRoots: { unmount: () => void }[] = [];
 const originalWarn = console.warn;
 const originalError = console.error;
 
 afterEach(async () => {
   console.warn = originalWarn;
   console.error = originalError;
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   await act(async () => {
-    for (const root of mountedRoots.splice(0)) root.unmount();
+    for (const root of mountedRoots.splice(0)) {
+      root.unmount();
+    }
   });
   document.body.replaceChildren();
 });
 
 const ASSET_URL = "https://host.example/assets/bridge-script.deadbeef.js";
 
-type MountProps = {
+interface MountProps {
   bridgeScriptUrl?: string;
   bridgeReadyTimeoutMs?: number;
   onBridgeUnavailable?: (info: BridgeUnavailableInfo) => void;
   bridgeErrorDisplay?: "banner" | "none";
   rawHtml?: string;
-};
+}
 
 const DEFAULT_HTML =
   "<html><head><title>t</title></head><body><p>Target</p></body></html>";
 
 async function mount(props: MountProps) {
-  if (!htmlViewerModule)
+  if (!htmlViewerModule) {
     throw new Error("DOM test environment is not registered");
-  const HtmlViewer = htmlViewerModule.HtmlViewer;
+  }
+  const { HtmlViewer } = htmlViewerModule;
   // happy-dom parses the srcdoc and, with script file loading disabled,
   // reports the <script src> as a NotSupportedError through console.error.
   // That is the environment, not the viewer (a browser fetches the asset):
   // keep it out of the test output. Restored in afterEach.
-  if (props.bridgeScriptUrl) console.error = () => {};
+  if (props.bridgeScriptUrl) {
+    console.error = () => {};
+  }
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const root = createRoot(host);
   mountedRoots.push(root);
   const render = async (next: MountProps) => {
@@ -84,16 +90,19 @@ async function mount(props: MountProps) {
   const rerender = (patch: Partial<MountProps>) =>
     render({ ...props, ...patch });
   const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-  if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
-  const postedToIframe: Array<Record<string, unknown>> = [];
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
+  const postedToIframe: Record<string, unknown>[] = [];
   const realPost = iframe.contentWindow.postMessage.bind(iframe.contentWindow);
   (
     iframe.contentWindow as unknown as { postMessage: (data: unknown) => void }
-  ).postMessage = ((data: unknown, ...rest: unknown[]) => {
-    if (data && typeof data === "object")
+  ).postMessage = (data: unknown, ...rest: unknown[]) => {
+    if (data && typeof data === "object") {
       postedToIframe.push(data as Record<string, unknown>);
+    }
     return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
-  }) as typeof iframe.contentWindow.postMessage;
+  };
   const postReady = async (data: Record<string, unknown>) => {
     await act(async () => {
       window.dispatchEvent(
@@ -130,7 +139,7 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     // the way a host page has one, and remove it afterwards.
     const parentBase = document.createElement("base");
     parentBase.setAttribute("href", "http://host.test:4000/workspace/");
-    document.head.appendChild(parentBase);
+    document.head.append(parentBase);
     try {
       expect(document.baseURI).toBe("http://host.test:4000/workspace/");
       const { iframe } = await mount({
@@ -274,7 +283,7 @@ describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
     );
     expect(dismiss).not.toBeNull();
     await act(async () => {
-      dismiss!.click();
+      dismiss.click();
     });
     expect(banner()).toBeNull();
     // Dismissing hides the strip only: the host was told exactly once.

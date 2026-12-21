@@ -10,7 +10,11 @@ type Handler = (
   context: ReturnType<typeof createContext>
 ) => unknown;
 
-type SessionEntry = { type: string; customType?: string; data?: unknown };
+interface SessionEntry {
+  type: string;
+  customType?: string;
+  data?: unknown;
+}
 
 const tempDirs: string[] = [];
 const originalHome = process.env.HOME;
@@ -71,18 +75,18 @@ function createContext(
     isProjectTrusted: () => true,
     isIdle: () => true,
     model: undefined,
-    modelRegistry: { find: () => undefined },
+    modelRegistry: { find: () => {} },
     sessionManager: {
       getBranch: () => entries,
       getEntries: () => entries,
-      getSessionFile: () => undefined,
+      getSessionFile: () => {},
       getSessionId: () => "test-session",
-      getSessionName: () => undefined,
+      getSessionName: () => {},
     },
     ui: {
-      notify: () => undefined,
-      setStatus: () => undefined,
-      setWidget: () => undefined,
+      notify: () => {},
+      setStatus: () => {},
+      setWidget: () => {},
       theme: {
         bold: (text: string) => text,
         fg: (_color: string, text: string) => text,
@@ -103,7 +107,7 @@ function createRuntime(initialTools: string[]) {
     }
   >();
   const handlers = new Map<string, Handler[]>();
-  const persisted: Array<Record<string, unknown>> = [];
+  const persisted: Record<string, unknown>[] = [];
   const tools = new Map<string, Record<string, unknown>>();
   let activeTools = [...initialTools];
 
@@ -111,7 +115,7 @@ function createRuntime(initialTools: string[]) {
     appendEntry: (_type: string, data: Record<string, unknown>) => {
       persisted.push(data);
     },
-    events: { on: () => () => undefined },
+    events: { on: () => () => {} },
     getActiveTools: () => [...activeTools],
     getFlag: () => false,
     getThinkingLevel: () => "medium",
@@ -129,18 +133,18 @@ function createRuntime(initialTools: string[]) {
     ) => {
       commands.set(name, command);
     },
-    registerFlag: () => undefined,
-    registerShortcut: () => undefined,
+    registerFlag: () => {},
+    registerShortcut: () => {},
     registerTool: (tool: Record<string, unknown>) => {
       tools.set(tool.name as string, tool);
     },
-    sendMessage: () => undefined,
-    sendUserMessage: () => undefined,
+    sendMessage: () => {},
+    sendUserMessage: () => {},
     setActiveTools: (tools: string[]) => {
       activeTools = [...tools];
     },
     setModel: async () => true,
-    setThinkingLevel: () => undefined,
+    setThinkingLevel: () => {},
   };
 
   plannotator(pi as never);
@@ -150,8 +154,9 @@ function createRuntime(initialTools: string[]) {
     getActiveTools: () => activeTools,
     lastPersistedState: () => persisted.at(-1),
     run: async (event: string, context: ReturnType<typeof createContext>) => {
-      for (const handler of handlers.get(event) ?? [])
+      for (const handler of handlers.get(event) ?? []) {
         await handler({}, context);
+      }
     },
     setActiveTools: (tools: string[]) => {
       activeTools = [...tools];
@@ -363,7 +368,10 @@ describe("Plannotator phase tool ownership", () => {
   });
 });
 
-type ModelRef = { provider: string; id: string };
+interface ModelRef {
+  provider: string;
+  id: string;
+}
 
 /**
  * A host whose model and thinking level are real state: `setModel` changes the
@@ -389,19 +397,19 @@ function createModelHost(options: {
     appendEntry: (customType: string, data: unknown) => {
       host.entries.push({ type: "custom", customType, data });
     },
-    events: { on: () => () => undefined },
+    events: { on: () => () => {} },
     getActiveTools: () => [...tools.active],
     getFlag: () => false,
     getThinkingLevel: () => host.thinking,
     on: (event: string, handler: Handler) => {
       handlers.set(event, [...(handlers.get(event) ?? []), handler]);
     },
-    registerCommand: () => undefined,
-    registerFlag: () => undefined,
-    registerShortcut: () => undefined,
-    registerTool: () => undefined,
-    sendMessage: () => undefined,
-    sendUserMessage: () => undefined,
+    registerCommand: () => {},
+    registerFlag: () => {},
+    registerShortcut: () => {},
+    registerTool: () => {},
+    sendMessage: () => {},
+    sendUserMessage: () => {},
     setActiveTools: (next: string[]) => {
       tools.active = [...next];
     },
@@ -434,13 +442,16 @@ function createModelHost(options: {
     /** The user picks a model in the host's own UI, not through Plannotator. */
     userPicks: (model: ModelRef, thinking?: string) => {
       host.model = model;
-      if (thinking) host.thinking = thinking;
+      if (thinking) {
+        host.thinking = thinking;
+      }
       host.modelCalls.length = 0;
       host.thinkingCalls.length = 0;
     },
     run: async (event: string) => {
-      for (const handler of handlers.get(event) ?? [])
+      for (const handler of handlers.get(event) ?? []) {
         await handler({}, context as never);
+      }
     },
   };
 }

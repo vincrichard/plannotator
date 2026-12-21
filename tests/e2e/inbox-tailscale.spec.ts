@@ -27,13 +27,8 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   inboxScratch,
@@ -88,17 +83,17 @@ let world: World;
 
 const serveConfig = (): Record<string, string> => {
   const file = join(world.root, "serve.json");
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf-8")) : {};
 };
 const registry = () =>
-  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf8"));
+  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
 const config = () => {
   const file = join(world.dataDir, "config.json");
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf-8")) : {};
 };
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
@@ -122,7 +117,7 @@ function startInbox(args: string[]): string {
   };
   const started = spawnSync(binary, ["inbox", "--background", ...args], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   // Every start's pid, before anything can fail: the teardown signals each one.

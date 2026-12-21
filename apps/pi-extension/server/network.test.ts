@@ -47,10 +47,10 @@ function clearEnv() {
 
 afterEach(() => {
   for (const key of envKeys) {
-    if (savedEnv[key] !== undefined) {
-      process.env[key] = savedEnv[key];
-    } else {
+    if (savedEnv[key] === undefined) {
       delete process.env[key];
+    } else {
+      process.env[key] = savedEnv[key];
     }
   }
 });
@@ -118,7 +118,7 @@ describe("pi port selection", () => {
     clearEnv();
     process.env.SSH_CONNECTION = "192.168.1.1 12345 192.168.1.2 22";
     expect(getServerPort()).toEqual({
-      port: 19432,
+      port: 19_432,
       portSource: "remote-default",
     });
   });
@@ -135,10 +135,10 @@ describe("pi port selection", () => {
     clearEnv();
     process.env.PLANNOTATOR_PORT = "19432-19435";
     expect(getServerPorts()).toEqual({
-      ports: [19432, 19433, 19434, 19435],
+      ports: [19_432, 19_433, 19_434, 19_435],
       portSource: "env",
     });
-    expect(getServerPort()).toEqual({ port: 19432, portSource: "env" });
+    expect(getServerPort()).toEqual({ port: 19_432, portSource: "env" });
   });
 
   test("ignores reversed port ranges", () => {
@@ -165,7 +165,7 @@ describe("pi port selection", () => {
     process.env.PLANNOTATOR_REMOTE = "1";
     process.env.PLANNOTATOR_PORT = "19432-19435garbage";
     expect(getServerPorts()).toEqual({
-      ports: [19432],
+      ports: [19_432],
       portSource: "remote-default",
     });
   });
@@ -350,7 +350,7 @@ describe("pi buildAdvertisedUrl", () => {
     // An empty (but set) env var suppresses any urlHost in the developer's
     // real config.json, isolating the default path.
     process.env.PLANNOTATOR_URL_HOST = "";
-    expect(buildAdvertisedUrl(19432)).toBe("http://localhost:19432");
+    expect(buildAdvertisedUrl(19_432)).toBe("http://localhost:19432");
   });
 
   test("a local session ignores the override and advertises localhost", () => {
@@ -363,7 +363,7 @@ describe("pi buildAdvertisedUrl", () => {
     clearEnv();
     process.env.PLANNOTATOR_REMOTE = "1";
     process.env.PLANNOTATOR_URL_HOST = "my-machine.tailnet.ts.net";
-    expect(buildAdvertisedUrl(19432)).toBe(
+    expect(buildAdvertisedUrl(19_432)).toBe(
       "http://my-machine.tailnet.ts.net:19432"
     );
   });
@@ -423,7 +423,9 @@ function writeExecutable(dir: string, name: string, body: string): string {
 async function waitForFile(file: string, timeoutMs = 2000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!existsSync(file)) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${file}`);
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${file}`);
+    }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
@@ -450,7 +452,7 @@ describe("pi WSL configured browser launch", () => {
 
       expect(await openBrowser(URL)).toEqual({ opened: true });
       await waitForFile(log);
-      expect(readFileSync(log, "utf8")).toBe(URL);
+      expect(readFileSync(log, "utf-8")).toBe(URL);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -471,11 +473,14 @@ describe("pi WSL configured browser launch", () => {
 
       expect(await openBrowser(URL)).toEqual({ opened: true });
       await waitForFile(cmdLog);
-      expect(readFileSync(cmdLog, "utf8")).toContain("chrome.exe");
+      expect(readFileSync(cmdLog, "utf-8")).toContain("chrome.exe");
       expect(existsSync(directLog)).toBe(false);
     } finally {
-      if (originalPath === undefined) delete process.env.PATH;
-      else process.env.PATH = originalPath;
+      if (originalPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = originalPath;
+      }
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -543,7 +548,7 @@ describe("pi darwin configured browser launch", () => {
 
       expect(await openBrowser(URL)).toEqual({ opened: true });
       await waitForFile(log);
-      expect(readFileSync(log, "utf8")).toBe(URL);
+      expect(readFileSync(log, "utf-8")).toBe(URL);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -565,10 +570,13 @@ describe("pi darwin configured browser launch", () => {
 
         expect(await openBrowser(URL)).toEqual({ opened: true });
         await waitForFile(log);
-        expect(readFileSync(log, "utf8")).toBe(`-a ${value} ${URL}`);
+        expect(readFileSync(log, "utf-8")).toBe(`-a ${value} ${URL}`);
       } finally {
-        if (originalPath === undefined) delete process.env.PATH;
-        else process.env.PATH = originalPath;
+        if (originalPath === undefined) {
+          delete process.env.PATH;
+        } else {
+          process.env.PATH = originalPath;
+        }
         rmSync(dir, { recursive: true, force: true });
       }
     }

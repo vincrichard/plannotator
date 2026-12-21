@@ -86,7 +86,7 @@ export function startFakeBitbucket(
   const createdTemplate = JSON.parse(fixture("comment-created-inline.json"));
   const participantTemplate = JSON.parse(fixture("approve-participant.json"));
   const user = JSON.parse(fixture("user.json"));
-  let nextCommentId = 900000001;
+  let nextCommentId = 900_000_001;
 
   const expectedBasic = options.email
     ? `Basic ${btoa(`${options.email}:${options.token}`)}`
@@ -94,9 +94,15 @@ export function startFakeBitbucket(
 
   function authOf(req: Request): RecordedRequest["auth"] {
     const header = req.headers.get("authorization");
-    if (!header) return "none";
-    if (expectedBasic && header === expectedBasic) return "basic";
-    if (header === `Bearer ${options.token}`) return "bearer";
+    if (!header) {
+      return "none";
+    }
+    if (expectedBasic && header === expectedBasic) {
+      return "basic";
+    }
+    if (header === `Bearer ${options.token}`) {
+      return "bearer";
+    }
     return "invalid";
   }
 
@@ -120,7 +126,7 @@ export function startFakeBitbucket(
         method: req.method,
         path: `${path}${url.search}`,
         auth,
-        ...(body !== undefined ? { body } : {}),
+        ...(body === undefined ? {} : { body }),
       });
 
       if (auth === "none" || auth === "invalid") {
@@ -130,17 +136,24 @@ export function startFakeBitbucket(
         });
       }
 
-      const origin = url.origin;
-      if (req.method === "GET" && path === "/2.0/user") return json(user);
-      if (!path.startsWith(REPO_PREFIX))
+      const { origin } = url;
+      if (req.method === "GET" && path === "/2.0/user") {
+        return json(user);
+      }
+      if (!path.startsWith(REPO_PREFIX)) {
         return error("Resource not found", 404);
+      }
       const rest = path.slice(REPO_PREFIX.length);
 
-      if (req.method === "GET" && rest === "")
+      if (req.method === "GET" && rest === "") {
         return json(JSON.parse(fixture("repository.json")));
-      if (req.method === "GET" && rest === "/pullrequests")
+      }
+      if (req.method === "GET" && rest === "/pullrequests") {
         return json(JSON.parse(fixture("pullrequests.json")));
-      if (req.method === "GET" && rest === "/pullrequests/1") return json(pr);
+      }
+      if (req.method === "GET" && rest === "/pullrequests/1") {
+        return json(pr);
+      }
 
       // Same redirect shape Bitbucket answers with for a PR's diff and diffstat.
       const spec = `ws/repo:${HEAD.slice(0, 12)}%0D${BASE.slice(0, 12)}?from_pullrequest_id=1&topic=true`;
@@ -159,27 +172,31 @@ export function startFakeBitbucket(
       if (req.method === "GET" && rest.startsWith("/diff/")) {
         const patch = fixture("diff.txt");
         return new Response(
-          options.truncateDiffToFiles !== undefined
-            ? truncatePatch(patch, options.truncateDiffToFiles)
-            : patch,
+          options.truncateDiffToFiles === undefined
+            ? patch
+            : truncatePatch(patch, options.truncateDiffToFiles),
           { headers: { "content-type": "text/plain" } }
         );
       }
-      if (req.method === "GET" && rest.startsWith("/diffstat/"))
+      if (req.method === "GET" && rest.startsWith("/diffstat/")) {
         return json(JSON.parse(fixture("diffstat.json")));
+      }
 
-      const commitMatch = rest.match(/^\/commit\/([0-9a-f]+)$/);
+      const commitMatch = /^\/commit\/([0-9a-f]+)$/.exec(rest);
       if (req.method === "GET" && commitMatch) {
-        if (HEAD.startsWith(commitMatch[1]))
+        if (HEAD.startsWith(commitMatch[1])) {
           return json(JSON.parse(fixture("commit-head.json")));
-        if (BASE.startsWith(commitMatch[1]))
+        }
+        if (BASE.startsWith(commitMatch[1])) {
           return json(JSON.parse(fixture("commit-base.json")));
+        }
         return error(`Commit not found`, 404);
       }
-      if (req.method === "GET" && rest.startsWith("/merge-base/"))
+      if (req.method === "GET" && rest.startsWith("/merge-base/")) {
         return json(JSON.parse(fixture("merge-base.json")));
+      }
 
-      const srcMatch = rest.match(/^\/src\/([0-9a-f]{40})\/(.+)$/);
+      const srcMatch = /^\/src\/([0-9a-f]{40})\/(.+)$/.exec(rest);
       if (req.method === "GET" && srcMatch) {
         const [, sha, rawPath] = srcMatch;
         const filePath = decodeURIComponent(rawPath);
@@ -232,8 +249,9 @@ export function startFakeBitbucket(
               parent?: { id: number };
             }
           | undefined;
-        if (!b?.content?.raw)
+        if (!b?.content?.raw) {
           return error("content: This field is required.", 400);
+        }
         if (
           b.inline &&
           options.failInlinePaths?.includes(String(b.inline.path))
@@ -269,14 +287,19 @@ export function startFakeBitbucket(
             },
           },
         };
-        if (!b.inline) delete created.inline;
-        if (!b.parent) delete created.parent;
+        if (!b.inline) {
+          delete created.inline;
+        }
+        if (!b.parent) {
+          delete created.parent;
+        }
         comments.push(created);
         return json(created, 201);
       }
 
-      if (req.method === "GET" && rest === "/pullrequests/1/statuses")
+      if (req.method === "GET" && rest === "/pullrequests/1/statuses") {
         return json(JSON.parse(fixture("statuses.json")));
+      }
 
       if (
         req.method === "POST" &&

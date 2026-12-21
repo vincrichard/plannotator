@@ -57,11 +57,17 @@ async function reservePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   return port;
 }
 
@@ -84,12 +90,19 @@ const RAW_PATCH = [
 ].join("\n");
 
 afterEach(() => {
-  if (originalDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-  if (originalPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = originalPort;
-  for (const dir of tempDirs.splice(0))
+  if (originalDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+  }
+  if (originalPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = originalPort;
+  }
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("generatedFiles sidecar (#1317)", () => {
@@ -101,18 +114,19 @@ describe("generatedFiles sidecar (#1317)", () => {
       process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
         "plannotator-generated-data-"
       );
-      if (runtime === "Pi")
+      if (runtime === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       const repoDir = initRepo();
       writeFileSync(
         join(repoDir, ".gitattributes"),
-        [
+        `${[
           "gen/** linguist-generated",
           // Negated rule stacked after the glob — must win, exactly as git
           // resolves it (a naive first-match parser would mark it generated).
           "gen/keep.ts -linguist-generated",
           "docs/api.md linguist-generated=true",
-        ].join("\n") + "\n"
+        ].join("\n")}\n`
       );
       mkdirSync(join(repoDir, "gen"), { recursive: true });
       const gitContext = await getVcsContext(repoDir, "git");
@@ -145,8 +159,9 @@ describe("generatedFiles sidecar (#1317)", () => {
       process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
         "plannotator-generated-data-"
       );
-      if (runtime === "Pi")
+      if (runtime === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       const server = await startServer({
         rawPatch: [fileChunk("bun.lock"), fileChunk("src/app.ts")].join("\n"),
         gitRef: "Piped diff",
@@ -170,8 +185,9 @@ describe("generatedFiles sidecar (#1317)", () => {
       process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
         "plannotator-generated-data-"
       );
-      if (runtime === "Pi")
+      if (runtime === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       const server = await startServer({
         rawPatch: RAW_PATCH,
         gitRef: "Piped diff",
@@ -195,8 +211,9 @@ describe("generatedFiles sidecar (#1317)", () => {
       process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
         "plannotator-generated-data-"
       );
-      if (runtime === "Pi")
+      if (runtime === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       const repoDir = initRepo();
       // No .gitattributes: bun.lock collapses from the built-in list alone.
       // Then the second half: an explicit un-mark beats the built-in list.
@@ -226,8 +243,9 @@ describe("generatedFiles sidecar (#1317)", () => {
         bare.stop();
       }
 
-      if (runtime === "Pi")
+      if (runtime === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       writeFileSync(
         join(repoDir, ".gitattributes"),
         "yarn.lock -linguist-generated\n"
@@ -256,8 +274,9 @@ describe("generatedFiles sidecar (#1317)", () => {
       process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
         "plannotator-generated-data-"
       );
-      if (runtime === "Pi")
+      if (runtime === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       const repoDir = initRepo();
       const gitContext = await getVcsContext(repoDir, "git");
       const server = await startServer({

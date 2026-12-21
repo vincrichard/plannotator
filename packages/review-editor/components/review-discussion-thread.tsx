@@ -22,12 +22,18 @@ export function ReviewDiscussionThread({
   const [now, setNow] = useState(Date.now);
   const answering = thread.status === "answering";
   useEffect(() => {
-    if (!answering) return;
+    if (!answering) {
+      return;
+    }
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
   }, [answering]);
-  const activity = thread.activity;
+  const { activity } = thread;
   const startedAt = activity?.startedAt ?? thread.updatedAt;
   const quiet =
     answering &&
@@ -69,8 +75,8 @@ export function ReviewDiscussionThread({
     setError(undefined);
     try {
       await action();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : String(error_));
     } finally {
       setPending(false);
     }
@@ -209,9 +215,9 @@ export function ReviewDiscussionThread({
                   rows={3}
                   value={draft}
                   disabled={pending || readonly}
-                  onChange={(event) =>
-                    discussions.setDraft(thread.id, event.target.value)
-                  }
+                  onChange={(event) => {
+                    discussions.setDraft(thread.id, event.target.value);
+                  }}
                   onKeyDown={(event) => {
                     if (
                       !converting &&
@@ -253,7 +259,9 @@ export function ReviewDiscussionThread({
                     </button>
                     <button
                       className="review-toolbar-btn"
-                      onClick={() => setConverting(false)}
+                      onClick={() => {
+                        setConverting(false);
+                      }}
                     >
                       Cancel
                     </button>
@@ -279,7 +287,7 @@ export function ReviewDiscussionThread({
                       }
                       onClick={() => {
                         setConverting(true);
-                        if (!draft.trim())
+                        if (!draft.trim()) {
                           discussions.setDraft(
                             thread.id,
                             [...thread.messages]
@@ -287,6 +295,7 @@ export function ReviewDiscussionThread({
                               .find((message) => message.role === "user")
                               ?.text ?? ""
                           );
+                        }
                       }}
                     >
                       Request change
@@ -339,8 +348,9 @@ export function ReviewDiscussionsTab({
         },
         generalDraft.trim()
       )
-    )
+    ) {
       discussions.setDraft("general", "");
+    }
     setSending(false);
   };
   const threads = discussions.threads.filter(
@@ -390,9 +400,9 @@ export function ReviewDiscussionsTab({
           aria-label="Ask about this review"
           className="bg-muted mt-1 w-full rounded p-2 text-xs"
           value={generalDraft}
-          onChange={(event) =>
-            discussions.setDraft("general", event.target.value)
-          }
+          onChange={(event) => {
+            discussions.setDraft("general", event.target.value);
+          }}
         />
       </label>
       <button
@@ -406,7 +416,9 @@ export function ReviewDiscussionsTab({
         <input
           type="checkbox"
           checked={showResolved}
-          onChange={(event) => setShowResolved(event.target.checked)}
+          onChange={(event) => {
+            setShowResolved(event.target.checked);
+          }}
         />
         Show resolved
       </label>

@@ -4,10 +4,8 @@
  * The Pi mirror lives in apps/pi-extension/server/host-control.ts.
  */
 
-import {
-  handleHostControlRequest,
-  type HostControl,
-} from "@plannotator/shared/host-control";
+import { handleHostControlRequest } from "@plannotator/shared/host-control";
+import type { HostControl } from "@plannotator/shared/host-control";
 
 import { takeEnvPullSessionBridgeConfig } from "./ai-runtime";
 import { isRemoteSession } from "./remote";
@@ -26,7 +24,9 @@ export type {
  * `PLANNOTATOR_AI=disabled`: closing a review is not an AI feature.
  */
 export function resolveHostControlToken(explicit?: string): string | undefined {
-  if (isRemoteSession()) return undefined;
+  if (isRemoteSession()) {
+    return undefined;
+  }
   return explicit ?? takeEnvPullSessionBridgeConfig()?.token;
 }
 

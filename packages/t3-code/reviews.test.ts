@@ -23,8 +23,9 @@ import { T3Thread } from "./t3-client";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function world() {
@@ -60,7 +61,7 @@ function world() {
   };
   const read = (id: string) =>
     JSON.parse(
-      readFileSync(join(directory, id, "launch.json"), "utf8")
+      readFileSync(join(directory, id, "launch.json"), "utf-8")
     ) as Record<string, unknown>;
   const open = () =>
     new T3Reviews(
@@ -147,7 +148,7 @@ describe("T3 review records", () => {
     expect(existsSync(join(w.directory, "pn-bbbbb1"))).toBe(false);
     expect(w.read("pn-bbbbb2").token).toBe("");
     expect(
-      readFileSync(join(w.directory, "pn-bbbbb2", "feedback.md"), "utf8")
+      readFileSync(join(w.directory, "pn-bbbbb2", "feedback.md"), "utf-8")
     ).toBe("Feedback Claude reads\n");
     expect(w.read("pn-bbbbb3").token).toBe("");
     expect(existsSync(join(w.directory, "pn-bbbbb4"))).toBe(false);

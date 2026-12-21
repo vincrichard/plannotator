@@ -7,11 +7,12 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Block } from "../types";
+import { AnnotationType } from "../types";
+import type { Block } from "../types";
 // CI uses this consumer contract as the entry point for the scoped DOM suite.
 // Keep the adjacent public theme/menu contracts in that same DOM run without
 // requiring workflow-only test-path maintenance.
@@ -26,13 +27,11 @@ const hasDom = typeof document !== "undefined";
 // `bun test`. Import lazily so this file loads cleanly when DOM tests are
 // skipped; DOM_TESTS=1 supplies a real DOM and the real modules.
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer as (typeof import("./viewer"))["Viewer"];
+const Viewer = viewerMod?.Viewer;
 const popoverMod = hasDom ? await import("./comment-popover") : null;
-const CommentPopover =
-  popoverMod?.CommentPopover as (typeof import("./comment-popover"))["CommentPopover"];
+const CommentPopover = popoverMod?.CommentPopover;
 const htmlViewerMod = hasDom ? await import("./html-viewer/html-viewer") : null;
-const HtmlViewer =
-  htmlViewerMod?.HtmlViewer as (typeof import("./html-viewer/html-viewer"))["HtmlViewer"];
+const HtmlViewer = htmlViewerMod?.HtmlViewer;
 
 const blocks: Block[] = [
   {
@@ -60,9 +59,9 @@ let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(ui);
   });
 }
@@ -70,13 +69,15 @@ async function mount(ui: React.ReactElement): Promise<void> {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 const viewerProps = {
@@ -150,8 +151,9 @@ describe("Viewer consumer props", () => {
         '[data-block-id="code-1"]'
       );
       const code = codeBlock?.querySelector("code");
-      if (!codeBlock || !code)
+      if (!codeBlock || !code) {
         throw new Error("Fenced code block did not render");
+      }
       const renderedCode = code.innerHTML;
 
       await act(async () => {
@@ -209,7 +211,9 @@ describe("HtmlViewer consumer props", () => {
 
   function dispatchSelection(modeOverride?: "redline"): void {
     const iframe = document.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
+    if (!iframe?.contentWindow) {
+      throw new Error("HTML iframe missing");
+    }
     window.dispatchEvent(
       new MessageEvent("message", {
         source: iframe.contentWindow,
@@ -232,7 +236,9 @@ describe("HtmlViewer consumer props", () => {
         document.querySelector('button[title="Attachments"]')
       ).not.toBeNull();
 
-      await act(async () => dispatchSelection());
+      await act(async () => {
+        dispatchSelection();
+      });
       expect(document.querySelector("textarea")).not.toBeNull();
     }
   );
@@ -251,9 +257,13 @@ describe("HtmlViewer consumer props", () => {
       expect(globalCommentButton()).toBeNull();
       expect(document.querySelector('button[title="Attachments"]')).toBeNull();
 
-      await act(async () => dispatchSelection());
+      await act(async () => {
+        dispatchSelection();
+      });
       expect(document.querySelector("textarea")).toBeNull();
-      await act(async () => dispatchSelection("redline"));
+      await act(async () => {
+        dispatchSelection("redline");
+      });
       expect(additions).toEqual([]);
     }
   );
@@ -263,7 +273,7 @@ describe("CommentPopover allowImages", () => {
   function makeAnchor(): HTMLElement {
     const el = document.createElement("span");
     el.textContent = "anchor";
-    document.body.appendChild(el);
+    document.body.append(el);
     return el;
   }
   const popoverProps = {
@@ -297,7 +307,7 @@ describe("CommentPopover allowImages", () => {
   test.skipIf(!hasDom)(
     "submit with allowImages={false} never reports images",
     async () => {
-      const submitted: Array<unknown> = [];
+      const submitted: unknown[] = [];
       await mount(
         <CommentPopover
           {...popoverProps}
@@ -330,4 +340,4 @@ describe("CommentPopover allowImages", () => {
 });
 
 // Keep the import shape honest: AnnotationType is part of the tested surface.
-void AnnotationType;
+AnnotationType;

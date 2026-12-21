@@ -39,9 +39,9 @@ function shouldStripPlanModeLine(line: string): boolean {
 function cleanupSystemEntry(entry: string): string {
   return entry
     .split("\n")
-    .map((line) => line.replace(/[ \t]+$/g, ""))
+    .map((line) => line.replaceAll(/[ \t]+$/g, ""))
     .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
+    .replaceAll(/\n{3,}/g, "\n\n")
     .trim();
 }
 

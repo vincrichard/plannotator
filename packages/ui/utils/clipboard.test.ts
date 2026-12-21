@@ -20,7 +20,7 @@ const hasDom = typeof document !== "undefined";
 
 type AnyRecord = Record<string, unknown>;
 
-const restorers: Array<() => void> = [];
+const restorers: (() => void)[] = [];
 
 /** Override a property (saving whatever was there) and restore it afterEach. */
 function override(target: object, key: string, value: unknown): void {
@@ -31,13 +31,18 @@ function override(target: object, key: string, value: unknown): void {
     writable: true,
   });
   restorers.push(() => {
-    if (original) Object.defineProperty(target, key, original);
-    else delete (target as AnyRecord)[key];
+    if (original) {
+      Object.defineProperty(target, key, original);
+    } else {
+      delete (target as AnyRecord)[key];
+    }
   });
 }
 
 afterEach(() => {
-  while (restorers.length > 0) restorers.pop()!();
+  while (restorers.length > 0) {
+    restorers.pop()();
+  }
 });
 
 describe("copyTextToClipboard", () => {
@@ -139,7 +144,9 @@ describe("copyTextToClipboard", () => {
 
       const promise = copyTextToClipboard("sync payload");
       expect(execCommand).toHaveBeenCalledWith("copy");
-      return promise.then((result) => expect(result).toBe(true));
+      return promise.then((result) => {
+        expect(result).toBe(true);
+      });
     }
   );
 
@@ -152,7 +159,9 @@ describe("copyTextToClipboard", () => {
       // proceeds to the hidden-textarea retry (second execCommand call).
       let dispatched = 0;
       const execCommand = mock((command: string) => {
-        if (command !== "copy") return false;
+        if (command !== "copy") {
+          return false;
+        }
         dispatched += 1;
         if (dispatched === 1) {
           const event = new Event("copy", { cancelable: true });
@@ -180,7 +189,9 @@ describe("copyTextToClipboard", () => {
       let call = 0;
       const execCommand = mock(() => {
         call += 1;
-        if (call === 1) return false;
+        if (call === 1) {
+          return false;
+        }
         const textarea = document.querySelector(
           'textarea[data-clipboard-fallback="true"]'
         );
@@ -208,7 +219,9 @@ describe("copyTextToClipboard", () => {
       // helper's listener runs, then report success only if it set data.
       let captured: string | null = null;
       const execCommand = mock((command: string) => {
-        if (command !== "copy") return false;
+        if (command !== "copy") {
+          return false;
+        }
         const event = new Event("copy", { cancelable: true }) as ClipboardEvent;
         Object.defineProperty(event, "clipboardData", {
           value: {

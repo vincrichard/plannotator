@@ -12,8 +12,8 @@ describe("scrollableEditSurface", () => {
   // document viewport, so `.cm-scroller` has nothing to scroll. Restoring the
   // offset into it would silently lose the reader's place (#1479).
   test("falls back to the document viewport when the editor cannot scroll", () => {
-    const viewport = scrollElement(8_204, 1_055);
-    const scroller = scrollElement(8_106, 8_106);
+    const viewport = scrollElement(8204, 1055);
+    const scroller = scrollElement(8106, 8106);
 
     expect(scrollableEditSurface(scroller, viewport, true)).toBe(viewport);
   });
@@ -22,7 +22,7 @@ describe("scrollableEditSurface", () => {
   // offset lives inside CodeMirror.
   test("uses the editor scroller when the shell bounds the editor", () => {
     const viewport = scrollElement(700, 700);
-    const scroller = scrollElement(2_000, 600);
+    const scroller = scrollElement(2000, 600);
 
     expect(scrollableEditSurface(scroller, viewport, true)).toBe(scroller);
   });
@@ -30,8 +30,8 @@ describe("scrollableEditSurface", () => {
   // Capturing on the way in happens while the viewer is still mounted: the
   // editor's scroller is stale there, and the viewer's offset is the one to keep.
   test("always reads the document viewport while not editing", () => {
-    const viewport = scrollElement(8_204, 1_055);
-    const scroller = scrollElement(2_000, 600);
+    const viewport = scrollElement(8204, 1055);
+    const scroller = scrollElement(2000, 600);
 
     expect(scrollableEditSurface(scroller, viewport, false)).toBe(viewport);
   });

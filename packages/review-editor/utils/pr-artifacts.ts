@@ -1,10 +1,8 @@
 import { isPRArtifactDocumentUrlAllowed } from "@plannotator/shared/pr-artifact-document";
-import {
-  getPRPlatformCapabilities,
-  type PRContext,
-  type PRMetadata,
-} from "@plannotator/shared/pr-types";
-import { marked, type Token } from "marked";
+import { getPRPlatformCapabilities } from "@plannotator/shared/pr-types";
+import type { PRContext, PRMetadata } from "@plannotator/shared/pr-types";
+import { marked } from "marked";
+import type { Token } from "marked";
 
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "avif"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "mov"]);
@@ -69,19 +67,29 @@ const VIDEO_SRC_RE = /<(?:video|source)\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi;
 const A_HREF_RE = /<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["']/gi;
 
 function decodeHtmlAttributeValue(value: string): string {
-  return value.replace(
+  return value.replaceAll(
     /&(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);/gi,
     (entity) => {
       const normalized = entity.toLowerCase();
-      if (normalized === "&amp;") return "&";
-      if (normalized === "&quot;") return '"';
-      if (normalized === "&apos;") return "'";
-      if (normalized === "&lt;") return "<";
-      if (normalized === "&gt;") return ">";
+      if (normalized === "&amp;") {
+        return "&";
+      }
+      if (normalized === "&quot;") {
+        return '"';
+      }
+      if (normalized === "&apos;") {
+        return "'";
+      }
+      if (normalized === "&lt;") {
+        return "<";
+      }
+      if (normalized === "&gt;") {
+        return ">";
+      }
       const numeric = normalized.startsWith("&#x")
         ? Number.parseInt(normalized.slice(3, -1), 16)
         : Number.parseInt(normalized.slice(2, -1), 10);
-      return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10ffff
+      return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10_ff_ff
         ? String.fromCodePoint(numeric)
         : entity;
     }
@@ -92,7 +100,9 @@ function refsFromHtml(html: string): RawArtifactRef[] {
   const refs: RawArtifactRef[] = [];
   for (const tag of html.matchAll(IMG_TAG_RE)) {
     const src = SRC_ATTR_RE.exec(tag[0])?.[1];
-    if (src === undefined) continue;
+    if (src === undefined) {
+      continue;
+    }
     refs.push({
       url: decodeHtmlAttributeValue(src),
       label: decodeHtmlAttributeValue(ALT_ATTR_RE.exec(tag[0])?.[1] ?? ""),
@@ -117,28 +127,33 @@ function refsFromHtml(html: string): RawArtifactRef[] {
 }
 
 function collectRefs(markdown: string): RawArtifactRef[] {
-  if (markdown.trim() === "") return [];
+  if (markdown.trim() === "") {
+    return [];
+  }
   const refs: RawArtifactRef[] = [];
   const tokens = marked.lexer(markdown, { gfm: true });
   marked.walkTokens(tokens, (token: Token) => {
     switch (token.type) {
-      case "image":
+      case "image": {
         refs.push({
           url: decodeHtmlAttributeValue(token.href),
           label: token.text ?? "",
           authoredAs: "image",
         });
         break;
-      case "link":
+      }
+      case "link": {
         refs.push({
           url: decodeHtmlAttributeValue(token.href),
           label: token.text ?? "",
           authoredAs: "link",
         });
         break;
-      case "html":
+      }
+      case "html": {
         refs.push(...refsFromHtml(token.raw));
         break;
+      }
     }
   });
   return refs;
@@ -163,8 +178,10 @@ function isKnownGitLabAssetUrl(
   url: URL,
   metadata: Extract<PRMetadata, { platform: "gitlab" }>
 ): boolean {
-  if (url.host.toLowerCase() !== metadata.host.toLowerCase()) return false;
-  const projectPath = `/${metadata.projectPath.replace(/^\/+|\/+$/g, "")}`;
+  if (url.host.toLowerCase() !== metadata.host.toLowerCase()) {
+    return false;
+  }
+  const projectPath = `/${metadata.projectPath.replaceAll(/^\/+|\/+$/g, "")}`;
   return (
     url.pathname.startsWith("/uploads/") ||
     url.pathname.startsWith(`${projectPath}/uploads/`)
@@ -194,11 +211,21 @@ function classifyArtifactUrl(
       ? labelExtension
       : undefined);
   if (extension !== undefined) {
-    if (extension === "gif") return "gif";
-    if (IMAGE_EXTENSIONS.has(extension)) return "image";
-    if (VIDEO_EXTENSIONS.has(extension)) return "video";
-    if (HTML_EXTENSIONS.has(extension)) return "html";
-    if (MARKDOWN_EXTENSIONS.has(extension)) return "markdown";
+    if (extension === "gif") {
+      return "gif";
+    }
+    if (IMAGE_EXTENSIONS.has(extension)) {
+      return "image";
+    }
+    if (VIDEO_EXTENSIONS.has(extension)) {
+      return "video";
+    }
+    if (HTML_EXTENSIONS.has(extension)) {
+      return "html";
+    }
+    if (MARKDOWN_EXTENSIONS.has(extension)) {
+      return "markdown";
+    }
   }
   if (
     metadata.platform === "github" &&
@@ -209,17 +236,21 @@ function classifyArtifactUrl(
     // only durable authored signal that the attachment is video.
     return authoredAs === "image" ? "image" : "video";
   }
-  if (authoredAs === "image") return "image";
-  if (authoredAs === "video") return "video";
+  if (authoredAs === "image") {
+    return "image";
+  }
+  if (authoredAs === "video") {
+    return "video";
+  }
   return null;
 }
 
 function sanitizeArtifactName(raw: string): string {
   const cleaned = raw
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are intentionally stripped from display names.
-    .replace(/[\u0000-\u001f\u007f]/g, "")
-    .replace(/[/\\]/g, " ")
-    .replace(/\s+/g, " ")
+    .replaceAll(/[\u0000-\u001F\u007F]/g, "")
+    .replaceAll(/[/\\]/g, " ")
+    .replaceAll(/\s+/g, " ")
     .replace(/^[\s.]+/, "")
     .trim();
   return cleaned.slice(0, MAX_ARTIFACT_NAME_CHARS).trim() || "artifact";
@@ -227,7 +258,9 @@ function sanitizeArtifactName(raw: string): string {
 
 function artifactName(ref: RawArtifactRef, url: URL): string {
   const label = ref.label.trim();
-  if (label !== "" && label !== ref.url) return sanitizeArtifactName(label);
+  if (label !== "" && label !== ref.url) {
+    return sanitizeArtifactName(label);
+  }
   const filename = url.pathname.split("/").filter(Boolean).at(-1);
   if (filename !== undefined) {
     try {
@@ -248,11 +281,15 @@ function artifactDedupeKey(url: URL, metadata: PRMetadata): string {
     metadata.platform === "github"
       ? isKnownGitHubAssetUrl(url, metadata.host)
       : metadata.platform === "gitlab" && isKnownGitLabAssetUrl(url, metadata);
-  if (isPlatformUpload) return pathKey;
+  if (isPlatformUpload) {
+    return pathKey;
+  }
 
   const semanticQuery = new URLSearchParams();
   for (const [name, value] of url.searchParams) {
-    if (!SIGNING_QUERY_PARAM_RE.test(name)) semanticQuery.append(name, value);
+    if (!SIGNING_QUERY_PARAM_RE.test(name)) {
+      semanticQuery.append(name, value);
+    }
   }
   semanticQuery.sort();
   const query = semanticQuery.toString();
@@ -260,10 +297,10 @@ function artifactDedupeKey(url: URL, metadata: PRMetadata): string {
 }
 
 function fnv1aHex(input: string): string {
-  let hash = 0x811c9dc5;
+  let hash = 0x81_1c_9d_c5;
   for (let index = 0; index < input.length; index += 1) {
     hash ^= input.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
+    hash = Math.imul(hash, 0x01_00_01_93);
   }
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
@@ -345,28 +382,39 @@ export function buildPRArtifacts(
   metadata: PRMetadata | null,
   context: PRContext | null
 ): readonly PRArtifact[] {
-  if (metadata === null || context === null) return [];
+  if (metadata === null || context === null) {
+    return [];
+  }
   // Platforms without the artifacts capability (Bitbucket) collect nothing,
   // so no artifact annotations exist and the panel stays hidden.
-  if (!getPRPlatformCapabilities(metadata).artifacts) return [];
+  if (!getPRPlatformCapabilities(metadata).artifacts) {
+    return [];
+  }
 
   const seen = new Set<string>();
   const artifacts: PRArtifact[] = [];
   for (const source of buildSources(metadata, context)) {
     for (const ref of collectRefs(source.markdown)) {
       const url = resolveArtifactUrl(ref.url, metadata.url);
-      if (url === null) continue;
-      if (!isPRArtifactDocumentUrlAllowed(url.href, metadata, context))
+      if (url === null) {
         continue;
+      }
+      if (!isPRArtifactDocumentUrlAllowed(url.href, metadata, context)) {
+        continue;
+      }
       const kind = classifyArtifactUrl(
         url,
         ref.label,
         ref.authoredAs,
         metadata
       );
-      if (kind === null) continue;
+      if (kind === null) {
+        continue;
+      }
       const key = artifactDedupeKey(url, metadata);
-      if (seen.has(key)) continue;
+      if (seen.has(key)) {
+        continue;
+      }
       seen.add(key);
       artifacts.push({
         id: `pr-artifact-${fnv1aHex(key)}`,

@@ -50,8 +50,10 @@ import {
   releaseUrlFor,
   runReleaseCheck,
   UPDATE_SNOOZE_MS,
-  type FetchReleaseResult,
-  type ReleaseHighlight,
+} from "@plannotator/shared/update-check";
+import type {
+  FetchReleaseResult,
+  ReleaseHighlight,
 } from "@plannotator/shared/update-check";
 
 import {
@@ -61,16 +63,13 @@ import {
   launchInstaller as defaultLaunchInstaller,
   readAutoUpdateResult,
   startManualUpdate,
-  type InstallerLaunch,
-  type ManualUpdateOutcome,
 } from "./auto-update";
-import {
-  listSessions as defaultListSessions,
-  type SessionInfo,
-} from "./sessions";
+import type { InstallerLaunch, ManualUpdateOutcome } from "./auto-update";
+import { listSessions as defaultListSessions } from "./sessions";
+import type { SessionInfo } from "./sessions";
 
 /** While an install runs, the binary is probed this often (the design's 2 s). */
-export const INBOX_UPDATING_TICK_MS = 2_000;
+export const INBOX_UPDATING_TICK_MS = 2000;
 
 export type { InboxUpdate };
 export type InboxUpdateState = InboxUpdate["state"];
@@ -148,7 +147,7 @@ export interface InboxUpdatesOptions {
 }
 
 /** How long GET /api/inbox/whats-new waits for a release's notes before answering "still fetching". */
-export const WHATS_NEW_WAIT_MS = 3_000;
+export const WHATS_NEW_WAIT_MS = 3000;
 
 /** What the What's new route answers: the notes, still fetching, or nothing for that version. */
 export type WhatsNewAnswer =
@@ -160,11 +159,13 @@ export type WhatsNewAnswer =
 export async function probeBinaryVersion(
   binaryPath: string
 ): Promise<string | null> {
-  return new Promise((resolve) => {
+  return await new Promise((resolve) => {
     let out = "";
     let settled = false;
     const finish = (value: string | null) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
       clearTimeout(timer);
       resolve(value);
@@ -183,10 +184,12 @@ export async function probeBinaryVersion(
       finish(null);
     }, 5000);
     child.stdout?.on("data", (chunk) => (out += chunk));
-    child.on("error", () => finish(null));
+    child.on("error", () => {
+      finish(null);
+    });
     child.on("close", (code) => {
       const match = /^plannotator\s+(\S+)/.exec(out.trim());
-      finish(code === 0 && match ? match[1]! : null);
+      finish(code === 0 && match ? match[1] : null);
     });
   });
 }
@@ -207,7 +210,9 @@ export function deriveInboxUpdate(input: {
   now: number;
 }): InboxUpdate | null {
   const current = normalizeStableVersion(input.current);
-  if (!current) return null;
+  if (!current) {
+    return null;
+  }
   const latest = knownLatestRelease(input.state);
   const base = (version: string, state: InboxUpdateState): InboxUpdate => ({
     available: true,
@@ -224,10 +229,11 @@ export function deriveInboxUpdate(input: {
   if (input.onDisk && input.onDisk !== input.current) {
     return base(normalizeStableVersion(input.onDisk) ?? input.onDisk, "ready");
   }
-  const pending = input.state.pending;
+  const { pending } = input.state;
   const pendingVersion = normalizeStableVersion(pending?.version);
-  if (input.lockHeld)
+  if (input.lockHeld) {
     return base(pendingVersion ?? latest?.version ?? current, "updating");
+  }
   if (
     pending?.by === "person" &&
     pendingVersion &&
@@ -242,15 +248,17 @@ export function deriveInboxUpdate(input: {
     !input.checksOn ||
     !latest ||
     !isNewerStableVersion(latest.version, current)
-  )
+  ) {
     return null;
-  const snooze = input.state.snooze;
+  }
+  const { snooze } = input.state;
   if (
     snooze &&
     normalizeStableVersion(snooze.version) === latest.version &&
     snooze.until > input.now
-  )
+  ) {
     return null;
+  }
   return base(latest.version, "available");
 }
 
@@ -277,13 +285,15 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
   if (release) {
     try {
       const before = readUpdateState(options.dataDir).inboxVersion;
-      if (before && compareStableVersions(options.version, before) === 1)
+      if (before && compareStableVersions(options.version, before) === 1) {
         updated = normalizeStableVersion(options.version);
-      if (before !== options.version)
+      }
+      if (before !== options.version) {
         patchUpdateState(
           (s) => ({ ...s, inboxVersion: options.version }),
           options.dataDir
         );
+      }
     } catch {}
   }
 
@@ -306,7 +316,9 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
    * request for any other version reads only what is saved.
    */
   const fetchableVersion = (version: string): boolean => {
-    if (!release) return false;
+    if (!release) {
+      return false;
+    }
     const state = readUpdateState(options.dataDir);
     const known = [
       options.version,
@@ -319,8 +331,12 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
 
   const ensureNotes = (version: string): Promise<void> => {
     const running = notesInFlight.get(version);
-    if (running) return running;
-    if (!fetchableVersion(version)) return Promise.resolve();
+    if (running) {
+      return running;
+    }
+    if (!fetchableVersion(version)) {
+      return Promise.resolve();
+    }
     const job = fetchReleaseNotesFor({
       version,
       dataDir: options.dataDir,
@@ -328,11 +344,13 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
       enabled: checksOn,
       ...(options.fetchReleaseTag && { fetchRelease: options.fetchReleaseTag }),
     })
-      .then(() => undefined)
-      .catch(() => undefined)
+      .then(() => {})
+      .catch(() => {})
       .finally(() => {
         notesInFlight.delete(version);
-        if (!stopped) refresh();
+        if (!stopped) {
+          refresh();
+        }
       });
     notesInFlight.set(version, job);
     return job;
@@ -340,12 +358,19 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
 
   /** The link shows while the notes are saved, being fetched, or can be fetched now. */
   const computeUpdatedLink = (): string | null => {
-    if (!updated) return null;
+    if (!updated) {
+      return null;
+    }
     try {
-      if (hasReleaseNotesContent(readReleaseNotes(updated, options.dataDir)))
+      if (hasReleaseNotesContent(readReleaseNotes(updated, options.dataDir))) {
         return updated;
-      if (!checksOn()) return null;
-      if (notesInFlight.has(updated)) return updated;
+      }
+      if (!checksOn()) {
+        return null;
+      }
+      if (notesInFlight.has(updated)) {
+        return updated;
+      }
       return isNotesFetchDue(readUpdateState(options.dataDir), updated, now())
         ? updated
         : null;
@@ -403,7 +428,9 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
   };
 
   const probeBinary = async () => {
-    if (!options.binaryPath) return;
+    if (!options.binaryPath) {
+      return;
+    }
     let signature: string;
     try {
       const stat = statSync(options.binaryPath);
@@ -413,15 +440,21 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
     }
     // Running the compiled binary costs ~0.2 s of CPU and a ~440 MB peak RSS,
     // so it runs only when the file on disk changed since the last probe.
-    if (signature === probedSignature) return;
+    if (signature === probedSignature) {
+      return;
+    }
     probedSignature = signature;
     const version = await probe(options.binaryPath);
-    if (version === null) probedSignature = null;
+    if (version === null) {
+      probedSignature = null;
+    }
     onDisk = version;
   };
 
   const tick = async () => {
-    if (ticking || stopped) return;
+    if (ticking || stopped) {
+      return;
+    }
     ticking = true;
     try {
       await probeBinary();
@@ -439,8 +472,9 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
         if (
           updated &&
           !hasReleaseNotesContent(readReleaseNotes(updated, options.dataDir))
-        )
+        ) {
           await ensureNotes(updated);
+        }
       }
       refresh();
     } catch {
@@ -454,7 +488,7 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
     const config = loadConfig();
     const state = readUpdateState(options.dataDir);
     const latest = knownLatestRelease(state);
-    const flags = readInstallFlags(options.dataDir).flags;
+    const { flags } = readInstallFlags(options.dataDir);
     const notes = latest
       ? readReleaseNotes(latest.version, options.dataDir)
       : null;
@@ -465,7 +499,7 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
     try {
       sessions = listSessions();
     } catch {}
-    const snooze = state.snooze;
+    const { snooze } = state;
     return {
       update: current,
       current: options.version,
@@ -525,7 +559,9 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
     refresh,
     details,
     start() {
-      if (!release && !options.binaryPath) return;
+      if (!release && !options.binaryPath) {
+        return;
+      }
       model = compute();
       updatedLink = computeUpdatedLink();
       void tick();
@@ -533,8 +569,12 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
     },
     stop() {
       stopped = true;
-      if (tickTimer) clearInterval(tickTimer);
-      if (fastTimer) clearTimeout(fastTimer);
+      if (tickTimer) {
+        clearInterval(tickTimer);
+      }
+      if (fastTimer) {
+        clearTimeout(fastTimer);
+      }
     },
     /** Update now: the install script for the newest release, once (update.lock). */
     updateNow(): ManualUpdateOutcome {
@@ -552,7 +592,9 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
     /** Remind me tomorrow: hide the button for this version for 24 h, for every tab. */
     snooze(): boolean {
       const version = model?.state === "available" ? model.version : null;
-      if (!version) return false;
+      if (!version) {
+        return false;
+      }
       patchUpdateState(
         (s) => ({ ...s, snooze: { version, until: now() + UPDATE_SNOOZE_MS } }),
         options.dataDir
@@ -562,12 +604,13 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
     },
     /** Check now: an explicit request, allowed even with automatic checks off. */
     async checkNow(): Promise<{ ok: boolean; error?: string }> {
-      if (!release)
+      if (!release) {
         return {
           ok: false,
           error:
             "This is a development build; there is no release to compare with.",
         };
+      }
       const outcome = await runReleaseCheck({
         dataDir: options.dataDir,
         now,
@@ -591,7 +634,9 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
       waitMs: number = options.whatsNewWaitMs ?? WHATS_NEW_WAIT_MS
     ): Promise<WhatsNewAnswer> {
       const v = normalizeStableVersion(version);
-      if (!v) return { kind: "missing" };
+      if (!v) {
+        return { kind: "missing" };
+      }
       if (!hasReleaseNotesContent(readReleaseNotes(v, options.dataDir))) {
         const job = ensureNotes(v);
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -602,9 +647,12 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
         clearTimeout(timer);
       }
       const notes = readReleaseNotes(v, options.dataDir);
-      if (!hasReleaseNotesContent(notes) && notesInFlight.has(v))
+      if (!hasReleaseNotesContent(notes) && notesInFlight.has(v)) {
         return { kind: "loading" };
-      if (!notes) return { kind: "missing" };
+      }
+      if (!notes) {
+        return { kind: "missing" };
+      }
       const from = normalizeStableVersion(options.version);
       return {
         kind: "notes",

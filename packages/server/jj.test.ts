@@ -135,7 +135,9 @@ describe("jj runtime output ceiling", () => {
   let workspace = "";
 
   afterEach(() => {
-    if (workspace) rmSync(workspace, { recursive: true, force: true });
+    if (workspace) {
+      rmSync(workspace, { recursive: true, force: true });
+    }
     workspace = "";
   });
 
@@ -149,7 +151,9 @@ describe("jj runtime output ceiling", () => {
           stdout: "pipe",
           stderr: "pipe",
         });
-        if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+        if (result.exitCode !== 0) {
+          throw new Error(result.stderr.toString());
+        }
       };
       jj(["git", "init", "."]);
       jj(["config", "set", "--repo", "user.name", "Cap Test"]);

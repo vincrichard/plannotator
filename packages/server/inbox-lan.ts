@@ -16,7 +16,8 @@
  * record go.
  */
 
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import {
   chmodSync,
@@ -78,7 +79,7 @@ export function ensureInboxCertificate(dataDir: string): {
     chmodSync(dir, 0o700);
     const run = (args: string[]) =>
       spawnSync("openssl", args, {
-        encoding: "utf8",
+        encoding: "utf-8",
         timeout: 15_000,
         env: process.env,
       });
@@ -113,12 +114,14 @@ export function ensureInboxCertificate(dataDir: string): {
         "The Inbox could not make its certificate: openssl is missing or failed. Install OpenSSL, then turn Reach from this Wi-Fi on again."
       );
     }
-    for (const path of [certPath, keyPath]) chmodSync(path, 0o600);
+    for (const path of [certPath, keyPath]) {
+      chmodSync(path, 0o600);
+    }
   }
-  const cert = readFileSync(certPath, "utf8");
+  const cert = readFileSync(certPath, "utf-8");
   return {
     cert,
-    key: readFileSync(keyPath, "utf8"),
+    key: readFileSync(keyPath, "utf-8"),
     fingerprint: certificateFingerprint(cert),
   };
 }
@@ -132,10 +135,16 @@ export function lanAddress(): string | null {
   const found: string[] = [];
   for (const entries of Object.values(networkInterfaces())) {
     for (const entry of entries ?? []) {
-      if (entry.family !== "IPv4" || entry.internal) continue;
+      if (entry.family !== "IPv4" || entry.internal) {
+        continue;
+      }
       const [a, b] = entry.address.split(".").map(Number) as [number, number];
-      if (a === 169 && b === 254) continue;
-      if (a === 100 && b >= 64 && b <= 127) continue;
+      if (a === 169 && b === 254) {
+        continue;
+      }
+      if (a === 100 && b >= 64 && b <= 127) {
+        continue;
+      }
       found.push(entry.address);
     }
   }
@@ -163,7 +172,9 @@ function publishBonjour(
     : avahi
       ? [avahi, "-s", name, INBOX_BONJOUR_TYPE, String(port), ...txt]
       : null;
-  if (!command) return null;
+  if (!command) {
+    return null;
+  }
   const child = spawn(
     "/bin/sh",
     [
@@ -227,7 +238,9 @@ export function createInboxLan(context: InboxLanContext) {
 
   /** Open the listener (the port it had last time when free) and the record. Throws LanUnavailableError. */
   const open = () => {
-    if (server) return;
+    if (server) {
+      return;
+    }
     const tls = ensureInboxCertificate(context.dataDir);
     const serve = (port: number) =>
       Bun.serve({
@@ -236,7 +249,7 @@ export function createInboxLan(context: InboxLanContext) {
         idleTimeout: 0,
         tls: { cert: tls.cert, key: tls.key },
         fetch: context.fetch,
-      } as Parameters<typeof Bun.serve>[0]);
+      });
     const last = context.saved()?.port;
     try {
       server = last ? serve(last) : serve(0);
@@ -256,40 +269,45 @@ export function createInboxLan(context: InboxLanContext) {
    * (the window shows it on with the reason, and turning it off works).
    */
   const start = () => {
-    if (!context.saved()?.on) return;
+    if (!context.saved()?.on) {
+      return;
+    }
     on = true;
     try {
       open();
       error = null;
       context.save({ port: server!.port as number, on: true });
-    } catch (cause) {
+    } catch (error_) {
       close();
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = error_ instanceof Error ? error_.message : String(error_);
     }
   };
 
   /** A clean stop (quit, the stop route, a restart to update): the listener and the record go; the switch stays on. */
-  const stop = () => close();
+  const stop = () => {
+    close();
+  };
 
   /** The window's switch. Throws LanUnavailableError, and the switch stays off. */
   const set = (next: boolean): LanState => {
     if (next) {
       try {
         open();
-      } catch (cause) {
+      } catch (error_) {
         close();
-        throw cause;
+        throw error_;
       }
       on = true;
       error = null;
       context.save({ port: server!.port as number, on: true });
     } else {
-      const port =
-        (server?.port as number | undefined) ?? context.saved()?.port;
+      const port = server?.port ?? context.saved()?.port;
       close();
       on = false;
       error = null;
-      if (port) context.save({ port, on: false });
+      if (port) {
+        context.save({ port, on: false });
+      }
     }
     return state();
   };

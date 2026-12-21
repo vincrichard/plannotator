@@ -12,8 +12,9 @@ import {
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("createAIRuntime (Bun) with a session bridge", () => {
@@ -25,7 +26,9 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
   }
 
   test("registers ONLY the bridge, refuses other providers, and detaches it before teardown", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
     const dir = mkdtempSync(join(tmpdir(), "plannotator-bridge-runtime-"));
     tempDirs.push(dir);
     const marker = fakeCodex(dir);
@@ -151,7 +154,9 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
   // SDK providers are reported under `catalogProviders` and still refuse
   // sessions.
   test("with a bridge, ?activate= serves the launchers' discovered catalogs while Ask AI stays bridge-only", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
     const dir = mkdtempSync(join(tmpdir(), "plannotator-bridge-catalog-"));
     tempDirs.push(dir);
     fakeAgentClis(dir);
@@ -228,7 +233,9 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
   }, 30_000);
 
   test("without a bridge the SDK providers are registered as before", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
     const dir = mkdtempSync(join(tmpdir(), "plannotator-nobridge-runtime-"));
     tempDirs.push(dir);
     fakeCodex(dir);
@@ -330,7 +337,9 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
   }
 
   test("takes a pull bridge from the host's environment, scrubs the token, and guards the endpoints", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
     expect(await runPullRunner({})).toEqual({
       providerIds: ["session-bridge"],
       bridge: { label: "Ask this session · OpenCode", status: "ready" },
@@ -341,7 +350,9 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
   }, 15_000);
 
   test("stays off in remote mode, and still scrubs the token", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
     const result = await runPullRunner({ PLANNOTATOR_REMOTE: "1" });
     expect(result.bridge).toBeNull();
     // No bridge, so Ask AI keeps its usual providers.
@@ -353,7 +364,9 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
   // The CLI's --tailscale path: the session is reachable from the tailnet, so
   // the host's config is thrown away for the process (not merely cached).
   test("a discarded env config is never served later in the process", async () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
     const result = await runPullRunner({}, { discardFirst: true });
     expect(result.bridge).toBeNull();
     expect(result.statuses.ok).toBe(404);

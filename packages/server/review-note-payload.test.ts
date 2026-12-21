@@ -43,7 +43,7 @@ const NOTE = {
   lineEnd: 0,
   side: "new",
   text: NOTE_TEXT,
-  createdAt: 1735689600000,
+  createdAt: 1_735_689_600_000,
   author: "reviewer",
 } as const;
 
@@ -55,14 +55,16 @@ const LINE_COMMENT = {
   lineEnd: 1,
   side: "new",
   text: "still drops null",
-  createdAt: 1735689500000,
+  createdAt: 1_735_689_500_000,
 } as const;
 
 const tempDirs: string[] = [];
 const savedEnv: Record<string, string | undefined> = {};
 
 function saveEnv(key: string) {
-  if (!(key in savedEnv)) savedEnv[key] = process.env[key];
+  if (!(key in savedEnv)) {
+    savedEnv[key] = process.env[key];
+  }
 }
 
 function useTempDataDir(): string {
@@ -80,12 +82,16 @@ function enableArchive() {
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
     delete savedEnv[key];
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 interface RunningReview {
@@ -98,7 +104,7 @@ interface RunningReview {
   }>;
 }
 
-const runtimes: Array<{ name: string; start: () => Promise<RunningReview> }> = [
+const runtimes: { name: string; start: () => Promise<RunningReview> }[] = [
   {
     name: "Bun review",
     start: () =>
@@ -107,7 +113,7 @@ const runtimes: Array<{ name: string; start: () => Promise<RunningReview> }> = [
         gitRef: "HEAD",
         origin: "claude-code",
         htmlContent: MINIMAL_HTML,
-      }) as unknown as Promise<RunningReview>,
+      }),
   },
   {
     name: "Pi review",
@@ -117,12 +123,12 @@ const runtimes: Array<{ name: string; start: () => Promise<RunningReview> }> = [
         gitRef: "HEAD",
         origin: "pi",
         htmlContent: MINIMAL_HTML,
-      }) as unknown as Promise<RunningReview>,
+      }),
   },
 ];
 
 async function postFeedback(url: string, annotations: readonly unknown[]) {
-  return fetch(`${url}/api/feedback`, {
+  return await fetch(`${url}/api/feedback`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ approved: false, feedback: FEEDBACK, annotations }),

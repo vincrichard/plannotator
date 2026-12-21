@@ -4,8 +4,8 @@ import {
   getMathRenderer,
   loadMathRenderer,
   subscribeMathRenderer,
-  type MathRenderer,
 } from "../utils/math";
+import type { MathRenderer } from "../utils/math";
 
 /**
  * The registered math renderer, read synchronously during render.
@@ -25,7 +25,9 @@ export function useMathRenderer(): MathRenderer | null {
   );
 
   useEffect(() => {
-    if (renderer) return;
+    if (renderer) {
+      return;
+    }
     loadMathRenderer().catch(() => {
       /* placeholder stays; the next mount retries */
     });

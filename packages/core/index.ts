@@ -1,2 +1,2 @@
-export * from "./ai-context";
+export type * from "./ai-context";
 export type { EditorAnnotation } from "./types";

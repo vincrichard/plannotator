@@ -17,8 +17,9 @@ import { InboxStore } from "./store";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function open() {
@@ -60,33 +61,33 @@ describe("a long choice", () => {
         name: "billing",
         root: "/work/billing",
       });
-      const message = store.sendMessage({
+      const { message } = store.sendMessage({
         project_id: project.id,
         author: AGENT,
         body: ask(choice),
-      }).message;
-      const q = store.questionsOf(message.id)[0]!;
-      expect(q.choices[0]!.label).toBe(label);
+      });
+      const q = store.questionsOf(message.id)[0];
+      expect(q.choices[0].label).toBe(label);
       expect(label.length).toBeGreaterThan(200);
       const answer = {
         v: 1,
         key: q.key,
         kind: q.kind,
         prompt: q.prompt,
-        selected: [q.choices[0]!.label],
+        selected: [q.choices[0].label],
       } as never;
       const [picked] = store.savePicks(message.id, [
         { key: q.key, revision: 0, answer },
       ]);
-      expect(picked!.state).toBe("picked");
-      expect(picked!.answer!.selected).toEqual([label]);
+      expect(picked.state).toBe("picked");
+      expect(picked.answer!.selected).toEqual([label]);
       const sent = store.sendReply(message.id, {
         idempotency_key: "k-1",
         questions: [{ key: q.key, revision: 1 }],
       });
-      expect(sent.reply!.body).toContain(label);
+      expect(sent.reply.body).toContain(label);
       expect(
-        InboxStore.open(dir).questionsOf(message.id)[0]!.answer!.selected
+        InboxStore.open(dir).questionsOf(message.id)[0].answer!.selected
       ).toEqual([label]);
     });
   }
@@ -97,12 +98,12 @@ describe("a long choice", () => {
       name: "billing",
       root: "/work/billing",
     });
-    const message = store.sendMessage({
+    const { message } = store.sendMessage({
       project_id: project.id,
       author: AGENT,
       body: ask(LONG),
-    }).message;
-    const q = store.questionsOf(message.id)[0]!;
+    });
+    const q = store.questionsOf(message.id)[0];
     const answer = {
       v: 1,
       key: q.key,
@@ -113,7 +114,7 @@ describe("a long choice", () => {
     const [picked] = store.savePicks(message.id, [
       { key: q.key, revision: 0, answer },
     ]);
-    expect(picked!.answer!.selected).toEqual([LONG]);
+    expect(picked.answer!.selected).toEqual([LONG]);
   });
 
   test("the reply's answers section prints the full label for an answer cut at 200 characters", () => {
@@ -122,12 +123,12 @@ describe("a long choice", () => {
       name: "billing",
       root: "/work/billing",
     });
-    const message = store.sendMessage({
+    const { message } = store.sendMessage({
       project_id: project.id,
       author: AGENT,
       body: ask(LONG),
-    }).message;
-    const q = store.questionsOf(message.id)[0]!;
+    });
+    const q = store.questionsOf(message.id)[0];
     const record = store.questionRecord(`${message.id}/${q.key}`)!;
     const cut = {
       v: 1,

@@ -32,8 +32,9 @@ describe("AutoViewedTracker", () => {
     for (let i = 1; i < files.length; i++) {
       now += 60; // one frame-ish per file — a flick, not a read
       tracker.readingFileChanged(files[i], now);
-      if (tracker.filePassed(files[i - 1], now) === "marked")
+      if (tracker.filePassed(files[i - 1], now) === "marked") {
         marked.push(files[i - 1]);
+      }
     }
     expect(marked).toEqual([]);
   });
@@ -126,14 +127,14 @@ describe("AutoViewedTracker", () => {
     expect(tracker.filePassed("a.ts", AUTO_VIEW_DWELL_MS + 50)).toBe("marked");
 
     tracker.suppress("a.ts");
-    tracker.readingFileChanged("a.ts", 5_000);
-    tracker.readingFileChanged("b.ts", 5_000 + AUTO_VIEW_DWELL_MS + 50);
-    expect(tracker.filePassed("a.ts", 5_000 + AUTO_VIEW_DWELL_MS + 50)).toBe(
+    tracker.readingFileChanged("a.ts", 5000);
+    tracker.readingFileChanged("b.ts", 5000 + AUTO_VIEW_DWELL_MS + 50);
+    expect(tracker.filePassed("a.ts", 5000 + AUTO_VIEW_DWELL_MS + 50)).toBe(
       "suppressed"
     );
 
     tracker.unsuppress("a.ts");
-    expect(tracker.filePassed("a.ts", 5_000 + AUTO_VIEW_DWELL_MS + 50)).toBe(
+    expect(tracker.filePassed("a.ts", 5000 + AUTO_VIEW_DWELL_MS + 50)).toBe(
       "marked"
     );
   });

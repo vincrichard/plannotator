@@ -22,7 +22,11 @@ export const PRPlatformIcon: React.FC<{
   platform: string;
   className?: string;
 }> = ({ platform, className }) => {
-  if (platform === "gitlab") return <GitLabIcon className={className} />;
-  if (platform === "bitbucket") return <BitbucketIcon className={className} />;
+  if (platform === "gitlab") {
+    return <GitLabIcon className={className} />;
+  }
+  if (platform === "bitbucket") {
+    return <BitbucketIcon className={className} />;
+  }
   return <GitHubIcon className={className} />;
 };

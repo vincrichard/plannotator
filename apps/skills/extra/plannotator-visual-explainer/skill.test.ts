@@ -228,7 +228,7 @@ describe("plannotator-visual-explainer diagram shell", () => {
     // a static viewport's overflow, painting the zoomed diagram over the
     // caption. The reference viewport rule must keep both declarations.
     const rule =
-      diagramShell.match(/\.mermaid-viewport\s*\{([^}]*)\}/)?.[1] ?? "";
+      /\.mermaid-viewport\s*\{([^}]*)\}/.exec(diagramShell)?.[1] ?? "";
     expect(rule).toMatch(/position:\s*relative/);
     expect(rule).toMatch(/overflow:\s*hidden/);
   });
@@ -237,8 +237,7 @@ describe("plannotator-visual-explainer diagram shell", () => {
     // Failure caught: the canvas losing absolute positioning, which would put
     // the zoomed SVG back in flow and push the caption down the page instead
     // of panning inside the viewport.
-    const rule =
-      diagramShell.match(/\.mermaid-canvas\s*\{([^}]*)\}/)?.[1] ?? "";
+    const rule = /\.mermaid-canvas\s*\{([^}]*)\}/.exec(diagramShell)?.[1] ?? "";
     expect(rule).toMatch(/position:\s*absolute/);
   });
 });

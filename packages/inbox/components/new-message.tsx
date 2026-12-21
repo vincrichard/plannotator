@@ -1,15 +1,9 @@
-import {
-  INBOX_HOST_NAMES,
-  type InboxThread,
-} from "@plannotator/core/inbox-types";
+import { INBOX_HOST_NAMES } from "@plannotator/core/inbox-types";
+import type { InboxThread } from "@plannotator/core/inbox-types";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  InboxApiError,
-  inboxApi,
-  type LiveSession,
-  type LiveSessionsModel,
-} from "../api";
+import { InboxApiError, inboxApi } from "../api";
+import type { LiveSession, LiveSessionsModel } from "../api";
 import { whenTime, tildePath } from "../format";
 import { HostMark, Icon } from "../icons";
 
@@ -57,13 +51,16 @@ function pickerHeading(
 /** "Wrote this thread. Idle since 10:05 AM." / "Working now; takes it when the turn ends." */
 export function sessionWords(session: LiveSession): string {
   const parts: string[] = [];
-  if (session.wrote_thread) parts.push("Wrote this thread.");
-  if (session.busy === true)
+  if (session.wrote_thread) {
+    parts.push("Wrote this thread.");
+  }
+  if (session.busy === true) {
     parts.push("Working now; takes it when the turn ends.");
-  else if (session.busy === false && session.idle_since)
+  } else if (session.busy === false && session.idle_since) {
     parts.push(`Idle since ${whenTime(session.idle_since)}.`);
-  else if (!session.wrote_thread)
+  } else if (!session.wrote_thread) {
     parts.push(`Seen ${whenTime(session.last_seen_at)}.`);
+  }
   return parts.join(" ");
 }
 
@@ -93,7 +90,9 @@ export function useLiveSessions(threadId: string, asker: string | null = null) {
     setModel(null);
     void load();
     const timer = setInterval(() => void load(), REFRESH_MS);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+    };
   }, [load]);
   return { model, load };
 }
@@ -149,9 +148,13 @@ export function NewMessagePopover({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (mode?.kind !== "pick" && mode?.kind !== "none") return;
+    if (mode?.kind !== "pick" && mode?.kind !== "none") {
+      return;
+    }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onClose();
+      }
     };
     const onDown = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
@@ -159,8 +162,9 @@ export function NewMessagePopover({
         target &&
         !ref.current?.contains(target) &&
         !target.closest("[data-new-message]")
-      )
+      ) {
         onClose();
+      }
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onDown);
@@ -189,7 +193,9 @@ export function NewMessagePopover({
             className={`ib-mi${index === 0 ? " ib-on" : ""}`}
             key={session.session}
             data-session={session.session}
-            onClick={() => onPick(session)}
+            onClick={() => {
+              onPick(session);
+            }}
           >
             <HostMark host={session.host} />
             <span>
@@ -262,7 +268,9 @@ export function NewMessageComposer({
   useEffect(() => textRef.current?.focus(), []);
 
   const send = async () => {
-    if (sending) return;
+    if (sending) {
+      return;
+    }
     const body = text.trim();
     if (!body) {
       setError("Write a message first.");
@@ -277,10 +285,10 @@ export function NewMessageComposer({
         idempotency_key: key.current,
       });
       await onSent();
-    } catch (cause) {
+    } catch (error_) {
       setError(
-        cause instanceof InboxApiError
-          ? cause.message
+        error_ instanceof InboxApiError
+          ? error_.message
           : "The message was not sent. Send again to retry."
       );
     } finally {
@@ -304,7 +312,9 @@ export function NewMessageComposer({
           placeholder="Write a message"
           value={text}
           rows={2}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();

@@ -9,12 +9,8 @@
 // `useTransform` (which pulls the interpolate and colour mixers even for a
 // function transform) is replaced by `useCombinedMotionValue` below: the
 // shell paints at rest, so neither belongs on the boot path.
-import {
-  cancelFrame,
-  frame,
-  useMotionValue,
-  type MotionValue,
-} from "motion/react";
+import { cancelFrame, frame, useMotionValue } from "motion/react";
+import type { MotionValue } from "motion/react";
 import { useEffect, useLayoutEffect, useState } from "react";
 
 import type { ShellAnimate } from "./shell-animate";
@@ -43,7 +39,9 @@ export function loadShellAnimate(): Promise<ShellAnimate> {
  * Not at idle: a boot that stays busy (the home's own chunks and reads)
  * would push an idle callback past the first click. */
 export function preloadShellAnimate(): void {
-  if (shellAnimate === null) void loadShellAnimate().catch(() => {});
+  if (shellAnimate === null) {
+    void loadShellAnimate().catch(() => {});
+  }
 }
 
 /**
@@ -60,13 +58,17 @@ export function useCombinedMotionValue<T>(
 ): MotionValue<T> {
   const read = () => combine(values.map((value) => value.get()));
   const combined = useMotionValue<T>(read());
-  const update = () => combined.set(read());
+  const update = () => {
+    combined.set(read());
+  };
   update();
   useLayoutEffect(() => {
     const schedule = () => frame.preRender(update, false, true);
     const subscriptions = values.map((value) => value.on("change", schedule));
     return () => {
-      for (const unsubscribe of subscriptions) unsubscribe();
+      for (const unsubscribe of subscriptions) {
+        unsubscribe();
+      }
       cancelFrame(update);
     };
   });
@@ -95,12 +97,18 @@ export function usePrefersReducedMotion(): boolean {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
   useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
+    if (typeof window.matchMedia !== "function") {
+      return;
+    }
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onChange = () => setReduced(query.matches);
+    const onChange = () => {
+      setReduced(query.matches);
+    };
     // Older WebKit shims lack addEventListener on MediaQueryList.
     query.addEventListener?.("change", onChange);
-    return () => query.removeEventListener?.("change", onChange);
+    return () => {
+      query.removeEventListener?.("change", onChange);
+    };
   }, []);
   return reduced;
 }
@@ -139,41 +147,57 @@ export function useShellProgress(open: boolean): ShellProgress {
   useEffect(() => {
     progress.stop();
     const target = open ? 1 : 0;
-    if (open) setMounted(true);
+    if (open) {
+      setMounted(true);
+    }
     if (reducedMotion) {
       progress.set(target);
-      if (!open) setMounted(false);
+      if (!open) {
+        setMounted(false);
+      }
       return;
     }
     if (progress.get() === target) {
       // Already settled (initial mount, or a redundant flip): no travel,
       // but the close bookkeeping must still complete.
-      if (!open) setMounted(false);
+      if (!open) {
+        setMounted(false);
+      }
       return;
     }
     let controls: { stop: () => void } | null = null;
     let cancelled = false;
     const start = (animate: ShellAnimate) => {
-      if (cancelled) return;
+      if (cancelled) {
+        return;
+      }
       controls = animate(progress, target, {
         ...shellSpring,
         onComplete: () => {
-          if (!open) setMounted(false);
+          if (!open) {
+            setMounted(false);
+          }
         },
       });
     };
     // The animator is loaded once the shell mounts, so this is the
     // synchronous path; a toggle that beats that load waits for the one
     // chunk fetch and then springs from the current progress.
-    if (shellAnimate !== null) start(shellAnimate);
-    else
+    if (shellAnimate === null) {
       void loadShellAnimate().then(start, () => {
         // The chunk did not load: land on the target the way reduced
         // motion does, so the close bookkeeping still completes.
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         progress.set(target);
-        if (!open) setMounted(false);
+        if (!open) {
+          setMounted(false);
+        }
       });
+    } else {
+      start(shellAnimate);
+    }
     // Interruption path: a new toggle (or unmount) stops the spring in
     // place; the next run animates from wherever progress is now.
     return () => {

@@ -93,7 +93,7 @@ describe("fence theme resolution", () => {
 
   test("falls back per mode when a palette only defines one side", () => {
     // dracula is dark-only; its light mode must still resolve to something.
-    expect(SHIKI_THEME_MAP["dracula"]?.light).toBeNull();
+    expect(SHIKI_THEME_MAP.dracula?.light).toBeNull();
     expect(resolveFenceTheme("dracula", "dark")).toBe("dracula");
     expect(resolveFenceTheme("dracula", "light")).toBe(
       DEFAULT_SYNTAX_THEME.light

@@ -1,11 +1,7 @@
 import type { FC } from "react";
 
-import {
-  MoonIcon,
-  SunIcon,
-  SystemIcon,
-  type IconProps,
-} from "./icons/theme-icons";
+import { MoonIcon, SunIcon, SystemIcon } from "./icons/theme-icons";
+import type { IconProps } from "./icons/theme-icons";
 
 interface ThemeMode {
   readonly id: string;

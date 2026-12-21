@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "fs";
+import { mkdtempSync, rmSync } from "node:fs";
 
 import {
   extractTitle,

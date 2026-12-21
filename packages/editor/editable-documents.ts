@@ -93,15 +93,17 @@ interface UpdateActiveTextOptions {
 }
 
 function normalizeDocumentText(text: string): string {
-  return text.replace(/\r\n?/g, "\n");
+  return text.replaceAll(/\r\n?/g, "\n");
 }
 
 function basenameForCapability(
   sourceSave: SourceSaveCapability | null,
   fallbackKey: string
 ): string {
-  if (sourceSave?.enabled) return sourceSave.basename;
-  const normalized = fallbackKey.replace(/\\/g, "/");
+  if (sourceSave?.enabled) {
+    return sourceSave.basename;
+  }
+  const normalized = fallbackKey.replaceAll("\\", "/");
   return normalized.split("/").pop() || fallbackKey;
 }
 
@@ -112,8 +114,12 @@ function recordIsDirty(record: EditableDocumentRecord): boolean {
 function cleanOrDirty(
   record: EditableDocumentRecord
 ): EditableDocumentSaveStatus {
-  if (record.missingOnDisk) return "missing";
-  if (record.diskConflict) return "conflict";
+  if (record.missingOnDisk) {
+    return "missing";
+  }
+  if (record.diskConflict) {
+    return "conflict";
+  }
   return recordIsDirty(record) ? "dirty" : "clean";
 }
 
@@ -166,7 +172,9 @@ export function canRestoreEditableDocumentDraft(
   sourceSave: EnabledSourceSaveCapability,
   diskBaseline: string
 ): boolean {
-  if (!record) return true;
+  if (!record) {
+    return true;
+  }
   return (
     record.saveStatus === "clean" &&
     record.sourceSave?.enabled === true &&
@@ -249,7 +257,9 @@ export function reconcileEditableDocumentDiskSnapshot(
   record: EditableDocumentRecord | undefined,
   input: DiskSnapshotInput
 ): DiskSnapshotReconcileResult {
-  if (!record) return { type: "missing" };
+  if (!record) {
+    return { type: "missing" };
+  }
 
   const normalized = normalizeDocumentText(input.text);
   const previousHash = getEditableDocumentKnownDiskHash(record);
@@ -311,7 +321,9 @@ export function reconcileEditableDocumentDiskSnapshot(
 export function markEditableDocumentFileMissing(
   record: EditableDocumentRecord | undefined
 ): FileMissingReconcileResult {
-  if (!record) return { type: "missing" };
+  if (!record) {
+    return { type: "missing" };
+  }
 
   const clearedSavedChange = !!record.savedChange;
   const alreadyMissing =
@@ -396,7 +408,9 @@ export function useEditableDocuments() {
 
   const setActiveKey = useCallback(
     (key: string | null) => {
-      if (activeKeyRef.current === key) return;
+      if (activeKeyRef.current === key) {
+        return;
+      }
       activeKeyRef.current = key;
       bump();
     },
@@ -418,7 +432,9 @@ export function useEditableDocuments() {
 
   const getActiveDocument = useCallback((): EditableDocumentRecord | null => {
     const key = activeKeyRef.current;
-    if (!key) return null;
+    if (!key) {
+      return null;
+    }
     const record = docsRef.current.get(key);
     return record ? cloneRecord(record) : null;
   }, []);
@@ -429,14 +445,18 @@ export function useEditableDocuments() {
       return key ? (docsRef.current.get(key) ?? null) : null;
     }, []);
 
-  const getCurrentText = useCallback((key: string): string | null => {
-    return docsRef.current.get(key)?.currentText ?? null;
-  }, []);
+  const getCurrentText = useCallback(
+    (key: string): string | null =>
+      docsRef.current.get(key)?.currentText ?? null,
+    []
+  );
 
   const beginEdit = useCallback(
     (text: string) => {
       const record = getActiveDocumentLive();
-      if (!record) return;
+      if (!record) {
+        return;
+      }
       const normalized = normalizeDocumentText(text);
       record.editMountText = normalized;
       record.currentText = normalized;
@@ -452,7 +472,9 @@ export function useEditableDocuments() {
   const updateActiveText = useCallback(
     (text: string, options?: UpdateActiveTextOptions) => {
       const record = getActiveDocumentLive();
-      if (!record) return;
+      if (!record) {
+        return;
+      }
       const normalized = normalizeDocumentText(text);
       const previousStatus = record.saveStatus;
       const previousText = record.currentText;
@@ -462,8 +484,9 @@ export function useEditableDocuments() {
       if (
         previousStatus !== record.saveStatus ||
         (options?.forceNotify && previousText !== normalized)
-      )
+      ) {
         bump();
+      }
     },
     [bump, getActiveDocumentLive]
   );
@@ -471,7 +494,9 @@ export function useEditableDocuments() {
   const markSaving = useCallback(
     (key: string) => {
       const record = docsRef.current.get(key);
-      if (!record) return;
+      if (!record) {
+        return;
+      }
       record.saveStatus = "saving";
       record.error = undefined;
       bump();
@@ -488,7 +513,9 @@ export function useEditableDocuments() {
       savedChangeBaseHash,
     }: MarkSavedInput) => {
       const record = docsRef.current.get(key);
-      if (!record) return;
+      if (!record) {
+        return;
+      }
       markEditableDocumentSaved(record, {
         key,
         text,
@@ -504,7 +531,9 @@ export function useEditableDocuments() {
   const markError = useCallback(
     (key: string, message: string) => {
       const record = docsRef.current.get(key);
-      if (!record) return;
+      if (!record) {
+        return;
+      }
       record.saveStatus = "error";
       record.error = message;
       bump();
@@ -515,7 +544,9 @@ export function useEditableDocuments() {
   const clearDocument = useCallback(
     (key: string) => {
       docsRef.current.delete(key);
-      if (activeKeyRef.current === key) activeKeyRef.current = null;
+      if (activeKeyRef.current === key) {
+        activeKeyRef.current = null;
+      }
       bump();
     },
     [bump]
@@ -524,15 +555,21 @@ export function useEditableDocuments() {
   const discardDocument = useCallback(
     (key: string): EditableDocumentRecord | null => {
       const record = docsRef.current.get(key);
-      if (!record) return null;
+      if (!record) {
+        return null;
+      }
       if (record.missingOnDisk) {
         const discarded = cloneRecord(record);
         docsRef.current.delete(key);
-        if (activeKeyRef.current === key) activeKeyRef.current = null;
+        if (activeKeyRef.current === key) {
+          activeKeyRef.current = null;
+        }
         bump();
         return discarded;
       }
-      if (!recordIsDirty(record)) return null;
+      if (!recordIsDirty(record)) {
+        return null;
+      }
       record.currentText = record.diskBaseline;
       record.editMountText = record.diskBaseline;
       record.saveStatus = record.diskConflict
@@ -554,13 +591,15 @@ export function useEditableDocuments() {
         docsRef.current.get(input.key),
         input
       );
-      if (result.type !== "missing" && result.type !== "unchanged") bump();
+      if (result.type !== "missing" && result.type !== "unchanged") {
+        bump();
+      }
       return result.type === "missing"
         ? result
-        : ({
+        : {
             ...result,
             record: cloneRecord(result.record),
-          } as DiskSnapshotReconcileResult);
+          };
     },
     [bump]
   );
@@ -568,7 +607,9 @@ export function useEditableDocuments() {
   const reloadDiskConflict = useCallback(
     (key: string): EditableDocumentRecord | null => {
       const record = docsRef.current.get(key);
-      if (!record?.diskConflict) return null;
+      if (!record?.diskConflict) {
+        return null;
+      }
       const { text, sourceSave } = record.diskConflict;
       record.sourceSave = sourceSave;
       record.path = sourceSave.path;
@@ -597,7 +638,9 @@ export function useEditableDocuments() {
       let changed = false;
       for (const key of keys) {
         const record = docsRef.current.get(key);
-        if (!record?.savedChange) continue;
+        if (!record?.savedChange) {
+          continue;
+        }
         record.savedChange = undefined;
         if (
           !recordIsDirty(record) &&
@@ -614,14 +657,18 @@ export function useEditableDocuments() {
         }
         changed = true;
       }
-      if (changed) bump();
+      if (changed) {
+        bump();
+      }
     },
     [bump]
   );
 
   const restoreDraftDocuments = useCallback(
     (documents: EditableDocumentDraftData[]): string[] => {
-      if (documents.length === 0) return [];
+      if (documents.length === 0) {
+        return [];
+      }
 
       const restoredKeys: string[] = [];
 
@@ -636,8 +683,9 @@ export function useEditableDocuments() {
             doc.sourceSave,
             diskBaseline
           )
-        )
+        ) {
           continue;
+        }
         const savedChange = doc.savedChange
           ? {
               key: doc.savedChange.key,
@@ -667,7 +715,9 @@ export function useEditableDocuments() {
         restoredKeys.push(doc.key);
       }
 
-      if (restoredKeys.length > 0) bump();
+      if (restoredKeys.length > 0) {
+        bump();
+      }
       return restoredKeys;
     },
     [bump]
@@ -675,10 +725,14 @@ export function useEditableDocuments() {
 
   const restoreSavedFileChanges = useCallback(
     (changes: SavedFileChangeDraftData[]) => {
-      if (changes.length === 0) return;
+      if (changes.length === 0) {
+        return;
+      }
 
       for (const change of changes) {
-        if (change.beforeText === change.afterText) continue;
+        if (change.beforeText === change.afterText) {
+          continue;
+        }
         const existing = docsRef.current.get(change.key);
 
         const beforeText = normalizeDocumentText(change.beforeText);
@@ -691,8 +745,9 @@ export function useEditableDocuments() {
             change.sourceSave,
             afterText
           )
-        )
+        ) {
           continue;
+        }
         docsRef.current.set(change.key, {
           key: change.key,
           path: change.sourceSave.path,
@@ -732,8 +787,12 @@ export function useEditableDocuments() {
       alreadyMissing: boolean;
     } | null => {
       const result = markEditableDocumentFileMissing(docsRef.current.get(key));
-      if (result.type === "missing") return null;
-      if (!result.alreadyMissing || result.clearedSavedChange) bump();
+      if (result.type === "missing") {
+        return null;
+      }
+      if (!result.alreadyMissing || result.clearedSavedChange) {
+        bump();
+      }
       return {
         record: cloneRecord(result.record),
         clearedSavedChange: result.clearedSavedChange,
@@ -743,42 +802,48 @@ export function useEditableDocuments() {
     [bump]
   );
 
-  const getUnsavedDocuments = useCallback((): EditableDocumentRecord[] => {
-    return Array.from(docsRef.current.values())
-      .filter((record) => recordIsDirty(record) || !!record.diskConflict)
-      .map(cloneRecord);
-  }, []);
+  const getUnsavedDocuments = useCallback(
+    (): EditableDocumentRecord[] =>
+      [...docsRef.current.values()]
+        .filter((record) => recordIsDirty(record) || !!record.diskConflict)
+        .map(cloneRecord),
+    []
+  );
 
-  const getSavedFileChanges = useCallback((): SavedFileChange[] => {
-    return Array.from(docsRef.current.values())
-      .map((record) => record.savedChange)
-      .filter((change): change is SavedFileChange => !!change);
-  }, []);
+  const getSavedFileChanges = useCallback(
+    (): SavedFileChange[] =>
+      [...docsRef.current.values()]
+        .map((record) => record.savedChange)
+        .filter((change): change is SavedFileChange => !!change),
+    []
+  );
 
-  const getDraftDocuments = useCallback((): EditableDocumentDraftData[] => {
-    return Array.from(docsRef.current.values())
-      .filter(
-        (
-          record
-        ): record is EditableDocumentRecord & {
-          sourceSave: EnabledSourceSaveCapability;
-        } => record.sourceSave?.enabled === true && recordIsDirty(record)
-      )
-      .map((record) => ({
-        key: record.key,
-        sourceSave: record.sourceSave,
-        sessionOpenText: record.sessionOpenText,
-        diskBaseline: record.diskBaseline,
-        currentText: record.currentText,
-        savedChange: record.savedChange
-          ? { ...record.savedChange, sourceSave: record.sourceSave }
-          : undefined,
-      }));
-  }, []);
+  const getDraftDocuments = useCallback(
+    (): EditableDocumentDraftData[] =>
+      [...docsRef.current.values()]
+        .filter(
+          (
+            record
+          ): record is EditableDocumentRecord & {
+            sourceSave: EnabledSourceSaveCapability;
+          } => record.sourceSave?.enabled === true && recordIsDirty(record)
+        )
+        .map((record) => ({
+          key: record.key,
+          sourceSave: record.sourceSave,
+          sessionOpenText: record.sessionOpenText,
+          diskBaseline: record.diskBaseline,
+          currentText: record.currentText,
+          savedChange: record.savedChange
+            ? { ...record.savedChange, sourceSave: record.sourceSave }
+            : undefined,
+        })),
+    []
+  );
 
-  const getDraftSavedFileChanges =
-    useCallback((): SavedFileChangeDraftData[] => {
-      return Array.from(docsRef.current.values())
+  const getDraftSavedFileChanges = useCallback(
+    (): SavedFileChangeDraftData[] =>
+      [...docsRef.current.values()]
         .filter(
           (
             record
@@ -793,27 +858,30 @@ export function useEditableDocuments() {
         .map((record) => ({
           ...record.savedChange,
           sourceSave: record.sourceSave,
-        }));
-    }, []);
+        })),
+    []
+  );
 
-  const getSourceDocuments = useCallback((): Array<
-    EditableDocumentRecord & { sourceSave: EnabledSourceSaveCapability }
-  > => {
-    return Array.from(docsRef.current.values())
-      .filter(
-        (
-          record
-        ): record is EditableDocumentRecord & {
-          sourceSave: EnabledSourceSaveCapability;
-        } => record.sourceSave?.enabled === true
-      )
-      .map(
-        (record) =>
-          cloneRecord(record) as EditableDocumentRecord & {
+  const getSourceDocuments = useCallback(
+    (): (EditableDocumentRecord & {
+      sourceSave: EnabledSourceSaveCapability;
+    })[] =>
+      [...docsRef.current.values()]
+        .filter(
+          (
+            record
+          ): record is EditableDocumentRecord & {
             sourceSave: EnabledSourceSaveCapability;
-          }
-      );
-  }, []);
+          } => record.sourceSave?.enabled === true
+        )
+        .map(
+          (record) =>
+            cloneRecord(record) as EditableDocumentRecord & {
+              sourceSave: EnabledSourceSaveCapability;
+            }
+        ),
+    []
+  );
 
   const getFileEditStatuses = useCallback((): Map<
     string,
@@ -821,7 +889,9 @@ export function useEditableDocuments() {
   > => {
     const statuses = new Map<string, EditableDocumentStatus>();
     for (const record of docsRef.current.values()) {
-      if (!record.path) continue;
+      if (!record.path) {
+        continue;
+      }
       statuses.set(record.path, {
         key: record.key,
         path: record.path,

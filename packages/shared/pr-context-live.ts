@@ -44,7 +44,7 @@ export type PRContextSubscriber = (event: PRContextStreamEvent) => void;
 
 type TimerHandle = unknown;
 
-type PRContextCacheEntry = {
+interface PRContextCacheEntry {
   url: string;
   ref: PRRef;
   context: PRContext | null;
@@ -57,16 +57,16 @@ type PRContextCacheEntry = {
   lastSuccessAt: number;
   nextAllowedRefreshAt: number;
   refreshAfterInflight: boolean;
-};
+}
 
-export type PRContextLiveCacheOptions = {
+export interface PRContextLiveCacheOptions {
   readonly fetchContext: (ref: PRRef) => Promise<PRContext>;
   readonly refreshIntervalMs?: number;
   readonly failureCooldownMs?: number;
   readonly now?: () => number;
   readonly setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
   readonly clearTimer?: (timer: TimerHandle) => void;
-};
+}
 
 const DEFAULT_REFRESH_INTERVAL_MS = 30_000;
 const DEFAULT_FAILURE_COOLDOWN_MS = 60_000;
@@ -140,16 +140,22 @@ export class PRContextLiveCache {
   async getContext(url: string, ref: PRRef): Promise<PRContext> {
     const entry = this.ensureEntry(url, ref);
     if (!this.shouldRefresh(entry)) {
-      if (entry.inflight) return entry.inflight;
-      if (entry.context) return entry.context;
+      if (entry.inflight) {
+        return await entry.inflight;
+      }
+      if (entry.context) {
+        return entry.context;
+      }
       throw new Error(entry.error ?? "PR context is unavailable");
     }
 
     try {
       return await this.refresh(url, ref, "poll");
-    } catch (cause: unknown) {
-      if (entry.context) return entry.context;
-      throw cause;
+    } catch (error: unknown) {
+      if (entry.context) {
+        return entry.context;
+      }
+      throw error;
     }
   }
 
@@ -203,10 +209,16 @@ export class PRContextLiveCache {
   }
 
   private shouldRefresh(entry: PRContextCacheEntry): boolean {
-    if (entry.inflight) return false;
+    if (entry.inflight) {
+      return false;
+    }
     const now = this.now();
-    if (now < entry.nextAllowedRefreshAt) return false;
-    if (!entry.context) return true;
+    if (now < entry.nextAllowedRefreshAt) {
+      return false;
+    }
+    if (!entry.context) {
+      return true;
+    }
     return now - entry.lastSuccessAt >= this.refreshIntervalMs;
   }
 
@@ -221,13 +233,17 @@ export class PRContextLiveCache {
   ): Promise<PRContext> {
     const entry = this.ensureEntry(url, ref);
     if (entry.inflight) {
-      if (options?.queueAfterInflight) entry.refreshAfterInflight = true;
+      if (options?.queueAfterInflight) {
+        entry.refreshAfterInflight = true;
+      }
       return entry.inflight;
     }
 
     const now = this.now();
     if (!options?.force && now < entry.nextAllowedRefreshAt) {
-      if (entry.context) return Promise.resolve(entry.context);
+      if (entry.context) {
+        return Promise.resolve(entry.context);
+      }
       return Promise.reject(
         new Error(entry.error ?? "PR context refresh is paused")
       );
@@ -253,8 +269,8 @@ export class PRContextLiveCache {
         });
         return context;
       })
-      .catch((cause: unknown) => {
-        const message = messageFromUnknown(cause);
+      .catch((error: unknown) => {
+        const message = messageFromUnknown(error);
         const retryAt = this.now() + this.failureCooldownMs;
         entry.error = message;
         entry.nextAllowedRefreshAt = retryAt;
@@ -267,7 +283,7 @@ export class PRContextLiveCache {
           stale: entry.context !== null,
           retryAt,
         });
-        throw cause;
+        throw error;
       })
       .finally(() => {
         entry.inflight = null;
@@ -317,7 +333,9 @@ export class PRContextLiveCache {
   }
 
   private scheduleNext(entry: PRContextCacheEntry): void {
-    if (entry.watchers === 0 || entry.timer !== null) return;
+    if (entry.watchers === 0 || entry.timer !== null) {
+      return;
+    }
 
     const now = this.now();
     const nextRefreshAt =
@@ -333,7 +351,9 @@ export class PRContextLiveCache {
   }
 
   private clearScheduledTimer(entry: PRContextCacheEntry): void {
-    if (!entry.timer) return;
+    if (!entry.timer) {
+      return;
+    }
     this.clearTimer(entry.timer);
     entry.timer = null;
   }
@@ -342,9 +362,13 @@ export class PRContextLiveCache {
     entry: PRContextCacheEntry,
     subscriber: PRContextSubscriber
   ): void {
-    if (!entry.subscribers.delete(subscriber)) return;
+    if (!entry.subscribers.delete(subscriber)) {
+      return;
+    }
     entry.watchers = Math.max(0, entry.watchers - 1);
-    if (entry.watchers === 0) this.clearScheduledTimer(entry);
+    if (entry.watchers === 0) {
+      this.clearScheduledTimer(entry);
+    }
   }
 
   private runDetached(
@@ -359,7 +383,11 @@ export class PRContextLiveCache {
 }
 
 function messageFromUnknown(cause: unknown): string {
-  if (cause instanceof Error && cause.message.trim()) return cause.message;
-  if (typeof cause === "string" && cause.trim()) return cause;
+  if (cause instanceof Error && cause.message.trim()) {
+    return cause.message;
+  }
+  if (typeof cause === "string" && cause.trim()) {
+    return cause;
+  }
   return "Failed to refresh PR context";
 }

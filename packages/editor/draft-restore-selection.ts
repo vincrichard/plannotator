@@ -9,6 +9,8 @@ export function pickRestoredSingleFileDraftToDisplay(
     (doc) =>
       doc.sourceSave.scope === "single-file" && restoredKeys.includes(doc.key)
   );
-  if (activeKey) return restored.find((doc) => doc.key === activeKey);
+  if (activeKey) {
+    return restored.find((doc) => doc.key === activeKey);
+  }
   return restored.length === 1 ? restored[0] : undefined;
 }

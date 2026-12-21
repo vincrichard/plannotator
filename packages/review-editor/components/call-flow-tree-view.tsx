@@ -2,10 +2,8 @@ import type {
   CallFlowNode,
   CallFlowTree,
 } from "@plannotator/shared/call-flow-types";
-import {
-  CommentPopover,
-  type CommentTargetChip,
-} from "@plannotator/ui/components/comment-popover";
+import { CommentPopover } from "@plannotator/ui/components/comment-popover";
+import type { CommentTargetChip } from "@plannotator/ui/components/comment-popover";
 import type {
   CallFlowAnnotationTarget,
   SelectedLineRange,
@@ -13,8 +11,8 @@ import type {
 import {
   computeComposerYield,
   distanceToRect,
-  type ComposerYieldState,
 } from "@plannotator/ui/utils/composer-yield";
+import type { ComposerYieldState } from "@plannotator/ui/utils/composer-yield";
 import { Search } from "lucide-react";
 import React, {
   useCallback,
@@ -25,10 +23,8 @@ import React, {
   useState,
 } from "react";
 
-import {
-  useCallFlowFindShortcut,
-  type CallFlowFindShortcutSurface,
-} from "../hooks/use-call-flow-find-shortcut";
+import { useCallFlowFindShortcut } from "../hooks/use-call-flow-find-shortcut";
+import type { CallFlowFindShortcutSurface } from "../hooks/use-call-flow-find-shortcut";
 import { splitCallFlowFilePath } from "../utils/call-flow-presentation";
 import { CallFlowSearchControls } from "./call-flow-search-controls";
 
@@ -36,7 +32,9 @@ import { CallFlowSearchControls } from "./call-flow-search-controls";
 export function selectionForCallFlowNode(
   node: CallFlowNode
 ): SelectedLineRange | null {
-  if (!node.line) return null;
+  if (!node.line) {
+    return null;
+  }
   return {
     start: node.line,
     end: node.endLine && node.endLine >= node.line ? node.endLine : node.line,
@@ -75,13 +73,19 @@ export function annotationTargetForCallFlowNode(
       lineEnd: Math.max(range.start, range.end),
     };
   }
-  if (node.file) return { ...target, filePath: node.file };
+  if (node.file) {
+    return { ...target, filePath: node.file };
+  }
   return target;
 }
 
 function statusGlyph(status: CallFlowNode["status"]): string {
-  if (status === "added") return "+";
-  if (status === "removed") return "−";
+  if (status === "added") {
+    return "+";
+  }
+  if (status === "removed") {
+    return "−";
+  }
   return "·";
 }
 
@@ -93,7 +97,9 @@ function CallFlowSearchText({
   readonly query: string;
 }) {
   const normalizedQuery = query.trim();
-  if (!normalizedQuery) return text;
+  if (!normalizedQuery) {
+    return text;
+  }
   const lowerText = text.toLocaleLowerCase();
   const lowerQuery = normalizedQuery.toLocaleLowerCase();
   const content: React.ReactNode[] = [];
@@ -221,7 +227,9 @@ function CallFlowNodeRow({
             className="call-flow-expand"
             aria-label={`${expanded ? "Collapse" : "Expand"} ${node.label}`}
             aria-expanded={expanded}
-            onClick={() => onToggleNode(treePath)}
+            onClick={() => {
+              onToggleNode(treePath);
+            }}
           >
             <span aria-hidden="true">{expanded ? "⌄" : "›"}</span>
           </button>
@@ -246,7 +254,9 @@ function CallFlowNodeRow({
               onAnnotate(annotationTarget, anchor, event.shiftKey);
               return;
             }
-            if (navigable) onOpen(node);
+            if (navigable) {
+              onOpen(node);
+            }
           }}
           title={targetTitle}
         >
@@ -262,7 +272,9 @@ function CallFlowNodeRow({
             type="button"
             className="call-flow-node-location"
             disabled={!navigable}
-            onClick={() => onOpen(node)}
+            onClick={() => {
+              onOpen(node);
+            }}
             title={
               navigable ? `Open ${location}` : "Outside the reviewed patch"
             }
@@ -402,7 +414,9 @@ function CallFlowEntrySection({
         type="button"
         className="call-flow-entry-header"
         aria-expanded={expanded}
-        onClick={() => onToggleEntry(treePath)}
+        onClick={() => {
+          onToggleEntry(treePath);
+        }}
       >
         <span className="call-flow-entry-mark" aria-hidden="true">
           {expanded ? "⌄" : "›"}
@@ -470,11 +484,15 @@ export function CallFlowTreeView({
       let changedCount = node.status === "same" ? 0 : 1;
       const childResults = node.children.map(visit);
       for (const childResult of childResults) {
-        if (childResult.containsChange) containsChange = true;
+        if (childResult.containsChange) {
+          containsChange = true;
+        }
         changedCount += childResult.changedCount;
       }
       childResults.forEach((childResult, childIndex) => {
-        if (!childResult.containsChange) return;
+        if (!childResult.containsChange) {
+          return;
+        }
         const firstNearbyIndex = Math.max(0, childIndex - 1);
         const lastNearbyIndex = Math.min(
           node.children.length - 1,
@@ -486,13 +504,17 @@ export function CallFlowTreeView({
           nearbyIndex += 1
         ) {
           const nearbyNode = node.children[nearbyIndex];
-          if (nearbyNode) nearbyNodes.add(nearbyNode);
+          if (nearbyNode) {
+            nearbyNodes.add(nearbyNode);
+          }
         }
       });
       if (node.status !== "same") {
         node.children.slice(0, 2).forEach((child) => nearbyNodes.add(child));
       }
-      if (containsChange) nodes.add(node);
+      if (containsChange) {
+        nodes.add(node);
+      }
       return { containsChange, changedCount };
     };
     for (const tree of trees) {
@@ -500,12 +522,9 @@ export function CallFlowTreeView({
     }
     nodes.forEach((node) => nearbyNodes.add(node));
     return {
-      changedSubtrees: nodes as ReadonlySet<CallFlowNode>,
-      nearbySubtrees: nearbyNodes as ReadonlySet<CallFlowNode>,
-      entryChangedCounts: entryChangedCounts as ReadonlyMap<
-        CallFlowTree,
-        number
-      >,
+      changedSubtrees: nodes,
+      nearbySubtrees: nearbyNodes,
+      entryChangedCounts,
       totalNodes,
     };
   }, [trees]);
@@ -547,7 +566,9 @@ export function CallFlowTreeView({
   const treeSearch = useMemo(() => {
     const matches: CallFlowTreeSearchMatch[] = [];
     const subtrees = new Set<CallFlowNode>();
-    if (!normalizedSearchQuery) return { matches, subtrees };
+    if (!normalizedSearchQuery) {
+      return { matches, subtrees };
+    }
     for (const [entryIndex, entry] of trees.entries()) {
       const entryPath = `${entry.entry}:${entryIndex}`;
       const visit = (
@@ -576,7 +597,9 @@ export function CallFlowTreeView({
             containsMatch = true;
           }
         });
-        if (containsMatch) subtrees.add(node);
+        if (containsMatch) {
+          subtrees.add(node);
+        }
         return containsMatch;
       };
       visit(entry.tree, entryPath, []);
@@ -602,8 +625,12 @@ export function CallFlowTreeView({
   }, [defaultExpandedEntries, entryPaths, initialContext, trees]);
 
   useEffect(() => {
-    if (currentSearchIndex < searchMatches.length || searchMatches.length === 0)
+    if (
+      currentSearchIndex < searchMatches.length ||
+      searchMatches.length === 0
+    ) {
       return;
+    }
     setCurrentSearchIndex(Math.max(0, searchMatches.length - 1));
   }, [currentSearchIndex, searchMatches.length]);
 
@@ -643,16 +670,21 @@ export function CallFlowTreeView({
   }, [searchOpen]);
 
   useEffect(() => {
-    if (!currentSearchMatch) return;
+    if (!currentSearchMatch) {
+      return;
+    }
     setExpandedEntryPaths((current) => {
-      if (current.has(currentSearchMatch.entryPath)) return current;
+      if (current.has(currentSearchMatch.entryPath)) {
+        return current;
+      }
       const next = new Set(current);
       next.add(currentSearchMatch.entryPath);
       return next;
     });
     setCollapsedPaths((current) => {
-      if (!currentSearchMatch.ancestorPaths.some((path) => current.has(path)))
+      if (!currentSearchMatch.ancestorPaths.some((path) => current.has(path))) {
         return current;
+      }
       const next = new Set(current);
       currentSearchMatch.ancestorPaths.forEach((path) => next.delete(path));
       return next;
@@ -660,12 +692,14 @@ export function CallFlowTreeView({
   }, [currentSearchMatch, normalizedSearchQuery]);
 
   useEffect(() => {
-    if (!currentSearchMatch) return;
-    const target = Array.from(
-      treesRef.current?.querySelectorAll<HTMLElement>(
+    if (!currentSearchMatch) {
+      return;
+    }
+    const target = [
+      ...(treesRef.current?.querySelectorAll<HTMLElement>(
         "[data-call-flow-target]"
-      ) ?? []
-    ).find(
+      ) ?? []),
+    ].find(
       (element) =>
         element.dataset.callFlowTarget === currentSearchMatch.treePath
     );
@@ -683,7 +717,9 @@ export function CallFlowTreeView({
   }, []);
   const moveSearchMatch = useCallback(
     (direction: 1 | -1) => {
-      if (searchMatches.length === 0) return;
+      if (searchMatches.length === 0) {
+        return;
+      }
       setCurrentSearchIndex(
         (index) =>
           (index + direction + searchMatches.length) % searchMatches.length
@@ -694,8 +730,11 @@ export function CallFlowTreeView({
   const toggleEntry = useCallback((entryPath: string) => {
     setExpandedEntryPaths((current) => {
       const next = new Set(current);
-      if (next.has(entryPath)) next.delete(entryPath);
-      else next.add(entryPath);
+      if (next.has(entryPath)) {
+        next.delete(entryPath);
+      } else {
+        next.add(entryPath);
+      }
       return next;
     });
   }, []);
@@ -710,8 +749,11 @@ export function CallFlowTreeView({
   const toggleNode = useCallback((treePath: string) => {
     setCollapsedPaths((current) => {
       const next = new Set(current);
-      if (next.has(treePath)) next.delete(treePath);
-      else next.add(treePath);
+      if (next.has(treePath)) {
+        next.delete(treePath);
+      } else {
+        next.add(treePath);
+      }
       return next;
     });
   }, []);
@@ -720,16 +762,23 @@ export function CallFlowTreeView({
     for (const [entryIndex, entry] of trees.entries()) {
       let previousFile: string | undefined;
       const visit = (node: CallFlowNode, treePath: string) => {
-        if (node.file && node.file !== previousFile) boundaries.add(treePath);
-        if (node.file) previousFile = node.file;
-        if (collapsedPaths.has(treePath)) return;
+        if (node.file && node.file !== previousFile) {
+          boundaries.add(treePath);
+        }
+        if (node.file) {
+          previousFile = node.file;
+        }
+        if (collapsedPaths.has(treePath)) {
+          return;
+        }
         node.children.forEach((child, childIndex) => {
           if (
             !showAllContext &&
             !defaultSubtrees.has(child) &&
             !searchSubtrees.has(child)
-          )
+          ) {
             return;
+          }
           visit(child, `${treePath}/${child.key}:${childIndex}`);
         });
       };
@@ -761,21 +810,27 @@ export function CallFlowTreeView({
     : undefined;
 
   const handleYieldPointer = useCallback((clientX: number, clientY: number) => {
-    if (!shiftHeldRef.current) return;
-    const popover = Array.from(
-      document.querySelectorAll("[data-comment-popover]")
-    ).find(
+    if (!shiftHeldRef.current) {
+      return;
+    }
+    const popover = [
+      ...document.querySelectorAll("[data-comment-popover]"),
+    ].find(
       (candidate) =>
         candidate
           .querySelector('[data-target-chip-primary="true"]')
           ?.getAttribute("data-target-chip") === primaryTargetKeyRef.current
     );
-    if (!popover) return;
+    if (!popover) {
+      return;
+    }
     const next = computeComposerYield(
       composerYieldRef.current,
       distanceToRect(clientX, clientY, popover.getBoundingClientRect())
     );
-    if (next !== composerYieldRef.current) setComposerYield(next);
+    if (next !== composerYieldRef.current) {
+      setComposerYield(next);
+    }
   }, []);
 
   useEffect(() => {
@@ -785,17 +840,23 @@ export function CallFlowTreeView({
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Shift") shiftHeldRef.current = true;
+      if (event.key === "Shift") {
+        shiftHeldRef.current = true;
+      }
     };
     const release = () => {
       shiftHeldRef.current = false;
       setComposerYield("none");
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.key === "Shift") release();
+      if (event.key === "Shift") {
+        release();
+      }
     };
     const onMouseMove = (event: MouseEvent) => {
-      if (event.shiftKey) shiftHeldRef.current = true;
+      if (event.shiftKey) {
+        shiftHeldRef.current = true;
+      }
       handleYieldPointer(event.clientX, event.clientY);
     };
     window.addEventListener("keydown", onKeyDown);
@@ -814,7 +875,9 @@ export function CallFlowTreeView({
     const wasActive = draftTargets.length > 0;
     const active = next.length > 0;
     setDraftTargets(next);
-    if (wasActive !== active) onAnnotationDraftChange?.(active);
+    if (wasActive !== active) {
+      onAnnotationDraftChange?.(active);
+    }
   };
 
   const selectTarget = (
@@ -884,7 +947,9 @@ export function CallFlowTreeView({
                 <button
                   type="button"
                   aria-pressed={showAllContext}
-                  onClick={() => setShowAllContext((visible) => !visible)}
+                  onClick={() => {
+                    setShowAllContext((visible) => !visible);
+                  }}
                 >
                   {showAllContext ? focusedContextLabel : "Show all context"}
                 </button>
@@ -906,7 +971,9 @@ export function CallFlowTreeView({
                   ref={searchTriggerRef}
                   type="button"
                   className="call-flow-icon-button"
-                  onClick={() => setSearchOpen(true)}
+                  onClick={() => {
+                    setSearchOpen(true);
+                  }}
                   aria-label="Search call paths"
                   title="Search call paths (Cmd/Ctrl+F)"
                 >
@@ -961,9 +1028,13 @@ export function CallFlowTreeView({
           captureStrayKeys
           yieldState={composerYield}
           onSubmit={(text) => {
-            if (onAnnotateTargets(draftTargets, text)) replaceDraft([]);
+            if (onAnnotateTargets(draftTargets, text)) {
+              replaceDraft([]);
+            }
           }}
-          onClose={() => replaceDraft([])}
+          onClose={() => {
+            replaceDraft([]);
+          }}
         />
       )}
       <span className="sr-only" aria-live="polite">

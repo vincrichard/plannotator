@@ -23,10 +23,12 @@ function registry(): {
   Highlight: new (...ranges: Range[]) => unknown;
 } | null {
   const css = (globalThis as { CSS?: { highlights?: HighlightRegistry } }).CSS;
-  const Highlight = (
-    globalThis as { Highlight?: new (...ranges: Range[]) => unknown }
-  ).Highlight;
-  if (!css?.highlights || typeof Highlight !== "function") return null;
+  const { Highlight } = globalThis as {
+    Highlight?: new (...ranges: Range[]) => unknown;
+  };
+  if (!css?.highlights || typeof Highlight !== "function") {
+    return null;
+  }
   return { highlights: css.highlights, Highlight };
 }
 
@@ -37,7 +39,9 @@ export function searchHitRanges(
   skip = "[data-fold-head], script, style, textarea"
 ): Range[] {
   const out: Range[] = [];
-  if (terms.length === 0) return out;
+  if (terms.length === 0) {
+    return out;
+  }
   const doc = root.ownerDocument ?? document;
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) =>
@@ -69,11 +73,14 @@ export function highlightSearchHits(
 ): { count: number; clear: () => void } {
   const api = registry();
   const ranges = searchHitRanges(root, terms);
-  if (!api || ranges.length === 0)
+  if (!api || ranges.length === 0) {
     return { count: ranges.length, clear: () => {} };
+  }
   api.highlights.set(SEARCH_HIGHLIGHT, new api.Highlight(...ranges));
   return {
     count: ranges.length,
-    clear: () => api.highlights.delete(SEARCH_HIGHLIGHT),
+    clear: () => {
+      api.highlights.delete(SEARCH_HIGHLIGHT);
+    },
   };
 }

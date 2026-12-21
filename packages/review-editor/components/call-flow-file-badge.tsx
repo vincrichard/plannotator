@@ -34,8 +34,12 @@ export const CallFlowFileBadge: React.FC<{
   const pointerInsideRef = useRef(false);
   useEffect(
     () => () => {
-      if (closeTimer.current) clearTimeout(closeTimer.current);
-      if (openTimer.current) clearTimeout(openTimer.current);
+      if (closeTimer.current) {
+        clearTimeout(closeTimer.current);
+      }
+      if (openTimer.current) {
+        clearTimeout(openTimer.current);
+      }
     },
     []
   );
@@ -93,24 +97,32 @@ export const CallFlowFileBadge: React.FC<{
     [analysis, focusFiles]
   );
   const cancelClose = () => {
-    if (!closeTimer.current) return;
+    if (!closeTimer.current) {
+      return;
+    }
     clearTimeout(closeTimer.current);
     closeTimer.current = null;
   };
   const scheduleClose = () => {
     cancelClose();
     closeTimer.current = setTimeout(() => {
-      if (!annotationDraftActiveRef.current) setOpen(false);
+      if (!annotationDraftActiveRef.current) {
+        setOpen(false);
+      }
     }, CLOSE_DELAY_MS);
   };
   const cancelScheduledOpen = () => {
-    if (!openTimer.current) return;
+    if (!openTimer.current) {
+      return;
+    }
     clearTimeout(openTimer.current);
     openTimer.current = null;
   };
   const scheduleOpen = () => {
     cancelClose();
-    if (open || openTimer.current) return;
+    if (open || openTimer.current) {
+      return;
+    }
     openTimer.current = setTimeout(() => {
       openTimer.current = null;
       setOpen(true);
@@ -128,19 +140,25 @@ export const CallFlowFileBadge: React.FC<{
   // is in flight, hold any pending close; once it settles, close only if the
   // pointer really ended up outside.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     const onScroll = () => {
       if (closeTimer.current) {
         clearTimeout(closeTimer.current);
         closeTimer.current = null;
       }
-      if (settleTimer) clearTimeout(settleTimer);
+      if (settleTimer) {
+        clearTimeout(settleTimer);
+      }
       settleTimer = setTimeout(() => {
         settleTimer = null;
         if (!pointerInsideRef.current && !annotationDraftActiveRef.current) {
           closeTimer.current = setTimeout(() => {
-            if (!annotationDraftActiveRef.current) setOpen(false);
+            if (!annotationDraftActiveRef.current) {
+              setOpen(false);
+            }
           }, CLOSE_DELAY_MS);
         }
       }, SCROLL_SETTLE_MS);
@@ -151,12 +169,18 @@ export const CallFlowFileBadge: React.FC<{
     });
     return () => {
       window.removeEventListener("scroll", onScroll, { capture: true });
-      if (settleTimer) clearTimeout(settleTimer);
+      if (settleTimer) {
+        clearTimeout(settleTimer);
+      }
     };
   }, [open]);
-  if (!state || !state.callFlowAvailable || !analysis) return null;
+  if (!state || !state.callFlowAvailable || !analysis) {
+    return null;
+  }
   const openNode = (node: CallFlowNode) => {
-    if (!node.file) return;
+    if (!node.file) {
+      return;
+    }
     state.openDiffFile(node.file);
     state.onLineSelection(selectionForCallFlowNode(node));
     closeLens();
@@ -207,7 +231,9 @@ export const CallFlowFileBadge: React.FC<{
     <Popover.Root
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && annotationDraftActiveRef.current) return;
+        if (!nextOpen && annotationDraftActiveRef.current) {
+          return;
+        }
         cancelScheduledOpen();
         setOpen(nextOpen);
       }}
@@ -266,14 +292,18 @@ export const CallFlowFileBadge: React.FC<{
                 <button
                   type="button"
                   aria-pressed={view === "paths"}
-                  onClick={() => setView("paths")}
+                  onClick={() => {
+                    setView("paths");
+                  }}
                 >
                   Paths
                 </button>
                 <button
                   type="button"
                   aria-pressed={view === "raw"}
-                  onClick={() => setView("raw")}
+                  onClick={() => {
+                    setView("raw");
+                  }}
                 >
                   Raw
                 </button>
@@ -288,7 +318,9 @@ export const CallFlowFileBadge: React.FC<{
                 canInteractWithNode={state.isCallFlowNodeInPatch}
                 onAnnotationDraftChange={(active) => {
                   annotationDraftActiveRef.current = active;
-                  if (!active) setOpen(false);
+                  if (!active) {
+                    setOpen(false);
+                  }
                 }}
                 defaultExpandedEntries="all"
                 initialContext="nearby"
@@ -302,7 +334,9 @@ export const CallFlowFileBadge: React.FC<{
                 onAnnotateTargets={state.onAddCallFlowAnnotation}
                 onAnnotationDraftChange={(active) => {
                   annotationDraftActiveRef.current = active;
-                  if (!active) setOpen(false);
+                  if (!active) {
+                    setOpen(false);
+                  }
                 }}
                 findShortcutActive={open}
                 findShortcutSurface="lens"

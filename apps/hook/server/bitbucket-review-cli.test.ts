@@ -25,10 +25,8 @@ import {
   removeStubbedHtml,
   stubHookDistHtml,
 } from "../../../tests/helpers/hook-dist-stub";
-import {
-  startFakeBitbucket,
-  type FakeBitbucket,
-} from "../../../tests/test-fixtures/bitbucket/fake-bitbucket";
+import { startFakeBitbucket } from "../../../tests/test-fixtures/bitbucket/fake-bitbucket";
+import type { FakeBitbucket } from "../../../tests/test-fixtures/bitbucket/fake-bitbucket";
 
 const serverDir = import.meta.dir;
 const cliEntry = join(serverDir, "index.ts");
@@ -91,8 +89,9 @@ beforeAll(async () => {
     }
   );
   (async () => {
-    for await (const chunk of proc!.stderr as ReadableStream<Uint8Array>)
+    for await (const chunk of proc!.stderr as ReadableStream<Uint8Array>) {
       stderr += new TextDecoder().decode(chunk);
+    }
   })();
   base = (await waitForReady(readyFile)).replace(/\/$/, "");
 }, 30_000);
@@ -106,9 +105,11 @@ afterAll(async () => {
     }
     const exited = await Promise.race([
       proc.exited,
-      Bun.sleep(5_000).then(() => null),
+      Bun.sleep(5000).then(() => null),
     ]);
-    if (exited === null) proc.kill();
+    if (exited === null) {
+      proc.kill();
+    }
   }
   fake?.stop();
   // Only the stubs this file wrote; never the dist folder (a build may be writing into it).
@@ -181,7 +182,7 @@ describe("plannotator review <bitbucket PR>", () => {
       ],
     });
     expect(approve.status).toBe(200);
-    expect(((await approve.json()) as any).submission).toEqual({
+    expect((await approve.json()).submission).toEqual({
       status: "complete",
     });
 

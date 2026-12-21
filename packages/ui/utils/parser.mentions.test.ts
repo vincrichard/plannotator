@@ -9,21 +9,22 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import {
   exportAnnotationEntry,
   exportAnnotations,
   exportLinkedDocAnnotations,
   parseMarkdownToBlocks,
-  type LinkedDocAnnotationEntry,
 } from "./parser";
+import type { LinkedDocAnnotationEntry } from "./parser";
 
 const PLAN =
   "# Plan\n\nRotate the key on every deploy.\n\nShip behind a flag.\n";
 const blocks = parseMarkdownToBlocks(PLAN);
 
 function comment(quote: string, extra: Partial<Annotation> = {}): Annotation {
-  const block = blocks.find((b) => b.content.includes(quote))!;
+  const block = blocks.find((b) => b.content.includes(quote));
   return {
     id: "ann-1",
     blockId: block.id,

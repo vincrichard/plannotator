@@ -50,8 +50,11 @@ export function computeEditStats(base: string, edited: string): EditStats {
   let removed = 0;
   for (const hunk of patch.hunks) {
     for (const line of hunk.lines) {
-      if (line.startsWith("+")) added++;
-      else if (line.startsWith("-")) removed++;
+      if (line.startsWith("+")) {
+        added++;
+      } else if (line.startsWith("-")) {
+        removed++;
+      }
     }
   }
   return { added, removed };
@@ -61,7 +64,9 @@ export function normalizeEditedMarkdown(
   base: string | null,
   current: string | null | undefined
 ): string | null {
-  if (base === null || current == null || current === base) return null;
+  if (base === null || current == null || current === base) {
+    return null;
+  }
   return current;
 }
 
@@ -71,7 +76,9 @@ export function buildDirectEditsSection(
   sourceConverted: boolean
 ): string {
   const edited = normalizeEditedMarkdown(base, current);
-  if (base === null || edited === null) return "";
+  if (base === null || edited === null) {
+    return "";
+  }
 
   const patch = createTwoFilesPatch(
     "plan.md (original)",
@@ -101,7 +108,9 @@ export function composeFeedbackWithDirectEdits(
   annotationsText: string,
   editsSection: string
 ): string {
-  if (!editsSection) return annotationsText;
+  if (!editsSection) {
+    return annotationsText;
+  }
   return EMPTY_FEEDBACK_SENTINELS.has(annotationsText)
     ? editsSection
     : `${editsSection}\n\n---\n\n${annotationsText}`;
@@ -113,7 +122,9 @@ export function buildSavedFileChangesSection(
   const changed = changes.filter(
     (change) => change.beforeText !== change.afterText
   );
-  if (changed.length === 0) return "";
+  if (changed.length === 0) {
+    return "";
+  }
 
   const sections = changed.map((change) => {
     const patch = createTwoFilesPatch(
@@ -194,8 +205,11 @@ export function composeFeedbackWithEditSections(
     annotationsText,
     editsSection
   );
-  if (!savedChangesSection) return feedback;
-  if (!editsSection && isEmptyFeedbackSentinel(annotationsText))
+  if (!savedChangesSection) {
+    return feedback;
+  }
+  if (!editsSection && isEmptyFeedbackSentinel(annotationsText)) {
     return savedChangesSection;
+  }
   return `${savedChangesSection}\n\n---\n\n${feedback}`;
 }

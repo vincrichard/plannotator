@@ -46,8 +46,8 @@ export interface ReviewOpenState {
 export function resolveReviewOpenState(
   input: ReviewOpenStateInput
 ): ReviewOpenState {
-  const base = input.parsed.base;
-  const diffType = input.parsed.diffType;
+  const { base } = input.parsed;
+  const { diffType } = input.parsed;
   if (base === undefined && diffType === undefined) {
     return { notices: [] };
   }
@@ -56,9 +56,9 @@ export function resolveReviewOpenState(
   // layer/full-stack scope control — accepting either flag would be a lie.
   if (input.isPRMode) {
     return fail(
-      base !== undefined
-        ? "--base is not supported for pull request review; the base comes from the pull request."
-        : "--diff-type is not supported for pull request review; pull request review has its own layer/full-stack scope control."
+      base === undefined
+        ? "--diff-type is not supported for pull request review; pull request review has its own layer/full-stack scope control."
+        : "--base is not supported for pull request review; the base comes from the pull request."
     );
   }
 
@@ -66,9 +66,9 @@ export function resolveReviewOpenState(
   // types are the four workspace-* ids.
   if (input.isWorkspace) {
     return fail(
-      base !== undefined
-        ? "--base is not available in multi-repo workspace review (each child repo has its own base)."
-        : "--diff-type is not available in multi-repo workspace review; use the workspace view toggle."
+      base === undefined
+        ? "--diff-type is not available in multi-repo workspace review; use the workspace view toggle."
+        : "--base is not available in multi-repo workspace review (each child repo has its own base)."
     );
   }
 
@@ -77,23 +77,23 @@ export function resolveReviewOpenState(
   // flags would silently review against the wrong base. Error honestly instead.
   if (input.providerId === "gitbutler") {
     return fail(
-      base !== undefined
-        ? "--base is not supported in a GitButler workspace; GitButler derives the merge base from the workspace itself."
-        : "--diff-type is not supported in a GitButler workspace; GitButler modes are selected in the UI."
+      base === undefined
+        ? "--diff-type is not supported in a GitButler workspace; GitButler modes are selected in the UI."
+        : "--base is not supported in a GitButler workspace; GitButler derives the merge base from the workspace itself."
     );
   }
   if (input.providerId === "jj") {
     return fail(
-      base !== undefined
-        ? "--base is not supported in jj sessions yet (only the jj-line mode has a base)."
-        : "--diff-type is not supported in jj sessions; jj modes are selected in the UI."
+      base === undefined
+        ? "--diff-type is not supported in jj sessions; jj modes are selected in the UI."
+        : "--base is not supported in jj sessions yet (only the jj-line mode has a base)."
     );
   }
   if (input.providerId === "p4") {
     return fail(
-      base !== undefined
-        ? "--base is not supported in Perforce sessions."
-        : "--diff-type is not supported in Perforce sessions."
+      base === undefined
+        ? "--diff-type is not supported in Perforce sessions."
+        : "--base is not supported in Perforce sessions."
     );
   }
 
@@ -175,24 +175,31 @@ export function suggestBaseRefs(
   limit = 5
 ): string[] {
   const needle = ref.toLowerCase();
-  const scored: Array<{ name: string; score: number }> = [];
+  const scored: { name: string; score: number }[] = [];
   const seen = new Set<string>();
   for (const name of [
     ...availableBranches.local,
     ...availableBranches.remote,
   ]) {
-    if (seen.has(name)) continue;
+    if (seen.has(name)) {
+      continue;
+    }
     seen.add(name);
     const candidate = name.toLowerCase();
     let score: number | undefined;
-    if (candidate === needle) score = 0;
-    else if (candidate.includes(needle) || needle.includes(candidate))
+    if (candidate === needle) {
+      score = 0;
+    } else if (candidate.includes(needle) || needle.includes(candidate)) {
       score = 1;
-    else {
+    } else {
       const distance = boundedEditDistance(candidate, needle, 2);
-      if (distance !== undefined) score = 2 + distance;
+      if (distance !== undefined) {
+        score = 2 + distance;
+      }
     }
-    if (score !== undefined) scored.push({ name, score });
+    if (score !== undefined) {
+      scored.push({ name, score });
+    }
   }
   scored.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name));
   return scored.slice(0, limit).map((entry) => entry.name);
@@ -204,7 +211,9 @@ function boundedEditDistance(
   b: string,
   max: number
 ): number | undefined {
-  if (Math.abs(a.length - b.length) > max) return undefined;
+  if (Math.abs(a.length - b.length) > max) {
+    return undefined;
+  }
   let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     const current = [i];
@@ -212,16 +221,20 @@ function boundedEditDistance(
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       const value = Math.min(
-        previous[j]! + 1,
-        current[j - 1]! + 1,
-        previous[j - 1]! + cost
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + cost
       );
       current.push(value);
-      if (value < rowMin) rowMin = value;
+      if (value < rowMin) {
+        rowMin = value;
+      }
     }
-    if (rowMin > max) return undefined;
+    if (rowMin > max) {
+      return undefined;
+    }
     previous = current;
   }
-  const distance = previous[b.length]!;
+  const distance = previous[b.length];
   return distance <= max ? distance : undefined;
 }

@@ -10,7 +10,8 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -43,8 +44,9 @@ async function startWatchServer(): Promise<string> {
     server.listen(0, "127.0.0.1", resolve);
   });
   const address = server.address();
-  if (!address || typeof address === "string")
+  if (!address || typeof address === "string") {
     throw new Error("Missing test server address");
+  }
   return `http://127.0.0.1:${address.port}`;
 }
 
@@ -61,17 +63,21 @@ interface SSECollector {
 
 function collectSSE(response: Response): SSECollector {
   const reader = response.body?.getReader();
-  if (!reader) throw new Error("Missing response body");
+  if (!reader) {
+    throw new Error("Missing response body");
+  }
   const decoder = new TextDecoder();
   const events: SSEEvent[] = [];
-  const waiters: Array<(event: SSEEvent) => void> = [];
+  const waiters: ((event: SSEEvent) => void)[] = [];
   let pending = "";
 
   const pump = async () => {
     try {
       while (true) {
         const result = await reader.read();
-        if (result.done) break;
+        if (result.done) {
+          break;
+        }
         pending += decoder.decode(result.value, { stream: true });
         const blocks = pending.split("\n\n");
         pending = blocks.pop() ?? "";
@@ -79,11 +85,16 @@ function collectSSE(response: Response): SSECollector {
           const line = block
             .split("\n")
             .find((item) => item.startsWith("data: "));
-          if (!line) continue;
+          if (!line) {
+            continue;
+          }
           const event = JSON.parse(line.slice("data: ".length)) as SSEEvent;
           const waiter = waiters.shift();
-          if (waiter) waiter(event);
-          else events.push(event);
+          if (waiter) {
+            waiter(event);
+          } else {
+            events.push(event);
+          }
         }
       }
     } catch {
@@ -93,9 +104,11 @@ function collectSSE(response: Response): SSECollector {
   void pump();
 
   return {
-    next(timeoutMs = 2_000) {
+    next(timeoutMs = 2000) {
       const event = events.shift();
-      if (event) return Promise.resolve(event);
+      if (event) {
+        return Promise.resolve(event);
+      }
       return new Promise<SSEEvent>((resolve, reject) => {
         let timeout: ReturnType<typeof setTimeout>;
         const waiter = (nextEvent: SSEEvent) => {
@@ -105,7 +118,9 @@ function collectSSE(response: Response): SSECollector {
         waiters.push(waiter);
         timeout = setTimeout(() => {
           const index = waiters.indexOf(waiter);
-          if (index >= 0) waiters.splice(index, 1);
+          if (index !== -1) {
+            waiters.splice(index, 1);
+          }
           reject(new Error("Timed out waiting for SSE event"));
         }, timeoutMs);
       });
@@ -127,8 +142,9 @@ async function expectNoEvent(
     if (
       error instanceof Error &&
       error.message === "Timed out waiting for SSE event"
-    )
+    ) {
       return;
+    }
     throw error;
   }
 }
@@ -140,7 +156,11 @@ function waitForWatcher(): Promise<void> {
 afterEach(async () => {
   for (const server of servers.splice(0)) {
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) =>
+      server.close(() => {
+        resolve();
+      })
+    );
   }
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
@@ -387,9 +407,15 @@ describe("Pi file browser watcher", () => {
     } as unknown as string;
 
     // Bun on Linux reports undefined (not null) for events on the watched directory.
-    expect(() => listener("rename", undefined)).not.toThrow();
-    expect(() => listener("change", null)).not.toThrow();
-    expect(() => listener("rename", hostileName)).not.toThrow();
+    expect(() => {
+      listener("rename", undefined);
+    }).not.toThrow();
+    expect(() => {
+      listener("change", null);
+    }).not.toThrow();
+    expect(() => {
+      listener("rename", hostileName);
+    }).not.toThrow();
     expect(changes).toBe(2);
 
     changes = 0;

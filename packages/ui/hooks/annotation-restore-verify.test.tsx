@@ -12,19 +12,19 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useRef, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 
 const hasDom = typeof document !== "undefined";
 
 // web-highlighter reads `window` at module-eval time; import lazily (same
 // pattern as use-annotation-highlighter.test.tsx).
 const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const useAnnotationHighlighter =
-  mod?.useAnnotationHighlighter as (typeof import("./use-annotation-highlighter"))["useAnnotationHighlighter"];
+const useAnnotationHighlighter = mod?.useAnnotationHighlighter;
 type HookReturn =
   import("./use-annotation-highlighter").UseAnnotationHighlighterReturn;
 
@@ -80,10 +80,10 @@ async function mountHarness(
   onMismatch?: (ann: Annotation, restored: string) => void
 ): Promise<{ current: HookReturn | null }> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const resultRef: { current: HookReturn | null } = { current: null };
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <Harness resultRef={resultRef} verify={verify} onMismatch={onMismatch} />
     );
@@ -99,13 +99,15 @@ function paintedText(hook: HookReturn, id: string): string {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 describe("content-verifying restore", () => {
@@ -115,10 +117,10 @@ describe("content-verifying restore", () => {
       const hook = await mountHarness(false);
       const ann = driftedAnnotation("goodbye");
       await act(async () => {
-        hook.current!.applyAnnotations([ann]);
+        hook.current.applyAnnotations([ann]);
       });
       // Today's behavior, preserved: positions win, wrong text gets painted.
-      expect(paintedText(hook.current!, ann.id)).toBe("hello w");
+      expect(paintedText(hook.current, ann.id)).toBe("hello w");
     }
   );
 
@@ -131,15 +133,14 @@ describe("content-verifying restore", () => {
       );
       const ann = driftedAnnotation("goodbye");
       await act(async () => {
-        hook.current!.applyAnnotations([ann]);
+        hook.current.applyAnnotations([ann]);
       });
       const painted = document.querySelectorAll(
         `[data-bind-id="${ann.id}"], [data-highlight-id="${ann.id}"]`
       );
       const allPainted =
-        Array.from(painted)
-          .map((el) => el.textContent ?? "")
-          .join("") || paintedText(hook.current!, ann.id);
+        [...painted].map((el) => el.textContent ?? "").join("") ||
+        paintedText(hook.current, ann.id);
       expect(allPainted).toBe("goodbye");
       // Fallback succeeded, so no mismatch is reported.
       expect(mismatches).toHaveLength(0);
@@ -149,17 +150,17 @@ describe("content-verifying restore", () => {
   test.skipIf(!hasDom)(
     "verify: reports mismatch when the original text no longer exists",
     async () => {
-      const reported: Array<{ id: string; restored: string }> = [];
+      const reported: { id: string; restored: string }[] = [];
       const hook = await mountHarness(true, (a, restored) =>
         reported.push({ id: a.id, restored })
       );
       const ann = driftedAnnotation("vanished");
       await act(async () => {
-        hook.current!.applyAnnotations([ann]);
+        hook.current.applyAnnotations([ann]);
       });
       expect(reported).toEqual([{ id: ann.id, restored: "hello w" }]);
       // Nothing painted for this annotation.
-      expect(paintedText(hook.current!, ann.id)).toBe("");
+      expect(paintedText(hook.current, ann.id)).toBe("");
     }
   );
 
@@ -177,7 +178,7 @@ describe("content-verifying restore", () => {
         createdA: 1,
       };
       await act(async () => {
-        hook.current!.applyAnnotations([ann]);
+        hook.current.applyAnnotations([ann]);
       });
 
       expect(
@@ -196,13 +197,15 @@ describe("content-verifying restore", () => {
       const text = document.querySelector(
         '[data-testid="excluded-comment"]'
       )?.firstChild;
-      if (!text) throw new Error("Expected excluded control text");
+      if (!text) {
+        throw new Error("Expected excluded control text");
+      }
       const range = document.createRange();
       range.setStart(text, 0);
       range.setEnd(text, text.textContent?.length ?? 0);
 
       await act(async () => {
-        hook.current!.highlightRange(range);
+        hook.current.highlightRange(range);
       });
 
       expect(

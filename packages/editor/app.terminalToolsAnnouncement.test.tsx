@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -71,10 +72,13 @@ let host: HTMLElement | null = null;
 function stubFetch(planResponse: PlanResponse): typeof fetch {
   return async (input, init) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/"))
+    if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/plan") return Response.json(planResponse);
+    if (url.pathname === "/api/plan") {
+      return Response.json(planResponse);
+    }
     if (url.pathname === "/api/archive/plans") {
       return Response.json({ plans: planResponse.archivePlans ?? [] });
     }
@@ -84,16 +88,18 @@ function stubFetch(planResponse: PlanResponse): typeof fetch {
         filepath: "saved.md",
       });
     }
-    if (url.pathname === "/api/ai/capabilities")
+    if (url.pathname === "/api/ai/capabilities") {
       return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft")
+    }
+    if (url.pathname === "/api/draft") {
       return Response.json({ error: "Not found" }, { status: 404 });
+    }
     return Response.json({});
   };
 }
 
 function useCompactTouchMedia(): void {
-  window.matchMedia = ((query: string): MediaQueryList => ({
+  window.matchMedia = (query: string): MediaQueryList => ({
     matches: query.includes("max-width") || query.includes("pointer: coarse"),
     media: query,
     onchange: null,
@@ -102,15 +108,15 @@ function useCompactTouchMedia(): void {
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true,
-  })) as typeof window.matchMedia;
+  });
 }
 
 async function mountApp(planResponse: PlanResponse): Promise<void> {
   globalThis.fetch = stubFetch(planResponse);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
@@ -127,11 +133,15 @@ async function mountApp(planResponse: PlanResponse): Promise<void> {
 }
 
 async function unmountApp(): Promise<void> {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 }
 
 const PLAN: PlanResponse = {
@@ -151,7 +161,9 @@ describe.if(hasDom)("terminal tools announcement in the plan editor", () => {
     await unmountApp();
     globalThis.fetch = originalFetch;
     globalThis.EventSource = originalEventSource;
-    if (originalMatchMedia) window.matchMedia = originalMatchMedia;
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    }
     storageModule?.resetStorageBackend();
     memory.clear();
   });
@@ -164,11 +176,15 @@ describe.if(hasDom)("terminal tools announcement in the plan editor", () => {
     expect(dialog).not.toBeNull();
     expect(memory.has(ANNOUNCEMENT_KEY)).toBe(false);
 
-    const gotIt = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`)
-    ).find((button) => button.textContent?.trim() === "Got it");
-    if (!gotIt) throw new Error("Dismiss action did not render");
-    await act(async () => gotIt.click());
+    const gotIt = [
+      ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
+    ].find((button) => button.textContent?.trim() === "Got it");
+    if (!gotIt) {
+      throw new Error("Dismiss action did not render");
+    }
+    await act(async () => {
+      gotIt.click();
+    });
 
     expect(document.querySelector(DIALOG)).toBeNull();
     expect(memory.get(ANNOUNCEMENT_KEY)).toBe("1");

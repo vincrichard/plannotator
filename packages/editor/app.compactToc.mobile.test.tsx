@@ -14,10 +14,11 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -58,7 +59,7 @@ function coarseMatchMedia(query: string): MediaQueryList {
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true,
-  } as unknown as MediaQueryList;
+  };
 }
 
 class SilentEventSource {
@@ -90,8 +91,9 @@ class SilentEventSource {
 
 const planFetch: typeof fetch = async (input) => {
   const rawUrl = input instanceof Request ? input.url : String(input);
-  if (rawUrl.startsWith("https://api.github.com/"))
+  if (rawUrl.startsWith("https://api.github.com/")) {
     return new Response(null, { status: 404 });
+  }
   const url = new URL(rawUrl, "http://localhost");
   if (url.pathname === "/api/plan") {
     return Response.json({
@@ -101,10 +103,12 @@ const planFetch: typeof fetch = async (input) => {
       serverConfig: {},
     });
   }
-  if (url.pathname === "/api/ai/capabilities")
+  if (url.pathname === "/api/ai/capabilities") {
     return Response.json({ available: false, providers: [] });
-  if (url.pathname === "/api/draft")
+  }
+  if (url.pathname === "/api/draft") {
     return Response.json({ error: "Not found" }, { status: 404 });
+  }
   return Response.json({});
 };
 
@@ -118,15 +122,21 @@ async function settle(): Promise<void> {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   globalThis.fetch = originalFetch;
   globalThis.EventSource = originalEventSource;
   if (hasDom) {
-    if (originalMatchMedia) window.matchMedia = originalMatchMedia;
-    if (originalScrollTo) window.scrollTo = originalScrollTo;
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    }
+    if (originalScrollTo) {
+      window.scrollTo = originalScrollTo;
+    }
     document.body.replaceChildren();
   }
   memory.clear();
@@ -141,13 +151,13 @@ describe.if(hasDom)("compact navigator table of contents", () => {
   test("a heading activation scrolls the document viewport", async () => {
     setStorageBackend(memoryBackend);
     seedAnnouncementsSeen();
-    window.matchMedia = coarseMatchMedia as typeof window.matchMedia;
+    window.matchMedia = coarseMatchMedia;
     globalThis.fetch = planFetch;
     // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-    globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+    globalThis.EventSource = SilentEventSource;
 
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(<App />);
@@ -156,31 +166,38 @@ describe.if(hasDom)("compact navigator table of contents", () => {
     let trigger: HTMLElement | null = null;
     for (let attempt = 0; attempt < 20 && !trigger; attempt += 1) {
       await settle();
-      trigger = document.getElementById("pn-compact-plan-navigator-trigger");
+      trigger = document.querySelector("#pn-compact-plan-navigator-trigger");
     }
-    if (!trigger) throw new Error("compact navigator trigger never rendered");
+    if (!trigger) {
+      throw new Error("compact navigator trigger never rendered");
+    }
 
-    await act(async () => trigger?.click());
+    await act(async () => {
+      trigger?.click();
+    });
     await settle();
 
-    const tocButton = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
+    const tocButton = [
+      ...document.querySelectorAll<HTMLButtonElement>(
         'nav[aria-label="Table of contents"] button'
-      )
-    ).find((button) => button.textContent?.includes("Beta section"));
-    if (!tocButton)
+      ),
+    ].find((button) => button.textContent?.includes("Beta section"));
+    if (!tocButton) {
       throw new Error("compact navigator did not render the plan's headings");
+    }
 
     // The heading has to exist in the document under the overlay, otherwise the
     // no-op being guarded against would be indistinguishable from a miss.
     expect(document.querySelector("[data-block-id]")).not.toBeNull();
 
     const scrollCalls: unknown[] = [];
-    window.scrollTo = ((...args: unknown[]) => {
+    window.scrollTo = (...args: unknown[]) => {
       scrollCalls.push(args);
-    }) as typeof window.scrollTo;
+    };
 
-    await act(async () => tocButton.click());
+    await act(async () => {
+      tocButton.click();
+    });
 
     expect(scrollCalls.length).toBeGreaterThan(0);
   });

@@ -27,7 +27,8 @@ import {
   PLANNOTATOR_TOOL_NAME,
 } from "@plannotator/shared/plannotator-tool";
 
-import { runNativeCommand, type NativeCommandDeps } from "./native-commands";
+import { runNativeCommand } from "./native-commands";
+import type { NativeCommandDeps } from "./native-commands";
 import {
   OpenCodeLaunchRegistry,
   PLANNOTATOR_TOOL_SUBAGENT_LAST_TEXT,
@@ -35,8 +36,8 @@ import {
   quoteReviewWord,
   runPlannotatorTool,
   toolLaunchRequest,
-  type PlannotatorToolDeps,
 } from "./plannotator-tool";
+import type { PlannotatorToolDeps } from "./plannotator-tool";
 import serverPlugin, {
   registerPlannotatorTool,
   resolveRootSession,
@@ -182,9 +183,11 @@ process.exit(0);
 function readArgv(
   root: string,
   behavior: StubBehavior
-): Array<{ argv: string[]; stdin: string; token: string | null }> {
+): { argv: string[]; stdin: string; token: string | null }[] {
   const file = path.join(root, `argv-${behavior}.jsonl`);
-  if (!existsSync(file)) return [];
+  if (!existsSync(file)) {
+    return [];
+  }
   return readFileSync(file, "utf-8")
     .trim()
     .split("\n")
@@ -194,13 +197,17 @@ function readArgv(
 
 async function waitFor<T>(
   read: () => T | undefined | null | false,
-  ms = 8_000
+  ms = 8000
 ): Promise<T> {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error("timed out waiting");
+    if (value) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error("timed out waiting");
+    }
     await Bun.sleep(25);
   }
 }
@@ -210,11 +217,11 @@ function makeHost(
   root: string,
   options: { parents?: Record<string, string> } = {}
 ) {
-  const prompts: Array<{
+  const prompts: {
     sessionID: string;
     text: string;
     delivery?: unknown;
-  }> = [];
+  }[] = [];
   const prompt = mock(
     async (input: { sessionID: string; text: string; delivery?: unknown }) => {
       prompts.push({
@@ -226,7 +233,7 @@ function makeHost(
     }
   );
   // Session-URL notices (`session.synthetic`), as an OpenCode 2 host takes them.
-  const notices: Array<{ sessionID: string; text: string }> = [];
+  const notices: { sessionID: string; text: string }[] = [];
   const synthetic = mock(async (input: { sessionID: string; text: string }) => {
     notices.push({ sessionID: input.sessionID, text: input.text });
     return {};
@@ -270,7 +277,7 @@ function makeHost(
     reportLateFailure: async ({ sessionID, text }) => {
       await ctx.session.prompt({ sessionID, text, delivery: "queue" });
     },
-    readyWaitMs: { review: 8_000, other: 8_000 },
+    readyWaitMs: { review: 8000, other: 8000 },
   };
   return { ctx, prompts, prompt, notices, registry, nativeDeps, toolDeps };
 }
@@ -279,13 +286,17 @@ const SESSION_ID_LINE = /^Session: (pn-[0-9a-f]{6})$/m;
 
 function sessionIdOf(text: string): string {
   const match = SESSION_ID_LINE.exec(text);
-  if (!match) throw new Error(`no session id in: ${text}`);
-  return match[1] as string;
+  if (!match) {
+    throw new Error(`no session id in: ${text}`);
+  }
+  return match[1];
 }
 
 function portOf(text: string): number {
   const match = /http:\/\/localhost:(\d+)/.exec(text);
-  if (!match) throw new Error(`no url in: ${text}`);
+  if (!match) {
+    throw new Error(`no url in: ${text}`);
+  }
   return Number(match[1]);
 }
 
@@ -314,8 +325,9 @@ beforeEach(() => {
   saved = Object.fromEntries(
     SANDBOX_KEYS.map((key) => [key, process.env[key]])
   );
-  for (const dir of ["home", "config", "cache", "data", "pn"])
+  for (const dir of ["home", "config", "cache", "data", "pn"]) {
     mkdirSync(path.join(root, dir));
+  }
   process.env.HOME = path.join(root, "home");
   process.env.XDG_CONFIG_HOME = path.join(root, "config");
   process.env.XDG_CACHE_HOME = path.join(root, "cache");
@@ -327,15 +339,18 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const key of SANDBOX_KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key];
+    }
   }
   rmSync(root, { recursive: true, force: true });
 });
 
 describe("registration", () => {
   function toolDomain() {
-    const added: Array<Record<string, any>> = [];
+    const added: Record<string, any>[] = [];
     return {
       added,
       domain: {
@@ -366,9 +381,9 @@ describe("registration", () => {
       )
     ).toBe(true);
     expect(added).toHaveLength(1);
-    expect(added[0]!.name).toBe(PLANNOTATOR_TOOL_NAME);
-    expect(added[0]!.description).toBe(PLANNOTATOR_TOOL_DESCRIPTION);
-    expect(added[0]!.input).toBe(PLANNOTATOR_TOOL_INPUT_SCHEMA);
+    expect(added[0].name).toBe(PLANNOTATOR_TOOL_NAME);
+    expect(added[0].description).toBe(PLANNOTATOR_TOOL_DESCRIPTION);
+    expect(added[0].input).toBe(PLANNOTATOR_TOOL_INPUT_SCHEMA);
   });
 
   // Failure caught: a tool whose decisions could never come back (no
@@ -386,7 +401,7 @@ describe("registration", () => {
         applied = true;
         apply({
           list: () => [],
-          get: () => undefined,
+          get: () => {},
           update: () => {},
           remove: () => {},
         });
@@ -437,13 +452,19 @@ describe("registration", () => {
     fn: () => Promise<T>
   ): Promise<T> {
     const saved = process.env.PLANNOTATOR_AGENT_TOOL;
-    if (value === undefined) delete process.env.PLANNOTATOR_AGENT_TOOL;
-    else process.env.PLANNOTATOR_AGENT_TOOL = value;
+    if (value === undefined) {
+      delete process.env.PLANNOTATOR_AGENT_TOOL;
+    } else {
+      process.env.PLANNOTATOR_AGENT_TOOL = value;
+    }
     try {
       return await fn();
     } finally {
-      if (saved === undefined) delete process.env.PLANNOTATOR_AGENT_TOOL;
-      else process.env.PLANNOTATOR_AGENT_TOOL = saved;
+      if (saved === undefined) {
+        delete process.env.PLANNOTATOR_AGENT_TOOL;
+      } else {
+        process.env.PLANNOTATOR_AGENT_TOOL = saved;
+      }
     }
   }
 
@@ -579,7 +600,9 @@ describe("tool arguments", () => {
       ok: true,
       command: "plannotator-annotate",
     });
-    if (!annotate.ok) throw new Error("unreachable");
+    if (!annotate.ok) {
+      throw new Error("unreachable");
+    }
     expect(annotate.annotateArgs).toMatchObject({
       filePath: "my notes.md",
       rawFilePath: "my notes.md",
@@ -636,13 +659,8 @@ describe.skipIf(isWindows)(
       expect(host.prompts).toHaveLength(0);
 
       const [run] = readArgv(root, "current");
-      expect(run!.argv).toEqual([
-        "annotate",
-        "my notes.md",
-        "--json",
-        "--gate",
-      ]);
-      expect(run!.token?.length).toBeGreaterThanOrEqual(32);
+      expect(run.argv).toEqual(["annotate", "my notes.md", "--json", "--gate"]);
+      expect(run.token?.length).toBeGreaterThanOrEqual(32);
 
       // list sees it (with the server's unsent count); another session does not.
       const list = await runPlannotatorTool(
@@ -746,7 +764,7 @@ describe.skipIf(isWindows)(
       await waitFor(() => host.prompts[0]);
       await decide(portOf(newText), { decision: "approved" });
       const approval = await waitFor(() => host.prompts[1]);
-      expect(host.prompts[0]!.text).toContain(`Target: ${oldPath}`);
+      expect(host.prompts[0].text).toContain(`Target: ${oldPath}`);
       expect(approval.text).toBe(
         `Plannotator: releases-2026-10-04/QUESTIONS.md (${sessionIdOf(newText)}) — Approved.\nTarget: ${newPath}`
       );
@@ -767,7 +785,7 @@ describe.skipIf(isWindows)(
       expect(text).toContain(
         "Opened 2 files: notes.md, my notes.md in Plannotator: http://localhost:"
       );
-      expect(readArgv(root, "current")[0]!.argv).toEqual([
+      expect(readArgv(root, "current")[0].argv).toEqual([
         "annotate",
         "notes.md",
         "my notes.md",
@@ -1092,7 +1110,7 @@ describe.skipIf(isWindows)(
         expect(host.prompts).toHaveLength(0);
         // The agent's own close is not logged as a CLI failure.
         const logged = errors.mock.calls.map((call) => String(call[0]));
-        expect(logged.some((line) => /exited with code/.test(line))).toBe(
+        expect(logged.some((line) => line.includes("exited with code"))).toBe(
           false
         );
         expect(
@@ -1146,7 +1164,7 @@ describe.skipIf(isWindows)(
         feedback: "One note.",
       });
       await running;
-      expect(host.prompts[0]!.text.split("\n")[0]).toBe(
+      expect(host.prompts[0].text.split("\n")[0]).toBe(
         `Plannotator: notes.md (${launch.id}) — Feedback.`
       );
       expect(host.registry.openFor("ses_a")).toHaveLength(0);
@@ -1178,7 +1196,7 @@ describe.skipIf(isWindows)(
         feedback: "One note.",
       });
       await running;
-      expect(host.prompts[0]!.text.split("\n").slice(0, 2)).toEqual([
+      expect(host.prompts[0].text.split("\n").slice(0, 2)).toEqual([
         `Plannotator: notes.md (${launch.id}) — Feedback.`,
         `Target: ${path.join(root, "notes.md")}`,
       ]);

@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { PlannotatorMod, STORE_LAUNCHES } from "./controller";
 import { PLAN_APPROVAL_NEXT_STEP } from "./delivery";
 import { CLASSIC_PLAN_REVIEW_TEXT } from "./plan";
-import { fakeHost, type FakeHost, type RunCall } from "./testing/fake-host";
+import { fakeHost } from "./testing/fake-host";
+import type { FakeHost, RunCall } from "./testing/fake-host";
 import {
   PLANNOTATOR_BUNDLE_HINT_LINE,
   PLANNOTATOR_TOOL_BUNDLE_UNAVAILABLE_TEXT,
@@ -13,7 +14,7 @@ const SESSION = { sessionId: "session-1", dataDir: "/data", interactive: true };
 
 /** The launch directory the detached launcher was handed ($1 after the script). */
 function launchDirOf(call: RunCall): string {
-  return call.argv[4] as string;
+  return call.argv[4];
 }
 
 function isLaunch(call: RunCall): boolean {
@@ -23,11 +24,12 @@ function isLaunch(call: RunCall): boolean {
 /** Simulate the CLI coming up on `port` for every detached launch. */
 function serveOnLaunch(host: FakeHost, port = 4321) {
   host.onRun = (call) => {
-    if (isLaunch(call))
+    if (isLaunch(call)) {
       host.files.set(
         `${launchDirOf(call)}/ready`,
         `${JSON.stringify({ url: `http://localhost:${port}`, isRemote: false, port })}\n`
       );
+    }
   };
 }
 
@@ -60,13 +62,13 @@ describe("plan review", () => {
     const [launch] = launches(host);
     expect(launch?.argv.slice(5)).toEqual(["plannotator", "claude-mod-plan"]);
     expect(launch?.env?.PLANNOTATOR_HOST_RESULT_FILE).toBe(
-      `${launchDirOf(launch!)}/result.json`
+      `${launchDirOf(launch)}/result.json`
     );
     expect(
       launch?.env?.PLANNOTATOR_SESSION_BRIDGE_TOKEN?.length
     ).toBeGreaterThanOrEqual(32);
     const stdin = JSON.parse(
-      host.files.get(`${launchDirOf(launch!)}/stdin`) ?? "{}"
+      host.files.get(`${launchDirOf(launch)}/stdin`) ?? "{}"
     );
     expect(stdin.plan).toBe(PLAN);
   });
@@ -84,7 +86,7 @@ describe("plan review", () => {
     });
 
     const stdin = JSON.parse(
-      host.files.get(`${launchDirOf(launches(host)[0]!)}/stdin`) ?? "{}"
+      host.files.get(`${launchDirOf(launches(host)[0])}/stdin`) ?? "{}"
     );
     expect(stdin.plan).toBe("# Edited plan\n");
   });
@@ -95,7 +97,7 @@ describe("plan review", () => {
     const mod = new PlannotatorMod(host, SESSION);
     await mod.onPlanCall({ tool_use_id: "t1", plan: PLAN });
 
-    decide(host, launches(host)[0]!, {
+    decide(host, launches(host)[0], {
       surface: "plan",
       decision: "denied",
       message: "YOUR PLAN WAS NOT APPROVED.\n\nfix step 1",
@@ -121,7 +123,7 @@ describe("plan review", () => {
     const mod = new PlannotatorMod(host, SESSION);
     await mod.onPlanCall({ tool_use_id: "t1", plan: PLAN });
 
-    decide(host, launches(host)[0]!, {
+    decide(host, launches(host)[0], {
       surface: "plan",
       decision: "approved",
       message: "Plan approved.",
@@ -157,7 +159,7 @@ describe("plan review", () => {
     serveOnLaunch(host);
     const mod = new PlannotatorMod(host, SESSION);
     await mod.onPlanCall({ tool_use_id: "t1", plan: PLAN });
-    decide(host, launches(host)[0]!, {
+    decide(host, launches(host)[0], {
       surface: "plan",
       decision: "approved",
       message: "ok",
@@ -181,10 +183,10 @@ describe("plan review", () => {
     serveOnLaunch(host);
     const mod = new PlannotatorMod(host, SESSION);
     await mod.onPlanCall({ tool_use_id: "t1", plan: PLAN });
-    const dir = launchDirOf(launches(host)[0]!);
+    const dir = launchDirOf(launches(host)[0]);
     host.onWait = (paths) => {
       const ack = paths.find((path) => path.endsWith("revision.json.ack"));
-      if (ack)
+      if (ack) {
         host.files.set(
           ack,
           JSON.stringify({
@@ -195,6 +197,7 @@ describe("plan review", () => {
             unchanged: false,
           })
         );
+      }
     };
 
     const answer = await mod.onPlanCall({
@@ -217,7 +220,9 @@ describe("plan review", () => {
     await mod.onPlanCall({ tool_use_id: "t1", plan: PLAN });
     host.onWait = (paths) => {
       const ack = paths.find((path) => path.endsWith("revision.json.ack"));
-      if (ack) host.files.set(ack, JSON.stringify({ seq: 1, accepted: false }));
+      if (ack) {
+        host.files.set(ack, JSON.stringify({ seq: 1, accepted: false }));
+      }
     };
 
     const answer = await mod.onPlanCall({
@@ -281,7 +286,7 @@ describe("plan review", () => {
       expect(host.logs[0]).toContain("classic review");
       expect(host.logs[0]).not.toContain("could not open");
       // The plan copy on stdin is removed; nothing is waiting or watched.
-      const dir = launchDirOf(launches(host)[0]!);
+      const dir = launchDirOf(launches(host)[0]);
       expect(
         host.runs.some(
           (call) =>
@@ -297,10 +302,14 @@ describe("plan review", () => {
     const host = fakeHost();
     let dir = "";
     host.onRun = (call) => {
-      if (isLaunch(call)) dir = launchDirOf(call);
+      if (isLaunch(call)) {
+        dir = launchDirOf(call);
+      }
     };
     host.onWait = () => {
-      if (!dir || host.files.has(`${dir}/exit`)) return;
+      if (!dir || host.files.has(`${dir}/exit`)) {
+        return;
+      }
       host.files.set(`${dir}/stderr`, "Unknown command: claude-mod-plan\n");
       host.files.set(`${dir}/exit`, "1");
       // The 1 s timer fires in the same moment the CLI exits.
@@ -325,7 +334,7 @@ describe("plan review", () => {
     const answer = await mod.onPlanCall({ tool_use_id: "t1", plan: PLAN });
     expect("deny" in answer && answer.deny).toContain("NOT approved");
 
-    const dir = launchDirOf(launches(host)[0]!);
+    const dir = launchDirOf(launches(host)[0]);
     host.files.set(`${dir}/stderr`, "Unknown command: claude-mod-plan\n");
     host.files.set(`${dir}/exit`, "1");
     await host.tick();
@@ -435,11 +444,11 @@ describe("commands", () => {
       "annotate-last",
       "--stdin",
     ]);
-    expect(host.files.get(`${launchDirOf(launch!)}/stdin`)).toBe(
+    expect(host.files.get(`${launchDirOf(launch)}/stdin`)).toBe(
       "The answer is 42."
     );
     // One message: nothing to pick, so the launch is exactly the old one.
-    expect(host.files.has(`${launchDirOf(launch!)}/messages.json`)).toBe(false);
+    expect(host.files.has(`${launchDirOf(launch)}/messages.json`)).toBe(false);
     expect(launch?.env?.PLANNOTATOR_HOST_MESSAGES_FILE).toBeUndefined();
   });
 
@@ -464,7 +473,7 @@ describe("commands", () => {
     const opened = await mod.runCommand("last", "");
 
     const [launch] = launches(host);
-    const dir = launchDirOf(launch!);
+    const dir = launchDirOf(launch);
     expect(launch?.argv.slice(5)).toEqual([
       "plannotator",
       "annotate-last",
@@ -491,7 +500,7 @@ describe("commands", () => {
     expect(opened).toContain("Claude's recent messages");
 
     // The decision names what the reviewer could pick from, not "the last message".
-    decide(host, launch!, {
+    decide(host, launch, {
       surface: "annotate-last",
       decision: "annotated",
       message: "# Message Annotations\n\nfix it",
@@ -530,9 +539,9 @@ describe("commands", () => {
     await mod.runCommand("last", "");
 
     const [first, second] = launches(host);
-    expect(idOf(second!, "answer 7").id).toBeDefined();
-    expect(idOf(second!, "answer 7").id).toBe(idOf(first!, "answer 7").id);
-    const list = idOf(second!, "answer 29").ids;
+    expect(idOf(second, "answer 7").id).toBeDefined();
+    expect(idOf(second, "answer 7").id).toBe(idOf(first, "answer 7").id);
+    const list = idOf(second, "answer 29").ids;
     expect(list).toHaveLength(25);
     expect(list[0]?.text).toBe("answer 29");
     expect(list[24]?.text).toBe("answer 5");
@@ -546,14 +555,14 @@ describe("commands", () => {
     await mod.runCommand("annotate", "b.md");
     const [first, second] = launches(host);
 
-    decide(host, first!, {
+    decide(host, first, {
       surface: "annotate",
       decision: "annotated",
       message: "# Markdown Annotations\n\nfix it",
       noop: false,
       annotationCount: 2,
     });
-    decide(host, second!, {
+    decide(host, second, {
       surface: "annotate",
       decision: "annotated",
       message: "",
@@ -576,7 +585,7 @@ describe("commands", () => {
     serveOnLaunch(host);
     const mod = new PlannotatorMod(host, SESSION);
     await mod.runCommand("review", "");
-    host.files.set(`${launchDirOf(launches(host)[0]!)}/exit`, "137");
+    host.files.set(`${launchDirOf(launches(host)[0])}/exit`, "137");
 
     await host.tick();
 
@@ -641,7 +650,7 @@ describe("the plannotator tool", () => {
       "annotate-last",
       "--stdin",
     ]);
-    expect(host.files.get(`${launchDirOf(last!)}/stdin`)).toBe(
+    expect(host.files.get(`${launchDirOf(last)}/stdin`)).toBe(
       "Here is the design."
     );
   });
@@ -678,14 +687,14 @@ describe("the plannotator tool", () => {
     await mod.runTool({ action: "annotate", target: "notes.md" });
     const [gated, plain] = launches(host);
 
-    decide(host, gated!, {
+    decide(host, gated, {
       surface: "annotate",
       decision: "approved",
       message: "The user approved.",
       noop: true,
       annotationCount: 0,
     });
-    decide(host, plain!, {
+    decide(host, plain, {
       surface: "annotate",
       decision: "annotated",
       message: "",
@@ -712,7 +721,7 @@ describe("the plannotator tool", () => {
     const mod = new PlannotatorMod(host, SESSION);
     await mod.runCommand("annotate", "spec.md --gate");
 
-    decide(host, launches(host)[0]!, {
+    decide(host, launches(host)[0], {
       surface: "annotate",
       decision: "approved",
       message: "The user approved.",
@@ -732,10 +741,10 @@ describe("a CLI older than the host result file", () => {
     await mod.runCommand("annotate", "a.md");
     await mod.runCommand("annotate", "b.md");
     const [first, second] = launches(host);
-    host.files.set(`${launchDirOf(first!)}/stdout`, "Line 3: wrong date\n");
-    host.files.set(`${launchDirOf(first!)}/exit`, "0");
-    host.files.set(`${launchDirOf(second!)}/stdout`, "");
-    host.files.set(`${launchDirOf(second!)}/exit`, "0");
+    host.files.set(`${launchDirOf(first)}/stdout`, "Line 3: wrong date\n");
+    host.files.set(`${launchDirOf(first)}/exit`, "0");
+    host.files.set(`${launchDirOf(second)}/stdout`, "");
+    host.files.set(`${launchDirOf(second)}/exit`, "0");
 
     await host.tick();
 
@@ -754,10 +763,10 @@ describe("a CLI older than the host result file", () => {
     await mod.runCommand("annotate", "notes.md");
     const [launch] = launches(host);
     host.files.set(
-      `${launchDirOf(launch!)}/stdout`,
+      `${launchDirOf(launch)}/stdout`,
       "User reviewed the document and has no feedback.\n"
     );
-    host.files.set(`${launchDirOf(launch!)}/exit`, "0");
+    host.files.set(`${launchDirOf(launch)}/exit`, "0");
 
     await host.tick();
 
@@ -790,7 +799,7 @@ describe("annotate Done with nothing to send (CLI record → mod)", () => {
     );
     decide(
       host,
-      launches(host)[0]!,
+      launches(host)[0],
       record as unknown as Record<string, unknown>
     );
 
@@ -811,7 +820,7 @@ describe("restore", () => {
     serveOnLaunch(host);
     const first = new PlannotatorMod(host, SESSION);
     await first.runCommand("annotate", "notes.md");
-    const call = launches(host)[0]!;
+    const call = launches(host)[0];
 
     // A new process for the same session (restart / --resume): same disk and store, new timers.
     const restarted = fakeHost();
@@ -859,7 +868,7 @@ describe("session boundaries and launch hygiene", () => {
     serveOnLaunch(host);
     const old = new PlannotatorMod(host, SESSION);
     await old.runCommand("annotate", "notes.md");
-    const call = launches(host)[0]!;
+    const call = launches(host)[0];
 
     old.dispose();
     decide(host, call, {
@@ -886,9 +895,9 @@ describe("session boundaries and launch hygiene", () => {
     const write = host.writeFile;
     host.writeFile = async (path, text) => {
       order.push(`write ${path.slice(path.lastIndexOf("/") + 1)}`);
-      return write(path, text);
+      await write(path, text);
     };
-    const onRun = host.onRun;
+    const { onRun } = host;
     host.onRun = (call) => {
       order.push(String(call.argv[3]));
       return onRun(call);
@@ -902,7 +911,7 @@ describe("session boundaries and launch hygiene", () => {
     ]);
     expect(host.runs[0]?.argv[2]).toContain("umask 077");
 
-    decide(host, launches(host)[0]!, {
+    decide(host, launches(host)[0], {
       surface: "annotate",
       decision: "annotated",
       message: "x".repeat(13 * 1024),
@@ -928,7 +937,7 @@ describe("the plannotator tool: list and close (contract v2)", () => {
     const calls: string[] = [];
     host.onFetch = (url) => {
       calls.push(url);
-      if (url.endsWith("/api/host/status"))
+      if (url.endsWith("/api/host/status")) {
         return {
           status: 200,
           ok: true,
@@ -939,12 +948,14 @@ describe("the plannotator tool: list and close (contract v2)", () => {
             decided: false,
           }),
         };
-      if (url.endsWith("/api/host/close"))
+      }
+      if (url.endsWith("/api/host/close")) {
         return {
           status: 200,
           ok: true,
           text: JSON.stringify({ unsentAnnotations: unsent }),
         };
+      }
       return { status: 404, ok: false, text: "" };
     };
     return calls;
@@ -1021,7 +1032,7 @@ describe("the plannotator tool: list and close (contract v2)", () => {
     );
 
     // The CLI publishes its dismissal and exits.
-    decide(host, launch!, {
+    decide(host, launch, {
       surface: "annotate",
       decision: "dismissed",
       message: "",
@@ -1029,7 +1040,7 @@ describe("the plannotator tool: list and close (contract v2)", () => {
       closedBy: "agent",
       unsentAnnotations: 3,
     });
-    host.files.set(`${launchDirOf(launch!)}/exit`, "0");
+    host.files.set(`${launchDirOf(launch)}/exit`, "0");
     await host.tick();
     expect(host.submits).toHaveLength(0);
     expect(textOf(await mod.runTool({ action: "list" }))).not.toContain(id);
@@ -1049,7 +1060,7 @@ describe("the plannotator tool: list and close (contract v2)", () => {
       await mod.runTool({ action: "annotate", target: "a.md" })
     );
     const [launch] = launches(host);
-    host.files.set(`${launchDirOf(launch!)}/pid`, "4242\n");
+    host.files.set(`${launchDirOf(launch)}/pid`, "4242\n");
 
     expect(
       textOf(await mod.runTool({ action: "close", session: id }))
@@ -1058,11 +1069,11 @@ describe("the plannotator tool: list and close (contract v2)", () => {
     // The pid, then the files whose presence means the reviewer already decided.
     expect(stop?.argv.slice(4)).toEqual([
       "4242",
-      `${launchDirOf(launch!)}/result.json`,
-      `${launchDirOf(launch!)}/exit`,
+      `${launchDirOf(launch)}/result.json`,
+      `${launchDirOf(launch)}/exit`,
     ]);
 
-    host.files.set(`${launchDirOf(launch!)}/exit`, "143");
+    host.files.set(`${launchDirOf(launch)}/exit`, "143");
     await host.tick();
     expect(host.submits).toHaveLength(0);
     // Not reported as a crash: Claude asked for it.
@@ -1103,9 +1114,9 @@ describe("the plannotator tool: list and close (contract v2)", () => {
       await mod.runTool({ action: "annotate", target: "a.md" })
     );
     const [launch] = launches(host);
-    host.files.set(`${launchDirOf(launch!)}/pid`, "4242\n");
+    host.files.set(`${launchDirOf(launch)}/pid`, "4242\n");
     // The stop script finds the reviewer's decision already on disk (exit 3).
-    const onRun = host.onRun;
+    const { onRun } = host;
     host.onRun = (call) =>
       call.argv[3] === "plannotator-stop"
         ? { exitCode: 3, stdout: "", stderr: "" }
@@ -1115,7 +1126,7 @@ describe("the plannotator tool: list and close (contract v2)", () => {
     expect(textOf(answer)).toContain("already decided");
 
     // Not marked closed: the reviewer's decision is delivered.
-    decide(host, launch!, {
+    decide(host, launch, {
       surface: "annotate",
       decision: "annotated",
       message: "fix line 3",
@@ -1137,7 +1148,7 @@ describe("the plannotator tool: list and close (contract v2)", () => {
     const id = sessionIdIn(
       await mod.runTool({ action: "annotate", target: "a.md" })
     );
-    host.files.set(`${launchDirOf(launches(host)[0]!)}/pid`, "4242\n");
+    host.files.set(`${launchDirOf(launches(host)[0])}/pid`, "4242\n");
 
     const answer = await mod.runTool({ action: "close", session: id });
     expect("deny" in answer).toBe(true);
@@ -1163,7 +1174,7 @@ describe("the plannotator tool: list and close (contract v2)", () => {
     const id = sessionIdIn(
       await mod.runTool({ action: "annotate", target: "a.md" })
     );
-    host.files.set(`${launchDirOf(launches(host)[0]!)}/pid`, "4242\n");
+    host.files.set(`${launchDirOf(launches(host)[0])}/pid`, "4242\n");
 
     const answer = await mod.runTool({ action: "close", session: id });
     expect("deny" in answer && answer.deny).toContain("remote mode");
@@ -1181,7 +1192,7 @@ describe("the plannotator tool: list and close (contract v2)", () => {
       ok: false,
       text: JSON.stringify({ error: "Not found", path: new URL(url).pathname }),
     });
-    const onRun = host.onRun;
+    const { onRun } = host;
     host.onRun = (call) =>
       call.argv[3] === "plannotator-stop"
         ? { exitCode: 6, stdout: "", stderr: "" }
@@ -1190,7 +1201,7 @@ describe("the plannotator tool: list and close (contract v2)", () => {
     const id = sessionIdIn(
       await mod.runTool({ action: "annotate", target: "a.md" })
     );
-    host.files.set(`${launchDirOf(launches(host)[0]!)}/pid`, "4242\n");
+    host.files.set(`${launchDirOf(launches(host)[0])}/pid`, "4242\n");
 
     const answer = await mod.runTool({ action: "close", session: id });
     expect("deny" in answer && answer.deny).toContain("left running");
@@ -1213,12 +1224,12 @@ describe("the plannotator tool: list and close (contract v2)", () => {
       await mod.runTool({ action: "annotate", target: "a.md" })
     );
     const [launch] = launches(host);
-    host.files.set(`${launchDirOf(launch!)}/pid`, "4242\n");
+    host.files.set(`${launchDirOf(launch)}/pid`, "4242\n");
     expect(
       textOf(await mod.runTool({ action: "close", session: id }))
     ).toContain("Closed a.md");
 
-    decide(host, launch!, {
+    decide(host, launch, {
       surface: "annotate",
       decision: "annotated",
       message: "fix line 3",
@@ -1286,7 +1297,7 @@ describe("the plannotator tool: several files", () => {
       "--gate",
     ]);
 
-    decide(host, launch!, {
+    decide(host, launch, {
       surface: "annotate",
       decision: "annotated",
       message: "two notes",
@@ -1374,11 +1385,15 @@ describe("Ask this session survives a server that stops answering", () => {
   function pausableServer(host: FakeHost) {
     const state = { silent: false, polls: 0 };
     host.onFetch = (url) => {
-      if (!url.endsWith(POLL)) return { status: 200, ok: true, text: "{}" };
+      if (!url.endsWith(POLL)) {
+        return { status: 200, ok: true, text: "{}" };
+      }
       state.polls += 1;
-      if (state.silent) throw new Error("The operation timed out.");
+      if (state.silent) {
+        throw new Error("The operation timed out.");
+      }
       // A long poll the server holds open: the loop waits here.
-      return new Promise<never>(() => undefined);
+      return new Promise<never>(() => {});
     };
     return state;
   }
@@ -1403,15 +1418,15 @@ describe("Ask this session survives a server that stops answering", () => {
     expect(server.polls).toBe(firstLoop);
 
     // 5 s later a new loop starts; still silent, so it gives up too.
-    host.clock += 5_000;
+    host.clock += 5000;
     await host.tick();
     expect(server.polls).toBe(firstLoop * 2);
 
     // The next wait has doubled: nothing at 5 s, a new loop at 10 s.
-    host.clock += 5_000;
+    host.clock += 5000;
     await host.tick();
     expect(server.polls).toBe(firstLoop * 2);
-    host.clock += 5_000;
+    host.clock += 5000;
     server.silent = false;
     await host.tick();
     // The server answers again: the new loop's poll is open, and stays the only one.
@@ -1426,7 +1441,9 @@ describe("Ask this session survives a server that stops answering", () => {
     serveOnLaunch(host);
     let polls = 0;
     host.onFetch = (url) => {
-      if (url.endsWith(POLL)) polls += 1;
+      if (url.endsWith(POLL)) {
+        polls += 1;
+      }
       return { status: 404, ok: false, text: '{"error":"Not found"}' };
     };
     const mod = new PlannotatorMod(host, SESSION);
@@ -1444,7 +1461,7 @@ describe("Ask this session survives a server that stops answering", () => {
 
 describe("two Claude Code processes on one session (claude --continue while the first runs)", () => {
   /** A second process: same disk and store, its own timers, clock and instance id; started `later` ms after the first. */
-  function secondProcess(host: FakeHost, later = 1_000): FakeHost {
+  function secondProcess(host: FakeHost, later = 1000): FakeHost {
     const other = fakeHost();
     other.files = host.files;
     other.store = host.store;
@@ -1483,7 +1500,7 @@ describe("two Claude Code processes on one session (claude --continue while the 
     await second.restore();
     await bothTick(other, host);
 
-    decide(host, launches(host)[0]!, feedback("please fix"));
+    decide(host, launches(host)[0], feedback("please fix"));
     // The first process looks first, with its lease answer cached from before: it must not deliver.
     await bothTick(host, other);
     await bothTick(host, other);
@@ -1508,14 +1525,14 @@ describe("two Claude Code processes on one session (claude --continue while the 
     await second.restore();
     await bothTick(other, host);
 
-    host.clock = other.clock + 1_000;
+    host.clock = other.clock + 1000;
     first.onPromptEntered({
       text: "back here",
       fromUs: false,
       originKind: "composer",
     });
     await bothTick(host, other);
-    decide(host, launches(host)[0]!, feedback("please fix"));
+    decide(host, launches(host)[0], feedback("please fix"));
     await bothTick(other, host);
     await bothTick(other, host);
 
@@ -1533,7 +1550,7 @@ describe("two Claude Code processes on one session (claude --continue while the 
     const second = new PlannotatorMod(other, SESSION);
     await second.restore();
 
-    decide(host, launches(host)[0]!, {
+    decide(host, launches(host)[0], {
       surface: "plan",
       decision: "approved",
       message: "Plan approved.",
@@ -1558,7 +1575,7 @@ describe("two Claude Code processes on one session (claude --continue while the 
     await second.restore();
     const first = new PlannotatorMod(host, SESSION);
     await first.onPlanCall({ tool_use_id: "t1", plan: PLAN });
-    decide(host, launches(host)[0]!, {
+    decide(host, launches(host)[0], {
       surface: "plan",
       decision: "approved",
       message: "Plan approved.",
@@ -1588,9 +1605,9 @@ describe("two Claude Code processes on one session (claude --continue while the 
     const other = secondProcess(host, 0);
     const second = new PlannotatorMod(other, SESSION);
     await second.restore();
-    const dir = launchDirOf(launches(host)[0]!);
+    const dir = launchDirOf(launches(host)[0]);
 
-    decide(host, launches(host)[0]!, feedback("please fix"));
+    decide(host, launches(host)[0], feedback("please fix"));
     host.files.set(`${dir}/exit`, "0\n");
     host.files.set(`${dir}/stdout`, "please fix (printed)");
     await Promise.all([host.tick(), other.tick()]);
@@ -1604,7 +1621,7 @@ describe("two Claude Code processes on one session (claude --continue while the 
     serveOnLaunch(host);
     const mod = new PlannotatorMod(host, SESSION);
     await mod.runCommand("annotate", "notes.md");
-    const dir = launchDirOf(launches(host)[0]!);
+    const dir = launchDirOf(launches(host)[0]);
     host.files.set(`${dir}/settled`, "");
     host.files.set(`${dir}/settled/by`, "another-process");
     host.files.set(`${dir}/exit`, "0\n");
@@ -1624,15 +1641,16 @@ describe("two Claude Code processes on one session (claude --continue while the 
     serveOnLaunch(host);
     const mod = new PlannotatorMod(host, SESSION);
     await mod.runCommand("annotate", "notes.md");
-    const run = host.run;
+    const { run } = host;
     let lost = 1;
     host.run = async (argv, init) => {
       const answer = await run(argv, init);
-      if (argv[3] === "plannotator-claim" && lost-- > 0)
+      if (argv[3] === "plannotator-claim" && lost-- > 0) {
         throw new Error("process.run timed out");
+      }
       return answer;
     };
-    decide(host, launches(host)[0]!, feedback("please fix"));
+    decide(host, launches(host)[0], feedback("please fix"));
 
     await host.tick();
     expect(host.submits).toEqual([]);
@@ -1649,19 +1667,21 @@ describe("two Claude Code processes on one session (claude --continue while the 
     serveOnLaunch(host);
     const mod = new PlannotatorMod(host, SESSION);
     await mod.runCommand("annotate", "notes.md");
-    const dir = launchDirOf(launches(host)[0]!);
-    const exists = host.exists;
-    let release: () => void = () => undefined;
+    const dir = launchDirOf(launches(host)[0]);
+    const { exists } = host;
+    let release: () => void = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
     let stalls = 1;
     host.exists = async (path) => {
       // The first check stalls on a slow file system call.
-      if (path === `${dir}/settled` && stalls-- > 0) await held;
-      return exists(path);
+      if (path === `${dir}/settled` && stalls-- > 0) {
+        await held;
+      }
+      return await exists(path);
     };
-    decide(host, launches(host)[0]!, feedback("please fix"));
+    decide(host, launches(host)[0], feedback("please fix"));
 
     await host.tick();
     await host.tick();
@@ -1685,8 +1705,10 @@ describe("two Claude Code processes on one session (claude --continue while the 
 
     // The first process is killed: no more ticks, no release. Its lease goes stale.
     other.clock += 25_000;
-    for (let index = 0; index < 5; index += 1) await other.tick();
-    decide(host, launches(host)[0]!, feedback("please fix"));
+    for (let index = 0; index < 5; index += 1) {
+      await other.tick();
+    }
+    decide(host, launches(host)[0], feedback("please fix"));
     await other.tick();
 
     expect(delivered([other], "please fix")).toHaveLength(1);
@@ -1704,8 +1726,10 @@ describe("two Claude Code processes on one session (claude --continue while the 
     await bothTick(host, other);
 
     first.dispose();
-    for (let index = 0; index < 5; index += 1) await other.tick();
-    decide(host, launches(host)[0]!, feedback("please fix"));
+    for (let index = 0; index < 5; index += 1) {
+      await other.tick();
+    }
+    decide(host, launches(host)[0], feedback("please fix"));
     await other.tick();
 
     expect(delivered([other], "please fix")).toHaveLength(1);
@@ -1722,7 +1746,7 @@ describe("two Claude Code processes on one session (claude --continue while the 
     other.randomHex = (bytes) => "ef".repeat(bytes);
     await second.runCommand("annotate", "theirs.md");
     await first.runCommand("annotate", "mine.md");
-    decide(host, launches(host)[0]!, feedback("done"));
+    decide(host, launches(host)[0], feedback("done"));
     await host.tick();
 
     const stored = (
@@ -1751,12 +1775,14 @@ describe("stored launch records are pruned", () => {
       record("dead", "session-2", old),
       record("live", "session-2", old),
       record("forgotten", "session-3", ancient),
-      record("young", "session-2", host.clock - 1_000),
+      record("young", "session-2", host.clock - 1000),
       record("mine", "session-1", old),
     ]);
     const probes: (readonly string[])[] = [];
     host.onRun = (call) => {
-      if (call.argv[3] !== "plannotator-prune") return;
+      if (call.argv[3] !== "plannotator-prune") {
+        return;
+      }
       probes.push(call.argv.slice(4));
       // Another process records a launch while the probe runs.
       const stored = host.store.get(STORE_LAUNCHES) as unknown[];
@@ -1806,7 +1832,7 @@ describe("stored launch records are pruned", () => {
 describe("a decision claimed but never delivered", () => {
   const UNDELIVERED = "arrived but wasn't delivered";
 
-  function secondProcess(host: FakeHost, later = 1_000): FakeHost {
+  function secondProcess(host: FakeHost, later = 1000): FakeHost {
     const other = fakeHost();
     other.files = host.files;
     other.store = host.store;
@@ -1819,7 +1845,7 @@ describe("a decision claimed but never delivered", () => {
   async function claimantWaitingForIdle() {
     const host = fakeHost();
     serveOnLaunch(host);
-    let finish: () => void = () => undefined;
+    let finish: () => void = () => {};
     host.submit = (text) =>
       new Promise<void>((resolve) => {
         finish = () => {
@@ -1829,15 +1855,22 @@ describe("a decision claimed but never delivered", () => {
       });
     const mod = new PlannotatorMod(host, SESSION);
     await mod.runCommand("annotate", "notes.md");
-    const dir = launchDirOf(launches(host)[0]!);
-    decide(host, launches(host)[0]!, {
+    const dir = launchDirOf(launches(host)[0]);
+    decide(host, launches(host)[0], {
       surface: "annotate",
       decision: "annotated",
       message: "please fix",
       noop: false,
     });
     await host.tick();
-    return { host, mod, dir, finish: () => finish() };
+    return {
+      host,
+      mod,
+      dir,
+      finish: () => {
+        finish();
+      },
+    };
   }
 
   test("a claimant that quit while Claude was busy: the next restore reports where the decision is, once, and delivers nothing", async () => {
@@ -1855,7 +1888,7 @@ describe("a decision claimed but never delivered", () => {
     expect(other.toasts).toHaveLength(1);
     expect(other.submits).toEqual([]);
 
-    const third = secondProcess(host, 2_000);
+    const third = secondProcess(host, 2000);
     third.randomHex = (bytes) => "ef".repeat(bytes);
     await new PlannotatorMod(third, SESSION).restore();
     expect(third.logs.filter((line) => line.includes(UNDELIVERED))).toEqual([]);
@@ -1866,8 +1899,8 @@ describe("a decision claimed but never delivered", () => {
     const other = secondProcess(host);
     await new PlannotatorMod(other, SESSION).restore();
     for (let index = 0; index < 10; index += 1) {
-      host.clock += 1_000;
-      other.clock += 1_000;
+      host.clock += 1000;
+      other.clock += 1000;
       await host.tick();
       await other.tick();
     }
@@ -1881,7 +1914,9 @@ describe("a decision claimed but never delivered", () => {
     expect(host.files.has(`${dir}/settled/delivered`)).toBe(true);
     expect(host.store.get(STORE_LAUNCHES)).toEqual([]);
     other.clock += 120_000;
-    for (let index = 0; index < 10; index += 1) await other.tick();
+    for (let index = 0; index < 10; index += 1) {
+      await other.tick();
+    }
     expect(other.logs.filter((line) => line.includes(UNDELIVERED))).toEqual([]);
   });
 
@@ -1894,30 +1929,32 @@ describe("a decision claimed but never delivered", () => {
     const second = new PlannotatorMod(other, SESSION);
     await second.restore();
     // The person works in the first process again; it claims, and Claude is mid-turn there.
-    host.clock = other.clock + 1_000;
-    host.submit = () => new Promise<void>(() => undefined);
+    host.clock = other.clock + 1000;
+    host.submit = () => new Promise<void>(() => {});
     first.onPromptEntered({
       text: "back here",
       fromUs: false,
       originKind: "composer",
     });
     await host.tick();
-    decide(host, launches(host)[0]!, {
+    decide(host, launches(host)[0], {
       surface: "annotate",
       decision: "annotated",
       message: "please fix",
       noop: false,
     });
     await host.tick();
-    expect(
-      host.files.get(`${launchDirOf(launches(host)[0]!)}/settled/by`)
-    ).toBe("abababababababab");
+    expect(host.files.get(`${launchDirOf(launches(host)[0])}/settled/by`)).toBe(
+      "abababababababab"
+    );
     await other.tick();
     expect(other.logs.filter((line) => line.includes(UNDELIVERED))).toEqual([]);
 
     // Killed: no ticks, no release. Its heartbeat stops.
     other.clock = host.clock + 61_000;
-    for (let index = 0; index < 10; index += 1) await other.tick();
+    for (let index = 0; index < 10; index += 1) {
+      await other.tick();
+    }
 
     expect(
       other.logs.filter((line) => line.includes(UNDELIVERED))

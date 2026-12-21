@@ -12,10 +12,8 @@ import {
   formatRelativeTime,
   renderChatMarkdown,
 } from "../../utils/ai-chat-format";
-import {
-  hasNonInterruptibleSession,
-  type AIProviderOption,
-} from "../../utils/ai-provider";
+import { hasNonInterruptibleSession } from "../../utils/ai-provider";
+import type { AIProviderOption } from "../../utils/ai-provider";
 import { submitHint } from "../../utils/platform";
 import { OverlayScrollArea } from "../overlay-scroll-area";
 import { SparklesIcon } from "../sparkles-icon";
@@ -25,8 +23,8 @@ import {
   SessionAskNote,
   SessionAskStatus,
   sessionAskErrorTone,
-  type SessionAskAction,
 } from "./session-ask-notice";
+import type { SessionAskAction } from "./session-ask-notice";
 
 interface DocumentAIChatPanelProps {
   messages: AIChatEntry[];
@@ -55,7 +53,9 @@ interface DocumentAIChatPanelProps {
 }
 
 function truncate(text: string, max = 180): string {
-  if (text.length <= max) return text;
+  if (text.length <= max) {
+    return text;
+  }
   return `${text.slice(0, max).trimEnd()}...`;
 }
 
@@ -63,7 +63,9 @@ function formatToolInput(
   toolName: string,
   input: Record<string, unknown>
 ): string | null {
-  if (!input || Object.keys(input).length === 0) return null;
+  if (!input || Object.keys(input).length === 0) {
+    return null;
+  }
 
   if (toolName === "Bash" && typeof input.command === "string") {
     return input.command;
@@ -117,7 +119,9 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
   const latestResponseText = latestMessage?.response.text ?? "";
 
   useEffect(() => {
-    if (!scrollRef.current) return;
+    if (!scrollRef.current) {
+      return;
+    }
     const last = scrollRef.current.querySelector(
       "[data-ai-message]:last-child"
     );
@@ -126,7 +130,9 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
 
   const handleGeneralSubmit = useCallback(() => {
     const question = generalInput.trim();
-    if (!question || !onAskGeneral) return;
+    if (!question || !onAskGeneral) {
+      return;
+    }
     onAskGeneral(question);
     setGeneralInput("");
   }, [generalInput, onAskGeneral]);
@@ -193,11 +199,15 @@ export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
         selectedProviderId={aiConfig?.providerId ?? null}
         selectedModel={aiConfig?.model ?? null}
         selectedReasoningEffort={aiConfig?.reasoningEffort ?? null}
-        onProviderChange={(providerId) => onAIConfigChange?.({ providerId })}
-        onModelChange={(model) => onAIConfigChange?.({ model })}
-        onReasoningEffortChange={(reasoningEffort) =>
-          onAIConfigChange?.({ reasoningEffort })
-        }
+        onProviderChange={(providerId) => {
+          onAIConfigChange?.({ providerId });
+        }}
+        onModelChange={(model) => {
+          onAIConfigChange?.({ model });
+        }}
+        onReasoningEffortChange={(reasoningEffort) => {
+          onAIConfigChange?.({ reasoningEffort });
+        }}
         setupHint={askSessionSetupHint}
       />
 
@@ -226,7 +236,7 @@ const DocumentQAPair = memo<{
     () => (response.text ? renderChatMarkdown(response.text) : null),
     [response.text]
   );
-  const scope = question.scope;
+  const { scope } = question;
 
   return (
     <div
@@ -273,7 +283,9 @@ const DocumentQAPair = memo<{
               canInterrupt={canInterrupt}
               onAction={
                 onSessionAskAction
-                  ? (action) => onSessionAskAction(question.id, action)
+                  ? (action) => {
+                      onSessionAskAction(question.id, action);
+                    }
                   : undefined
               }
             />
@@ -324,13 +336,17 @@ const PermissionCard: React.FC<{
       )}
       <div className="mt-2 flex gap-2">
         <button
-          onClick={() => onRespond(permission.requestId, true)}
+          onClick={() => {
+            onRespond(permission.requestId, true);
+          }}
           className="bg-primary text-primary-foreground flex-1 rounded-md px-2 py-1.5 text-[10px] font-medium transition-opacity hover:opacity-90"
         >
           Allow
         </button>
         <button
-          onClick={() => onRespond(permission.requestId, false)}
+          onClick={() => {
+            onRespond(permission.requestId, false);
+          }}
           className="bg-muted text-foreground hover:bg-muted/80 flex-1 rounded-md px-2 py-1.5 text-[10px] font-medium transition-colors"
         >
           Deny
@@ -361,7 +377,9 @@ const GeneralInput: React.FC<{
 
   useEffect(() => {
     const el = textareaRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }, [value]);
@@ -373,7 +391,9 @@ const GeneralInput: React.FC<{
           data-pn-mobile-editable="true"
           ref={textareaRef}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
           placeholder="Ask about this document..."
           rows={1}
           className="bg-muted text-foreground placeholder:text-muted-foreground/50 focus:ring-primary/50 flex-1 resize-none rounded-md px-2.5 py-1.5 text-xs leading-relaxed focus:ring-1 focus:outline-none"

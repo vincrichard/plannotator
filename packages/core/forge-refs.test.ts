@@ -7,12 +7,12 @@ import {
 } from "./forge-refs";
 
 describe("forgeRefLinks", () => {
-  const cases: Array<{
+  const cases: {
     name: string;
     repo: { display?: string; host?: string };
     issue: string | null;
     user: string | null;
-  }> = [
+  }[] = [
     {
       name: "github.com",
       repo: { display: "owner/repo", host: "github.com" },
@@ -73,7 +73,7 @@ describe("forgeRefLinks", () => {
 });
 
 describe("normalizeForgeHost", () => {
-  const cases: Array<[string | undefined, string | null]> = [
+  const cases: [string | undefined, string | null][] = [
     ["GitHub.com", "github.com"],
     ["github.com:22", "github.com"],
     ["www.github.com", "github.com"],

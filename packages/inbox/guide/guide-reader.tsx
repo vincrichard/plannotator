@@ -21,18 +21,15 @@
 
 import type { CodeGuideData } from "@plannotator/core/guide";
 import type { GuideSnapshot } from "@plannotator/core/guide-format";
-import {
-  GuideHostProvider,
-  GuideView,
-  type GuideDiffRendererContext,
-  type GuideDiffRendererProps,
+import { GuideHostProvider, GuideView } from "@plannotator/guide-viewer";
+import type {
+  GuideDiffRendererContext,
+  GuideDiffRendererProps,
 } from "@plannotator/guide-viewer";
 import { parseDiffToFiles } from "@plannotator/guide-viewer/diff-parser";
 import { engineLabel } from "@plannotator/guide-viewer/guide-viewer";
-import {
-  AllFilesCodeView,
-  type AllFilesCodeViewProps,
-} from "@plannotator/review-editor/components/all-files-code-view";
+import { AllFilesCodeView } from "@plannotator/review-editor/components/all-files-code-view";
+import type { AllFilesCodeViewProps } from "@plannotator/review-editor/components/all-files-code-view";
 import { extractLinesFromPatch } from "@plannotator/review-editor/utils/patch-parser";
 import { useConfigValue } from "@plannotator/ui/config";
 import type {
@@ -42,7 +39,8 @@ import type {
   ConventionalLabel,
   TokenAnnotationMeta,
 } from "@plannotator/ui/types";
-import { useCallback, useMemo, useRef, useState, type FC } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import type { FC } from "react";
 
 import type ReaderShape from "./reader-module";
 import type { GuideReaderProps } from "./types";
@@ -171,8 +169,9 @@ export default function GuideReader({
   );
   const [focusedFile, setFocusedFile] = useState<string | null>(null);
   const toggle = useCallback(
-    (index: number) =>
-      onReviewedChange(ticks.map((value, i) => (i === index ? !value : value))),
+    (index: number) => {
+      onReviewedChange(ticks.map((value, i) => (i === index ? !value : value)));
+    },
     [ticks, onReviewedChange]
   );
 
@@ -200,7 +199,9 @@ export default function GuideReader({
     ) => {
       const range = pendingRef.current;
       const wiring = commentsRef.current;
-      if (!range || !wiring) return;
+      if (!range || !wiring) {
+        return;
+      }
       const lineStart = Math.min(range.start, range.end);
       const lineEnd = Math.max(range.start, range.end);
       const side = range.side === "additions" ? "new" : "old";
@@ -238,7 +239,9 @@ export default function GuideReader({
     (id, text, suggestedCode, originalCode, conventionalLabel, decorations) => {
       const wiring = commentsRef.current;
       const before = wiring?.annotations.find((a) => a.id === id);
-      if (!wiring || !before) return;
+      if (!wiring || !before) {
+        return;
+      }
       wiring.onSave({
         ...before,
         ...(text !== undefined && { text }),
@@ -265,7 +268,9 @@ export default function GuideReader({
   // A comment chosen in the panel: its file's card comes into view first.
   const scrollTarget = comments?.scrollTarget ?? null;
   const revealFile = useMemo(() => {
-    if (!scrollTarget) return null;
+    if (!scrollTarget) {
+      return null;
+    }
     const target = annotations.find((a) => a.id === scrollTarget.id);
     return target
       ? {

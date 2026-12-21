@@ -65,8 +65,12 @@ export class Uri {
 
   toString(): string {
     let result = `${this.scheme}://${this.authority}${this.path}`;
-    if (this.query) result += `?${this.query}`;
-    if (this.fragment) result += `#${this.fragment}`;
+    if (this.query) {
+      result += `?${this.query}`;
+    }
+    if (this.fragment) {
+      result += `#${this.fragment}`;
+    }
     return result;
   }
 }
@@ -105,10 +109,10 @@ export const window = {
     return { dispose() {} };
   },
   async showInformationMessage(_message: string) {
-    return undefined;
+    return;
   },
   async showInputBox(_options?: unknown) {
-    return undefined;
+    return;
   },
   createOutputChannel(_name: string, _options?: unknown) {
     return {
@@ -151,7 +155,7 @@ export const window = {
     return { dispose() {} };
   },
   get activeTextEditor() {
-    return undefined;
+    return;
   },
   get visibleTextEditors(): unknown[] {
     return [];
@@ -258,7 +262,7 @@ export const workspace = {
 
 // Mock EnvironmentVariableCollection
 class MockEnvironmentVariableCollection {
-  private _vars = new Map<string, string>();
+  private readonly _vars = new Map<string, string>();
 
   replace(variable: string, value: string) {
     this._vars.set(variable, value);
@@ -311,6 +315,6 @@ export function createMockExtensionContext(
         },
       };
     })(),
-    workspaceState: { get: () => undefined, update: async () => {} },
+    workspaceState: { get: () => {}, update: async () => {} },
   };
 }

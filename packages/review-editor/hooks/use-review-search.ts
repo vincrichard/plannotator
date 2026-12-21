@@ -4,8 +4,10 @@ import {
   groupReviewSearchMatches,
   buildSearchIndex,
   findMatchesInIndex,
-  type ReviewSearchMatch,
-  type ReviewSearchableDiffFile,
+} from "../utils/review-search";
+import type {
+  ReviewSearchMatch,
+  ReviewSearchableDiffFile,
 } from "../utils/review-search";
 
 function getWrappedMatchIndex(
@@ -13,15 +15,21 @@ function getWrappedMatchIndex(
   currentIndex: number,
   direction: 1 | -1
 ): number {
-  if (matchCount === 0) return -1;
-  if (currentIndex === -1) return 0;
+  if (matchCount === 0) {
+    return -1;
+  }
+  if (currentIndex === -1) {
+    return 0;
+  }
   return (currentIndex + direction + matchCount) % matchCount;
 }
 
 export function isTypingTarget(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
-  if (!element) return false;
-  const tagName = element.tagName;
+  if (!element) {
+    return false;
+  }
+  const { tagName } = element;
   return (
     tagName === "INPUT" || tagName === "TEXTAREA" || element.isContentEditable
   );
@@ -59,11 +67,12 @@ export function useReviewSearch({
       setDebouncedSearchQuery("");
       return;
     }
-    const timeoutId = setTimeout(
-      () => setDebouncedSearchQuery(searchQuery),
-      200
-    );
-    return () => clearTimeout(timeoutId);
+    const timeoutId = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 200);
+    return () => {
+      clearTimeout(timeoutId);
+    };
   }, [searchQuery]);
 
   const isSearchPending =
@@ -73,23 +82,29 @@ export function useReviewSearch({
 
   const searchIndex = useMemo(() => buildSearchIndex(files), [files]);
 
-  const searchMatches = useMemo(() => {
-    return findMatchesInIndex(searchIndex, debouncedSearchQuery);
-  }, [searchIndex, debouncedSearchQuery]);
+  const searchMatches = useMemo(
+    () => findMatchesInIndex(searchIndex, debouncedSearchQuery),
+    [searchIndex, debouncedSearchQuery]
+  );
 
-  const searchGroups = useMemo(() => {
-    return groupReviewSearchMatches(files, searchMatches);
-  }, [files, searchMatches]);
+  const searchGroups = useMemo(
+    () => groupReviewSearchMatches(files, searchMatches),
+    [files, searchMatches]
+  );
 
   const activeSearchMatch = useMemo(() => {
-    if (!activeSearchMatchId) return null;
+    if (!activeSearchMatchId) {
+      return null;
+    }
     return (
       searchMatches.find((match) => match.id === activeSearchMatchId) ?? null
     );
   }, [searchMatches, activeSearchMatchId]);
 
   const activeFileSearchMatches = useMemo(() => {
-    if (!activeFilePath) return [];
+    if (!activeFilePath) {
+      return [];
+    }
     return searchMatches.filter((match) => match.filePath === activeFilePath);
   }, [activeFilePath, searchMatches]);
 
@@ -97,7 +112,9 @@ export function useReviewSearch({
     setIsSearchOpen(true);
     requestAnimationFrame(() => {
       const input = searchInputRef.current;
-      if (!input) return;
+      if (!input) {
+        return;
+      }
       input.focus();
       input.select();
     });
@@ -142,7 +159,9 @@ export function useReviewSearch({
 
   const stepSearchMatch = useCallback(
     (direction: 1 | -1) => {
-      if (searchMatches.length === 0) return;
+      if (searchMatches.length === 0) {
+        return;
+      }
 
       const currentIndex = activeSearchMatchId
         ? searchMatches.findIndex((match) => match.id === activeSearchMatchId)

@@ -40,10 +40,16 @@ export interface DecisionsProjectPickerProps {
 export function decisionCountWords(
   counts: DecisionProjectCounts | undefined
 ): string | null {
-  if (!counts) return null;
+  if (!counts) {
+    return null;
+  }
   const parts: string[] = [];
-  if (counts.waiting > 0) parts.push(`${counts.waiting} waiting`);
-  if (counts.settled > 0) parts.push(`${counts.settled} settled`);
+  if (counts.waiting > 0) {
+    parts.push(`${counts.waiting} waiting`);
+  }
+  if (counts.settled > 0) {
+    parts.push(`${counts.settled} settled`);
+  }
   return parts.length > 0 ? parts.join(" · ") : "No decisions yet";
 }
 
@@ -55,16 +61,25 @@ export function decisionCountWords(
 export function decisionCountShort(
   counts: DecisionProjectCounts | undefined
 ): string | null {
-  if (!counts) return null;
-  if (counts.waiting > 0) return `${counts.waiting} waiting`;
-  if (counts.settled > 0) return `${counts.settled} settled`;
+  if (!counts) {
+    return null;
+  }
+  if (counts.waiting > 0) {
+    return `${counts.waiting} waiting`;
+  }
+  if (counts.settled > 0) {
+    return `${counts.settled} settled`;
+  }
   return null;
 }
 
 function CountChips({ counts }: { counts: DecisionProjectCounts | undefined }) {
-  if (!counts) return null;
-  if (counts.waiting === 0 && counts.settled === 0)
+  if (!counts) {
+    return null;
+  }
+  if (counts.waiting === 0 && counts.settled === 0) {
     return <span className="ib-ppick-none">No decisions yet</span>;
+  }
   return (
     <>
       {counts.waiting > 0 && (
@@ -86,7 +101,7 @@ const TYPEAHEAD_MS = 600;
 export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
   const { projects, current, counts, home, phone } = props;
   const [open, setOpen] = useState(false);
-  const base = `ib-ppick-${useId().replace(/:/g, "")}`;
+  const base = `ib-ppick-${useId().replaceAll(":", "")}`;
   const triggerRef = useRef<HTMLButtonElement>(null);
   /** The popup: the listbox on a desktop, the sheet (its head and the listbox) on a phone. */
   const popRef = useRef<HTMLDivElement>(null);
@@ -131,10 +146,16 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
     disarm.current?.();
   }, [current.id]);
   useEffect(() => {
-    if (!open) return;
-    const onPop = () => close(false);
+    if (!open) {
+      return;
+    }
+    const onPop = () => {
+      close(false);
+    };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+    };
   }, [open]);
 
   // A press outside the list or its button closes it, focus left where the press put it, and
@@ -143,34 +164,50 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
   // and it disarms on the tick after the press ends, so a press that makes no click (a right
   // click, a touch that turned into a scroll) never eats a later keyboard click.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     const inside = (target: EventTarget | null) =>
       target instanceof Node &&
       (popRef.current?.contains(target) === true ||
         triggerRef.current?.contains(target) === true);
     const onDown = (event: PointerEvent) => {
-      if (inside(event.target)) return;
+      if (inside(event.target)) {
+        return;
+      }
       close(false);
-      if (event.button !== 0) return;
+      if (event.button !== 0) {
+        return;
+      }
       disarm.current?.();
       let timer: ReturnType<typeof setTimeout> | null = null;
       const swallow = (click: MouseEvent) => {
-        if (click.detail === 0) return;
+        if (click.detail === 0) {
+          return;
+        }
         off();
-        if (inside(click.target)) return;
+        if (inside(click.target)) {
+          return;
+        }
         click.preventDefault();
         click.stopPropagation();
       };
       // The click, when there is one, comes in the same task as pointerup: disarm on the next tick.
       const ended = () => {
-        if (timer === null) timer = setTimeout(off, 0);
+        if (timer === null) {
+          timer = setTimeout(off, 0);
+        }
       };
       const off = () => {
-        if (timer !== null) clearTimeout(timer);
+        if (timer !== null) {
+          clearTimeout(timer);
+        }
         document.removeEventListener("click", swallow, true);
         document.removeEventListener("pointerup", ended, true);
         document.removeEventListener("pointercancel", ended, true);
-        if (disarm.current === off) disarm.current = null;
+        if (disarm.current === off) {
+          disarm.current = null;
+        }
       };
       document.addEventListener("click", swallow, true);
       document.addEventListener("pointerup", ended, true);
@@ -178,12 +215,16 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
       disarm.current = off;
     };
     document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+    };
   }, [open]);
 
   const pick = (projectId: string) => {
     close(true);
-    if (projectId !== current.id) props.onPick(projectId);
+    if (projectId !== current.id) {
+      props.onPick(projectId);
+    }
   };
 
   const onTriggerKey = (event: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -205,14 +246,16 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
       key.toLowerCase();
     typed.current = { text, at: now };
     const repeated = [...text].every((c) => c === text[0]);
-    const prefix = repeated ? text[0]! : text;
+    const prefix = repeated ? text[0] : text;
     const start = repeated ? at + 1 : Math.max(at, 0);
     const names = items.map((o) =>
       (o.getAttribute("data-project-name") ?? "").toLowerCase()
     );
     for (let i = 0; i < items.length; i++) {
       const j = (start + i) % items.length;
-      if (names[j]!.startsWith(prefix)) return items[j];
+      if (names[j].startsWith(prefix)) {
+        return items[j];
+      }
     }
     return undefined;
   };
@@ -223,22 +266,29 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
     const typing =
       typed.current.text !== "" && Date.now() - typed.current.at < TYPEAHEAD_MS;
     let target: HTMLElement | undefined;
-    if (event.key === "ArrowDown")
+    if (event.key === "ArrowDown") {
       target = items[Math.min(at + 1, items.length - 1)];
-    else if (event.key === "ArrowUp") target = items[Math.max(at - 1, 0)];
-    else if (event.key === "Home") target = items[0];
-    else if (event.key === "End") target = items[items.length - 1];
-    else if (event.key === " " && typing) {
+    } else if (event.key === "ArrowUp") {
+      target = items[Math.max(at - 1, 0)];
+    } else if (event.key === "Home") {
+      target = items[0];
+    } else if (event.key === "End") {
+      target = items[items.length - 1];
+    } else if (event.key === " " && typing) {
       // A space inside a name being typed is part of the name, not a pick.
       target = typeAhead(" ", items, at);
       event.preventDefault();
       event.stopPropagation();
-      if (!target) return;
-    } else if ((event.key === "Enter" || event.key === " ") && at >= 0) {
+      if (!target) {
+        return;
+      }
+    } else if ((event.key === "Enter" || event.key === " ") && at !== -1) {
       event.preventDefault();
       event.stopPropagation();
-      const id = items[at]!.getAttribute("data-project-option");
-      if (id) pick(id);
+      const id = items[at].getAttribute("data-project-option");
+      if (id) {
+        pick(id);
+      }
       return;
     } else if (event.key === "Tab" && phone) {
       // The sheet holds two stops, the list and its Close: Tab and Shift+Tab move between them.
@@ -251,7 +301,9 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
           items[0];
         back?.focus();
         back?.scrollIntoView?.({ block: "nearest" });
-      } else closeButton?.focus();
+      } else {
+        closeButton?.focus();
+      }
       return;
     } else if (event.key === "Escape" || event.key === "Tab") {
       event.preventDefault();
@@ -266,8 +318,12 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
       !event.altKey
     ) {
       target = typeAhead(event.key, items, at);
-      if (!target) return;
-    } else return;
+      if (!target) {
+        return;
+      }
+    } else {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     target?.focus();
@@ -287,7 +343,9 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
       aria-label="Projects"
       ref={(el) => {
         listRef.current = el;
-        if (!phone) popRef.current = el;
+        if (!phone) {
+          popRef.current = el;
+        }
       }}
       onKeyDown={phone ? undefined : onPopKey}
       data-project-list=""
@@ -307,7 +365,9 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
             tabIndex={-1}
             className="ib-ppick-o"
             title={`${project.name}\n${path}`}
-            onClick={() => pick(project.id)}
+            onClick={() => {
+              pick(project.id);
+            }}
             data-project-option={project.id}
             data-project-name={project.name}
           >
@@ -338,7 +398,9 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
         aria-controls={open ? listId : undefined}
         aria-label={`Project: ${current.name}${currentWords ? `, ${currentWords}` : ""}`}
         title={current.name}
-        onClick={() => (open ? close(true) : setOpen(true))}
+        onClick={() => {
+          open ? close(true) : setOpen(true);
+        }}
         onKeyDown={onTriggerKey}
         data-project-picker-trigger=""
       >
@@ -366,7 +428,9 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
                 ref={closeRef}
                 className="ib-iconbtn ib-ppick-x"
                 aria-label="Close the project list"
-                onClick={() => close(true)}
+                onClick={() => {
+                  close(true);
+                }}
                 data-project-sheet-close=""
               >
                 <Icon name="x" size={18} />

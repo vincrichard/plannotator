@@ -10,13 +10,11 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  DiffFileTree,
-  type DiffFileTreeFile,
-  type DiffFileTreeProps,
-} from "./diff-file-tree";
+import { DiffFileTree } from "./diff-file-tree";
+import type { DiffFileTreeFile, DiffFileTreeProps } from "./diff-file-tree";
 
 const hasDom = typeof document !== "undefined";
 
@@ -54,7 +52,11 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root.unmount();
+    });
+  }
   host?.remove();
   root = null;
   host = null;
@@ -84,12 +86,14 @@ function Harness(
 
 async function mount(element: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(element));
+  await act(async () => {
+    root.render(element);
+  });
 }
 
-const tree = () => document.querySelector<HTMLElement>('[role="tree"]')!;
+const tree = () => document.querySelector<HTMLElement>('[role="tree"]');
 const row = (path: string) =>
   document.querySelector<HTMLButtonElement>(
     `[role="treeitem"][data-path="${path}"]`
@@ -112,7 +116,7 @@ async function key(
 
 describe.if(hasDom)("DiffFileTree", () => {
   test("renders merged folders with ARIA levels and reports clicks by path", async () => {
-    const spy = mock((_p: string) => undefined);
+    const spy = mock((_p: string) => {});
     await mount(<Harness onSelectSpy={spy} />);
     expect(row("src/components/deep")?.getAttribute("aria-level")).toBe("3");
     expect(row("src/components/deep")?.getAttribute("aria-expanded")).toBe(
@@ -120,15 +124,19 @@ describe.if(hasDom)("DiffFileTree", () => {
     );
     expect(row("README.md")?.getAttribute("aria-level")).toBe("1");
 
-    await act(async () => row("src/index.ts")!.click());
+    await act(async () => {
+      row("src/index.ts").click();
+    });
     expect(spy).toHaveBeenCalledWith("src/index.ts");
     expect(selectedPath()).toBe("src/index.ts");
-    expect(row("src/index.ts")!.className).toContain("active");
+    expect(row("src/index.ts").className).toContain("active");
   });
 
   test("j/k and arrows walk files in tree order; Home/End jump; focus follows", async () => {
     await mount(<Harness initial={ORDER[0]} />);
-    await act(async () => row(ORDER[0])!.focus());
+    await act(async () => {
+      row(ORDER[0]).focus();
+    });
     await key("j");
     expect(selectedPath()).toBe(ORDER[1]);
     await key("ArrowDown");
@@ -146,15 +154,15 @@ describe.if(hasDom)("DiffFileTree", () => {
 
   test("ArrowDown with nothing selected picks the first file", async () => {
     await mount(<Harness />);
-    await act(async () =>
-      tree().querySelector<HTMLElement>('[tabindex="0"]')!.focus()
-    );
+    await act(async () => {
+      tree().querySelector<HTMLElement>('[tabindex="0"]').focus();
+    });
     await key("ArrowDown");
     expect(selectedPath()).toBe(ORDER[0]);
   });
 
   test("keys pressed outside the tree are ignored (no window-wide shortcut)", async () => {
-    const spy = mock((_p: string) => undefined);
+    const spy = mock((_p: string) => {});
     await mount(<Harness initial={ORDER[0]} onSelectSpy={spy} />);
     await key("j", document.body);
     expect(spy).not.toHaveBeenCalled();
@@ -162,14 +170,16 @@ describe.if(hasDom)("DiffFileTree", () => {
 
   test("ArrowLeft/ArrowRight close and open a folder; ArrowLeft from a file focuses its folder", async () => {
     await mount(<Harness initial="src/components/Button.tsx" />);
-    await act(async () => row("src/components/Button.tsx")!.focus());
+    await act(async () => {
+      row("src/components/Button.tsx").focus();
+    });
     await key("ArrowLeft");
     expect(document.activeElement).toBe(row("src/components"));
     await key("ArrowLeft");
-    expect(row("src/components")!.getAttribute("aria-expanded")).toBe("false");
+    expect(row("src/components").getAttribute("aria-expanded")).toBe("false");
     expect(row("src/components/deep")).toBeNull();
     await key("ArrowRight");
-    expect(row("src/components")!.getAttribute("aria-expanded")).toBe("true");
+    expect(row("src/components").getAttribute("aria-expanded")).toBe("true");
     await key("ArrowRight");
     expect(document.activeElement).toBe(row("src/components/deep"));
   });
@@ -177,9 +187,9 @@ describe.if(hasDom)("DiffFileTree", () => {
   test("selecting a file inside a collapsed folder opens its folders", async () => {
     await mount(<Harness defaultExpanded="none" initial={null} />);
     expect(row("src/components/deep/Widget.tsx")).toBeNull();
-    await act(async () =>
-      tree().querySelector<HTMLElement>('[tabindex="0"]')!.focus()
-    );
+    await act(async () => {
+      tree().querySelector<HTMLElement>('[tabindex="0"]').focus();
+    });
     await key("Home");
     expect(selectedPath()).toBe("src/components/deep/Widget.tsx");
     expect(document.activeElement).toBe(row("src/components/deep/Widget.tsx"));
@@ -193,18 +203,22 @@ describe.if(hasDom)("DiffFileTree", () => {
       return <Harness files={files} />;
     }
     await mount(<Rerender />);
-    await act(async () => row("src")!.click());
-    expect(row("src")!.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => {
+      row("src").click();
+    });
+    expect(row("src").getAttribute("aria-expanded")).toBe("false");
 
-    await act(async () => setFiles(FILES.map((file) => ({ ...file }))));
-    expect(row("src")!.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => {
+      setFiles(FILES.map((file) => ({ ...file })));
+    });
+    expect(row("src").getAttribute("aria-expanded")).toBe("false");
 
-    await act(async () =>
+    await act(async () => {
       setFiles([
         ...FILES,
         { path: "src/new.ts", status: "added", additions: 1, deletions: 0 },
-      ])
-    );
-    expect(row("src")!.getAttribute("aria-expanded")).toBe("true");
+      ]);
+    });
+    expect(row("src").getAttribute("aria-expanded")).toBe("true");
   });
 });

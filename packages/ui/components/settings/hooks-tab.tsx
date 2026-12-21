@@ -16,7 +16,9 @@ interface HooksStatus {
 
 function displayPath(filePath: string): string {
   const idx = filePath.indexOf("/.plannotator/");
-  if (idx >= 0) return "~" + filePath.slice(idx);
+  if (idx !== -1) {
+    return `~${filePath.slice(idx)}`;
+  }
   return filePath;
 }
 
@@ -25,9 +27,13 @@ const CopyPathButton: React.FC<{ filePath: string }> = ({ filePath }) => {
 
   const copy = () => {
     void copyTextToClipboard(filePath).then((ok) => {
-      if (!ok) return;
+      if (!ok) {
+        return;
+      }
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setTimeout(() => {
+        setCopied(false);
+      }, 1500);
     });
   };
 
@@ -96,7 +102,9 @@ export const HooksTab: React.FC = () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pfmReminder: next }),
-    }).catch(() => setPfmEnabled(!next));
+    }).catch(() => {
+      setPfmEnabled(!next);
+    });
   };
 
   if (!status) {
@@ -218,7 +226,9 @@ export const HooksTab: React.FC = () => {
                   to regenerate from recent denial history.
                 </p>
                 <button
-                  onClick={() => setHookExpanded(!hookExpanded)}
+                  onClick={() => {
+                    setHookExpanded(!hookExpanded);
+                  }}
                   className="text-primary hover:text-primary/80 mt-1.5 text-xs transition-colors"
                 >
                   {hookExpanded ? "▾ Hide content" : "▸ Show content"}

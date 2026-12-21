@@ -23,15 +23,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  devices,
-  expect,
-  test,
-  webkit,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { devices, expect, test, webkit } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent } from "../../scripts/inbox-sim";
 import { E2E_MAGIC, fakeTailscale } from "./fake-tailscale";
@@ -88,7 +81,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -127,7 +120,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await world.context.close();
   } finally {
     await removeInboxScratch();

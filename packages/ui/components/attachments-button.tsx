@@ -28,26 +28,32 @@ export function deriveImageName(
 
   if (generic.includes(base.toLowerCase())) {
     let n = 1;
-    while (existingNames.includes(`image-${n}`)) n++;
+    while (existingNames.includes(`image-${n}`)) {
+      n++;
+    }
     return `image-${n}`;
   }
 
   let name = base
     .toLowerCase()
-    .replace(/[_\s]+/g, "-")
-    .replace(/[^a-z0-9-]/g, "")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replaceAll(/[_\s]+/g, "-")
+    .replaceAll(/[^a-z0-9-]/g, "")
+    .replaceAll(/-+/g, "-")
+    .replaceAll(/^-|-$/g, "");
 
   if (!name) {
     let n = 1;
-    while (existingNames.includes(`image-${n}`)) n++;
+    while (existingNames.includes(`image-${n}`)) {
+      n++;
+    }
     return `image-${n}`;
   }
 
   if (existingNames.includes(name)) {
     let n = 2;
-    while (existingNames.includes(`${name}-${n}`)) n++;
+    while (existingNames.includes(`${name}-${n}`)) {
+      n++;
+    }
     name = `${name}-${n}`;
   }
 
@@ -109,29 +115,39 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [isOpen]);
 
   // Paste image from clipboard when popover is open (per-annotation attachments).
   // Uses capture phase + stopPropagation to prevent the global paste handler in
   // app.tsx from also processing the same event.
   useEffect(() => {
-    if (!isOpen || annotatorImage) return;
+    if (!isOpen || annotatorImage) {
+      return;
+    }
     const handlePaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
-      if (!items) return;
+      if (!items) {
+        return;
+      }
       for (const item of items) {
         if (item.type.startsWith("image/")) {
           e.preventDefault();
           e.stopPropagation();
           const file = item.getAsFile();
-          if (file) handleFileSelect(file);
+          if (file) {
+            handleFileSelect(file);
+          }
           return;
         }
       }
     };
     document.addEventListener("paste", handlePaste, true);
-    return () => document.removeEventListener("paste", handlePaste, true);
+    return () => {
+      document.removeEventListener("paste", handlePaste, true);
+    };
   }, [isOpen, annotatorImage]);
 
   const handleFileSelect = (file: File) => {
@@ -173,8 +189,8 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
           onAdd({ path: data.path, name });
         }
       }
-    } catch (err) {
-      console.error("Upload failed:", err);
+    } catch (error) {
+      console.error("Upload failed:", error);
     } finally {
       setUploading(false);
       // Cleanup
@@ -225,7 +241,9 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
 
   const handleClearAll = (e: React.MouseEvent) => {
     e.stopPropagation();
-    images.forEach((img) => onRemove(img.path));
+    images.forEach((img) => {
+      onRemove(img.path);
+    });
   };
 
   // Determine annotator props
@@ -242,7 +260,9 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
       <button
         ref={buttonRef}
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          setIsOpen(!isOpen);
+        }}
         aria-label="Attachments"
         title="Attachments"
         className="group text-muted-foreground hover:text-foreground hover:bg-muted/50 relative flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors"
@@ -324,7 +344,9 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
             <div
               className="fixed inset-0 z-[90]"
               data-popover-layer
-              onClick={() => setIsOpen(false)}
+              onClick={() => {
+                setIsOpen(false);
+              }}
             />
 
             {/* Popover content */}
@@ -332,7 +354,9 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
               className="bg-card border-border fixed z-[100] w-72 rounded-xl border p-3 shadow-2xl"
               data-popover-layer
               style={{ top: position.top, left: position.left }}
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+              }}
             >
               <div className="space-y-3">
                 {/* Header */}
@@ -340,7 +364,7 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
                   <div className="text-sm font-medium">Attachments</div>
                   {images.length > 0 && (
                     <span className="text-muted-foreground text-[10px]">
-                      {images.length} image{images.length !== 1 ? "s" : ""}
+                      {images.length} image{images.length === 1 ? "" : "s"}
                     </span>
                   )}
                 </div>
@@ -354,9 +378,13 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
                     e.preventDefault();
                     setDragOver(true);
                   }}
-                  onDragLeave={() => setDragOver(false)}
+                  onDragLeave={() => {
+                    setDragOver(false);
+                  }}
                   onDrop={handleDrop}
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => {
+                    fileInputRef.current?.click();
+                  }}
                   className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-3 py-4 transition-colors ${
                     dragOver
                       ? "border-primary bg-primary/5"
@@ -423,12 +451,14 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
                   <input
                     type="text"
                     value={manualPath}
-                    onChange={(e) => setManualPath(e.target.value)}
-                    onKeyDown={(e) =>
+                    onChange={(e) => {
+                      setManualPath(e.target.value);
+                    }}
+                    onKeyDown={(e) => {
                       e.key === "Enter" &&
-                      !e.nativeEvent.isComposing &&
-                      handleManualAdd()
-                    }
+                        !e.nativeEvent.isComposing &&
+                        handleManualAdd();
+                    }}
                     placeholder="Paste path or URL..."
                     className="bg-background border-border focus:ring-primary flex-1 rounded-md border px-2 py-1.5 text-xs focus:ring-1 focus:outline-none"
                   />
@@ -459,7 +489,9 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
                               });
                               setIsOpen(false);
                             }}
-                            onRemove={() => onRemove(img.path)}
+                            onRemove={() => {
+                              onRemove(img.path);
+                            }}
                             showRemove
                           />
                           <div

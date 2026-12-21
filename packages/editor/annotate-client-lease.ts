@@ -60,7 +60,9 @@ export function openAnnotateClientLeaseStream(
   let closed = false;
   return {
     close: () => {
-      if (closed) return;
+      if (closed) {
+        return;
+      }
       closed = true;
       source.close();
     },

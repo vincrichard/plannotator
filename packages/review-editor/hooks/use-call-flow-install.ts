@@ -8,7 +8,7 @@ export interface CallFlowInstallController {
   readonly start: (languageIds?: readonly CallFlowLanguageId[]) => void;
 }
 
-const DEFAULT_POLL_INTERVAL_MS = 2_500;
+const DEFAULT_POLL_INTERVAL_MS = 2500;
 const MAX_RECONCILE_ATTEMPTS = 10;
 
 /**
@@ -41,7 +41,9 @@ export function useCallFlowInstall(
 
   const start = useCallback(
     (languageIds?: readonly CallFlowLanguageId[]) => {
-      if (statusRef.current.state === "running") return;
+      if (statusRef.current.state === "running") {
+        return;
+      }
       applyStatus({
         state: "running",
         stage: "downloading",
@@ -61,7 +63,7 @@ export function useCallFlowInstall(
               body?.error ?? "The runtime install could not be started."
             );
           }
-          return response.json() as Promise<CallFlowInstallStatus>;
+          return await (response.json() as Promise<CallFlowInstallStatus>);
         })
         .then(applyStatus)
         .catch((error) => {
@@ -79,15 +81,19 @@ export function useCallFlowInstall(
   );
 
   useEffect(() => {
-    if (status.state !== "done") return;
+    if (status.state !== "done") {
+      return;
+    }
     let cancelled = false;
     let timer: number | undefined;
     let attempts = 0;
-    const languageIds = status.languageIds;
+    const { languageIds } = status;
     const reconcile = () => {
       attempts++;
       onInstalledRef.current().catch(() => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         if (attempts >= MAX_RECONCILE_ATTEMPTS) {
           applyStatus({
             state: "error",
@@ -104,24 +110,31 @@ export function useCallFlowInstall(
     reconcile();
     return () => {
       cancelled = true;
-      if (timer !== undefined) window.clearTimeout(timer);
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
     };
   }, [applyStatus, pollIntervalMs, status]);
 
   useEffect(() => {
-    if (status.state !== "running") return;
+    if (status.state !== "running") {
+      return;
+    }
     let cancelled = false;
     const timer = window.setInterval(() => {
       fetch("/api/call-flow/install-status")
         .then((response) => {
-          if (!response.ok)
+          if (!response.ok) {
             throw new Error(
               "Call-flow install status is temporarily unavailable."
             );
+          }
           return response.json() as Promise<CallFlowInstallStatus>;
         })
         .then((next) => {
-          if (!cancelled) applyStatus(next);
+          if (!cancelled) {
+            applyStatus(next);
+          }
         })
         .catch(() => {
           // Transient poll failures keep the current running state; the next

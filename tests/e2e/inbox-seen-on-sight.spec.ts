@@ -29,15 +29,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  devices,
-  expect,
-  test,
-  webkit,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { devices, expect, test, webkit } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -109,7 +102,7 @@ test.beforeAll(async () => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -165,8 +158,9 @@ test.beforeAll(async () => {
   const list = (await (await fetch(`${url}/api/inbox/projects`)).json()) as {
     projects: { id: string; root: string }[];
   };
-  for (const project of Object.values(projects))
+  for (const project of Object.values(projects)) {
     project.id = list.projects.find((p) => p.root === project.path)?.id ?? "";
+  }
   world = { url, agent, projects };
 });
 
@@ -218,8 +212,11 @@ async function shot(page: Page, name: string): Promise<void> {
 
 async function openRow(page: Page, key: Key, tap = false): Promise<void> {
   const id = world.projects[key].thread;
-  if (tap) await row(page, id).tap();
-  else await row(page, id).click();
+  if (tap) {
+    await row(page, id).tap();
+  } else {
+    await row(page, id).click();
+  }
   await expect(page.locator("section.ib-pane")).toBeVisible();
   await expect.poll(() => isBold(page, id)).toBe(false);
   await expect.poll(async () => (await storeRow(id)).unseen).toBe(0);

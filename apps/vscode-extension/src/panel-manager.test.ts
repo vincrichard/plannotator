@@ -6,14 +6,16 @@ import { PanelManager } from "./panel-manager";
 
 describe("PanelManager", () => {
   let manager: PanelManager;
-  const spies: Array<{ mockRestore: () => void }> = [];
+  const spies: { mockRestore: () => void }[] = [];
 
   beforeEach(() => {
     manager = new PanelManager();
   });
 
   afterEach(() => {
-    for (const spy of spies) spy.mockRestore();
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
     spies.length = 0;
   });
 
@@ -136,9 +138,9 @@ describe("PanelManager", () => {
 
   it("uses asExternalUri resolved URL in iframe and CSP", async () => {
     const envSpy = spyOn(vscode.env, "asExternalUri");
-    envSpy.mockImplementation(async (_uri: vscode.Uri) => {
-      return vscode.Uri.parse("https://localhost:8443/review?id=42");
-    });
+    envSpy.mockImplementation(async (_uri: vscode.Uri) =>
+      vscode.Uri.parse("https://localhost:8443/review?id=42")
+    );
     spies.push(envSpy);
 
     const captured = stubWebviewPanel();

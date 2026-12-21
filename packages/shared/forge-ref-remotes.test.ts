@@ -18,7 +18,7 @@ function issueLink(remote: string): string | null {
 }
 
 describe("remote URL → issue link", () => {
-  const cases: Array<[string, string | null]> = [
+  const cases: [string, string | null][] = [
     // github.com in every common spelling keeps linking to github.com
     ["git@github.com:o/r.git", "https://github.com/o/r/issues/1"],
     ["https://github.com/o/r.git", "https://github.com/o/r/issues/1"],

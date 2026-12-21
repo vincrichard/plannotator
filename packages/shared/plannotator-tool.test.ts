@@ -18,13 +18,17 @@ import {
 
 function args(value: unknown): string[] {
   const parsed = parsePlannotatorToolInput(value);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) {
+    throw new Error(parsed.error);
+  }
   return plannotatorToolArgs(parsed.input);
 }
 
 function error(value: unknown): string {
   const parsed = parsePlannotatorToolInput(value);
-  if (parsed.ok) throw new Error(`accepted ${JSON.stringify(value)}`);
+  if (parsed.ok) {
+    throw new Error(`accepted ${JSON.stringify(value)}`);
+  }
   return parsed.error;
 }
 

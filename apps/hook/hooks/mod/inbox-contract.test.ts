@@ -9,7 +9,7 @@ import { join } from "node:path";
 describe("Inbox connection contract copy", () => {
   test("the contract section is byte for byte the shared one", () => {
     const contract = (path: string) => {
-      const text = readFileSync(path, "utf8");
+      const text = readFileSync(path, "utf-8");
       const start = text.indexOf("// --- CONTRACT");
       expect(start).toBeGreaterThan(-1);
       return text.slice(start);

@@ -10,6 +10,7 @@
 
 import { extractRepoName, extractDirName } from "@plannotator/shared/project";
 import { $ } from "bun";
+
 export {
   sanitizeTag,
   extractRepoName,
@@ -35,7 +36,9 @@ export async function detectProjectName(
       .nothrow();
     if (result.exitCode === 0) {
       const repoName = extractRepoName(result.stdout.toString());
-      if (repoName) return repoName;
+      if (repoName) {
+        return repoName;
+      }
     }
   } catch {
     // Git not available or not in a repo - continue to fallback
@@ -44,7 +47,9 @@ export async function detectProjectName(
   // Fallback to current directory name
   try {
     const dirName = extractDirName(cwd);
-    if (dirName) return dirName;
+    if (dirName) {
+      return dirName;
+    }
   } catch {
     // process.cwd() failed (rare)
   }

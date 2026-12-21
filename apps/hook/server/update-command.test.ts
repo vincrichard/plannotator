@@ -21,7 +21,8 @@ import { join, resolve } from "node:path";
 
 import type { FetchReleaseResult } from "@plannotator/shared/update-check";
 
-import { runUpdateCommand, type UpdateCommandDeps } from "./update-command";
+import { runUpdateCommand } from "./update-command";
+import type { UpdateCommandDeps } from "./update-command";
 
 let dataDir: string;
 let out: string;
@@ -34,7 +35,9 @@ beforeEach(() => {
   err = "";
   installs = [];
 });
-afterEach(() => rmSync(dataDir, { recursive: true, force: true }));
+afterEach(() => {
+  rmSync(dataDir, { recursive: true, force: true });
+});
 
 const latest =
   (tag: string): (() => Promise<FetchReleaseResult>) =>
@@ -253,7 +256,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
         '{"v":1,"flags":["skip-codex"]}'
       );
       const r = await cli();
-      const stdout = r.stdout;
+      const { stdout } = r;
       expect(r.exitCode).toBe(0);
       expect(stdout).toContain(
         "Plannotator 9.9.9 is available (you have 0.1.0)."
@@ -302,14 +305,17 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
       );
       let out = "";
       let err = "";
-      child.stdout!.on("data", (c) => (out += c));
-      child.stderr!.on("data", (c) => (err += c));
+      child.stdout.on("data", (c) => (out += c));
+      child.stderr.on("data", (c) => (err += c));
       const exited = new Promise<number | null>((r) =>
-        child.on("close", (code) => r(code))
+        child.on("close", (code) => {
+          r(code);
+        })
       );
       const deadline = Date.now() + 30_000;
-      while (!out.includes("fake installer started") && Date.now() < deadline)
+      while (!out.includes("fake installer started") && Date.now() < deadline) {
         await Bun.sleep(25);
+      }
       expect(existsSync(join(dataDir, "update.lock"))).toBe(true);
       process.kill(-child.pid!, "SIGINT");
       expect(await exited).toBe(130);

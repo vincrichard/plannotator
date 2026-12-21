@@ -20,7 +20,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import katex from "katex";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import "../utils/math-eager";
 import type { Block } from "../types";
@@ -49,18 +50,22 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root.unmount();
+    });
     root = null;
   }
   host?.remove();
   host = null;
   resetMathRenderer();
-  if (savedRenderer) setMathRenderer(savedRenderer, savedSource ?? "host");
+  if (savedRenderer) {
+    setMathRenderer(savedRenderer, savedSource ?? "host");
+  }
 });
 
 function mount(): { html: string; mutations: MutationRecord[] } {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const mutations: MutationRecord[] = [];
   // Observe before the root mounts so the initial commit itself is recorded;
   // the first record is expected (the mount), everything after it is a swap.
@@ -75,7 +80,7 @@ function mount(): { html: string; mutations: MutationRecord[] } {
   });
   root = createRoot(host);
   act(() => {
-    root!.render(<MathBlock block={block} />);
+    root.render(<MathBlock block={block} />);
   });
   const html = host.innerHTML;
   return { html, mutations };
@@ -91,7 +96,7 @@ describe("MathBlock first paint", () => {
       expect(html).toContain("katex-display");
       expect(html).not.toContain(">\\int_0^1 x^2 dx</div>");
       expect(
-        host!.querySelector("[data-math-tex]")?.getAttribute("data-math-tex")
+        host.querySelector("[data-math-tex]")?.getAttribute("data-math-tex")
       ).toBe("\\int_0^1 x^2 dx");
 
       // Let effects, microtasks and any pending re-render settle, then compare.
@@ -106,7 +111,7 @@ describe("MathBlock first paint", () => {
       );
       expect(mountRecords.length).toBeGreaterThanOrEqual(1);
       expect(laterRecords).toHaveLength(0);
-      expect(host!.innerHTML).toBe(html);
+      expect(host.innerHTML).toBe(html);
     }
   );
 
@@ -119,14 +124,14 @@ describe("MathBlock first paint", () => {
       expect(html).not.toContain("katex");
       expect(html).toContain(">\\int_0^1 x^2 dx</div>");
       expect(
-        host!.querySelector("[data-math-tex]")?.getAttribute("data-block-id")
+        host.querySelector("[data-math-tex]")?.getAttribute("data-block-id")
       ).toBe("math-1");
 
       await act(async () => {
         setMathRenderer(katex);
       });
-      expect(host!.innerHTML).toContain("katex-display");
-      expect(host!.innerHTML).not.toContain(">\\int_0^1 x^2 dx</div>");
+      expect(host.innerHTML).toContain("katex-display");
+      expect(host.innerHTML).not.toContain(">\\int_0^1 x^2 dx</div>");
     }
   );
 });

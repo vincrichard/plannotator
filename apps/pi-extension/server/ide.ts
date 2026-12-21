@@ -29,7 +29,9 @@ export function openEditorDiff(
       }
     });
     proc.on("close", (code) => {
-      if (code !== 0) {
+      if (code === 0) {
+        resolve({ ok: true });
+      } else {
         if (stderr.includes("not found") || stderr.includes("ENOENT")) {
           resolve({
             error:
@@ -38,8 +40,6 @@ export function openEditorDiff(
         } else {
           resolve({ error: `code --diff exited with ${code}: ${stderr}` });
         }
-      } else {
-        resolve({ ok: true });
       }
     });
   });

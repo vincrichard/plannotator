@@ -1,8 +1,5 @@
-import {
-  supportsSwitchAgent,
-  supportsSwitchModel,
-  type V2ContextLike,
-} from "./v2-client";
+import { supportsSwitchAgent, supportsSwitchModel } from "./v2-client";
+import type { V2ContextLike } from "./v2-client";
 
 /** OpenCode's durable model selection associated with an agent. */
 export interface OpenCodeAgentModel {
@@ -73,7 +70,9 @@ export async function resolveValidatedTargetAgent(input: {
   delivery?: AgentSwitchDelivery;
 }): Promise<string | undefined> {
   const targetAgent = resolveTargetAgent(input.targetAgent);
-  if (!targetAgent) return undefined;
+  if (!targetAgent) {
+    return undefined;
+  }
 
   try {
     const response = await input.client.app?.agents?.({
@@ -111,9 +110,15 @@ export async function switchV2SessionAgent(input: {
   getAgents: () => Promise<OpenCodeAgentLike[]>;
   warn?: (message: string) => void;
 }): Promise<string | undefined> {
-  const warn = input.warn ?? ((message: string) => console.error(message));
+  const warn =
+    input.warn ??
+    ((message: string) => {
+      console.error(message);
+    });
   const targetAgent = resolveTargetAgent(input.requestedAgent);
-  if (!targetAgent) return undefined;
+  if (!targetAgent) {
+    return undefined;
+  }
 
   const selected = (await input.getAgents()).find(
     (agent) => agent.name === targetAgent
@@ -147,7 +152,9 @@ export async function switchV2SessionAgent(input: {
     return undefined;
   }
 
-  if (!selected.model) return targetAgent;
+  if (!selected.model) {
+    return targetAgent;
+  }
 
   if (!supportsSwitchModel(input.ctx)) {
     warn(

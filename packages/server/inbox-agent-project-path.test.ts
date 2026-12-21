@@ -23,15 +23,19 @@ import {
   InboxAgentConnection,
 } from "@plannotator/shared/inbox/agent-link";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 
 afterEach(() => {
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function world() {

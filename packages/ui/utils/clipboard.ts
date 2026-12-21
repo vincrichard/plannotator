@@ -15,7 +15,9 @@ function copyTextWithFallback(text: string, focusOwner?: HTMLElement): boolean {
     // Without clipboardData there is nothing to write into; leave the native
     // copy untouched (preventDefault would only suppress it) and stay
     // unsuccessful so the textarea path below runs.
-    if (!event.clipboardData) return;
+    if (!event.clipboardData) {
+      return;
+    }
     event.preventDefault();
     event.clipboardData.setData("text/plain", text);
     copied = true;
@@ -39,7 +41,7 @@ function copyTextWithFallback(text: string, focusOwner?: HTMLElement): boolean {
     // focus shift as leaving the dialog.
     textarea.setAttribute("data-clipboard-fallback", "true");
     textarea.value = text;
-    document.body.appendChild(textarea);
+    document.body.append(textarea);
     textarea.select();
     try {
       copied = document.execCommand("copy");
@@ -58,7 +60,9 @@ function copyTextWithFallback(text: string, focusOwner?: HTMLElement): boolean {
   }
   if (selection && savedRanges.length > 0) {
     selection.removeAllRanges();
-    savedRanges.forEach((range) => selection.addRange(range));
+    savedRanges.forEach((range) => {
+      selection.addRange(range);
+    });
   }
 
   return copied;

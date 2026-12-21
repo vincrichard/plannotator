@@ -43,7 +43,9 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
   const handleCopy = useCallback(async () => {
     if (await copyTextToClipboard(block.content)) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => {
+        setCopied(false);
+      }, 2000);
     } else {
       console.error("Failed to copy");
     }

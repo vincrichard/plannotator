@@ -14,8 +14,8 @@ import {
   BROWSER_AGENT_SOURCE,
   ChangeTrackerSet,
   MAX_TOMBSTONES,
-  type TrackedAnnotation,
 } from "./changes";
+import type { TrackedAnnotation } from "./changes";
 
 const human = (id: string, text: string): TrackedAnnotation => ({
   id,

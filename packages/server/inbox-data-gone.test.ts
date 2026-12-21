@@ -32,30 +32,42 @@ import {
   readInboxRegistry,
   writeInboxRegistry,
   updateOwnInboxRegistry,
-  type InboxRegistryEntry,
 } from "@plannotator/shared/inbox/registry";
+import type { InboxRegistryEntry } from "@plannotator/shared/inbox/registry";
 import type { TailscaleRunner } from "@plannotator/shared/tailscale";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const restoreEnv: (() => void)[] = [];
 
 afterEach(() => {
-  for (const server of servers.splice(0)) server.stop();
-  for (const restore of restoreEnv.splice(0)) restore();
-  for (const root of roots.splice(0))
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const restore of restoreEnv.splice(0)) {
+    restore();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function setEnv(name: string, value: string | undefined): void {
   const previous = process.env[name];
-  if (value === undefined) delete process.env[name];
-  else process.env[name] = value;
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
   restoreEnv.push(() => {
-    if (previous === undefined) delete process.env[name];
-    else process.env[name] = previous;
+    if (previous === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = previous;
+    }
   });
 }
 
@@ -75,14 +87,17 @@ function world(): { root: string; dataDir: string } {
 /** `tailscale` as a script: the owner, serve status, serve on and off. */
 const fakeTailscale: TailscaleRunner = (args) => {
   const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
-  if (args[0] === "status")
+  if (args[0] === "status") {
     return ok(
       JSON.stringify({
         Self: { DNSName: "box.tail0000.ts.net.", UserID: 1 },
         User: { "1": { LoginName: "owner@example.com" } },
       })
     );
-  if (args[1] === "status") return ok("{}");
+  }
+  if (args[1] === "status") {
+    return ok("{}");
+  }
   const port = /--https=(\d+)/.exec(args.join(" "))?.[1];
   return ok(
     args.includes("off") ? "" : `https://box.tail0000.ts.net:${port}/\n`
@@ -110,9 +125,9 @@ async function start(
 function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
   return Promise.race([
     promise,
-    Bun.sleep(ms).then(() =>
-      Promise.reject(new Error(`${what} did not happen within ${ms} ms`))
-    ),
+    Bun.sleep(ms).then(() => {
+      throw new Error(`${what} did not happen within ${ms} ms`);
+    }),
   ]);
 }
 
@@ -170,11 +185,13 @@ describe("an Inbox whose data folder is gone", () => {
   });
 
   test("inbox.json unreadable (EACCES) or not parsing for several checks: it cannot tell, so it keeps running", async () => {
-    if (process.getuid?.() === 0) return; // root reads a 000 file
+    if (process.getuid?.() === 0) {
+      return;
+    } // root reads a 000 file
     const { dataDir } = world();
     const { server, gone } = await start(dataDir);
     const file = join(dataDir, "inbox", "inbox.json");
-    const entry = readFileSync(file, "utf8");
+    const entry = readFileSync(file, "utf-8");
     chmodSync(file, 0o000);
     try {
       // Three checks and more at 50 ms.
@@ -207,10 +224,10 @@ describe("an Inbox whose data folder is gone", () => {
     expect(server.tailscale.state().url).toContain("box.tail0000.ts.net");
     const written: string[] = [];
     const write = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((chunk: string | Uint8Array) => {
+    process.stderr.write = (chunk: string | Uint8Array) => {
       written.push(String(chunk));
       return true;
-    }) as typeof process.stderr.write;
+    };
     try {
       rmSync(root, { recursive: true, force: true });
       await within(gone, 5000, "the stop");
@@ -304,7 +321,7 @@ describe("the Inbox writes only its own registry entry", () => {
     writeInboxRegistry(dataDir, entry);
     expect(updateOwnInboxRegistry(dataDir, "mine", movePort)).toBe(true);
     expect(
-      JSON.parse(readFileSync(inboxRegistryPath(dataDir), "utf8"))
+      JSON.parse(readFileSync(inboxRegistryPath(dataDir), "utf-8"))
     ).toEqual({ ...entry, port: 5678 });
   });
 });

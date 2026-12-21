@@ -24,8 +24,6 @@ import type {
   InboxQuestion,
   InboxSoundSettings,
   InboxThread,
-} from "@plannotator/core/inbox-types";
-import type {
   InboxAgentId,
   InboxAgentsModel,
   InboxAnnotationRecord,
@@ -369,7 +367,7 @@ async function readJson<T>(response: Response): Promise<T> {
 }
 
 async function get<T>(path: string): Promise<T> {
-  return readJson<T>(
+  return await readJson<T>(
     await fetch(path, {
       headers: { Accept: "application/json" },
       cache: "no-store",
@@ -381,14 +379,16 @@ async function get<T>(path: string): Promise<T> {
 let pageSession: string | null = null;
 
 export function setPageSession(value: string): void {
-  if (pageSession === null) pageSession = value;
+  if (pageSession === null) {
+    pageSession = value;
+  }
 }
 
 async function post<T>(
   path: string,
   body: Record<string, unknown>
 ): Promise<T> {
-  return readJson<T>(
+  return await readJson<T>(
     await fetch(path, {
       method: "POST",
       headers: {
@@ -433,14 +433,28 @@ export async function searchInbox(
   signal?: AbortSignal
 ): Promise<SearchModel> {
   const query = new URLSearchParams({ q: request.q });
-  if (request.project) query.set("project", request.project);
-  if (request.status) query.set("status", request.status);
-  if (request.from) query.set("from", request.from);
-  if (request.group) query.set("group", request.group);
-  if (request.offset) query.set("offset", String(request.offset));
-  if (request.limit) query.set("limit", String(request.limit));
-  if (request.current) query.set("current", request.current);
-  return readJson<SearchModel>(
+  if (request.project) {
+    query.set("project", request.project);
+  }
+  if (request.status) {
+    query.set("status", request.status);
+  }
+  if (request.from) {
+    query.set("from", request.from);
+  }
+  if (request.group) {
+    query.set("group", request.group);
+  }
+  if (request.offset) {
+    query.set("offset", String(request.offset));
+  }
+  if (request.limit) {
+    query.set("limit", String(request.limit));
+  }
+  if (request.current) {
+    query.set("current", request.current);
+  }
+  return await readJson<SearchModel>(
     await fetch(`/api/inbox/search?${query}`, {
       headers: { Accept: "application/json" },
       cache: "no-store",
@@ -464,9 +478,15 @@ export const inboxApi = {
     input: { project?: string | null; offset?: number; limit?: number } = {}
   ) => {
     const query = new URLSearchParams();
-    if (input.project) query.set("project", input.project);
-    if (input.offset) query.set("offset", String(input.offset));
-    if (input.limit) query.set("limit", String(input.limit));
+    if (input.project) {
+      query.set("project", input.project);
+    }
+    if (input.offset) {
+      query.set("offset", String(input.offset));
+    }
+    if (input.limit) {
+      query.set("limit", String(input.limit));
+    }
     const qs = query.toString();
     return get<ArchivedModel>(
       `/api/inbox/threads/archived${qs ? `?${qs}` : ""}`
@@ -644,7 +664,7 @@ export const inboxApi = {
     ),
   /** Keep a marked-up image (a comment drawn on an image attachment): its path rides the comment's `images`. */
   uploadMarkup: async (image: Blob) =>
-    readJson<{ path: string; name: string; url: string }>(
+    await readJson<{ path: string; name: string; url: string }>(
       await fetch(
         `/api/inbox/markups${pageSession ? `?serverSession=${encodeURIComponent(pageSession)}` : ""}`,
         {
@@ -790,5 +810,7 @@ export function subscribeInboxEvents(
       // A malformed frame changes nothing.
     }
   });
-  return () => source.close();
+  return () => {
+    source.close();
+  };
 }

@@ -15,8 +15,8 @@
  * surfaces verbatim.
  */
 
-import { existsSync, statSync } from "fs";
-import path from "path";
+import { existsSync, statSync } from "node:fs";
+import path from "node:path";
 
 import { isLoopbackHostname } from "@plannotator/server/live-proxy";
 import {
@@ -114,7 +114,11 @@ export async function resolveAnnotateTarget(options: {
   } = options;
   const extraMarkdownExtensions =
     options.extraMarkdownExtensions ?? getExtraMarkdownExtensions();
-  const log = options.log ?? ((line: string) => console.error(line));
+  const log =
+    options.log ??
+    ((line: string) => {
+      console.error(line);
+    });
 
   // Primary resolution strips the `@` reference marker; rawFilePath is
   // preserved so each branch can fall back to the literal form below
@@ -210,11 +214,11 @@ export async function resolveAnnotateTarget(options: {
       if (process.env.PLANNOTATOR_DEBUG) {
         log(`[DEBUG] Fetched via ${result.source} (${markdown.length} chars)`);
       }
-    } catch (err) {
+    } catch (error) {
       return {
         ok: false,
         notFound: false,
-        message: `Failed to fetch URL: ${err instanceof Error ? err.message : String(err)}`,
+        message: `Failed to fetch URL: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
     return {

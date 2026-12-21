@@ -1,4 +1,5 @@
-import { parseThemeMode, type Mode } from "../components/theme-modes";
+import { parseThemeMode } from "../components/theme-modes";
+import type { Mode } from "../components/theme-modes";
 
 export interface ThemeColors {
   primary: string;
@@ -1206,8 +1207,12 @@ export const BUILT_IN_THEMES: ThemeInfo[] = [
 /** Return the explicit mode a palette cannot render, if any. */
 export function getUnsupportedMode(themeId: string): "light" | "dark" | null {
   const theme = BUILT_IN_THEMES.find(({ id }) => id === themeId);
-  if (theme?.modeSupport === "dark-only") return "light";
-  if (theme?.modeSupport === "light-only") return "dark";
+  if (theme?.modeSupport === "dark-only") {
+    return "light";
+  }
+  if (theme?.modeSupport === "light-only") {
+    return "dark";
+  }
   return null;
 }
 
@@ -1232,7 +1237,9 @@ export function isThemeModeAvailable(themeId: string, mode: Mode): boolean {
  */
 export function normalizeThemeMode(themeId: string, mode: Mode): Mode {
   const unsupportedMode = getUnsupportedMode(themeId);
-  if (mode === "system" || mode !== unsupportedMode) return mode;
+  if (mode === "system" || mode !== unsupportedMode) {
+    return mode;
+  }
   return unsupportedMode === "light" ? "dark" : "light";
 }
 
@@ -1242,7 +1249,9 @@ export function resolveThemeMode(
   preferredMode: "light" | "dark"
 ): "light" | "dark" {
   const unsupportedMode = getUnsupportedMode(themeId);
-  if (preferredMode !== unsupportedMode) return preferredMode;
+  if (preferredMode !== unsupportedMode) {
+    return preferredMode;
+  }
   return unsupportedMode === "light" ? "dark" : "light";
 }
 
@@ -1318,8 +1327,9 @@ export function normalizeThemePair(
 ): ThemePair {
   const half = (key: ThemeHalf): string => {
     const candidate = input?.[key];
-    if (isKnownTheme(candidate) && themeSupportsHalf(candidate, key))
+    if (isKnownTheme(candidate) && themeSupportsHalf(candidate, key)) {
       return candidate;
+    }
     return themeSupportsHalf(fallback[key], key)
       ? fallback[key]
       : DEFAULT_COLOR_THEME;

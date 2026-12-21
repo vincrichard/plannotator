@@ -19,8 +19,14 @@ export function shouldRepairPanelPair(session: {
   persistedPanelView?: string;
   defaultDiffType?: string;
 }): boolean {
-  if (session.openStatePinned) return false;
-  if (!session.sectionsCapable) return false;
-  if (session.persistedPanelView !== "sections") return false;
+  if (session.openStatePinned) {
+    return false;
+  }
+  if (!session.sectionsCapable) {
+    return false;
+  }
+  if (session.persistedPanelView !== "sections") {
+    return false;
+  }
   return session.defaultDiffType !== "since-base";
 }

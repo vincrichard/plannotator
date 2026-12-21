@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { resolveUpdateCheck, type PlannotatorConfig } from "./config";
+import { resolveUpdateCheck } from "./config";
+import type { PlannotatorConfig } from "./config";
 import {
   buildUpdateAdvert,
   extractReleaseNotes,
@@ -21,8 +22,8 @@ import {
   UPDATE_HINT_INTERVAL_MS,
   updateCheckPaths,
   writeUpdateState,
-  type FetchReleaseResult,
 } from "./update-check";
+import type { FetchReleaseResult } from "./update-check";
 
 const NOW = 1_800_000_000_000;
 
@@ -71,7 +72,9 @@ beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), "plannotator-update-check-"));
   fetches = 0;
 });
-afterEach(() => rmSync(dataDir, { recursive: true, force: true }));
+afterEach(() => {
+  rmSync(dataDir, { recursive: true, force: true });
+});
 
 describe("resolveUpdateCheck", () => {
   test("on by default; config and env turn it off; env wins in both directions", () => {

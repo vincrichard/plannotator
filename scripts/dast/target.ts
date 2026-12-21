@@ -6,10 +6,10 @@ import { startInboxServer } from "../../packages/server/inbox";
 import { getPlannotatorDataDir } from "../../packages/shared/data-dir";
 import { refuseRealDataDir } from "../../tests/helpers/real-data-dir";
 
-const SCAN_PORT = 19432;
-const SENTINEL_PORT = 19433;
-const APP_PORT = 19434;
-const INBOX_SCAN_PORT = 19435;
+const SCAN_PORT = 19_432;
+const SENTINEL_PORT = 19_433;
+const APP_PORT = 19_434;
+const INBOX_SCAN_PORT = 19_435;
 
 if (process.env.PLANNOTATOR_DAST_ISOLATED !== "1") {
   throw new Error(
@@ -49,7 +49,7 @@ Object.assign(process.env, {
 });
 
 const htmlPath = resolve("apps/hook/dist/index.html");
-const htmlContent = readFileSync(htmlPath, "utf8");
+const htmlContent = readFileSync(htmlPath, "utf-8");
 
 const application = await startAnnotateServer({
   markdown: [
@@ -132,7 +132,7 @@ const inbox = await startInboxServer({
   // The door's refusals are scanned too: phones on, as the iPhone app's proofs run them.
   phones: true,
   // The real window, built by build:hook like the plan page above.
-  htmlContent: readFileSync(resolve("apps/hook/dist/inbox.html"), "utf8"),
+  htmlContent: readFileSync(resolve("apps/hook/dist/inbox.html"), "utf-8"),
 });
 const inboxProject = inbox.store.ensureProject({
   name: "dast-fixture",
@@ -234,7 +234,9 @@ console.log(
 );
 
 await new Promise<void>((resolveShutdown) => {
-  const shutdown = () => resolveShutdown();
+  const shutdown = () => {
+    resolveShutdown();
+  };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
 });

@@ -16,7 +16,8 @@ import type {
   InboxListSection,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { InboxList, WIDE_ROWS_MIN_LIST_WIDTH } = (
@@ -107,7 +108,9 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -156,14 +159,14 @@ describe.if(hasDom)("the wide list", () => {
       const r = rowEl(el, id);
       const cells = [...r.children];
       expect(cells.length).toBe(5);
-      expect(cells[0]!.className).toBe("ib-p");
-      expect(cells[0]!.textContent).toBe("billing-svc");
-      expect(cells[2]!.className).toBe("ib-subj");
+      expect(cells[0].className).toBe("ib-p");
+      expect(cells[0].textContent).toBe("billing-svc");
+      expect(cells[2].className).toBe("ib-subj");
       // The badge sits in its own column, never inside the subject cell.
-      expect(cells[2]!.querySelector(".ib-badge")).toBeNull();
+      expect(cells[2].querySelector(".ib-badge")).toBeNull();
     }
     expect(
-      rowEl(el, "msg_stop").children[1]!.querySelector(".ib-badge")!.textContent
+      rowEl(el, "msg_stop").children[1].querySelector(".ib-badge")!.textContent
     ).toBe("Stopped");
   });
 
@@ -196,9 +199,9 @@ describe.if(hasDom)("the wide list", () => {
       ["msg_hold", "Holds up 2"],
     ] as const) {
       const subj = rowEl(el, id).querySelector(".ib-subj")!;
-      expect(subj.children[0]!.className).toBe("ib-badge");
-      expect(subj.children[0]!.textContent).toBe(badge);
-      expect(subj.children[1]!.className).toBe("ib-mk");
+      expect(subj.children[0].className).toBe("ib-badge");
+      expect(subj.children[0].textContent).toBe(badge);
+      expect(subj.children[1].className).toBe("ib-mk");
     }
     // The thread chip and the guided review mark stay in the subject cell.
     const wait = rowEl(el, "msg_wait").querySelector(".ib-subj")!;
@@ -238,12 +241,12 @@ describe.if(hasDom)("the wide list", () => {
               borderBoxSize: [{ inlineSize: width, blockSize: 0 }],
             } as unknown as ResizeObserverEntry,
           ],
-          this as unknown as ResizeObserver
+          this
         );
       }
       unobserve() {}
       disconnect() {}
-    } as unknown as typeof ResizeObserver;
+    };
     try {
       let el = render(false);
       expect(el.querySelectorAll(".ib-row").length).toBe(0);
@@ -275,7 +278,7 @@ describe.if(hasDom)("the wide list", () => {
     globalThis.ResizeObserver = class {
       constructor(private readonly callback: ResizeObserverCallback) {}
       observe() {
-        resize = (width) =>
+        resize = (width) => {
           this.callback(
             [
               {
@@ -283,13 +286,14 @@ describe.if(hasDom)("the wide list", () => {
                 borderBoxSize: [{ inlineSize: width, blockSize: 0 }],
               } as unknown as ResizeObserverEntry,
             ],
-            this as unknown as ResizeObserver
+            this
           );
+        };
         resize(1200);
       }
       unobserve() {}
       disconnect() {}
-    } as unknown as typeof ResizeObserver;
+    };
     try {
       const el = render(false);
       const wide = el.querySelector<HTMLElement>(
@@ -297,13 +301,17 @@ describe.if(hasDom)("the wide list", () => {
       )!;
       wide.focus();
       expect(document.activeElement).toBe(wide);
-      act(() => resize(800));
+      act(() => {
+        resize(800);
+      });
       const narrow = el.querySelector<HTMLElement>(
         '.ib-nrow[data-thread-id="msg_hold"]'
       );
       expect(narrow).not.toBeNull();
       expect(document.activeElement).toBe(narrow);
-      act(() => resize(1000));
+      act(() => {
+        resize(1000);
+      });
       expect(document.activeElement).toBe(
         el.querySelector('.ib-row[data-thread-id="msg_hold"]')
       );
@@ -311,7 +319,9 @@ describe.if(hasDom)("the wide list", () => {
       const outside = document.createElement("button");
       document.body.append(outside);
       outside.focus();
-      act(() => resize(800));
+      act(() => {
+        resize(800);
+      });
       expect(document.activeElement).toBe(outside);
       outside.remove();
     } finally {

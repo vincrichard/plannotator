@@ -31,8 +31,8 @@ import {
   HOST_STATUS_PATH,
   classifyHostCloseAnswer,
   readHostStatusAnswer,
-  type HostHttpAnswer,
 } from "@plannotator/shared/host-control";
+import type { HostHttpAnswer } from "@plannotator/shared/host-control";
 import {
   PLANNOTATOR_TOOL_BUNDLE_UNAVAILABLE_TEXT,
   parsePlannotatorToolInput,
@@ -48,9 +48,11 @@ import {
   looksLikeFilePath,
   plannotatorToolTargets,
   plannotatorUnknownSessionText,
-  type PlannotatorCloseOutcome,
-  type PlannotatorSessionSummary,
-  type PlannotatorToolInput,
+} from "@plannotator/shared/plannotator-tool";
+import type {
+  PlannotatorCloseOutcome,
+  PlannotatorSessionSummary,
+  PlannotatorToolInput,
 } from "@plannotator/shared/plannotator-tool";
 
 import type { CliLaunch } from "./cli-bridge";
@@ -115,7 +117,9 @@ export class OpenCodeLaunchRegistry {
   private nextId(): string {
     for (let attempt = 0; attempt < 64; attempt++) {
       const id = plannotatorSessionId(this.randomHex());
-      if (!this.launches.has(id)) return id;
+      if (!this.launches.has(id)) {
+        return id;
+      }
     }
     throw new Error("Could not allocate a Plannotator session id.");
   }
@@ -141,7 +145,9 @@ export class OpenCodeLaunchRegistry {
     let settled = false;
     const started = new Promise<LaunchStart>((resolve) => {
       settle = (start) => {
-        if (settled) return;
+        if (settled) {
+          return;
+        }
         settled = true;
         resolve(start);
       };
@@ -175,12 +181,16 @@ export class OpenCodeLaunchRegistry {
             launch.baseSubject,
             target
           );
-          if (named !== null) launch.baseSubject = named;
+          if (named !== null) {
+            launch.baseSubject = named;
+          }
           this.relabel(owner);
         }
         settle({ state: "ready", url });
       },
-      onFailure: (message) => settle({ state: "failed", message }),
+      onFailure: (message) => {
+        settle({ state: "failed", message });
+      },
       isClosedByAgent: () => launch.closedByAgent,
     };
 
@@ -201,7 +211,7 @@ export class OpenCodeLaunchRegistry {
     const subjects = plannotatorDistinctSubjects(
       open.map((launch) => ({
         subject: launch.baseSubject,
-        ...(launch.target !== undefined ? { target: launch.target } : {}),
+        ...(launch.target === undefined ? {} : { target: launch.target }),
       }))
     );
     open.forEach((launch, index) => {
@@ -221,8 +231,9 @@ export class OpenCodeLaunchRegistry {
 function portFromUrl(url: string): number | undefined {
   try {
     const parsed = new URL(url);
-    if (!["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname))
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname)) {
       return undefined;
+    }
     const port = Number(parsed.port);
     return Number.isInteger(port) && port > 0 ? port : undefined;
   } catch {
@@ -242,10 +253,11 @@ const PR_URL =
 function reviewSubject(words: readonly string[]): string {
   for (const word of words) {
     const match = PR_URL.exec(word);
-    if (match)
+    if (match) {
       return /merge_requests/i.test(word)
         ? `MR !${match[1]}`
         : `PR #${match[1]}`;
+    }
   }
   const directory = words[words.length - 1];
   return directory
@@ -268,8 +280,12 @@ export function subjectFromServerTarget(
   typed: string,
   target: string | readonly string[]
 ): string | null {
-  if (kind === "plan" || kind === "last") return null;
-  if (kind === "review" && typed === LOCAL_CHANGES_SUBJECT) return null;
+  if (kind === "plan" || kind === "last") {
+    return null;
+  }
+  if (kind === "review" && typed === LOCAL_CHANGES_SUBJECT) {
+    return null;
+  }
   return plannotatorTargetSubject(kind, target);
 }
 
@@ -278,7 +294,9 @@ function annotateSubject(words: readonly string[]): string {
   const target =
     words.find((word) => /^https?:\/\//i.test(word) || /[./\\]/.test(word)) ??
     words[0];
-  if (!target) return "document";
+  if (!target) {
+    return "document";
+  }
   if (/^https?:\/\//i.test(target)) {
     try {
       return new URL(target).host;
@@ -317,19 +335,23 @@ export function commandSubject(
       const all = rawArgs.trim().split(/\s+/).filter(Boolean);
       const targets: string[] = [];
       for (let index = 0; index < all.length; index++) {
-        const word = all[index] as string;
+        const word = all[index];
         if (word === "--base" || word === "--diff-type") {
           index++;
           continue;
         }
-        if (!word.startsWith("-")) targets.push(word);
+        if (!word.startsWith("-")) {
+          targets.push(word);
+        }
       }
       return { kind: "review", subject: reviewSubject(targets) };
     }
-    case "plannotator-last":
+    case "plannotator-last": {
       return { kind: "last", subject: LAST_SUBJECT };
-    default:
+    }
+    default: {
       return null;
+    }
   }
 }
 
@@ -337,15 +359,18 @@ export function commandSubject(
 export function toolSubject(call: PlannotatorToolInput): string {
   const targets = plannotatorToolTargets(call);
   switch (call.action) {
-    case "annotate":
+    case "annotate": {
       // A list of files is one review of all of them, named as such.
       return Array.isArray(call.target)
         ? plannotatorBundleSubject(targets)
         : annotateSubject(targets);
-    case "review":
+    }
+    case "review": {
       return reviewSubject(targets);
-    default:
+    }
+    default: {
       return LAST_SUBJECT;
+    }
   }
 }
 
@@ -356,9 +381,15 @@ export function toolSubject(call: PlannotatorToolInput): string {
  * kinds and whitespace cannot be written and is refused.
  */
 export function quoteReviewWord(word: string): string | null {
-  if (!/[\s"']/.test(word)) return word;
-  if (!word.includes('"')) return `"${word}"`;
-  if (!word.includes("'")) return `'${word}'`;
+  if (!/[\s"']/.test(word)) {
+    return word;
+  }
+  if (!word.includes('"')) {
+    return `"${word}"`;
+  }
+  if (!word.includes("'")) {
+    return `'${word}'`;
+  }
   return null;
 }
 
@@ -375,7 +406,7 @@ export function toolLaunchRequest(call: PlannotatorToolInput):
   switch (call.action) {
     case "annotate": {
       const targets = plannotatorToolTargets(call);
-      const target = targets[0] as string;
+      const target = targets[0];
       return {
         ok: true,
         command: "plannotator-annotate",
@@ -416,8 +447,9 @@ export function toolLaunchRequest(call: PlannotatorToolInput):
         rawArgs: words.join(" "),
       };
     }
-    default:
+    default: {
       return { ok: true, command: "plannotator-last", rawArgs: "" };
+    }
   }
 }
 
@@ -499,7 +531,7 @@ export interface PlannotatorToolDeps {
 
 /** Same waits as the Claude Code mod: a review prepares a diff, the rest open fast. */
 const READY_WAIT_MS = { review: 45_000, other: 15_000 };
-const HOST_REQUEST_TIMEOUT_MS = 5_000;
+const HOST_REQUEST_TIMEOUT_MS = 5000;
 
 /**
  * Answer one `plannotator` tool call from the OpenCode session `sessionID`.
@@ -512,7 +544,9 @@ export async function runPlannotatorTool(
   deps: PlannotatorToolDeps
 ): Promise<string> {
   const parsed = parsePlannotatorToolInput(input);
-  if (!parsed.ok) return parsed.error;
+  if (!parsed.ok) {
+    return parsed.error;
+  }
   const call = parsed.input;
   let owner: ToolSessionOwner = { root: context.sessionID, subagent: false };
   try {
@@ -522,20 +556,28 @@ export async function runPlannotatorTool(
   }
 
   switch (call.action) {
-    case "list":
+    case "list": {
       return await listText(owner.root, deps);
-    case "close":
+    }
+    case "close": {
       return await closeText(owner.root, call.session as string, deps);
-    case "last":
-      if (owner.subagent) return PLANNOTATOR_TOOL_SUBAGENT_LAST_TEXT;
+    }
+    case "last": {
+      if (owner.subagent) {
+        return PLANNOTATOR_TOOL_SUBAGENT_LAST_TEXT;
+      }
       break;
+    }
     case "annotate":
-    case "review":
+    case "review": {
       break;
+    }
   }
 
   const request = toolLaunchRequest(call);
-  if (!request.ok) return request.error;
+  if (!request.ok) {
+    return request.error;
+  }
 
   const gate = call.gate === true;
   const subject = toolSubject(call);
@@ -563,16 +605,22 @@ export async function runPlannotatorTool(
         error instanceof Error ? error.message : String(error)
       );
     })
-    .finally(() => handle.end());
+    .finally(() => {
+      handle.end();
+    });
 
   const waits = deps.readyWaitMs ?? READY_WAIT_MS;
   const waitMs = call.action === "review" ? waits.review : waits.other;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<"timeout">((resolve) => {
-    timer = setTimeout(() => resolve("timeout"), waitMs);
+    timer = setTimeout(() => {
+      resolve("timeout");
+    }, waitMs);
   });
   const start = await Promise.race([handle.started, timeout]);
-  if (timer !== undefined) clearTimeout(timer);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+  }
   answered = true;
 
   if (start === "timeout") {
@@ -582,7 +630,9 @@ export async function runPlannotatorTool(
     // be a CLI too old to write one (before 0.19.24), whose decision was
     // delivered at exit.
     void handle.started.then(async (late) => {
-      if (late.state !== "failed") return;
+      if (late.state !== "failed") {
+        return;
+      }
       try {
         await deps.reportLateFailure?.({
           sessionID: owner.root,
@@ -605,7 +655,7 @@ export async function runPlannotatorTool(
     );
   }
   switch (start.state) {
-    case "ready":
+    case "ready": {
       // The server named what it opened, in full; the subject may now be told apart from a same-named review.
       return plannotatorToolOpenedText(
         handle.launch.subject,
@@ -614,13 +664,17 @@ export async function runPlannotatorTool(
         handle.launch.id,
         handle.launch.target
       );
-    case "failed":
+    }
+    case "failed": {
       // An older CLI's answer to a list of files: the update text, as is.
-      if (start.message === PLANNOTATOR_TOOL_BUNDLE_UNAVAILABLE_TEXT)
+      if (start.message === PLANNOTATOR_TOOL_BUNDLE_UNAVAILABLE_TEXT) {
         return start.message;
+      }
       return `Plannotator could not start: ${start.message}`;
-    case "ended":
+    }
+    case "ended": {
       return "Plannotator could not start: it exited before opening the page.";
+    }
   }
 }
 
@@ -630,7 +684,9 @@ async function hostRequest(
   init: RequestInit,
   deps: PlannotatorToolDeps
 ): Promise<HostHttpAnswer | null> {
-  if (!launch.port) return null;
+  if (!launch.port) {
+    return null;
+  }
   const doFetch =
     deps.fetch ?? ((url: string, options: RequestInit) => fetch(url, options));
   try {
@@ -670,7 +726,7 @@ async function listText(
       subject: launch.subject,
       ...(launch.url ? { url: launch.url } : {}),
       ageMs: now - launch.startedAt,
-      state: !launch.url ? "starting" : status?.decided ? "decided" : "open",
+      state: launch.url ? (status?.decided ? "decided" : "open") : "starting",
       unsent: status ? status.unsent : null,
     });
   }
@@ -688,13 +744,17 @@ async function closeText(
     // "all" means every review that CAN be closed: plan reviews are skipped
     // silently (only an explicit plan id gets the "not closable" line).
     for (const launch of open) {
-      if (launch.kind === "plan") continue;
+      if (launch.kind === "plan") {
+        continue;
+      }
       outcomes.push(await closeLaunch(launch, deps));
     }
     return plannotatorToolCloseText(outcomes);
   }
   const launch = open.find((candidate) => candidate.id === session);
-  if (!launch) return plannotatorUnknownSessionText(session);
+  if (!launch) {
+    return plannotatorUnknownSessionText(session);
+  }
   return plannotatorToolCloseText([await closeLaunch(launch, deps)]);
 }
 
@@ -709,8 +769,9 @@ async function closeLaunch(
   deps: PlannotatorToolDeps
 ): Promise<PlannotatorCloseOutcome> {
   const { id, subject } = launch;
-  if (launch.kind === "plan")
+  if (launch.kind === "plan") {
     return { id, subject, closed: false, reason: "plan" };
+  }
   if (!launch.port) {
     return {
       id,
@@ -733,12 +794,14 @@ async function closeLaunch(
     )
   );
   switch (answer.kind) {
-    case "closed":
+    case "closed": {
       launch.closedByAgent = true;
       return { id, subject, closed: true, unsent: answer.unsent };
-    case "decided":
+    }
+    case "decided": {
       return { id, subject, closed: false, reason: "decided" };
-    case "unreachable":
+    }
+    case "unreachable": {
       // Nothing answers on its port: never signal on a guess.
       return {
         id,
@@ -747,7 +810,8 @@ async function closeLaunch(
         reason: "failed",
         detail: "its server is not answering",
       };
-    case "refused":
+    }
+    case "refused": {
       return {
         id,
         subject,
@@ -755,7 +819,8 @@ async function closeLaunch(
         reason: "failed",
         detail: `its server refused the close (HTTP ${answer.status})`,
       };
-    case "disabled":
+    }
+    case "disabled": {
       // The server answered "host control off". Its ready file says whether
       // that is remote mode; otherwise it was started without a host token.
       return {
@@ -767,6 +832,7 @@ async function closeLaunch(
           ? "it runs in remote mode, where Plannotator turns host close off; close it from the tab"
           : "its server has host close turned off (it was started without a host token); close it from the tab",
       };
+    }
     case "older": {
       // Proven an older Plannotator on the port of our own live child: stop
       // that child. A decision such a CLI is still publishing (it waits 1.5 s

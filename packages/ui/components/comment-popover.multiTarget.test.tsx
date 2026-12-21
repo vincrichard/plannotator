@@ -12,11 +12,12 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { CommentPopover, type CommentTargetChip } from "./comment-popover";
+import { CommentPopover } from "./comment-popover";
+import type { CommentTargetChip } from "./comment-popover";
 
 const hasDom = typeof document !== "undefined";
 
@@ -26,23 +27,25 @@ let host: HTMLDivElement | null = null;
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 type PopoverProps = Partial<React.ComponentProps<typeof CommentPopover>>;
 
 async function mountPopover(props: PopoverProps = {}) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(
+    root.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 100, 50, 20)}
         contextText="Selected text"
@@ -57,7 +60,7 @@ async function mountPopover(props: PopoverProps = {}) {
 
 async function remount(props: PopoverProps) {
   await act(async () => {
-    root!.render(
+    root.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 100, 50, 20)}
         contextText="Selected text"
@@ -72,7 +75,9 @@ async function remount(props: PopoverProps) {
 
 function popoverEl(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-comment-popover]");
-  if (!el) throw new Error("popover missing");
+  if (!el) {
+    throw new Error("popover missing");
+  }
   return el;
 }
 
@@ -80,7 +85,9 @@ function textarea(): HTMLTextAreaElement {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
-  if (!el) throw new Error("textarea missing");
+  if (!el) {
+    throw new Error("textarea missing");
+  }
   return el;
 }
 
@@ -105,22 +112,22 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
       onHoverTargetChip: (key) => hovered.push(key),
     });
 
-    const chips = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-target-chip]")
-    );
+    const chips = [
+      ...document.querySelectorAll<HTMLElement>("[data-target-chip]"),
+    ];
     expect(chips.length).toBe(2);
-    expect(chips[0]!.getAttribute("data-target-chip-primary")).toBe("true");
-    expect(chips[0]!.textContent).toContain("Paragraph");
-    expect(chips[1]!.textContent).toContain("Create");
+    expect(chips[0].getAttribute("data-target-chip-primary")).toBe("true");
+    expect(chips[0].textContent).toContain("Paragraph");
+    expect(chips[1].textContent).toContain("Create");
 
     await act(async () => {
-      chips[1]!.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
+      chips[1].dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
     });
     // React attaches mouseenter via its own delegation of mouseout/mouseover;
     // fall back to mouseover which React maps for onMouseEnter in tests.
     if (hovered.length === 0) {
       await act(async () => {
-        chips[1]!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        chips[1].dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
       });
     }
     expect(hovered).toContain("t2");
@@ -128,7 +135,9 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     const removeButton = document.querySelector<HTMLButtonElement>(
       '[data-target-chip-remove="t2"]'
     );
-    if (!removeButton) throw new Error("remove button missing");
+    if (!removeButton) {
+      throw new Error("remove button missing");
+    }
     await act(async () => {
       removeButton.click();
     });
@@ -198,7 +207,11 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     expect(stray.defaultPrevented).toBe(true);
     expect(el.value).toBe("heXld");
     await act(async () => {
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      await new Promise((r) =>
+        requestAnimationFrame(() => {
+          r(null);
+        })
+      );
     });
     expect(el.selectionStart).toBe(3);
   });
@@ -215,7 +228,9 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     let fired = 0;
     await remount({ onQuickLookGood: () => fired++ });
     expect(thumbs().length).toBe(1);
-    await act(async () => (thumbs()[0] as HTMLButtonElement).click());
+    await act(async () => {
+      (thumbs()[0] as HTMLButtonElement).click();
+    });
     expect(fired).toBe(1);
   });
 
@@ -223,17 +238,25 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     // Without the restore, focus drops to <body> once the host closes the
     // composer, and the next keystroke goes nowhere.
     const opener = document.createElement("button");
-    document.body.appendChild(opener);
+    document.body.append(opener);
     opener.focus();
     await mountPopover({ onQuickLookGood: () => {} });
     const thumbs = document.querySelector<HTMLButtonElement>(
       "[data-comment-popover] [data-quick-look-good]"
     );
-    if (!thumbs) throw new Error("thumbs-up missing");
+    if (!thumbs) {
+      throw new Error("thumbs-up missing");
+    }
     thumbs.focus();
-    await act(async () => thumbs.click());
     await act(async () => {
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      thumbs.click();
+    });
+    await act(async () => {
+      await new Promise((r) =>
+        requestAnimationFrame(() => {
+          r(null);
+        })
+      );
     });
     expect(document.activeElement).toBe(opener);
   });
@@ -249,7 +272,7 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     await remount({ targetChips: CHIPS, yieldState: "over" });
     expect(popoverEl().className).toContain("pn-composer-yield-over");
 
-    const style = Array.from(document.querySelectorAll("style"))
+    const style = [...document.querySelectorAll("style")]
       .map((s) => s.textContent ?? "")
       .find((s) => s.includes("pn-composer-yieldable"));
     expect(style).toBeDefined();

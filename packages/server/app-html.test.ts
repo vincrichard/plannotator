@@ -10,10 +10,8 @@ import { join } from "node:path";
 
 import { normalizeGoalSetupBundle } from "@plannotator/shared/goal-setup";
 
-import {
-  createCookieProxy,
-  type CookieProxy,
-} from "../../apps/vscode-extension/src/cookie-proxy";
+import { createCookieProxy } from "../../apps/vscode-extension/src/cookie-proxy";
+import type { CookieProxy } from "../../apps/vscode-extension/src/cookie-proxy";
 import {
   expectAppHtmlNegotiation,
   expectUncompressedLocalPage,
@@ -50,7 +48,9 @@ async function isolate(remote: boolean): Promise<void> {
   }
 }
 
-afterEach(() => environment.restore());
+afterEach(() => {
+  environment.restore();
+});
 
 const PATCH = `diff --git a/a.ts b/a.ts
 --- a/a.ts
@@ -77,7 +77,7 @@ describe("Bun app HTML: remote sessions negotiate compression", () => {
         headers: { "accept-encoding": "br, gzip" },
       });
       expect(api.headers["content-encoding"]).toBeUndefined();
-      expect(JSON.parse(api.body.toString("utf8")).plan).toBe("# Plan");
+      expect(JSON.parse(api.body.toString("utf-8")).plan).toBe("# Plan");
     } finally {
       await server.stop();
     }
@@ -98,7 +98,7 @@ describe("Bun app HTML: remote sessions negotiate compression", () => {
       });
       expect(framed.status).toBe(404);
       expect(framed.headers["content-encoding"]).toBeUndefined();
-      expect(framed.body.toString("utf8")).toContain("missing-embed.html");
+      expect(framed.body.toString("utf-8")).toContain("missing-embed.html");
     } finally {
       server.stop();
     }
@@ -249,7 +249,7 @@ describe("VS Code cookie proxy in front of a compressing server", () => {
       });
       expect(res.status).toBe(200);
       expect(res.headers["content-encoding"]).toBeUndefined();
-      const text = res.body.toString("utf8");
+      const text = res.body.toString("utf-8");
       // The proxy's injection landed and the app page follows intact.
       expect(text).toContain('Object.defineProperty(document,"cookie"');
       expect(text).toContain(html.slice(html.indexOf("<body>")));

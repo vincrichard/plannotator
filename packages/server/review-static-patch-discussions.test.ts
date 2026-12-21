@@ -54,11 +54,15 @@ const savedEnv = Object.fromEntries(
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
   }
-  for (const dir of dirs.splice(0))
+  for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function tempDir(): string {
@@ -94,7 +98,7 @@ process.stdin.on('data', chunk => { prompt += chunk; }).on('end', () => {
   process.env.PLANNOTATOR_DISCUSSION_SESSION_ID = PARENT_ID;
   process.env.PLANNOTATOR_REMOTE = "0";
   delete process.env.PLANNOTATOR_AI;
-  return { asked: () => JSON.parse(readFileSync(record, "utf8")) };
+  return { asked: () => JSON.parse(readFileSync(record, "utf-8")) };
 }
 
 type Server = Awaited<ReturnType<typeof startReviewServer>>;
@@ -112,7 +116,7 @@ function startPatchReview(extra: Partial<ServerOptions> = {}): Promise<Server> {
 }
 
 async function discussionsOf(server: Server) {
-  return (await fetch(`${server.url}/api/review-discussions`)).json();
+  return await (await fetch(`${server.url}/api/review-discussions`)).json();
 }
 
 async function ask(server: Server, body: Record<string, unknown> = {}) {
@@ -133,8 +137,9 @@ async function ask(server: Server, body: Record<string, unknown> = {}) {
   });
   for (let attempt = 0; attempt < 200; attempt++) {
     const { threads } = await discussionsOf(server);
-    if (threads[0] && threads[0].status !== "answering")
+    if (threads[0] && threads[0].status !== "answering") {
       return { status: created.status, thread: threads[0] };
+    }
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   throw new Error(

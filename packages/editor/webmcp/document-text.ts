@@ -17,7 +17,7 @@ export interface OutlineEntry {
   blockId: string;
 }
 
-export const DEFAULT_MAX_CHARS = 16000;
+export const DEFAULT_MAX_CHARS = 16_000;
 export const CONTEXT_RADIUS = 120;
 export const ANNOTATION_TEXT_MAX = 1000;
 export const MAX_ANNOTATIONS_IN_RESPONSE = 200;
@@ -25,18 +25,21 @@ export const MAX_ANNOTATIONS_IN_RESPONSE = 200;
 export function slugifyHeading(title: string): string {
   const slug = title
     .toLowerCase()
-    .replace(/[`*_~[\]()]/g, "")
-    .replace(/[^a-z0-9\s-]/g, "")
+    .replaceAll(/[`*_~[\]()]/g, "")
+    .replaceAll(/[^a-z0-9\s-]/g, "")
     .trim()
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
+    .replaceAll(/\s+/g, "-")
+    .replaceAll(/-+/g, "-");
   return slug || "section";
 }
 
 /** Index of the nearest heading block at or before `blockIndex`, or -1. */
 function headingIndexFor(blocks: readonly Block[], blockIndex: number): number {
-  for (let i = blockIndex; i >= 0; i--)
-    if (blocks[i]?.type === "heading") return i;
+  for (let i = blockIndex; i >= 0; i--) {
+    if (blocks[i]?.type === "heading") {
+      return i;
+    }
+  }
   return -1;
 }
 
@@ -48,7 +51,7 @@ export function sectionRangeAt(
   const level = blocks[headingIndex]?.level ?? 1;
   let end = blocks.length;
   for (let i = headingIndex + 1; i < blocks.length; i++) {
-    const block = blocks[i]!;
+    const block = blocks[i];
     if (block.type === "heading" && (block.level ?? 1) <= level) {
       end = i;
       break;
@@ -64,7 +67,9 @@ export function buildOutline(
   const seen = new Map<string, number>();
   const entries: OutlineEntry[] = [];
   blocks.forEach((block, index) => {
-    if (block.type !== "heading") return;
+    if (block.type !== "heading") {
+      return;
+    }
     const base = slugifyHeading(block.content);
     const count = (seen.get(base) ?? 0) + 1;
     seen.set(base, count);
@@ -107,25 +112,36 @@ export function sectionForBlock(
   outline: readonly OutlineEntry[],
   blockId: string | undefined
 ): OutlineEntry | null {
-  if (!blockId) return null;
+  if (!blockId) {
+    return null;
+  }
   const index = blocks.findIndex((b) => b.id === blockId);
-  if (index < 0) return null;
+  if (index === -1) {
+    return null;
+  }
   const headingIndex = headingIndexFor(blocks, index);
-  if (headingIndex < 0) return null;
-  const headingId = blocks[headingIndex]!.id;
+  if (headingIndex < 0) {
+    return null;
+  }
+  const headingId = blocks[headingIndex].id;
   return outline.find((entry) => entry.blockId === headingId) ?? null;
 }
 
 /** Character offset at which each 1-based line starts. */
 export function lineStartOffsets(text: string): number[] {
   const offsets = [0];
-  for (let i = 0; i < text.length; i++)
-    if (text.charCodeAt(i) === 10) offsets.push(i + 1);
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) === 10) {
+      offsets.push(i + 1);
+    }
+  }
   return offsets;
 }
 
 function offsetOfLine(offsets: number[], line: number, total: number): number {
-  if (line <= 1) return 0;
+  if (line <= 1) {
+    return 0;
+  }
   return offsets[line - 1] ?? total;
 }
 
@@ -136,17 +152,19 @@ export function sectionSlice(
   section: OutlineEntry
 ): { text: string; offset: number } {
   const headingIndex = blocks.findIndex((b) => b.id === section.blockId);
-  if (headingIndex < 0) return { text: "", offset: 0 };
+  if (headingIndex === -1) {
+    return { text: "", offset: 0 };
+  }
   const range = sectionRangeAt(blocks, headingIndex);
   const offsets = lineStartOffsets(text);
   const start = offsetOfLine(
     offsets,
-    blocks[headingIndex]!.startLine,
+    blocks[headingIndex].startLine,
     text.length
   );
   const end =
     range.end < blocks.length
-      ? offsetOfLine(offsets, blocks[range.end]!.startLine, text.length)
+      ? offsetOfLine(offsets, blocks[range.end].startLine, text.length)
       : text.length;
   return { text: text.slice(start, end), offset: start };
 }
@@ -189,10 +207,16 @@ export function windowText(
   let cut = -1;
   for (const block of blocks) {
     const at = offsetOfLine(offsets, block.startLine - base, total);
-    if (at > start && at <= limit) cut = Math.max(cut, at);
-    if (at > limit) break;
+    if (at > start && at <= limit) {
+      cut = Math.max(cut, at);
+    }
+    if (at > limit) {
+      break;
+    }
   }
-  if (cut <= start) cut = limit;
+  if (cut <= start) {
+    cut = limit;
+  }
   return {
     text: text.slice(start, cut),
     offset: start,
@@ -231,7 +255,7 @@ const SEARCHABLE: ReadonlySet<Block["type"]> = new Set([
 ]);
 
 function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function findInContent(
@@ -239,12 +263,18 @@ function findInContent(
   quote: string
 ): { start: number; end: number } | null {
   const exact = content.indexOf(quote);
-  if (exact >= 0) return { start: exact, end: exact + quote.length };
+  if (exact !== -1) {
+    return { start: exact, end: exact + quote.length };
+  }
   const tokens = quote.trim().split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) return null;
+  if (tokens.length === 0) {
+    return null;
+  }
   const pattern = new RegExp(tokens.map(escapeRegex).join("\\s+"));
   const loose = pattern.exec(content);
-  if (!loose) return null;
+  if (!loose) {
+    return null;
+  }
   return { start: loose.index, end: loose.index + loose[0].length };
 }
 
@@ -258,7 +288,7 @@ export function contextAround(
   const to = Math.min(content.length, end + radius);
   const before = from > 0 ? "…" : "";
   const after = to < content.length ? "…" : "";
-  return `${before}${content.slice(from, to).replace(/\s+/g, " ")}${after}`;
+  return `${before}${content.slice(from, to).replaceAll(/\s+/g, " ")}${after}`;
 }
 
 /**
@@ -272,12 +302,14 @@ export function resolveQuote(
   section?: { blockId: string } | null
 ): QuoteResolution {
   const trimmed = quote.trim();
-  if (!trimmed) return { status: "not_found" };
+  if (!trimmed) {
+    return { status: "not_found" };
+  }
   let start = 0;
   let end = blocks.length;
   if (section) {
     const headingIndex = blocks.findIndex((b) => b.id === section.blockId);
-    if (headingIndex >= 0) {
+    if (headingIndex !== -1) {
       const range = sectionRangeAt(blocks, headingIndex);
       start = range.start;
       end = range.end;
@@ -285,10 +317,14 @@ export function resolveQuote(
   }
   const matches: QuoteMatch[] = [];
   for (let i = start; i < end; i++) {
-    const block = blocks[i]!;
-    if (!SEARCHABLE.has(block.type)) continue;
+    const block = blocks[i];
+    if (!SEARCHABLE.has(block.type)) {
+      continue;
+    }
     const hit = findInContent(block.content, trimmed);
-    if (!hit) continue;
+    if (!hit) {
+      continue;
+    }
     matches.push({
       blockId: block.id,
       blockIndex: i,
@@ -298,8 +334,12 @@ export function resolveQuote(
       context: contextAround(block.content, hit.start, hit.end),
     });
   }
-  if (matches.length === 0) return { status: "not_found" };
-  if (matches.length === 1) return { status: "found", match: matches[0]! };
+  if (matches.length === 0) {
+    return { status: "not_found" };
+  }
+  if (matches.length === 1) {
+    return { status: "found", match: matches[0] };
+  }
   return { status: "ambiguous", candidates: matches };
 }
 
@@ -310,9 +350,13 @@ export function contextForAnnotation(
 ): string {
   const block = blocks.find((b) => b.id === annotation.blockId);
   const quote = annotation.originalText ?? "";
-  if (!block || !quote) return quote.replace(/\s+/g, " ");
+  if (!block || !quote) {
+    return quote.replaceAll(/\s+/g, " ");
+  }
   const hit = findInContent(block.content, quote.trim());
-  if (!hit) return quote.replace(/\s+/g, " ");
+  if (!hit) {
+    return quote.replaceAll(/\s+/g, " ");
+  }
   return contextAround(block.content, hit.start, hit.end);
 }
 
@@ -321,22 +365,24 @@ export function capText(
   max = ANNOTATION_TEXT_MAX
 ): { text: string; truncated: boolean } {
   const value = text ?? "";
-  if (value.length <= max) return { text: value, truncated: false };
+  if (value.length <= max) {
+    return { text: value, truncated: false };
+  }
   return { text: value.slice(0, max), truncated: true };
 }
 
 /** Plain text of an HTML document, for quote verification on raw-HTML surfaces. */
 export function htmlToPlainText(html: string): string {
   return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, " ")
+    .replaceAll(/<script[\s\S]*?<\/script>/gi, " ")
+    .replaceAll(/<style[\s\S]*?<\/style>/gi, " ")
+    .replaceAll(/<[^>]+>/g, " ")
+    .replaceAll("&nbsp;", " ")
+    .replaceAll("&amp;", "&")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll(/\s+/g, " ")
     .trim();
 }

@@ -24,9 +24,9 @@
  * uses one monolithic directory.
  */
 
-import { existsSync } from "fs";
-import { homedir } from "os";
-import { isAbsolute, join, resolve } from "path";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 
 /**
  * Resolve the Plannotator data directory.
@@ -45,7 +45,9 @@ export function getPlannotatorDataDir(): string {
   const envDir = process.env.PLANNOTATOR_DATA_DIR?.trim();
   if (envDir) {
     // Expand ~ to home directory
-    if (envDir === "~") return home;
+    if (envDir === "~") {
+      return home;
+    }
     if (envDir.startsWith("~/") || envDir.startsWith("~\\")) {
       return join(home, envDir.slice(2));
     }
@@ -64,7 +66,9 @@ export function getPlannotatorDataDir(): string {
  */
 export function getDefaultPlannotatorDataDir(home: string = homedir()): string {
   const legacyDir = join(home, ".plannotator");
-  if (existsSync(legacyDir)) return legacyDir;
+  if (existsSync(legacyDir)) {
+    return legacyDir;
+  }
 
   const xdgDataHome = process.env.XDG_DATA_HOME?.trim();
   if (xdgDataHome && isAbsolute(xdgDataHome)) {

@@ -38,11 +38,14 @@ function makeRunner(responses: {
   let offCalls = 0;
   const runner = (args: string[]): TailscaleRunResult => {
     calls.push(args);
-    if (args[1] === "status")
+    if (args[1] === "status") {
       return responses.status ?? { status: 0, stdout: "{}", stderr: "" };
+    }
     if (args.includes("off")) {
-      const off = responses.off;
-      if (typeof off === "function") return off(offCalls++);
+      const { off } = responses;
+      if (typeof off === "function") {
+        return off(offCalls++);
+      }
       return off ?? { status: 0, stdout: "", stderr: "" };
     }
     return responses.serve ?? { status: 0, stdout: SERVE_OUTPUT, stderr: "" };
@@ -53,11 +56,11 @@ function makeRunner(responses: {
 function captureStderr(): { output: () => string; restore: () => void } {
   const original = process.stderr.write.bind(process.stderr);
   let captured = "";
-  process.stderr.write = ((chunk: string | Uint8Array) => {
+  process.stderr.write = (chunk: string | Uint8Array) => {
     captured +=
       typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
     return true;
-  }) as typeof process.stderr.write;
+  };
   return {
     output: () => captured,
     restore: () => {
@@ -252,7 +255,7 @@ describe("SIGHUP routing", () => {
 describe("disableTailscaleServe", () => {
   test("is a no-op for ports this process never published", () => {
     const { runner, calls } = makeRunner({});
-    disableTailscaleServe(59999, runner);
+    disableTailscaleServe(59_999, runner);
     expect(calls).toEqual([]);
   });
 });
@@ -278,7 +281,7 @@ describe("enableTailscaleServe for the Inbox (8443, persisted, re-pointed)", () 
       serve: { status: 0, stdout: INBOX_OUTPUT, stderr: "" },
     });
     const before = process.listenerCount("exit");
-    const { url } = enableTailscaleServe(52900, runner, {
+    const { url } = enableTailscaleServe(52_900, runner, {
       httpsPort: 8443,
       ownTargets: ["http://127.0.0.1:52900", "http://127.0.0.1:52817"],
       persist: true,
@@ -311,7 +314,7 @@ describe("enableTailscaleServe for the Inbox (8443, persisted, re-pointed)", () 
       },
     });
     expect(() =>
-      enableTailscaleServe(52900, runner, {
+      enableTailscaleServe(52_900, runner, {
         httpsPort: 8443,
         ownTargets: ["http://127.0.0.1:52900"],
         persist: true,

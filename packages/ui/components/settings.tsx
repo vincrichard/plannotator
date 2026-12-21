@@ -21,15 +21,17 @@ import {
   getAgentSwitchDefaults,
   saveAgentSwitchSettings,
   AGENT_OPTIONS,
-  type AgentSwitchSettings,
-  type AgentSwitchSurface,
+} from "../utils/agent-switch";
+import type {
+  AgentSwitchSettings,
+  AgentSwitchSurface,
 } from "../utils/agent-switch";
 import {
   agentToolAppliesWhen,
   agentToolCostNote,
   agentToolHostName,
-  type AgentToolSetting,
 } from "../utils/agent-tool-setting";
+import type { AgentToolSetting } from "../utils/agent-tool-setting";
 import {
   getAIProviderSettings,
   resolveAIProviderSelection,
@@ -38,20 +40,20 @@ import {
   getBearSettings,
   saveBearSettings,
   normalizeTags,
-  type BearSettings,
 } from "../utils/bear";
+import type { BearSettings } from "../utils/bear";
 import {
   getDefaultNotesApp,
   saveDefaultNotesApp,
-  type DefaultNotesApp,
 } from "../utils/default-notes-app";
+import type { DefaultNotesApp } from "../utils/default-notes-app";
 import { DIAGRAM_SHADOW_OPTIONS } from "../utils/diagram-shadow";
 import { loadDiffFont } from "../utils/diff-fonts";
 import {
   getFileBrowserSettings,
   saveFileBrowserSettings,
-  type FileBrowserSettings,
 } from "../utils/file-browser";
+import type { FileBrowserSettings } from "../utils/file-browser";
 import {
   getIdentity,
   regenerateIdentity,
@@ -64,38 +66,31 @@ import {
   getEffectiveVaultPath,
   CUSTOM_PATH_SENTINEL,
   DEFAULT_FILENAME_FORMAT,
-  type ObsidianSettings,
 } from "../utils/obsidian";
-import {
-  getOctarineSettings,
-  saveOctarineSettings,
-  type OctarineSettings,
-} from "../utils/octarine";
+import type { ObsidianSettings } from "../utils/obsidian";
+import { getOctarineSettings, saveOctarineSettings } from "../utils/octarine";
+import type { OctarineSettings } from "../utils/octarine";
 import {
   getPermissionModeSettings,
   savePermissionModeSettings,
   PERMISSION_MODE_OPTIONS,
-  type PermissionMode,
 } from "../utils/permission-mode";
-import {
-  getPlanSaveSettings,
-  savePlanSaveSettings,
-  type PlanSaveSettings,
-} from "../utils/plan-save";
+import type { PermissionMode } from "../utils/permission-mode";
+import { getPlanSaveSettings, savePlanSaveSettings } from "../utils/plan-save";
+import type { PlanSaveSettings } from "../utils/plan-save";
 import { modKey, modKeyWord } from "../utils/platform";
 import {
   getAutoCloseDelay,
   setAutoCloseDelay,
   AUTO_CLOSE_OPTIONS,
-  type AutoCloseDelay,
 } from "../utils/storage";
+import type { AutoCloseDelay } from "../utils/storage";
 import {
   getUIPreferences,
   saveUIPreferences,
   PLAN_WIDTH_OPTIONS,
-  type UIPreferences,
-  type PlanWidth,
 } from "../utils/ui-preferences";
+import type { UIPreferences, PlanWidth } from "../utils/ui-preferences";
 import {
   setWebMcpToolsEnabled,
   useWebMcpToolsEnabled,
@@ -145,12 +140,12 @@ interface SettingsProps {
   externalOpen?: boolean;
   onExternalClose?: () => void;
   /** Available AI providers (from /api/ai/capabilities). */
-  aiProviders?: Array<{
+  aiProviders?: {
     id: string;
     name: string;
     capabilities: Record<string, boolean>;
-    models?: Array<{ id: string; label: string; default?: boolean }>;
-  }>;
+    models?: { id: string; label: string; default?: boolean }[];
+  }[];
   /** Git user name from `git config user.name`, for quick identity set */
   gitUser?: string;
   /** Present when the server advertises the auto-update setting (#1634);
@@ -325,7 +320,9 @@ function SegmentedControl<T extends string>({
         <button
           key={opt.value}
           {...(disabled ? { disabled: true } : {})}
-          onClick={() => onChange(opt.value)}
+          onClick={() => {
+            onChange(opt.value);
+          }}
           className={[
             "flex-1 px-3 py-1.5 text-xs rounded-md transition-colors",
             disabled && "cursor-not-allowed",
@@ -372,7 +369,9 @@ function ToggleSwitch({
         aria-label={label}
         aria-checked={checked}
         disabled={disabled}
-        onClick={() => onChange(!checked)}
+        onClick={() => {
+          onChange(!checked);
+        }}
         className="relative inline-flex h-11 w-11 shrink-0 items-center disabled:cursor-not-allowed"
       >
         <span
@@ -409,15 +408,17 @@ function AgentToolSettingRow({
   const [error, setError] = useState<string | null>(null);
   const locked = setting.env !== undefined;
   const change = async (next: boolean) => {
-    if (saving || locked) return;
+    if (saving || locked) {
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       await onChange(next);
-    } catch (e) {
+    } catch (error_) {
       setError(
-        e instanceof Error && e.message
-          ? e.message
+        error_ instanceof Error && error_.message
+          ? error_.message
           : "Could not save the setting."
       );
     } finally {
@@ -553,16 +554,18 @@ function ReviewAnalysisTab() {
       <div className="border-border bg-muted/20 space-y-4 rounded-xl border p-4">
         <AnalysisLayerToggle
           checked={semanticDiffEnabled}
-          onChange={(enabled) =>
-            configStore.set("semanticDiffEnabled", enabled)
-          }
+          onChange={(enabled) => {
+            configStore.set("semanticDiffEnabled", enabled);
+          }}
           label="Semantic changes"
           description="Organize added, changed, moved, and removed functions, classes, and other named code. Enabled by default."
         />
         <div className="border-border border-t" />
         <AnalysisLayerToggle
           checked={callFlowEnabled}
-          onChange={(enabled) => configStore.set("callFlowEnabled", enabled)}
+          onChange={(enabled) => {
+            configStore.set("callFlowEnabled", enabled);
+          }}
           label="Call flow"
           description="Diffs for function call stacks across git commits. 22 languages supported (AST-based, built using Tree-sitter)."
         />
@@ -623,7 +626,9 @@ const GitTab: React.FC<{ sinceBaseUnavailable?: boolean }> = ({
             the reviewer already found the switch. */}
         <ToggleSwitch
           checked={reviewAutoViewed}
-          onChange={(v) => setReviewAutoViewed(v)}
+          onChange={(v) => {
+            setReviewAutoViewed(v);
+          }}
           label="Auto-mark viewed"
           description="Mark a file viewed when you scroll past it or move on to another file. Files you un-view stay un-viewed, and files that change on refresh become un-viewed."
         />
@@ -671,7 +676,9 @@ const GitTab: React.FC<{ sinceBaseUnavailable?: boolean }> = ({
               type="button"
               // Coupling (sections ⟺ since-base) lives in the shared setter —
               // never write the pair by hand (see config/review-view).
-              onClick={() => setReviewDefaultDiffType(opt.value)}
+              onClick={() => {
+                setReviewDefaultDiffType(opt.value);
+              }}
               className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors ${
                 defaultDiffType === opt.value
                   ? "border-primary bg-primary/5"
@@ -723,7 +730,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
 
   // Load font for the preview swatch
   useEffect(() => {
-    if (diffFontFamily) loadDiffFont(diffFontFamily);
+    if (diffFontFamily) {
+      loadDiffFont(diffFontFamily);
+    }
   }, [diffFontFamily]);
 
   return (
@@ -735,7 +744,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
         </div>
         <ToggleSwitch
           checked={editSuggestions}
-          onChange={(v) => configStore.set("editSuggestions", v)}
+          onChange={(v) => {
+            configStore.set("editSuggestions", v);
+          }}
           label="Edit Code to Suggest"
           description="Edit a file in place in the all-files view; your net change becomes a suggestion comment. Files are never written from the browser. Uses an experimental upstream editor."
         />
@@ -762,7 +773,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
         <SegmentedControl
           options={TOKEN_HOVER_TRIGGER_OPTIONS}
           value={tokenHoverTrigger}
-          onChange={(v) => configStore.set("tokenHoverTrigger", v)}
+          onChange={(v) => {
+            configStore.set("tokenHoverTrigger", v);
+          }}
         />
         <div className="space-y-2">
           <div className="text-muted-foreground text-xs">
@@ -771,9 +784,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
           <SegmentedControl
             options={TOKEN_HOVER_DELAY_OPTIONS}
             value={String(tokenHoverDelay) as TokenHoverDelayOption}
-            onChange={(v) =>
-              configStore.set("tokenHoverDelay", Number(v) as TokenHoverDelay)
-            }
+            onChange={(v) => {
+              configStore.set("tokenHoverDelay", Number(v) as TokenHoverDelay);
+            }}
             disabled={tokenHoverTrigger === "off"}
           />
         </div>
@@ -791,7 +804,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
         </div>
         <select
           value={diffFontFamily}
-          onChange={(e) => configStore.set("diffFontFamily", e.target.value)}
+          onChange={(e) => {
+            configStore.set("diffFontFamily", e.target.value);
+          }}
           className="bg-muted/50 border-border text-foreground w-full rounded-md border px-3 py-1.5 text-sm"
           style={
             diffFontFamily
@@ -836,15 +851,17 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
             min={8}
             max={24}
             step={1}
-            value={diffFontSize ? parseInt(diffFontSize) : 13}
-            onChange={(e) =>
-              configStore.set("diffFontSize", `${e.target.value}px`)
-            }
+            value={diffFontSize ? Number.parseInt(diffFontSize) : 13}
+            onChange={(e) => {
+              configStore.set("diffFontSize", `${e.target.value}px`);
+            }}
             className="accent-primary h-1.5 flex-1 cursor-pointer"
           />
           {diffFontSize && (
             <button
-              onClick={() => configStore.set("diffFontSize", "")}
+              onClick={() => {
+                configStore.set("diffFontSize", "");
+              }}
               className="text-muted-foreground hover:text-foreground text-xs transition-colors"
             >
               Reset
@@ -875,7 +892,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
           <SegmentedControl
             options={DIFF_STYLE_OPTIONS}
             value={diffStyle}
-            onChange={(v) => configStore.set("diffStyle", v)}
+            onChange={(v) => {
+              configStore.set("diffStyle", v);
+            }}
           />
         )}
       </div>
@@ -893,7 +912,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
         <SegmentedControl
           options={OVERFLOW_OPTIONS}
           value={diffOverflow}
-          onChange={(v) => configStore.set("diffOverflow", v)}
+          onChange={(v) => {
+            configStore.set("diffOverflow", v);
+          }}
         />
       </div>
 
@@ -910,7 +931,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
         <SegmentedControl
           options={INDICATOR_OPTIONS}
           value={diffIndicators}
-          onChange={(v) => configStore.set("diffIndicators", v)}
+          onChange={(v) => {
+            configStore.set("diffIndicators", v);
+          }}
         />
       </div>
 
@@ -927,7 +950,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
         <SegmentedControl
           options={LINE_DIFF_OPTIONS}
           value={diffLineDiffType}
-          onChange={(v) => configStore.set("diffLineDiffType", v)}
+          onChange={(v) => {
+            configStore.set("diffLineDiffType", v);
+          }}
         />
       </div>
 
@@ -936,7 +961,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
       {/* Show Line Numbers */}
       <ToggleSwitch
         checked={diffShowLineNumbers}
-        onChange={(v) => configStore.set("diffShowLineNumbers", v)}
+        onChange={(v) => {
+          configStore.set("diffShowLineNumbers", v);
+        }}
         label="Show Line Numbers"
       />
 
@@ -945,7 +972,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
       {/* Show Diff Background */}
       <ToggleSwitch
         checked={diffShowBackground}
-        onChange={(v) => configStore.set("diffShowBackground", v)}
+        onChange={(v) => {
+          configStore.set("diffShowBackground", v);
+        }}
         label="Show Diff Background"
         description="Colored backgrounds on added/deleted lines"
       />
@@ -962,7 +991,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
           <SegmentedControl
             options={LINE_BG_INTENSITY_OPTIONS}
             value={diffLineBgIntensity}
-            onChange={(v) => configStore.set("diffLineBgIntensity", v)}
+            onChange={(v) => {
+              configStore.set("diffLineBgIntensity", v);
+            }}
           />
         </div>
       )}
@@ -972,7 +1003,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
       {/* Expand Unchanged Regions */}
       <ToggleSwitch
         checked={diffExpandUnchanged}
-        onChange={(v) => configStore.set("diffExpandUnchanged", v)}
+        onChange={(v) => {
+          configStore.set("diffExpandUnchanged", v);
+        }}
         label="Expand Unchanged Regions"
         description="Show full file content around changes by default"
       />
@@ -982,7 +1015,9 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
       {/* Hide Whitespace */}
       <ToggleSwitch
         checked={diffHideWhitespace}
-        onChange={(v) => configStore.set("diffHideWhitespace", v)}
+        onChange={(v) => {
+          configStore.set("diffHideWhitespace", v);
+        }}
         label="Hide Whitespace"
         description="Ignore whitespace-only changes in diffs"
       />
@@ -1016,10 +1051,14 @@ const DEFAULT_CC_LABELS: CCLabelConfig[] = [
 ];
 
 function parseCCLabels(json: string | null): CCLabelConfig[] {
-  if (!json) return DEFAULT_CC_LABELS;
+  if (!json) {
+    return DEFAULT_CC_LABELS;
+  }
   try {
     const parsed = JSON.parse(json);
-    if (!Array.isArray(parsed)) return DEFAULT_CC_LABELS;
+    if (!Array.isArray(parsed)) {
+      return DEFAULT_CC_LABELS;
+    }
     return parsed.map((l: Record<string, unknown>) => ({
       label: (l.label as string) || "custom",
       display: (l.display as string) || (l.label as string) || "custom",
@@ -1071,7 +1110,9 @@ const CommentsTab: React.FC = () => {
     <>
       <ToggleSwitch
         checked={conventionalComments}
-        onChange={(v) => configStore.set("conventionalComments", v)}
+        onChange={(v) => {
+          configStore.set("conventionalComments", v);
+        }}
         label="Conventional Comments"
         description="Add structured labels to review comments"
       />
@@ -1167,9 +1208,9 @@ const CommentsTab: React.FC = () => {
                 <button
                   role="switch"
                   aria-checked={label.blocking}
-                  onClick={() =>
-                    updateLabel(index, { blocking: !label.blocking })
-                  }
+                  onClick={() => {
+                    updateLabel(index, { blocking: !label.blocking });
+                  }}
                   className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
                     label.blocking ? "bg-primary" : "bg-muted"
                   }`}
@@ -1182,7 +1223,9 @@ const CommentsTab: React.FC = () => {
                 </button>
               </div>
               <button
-                onClick={() => removeLabel(index)}
+                onClick={() => {
+                  removeLabel(index);
+                }}
                 className="hover:bg-destructive/10 text-muted-foreground hover:text-destructive flex-shrink-0 rounded p-1 transition-colors"
                 title="Remove label"
               >
@@ -1261,7 +1304,9 @@ export const Settings: React.FC<SettingsProps> = ({
   }, [mode, showDialog, themePreview]);
 
   useEffect(() => {
-    if (!themePreview) return;
+    if (!themePreview) {
+      return;
+    }
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -1271,7 +1316,9 @@ export const Settings: React.FC<SettingsProps> = ({
       }
     };
     document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
+    return () => {
+      document.removeEventListener("keydown", handler);
+    };
   }, [themePreview]);
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const gridEnabled = useConfigValue("gridEnabled");
@@ -1433,7 +1480,9 @@ export const Settings: React.FC<SettingsProps> = ({
   ]);
 
   useEffect(() => {
-    if (!showDialog) return;
+    if (!showDialog) {
+      return;
+    }
 
     const defaultSaveAvailable =
       defaultNotesApp === "ask" ||
@@ -1472,8 +1521,12 @@ export const Settings: React.FC<SettingsProps> = ({
             handleObsidianChange({ vaultPath: vaults[0] });
           }
         })
-        .catch(() => setDetectedVaults([]))
-        .finally(() => setVaultsLoading(false));
+        .catch(() => {
+          setDetectedVaults([]);
+        })
+        .finally(() => {
+          setVaultsLoading(false);
+        });
     }
   }, [obsidian.enabled]);
 
@@ -1481,7 +1534,9 @@ export const Settings: React.FC<SettingsProps> = ({
     const newSettings = { ...fileBrowserSettings, ...updates };
     setFileBrowserSettings(newSettings);
     saveFileBrowserSettings(newSettings);
-    if (onUIPreferencesChange) onUIPreferencesChange({ ...uiPrefs });
+    if (onUIPreferencesChange) {
+      onUIPreferencesChange({ ...uiPrefs });
+    }
   };
 
   const addDirectory = () => {
@@ -1558,7 +1613,9 @@ export const Settings: React.FC<SettingsProps> = ({
 
   const handleIdentitySave = (newName: string) => {
     const trimmed = newName.trim();
-    if (!trimmed || trimmed === identity) return;
+    if (!trimmed || trimmed === identity) {
+      return;
+    }
     const oldIdentity = identity;
     const saved = setCustomIdentity(trimmed);
     setIdentity(saved);
@@ -1566,7 +1623,9 @@ export const Settings: React.FC<SettingsProps> = ({
   };
 
   const handleUseGitName = () => {
-    if (!gitUser) return;
+    if (!gitUser) {
+      return;
+    }
     handleIdentitySave(gitUser);
   };
 
@@ -1579,7 +1638,9 @@ export const Settings: React.FC<SettingsProps> = ({
   return (
     <>
       <button
-        onClick={() => setShowDialog(true)}
+        onClick={() => {
+          setShowDialog(true);
+        }}
         className="text-muted-foreground hover:text-foreground hover:bg-muted relative rounded-md p-1.5 transition-colors"
         title="Settings"
       >
@@ -1608,16 +1669,22 @@ export const Settings: React.FC<SettingsProps> = ({
         createPortal(
           <div
             className="bg-background/80 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm"
-            onClick={() => setShowDialog(false)}
+            onClick={() => {
+              setShowDialog(false);
+            }}
           >
             <div
               className="bg-card border-border relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border shadow-2xl"
               role="dialog"
               aria-modal="true"
               aria-labelledby="plannotator-settings-title"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+              }}
               onKeyDown={(event) => {
-                if (event.key !== "Escape" || event.defaultPrevented) return;
+                if (event.key !== "Escape" || event.defaultPrevented) {
+                  return;
+                }
                 event.preventDefault();
                 event.stopPropagation();
                 setShowDialog(false);
@@ -1634,7 +1701,9 @@ export const Settings: React.FC<SettingsProps> = ({
                 <button
                   type="button"
                   aria-label="Close settings"
-                  onClick={() => setShowDialog(false)}
+                  onClick={() => {
+                    setShowDialog(false);
+                  }}
                   className="bg-muted hover:bg-muted/80 text-foreground rounded-md p-1.5 transition-colors"
                 >
                   <svg
@@ -1659,7 +1728,9 @@ export const Settings: React.FC<SettingsProps> = ({
                   {[...mainTabs, ...integrationTabs].map((tab) => (
                     <button
                       key={tab.id}
-                      onClick={() => setActiveTab(tab.id)}
+                      onClick={() => {
+                        setActiveTab(tab.id);
+                      }}
                       className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs whitespace-nowrap transition-colors ${
                         activeTab === tab.id
                           ? "bg-primary/10 text-primary font-medium"
@@ -1677,7 +1748,9 @@ export const Settings: React.FC<SettingsProps> = ({
                     {mainTabs.map((tab) => (
                       <button
                         key={tab.id}
-                        onClick={() => setActiveTab(tab.id)}
+                        onClick={() => {
+                          setActiveTab(tab.id);
+                        }}
                         className={`flex w-full items-center justify-between rounded px-3 py-1.5 text-left text-sm transition-colors ${
                           activeTab === tab.id
                             ? "bg-primary/10 text-primary font-medium"
@@ -1698,7 +1771,9 @@ export const Settings: React.FC<SettingsProps> = ({
                         {integrationTabs.map((tab) => (
                           <button
                             key={tab.id}
-                            onClick={() => setActiveTab(tab.id)}
+                            onClick={() => {
+                              setActiveTab(tab.id);
+                            }}
                             className={`w-full rounded px-3 py-1.5 text-left text-sm transition-colors ${
                               activeTab === tab.id
                                 ? "bg-primary/10 text-primary font-medium"
@@ -1733,9 +1808,9 @@ export const Settings: React.FC<SettingsProps> = ({
                                 key={identity}
                                 type="text"
                                 defaultValue={identity}
-                                onBlur={(e) =>
-                                  handleIdentitySave(e.target.value)
-                                }
+                                onBlur={(e) => {
+                                  handleIdentitySave(e.target.value);
+                                }}
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter") {
                                     handleIdentitySave(
@@ -1755,7 +1830,9 @@ export const Settings: React.FC<SettingsProps> = ({
                             {identityEditable && gitUser && (
                               <button
                                 onClick={handleUseGitName}
-                                onMouseDown={(e) => e.preventDefault()}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                }}
                                 className="bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground rounded-lg p-2 transition-colors"
                                 title={`Use git identity: ${gitUser}`}
                               >
@@ -1765,7 +1842,9 @@ export const Settings: React.FC<SettingsProps> = ({
                             {identityEditable && (
                               <button
                                 onClick={handleRegenerateIdentity}
-                                onMouseDown={(e) => e.preventDefault()}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                }}
                                 className="bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground rounded-lg p-2 transition-colors"
                                 title="Regenerate random identity"
                               >
@@ -1794,13 +1873,15 @@ export const Settings: React.FC<SettingsProps> = ({
                             <div className="border-border border-t" />
                             <ToggleSwitch
                               checked={updateChecksOn}
-                              onChange={(v) => updateCheckSetting.onChange(v)}
+                              onChange={(v) => {
+                                updateCheckSetting.onChange(v);
+                              }}
                               disabled={updateCheckSetting.env !== undefined}
                               label="Tell me when a new version is out"
                               description={
-                                updateCheckSetting.env !== undefined
-                                  ? "Set by PLANNOTATOR_UPDATE_CHECK in your environment."
-                                  : "This computer asks GitHub once a day, never your browser. Off makes no request at all."
+                                updateCheckSetting.env === undefined
+                                  ? "This computer asks GitHub once a day, never your browser. Off makes no request at all."
+                                  : "Set by PLANNOTATOR_UPDATE_CHECK in your environment."
                               }
                             />
                           </>
@@ -1817,18 +1898,20 @@ export const Settings: React.FC<SettingsProps> = ({
                                 (autoUpdateSetting.env ?? autoUpdate) &&
                                 updateChecksOn
                               }
-                              onChange={(v) => configStore.set("autoUpdate", v)}
+                              onChange={(v) => {
+                                configStore.set("autoUpdate", v);
+                              }}
                               disabled={
                                 autoUpdateSetting.env !== undefined ||
                                 !updateChecksOn
                               }
                               label="Keep Plannotator up to date"
                               description={
-                                autoUpdateSetting.env !== undefined
-                                  ? "Set by PLANNOTATOR_AUTO_UPDATE in your environment."
-                                  : !updateChecksOn
-                                    ? "Needs update checks (above)."
-                                    : "Installs new releases in the background, at most once a day, never while another review is open."
+                                autoUpdateSetting.env === undefined
+                                  ? updateChecksOn
+                                    ? "Installs new releases in the background, at most once a day, never while another review is open."
+                                    : "Needs update checks (above)."
+                                  : "Set by PLANNOTATOR_AUTO_UPDATE in your environment."
                               }
                             />
                           </>
@@ -1873,9 +1956,9 @@ export const Settings: React.FC<SettingsProps> = ({
                                 role="switch"
                                 aria-checked={webmcpTools}
                                 aria-label="Agent tools"
-                                onClick={() =>
-                                  setWebMcpToolsEnabled(!webmcpTools)
-                                }
+                                onClick={() => {
+                                  setWebMcpToolsEnabled(!webmcpTools);
+                                }}
                                 className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                                   webmcpTools ? "bg-primary" : "bg-muted"
                                 }`}
@@ -1907,11 +1990,11 @@ export const Settings: React.FC<SettingsProps> = ({
                               </div>
                               <select
                                 value={permissionMode}
-                                onChange={(e) =>
+                                onChange={(e) => {
                                   handlePermissionModeChange(
                                     e.target.value as PermissionMode
-                                  )
-                                }
+                                  );
+                                }}
                                 className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
                               >
                                 {PERMISSION_MODE_OPTIONS.map((option) => (
@@ -2019,12 +2102,12 @@ export const Settings: React.FC<SettingsProps> = ({
                                       customName &&
                                       availableAgents.length > 0
                                     ) {
-                                      if (!validateAgent(customName)) {
+                                      if (validateAgent(customName)) {
+                                        setAgentWarning(null);
+                                      } else {
                                         setAgentWarning(
                                           `Agent "${customName}" not found in OpenCode. It may cause errors.`
                                         );
-                                      } else {
-                                        setAgentWarning(null);
                                       }
                                     } else {
                                       setAgentWarning(null);
@@ -2068,9 +2151,9 @@ export const Settings: React.FC<SettingsProps> = ({
                               <SegmentedControl
                                 options={AGENT_TERMINAL_SIDE_OPTIONS}
                                 value={agentTerminalSide}
-                                onChange={(v) =>
-                                  configStore.set("agentTerminalSide", v)
-                                }
+                                onChange={(v) => {
+                                  configStore.set("agentTerminalSide", v);
+                                }}
                               />
                               {agentTerminalSide === "hidden" && (
                                 <div className="text-muted-foreground/70 text-[10px]">
@@ -2156,11 +2239,11 @@ export const Settings: React.FC<SettingsProps> = ({
                           <button
                             role="switch"
                             aria-checked={uiPrefs.tocEnabled}
-                            onClick={() =>
+                            onClick={() => {
                               handleUIPrefsChange({
                                 tocEnabled: !uiPrefs.tocEnabled,
-                              })
-                            }
+                              });
+                            }}
                             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                               uiPrefs.tocEnabled ? "bg-primary" : "bg-muted"
                             }`}
@@ -2190,12 +2273,12 @@ export const Settings: React.FC<SettingsProps> = ({
                           <button
                             role="switch"
                             aria-checked={uiPrefs.stickyActionsEnabled}
-                            onClick={() =>
+                            onClick={() => {
                               handleUIPrefsChange({
                                 stickyActionsEnabled:
                                   !uiPrefs.stickyActionsEnabled,
-                              })
-                            }
+                              });
+                            }}
                             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                               uiPrefs.stickyActionsEnabled
                                 ? "bg-primary"
@@ -2227,9 +2310,9 @@ export const Settings: React.FC<SettingsProps> = ({
                           <button
                             role="switch"
                             aria-checked={gridEnabled}
-                            onClick={() =>
-                              configStore.set("gridEnabled", !gridEnabled)
-                            }
+                            onClick={() => {
+                              configStore.set("gridEnabled", !gridEnabled);
+                            }}
                             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${gridEnabled ? "bg-primary" : "bg-muted"}`}
                           >
                             <span
@@ -2255,9 +2338,9 @@ export const Settings: React.FC<SettingsProps> = ({
                             {DIAGRAM_SHADOW_OPTIONS.map((value) => (
                               <button
                                 key={value}
-                                onClick={() =>
-                                  configStore.set("diagramShadow", value)
-                                }
+                                onClick={() => {
+                                  configStore.set("diagramShadow", value);
+                                }}
                                 aria-pressed={diagramShadow === value}
                                 className={`flex-1 rounded-md px-3 py-1.5 text-xs transition-colors ${
                                   diagramShadow === value
@@ -2291,9 +2374,9 @@ export const Settings: React.FC<SettingsProps> = ({
                             {PLAN_WIDTH_OPTIONS.map((opt) => (
                               <button
                                 key={opt.id}
-                                onClick={() =>
-                                  handleUIPrefsChange({ planWidth: opt.id })
-                                }
+                                onClick={() => {
+                                  handleUIPrefsChange({ planWidth: opt.id });
+                                }}
                                 className={`flex-1 rounded-md px-3 py-1.5 text-xs transition-colors ${
                                   uiPrefs.planWidth === opt.id
                                     ? "bg-background text-foreground font-medium shadow-sm"
@@ -2411,7 +2494,9 @@ export const Settings: React.FC<SettingsProps> = ({
                           <button
                             role="switch"
                             aria-checked={taterMode}
-                            onClick={() => onTaterModeChange(!taterMode)}
+                            onClick={() => {
+                              onTaterModeChange(!taterMode);
+                            }}
                             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                               taterMode ? "bg-primary" : "bg-muted"
                             }`}
@@ -2447,11 +2532,11 @@ export const Settings: React.FC<SettingsProps> = ({
                                 <button
                                   role="switch"
                                   aria-checked={planSave.enabled}
-                                  onClick={() =>
+                                  onClick={() => {
                                     handlePlanSaveChange({
                                       enabled: !planSave.enabled,
-                                    })
-                                  }
+                                    });
+                                  }}
                                   className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                                     planSave.enabled ? "bg-primary" : "bg-muted"
                                   }`}
@@ -2474,11 +2559,11 @@ export const Settings: React.FC<SettingsProps> = ({
                                   <input
                                     type="text"
                                     value={planSave.customPath || ""}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
                                       handlePlanSaveChange({
                                         customPath: e.target.value || null,
-                                      })
-                                    }
+                                      });
+                                    }}
                                     placeholder="Leave empty for default"
                                     className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
                                   />
@@ -2505,11 +2590,11 @@ export const Settings: React.FC<SettingsProps> = ({
                           </div>
                           <select
                             value={defaultNotesApp}
-                            onChange={(e) =>
+                            onChange={(e) => {
                               handleDefaultNotesAppChange(
                                 e.target.value as DefaultNotesApp
-                              )
-                            }
+                              );
+                            }}
                             className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 text-sm focus:ring-1 focus:outline-none"
                           >
                             <option value="ask">Ask each time</option>
@@ -2543,7 +2628,9 @@ export const Settings: React.FC<SettingsProps> = ({
                             Integrations
                           </div>
                           <button
-                            onClick={() => setActiveTab("obsidian")}
+                            onClick={() => {
+                              setActiveTab("obsidian");
+                            }}
                             className="bg-muted/50 hover:bg-muted group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors"
                           >
                             <span className="text-foreground">Obsidian</span>
@@ -2569,7 +2656,9 @@ export const Settings: React.FC<SettingsProps> = ({
                             </span>
                           </button>
                           <button
-                            onClick={() => setActiveTab("bear")}
+                            onClick={() => {
+                              setActiveTab("bear");
+                            }}
                             className="bg-muted/50 hover:bg-muted group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors"
                           >
                             <span className="text-foreground">Bear Notes</span>
@@ -2595,7 +2684,9 @@ export const Settings: React.FC<SettingsProps> = ({
                             </span>
                           </button>
                           <button
-                            onClick={() => setActiveTab("octarine")}
+                            onClick={() => {
+                              setActiveTab("octarine");
+                            }}
                             className="bg-muted/50 hover:bg-muted group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors"
                           >
                             <span className="text-foreground">Octarine</span>
@@ -2633,15 +2724,15 @@ export const Settings: React.FC<SettingsProps> = ({
                         vimModeEnabled={vimModeEnabled}
                         vimHudEnabled={vimHudEnabled}
                         vimHudKeyPanelEnabled={vimHudKeyPanelEnabled}
-                        onVimModeChange={(enabled) =>
-                          configStore.set("vimModeEnabled", enabled)
-                        }
-                        onVimHudChange={(enabled) =>
-                          configStore.set("vimHudEnabled", enabled)
-                        }
-                        onVimHudKeyPanelChange={(enabled) =>
-                          configStore.set("vimHudKeyPanelEnabled", enabled)
-                        }
+                        onVimModeChange={(enabled) => {
+                          configStore.set("vimModeEnabled", enabled);
+                        }}
+                        onVimHudChange={(enabled) => {
+                          configStore.set("vimHudEnabled", enabled);
+                        }}
+                        onVimHudKeyPanelChange={(enabled) => {
+                          configStore.set("vimHudKeyPanelEnabled", enabled);
+                        }}
                       />
                     )}
 
@@ -2682,11 +2773,11 @@ export const Settings: React.FC<SettingsProps> = ({
                           <button
                             role="switch"
                             aria-checked={fileBrowserSettings.enabled}
-                            onClick={() =>
+                            onClick={() => {
                               handleFileBrowserChange({
                                 enabled: !fileBrowserSettings.enabled,
-                              })
-                            }
+                              });
+                            }}
                             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                               fileBrowserSettings.enabled
                                 ? "bg-primary"
@@ -2725,14 +2816,14 @@ export const Settings: React.FC<SettingsProps> = ({
                                       {dir}
                                     </div>
                                     <button
-                                      onClick={() =>
+                                      onClick={() => {
                                         handleFileBrowserChange({
                                           directories:
                                             fileBrowserSettings.directories.filter(
                                               (d) => d !== dir
                                             ),
-                                        })
-                                      }
+                                        });
+                                      }}
                                       className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded p-1.5 opacity-0 transition-colors group-hover:opacity-100"
                                       title="Remove directory"
                                     >
@@ -2764,11 +2855,13 @@ export const Settings: React.FC<SettingsProps> = ({
                                 <input
                                   type="text"
                                   value={newDirPath}
-                                  onChange={(e) =>
-                                    setNewDirPath(e.target.value)
-                                  }
+                                  onChange={(e) => {
+                                    setNewDirPath(e.target.value);
+                                  }}
                                   onKeyDown={(e) => {
-                                    if (e.key === "Enter") addDirectory();
+                                    if (e.key === "Enter") {
+                                      addDirectory();
+                                    }
                                   }}
                                   placeholder="/path/to/directory"
                                   className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 flex-1 rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
@@ -2811,11 +2904,11 @@ export const Settings: React.FC<SettingsProps> = ({
                           <button
                             role="switch"
                             aria-checked={obsidian.enabled}
-                            onClick={() =>
+                            onClick={() => {
                               handleObsidianChange({
                                 enabled: !obsidian.enabled,
-                              })
-                            }
+                              });
+                            }}
                             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                               obsidian.enabled ? "bg-primary" : "bg-muted"
                             }`}
@@ -2848,11 +2941,11 @@ export const Settings: React.FC<SettingsProps> = ({
                                     <>
                                       <select
                                         value={obsidian.vaultPath}
-                                        onChange={(e) =>
+                                        onChange={(e) => {
                                           handleObsidianChange({
                                             vaultPath: e.target.value,
-                                          })
-                                        }
+                                          });
+                                        }}
                                         className="bg-muted focus:ring-primary/50 w-full cursor-pointer rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
                                       >
                                         {detectedVaults.map((vault) => (
@@ -2869,11 +2962,11 @@ export const Settings: React.FC<SettingsProps> = ({
                                         <input
                                           type="text"
                                           value={obsidian.customPath || ""}
-                                          onChange={(e) =>
+                                          onChange={(e) => {
                                             handleObsidianChange({
                                               customPath: e.target.value,
-                                            })
-                                          }
+                                            });
+                                          }}
                                           placeholder="/path/to/vault"
                                           className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 mt-2 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
                                         />
@@ -2883,11 +2976,11 @@ export const Settings: React.FC<SettingsProps> = ({
                                     <input
                                       type="text"
                                       value={obsidian.vaultPath}
-                                      onChange={(e) =>
+                                      onChange={(e) => {
                                         handleObsidianChange({
                                           vaultPath: e.target.value,
-                                        })
-                                      }
+                                        });
+                                      }}
                                       placeholder="/path/to/vault"
                                       className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
                                     />
@@ -2901,11 +2994,11 @@ export const Settings: React.FC<SettingsProps> = ({
                                   <input
                                     type="text"
                                     value={obsidian.folder}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
                                       handleObsidianChange({
                                         folder: e.target.value,
-                                      })
-                                    }
+                                      });
+                                    }}
                                     placeholder="plannotator"
                                     className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
                                   />
@@ -2919,12 +3012,12 @@ export const Settings: React.FC<SettingsProps> = ({
                                 <input
                                   type="text"
                                   value={obsidian.filenameFormat || ""}
-                                  onChange={(e) =>
+                                  onChange={(e) => {
                                     handleObsidianChange({
                                       filenameFormat:
                                         e.target.value || undefined,
-                                    })
-                                  }
+                                    });
+                                  }}
                                   placeholder={DEFAULT_FILENAME_FORMAT}
                                   className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
                                 />
@@ -2998,18 +3091,18 @@ export const Settings: React.FC<SettingsProps> = ({
                                       ),
                                       ampm: h24 >= 12 ? "pm" : "am",
                                     };
-                                    let preview =
-                                      fmt.replace(
-                                        /\{(\w+)\}/g,
-                                        (m, k) => vars[k] ?? m
-                                      ) + ".md";
-                                    if (obsidian.filenameSeparator === "dash")
-                                      preview = preview.replace(/ /g, "-");
-                                    else if (
+                                    let preview = `${fmt.replaceAll(
+                                      /\{(\w+)\}/g,
+                                      (m, k) => vars[k] ?? m
+                                    )}.md`;
+                                    if (obsidian.filenameSeparator === "dash") {
+                                      preview = preview.replaceAll(" ", "-");
+                                    } else if (
                                       obsidian.filenameSeparator ===
                                       "underscore"
-                                    )
-                                      preview = preview.replace(/ /g, "_");
+                                    ) {
+                                      preview = preview.replaceAll(" ", "_");
+                                    }
                                     return preview;
                                   })()}
                                 </div>
@@ -3021,14 +3114,14 @@ export const Settings: React.FC<SettingsProps> = ({
                                 </label>
                                 <select
                                   value={obsidian.filenameSeparator || "space"}
-                                  onChange={(e) =>
+                                  onChange={(e) => {
                                     handleObsidianChange({
                                       filenameSeparator: e.target.value as
                                         | "space"
                                         | "dash"
                                         | "underscore",
-                                    })
-                                  }
+                                    });
+                                  }}
                                   className="bg-muted focus:ring-primary/50 w-full rounded-lg px-3 py-2 text-xs focus:ring-1 focus:outline-none"
                                 >
                                   <option value="space">
@@ -3087,11 +3180,11 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                                     <button
                                       role="switch"
                                       aria-checked={obsidian.autoSave}
-                                      onClick={() =>
+                                      onClick={() => {
                                         handleObsidianChange({
                                           autoSave: !obsidian.autoSave,
-                                        })
-                                      }
+                                        });
+                                      }}
                                       className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
                                         obsidian.autoSave
                                           ? "bg-primary"
@@ -3123,12 +3216,12 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                                 <button
                                   role="switch"
                                   aria-checked={obsidian.vaultBrowserEnabled}
-                                  onClick={() =>
+                                  onClick={() => {
                                     handleObsidianChange({
                                       vaultBrowserEnabled:
                                         !obsidian.vaultBrowserEnabled,
-                                    })
-                                  }
+                                    });
+                                  }}
                                   className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
                                     obsidian.vaultBrowserEnabled
                                       ? "bg-primary"
@@ -3167,9 +3260,9 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                           <button
                             role="switch"
                             aria-checked={bear.enabled}
-                            onClick={() =>
-                              handleBearChange({ enabled: !bear.enabled })
-                            }
+                            onClick={() => {
+                              handleBearChange({ enabled: !bear.enabled });
+                            }}
                             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                               bear.enabled ? "bg-primary" : "bg-muted"
                             }`}
@@ -3190,16 +3283,16 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                               <input
                                 type="text"
                                 value={bear.customTags}
-                                onChange={(e) =>
+                                onChange={(e) => {
                                   handleBearChange({
                                     customTags: e.target.value,
-                                  })
-                                }
-                                onBlur={(e) =>
+                                  });
+                                }}
+                                onBlur={(e) => {
                                   handleBearChange({
                                     customTags: normalizeTags(e.target.value),
-                                  })
-                                }
+                                  });
+                                }}
                                 placeholder="plan, work"
                                 className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
                               />
@@ -3214,13 +3307,13 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                               </label>
                               <select
                                 value={bear.tagPosition}
-                                onChange={(e) =>
+                                onChange={(e) => {
                                   handleBearChange({
                                     tagPosition: e.target.value as
                                       | "prepend"
                                       | "append",
-                                  })
-                                }
+                                  });
+                                }}
                                 className="bg-muted focus:ring-primary/50 w-full rounded-lg px-3 py-2 text-xs focus:ring-1 focus:outline-none"
                               >
                                 <option value="append">
@@ -3249,11 +3342,11 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                                   <button
                                     role="switch"
                                     aria-checked={bear.autoSave}
-                                    onClick={() =>
+                                    onClick={() => {
                                       handleBearChange({
                                         autoSave: !bear.autoSave,
-                                      })
-                                    }
+                                      });
+                                    }}
                                     className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
                                       bear.autoSave ? "bg-primary" : "bg-muted"
                                     }`}
@@ -3289,11 +3382,11 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                           <button
                             role="switch"
                             aria-checked={octarine.enabled}
-                            onClick={() =>
+                            onClick={() => {
                               handleOctarineChange({
                                 enabled: !octarine.enabled,
-                              })
-                            }
+                              });
+                            }}
                             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                               octarine.enabled ? "bg-primary" : "bg-muted"
                             }`}
@@ -3316,11 +3409,11 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                               <input
                                 type="text"
                                 value={octarine.workspace}
-                                onChange={(e) =>
+                                onChange={(e) => {
                                   handleOctarineChange({
                                     workspace: e.target.value,
-                                  })
-                                }
+                                  });
+                                }}
                                 placeholder="My Workspace"
                                 className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
                               />
@@ -3335,11 +3428,11 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                               <input
                                 type="text"
                                 value={octarine.folder}
-                                onChange={(e) =>
+                                onChange={(e) => {
                                   handleOctarineChange({
                                     folder: e.target.value,
-                                  })
-                                }
+                                  });
+                                }}
                                 placeholder="plannotator"
                                 className="bg-muted placeholder:text-muted-foreground/50 focus:ring-primary/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-1 focus:outline-none"
                               />
@@ -3373,11 +3466,11 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
                                   <button
                                     role="switch"
                                     aria-checked={octarine.autoSave}
-                                    onClick={() =>
+                                    onClick={() => {
                                       handleOctarineChange({
                                         autoSave: !octarine.autoSave,
-                                      })
-                                    }
+                                      });
+                                    }}
                                     className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
                                       octarine.autoSave
                                         ? "bg-primary"
@@ -3413,7 +3506,9 @@ tags: [${mode === "annotate" ? "plannotator" : "plan"}, ...]
             <div className="flex-1" />
             <div
               className="bg-card border-primary/30 pointer-events-auto flex max-h-[35vh] w-full flex-col overflow-hidden border-t-2 shadow-[0_-4px_20px_rgba(0,0,0,0.4)]"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+              }}
             >
               <div className="border-border flex flex-shrink-0 items-center justify-between border-b px-4 py-2.5">
                 <span className="text-muted-foreground text-xs font-medium">

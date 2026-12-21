@@ -32,7 +32,9 @@ const MENU_GAP_PX = 4;
 export function mentionAnchorOf(
   element: HTMLElement | null
 ): MentionAnchor | null {
-  if (element === null) return null;
+  if (element === null) {
+    return null;
+  }
   const rect = element.getBoundingClientRect();
   return {
     top: rect.top,
@@ -101,8 +103,12 @@ export function MentionPicker({
   readonly onPick: (person: MentionPerson) => void;
   readonly onHover: (index: number) => void;
 }) {
-  if (anchor === null || typeof document === "undefined") return null;
-  if (people.length === 0 && !emptyNotice) return null;
+  if (anchor === null || typeof document === "undefined") {
+    return null;
+  }
+  if (people.length === 0 && !emptyNotice) {
+    return null;
+  }
   const above = anchor.top >= MENU_MAX_PX + MENU_GAP_PX;
   const style = above
     ? { bottom: window.innerHeight - anchor.top + MENU_GAP_PX }
@@ -152,7 +158,9 @@ export function MentionPicker({
               event.preventDefault();
               onPick(person);
             }}
-            onMouseEnter={() => onHover(index)}
+            onMouseEnter={() => {
+              onHover(index);
+            }}
             className={`flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left text-xs transition-colors ${
               active === index
                 ? "bg-muted text-foreground"

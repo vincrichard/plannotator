@@ -5,8 +5,8 @@
 import {
   indexQuestionBlocks,
   QUESTION_ANSWER_ANNOTATION_PREFIX,
-  type QuestionSourceBlock,
 } from "@plannotator/shared/question-block";
+import type { QuestionSourceBlock } from "@plannotator/shared/question-block";
 
 interface AnnotationLike {
   questionAnswer?: unknown;
@@ -30,7 +30,7 @@ export const isQuestionAnswerRow = (annotation: {
  * the same object when nothing changes. Non-answers pass through untouched.
  */
 export const questionAnswerRemapper = (
-  blocks: ReadonlyArray<QuestionSourceBlock>
+  blocks: readonly QuestionSourceBlock[]
 ) => {
   const blockByKey = new Map(
     indexQuestionBlocks(blocks).map((q) => [q.question.key, q.blockId])
@@ -38,7 +38,9 @@ export const questionAnswerRemapper = (
   return <T extends { id: string; blockId: string; questionAnswer?: unknown }>(
     annotation: T
   ): T => {
-    if (!isQuestionAnswerRow(annotation)) return annotation;
+    if (!isQuestionAnswerRow(annotation)) {
+      return annotation;
+    }
     const key = (annotation.questionAnswer as { key?: unknown } | undefined)
       ?.key;
     const blockId = typeof key === "string" ? (blockByKey.get(key) ?? "") : "";
@@ -50,11 +52,16 @@ export const questionAnswerRemapper = (
 
 /** How many of these annotations are question answers. */
 export const countQuestionAnswers = (
-  lists: Iterable<ReadonlyArray<AnnotationLike>>
+  lists: Iterable<readonly AnnotationLike[]>
 ): number => {
   let count = 0;
-  for (const list of lists)
-    for (const a of list) if (a.questionAnswer != null) count++;
+  for (const list of lists) {
+    for (const a of list) {
+      if (a.questionAnswer != null) {
+        count++;
+      }
+    }
+  }
   return count;
 };
 
@@ -111,11 +118,15 @@ export const describeFeedbackLoss = (
   const answers = Math.min(Math.max(answerCount, 0), annotationCount);
   const others = annotationCount - answers;
   const parts = [
-    answers > 0 ? `${answers} answer${answers !== 1 ? "s" : ""}` : "",
-    others > 0 ? `${others} annotation${others !== 1 ? "s" : ""}` : "",
+    answers > 0 ? `${answers} answer${answers === 1 ? "" : "s"}` : "",
+    others > 0 ? `${others} annotation${others === 1 ? "" : "s"}` : "",
     hasDirectEdits ? "direct edits" : "",
   ].filter(Boolean);
-  if (parts.length === 0) return "feedback";
-  if (parts.length === 1) return parts[0];
+  if (parts.length === 0) {
+    return "feedback";
+  }
+  if (parts.length === 1) {
+    return parts[0];
+  }
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 };

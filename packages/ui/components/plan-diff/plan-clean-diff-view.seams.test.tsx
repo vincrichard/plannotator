@@ -9,15 +9,13 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { computePlanDiff } from "../../utils/plan-diff-engine";
-import {
-  PlanCleanDiffView,
-  type PlanDiffBlockRenderer,
-} from "./plan-clean-diff-view";
+import { PlanCleanDiffView } from "./plan-clean-diff-view";
+import type { PlanDiffBlockRenderer } from "./plan-clean-diff-view";
 
 const hasDom = typeof document !== "undefined";
 
@@ -35,7 +33,7 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
 
   async function render(node: React.ReactElement): Promise<HTMLElement> {
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
     roots.push(root);
     hosts.push(host);
@@ -46,8 +44,14 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
   }
 
   afterEach(async () => {
-    for (const root of roots) await act(async () => root.unmount());
-    for (const host of hosts) host.remove();
+    for (const root of roots) {
+      await act(async () => {
+        root.unmount();
+      });
+    }
+    for (const host of hosts) {
+      host.remove();
+    }
     roots = [];
     hosts = [];
   });
@@ -59,15 +63,15 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
     );
     expect(el.querySelector("[data-plan-diff-gutter]")).toBeNull();
     expect(el.querySelector("[data-plan-diff-fold]")).toBeNull();
-    const unchanged = el.querySelector(".plan-diff-unchanged")!;
+    const unchanged = el.querySelector(".plan-diff-unchanged");
     expect(unchanged.className).toBe(
       "plan-diff-unchanged opacity-60 hover:opacity-100 transition-opacity"
     );
     // Every block renders directly under the list (no gutter wrappers).
-    const root = el.firstElementChild!;
+    const root = el.firstElementChild;
     expect(root.className).toBe("space-y-1");
     expect(
-      Array.from(root.children).every(
+      [...root.children].every(
         (child) => !child.querySelector(":scope > [data-plan-diff-gutter]")
       )
     ).toBe(true);
@@ -85,15 +89,15 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
     const el = await render(
       <PlanCleanDiffView blocks={blocks} wordLevel={false} lineGutter />
     );
-    const labels = Array.from(
-      el.querySelectorAll("[data-plan-diff-gutter]")
-    ).map((g) => Array.from(g.children).map((line) => line.textContent));
+    const labels = [...el.querySelectorAll("[data-plan-diff-gutter]")].map(
+      (g) => [...g.children].map((line) => line.textContent)
+    );
     // Intro (1), modified block (new 3–7 over old 3–5): what diffLines paired.
     expect(labels[0]).toEqual(["1"]);
     expect(labels.some((l) => l.some((line) => line?.startsWith("old ")))).toBe(
       true
     );
-    const gutter = el.querySelector("[data-plan-diff-gutter]")!;
+    const gutter = el.querySelector("[data-plan-diff-gutter]");
     expect(gutter.getAttribute("aria-hidden")).toBe("true");
     // Excluded from annotation quotes and never selectable.
     expect(gutter.classList.contains("annotation-exclude")).toBe(true);
@@ -103,9 +107,9 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
   test("a removed block is labelled with its old lines", async () => {
     const { blocks } = computePlanDiff("Keep.\n\nDrop me.\n", "Keep.\n");
     const el = await render(<PlanCleanDiffView blocks={blocks} lineGutter />);
-    const texts = Array.from(
-      el.querySelectorAll("[data-plan-diff-gutter]")
-    ).map((g) => g.textContent);
+    const texts = [...el.querySelectorAll("[data-plan-diff-gutter]")].map(
+      (g) => g.textContent
+    );
     expect(texts).toContain("old 3");
   });
 
@@ -119,7 +123,7 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
         lineGutter
       />
     );
-    const row = el.querySelector<HTMLButtonElement>("[data-plan-diff-fold]")!;
+    const row = el.querySelector<HTMLButtonElement>("[data-plan-diff-fold]");
     expect(row).not.toBeNull();
     expect(row.getAttribute("aria-expanded")).toBe("false");
     expect(row.textContent).toContain("unchanged sections");
@@ -129,13 +133,17 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
     // Context next to the change stays visible.
     expect(el.textContent).toContain("Text 5.");
 
-    await act(async () => row.click());
+    await act(async () => {
+      row.click();
+    });
     expect(el.textContent).toContain("Text 1.");
-    const hide = el.querySelector<HTMLButtonElement>("[data-plan-diff-fold]")!;
+    const hide = el.querySelector<HTMLButtonElement>("[data-plan-diff-fold]");
     expect(hide.getAttribute("aria-expanded")).toBe("true");
     expect(hide.textContent).toMatch(/^Hide \d+ unchanged sections$/);
 
-    await act(async () => hide.click());
+    await act(async () => {
+      hide.click();
+    });
     expect(el.textContent).not.toContain("Text 1.");
   });
 
@@ -170,7 +178,7 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
     const el = await render(
       <PlanCleanDiffView blocks={blocks} unchangedClassName="opacity-80" />
     );
-    expect(el.querySelector(".plan-diff-unchanged")!.className).toBe(
+    expect(el.querySelector(".plan-diff-unchanged").className).toBe(
       "plan-diff-unchanged opacity-80"
     );
   });

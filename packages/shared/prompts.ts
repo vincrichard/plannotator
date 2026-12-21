@@ -1,8 +1,5 @@
-import {
-  loadConfig,
-  type PlannotatorConfig,
-  type PromptRuntime,
-} from "./config";
+import { loadConfig } from "./config";
+import type { PlannotatorConfig, PromptRuntime } from "./config";
 
 // ─── Template engine ─────────────────────────────────────────────────────────
 
@@ -10,9 +7,9 @@ export function resolveTemplate(
   template: string,
   vars: Record<string, string | undefined>
 ): string {
-  return template.replace(/\{\{(\w+)\}\}/g, (match, key) => {
+  return template.replaceAll(/\{\{(\w+)\}\}/g, (match, key) => {
     const val = vars[key];
-    return val !== undefined ? val : match;
+    return val === undefined ? match : val;
   });
 }
 
@@ -40,7 +37,9 @@ export function buildPlanFileRule(
   toolName: string,
   planFilePath?: string
 ): string {
-  if (!planFilePath) return "";
+  if (!planFilePath) {
+    return "";
+  }
   return `- Your plan is saved at: ${planFilePath}\n  You can edit this file to make targeted changes, then pass its path to ${toolName}.\n`;
 }
 
@@ -111,7 +110,9 @@ interface PromptLookupOptions {
 }
 
 function normalizePrompt(prompt: unknown): string | undefined {
-  if (typeof prompt !== "string") return undefined;
+  if (typeof prompt !== "string") {
+    return undefined;
+  }
   return prompt.trim() ? prompt : undefined;
 }
 

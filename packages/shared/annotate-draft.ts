@@ -30,8 +30,8 @@
  * Runtime-agnostic: node:fs via draft.ts only. Vendored to Pi.
  */
 
-import { realpathSync, statSync } from "fs";
-import { isAbsolute, resolve as resolvePath } from "path";
+import { realpathSync, statSync } from "node:fs";
+import { isAbsolute, resolve as resolvePath } from "node:path";
 
 import {
   contentHash,
@@ -45,9 +45,11 @@ import {
   loadReviewDraft,
   reviewDraftState,
   saveReviewDraft,
-  type ReviewDraftKeys,
-  type ReviewDraftLoadResult,
-  type ReviewDraftState,
+} from "./review-draft";
+import type {
+  ReviewDraftKeys,
+  ReviewDraftLoadResult,
+  ReviewDraftState,
 } from "./review-draft";
 
 /** Stable draft key for a local file, by absolute path. */
@@ -118,9 +120,12 @@ function hasOtherContent(stored: Record<string, unknown>): boolean {
 
 function parseDocumentWrites(body: unknown): DocumentWrite[] | string {
   const list = (body as { documents?: unknown } | null)?.documents;
-  if (!Array.isArray(list)) return "documents must be an array";
-  if (list.length > MAX_DRAFT_DOCUMENTS_PER_WRITE)
+  if (!Array.isArray(list)) {
+    return "documents must be an array";
+  }
+  if (list.length > MAX_DRAFT_DOCUMENTS_PER_WRITE) {
     return `at most ${MAX_DRAFT_DOCUMENTS_PER_WRITE} documents per write`;
+  }
   const writes: DocumentWrite[] = [];
   for (const entry of list) {
     const e = entry as {
@@ -169,18 +174,23 @@ export function createAnnotateDraftSession(
   const resolveDocumentPath = (
     raw: unknown
   ): { path: string } | { status: 400 | 403; error: string } => {
-    if (typeof raw !== "string" || raw.length === 0)
+    if (typeof raw !== "string" || raw.length === 0) {
       return { status: 400, error: "Missing path" };
+    }
     const path = canonicalDocumentPath(raw);
-    if (!path) return { status: 400, error: "Not an existing file" };
+    if (!path) {
+      return { status: 400, error: "Not an existing file" };
+    }
     // The root file's own path key is the session draft itself (one writer).
-    if (rootPath && path === rootPath)
+    if (rootPath && path === rootPath) {
       return {
         status: 403,
         error: "The session's own file is saved with the session draft",
       };
-    if (!documents?.isAllowed(path))
+    }
+    if (!documents?.isAllowed(path)) {
       return { status: 403, error: "Path not allowed" };
+    }
     return { path };
   };
 
@@ -196,7 +206,9 @@ export function createAnnotateDraftSession(
 
     load(): ReviewDraftLoadResult {
       const result = loadReviewDraft(keys);
-      if (!result.found) return result;
+      if (!result.found) {
+        return result;
+      }
       // `patchChanged` is review vocabulary; an annotate client re-anchors
       // every comment by text on restore whatever the flag says.
       const { patchChanged: _changed, ...draft } = result.draft;
@@ -205,7 +217,9 @@ export function createAnnotateDraftSession(
 
     /** Returns false when the save was rejected (decided, stale generation, tombstone). */
     save(body: object): boolean {
-      if (settled) return false;
+      if (settled) {
+        return false;
+      }
       return saveReviewDraft(keys, body);
     },
 
@@ -258,7 +272,9 @@ export function createAnnotateDraftSession(
      * a closed tab must not delete the draft the agent close kept.
      */
     remove(draftGeneration?: number): void {
-      if (settled || agentClosed) return;
+      if (settled || agentClosed) {
+        return;
+      }
       deleteReviewDraft(keys, draftGeneration);
     },
 
@@ -269,7 +285,9 @@ export function createAnnotateDraftSession(
      */
     settle(draftGeneration?: number): void {
       deleteReviewDraft(keys, draftGeneration);
-      for (const path of coveredDocuments) clearDocumentCopy(path);
+      for (const path of coveredDocuments) {
+        clearDocumentCopy(path);
+      }
       coveredDocuments.clear();
       settled = true;
     },
@@ -296,17 +314,21 @@ export function createAnnotateDraftSession(
     countUnsent(count: (draft: unknown) => number): number {
       const loaded = loadReviewDraft(keys);
       let total = loaded.found ? count(loaded.draft) : 0;
-      for (const path of coveredDocuments)
+      for (const path of coveredDocuments) {
         total += count(loadDraft(annotateFileDraftKey(path)));
+      }
       return total;
     },
 
     /** GET one document's copy (`?path=`). */
     loadDocument(rawPath: unknown): DocumentDraftResult {
-      if (!documents) return { status: 404, body: { error: "Not available" } };
+      if (!documents) {
+        return { status: 404, body: { error: "Not available" } };
+      }
       const resolved = resolveDocumentPath(rawPath);
-      if ("error" in resolved)
+      if ("error" in resolved) {
         return { status: resolved.status, body: { error: resolved.error } };
+      }
       const stored = loadDraft(annotateFileDraftKey(resolved.path)) as Record<
         string,
         unknown
@@ -320,7 +342,9 @@ export function createAnnotateDraftSession(
       if (annotations.length === 0 && globalAttachments.length === 0) {
         return { status: 404, body: { found: false, error: "No draft" } };
       }
-      if (!settled) coveredDocuments.add(resolved.path);
+      if (!settled) {
+        coveredDocuments.add(resolved.path);
+      }
       return {
         status: 200,
         body: { found: true, annotations, globalAttachments },
@@ -329,23 +353,30 @@ export function createAnnotateDraftSession(
 
     /** POST `{ documents: [{ path, annotations, globalAttachments? }] }`. */
     saveDocuments(body: unknown): DocumentDraftResult {
-      if (!documents) return { status: 404, body: { error: "Not available" } };
-      if (settled)
+      if (!documents) {
+        return { status: 404, body: { error: "Not available" } };
+      }
+      if (settled) {
         return {
           status: 409,
           body: { ok: false, error: "The review is already decided" },
         };
+      }
       const writes = parseDocumentWrites(body);
-      if (typeof writes === "string")
+      if (typeof writes === "string") {
         return { status: 400, body: { ok: false, error: writes } };
+      }
       // A path this session may not write is skipped and reported; the
       // others are still written, so one odd document never costs the rest.
       const resolvedWrites: DocumentWrite[] = [];
       const rejected: string[] = [];
       for (const write of writes) {
         const resolved = resolveDocumentPath(write.path);
-        if ("error" in resolved) rejected.push(write.path);
-        else resolvedWrites.push({ ...write, path: resolved.path });
+        if ("error" in resolved) {
+          rejected.push(write.path);
+        } else {
+          resolvedWrites.push({ ...write, path: resolved.path });
+        }
       }
 
       let written = 0;
@@ -365,7 +396,9 @@ export function createAnnotateDraftSession(
         ) {
           continue;
         }
-        if (!stored && empty) continue;
+        if (!stored && empty) {
+          continue;
+        }
         // One above everything the key has seen (copy or tombstone), so the
         // write lands, and a single-file session that later loads this copy
         // resumes its own counter above it.
@@ -381,7 +414,9 @@ export function createAnnotateDraftSession(
         const kept: Record<string, unknown> = {};
         if (stored) {
           for (const [field, value] of Object.entries(stored)) {
-            if (!DOCUMENT_OWNED_FIELDS.has(field)) kept[field] = value;
+            if (!DOCUMENT_OWNED_FIELDS.has(field)) {
+              kept[field] = value;
+            }
           }
         }
         if (
@@ -419,7 +454,9 @@ export type AnnotateDraftSession = ReturnType<
  * directory).
  */
 export function canonicalDocumentPath(path: string): string | null {
-  if (!path || !isAbsolute(path)) return null;
+  if (!path || !isAbsolute(path)) {
+    return null;
+  }
   try {
     const real = realpathSync(resolvePath(path));
     return statSync(real).isFile() ? real : null;
@@ -440,8 +477,12 @@ export function annotateDraftFilePath(input: {
   mode: string;
   filePath: string;
 }): string | null {
-  if (input.mode !== "annotate") return null;
-  if (!input.filePath || /^https?:\/\//i.test(input.filePath)) return null;
+  if (input.mode !== "annotate") {
+    return null;
+  }
+  if (!input.filePath || /^https?:\/\//i.test(input.filePath)) {
+    return null;
+  }
   const resolved = resolvePath(input.filePath);
   return canonicalDocumentPath(resolved) ?? resolved;
 }

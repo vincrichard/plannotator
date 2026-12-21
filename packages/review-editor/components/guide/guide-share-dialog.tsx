@@ -47,8 +47,12 @@ interface GuideShareDialogProps {
 }
 
 export function formatShareBytes(bytes: number): string {
-  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
-  if (bytes >= 1_000) return `${Math.round(bytes / 1_000)} KB`;
+  if (bytes >= 1_000_000) {
+    return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  }
+  if (bytes >= 1000) {
+    return `${Math.round(bytes / 1000)} KB`;
+  }
   return `${bytes} B`;
 }
 
@@ -61,14 +65,17 @@ function serviceHost(serviceUrl: string): string {
 }
 
 function parseCreated(input: unknown): GuideShareCreated | null {
-  if (typeof input !== "object" || input === null) return null;
+  if (typeof input !== "object" || input === null) {
+    return null;
+  }
   const r = input as Record<string, unknown>;
   if (
     typeof r.id !== "string" ||
     typeof r.url !== "string" ||
     typeof r.deleteToken !== "string"
-  )
+  ) {
     return null;
+  }
   return {
     id: r.id,
     url: r.url,
@@ -88,7 +95,9 @@ async function readServerError(res: Response): Promise<string> {
     const data = (await res.json()) as unknown;
     if (typeof data === "object" && data !== null) {
       const message = (data as Record<string, unknown>).error;
-      if (typeof message === "string" && message.trim()) return message;
+      if (typeof message === "string" && message.trim()) {
+        return message;
+      }
     }
   } catch {
     // Not JSON (or empty). The status line is the best we have.
@@ -169,15 +178,21 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
   const host = serviceHost(existing && !created ? existing.url : serviceUrl);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
     setBusy(null);
     setError(null);
     // The checkbox describes the link once created, so it only resets with the form.
-    if (!created) setPublicPreview(false);
+    if (!created) {
+      setPublicPreview(false);
+    }
   }, [isOpen, created]);
 
   const handleCreate = async () => {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     setBusy("create");
     setError(null);
     try {
@@ -196,10 +211,10 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
         return;
       }
       onCreated(share);
-    } catch (err) {
+    } catch (error_) {
       setError(
-        err instanceof Error && err.message
-          ? err.message
+        error_ instanceof Error && error_.message
+          ? error_.message
           : "Could not reach the review server."
       );
     } finally {
@@ -208,7 +223,9 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
   };
 
   const handleRemove = async () => {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     setBusy("remove");
     setError(null);
     try {
@@ -220,10 +237,10 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
         return;
       }
       onRemoved();
-    } catch (err) {
+    } catch (error_) {
       setError(
-        err instanceof Error && err.message
-          ? err.message
+        error_ instanceof Error && error_.message
+          ? error_.message
           : "Could not reach the review server."
       );
     } finally {
@@ -237,7 +254,9 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
     <Dialog
       open={isOpen}
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open && !busy) {
+          onClose();
+        }
       }}
     >
       <DialogContent
@@ -340,7 +359,9 @@ export const GuideShareDialog: React.FC<GuideShareDialogProps> = ({
                 <input
                   type="checkbox"
                   checked={publicPreview}
-                  onChange={(e) => setPublicPreview(e.target.checked)}
+                  onChange={(e) => {
+                    setPublicPreview(e.target.checked);
+                  }}
                   className="border-border mt-0.5 rounded"
                   data-testid="guide-share-public"
                 />

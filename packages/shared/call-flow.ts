@@ -115,7 +115,7 @@ export interface CallFlowSnapshotSource {
   }): Promise<SnapshotPlan>;
 }
 
-export type CallFlowRuntime = {
+export interface CallFlowRuntime {
   nodePath: string;
   packageEntry: string;
   runtimeDir: string;
@@ -123,7 +123,7 @@ export type CallFlowRuntime = {
   installedLanguageIds: CallFlowLanguageId[];
   managed: boolean;
   version: string;
-};
+}
 
 export type CallFlowRuntimeResolution =
   | { ok: true; runtime: CallFlowRuntime }
@@ -228,8 +228,9 @@ function getLanguagePackageRoot(
   runtimeDir: string,
   language: CallFlowLanguageDefinition
 ): string {
-  if (language.kind === "core")
+  if (language.kind === "core") {
     return join(runtimeDir, "node_modules", "tree-sitter-typescript");
+  }
   return join(
     getCallFlowGrammarCacheDir(runtimeDir),
     "node_modules",
@@ -254,7 +255,7 @@ function packHasCommittedLock(
 ): boolean {
   try {
     const installed: unknown = JSON.parse(
-      readFileSync(getLanguageLockMarker(runtimeDir, id), "utf8")
+      readFileSync(getLanguageLockMarker(runtimeDir, id), "utf-8")
     );
     return (
       JSON.stringify(installed) === JSON.stringify(CALL_FLOW_PACK_LOCKS[id])
@@ -270,7 +271,7 @@ function installDirHasCommittedPackLock(
 ): boolean {
   try {
     const installed: unknown = JSON.parse(
-      readFileSync(join(installDir, "package-lock.json"), "utf8")
+      readFileSync(join(installDir, "package-lock.json"), "utf-8")
     );
     return (
       JSON.stringify(installed) === JSON.stringify(CALL_FLOW_PACK_LOCKS[id])
@@ -285,7 +286,9 @@ function isLanguageInstalled(
   language: CallFlowLanguageDefinition,
   managed: boolean
 ): boolean {
-  if (language.kind === "core") return true;
+  if (language.kind === "core") {
+    return true;
+  }
   const packageRoot = managed
     ? getLanguagePackageRoot(runtimeDir, language)
     : join(
@@ -293,7 +296,9 @@ function isLanguageInstalled(
         "node_modules",
         ...(language.packageName ?? "").split("/")
       );
-  if (readPackageVersion(packageRoot) !== language.packageVersion) return false;
+  if (readPackageVersion(packageRoot) !== language.packageVersion) {
+    return false;
+  }
   return (
     !managed ||
     packHasCommittedLock(
@@ -306,7 +311,7 @@ function isLanguageInstalled(
 function readPackageVersion(packageRoot: string): string | null {
   try {
     const parsed = JSON.parse(
-      readFileSync(join(packageRoot, "package.json"), "utf8")
+      readFileSync(join(packageRoot, "package.json"), "utf-8")
     ) as { version?: unknown };
     return typeof parsed.version === "string" ? parsed.version : null;
   } catch {
@@ -329,7 +334,7 @@ function runtimeJson(value: unknown): string {
 function hasCommittedRuntimeLock(runtimeDir: string): boolean {
   try {
     const lock: unknown = JSON.parse(
-      readFileSync(join(runtimeDir, "package-lock.json"), "utf8")
+      readFileSync(join(runtimeDir, "package-lock.json"), "utf-8")
     );
     return JSON.stringify(lock) === JSON.stringify(runtimePackageLock);
   } catch {
@@ -341,22 +346,26 @@ async function checkNode22(
   nodePath: string
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   const result = await runCommand(nodePath, ["--version"], {
-    timeoutMs: 3_000,
+    timeoutMs: 3000,
   });
   const match = /^v(\d+)/.exec(result.stdout.trim());
-  if (result.exitCode !== 0 || !match)
+  if (result.exitCode !== 0 || !match) {
     return { ok: false, message: "Node.js could not be started." };
-  if (Number(match[1]) < 22)
+  }
+  if (Number(match[1]) < 22) {
     return {
       ok: false,
       message: `Node.js 22 or newer is required (found ${result.stdout.trim()}).`,
     };
+  }
   return { ok: true };
 }
 
 function findExecutable(name: string): string | null {
   const pathValue = process.env.PATH;
-  if (!pathValue) return null;
+  if (!pathValue) {
+    return null;
+  }
   const extensions =
     process.platform === "win32"
       ? (process.env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";")
@@ -364,10 +373,14 @@ function findExecutable(name: string): string | null {
   for (const directory of pathValue.split(
     process.platform === "win32" ? ";" : ":"
   )) {
-    if (!directory) continue;
+    if (!directory) {
+      continue;
+    }
     for (const extension of extensions) {
       const candidate = join(directory, `${name}${extension}`);
-      if (existsSync(candidate)) return candidate;
+      if (existsSync(candidate)) {
+        return candidate;
+      }
     }
   }
   return null;
@@ -380,31 +393,35 @@ function findExecutable(name: string): string | null {
  */
 export async function preflightCallFlowNode(): Promise<CallFlowNodePreflight> {
   const nodePath = findExecutable("node");
-  if (!nodePath)
+  if (!nodePath) {
     return {
       ok: false,
       reason: "node-unavailable",
       message:
         "Call flow requires Node.js 22 or newer, which was not found on PATH.",
     };
+  }
   const nodeCheck = await checkNode22(nodePath);
-  if (!nodeCheck.ok)
+  if (!nodeCheck.ok) {
     return { ok: false, reason: "node-version", message: nodeCheck.message };
+  }
   return { ok: true };
 }
 
 /** Resolve the pruned core and report independently installed language packs. */
 export async function resolveCallFlowRuntime(): Promise<CallFlowRuntimeResolution> {
   const nodePath = findExecutable("node");
-  if (!nodePath)
+  if (!nodePath) {
     return {
       ok: false,
       reason: "node-unavailable",
       message: "Call flow requires Node.js 22 or newer.",
     };
+  }
   const nodeCheck = await checkNode22(nodePath);
-  if (!nodeCheck.ok)
+  if (!nodeCheck.ok) {
     return { ok: false, reason: "node-version", message: nodeCheck.message };
+  }
 
   const override = process.env.PLANNOTATOR_CALLDIFF_PATH?.trim();
   if (override && !isAbsolute(override)) {
@@ -440,7 +457,7 @@ export async function resolveCallFlowRuntime(): Promise<CallFlowRuntimeResolutio
   if (!override) {
     const revisionPath = join(runtimeDir, ".calldiff-revision");
     const installedRevision = existsSync(revisionPath)
-      ? readFileSync(revisionPath, "utf8").trim()
+      ? readFileSync(revisionPath, "utf-8").trim()
       : "";
     if (installedRevision !== CALLDIFF_COMMIT) {
       return {
@@ -493,12 +510,12 @@ function writeRuntimeManifest(runtimeDir: string): void {
   writeFileSync(
     join(runtimeDir, "package.json"),
     runtimeJson(runtimePackageJson),
-    "utf8"
+    "utf-8"
   );
   writeFileSync(
     join(runtimeDir, "package-lock.json"),
     runtimeJson(runtimePackageLock),
-    "utf8"
+    "utf-8"
   );
 }
 
@@ -529,7 +546,9 @@ async function downloadVerifiedCallDiffArchive(
   let totalBytes = 0;
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) {
+      break;
+    }
     const chunk = Buffer.from(value);
     totalBytes += chunk.length;
     if (totalBytes > MAX_CALLDIFF_ARCHIVE_BYTES) {
@@ -553,27 +572,31 @@ async function downloadVerifiedCallDiffArchive(
   writeFileSync(destination, Buffer.concat(chunks, totalBytes));
 }
 
-type VerifiedLockArtifact = { url: string; integrity: string; bytes: Buffer };
+interface VerifiedLockArtifact {
+  url: string;
+  integrity: string;
+  bytes: Buffer;
+}
 
 async function downloadVerifiedLockArtifacts(
   lock: unknown,
   destination: string,
   onStage: (stage: CallFlowInstallStage) => void
 ): Promise<string[]> {
-  const packages = (
-    lock as {
-      packages?: Record<string, { resolved?: unknown; integrity?: unknown }>;
-    }
-  ).packages;
-  if (!packages)
+  const { packages } = lock as {
+    packages?: Record<string, { resolved?: unknown; integrity?: unknown }>;
+  };
+  if (!packages) {
     throw new Error("The committed grammar lock has no package records.");
+  }
   const specs = new Map<string, { url: string; integrity: string }>();
   for (const entry of Object.values(packages)) {
     if (
       typeof entry.resolved !== "string" ||
       !entry.resolved.startsWith("https://")
-    )
+    ) {
       continue;
+    }
     if (
       typeof entry.integrity !== "string" ||
       !entry.integrity.startsWith("sha512-")
@@ -587,10 +610,11 @@ async function downloadVerifiedLockArtifacts(
       integrity: entry.integrity,
     });
   }
-  if (specs.size === 0)
+  if (specs.size === 0) {
     throw new Error(
       "The committed grammar lock has no downloadable package artifacts."
     );
+  }
 
   onStage("downloading");
   const downloaded: VerifiedLockArtifact[] = [];
@@ -610,7 +634,9 @@ async function downloadVerifiedLockArtifacts(
     let artifactBytes = 0;
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       const chunk = Buffer.from(value);
       artifactBytes += chunk.length;
       totalBytes += chunk.length;
@@ -693,17 +719,21 @@ function removeDirectoryStrict(path: string): void {
 }
 
 function assertPathRemoved(path: string, description: string): void {
-  if (existsSync(path))
+  if (existsSync(path)) {
     throw new Error(`Call-flow pruning did not remove ${description}.`);
+  }
 }
 
 function prunePrebuilds(packageRoot: string): void {
   const prebuilds = join(packageRoot, "prebuilds");
-  if (!existsSync(prebuilds)) return;
+  if (!existsSync(prebuilds)) {
+    return;
+  }
   const currentPlatform = `${process.platform}-${process.arch}`;
   for (const entry of readdirSync(prebuilds)) {
-    if (entry !== currentPlatform)
+    if (entry !== currentPlatform) {
       removeDirectoryStrict(join(prebuilds, entry));
+    }
   }
 }
 
@@ -739,11 +769,14 @@ function assertNativePackagePruned(packageRoot: string): void {
     }
   }
   const assertOnlyNativeAddons = (directory: string): void => {
-    if (!existsSync(directory)) return;
+    if (!existsSync(directory)) {
+      return;
+    }
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
-      if (entry.isDirectory()) assertOnlyNativeAddons(path);
-      else if (!entry.isFile() || !entry.name.endsWith(".node")) {
+      if (entry.isDirectory()) {
+        assertOnlyNativeAddons(path);
+      } else if (!entry.isFile() || !entry.name.endsWith(".node")) {
         throw new Error(
           `Call-flow pruning retained a non-runtime build artifact in ${basename(packageRoot)}: ${entry.name}.`
         );
@@ -756,31 +789,36 @@ function assertNativePackagePruned(packageRoot: string): void {
     const retainedSource = readdirSync(bindings).find(
       (file) => file === "binding.cc" || file.endsWith("_test.js")
     );
-    if (retainedSource)
+    if (retainedSource) {
       throw new Error(
         `Call-flow pruning retained ${basename(packageRoot)}/${retainedSource}.`
       );
+    }
   }
   if (existsSync(packageRoot)) {
     const wasm = readdirSync(packageRoot).find((file) =>
       file.endsWith(".wasm")
     );
-    if (wasm)
+    if (wasm) {
       throw new Error(
         `Call-flow pruning retained ${basename(packageRoot)}/${wasm}.`
       );
+    }
   }
 }
 
 /** Keep only the loadable native payload for one npm Tree-sitter package. */
 export function pruneCallFlowNativePackage(packageRoot: string): void {
-  const builtAddons: Array<{ name: string; bytes: Buffer }> = [];
+  const builtAddons: { name: string; bytes: Buffer }[] = [];
   const collectBuiltAddons = (directory: string): void => {
-    if (!existsSync(directory)) return;
+    if (!existsSync(directory)) {
+      return;
+    }
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
-      if (entry.isDirectory()) collectBuiltAddons(path);
-      else if (entry.isFile() && entry.name.endsWith(".node")) {
+      if (entry.isDirectory()) {
+        collectBuiltAddons(path);
+      } else if (entry.isFile() && entry.name.endsWith(".node")) {
         builtAddons.push({ name: basename(path), bytes: readFileSync(path) });
       }
     }
@@ -794,8 +832,9 @@ export function pruneCallFlowNativePackage(packageRoot: string): void {
   const bindings = join(packageRoot, "bindings", "node");
   if (existsSync(bindings)) {
     for (const file of readdirSync(bindings)) {
-      if (file === "binding.cc" || file.endsWith("_test.js"))
+      if (file === "binding.cc" || file.endsWith("_test.js")) {
         rmSync(join(bindings, file), { force: true });
+      }
     }
   }
   for (const file of ["binding.gyp", "grammar.js", "tree-sitter.json"]) {
@@ -804,13 +843,15 @@ export function pruneCallFlowNativePackage(packageRoot: string): void {
   if (builtAddons.length > 0) {
     const releaseDir = join(packageRoot, "build", "Release");
     mkdirSync(releaseDir, { recursive: true });
-    for (const addon of builtAddons)
+    for (const addon of builtAddons) {
       writeFileSync(join(releaseDir, addon.name), addon.bytes);
+    }
   }
   if (existsSync(packageRoot)) {
     for (const file of readdirSync(packageRoot)) {
-      if (file.endsWith(".wasm"))
+      if (file.endsWith(".wasm")) {
         rmSync(join(packageRoot, file), { force: true });
+      }
     }
   }
   assertNativePackagePruned(packageRoot);
@@ -929,7 +970,7 @@ function ensureGrammarCacheManifest(cacheDir: string): void {
       name: "plannotator-calldiff-grammar-cache",
       private: true,
     }),
-    "utf8"
+    "utf-8"
   );
 }
 
@@ -944,12 +985,10 @@ async function preserveValidatedLanguagePacks(
     if (
       language.kind !== "pack" ||
       !isLanguageInstalled(currentRuntimeDir, language, true)
-    )
+    ) {
       continue;
-    const packId = language.id as Exclude<
-      CallFlowLanguageId,
-      "javascript-typescript"
-    >;
+    }
+    const packId = language.id;
     const currentRoot = getLanguagePackageRoot(currentRuntimeDir, language);
     const candidateRoot = getLanguagePackageRoot(candidateRuntimeDir, language);
     mkdirSync(dirname(candidateRoot), { recursive: true });
@@ -963,7 +1002,7 @@ async function preserveValidatedLanguagePacks(
       );
       const marker = getLanguageLockMarker(candidateRuntimeDir, language.id);
       mkdirSync(dirname(marker), { recursive: true });
-      writeFileSync(marker, runtimeJson(CALL_FLOW_PACK_LOCKS[packId]), "utf8");
+      writeFileSync(marker, runtimeJson(CALL_FLOW_PACK_LOCKS[packId]), "utf-8");
     } catch {
       // A pack whose files no longer load is not independently verified and
       // must not cross the atomic core repair boundary.
@@ -974,9 +1013,13 @@ async function preserveValidatedLanguagePacks(
 
 /** Recursively measure installed bytes for size regression tests and release evidence. */
 export function measureCallFlowDirectoryBytes(path: string): number {
-  if (!existsSync(path)) return 0;
+  if (!existsSync(path)) {
+    return 0;
+  }
   const stat = statSync(path);
-  if (!stat.isDirectory()) return stat.size;
+  if (!stat.isDirectory()) {
+    return stat.size;
+  }
   return readdirSync(path).reduce(
     (total, entry) => total + measureCallFlowDirectoryBytes(join(path, entry)),
     0
@@ -1006,13 +1049,14 @@ async function installCallFlowRuntimeUnlocked(
     };
   }
   const nodeCheck = await checkNode22(nodePath);
-  if (!nodeCheck.ok)
+  if (!nodeCheck.ok) {
     return {
       ok: false,
       status: "failed",
       runtimeDir,
       message: nodeCheck.message,
     };
+  }
 
   const existing = await resolveCallFlowRuntime();
   if (existing.ok && existing.runtime.runtimeDir === runtimeDir) {
@@ -1107,7 +1151,7 @@ async function installCallFlowRuntimeUnlocked(
     writeFileSync(
       join(installDir, ".calldiff-revision"),
       `${CALLDIFF_COMMIT}\n`,
-      "utf8"
+      "utf-8"
     );
     if (
       readPackageVersion(packageRoot) !== CALLDIFF_VERSION ||
@@ -1117,8 +1161,9 @@ async function installCallFlowRuntimeUnlocked(
         "The verified CallDiff package did not produce the expected runtime entry."
       );
     }
-    if (!hasCommittedRuntimeLock(installDir))
+    if (!hasCommittedRuntimeLock(installDir)) {
       throw new Error("npm changed the committed call-flow dependency lock.");
+    }
     const sizeBeforePruneBytes = measureCallFlowDirectoryBytes(installDir);
     pruneCoreRuntime(installDir);
     ensureGrammarCacheManifest(getCallFlowGrammarCacheDir(installDir));
@@ -1136,11 +1181,15 @@ async function installCallFlowRuntimeUnlocked(
     await preserveValidatedLanguagePacks(nodePath, runtimeDir, installDir);
     ensureGrammarCacheManifest(nextCache);
 
-    if (existsSync(runtimeDir)) renameSync(runtimeDir, backupDir);
+    if (existsSync(runtimeDir)) {
+      renameSync(runtimeDir, backupDir);
+    }
     try {
       renameSync(installDir, runtimeDir);
     } catch (error) {
-      if (existsSync(backupDir)) renameSync(backupDir, runtimeDir);
+      if (existsSync(backupDir)) {
+        renameSync(backupDir, runtimeDir);
+      }
       throw error;
     }
     removeDirectoryBestEffort(backupDir);
@@ -1160,7 +1209,7 @@ async function installCallFlowRuntimeUnlocked(
       runtimeDir,
       message: (error instanceof Error ? error.message : String(error)).slice(
         0,
-        2_000
+        2000
       ),
     };
   } finally {
@@ -1256,12 +1305,12 @@ async function installCallFlowLanguagePackUnlocked(
     writeFileSync(
       join(installDir, "package.json"),
       runtimeJson(packManifest(id)),
-      "utf8"
+      "utf-8"
     );
     writeFileSync(
       join(installDir, "package-lock.json"),
       runtimeJson(CALL_FLOW_PACK_LOCKS[id]),
-      "utf8"
+      "utf-8"
     );
     const verifiedArtifacts = await downloadVerifiedLockArtifacts(
       CALL_FLOW_PACK_LOCKS[id],
@@ -1300,10 +1349,11 @@ async function installCallFlowLanguagePackUnlocked(
         },
       }
     );
-    if (install.exitCode !== 0)
+    if (install.exitCode !== 0) {
       throw new Error(
         install.stderr.trim() || install.stdout.trim() || "npm ci failed"
       );
+    }
     if (!installDirHasCommittedPackLock(installDir, id)) {
       throw new Error(
         `npm changed the committed ${language.label} dependency lock.`
@@ -1331,12 +1381,13 @@ async function installCallFlowLanguagePackUnlocked(
         },
       }
     );
-    if (rebuild.exitCode !== 0)
+    if (rebuild.exitCode !== 0) {
       throw new Error(
         rebuild.stderr.trim() ||
           rebuild.stdout.trim() ||
           "grammar rebuild failed"
       );
+    }
     if (readPackageVersion(packageRoot) !== language.packageVersion) {
       throw new Error(
         `${language.label} did not install at the repository-pinned version.`
@@ -1352,8 +1403,9 @@ async function installCallFlowLanguagePackUnlocked(
 
     ensureGrammarCacheManifest(getCallFlowGrammarCacheDir(runtimeDir));
     mkdirSync(dirname(finalPackageRoot), { recursive: true });
-    if (existsSync(finalPackageRoot))
+    if (existsSync(finalPackageRoot)) {
       renameSync(finalPackageRoot, backupPackageRoot);
+    }
     try {
       renameSync(stagedPackageRoot, finalPackageRoot);
       mkdirSync(dirname(getLanguageLockMarker(runtimeDir, id)), {
@@ -1362,12 +1414,13 @@ async function installCallFlowLanguagePackUnlocked(
       writeFileSync(
         getLanguageLockMarker(runtimeDir, id),
         runtimeJson(CALL_FLOW_PACK_LOCKS[id]),
-        "utf8"
+        "utf-8"
       );
     } catch (error) {
       removeDirectoryBestEffort(finalPackageRoot);
-      if (existsSync(backupPackageRoot))
+      if (existsSync(backupPackageRoot)) {
         renameSync(backupPackageRoot, finalPackageRoot);
+      }
       throw error;
     }
     removeDirectoryBestEffort(backupPackageRoot);
@@ -1387,7 +1440,7 @@ async function installCallFlowLanguagePackUnlocked(
       runtimeDir,
       message: (error instanceof Error ? error.message : String(error)).slice(
         0,
-        2_000
+        2000
       ),
     };
   } finally {
@@ -1427,9 +1480,9 @@ async function runCommand(
     let aborted = false;
     const kill = (): void => {
       try {
-        if (process.platform !== "win32" && child.pid)
+        if (process.platform !== "win32" && child.pid) {
           process.kill(-child.pid, "SIGKILL");
-        else if (process.platform === "win32" && child.pid) {
+        } else if (process.platform === "win32" && child.pid) {
           const killed = spawnSync(
             "taskkill.exe",
             ["/pid", String(child.pid), "/t", "/f"],
@@ -1438,8 +1491,12 @@ async function runCommand(
               windowsHide: true,
             }
           );
-          if (killed.status !== 0) child.kill("SIGKILL");
-        } else child.kill("SIGKILL");
+          if (killed.status !== 0) {
+            child.kill("SIGKILL");
+          }
+        } else {
+          child.kill("SIGKILL");
+        }
       } catch {
         try {
           child.kill("SIGKILL");
@@ -1459,7 +1516,7 @@ async function runCommand(
         return { value: current, bytes: currentBytes };
       }
       return {
-        value: current + chunk.toString("utf8"),
+        value: current + chunk.toString("utf-8"),
         bytes: currentBytes + chunk.length,
       };
     };
@@ -1485,8 +1542,11 @@ async function runCommand(
       aborted = true;
       kill();
     };
-    if (options.signal?.aborted) abort();
-    else options.signal?.addEventListener("abort", abort, { once: true });
+    if (options.signal?.aborted) {
+      abort();
+    } else {
+      options.signal?.addEventListener("abort", abort, { once: true });
+    }
     const timer = options.timeoutMs
       ? setTimeout(() => {
           timedOut = true;
@@ -1494,9 +1554,13 @@ async function runCommand(
         }, options.timeoutMs)
       : null;
     child.on("close", (exitCode) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
       options.signal?.removeEventListener("abort", abort);
       resolvePromise({
         exitCode: exitCode ?? 1,
@@ -1507,19 +1571,22 @@ async function runCommand(
         aborted,
       });
     });
-    if (options.input !== undefined) child.stdin.end(options.input);
-    else child.stdin.end();
+    if (options.input === undefined) {
+      child.stdin.end();
+    } else {
+      child.stdin.end(options.input);
+    }
   });
 }
 
 function grammarChecksForLanguages(
   runtime: CallFlowRuntime,
   ids: readonly CallFlowLanguageId[]
-): Array<{
+): {
   packageJson: string;
   version: string;
   message: string;
-}> {
+}[] {
   const checks = new Map<
     string,
     { packageJson: string; version: string; message: string }
@@ -1553,8 +1620,9 @@ function grammarChecksForLanguages(
       language.kind !== "pack" ||
       !language.packageName ||
       !language.packageVersion
-    )
+    ) {
       continue;
+    }
     const packageRoot = runtime.managed
       ? getLanguagePackageRoot(runtime.runtimeDir, language)
       : join(
@@ -1580,19 +1648,24 @@ async function createNpmBlocker(): Promise<{
     writeFileSync(
       join(root, "npm.cmd"),
       "@echo CallDiff package installation is disabled during analysis. 1>&2\r\n@exit /b 91\r\n",
-      "utf8"
+      "utf-8"
     );
-    writeFileSync(join(root, "npm.exe"), "", "utf8");
+    writeFileSync(join(root, "npm.exe"), "", "utf-8");
   } else {
     const blocker = join(root, "npm");
     writeFileSync(
       blocker,
       "#!/bin/sh\necho 'CallDiff package installation is disabled during analysis.' >&2\nexit 91\n",
-      "utf8"
+      "utf-8"
     );
     chmodSync(blocker, 0o700);
   }
-  return { path: root, cleanup: () => removeDirectoryBestEffort(root) };
+  return {
+    path: root,
+    cleanup: () => {
+      removeDirectoryBestEffort(root);
+    },
+  };
 }
 
 async function executeWorker(
@@ -1645,16 +1718,19 @@ async function executeWorker(
   } finally {
     npmBlocker.cleanup();
   }
-  if (result.aborted)
+  if (result.aborted) {
     throw new Error(
       "Call-flow analysis was superseded by a newer review snapshot."
     );
-  if (result.timedOut)
+  }
+  if (result.timedOut) {
     throw new Error("CallDiff exceeded the 45 second analysis limit.");
-  if (result.outputLimitExceeded)
+  }
+  if (result.outputLimitExceeded) {
     throw new Error(
       "CallDiff result exceeded Plannotator's 12 MB output limit."
     );
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(result.stdout);
@@ -1662,7 +1738,7 @@ async function executeWorker(
     throw new Error(
       (result.stderr.trim() || "CallDiff worker returned invalid JSON.").slice(
         0,
-        2_000
+        2000
       )
     );
   }
@@ -1672,7 +1748,7 @@ async function executeWorker(
     !Array.isArray(parsed) &&
     (parsed as Record<string, unknown>).reason === "missing-grammar"
   ) {
-    const message = (parsed as Record<string, unknown>).message;
+    const { message } = parsed as Record<string, unknown>;
     throw new CallFlowMissingGrammarError(
       typeof message === "string"
         ? message
@@ -1694,7 +1770,7 @@ async function gitRaw(cwd: string, args: readonly string[]): Promise<string> {
         result.stderr.trim() ||
         result.stdout.trim() ||
         `git ${args[0]} failed`
-      ).slice(0, 2_000)
+      ).slice(0, 2000)
     );
   }
   return result.stdout;
@@ -1715,7 +1791,9 @@ async function snapshotPathsForLanguages(
     ]);
     for (const filePath of output.split("\0")) {
       const language = getCallFlowLanguageForPath(filePath);
-      if (language && languageIds.has(language.id)) files.add(filePath);
+      if (language && languageIds.has(language.id)) {
+        files.add(filePath);
+      }
     }
   }
   return [...files].sort();
@@ -1736,10 +1814,11 @@ async function executeCallFlowAnalysis(
       (id) => getCallFlowLanguage(id).extensions
     );
     plan = await input.snapshot.materialize({ includedExtensions, signal });
-    if (signal.aborted)
+    if (signal.aborted) {
       throw new Error(
         "Call-flow analysis was superseded by a newer review snapshot."
       );
+    }
     if (analyzedLanguageIds.length === 0) {
       return {
         version: runtime.version,
@@ -1956,16 +2035,25 @@ export class CallFlowService {
   analyze(input: CallFlowAnalysisInput): Promise<CallFlowResponse> {
     const key = this.analysisKey(input);
     const cached = this.cache.get(key);
-    if (cached) return Promise.resolve(cached);
+    if (cached) {
+      return Promise.resolve(cached);
+    }
     const failed = this.failureCache.get(key);
-    if (failed && failed.expiresAt > this.now())
+    if (failed && failed.expiresAt > this.now()) {
       return Promise.resolve(failed.response);
-    if (failed) this.failureCache.delete(key);
+    }
+    if (failed) {
+      this.failureCache.delete(key);
+    }
     const running = this.inFlight.get(key);
     const runningController = this.controllers.get(key);
-    if (running && !runningController?.signal.aborted) return running;
+    if (running && !runningController?.signal.aborted) {
+      return running;
+    }
     for (const [analysisKey, controller] of this.controllers) {
-      if (analysisKey !== key) controller.abort();
+      if (analysisKey !== key) {
+        controller.abort();
+      }
     }
     const controller = new AbortController();
     this.controllers.set(key, controller);
@@ -1982,19 +2070,25 @@ export class CallFlowService {
           });
           while (this.failureCache.size > 4) {
             const oldest = this.failureCache.keys().next().value;
-            if (oldest === undefined) break;
+            if (oldest === undefined) {
+              break;
+            }
             this.failureCache.delete(oldest);
           }
         }
         this.finish(key, controller);
       },
-      () => this.finish(key, controller)
+      () => {
+        this.finish(key, controller);
+      }
     );
     return work;
   }
 
   cancelAll(): void {
-    for (const controller of this.controllers.values()) controller.abort();
+    for (const controller of this.controllers.values()) {
+      controller.abort();
+    }
   }
 
   /**
@@ -2020,7 +2114,9 @@ export class CallFlowService {
   }
 
   private finish(key: string, controller: AbortController): void {
-    if (this.controllers.get(key) !== controller) return;
+    if (this.controllers.get(key) !== controller) {
+      return;
+    }
     this.controllers.delete(key);
     this.inFlight.delete(key);
   }
@@ -2041,7 +2137,9 @@ export class CallFlowService {
 
   private resolveRuntimeCached(): Promise<CallFlowRuntimeResolution> {
     const current = this.runtimeProbe;
-    if (current && current.expiresAt > this.now()) return current.result;
+    if (current && current.expiresAt > this.now()) {
+      return current.result;
+    }
     const result = this.resolveRuntime();
     this.runtimeProbe = {
       expiresAt: this.now() + this.runtimeProbeTtlMs,
@@ -2063,12 +2161,13 @@ export class CallFlowService {
       };
     }
     const runtime = await this.resolveRuntimeCached();
-    if (!runtime.ok)
+    if (!runtime.ok) {
       return {
         status: "unavailable",
         reason: runtime.reason,
         message: runtime.message,
       };
+    }
     try {
       const parsed = await this.executeAnalysis(runtime.runtime, input, signal);
       const installed = new Set(runtime.runtime.installedLanguageIds);
@@ -2120,7 +2219,9 @@ export class CallFlowService {
       this.cache.set(this.analysisKey(input), response);
       while (this.cache.size > 4) {
         const oldest = this.cache.keys().next().value;
-        if (oldest === undefined) break;
+        if (oldest === undefined) {
+          break;
+        }
         this.cache.delete(oldest);
       }
       return response;

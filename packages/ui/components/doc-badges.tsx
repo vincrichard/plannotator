@@ -96,7 +96,9 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
       archiveInfo ||
       sourceInfo ||
       canOpenInApp;
-  if (!anything) return null;
+  if (!anything) {
+    return null;
+  }
 
   // Row layout: single horizontal line. Column layout: stacked rows.
   const outerClass = isHorizontal

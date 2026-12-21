@@ -31,8 +31,8 @@ import {
   removeStubbedHtml,
   stubBuiltHtml,
   thread,
-  type InboxWorld,
 } from "../../tests/helpers/inbox-world";
+import type { InboxWorld } from "../../tests/helpers/inbox-world";
 import PlannotatorPlugin from "./index";
 
 let stubs: string[] = [];
@@ -51,10 +51,15 @@ afterEach(async () => {
     "PLANNOTATOR_INBOX_TOOL",
     "PLANNOTATOR_BIN",
   ]) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key];
+    }
   }
-  for (const w of worlds.splice(0)) await destroyInboxWorld(w);
+  for (const w of worlds.splice(0)) {
+    await destroyInboxWorld(w);
+  }
 });
 
 async function loadPlugin(
@@ -63,10 +68,9 @@ async function loadPlugin(
 ): Promise<Record<string, any>> {
   process.env.PLANNOTATOR_DATA_DIR = w.dataDir;
   process.env.PLANNOTATOR_BIN = path.join(w.bin, "plannotator");
-  return (await PlannotatorPlugin(
-    { client, directory: w.project } as never,
-    { workflow: "manual" } as never
-  )) as Record<string, any>;
+  return (await PlannotatorPlugin({ client, directory: w.project } as never, {
+    workflow: "manual",
+  })) as Record<string, any>;
 }
 
 // The world's `plannotator` wrapper is a /bin/sh script.
@@ -152,7 +156,9 @@ describe.skipIf(process.platform === "win32")(
       const client = (agent: string) => ({
         session: {
           messages: async () => {
-            if (lookup.fail) throw new Error("lookup failed");
+            if (lookup.fail) {
+              throw new Error("lookup failed");
+            }
             return { data: [{ info: { role: "user", agent } }] };
           },
         },

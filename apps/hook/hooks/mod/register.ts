@@ -71,7 +71,8 @@ import {
   inboxRegistryPathOf,
   withInboxReminder,
 } from "./inbox";
-import { inboxAgentTool, type InboxToolInfo } from "./inbox-contract";
+import { inboxAgentTool } from "./inbox-contract";
+import type { InboxToolInfo } from "./inbox-contract";
 import { INBOX_DEFAULT_TOOLS } from "./inbox-default-tools";
 import {
   COMMANDS,
@@ -96,7 +97,9 @@ type On = (event: string, ...args: unknown[]) => void;
 
 function hexOf(bytes: Uint8Array): string {
   let out = "";
-  for (const byte of bytes) out += byte.toString(16).padStart(2, "0");
+  for (const byte of bytes) {
+    out += byte.toString(16).padStart(2, "0");
+  }
   return out;
 }
 
@@ -117,8 +120,8 @@ function hostOf($: Engine, debugPath: string | null): Host {
     sleep: (ms, signal) => $.clock.sleep(ms, signal ? { signal } : undefined),
     waitForAny: async (paths, timeoutMs) => {
       await $.process
-        .run(waitArgv(paths, timeoutMs), { timeoutMs: timeoutMs + 5_000 })
-        .catch(() => undefined);
+        .run(waitArgv(paths, timeoutMs), { timeoutMs: timeoutMs + 5000 })
+        .catch(() => {});
     },
     every: (ms, fn) => $.clock.every(ms, fn),
     run: (argv, init) => $.process.run(argv, init),
@@ -153,12 +156,17 @@ function hostOf($: Engine, debugPath: string | null): Host {
     abortTurn: (turnId) => $.turn.abort({ turnId }),
     randomHex: (bytes) => hexOf(crypto.getRandomValues(new Uint8Array(bytes))),
     debug: (text) => {
-      if (!debugPath) return;
+      if (!debugPath) {
+        return;
+      }
       debugTag ??= hexOf(crypto.getRandomValues(new Uint8Array(3)));
       debugPending.push(`${new Date().toISOString()} [${debugTag}] ${text}`);
-      if (debugPending.length > DEBUG_PENDING_MAX)
+      if (debugPending.length > DEBUG_PENDING_MAX) {
         debugPending.splice(0, debugPending.length - DEBUG_PENDING_MAX);
-      if (debugAppending) return;
+      }
+      if (debugAppending) {
+        return;
+      }
       // Appended (O_APPEND, launch.ts DEBUG_APPEND_SCRIPT), one batch at a
       // time: several Claude Code processes share this log, and rewriting the
       // whole file from each one's buffer clobbered the other's lines.
@@ -171,9 +179,9 @@ function hostOf($: Engine, debugPath: string | null): Host {
             await $.process
               .run(debugAppendArgv(debugPath), {
                 stdin: `${batch.join("\n")}\n`,
-                timeoutMs: 5_000,
+                timeoutMs: 5000,
               })
-              .catch(() => undefined);
+              .catch(() => {});
           }
         } finally {
           debugAppending = false;
@@ -225,10 +233,16 @@ let switching: Promise<PlannotatorMod | null> | null = null;
  */
 async function currentMod($: Engine): Promise<PlannotatorMod | null> {
   const settings = allowed;
-  if (!settings) return null;
+  if (!settings) {
+    return null;
+  }
   const sessionId = await $.session.id();
-  if (mod && !mod.isDisposed && mod.session.sessionId === sessionId) return mod;
-  if (switching) return switching;
+  if (mod && !mod.isDisposed && mod.session.sessionId === sessionId) {
+    return mod;
+  }
+  if (switching) {
+    return await switching;
+  }
   switching = (async () => {
     mod?.dispose();
     await $.env.set("PLANNOTATOR_SESSION_TAG", `claude-code:${sessionId}`);
@@ -241,7 +255,7 @@ async function currentMod($: Engine): Promise<PlannotatorMod | null> {
         : {}),
     });
     mod = instance;
-    await instance.restore().catch(() => undefined);
+    await instance.restore().catch(() => {});
     return instance;
   })();
   try {
@@ -258,8 +272,12 @@ async function resolveAllowed(
 ): Promise<Allowed | null> {
   // A person at the prompt is what makes a later plugin turn mean anything;
   // `-p` and SDK runs keep the classic, blocking flows.
-  if (!e.isInteractive) return null;
-  if (!(await $.fs.exists("/bin/sh"))) return null;
+  if (!e.isInteractive) {
+    return null;
+  }
+  if (!(await $.fs.exists("/bin/sh"))) {
+    return null;
+  }
   const home = await $.env.get("HOME");
   const dataDir = dataDirOf({
     home,
@@ -269,7 +287,9 @@ async function resolveAllowed(
       ? await $.fs.exists(`${String(home).replace(/\/+$/, "")}/.plannotator`)
       : false,
   });
-  if (!dataDir) return null;
+  if (!dataDir) {
+    return null;
+  }
   // On by default; nothing happens when the user turned the mod off.
   const read = await $.fs.read(`${dataDir}/config.json`).catch(() => null);
   const configText = typeof read === "string" ? read : null;
@@ -310,7 +330,9 @@ async function registerCommands($: Engine): Promise<void> {
     )
   );
   for (const [name, spec] of Object.entries(COMMANDS)) {
-    if (taken.has(name)) continue;
+    if (taken.has(name)) {
+      continue;
+    }
     await $.command
       .register({
         name,
@@ -318,7 +340,7 @@ async function registerCommands($: Engine): Promise<void> {
         ...(spec.argumentHint ? { argumentHint: spec.argumentHint } : {}),
         immediate: true,
       })
-      .catch(() => undefined);
+      .catch(() => {});
   }
 }
 
@@ -366,14 +388,18 @@ async function registerInboxTool($: Engine, settings: Allowed): Promise<void> {
     INBOX_DEFAULT_TOOLS.map((tool) => ({ ...tool }))
   );
   const spec = tools.length > 0 ? inboxAgentTool(tools) : null;
-  if (!spec) return;
+  if (!spec) {
+    return;
+  }
   try {
     const registered = await $.tool.register(spec);
     inboxToolName =
       registered && typeof registered.tool === "string"
         ? registered.tool
         : null;
-    if (inboxToolName) inboxTools = tools;
+    if (inboxToolName) {
+      inboxTools = tools;
+    }
   } catch (error) {
     inboxToolName = null;
     $.ui.log(
@@ -397,17 +423,27 @@ function toolArgsOf(e: Record<string, unknown>): Record<string, unknown> {
 export function register(on: On) {
   on("session.start", async ($: Engine, e: any, next: Next) => {
     const result = await next(e);
-    if (allowed) return result;
+    if (allowed) {
+      return result;
+    }
     allowed = await resolveAllowed($, e);
-    if (!allowed) return result;
+    if (!allowed) {
+      return result;
+    }
     // Before the instance exists: it owns the Inbox link when the tool is registered.
-    if (allowed.inboxTool) await registerInboxTool($, allowed);
+    if (allowed.inboxTool) {
+      await registerInboxTool($, allowed);
+    }
     const instance = await currentMod($);
-    if (!instance) return result;
+    if (!instance) {
+      return result;
+    }
     await registerCommands($);
     // Decided once per process, here: the tool list is part of Claude's
     // prompt, so it never changes under a running session.
-    if (allowed.agentTool) await registerTool($);
+    if (allowed.agentTool) {
+      await registerTool($);
+    }
     return result;
   });
 
@@ -419,8 +455,9 @@ export function register(on: On) {
   // once per conversation, after the system prompt and the tools, so it never
   // moves a cached prefix; it is never invalidated.
   on("prompt.context", async ($: Engine, e: any, next: Next) => {
-    if (!allowed?.inboxReminder || !inboxRanHere || !inboxToolName)
+    if (!allowed?.inboxReminder || !inboxRanHere || !inboxToolName) {
       return next(e);
+    }
     return next({
       ...e,
       blocks: withInboxReminder(
@@ -443,9 +480,13 @@ export function register(on: On) {
     { command: Object.keys(COMMANDS) },
     async ($: Engine, e: any, next: Next) => {
       const name: string = typeof e.command === "string" ? e.command : "";
-      if (!allowed || !isModCommand(name)) return next(e);
+      if (!allowed || !isModCommand(name)) {
+        return next(e);
+      }
       const instance = await currentMod($);
-      if (!instance) return next(e);
+      if (!instance) {
+        return next(e);
+      }
       const spec = COMMANDS[name];
       const text = await instance.runCommand(
         spec.kind,
@@ -460,10 +501,11 @@ export function register(on: On) {
     // launch the slash commands use. No other hook or core runs for it.
     if (allowed && toolName && e.tool === toolName) {
       const instance = await currentMod($);
-      if (!instance)
+      if (!instance) {
         return {
           deny: "Plannotator is not available in this session; run the plannotator CLI instead.",
         };
+      }
       // `last` reads the main session's transcript, so from a subagent it
       // would annotate a message the subagent never wrote.
       if (e.agentId && e.action === "last") {
@@ -478,10 +520,11 @@ export function register(on: On) {
     // /mcp, with this session's working folder and id filled in (inbox.ts).
     if (allowed && inboxToolName && e.tool === inboxToolName) {
       const instance = await currentMod($);
-      if (!instance?.inbox)
+      if (!instance?.inbox) {
         return {
           deny: "The Plannotator Inbox is not connected in this session; use the plannotator inbox mcp server instead.",
         };
+      }
       const answer = await instance.inbox.callTool(
         toolArgsOf(e),
         String(await $.session.cwd())
@@ -493,21 +536,31 @@ export function register(on: On) {
     // the tool cannot represent, and every subagent's command, runs as written.
     if (allowed && e.tool === SHELL_TOOL) {
       const input = shellTakeOver(e.command, !!e.agentId);
-      if (!input) return next(e);
+      if (!input) {
+        return next(e);
+      }
       const instance = await currentMod($);
-      if (!instance) return next(e);
-      return answerShellCall(instance, input);
+      if (!instance) {
+        return next(e);
+      }
+      return await answerShellCall(instance, input);
     }
     // Only the main loop's ExitPlanMode: a subagent's keeps the classic flow.
-    if (!allowed || e.tool !== PLAN_TOOL || e.agentId) return next(e);
+    if (!allowed || e.tool !== PLAN_TOOL || e.agentId) {
+      return next(e);
+    }
     const instance = await currentMod($);
-    if (!instance) return next(e);
+    if (!instance) {
+      return next(e);
+    }
     const answer = await instance.onPlanCall({
       tool_use_id: e.tool_use_id,
       plan: e.plan,
       planFilePath: e.planFilePath,
     });
-    if ("deny" in answer) return { deny: answer.deny };
+    if ("deny" in answer) {
+      return { deny: answer.deny };
+    }
     try {
       return await next(e);
     } finally {
@@ -523,8 +576,9 @@ export function register(on: On) {
       instance.isDisposed ||
       e.tool_name !== PLAN_TOOL ||
       e.agent_id
-    )
+    ) {
       return next(e);
+    }
     const decision = instance.onPlanPermission(
       typeof e.tool_use_id === "string" ? e.tool_use_id : undefined,
       e.tool_input
@@ -542,7 +596,7 @@ export function register(on: On) {
     // answers this prompt instead (turns.ts, take-over). Streaming stops HERE,
     // before the hooks beneath run, so a slow one cannot let the next step
     // through; it resumes if one of them drops the prompt.
-    const origin = e.origin;
+    const { origin } = e;
     const ref = {
       fromUs:
         !!origin && origin.kind === "plugin" && origin.name === PLUGIN_NAME,
@@ -551,15 +605,21 @@ export function register(on: On) {
         ? { originKind: origin.kind }
         : {}),
     };
-    if (live) instance.onPromptSubmitting(ref);
+    if (live) {
+      instance.onPromptSubmitting(ref);
+    }
     let result;
     try {
       result = await next(e);
     } catch (error) {
-      if (live) instance.onPromptDropped(ref);
+      if (live) {
+        instance.onPromptDropped(ref);
+      }
       throw error;
     }
-    if (!live || instance.isDisposed) return result;
+    if (!live || instance.isDisposed) {
+      return result;
+    }
     if (result && typeof result.text === "string") {
       // Every prompt seen here is someone else's (the engine skips our hooks
       // for prompts our own code submitted): its turn is never a question's.
@@ -573,35 +633,45 @@ export function register(on: On) {
   on("turn.start", async ($: Engine, e: any, next: Next) => {
     if (allowed && typeof e.turnId === "string") {
       const instance = await currentMod($).catch(() => null);
-      if (instance)
+      if (instance) {
         await instance.onTurnStart(
           e.turnId,
           typeof e.text === "string" ? e.text : ""
         );
+      }
     }
     return next(e);
   });
 
   on("turn.step", async function* ($: Engine, e: any, next: Next) {
     const instance = allowed ? mod : null;
-    if (!instance || !instance.turns.ownsTurn(e.turnId)) return yield* next(e);
+    if (!instance || !instance.turns.ownsTurn(e.turnId)) {
+      return yield* next(e);
+    }
     // A question's turn that someone else's prompt entered settles here: this
     // request carries their prompt, so nothing it says is the question's answer.
     instance.onTurnStep(e.turnId);
-    if (!instance.turns.ownsTurn(e.turnId)) return yield* next(e);
+    if (!instance.turns.ownsTurn(e.turnId)) {
+      return yield* next(e);
+    }
     const stream = next(e);
     let step = await stream.next();
     while (!step.done) {
       const chunk = step.value;
-      if (chunk && chunk.kind === "text" && typeof chunk.text === "string")
+      if (chunk && chunk.kind === "text" && typeof chunk.text === "string") {
         instance.turns.onText(e.turnId, chunk.text);
-      else if (chunk && chunk.kind === "tool" && typeof chunk.name === "string")
+      } else if (
+        chunk &&
+        chunk.kind === "tool" &&
+        typeof chunk.name === "string"
+      ) {
         instance.turns.onTool(e.turnId, chunk.name);
-      else if (chunk && chunk.kind === "stop")
+      } else if (chunk && chunk.kind === "stop") {
         instance.onTurnStepStop(
           e.turnId,
           typeof chunk.stopReason === "string" ? chunk.stopReason : null
         );
+      }
       yield chunk;
       step = await stream.next();
     }

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { AIProviderOption } from "../utils/ai-provider";
 
@@ -12,7 +13,9 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 afterEach(() => {
-  act(() => root?.unmount());
+  act(() => {
+    root?.unmount();
+  });
   host?.remove();
   root = null;
   host = null;
@@ -26,12 +29,12 @@ const models = [
 async function renderBar(
   provider: AIProviderOption
 ): Promise<HTMLElement | null> {
-  const { AIProviderBar } = barModule!;
+  const { AIProviderBar } = barModule;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () =>
-    root!.render(
+  await act(async () => {
+    root.render(
       <AIProviderBar
         providers={[provider]}
         selectedProviderId={provider.id}
@@ -39,8 +42,8 @@ async function renderBar(
         onProviderChange={() => {}}
         onModelChange={() => {}}
       />
-    )
-  );
+    );
+  });
   return host.querySelector<HTMLElement>("[data-model-source-hint]");
 }
 
@@ -79,7 +82,9 @@ describe.if(hasDom)("model source hint under the Ask AI model picker", () => {
         modelsSource: "discovered",
       })
     ).toBeNull();
-    act(() => root?.unmount());
+    act(() => {
+      root?.unmount();
+    });
     expect(
       await renderBar({
         id: "pi-sdk",

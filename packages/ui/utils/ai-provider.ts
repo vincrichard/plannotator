@@ -9,12 +9,10 @@
 import {
   AGENT_CONFIG,
   getAgentAIProviderTypes,
-  type Origin,
 } from "@plannotator/core/agents";
-import {
-  resolveModelChoice,
-  type CatalogModel,
-} from "@plannotator/core/model-catalog";
+import type { Origin } from "@plannotator/core/agents";
+import { resolveModelChoice } from "@plannotator/core/model-catalog";
+import type { CatalogModel } from "@plannotator/core/model-catalog";
 
 import { storage } from "./storage";
 
@@ -114,10 +112,12 @@ export function originHasDedicatedAIProvider(
 export function getAIProviderSettings(): AIProviderSettings {
   const providerId = storage.getItem(PROVIDER_KEY) || null;
   let preferredModels: Record<string, string> = {};
-  let providerByOrigin: Partial<Record<Origin, string>> = {};
+  const providerByOrigin: Partial<Record<Origin, string>> = {};
   try {
     const raw = storage.getItem(MODELS_KEY);
-    if (raw) preferredModels = JSON.parse(raw);
+    if (raw) {
+      preferredModels = JSON.parse(raw);
+    }
   } catch {
     // Invalid JSON — start fresh
   }
@@ -187,7 +187,9 @@ export function findOriginAIProvider(
     const provider = providers.find(
       (p) => p.id === providerType || p.name === providerType
     );
-    if (provider) return provider;
+    if (provider) {
+      return provider;
+    }
   }
   return null;
 }
@@ -196,12 +198,16 @@ export function resolveAIModelForProvider(
   provider: AIProviderOption | null | undefined,
   preferredModels: Record<string, string>
 ): string | null {
-  if (!provider) return null;
+  if (!provider) {
+    return null;
+  }
   const models = provider.models ?? [];
   const preferredModel = preferredModels[provider.id] ?? "";
   // Providers that report no models take the saved pick verbatim; otherwise
   // the shared resolver (same one the server and the launchers use).
-  if (models.length === 0) return preferredModel || null;
+  if (models.length === 0) {
+    return preferredModel || null;
+  }
   return resolveModelChoice(preferredModel, models) || null;
 }
 
@@ -213,7 +219,9 @@ export function resolveAIProviderSelection(options: {
 }): AIProviderSelection {
   const { providers, origin, serverDefaultProvider } = options;
   const settings = options.settings ?? getAIProviderSettings();
-  if (providers.length === 0) return { providerId: null, model: null };
+  if (providers.length === 0) {
+    return { providerId: null, model: null };
+  }
 
   const byId = (id: string | null | undefined) =>
     id ? (providers.find((provider) => provider.id === id) ?? null) : null;
@@ -262,7 +270,7 @@ export function applyAIProviderSelection(
   }
 
   const providerByOrigin = { ...settings.providerByOrigin };
-  let providerId = settings.providerId;
+  let { providerId } = settings;
   const hasOriginDefault = originHasDedicatedAIProvider(options.origin);
 
   if (options.origin && hasOriginDefault) {

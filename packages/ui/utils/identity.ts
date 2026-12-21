@@ -46,7 +46,9 @@ const defaultIdentityProvider: IdentityProvider = {
     return configStore.get("displayName");
   },
   isCurrentUser(author: string | undefined): boolean {
-    if (!author) return false;
+    if (!author) {
+      return false;
+    }
     return author === configStore.get("displayName");
   },
   isEditable(): boolean {
@@ -80,7 +82,9 @@ export function getIdentity(): string {
  */
 export function setCustomIdentity(name: string): string {
   const trimmed = name.trim();
-  if (!trimmed) return getIdentity(); // reject empty
+  if (!trimmed) {
+    return getIdentity();
+  } // reject empty
   configStore.set("displayName", trimmed);
   return trimmed;
 }

@@ -17,8 +17,6 @@ import type {
   InboxListSection,
   InboxQuestion,
   InboxThread,
-} from "@plannotator/core/inbox-types";
-import type {
   InboxAgentRow,
   InboxAgentsModel,
   InboxConnectReport,
@@ -33,8 +31,8 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
+import type { ReactNode } from "react";
 
 import { cardReport, noteQuestionRows } from "./agents";
 import {
@@ -42,12 +40,14 @@ import {
   inboxApi,
   setPageSession,
   subscribeInboxEvents,
-  type AgentToolHost,
-  type DecisionsModel,
-  type ListModel,
-  type SettingsModel,
-  type UpdateDetails,
-  type WhatsNewModel,
+} from "./api";
+import type {
+  AgentToolHost,
+  DecisionsModel,
+  ListModel,
+  SettingsModel,
+  UpdateDetails,
+  WhatsNewModel,
 } from "./api";
 import { AgentNoteDialog } from "./components/agent-note-dialog";
 import { ArchivedBlock } from "./components/archived";
@@ -56,12 +56,14 @@ import { EmptyState } from "./components/empty-state";
 import { GuidePane } from "./components/guide-pane";
 import { InboxList } from "./components/inbox-list";
 import { NotificationAsk } from "./components/notification-ask";
-import { SearchHost, type SearchLanding } from "./components/search-host";
+import { SearchHost } from "./components/search-host";
+import type { SearchLanding } from "./components/search-host";
 import { SettingsPage } from "./components/settings";
 import { Sidebar } from "./components/sidebar";
 import { notificationLine, SoundIntroDialog } from "./components/sound-intro";
 import { ThreadPane } from "./components/thread";
-import { InboxToast, type InboxToastModel } from "./components/toast";
+import { InboxToast } from "./components/toast";
+import type { InboxToastModel } from "./components/toast";
 import {
   AboutBlock,
   FailedDialog,
@@ -71,7 +73,8 @@ import {
 } from "./components/updates";
 import { lookBoundary } from "./folding";
 import { tildePath } from "./format";
-import { shellLine, type ConnectContext } from "./harnesses";
+import { shellLine } from "./harnesses";
+import type { ConnectContext } from "./harnesses";
 import {
   filterSections,
   heldNotice,
@@ -80,8 +83,8 @@ import {
   settleOwn,
   settleThread,
   waitingCount,
-  type OpenThread,
 } from "./held";
+import type { OpenThread } from "./held";
 import { backTo, pushScreen } from "./history";
 import { inboxImageSrcResolver } from "./images";
 import { canToggleRead, MARK_READ_UNDO_MS, markReadToast } from "./mark-read";
@@ -89,11 +92,8 @@ import { useInboxNotifications } from "./notify";
 import { isPhone, trackKeyboard, usePhone } from "./phone";
 import { onOpenSearchKey } from "./search/search-shortcut";
 import { latestAgentSeq } from "./seen-on-sight";
-import {
-  parseSettingsHash,
-  settingsHash,
-  type SettingsSection,
-} from "./settings-route";
+import { parseSettingsHash, settingsHash } from "./settings-route";
+import type { SettingsSection } from "./settings-route";
 import {
   captureSettle,
   COVERED_LIST_SETTLES,
@@ -104,8 +104,8 @@ import {
   SETTLE_AFTER_SIDEBAR_MS,
   SETTLE_BEAT_MS,
   stopSettle,
-  type SettleSnapshot,
 } from "./settle";
+import type { SettleSnapshot } from "./settle";
 import { SidebarShell } from "./shell/sidebar-shell";
 import { useInboxSound } from "./sound";
 import { LIST_MIN_WIDTH, THREAD_BESIDE_FILE_WIDTH, useStack } from "./stack";
@@ -176,7 +176,7 @@ function readRoute(): Route {
 function routeOf(fullHash: string): Route {
   const hash = fullHash.replace(/^#/, "");
   const settingsAt = parseSettingsHash(hash);
-  if (settingsAt)
+  if (settingsAt) {
     return {
       page: "settings",
       project: null,
@@ -184,14 +184,16 @@ function routeOf(fullHash: string): Route {
       section: settingsAt.section,
       pair: settingsAt.pair,
     };
+  }
   const params = new URLSearchParams(hash);
-  if (params.has("whats-new"))
+  if (params.has("whats-new")) {
     return {
       page: "whats-new",
       project: null,
       thread: null,
       version: params.get("whats-new"),
     };
+  }
   if (params.has("decisions")) {
     return {
       page: "decisions",
@@ -221,26 +223,40 @@ function routeOf(fullHash: string): Route {
 /** The route's hash, `#thread=…` (empty for the list at rest). */
 function hashOf(route: Route): string {
   let hash = "";
-  if (route.page === "settings")
+  if (route.page === "settings") {
     hash = settingsHash({ section: route.section ?? null, pair: route.pair });
-  else if (route.page === "whats-new")
+  } else if (route.page === "whats-new") {
     hash = new URLSearchParams({ "whats-new": route.version ?? "" }).toString();
-  else if (route.page === "decisions") {
+  } else if (route.page === "decisions") {
     const params = new URLSearchParams();
     params.set("decisions", route.project ?? "");
-    if (route.decision) params.set("decision", route.decision);
+    if (route.decision) {
+      params.set("decision", route.decision);
+    }
     hash = params.toString();
   } else {
     const params = new URLSearchParams();
-    if (route.project) params.set("project", route.project);
-    if (route.thread) params.set("thread", route.thread);
-    if (route.thread && route.msg) params.set("msg", route.msg);
+    if (route.project) {
+      params.set("project", route.project);
+    }
+    if (route.thread) {
+      params.set("thread", route.thread);
+    }
+    if (route.thread && route.msg) {
+      params.set("msg", route.msg);
+    }
     if (route.thread && route.file) {
       params.set("file", route.file.id);
-      if (route.file.version === "sent") params.set("v", "sent");
-      if (route.file.focus) params.set("at", route.file.focus);
+      if (route.file.version === "sent") {
+        params.set("v", "sent");
+      }
+      if (route.file.focus) {
+        params.set("at", route.file.focus);
+      }
     }
-    if (route.thread && route.guide) params.set("guide", route.guide);
+    if (route.thread && route.guide) {
+      params.set("guide", route.guide);
+    }
     hash = params.toString();
   }
   return hash ? `#${hash}` : "";
@@ -262,8 +278,9 @@ function writeRoute(route: Route, options: { replace?: boolean } = {}): void {
   const hash = hashOf(route);
   const next = hash || window.location.pathname + window.location.search;
   if (options.replace) {
-    if (hash !== currentHash())
+    if (hash !== currentHash()) {
       window.history.replaceState(window.history.state, "", next);
+    }
   } else {
     // Each entry remembers the one it was opened from, so a phone's way back can be the browser's own Back (closeTo).
     pushScreen(hash, currentHash(), next);
@@ -274,7 +291,9 @@ function writeRoute(route: Route, options: { replace?: boolean } = {}): void {
 /** A `msg=` with no thread to land in (a hand-edited or truncated link) leaves the address bar; the route already ignores it. */
 function stripStrayMsg(): void {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  if (!params.has("msg") || params.get("thread")) return;
+  if (!params.has("msg") || params.get("thread")) {
+    return;
+  }
   const hash = hashOf(readRoute());
   window.history.replaceState(
     window.history.state,
@@ -291,8 +310,9 @@ function stripStrayMsg(): void {
  * a new entry, so the browser's Back reopens what was just closed.
  */
 function closeTo(route: Route): void {
-  if (!((isPhone() || leavesCoveringPane(route)) && backTo(hashOf(route))))
+  if (!((isPhone() || leavesCoveringPane(route)) && backTo(hashOf(route)))) {
     writeRoute(route);
+  }
 }
 
 /**
@@ -344,7 +364,9 @@ if (typeof window !== "undefined") {
   window.addEventListener(
     "click",
     (event) => {
-      if (event.detail === 0) lastInput = "keyboard";
+      if (event.detail === 0) {
+        lastInput = "keyboard";
+      }
     },
     true
   );
@@ -379,14 +401,20 @@ function focusFirst(selectors: readonly string[]): void {
 
 function platformOf(): ConnectContext["platform"] {
   const p = `${navigator.platform} ${navigator.userAgent}`.toLowerCase();
-  if (p.includes("win")) return "windows";
-  if (p.includes("mac")) return "mac";
+  if (p.includes("win")) {
+    return "windows";
+  }
+  if (p.includes("mac")) {
+    return "mac";
+  }
   return "linux";
 }
 
 /** A reply is being typed: the box holds unsent text, or a text field has focus. The sound dialog waits. */
 function replyInProgress(): boolean {
-  if (unsentReply()) return true;
+  if (unsentReply()) {
+    return true;
+  }
   const active = document.activeElement as HTMLElement | null;
   return (
     !!active &&
@@ -481,10 +509,11 @@ function Inbox() {
   routeRef.current = route;
   const sound = useInboxSound({
     settings: settings?.sound,
-    onSettings: (next) =>
+    onSettings: (next) => {
       setSettings((current) =>
         current ? { ...current, sound: next } : current
-      ),
+      );
+    },
   });
   /**
    * Search (the approved "inbox-search" design): the palette's code loads on
@@ -508,10 +537,11 @@ function Inbox() {
     onQuestions: sound.questionsArrived,
     // Silent only when the bell can ring: on, and armed by a click in this tab.
     silent: () => sound.settings.enabled && sound.armed,
-    onSettings: (next) =>
+    onSettings: (next) => {
       setSettings((current) =>
         current ? { ...current, notifications: next } : current
-      ),
+      );
+    },
     // A click on a notification: the thread opens, and the list on screen catches up, even with a
     // thread open. The one exception to "the list holds still while a thread is open" (settle.ts):
     // the person was away, and the thread notified may not be on screen at all.
@@ -550,7 +580,9 @@ function Inbox() {
    * person's own hand, not an agent's (held.ts).
    */
   const openedHere = useRef(new Set<string>());
-  if (route.thread) openedHere.current.add(route.thread);
+  if (route.thread) {
+    openedHere.current.add(route.thread);
+  }
   /** The rows as they were just before the list on screen changes, when that change slides (settle.ts). */
   const slideFrom = useRef<SettleSnapshot | null>(null);
   /** Measure the rows now, so the next change of the list on screen slides from here. Nothing under reduced motion. */
@@ -579,7 +611,9 @@ function Inbox() {
     return open ? { threadId: open } : closing.current;
   };
   const cancelSettle = useCallback(() => {
-    if (settleTimer.current) clearTimeout(settleTimer.current);
+    if (settleTimer.current) {
+      clearTimeout(settleTimer.current);
+    }
     settleTimer.current = null;
   }, []);
   /**
@@ -594,8 +628,12 @@ function Inbox() {
       const closed = closing.current;
       closing.current = null;
       const next = latestRef.current;
-      if (!next) return;
-      if (slide) armSlide();
+      if (!next) {
+        return;
+      }
+      if (slide) {
+        armSlide();
+      }
       setShown((current) =>
         what === "all" || current === null || !hasRows(current)
           ? next.sections
@@ -616,7 +654,9 @@ function Inbox() {
         const next = await inboxApi.list();
         setPageSession(next.serverSession);
         setLatest(next);
-        if (adopt && slide) armSlide();
+        if (adopt && slide) {
+          armSlide();
+        }
         setUpdate(next.update);
         setUpdated(next.updated ?? null);
         // Held: the order waits for an action, but each row's own state (a delivery, an agent's read) follows at once.
@@ -627,8 +667,8 @@ function Inbox() {
         );
         setLoadError(null);
         return next;
-      } catch (cause) {
-        setLoadError(cause instanceof Error ? cause.message : String(cause));
+      } catch (error) {
+        setLoadError(error instanceof Error ? error.message : String(error));
         return null;
       }
     },
@@ -650,27 +690,33 @@ function Inbox() {
   useEffect(() => {
     const retries = seenRetries.current;
     return () => {
-      for (const timer of retries) clearTimeout(timer);
+      for (const timer of retries) {
+        clearTimeout(timer);
+      }
       retries.clear();
     };
   }, []);
   const seenOnSight = useCallback(
     (threadId: string, through: number) => {
-      const current = lookRef.current;
+      const { current } = lookRef;
       if (
         !current ||
         current.threadId !== threadId ||
         (current.through !== null && current.through >= through)
-      )
+      ) {
         return;
-      if ((seenPosting.current.get(threadId) ?? -1) >= through) return;
+      }
+      if ((seenPosting.current.get(threadId) ?? -1) >= through) {
+        return;
+      }
       seenPosting.current.set(threadId, through);
       const attempt = (tries: number) => {
         void inboxApi
           .seen(threadId, through)
           .then(() => {
-            if (seenPosting.current.get(threadId) === through)
+            if (seenPosting.current.get(threadId) === through) {
               seenPosting.current.delete(threadId);
+            }
             const now = lookRef.current;
             if (
               now &&
@@ -685,7 +731,9 @@ function Inbox() {
           })
           .catch(() => {
             // A later look on its way covers this one.
-            if (seenPosting.current.get(threadId) !== through) return;
+            if (seenPosting.current.get(threadId) !== through) {
+              return;
+            }
             if (tries >= SEEN_RETRIES) {
               seenPosting.current.delete(threadId);
               return;
@@ -725,13 +773,14 @@ function Inbox() {
         );
       }
       return next.thread;
-    } catch (cause) {
+    } catch (error) {
       if (
-        cause instanceof InboxApiError &&
-        cause.status === 404 &&
+        error instanceof InboxApiError &&
+        error.status === 404 &&
         routeRef.current.thread === threadId
-      )
+      ) {
         setThread(null);
+      }
       return null;
     }
   }, []);
@@ -739,7 +788,9 @@ function Inbox() {
   /** The Decisions page's project: the route's, else the one with the newest activity. */
   const decisionsProjectOf = useCallback(
     (route: Route, model: ListModel | null): string | null => {
-      if (route.project) return route.project;
+      if (route.project) {
+        return route.project;
+      }
       const rows = (model?.sections ?? [])
         .flatMap((s) => s.threads)
         .sort((a, b) => b.last_at.localeCompare(a.last_at));
@@ -749,13 +800,15 @@ function Inbox() {
   );
 
   const refreshDecisions = useCallback(async (projectId: string | null) => {
-    if (!projectId) return;
+    if (!projectId) {
+      return;
+    }
     try {
       const next = await inboxApi.decisions(projectId);
       setDecisions(next);
       setDecisionsError(null);
-    } catch (cause) {
-      setDecisionsError(cause instanceof Error ? cause.message : String(cause));
+    } catch (error) {
+      setDecisionsError(error instanceof Error ? error.message : String(error));
     }
   }, []);
 
@@ -764,8 +817,8 @@ function Inbox() {
       const next = await inboxApi.settings();
       adoptSavedTheme(next.theme);
       setSettings(next);
-    } catch (cause) {
-      setSettingsError(cause instanceof Error ? cause.message : String(cause));
+    } catch (error) {
+      setSettingsError(error instanceof Error ? error.message : String(error));
     }
   }, []);
 
@@ -786,21 +839,29 @@ function Inbox() {
     let extra = 1;
     const read = async () => {
       const next = await refreshAgents();
-      if (cancelled) return;
-      if (next?.connecting || extra-- > 0)
+      if (cancelled) {
+        return;
+      }
+      if (next?.connecting || extra-- > 0) {
         timer = setTimeout(() => void read(), next?.connecting ? 1500 : 2500);
-      else setAgentsSettled(true);
+      } else {
+        setAgentsSettled(true);
+      }
     };
     void read();
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
     };
   }, [refreshAgents]);
   // Settings → Agents reads them again each time it opens: an agent installed meanwhile shows at once.
   const agentsSection = route.page === "settings" && route.section === "agents";
   useEffect(() => {
-    if (agentsSection) void refreshAgents();
+    if (agentsSection) {
+      void refreshAgents();
+    }
   }, [agentsSection, refreshAgents]);
 
   const loadUpdateDetails = useCallback(async () => {
@@ -821,33 +882,44 @@ function Inbox() {
     void (async () => {
       const first = await refreshList(true);
       void refreshSettings();
-      if (cancelled || !first) return;
+      if (cancelled || !first) {
+        return;
+      }
       unsubscribe = subscribeInboxEvents(first.cursor, {
         onRecord: (event) => {
           observeEvent(event);
-          if (timer) clearTimeout(timer);
+          if (timer) {
+            clearTimeout(timer);
+          }
           timer = setTimeout(() => {
             void refreshList(false).then(
               (next) => next && flushNotifications(next)
             );
             const open = routeRef.current.thread;
-            if (open) void refreshThread(open);
-            if (routeRef.current.page === "decisions")
+            if (open) {
+              void refreshThread(open);
+            }
+            if (routeRef.current.page === "decisions") {
               void refreshDecisions(
                 decisionsProjectOf(routeRef.current, latestRef.current)
               );
+            }
           }, 80);
         },
         onStatus: (next, nextUpdated) => {
           setUpdate(next);
-          if (nextUpdated !== undefined) setUpdated(nextUpdated);
+          if (nextUpdated !== undefined) {
+            setUpdated(nextUpdated);
+          }
         },
       });
     })();
     return () => {
       cancelled = true;
       unsubscribe();
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
     };
   }, [
     refreshList,
@@ -875,13 +947,18 @@ function Inbox() {
     let cancelled = false;
     void (async () => {
       const opened = await refreshThread(threadId);
-      if (cancelled || !opened) return;
+      if (cancelled || !opened) {
+        return;
+      }
       closing.current = null;
-      if (listCovered() && COVERED_LIST_SETTLES === "while-covered")
+      if (listCovered() && COVERED_LIST_SETTLES === "while-covered") {
         settleList("own", false);
+      }
       // The look covers what this read showed, not a message that lands before the server takes it.
       await inboxApi.seen(threadId, latestAgentSeq(opened)).catch(() => {});
-      if (!cancelled) await refreshList(false);
+      if (!cancelled) {
+        await refreshList(false);
+      }
     })();
     return () => {
       cancelled = true;
@@ -915,8 +992,9 @@ function Inbox() {
       before.page === now.page &&
       before.project === now.project &&
       before.thread === now.thread
-    )
+    ) {
       return;
+    }
     if (!(
       before.page === "inbox" &&
       now.page === "inbox" &&
@@ -930,11 +1008,15 @@ function Inbox() {
       // A thread opens: the list holds still, so a settle waiting out its beat
       // never comes, and one still sliding stops where the rows belong.
       cancelSettle();
-      if (body) stopSettle(body);
+      if (body) {
+        stopSettle(body);
+      }
       return;
     }
     const closed = before.thread;
-    if (!closed) return;
+    if (!closed) {
+      return;
+    }
     closing.current = {
       threadId: closed,
       asOf:
@@ -947,8 +1029,9 @@ function Inbox() {
       body &&
       lastInput === "keyboard" &&
       (!active || active === document.body)
-    )
+    ) {
       rowElement(body, closed)?.focus({ preventScroll: true });
+    }
     if (listCovered() && COVERED_LIST_SETTLES === "while-covered") {
       // The list as the person left it, except the thread they just closed
       // when a message arrived there that they did not see: it comes back
@@ -957,20 +1040,25 @@ function Inbox() {
       const next = latestRef.current?.sections
         .flatMap((section) => section.threads)
         .find((row) => row.thread_id === closed);
-      if (next && next.unseen > 0)
+      if (next && next.unseen > 0) {
         setShown((current) =>
           current
             ? settleThread(current, latestRef.current!.sections, closed)
             : current
         );
+      }
       return;
     }
-    if (prefersReducedMotion()) settleList("own", false);
-    else
+    if (prefersReducedMotion()) {
+      settleList("own", false);
+    } else {
       settleTimer.current = setTimeout(
-        () => settleList("own", true),
+        () => {
+          settleList("own", true);
+        },
         sidebarHeldNow.current ? SETTLE_AFTER_SIDEBAR_MS : SETTLE_BEAT_MS
       );
+    }
   }, [route.page, route.project, route.thread, settleList, cancelSettle]);
 
   useEffect(() => {
@@ -984,7 +1072,9 @@ function Inbox() {
   const [archivedTotal, setArchivedTotal] = useState<number | null>(null);
   const storeCursor = latest?.cursor ?? null;
   useEffect(() => {
-    if (route.page !== "settings") return;
+    if (route.page !== "settings") {
+      return;
+    }
     let cancelled = false;
     inboxApi
       .archived({ limit: 1 })
@@ -998,20 +1088,26 @@ function Inbox() {
   // "← Inbox" returns to where the person was before Settings: the last hash that was not a Settings page,
   // so moving between sections never changes where Back goes (Workspaces' BackLink).
   const settingsReturn = useRef("");
-  if (route.page !== "settings") settingsReturn.current = hashOf(route);
+  if (route.page !== "settings") {
+    settingsReturn.current = hashOf(route);
+  }
 
   // Settings is a focused page (design of record inbox-settings-tabs): the sidebar slides away while it
   // is open and comes back on leaving, without writing the person's stored choice. ⌘B there opens it
   // for this visit only.
   const [settingsSidebar, setSettingsSidebar] = useState(false);
   useEffect(() => {
-    if (route.page !== "settings") setSettingsSidebar(false);
+    if (route.page !== "settings") {
+      setSettingsSidebar(false);
+    }
   }, [route.page]);
 
   const decisionsProject =
     route.page === "decisions" ? decisionsProjectOf(route, latest) : null;
   useEffect(() => {
-    if (decisionsProject) void refreshDecisions(decisionsProject);
+    if (decisionsProject) {
+      void refreshDecisions(decisionsProject);
+    }
   }, [decisionsProject, refreshDecisions]);
 
   useEffect(() => {
@@ -1021,18 +1117,22 @@ function Inbox() {
         event.key !== "Escape" ||
         !routeRef.current.thread ||
         routeRef.current.file
-      )
+      ) {
         return;
+      }
       // Something inside the thread already used this Escape (the reply's choice at Send goes back to the reply).
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented) {
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (
         target &&
         (target.tagName === "TEXTAREA" ||
           target.tagName === "INPUT" ||
           target.isContentEditable)
-      )
+      ) {
         return;
+      }
       // An open guided review closes first, back to its thread.
       closeTo(
         routeRef.current.guide
@@ -1041,7 +1141,9 @@ function Inbox() {
       );
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
 
   // The one-time sound dialog: due when the Inbox says so (the first start of
@@ -1056,11 +1158,14 @@ function Inbox() {
     (settings.via ?? "local") === "local";
   const soundDialogBlocked = updateDialog !== null || restarting;
   useEffect(() => {
-    if (!soundDialogDue || soundDialogBlocked || soundDialogAsked.current)
+    if (!soundDialogDue || soundDialogBlocked || soundDialogAsked.current) {
       return;
+    }
     let cancelled = false;
     const timer = setInterval(() => {
-      if (cancelled || soundDialogAsked.current || replyInProgress()) return;
+      if (cancelled || soundDialogAsked.current || replyInProgress()) {
+        return;
+      }
       soundDialogAsked.current = true;
       clearInterval(timer);
       inboxApi
@@ -1069,10 +1174,14 @@ function Inbox() {
           setSettings((current) =>
             current ? { ...current, sound: answer.sound } : current
           );
-          if (answer.show && !cancelled) setSoundDialog("open");
+          if (answer.show && !cancelled) {
+            setSoundDialog("open");
+          }
         })
         .catch(() => {})
-        .finally(() => setSoundClaimed(true));
+        .finally(() => {
+          setSoundClaimed(true);
+        });
     }, 700);
     return () => {
       cancelled = true;
@@ -1104,21 +1213,29 @@ function Inbox() {
     !restarting &&
     route.page !== "settings";
   useEffect(() => {
-    if (!agentNoteReady || agentNoteDecided.current) return;
+    if (!agentNoteReady || agentNoteDecided.current) {
+      return;
+    }
     let cancelled = false;
     const decide = () => {
-      if (cancelled || agentNoteDecided.current || replyInProgress())
+      if (cancelled || agentNoteDecided.current || replyInProgress()) {
         return false;
+      }
       agentNoteDecided.current = true;
       const model = agentsRef.current;
       const rows = model ? noteQuestionRows(model) : [];
-      if (rows.length > 0 && model)
+      if (rows.length > 0 && model) {
         setAgentNote({ rows, report: cardReport(model) });
+      }
       return true;
     };
-    if (decide()) return;
+    if (decide()) {
+      return;
+    }
     const timer = setInterval(() => {
-      if (decide()) clearInterval(timer);
+      if (decide()) {
+        clearInterval(timer);
+      }
     }, 700);
     return () => {
       cancelled = true;
@@ -1128,9 +1245,13 @@ function Inbox() {
   const agentNoteOpen = typeof agentNote === "object";
 
   // The list on screen catches up as the route changes (the layout effect above), not here.
-  const go = (next: Route) => writeRoute(next);
+  const go = (next: Route) => {
+    writeRoute(next);
+  };
   /** Back to the screen under this one (closeTo): a thread's list, a file's thread. */
-  const close = (next: Route) => closeTo(next);
+  const close = (next: Route) => {
+    closeTo(next);
+  };
 
   const openSearch = (opener?: HTMLElement | null) => {
     searchOpener.current =
@@ -1146,21 +1267,30 @@ function Inbox() {
   // ⌘K / Ctrl+K opens search: the Inbox's one shortcut, an owner exception (approval amendment 2026-10-14;
   // search/search-shortcut.ts). Capture phase, so it also reaches the open palette, whose keys stop at its dialog.
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) =>
-      onOpenSearchKey(event, (opener) => openSearchRef.current(opener));
+    const onKey = (event: KeyboardEvent) => {
+      onOpenSearchKey(event, (opener) => {
+        openSearchRef.current(opener);
+      });
+    };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+    };
   }, []);
   const closeSearch = (reason: "dismissed" | "opened") => {
     setSearchOpen(false);
-    if (reason !== "dismissed") return;
+    if (reason !== "dismissed") {
+      return;
+    }
     // Focus back to what opened it, else the Search entry on screen (a phone's sheet has closed).
     const opener = searchOpener.current;
     searchOpener.current = null;
     requestAnimationFrame(() => {
-      if (opener && opener.isConnected && opener.getClientRects().length > 0)
+      if (opener && opener.isConnected && opener.getClientRects().length > 0) {
         opener.focus();
-      else focusFirst(["[data-open-search]"]);
+      } else {
+        focusFirst(["[data-open-search]"]);
+      }
     });
   };
   const openSearchResult = (hash: string, land: SearchLanding | null) => {
@@ -1168,8 +1298,9 @@ function Inbox() {
     const now = routeRef.current;
     const next = routeOf(hash);
     // As a row click does (openRow): searched from a project's list, the list stays that project's.
-    if (now.page === "inbox" && next.page === "inbox" && next.thread)
+    if (now.page === "inbox" && next.page === "inbox" && next.thread) {
       next.project = now.project;
+    }
     // Landing in the thread already open (nothing beside it) replaces the entry: once `msg=` drops,
     // a new one would equal the last and the first Back would do nothing.
     const sameThread =
@@ -1184,8 +1315,9 @@ function Inbox() {
   /** The thread landed on the message `msg=` named: drop it from the hash, so a reload does not jump again. */
   const landed = () => {
     searchLanding.current = null;
-    if (routeRef.current.msg)
+    if (routeRef.current.msg) {
       writeRoute({ ...routeRef.current, msg: null }, { replace: true });
+    }
   };
 
   // A phone shows one screen at a time (phone.ts, inbox.css), and its keyboard shrinks the window.
@@ -1204,7 +1336,9 @@ function Inbox() {
     sidebarHeld,
   ]);
   useEffect(() => {
-    if (!sidebarHeld) return;
+    if (!sidebarHeld) {
+      return;
+    }
     const check = () => {
       const now = routeRef.current;
       if (now.page !== "inbox" || !now.thread) {
@@ -1212,26 +1346,32 @@ function Inbox() {
         return;
       }
       const root = rootRef.current;
-      if (!root) return;
+      if (!root) {
+        return;
+      }
       const sidebar =
         root.querySelector(".ib-sb-inner")?.getBoundingClientRect().width ?? 0;
       if (
         root.getBoundingClientRect().width - sidebar >=
         LIST_MIN_WIDTH + THREAD_BESIDE_FILE_WIDTH
-      )
+      ) {
         setSidebarHeld(false);
+      }
     };
     check();
     window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
+    return () => {
+      window.removeEventListener("resize", check);
+    };
   }, [sidebarHeld, route]);
   useLayoutEffect(() => {
     covering.thread = stack.thread;
     covering.decision = stack.decision;
   }, [stack.thread, stack.decision]);
 
-  const openRow = (row: InboxListRow) =>
+  const openRow = (row: InboxListRow) => {
     go({ page: "inbox", project: route.project, thread: row.thread_id });
+  };
 
   const patchQuestions = (messageId: string, questions: InboxQuestion[]) => {
     setThread((current) =>
@@ -1252,7 +1392,9 @@ function Inbox() {
 
   const afterWrite = async () => {
     const open = routeRef.current.thread;
-    if (open) await refreshThread(open);
+    if (open) {
+      await refreshThread(open);
+    }
     await refreshList(!open, true);
   };
 
@@ -1263,10 +1405,14 @@ function Inbox() {
 
   const say = (text: string) => {
     setSaid("");
-    setTimeout(() => setSaid(text), 30);
+    setTimeout(() => {
+      setSaid(text);
+    }, 30);
   };
   const dismissToast = useCallback(() => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (toastTimer.current) {
+      clearTimeout(toastTimer.current);
+    }
     toastTimer.current = null;
     setToast(null);
   }, []);
@@ -1275,7 +1421,9 @@ function Inbox() {
     next: Omit<InboxToastModel, "id">,
     ms = MARK_READ_UNDO_MS
   ) => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (toastTimer.current) {
+      clearTimeout(toastTimer.current);
+    }
     setToast({ ...next, id: Date.now() });
     say(next.text);
     toastTimer.current = setTimeout(() => {
@@ -1285,7 +1433,9 @@ function Inbox() {
   };
   useEffect(
     () => () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
+      if (toastTimer.current) {
+        clearTimeout(toastTimer.current);
+      }
     },
     []
   );
@@ -1302,10 +1452,10 @@ function Inbox() {
     const deferred = routeRef.current.thread !== null;
     try {
       await inboxApi.markRead(threadId, read);
-    } catch (cause) {
+    } catch (error) {
       showToast({
         text:
-          cause instanceof Error ? cause.message : "The thread did not change.",
+          error instanceof Error ? error.message : "The thread did not change.",
         warn: true,
       });
       return;
@@ -1317,7 +1467,9 @@ function Inbox() {
       say(deferred ? "Moved back." : "Moved back to the top.");
       return;
     }
-    if (!before) return;
+    if (!before) {
+      return;
+    }
     const closed = before.questions.open + before.questions.picked;
     const copy = markReadToast(before, closed, deferred);
     showToast({
@@ -1328,12 +1480,13 @@ function Inbox() {
             onReply: () => {
               void (async () => {
                 await markRead(threadId, false);
-                if (routeRef.current.thread !== threadId)
+                if (routeRef.current.thread !== threadId) {
                   go({
                     page: "inbox",
                     project: routeRef.current.project,
                     thread: threadId,
                   });
+                }
                 setReplyFor(threadId);
               })();
             },
@@ -1348,10 +1501,10 @@ function Inbox() {
   const archive = async (threadId: string, rootId: string, next: boolean) => {
     try {
       await inboxApi.resolve(rootId, next);
-    } catch (cause) {
+    } catch (error) {
       showToast({
         text:
-          cause instanceof Error ? cause.message : "The thread did not change.",
+          error instanceof Error ? error.message : "The thread did not change.",
         warn: true,
       });
       return;
@@ -1386,10 +1539,10 @@ function Inbox() {
   const unarchiveFromSettings = async (row: InboxListRow): Promise<boolean> => {
     try {
       await inboxApi.resolve(row.thread_id, false);
-    } catch (cause) {
+    } catch (error) {
       showToast({
         text:
-          cause instanceof Error ? cause.message : "The thread did not change.",
+          error instanceof Error ? error.message : "The thread did not change.",
         warn: true,
       });
       return false;
@@ -1433,54 +1586,66 @@ function Inbox() {
         event.altKey ||
         event.defaultPrevented ||
         event.repeat
-      )
+      ) {
         return;
+      }
       const key = event.key.toLowerCase();
-      if (key !== "e" && key !== "z") return;
+      if (key !== "e" && key !== "z") {
+        return;
+      }
       if (
         keysRef.current.soundDialog === "open" ||
         keysRef.current.agentNoteOpen ||
         routeRef.current.guide
-      )
+      ) {
         return;
+      }
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target) {
         if (
           target.isContentEditable ||
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT"
-        )
+        ) {
           return;
+        }
         if (
           target.tagName === "INPUT" &&
           !["radio", "checkbox"].includes((target as HTMLInputElement).type)
-        )
+        ) {
           return;
+        }
         if (
           target.closest(
             '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], iframe, .ib-view, [data-step-guard]'
           )
-        )
+        ) {
           return;
+        }
       }
       // With a file open beside the thread, only a key aimed at the thread or the list counts.
       if (
         routeRef.current.file &&
         !target?.closest("section.ib-pane, .ib-listcol")
-      )
+      ) {
         return;
+      }
       const {
         markRead: toggle,
         toast: current,
         thread: open,
       } = keysRef.current;
       if (key === "z") {
-        if (!current?.onUndo) return;
+        if (!current?.onUndo) {
+          return;
+        }
         event.preventDefault();
         current.onUndo();
         return;
       }
-      if (routeRef.current.page !== "inbox") return;
+      if (routeRef.current.page !== "inbox") {
+        return;
+      }
       // A row the keyboard is on wins over the thread open beside the list; a
       // row that merely holds focus (clicked, or put there after a mouse close) does not.
       const rowEl = target?.closest(".ib-listcol [data-row]") ?? null;
@@ -1493,14 +1658,20 @@ function Inbox() {
         (open && open.thread_id === routeRef.current.thread
           ? open.thread_id
           : null);
-      if (!threadId) return;
+      if (!threadId) {
+        return;
+      }
       const row = rowOf(threadId);
-      if (!row || !canToggleRead(row)) return;
+      if (!row || !canToggleRead(row)) {
+        return;
+      }
       event.preventDefault();
       void toggle(threadId, !(row.read_at ?? null));
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
     // rowOf reads a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1532,16 +1703,22 @@ function Inbox() {
 
   /** Restart onto the binary on disk, after saying what an unsent reply would lose. */
   const requestRestart = () => {
-    if (unsentReply()) setUpdateDialog("restart");
-    else void restart();
+    if (unsentReply()) {
+      setUpdateDialog("restart");
+    } else {
+      void restart();
+    }
   };
 
   /** The sidebar button (and What's new's Update): what a press does depends on the state. */
   const pressUpdate = () => {
-    if (!update || restarting) return;
+    if (!update || restarting) {
+      return;
+    }
     setUpdateError(null);
-    if (update.state === "ready") requestRestart();
-    else if (update.state === "available") {
+    if (update.state === "ready") {
+      requestRestart();
+    } else if (update.state === "available") {
       setUpdateDialog("update");
       void loadUpdateDetails();
     } else if (update.state === "failed") {
@@ -1559,9 +1736,9 @@ function Inbox() {
       restartWhenReady.current = true;
       setUpdate(result.update);
       setUpdateDialog(null);
-    } catch (cause) {
+    } catch (error) {
       setUpdateError(
-        cause instanceof Error ? cause.message : "The update could not start."
+        error instanceof Error ? error.message : "The update could not start."
       );
     } finally {
       setUpdateBusy(false);
@@ -1570,10 +1747,15 @@ function Inbox() {
 
   // The update the person started is in: restart onto it (asking first when a reply would be lost).
   useEffect(() => {
-    if (update?.state !== "ready" || !restartWhenReady.current) return;
+    if (update?.state !== "ready" || !restartWhenReady.current) {
+      return;
+    }
     restartWhenReady.current = false;
-    if (unsentReply()) setUpdateDialog("restart");
-    else void restart();
+    if (unsentReply()) {
+      setUpdateDialog("restart");
+    } else {
+      void restart();
+    }
     // restart() reads only refs and setters it closes over each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [update?.state]);
@@ -1612,9 +1794,9 @@ function Inbox() {
           : current
       );
       void refreshList(false);
-    } catch (cause) {
+    } catch (error) {
       const message =
-        cause instanceof Error ? cause.message : "The setting was not saved.";
+        error instanceof Error ? error.message : "The setting was not saved.";
       setSettingsError(message);
       setUpdateError(message);
     }
@@ -1627,13 +1809,14 @@ function Inbox() {
       const result = await inboxApi.checkForUpdate();
       setUpdateDetails(result);
       setUpdate(result.update);
-      if (!result.checked.ok)
+      if (!result.checked.ok) {
         setSettingsError(
           `Could not reach GitHub: ${result.checked.error ?? "the check failed"}.`
         );
-    } catch (cause) {
+      }
+    } catch (error) {
       setSettingsError(
-        cause instanceof Error ? cause.message : "The check failed."
+        error instanceof Error ? error.message : "The check failed."
       );
     } finally {
       setChecking(false);
@@ -1648,7 +1831,9 @@ function Inbox() {
   const whatsNewVersion =
     route.page === "whats-new" ? (route.version ?? null) : null;
   useEffect(() => {
-    if (!whatsNewVersion) return;
+    if (!whatsNewVersion) {
+      return;
+    }
     let cancelled = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     setWhatsNew(null);
@@ -1659,25 +1844,31 @@ function Inbox() {
       inboxApi
         .whatsNew(whatsNewVersion)
         .then((model) => !cancelled && setWhatsNew(model))
-        .catch((cause) => {
-          if (cancelled) return;
+        .catch((error) => {
+          if (cancelled) {
+            return;
+          }
           if (
-            cause instanceof InboxApiError &&
-            cause.code === "notes_loading" &&
+            error instanceof InboxApiError &&
+            error.code === "notes_loading" &&
             attempt < WHATS_NEW_RETRIES
           ) {
-            retry = setTimeout(() => load(attempt + 1), WHATS_NEW_RETRY_MS);
+            retry = setTimeout(() => {
+              load(attempt + 1);
+            }, WHATS_NEW_RETRY_MS);
             return;
           }
           setWhatsNewError(
-            cause instanceof Error ? cause.message : String(cause)
+            error instanceof Error ? error.message : String(error)
           );
         });
     };
     load(0);
     return () => {
       cancelled = true;
-      if (retry) clearTimeout(retry);
+      if (retry) {
+        clearTimeout(retry);
+      }
     };
   }, [whatsNewVersion]);
 
@@ -1699,9 +1890,9 @@ function Inbox() {
       setSettings((current) =>
         current ? { ...current, inbox_tool: saved.inbox_tool } : current
       );
-    } catch (cause) {
+    } catch (error) {
       setSettingsError(
-        cause instanceof Error ? cause.message : "The setting was not saved."
+        error instanceof Error ? error.message : "The setting was not saved."
       );
       void refreshSettings();
     }
@@ -1717,9 +1908,9 @@ function Inbox() {
       setSettings((current) =>
         current ? { ...current, tailscale: saved.tailscale } : current
       );
-    } catch (cause) {
+    } catch (error) {
       setSettingsError(
-        cause instanceof Error ? cause.message : "The setting was not saved."
+        error instanceof Error ? error.message : "The setting was not saved."
       );
       void refreshSettings();
     } finally {
@@ -1732,9 +1923,9 @@ function Inbox() {
     setSettingsError(null);
     try {
       await inboxApi.deleteThread(threadId);
-    } catch (cause) {
+    } catch (error) {
       setSettingsError(
-        cause instanceof Error ? cause.message : "The thread was not deleted."
+        error instanceof Error ? error.message : "The thread was not deleted."
       );
     }
     await Promise.all([refreshSettings(), refreshList(true)]);
@@ -1743,9 +1934,9 @@ function Inbox() {
     setSettingsError(null);
     try {
       await inboxApi.deleteProject(projectId);
-    } catch (cause) {
+    } catch (error) {
       setSettingsError(
-        cause instanceof Error ? cause.message : "The project was not deleted."
+        error instanceof Error ? error.message : "The project was not deleted."
       );
     }
     await Promise.all([refreshSettings(), refreshList(true)]);
@@ -1762,8 +1953,9 @@ function Inbox() {
     : null;
   const projectCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const project of projects)
+    for (const project of projects) {
       counts.set(project.id, waitingCount(latestSections, project.id));
+    }
     return counts;
   }, [projects, latestSections]);
   // The Decisions switch's counts: every project's, from the last Decisions read of any project,
@@ -1877,10 +2069,14 @@ function Inbox() {
       thread: view === "thread" ? route.thread : null,
       decision: view === "decision" ? (route.decision ?? null) : null,
     };
-    if (before.view === view) return;
+    if (before.view === view) {
+      return;
+    }
     const fromFile = backFromFile.current;
     backFromFile.current = null;
-    if (phone) return;
+    if (phone) {
+      return;
+    }
     if (
       fromFile &&
       before.view === "file" &&
@@ -1892,7 +2088,14 @@ function Inbox() {
         const covered =
           rootRef.current?.dataset.stack?.split(" ").includes("thread") ??
           false;
-        if (!covered) {
+        if (covered) {
+          // No room for the list beside the thread even without the sidebar: the thread covers it, as when stacked.
+          focusFirst([
+            "section.ib-pane [data-stack-back]",
+            "section.ib-pane h2.ib-subject",
+          ]);
+          say(`${fromFile.name ?? "The file"} closed.`);
+        } else {
           focusFirst([
             `.ib-listcol .ib-lbody [data-thread-id="${CSS.escape(fromFile.thread)}"]`,
             "section.ib-pane h2.ib-subject",
@@ -1900,13 +2103,6 @@ function Inbox() {
           say(
             `${fromFile.label} list shown.${fromFile.name ? ` ${fromFile.name} closed.` : ""}`
           );
-        } else {
-          // No room for the list beside the thread even without the sidebar: the thread covers it, as when stacked.
-          focusFirst([
-            "section.ib-pane [data-stack-back]",
-            "section.ib-pane h2.ib-subject",
-          ]);
-          say(`${fromFile.name ?? "The file"} closed.`);
         }
       });
       return;
@@ -1970,7 +2166,9 @@ function Inbox() {
         : null;
     };
     document.addEventListener("focusin", onFocusIn);
-    return () => document.removeEventListener("focusin", onFocusIn);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+    };
   }, []);
 
   // The list on screen changed: play the slide when one was armed (settle.ts),
@@ -1984,7 +2182,9 @@ function Inbox() {
     const from = slideFrom.current;
     slideFrom.current = null;
     const order = from?.order ?? listOrder.current;
-    if (body && from) playSettle(body, from);
+    if (body && from) {
+      playSettle(body, from);
+    }
     const shownAll = focusAfterShow.current;
     focusAfterShow.current = false;
     const gone = listFocus.current;
@@ -2027,7 +2227,9 @@ function Inbox() {
   useEffect(() => {
     const was = stackedBefore.current;
     stackedBefore.current = { thread: stack.thread, decision: stack.decision };
-    if (phone) return;
+    if (phone) {
+      return;
+    }
     const active = document.activeElement as HTMLElement | null;
     const lost =
       !active ||
@@ -2046,10 +2248,11 @@ function Inbox() {
       } else if (lost) {
         const row = returnRow.current ?? route.thread;
         returnRow.current = null;
-        if (row)
+        if (row) {
           focusFirst([
             `.ib-listcol .ib-lbody [data-thread-id="${CSS.escape(row)}"]`,
           ]);
+        }
       }
     } else if (view === "decision" && was.decision !== stack.decision) {
       if (stack.decision) {
@@ -2060,8 +2263,9 @@ function Inbox() {
       } else if (lost) {
         const row = returnDecision.current ?? route.decision ?? null;
         returnDecision.current = null;
-        if (row)
+        if (row) {
           focusFirst([`.ib-dpage [data-decision-id="${CSS.escape(row)}"]`]);
+        }
       }
     }
   }, [stack.thread, stack.decision, view, route.thread, route.decision, phone]);
@@ -2122,7 +2326,7 @@ function Inbox() {
         section={route.section ?? null}
         pairing={route.pair === true}
         phone={phone}
-        onSection={(section) =>
+        onSection={(section) => {
           section === null && phone
             ? close({
                 page: "settings",
@@ -2130,9 +2334,9 @@ function Inbox() {
                 thread: null,
                 section: null,
               })
-            : go({ page: "settings", project: null, thread: null, section })
-        }
-        onPairing={(open) =>
+            : go({ page: "settings", project: null, thread: null, section });
+        }}
+        onPairing={(open) => {
           open
             ? go({
                 page: "settings",
@@ -2146,9 +2350,11 @@ function Inbox() {
                 project: null,
                 thread: null,
                 section: "devices",
-              })
-        }
-        onBack={() => go(routeOf(settingsReturn.current))}
+              });
+        }}
+        onBack={() => {
+          go(routeOf(settingsReturn.current));
+        }}
         onRetry={() => {
           setSettingsError(null);
           void refreshSettings();
@@ -2161,7 +2367,9 @@ function Inbox() {
         model={whatsNew}
         error={whatsNewError}
         update={update}
-        onBack={() => go({ page: "inbox", project: null, thread: null })}
+        onBack={() => {
+          go({ page: "inbox", project: null, thread: null });
+        }}
         onUpdate={pressUpdate}
       />
     );
@@ -2177,20 +2385,20 @@ function Inbox() {
         }
         error={decisionsError}
         openId={route.decision ?? null}
-        onProject={(projectId) =>
-          go({ page: "decisions", project: projectId, thread: null })
-        }
-        onOpen={(decisionId) =>
+        onProject={(projectId) => {
+          go({ page: "decisions", project: projectId, thread: null });
+        }}
+        onOpen={(decisionId) => {
           (decisionId ? go : close)({
             page: "decisions",
             project: decisionsFolder.id,
             thread: null,
             decision: decisionId,
-          })
-        }
-        onOpenThread={(threadId) =>
-          go({ page: "inbox", project: null, thread: threadId })
-        }
+          });
+        }}
+        onOpenThread={(threadId) => {
+          go({ page: "inbox", project: null, thread: threadId });
+        }}
         onRetire={retireDecision}
         onReplace={replaceDecision}
         phone={phone}
@@ -2255,7 +2463,9 @@ function Inbox() {
             }}
             onOpen={openRow}
             onMarkRead={(row) => void markRead(row.thread_id, true)}
-            onSearch={(opener) => openSearch(opener)}
+            onSearch={(opener) => {
+              openSearch(opener);
+            }}
             phone={phone}
           />
         )}
@@ -2266,29 +2476,35 @@ function Inbox() {
             row={openThreadRow}
             onMarkRead={(read) => void markRead(thread.thread_id, read)}
             onArchive={(next) =>
-              void archive(thread.thread_id, thread.messages[0]!.id, next)
+              void archive(thread.thread_id, thread.messages[0].id, next)
             }
             replyRequest={replyFor}
-            onReplyOpened={() => setReplyFor(null)}
+            onReplyOpened={() => {
+              setReplyFor(null);
+            }}
             onQuestions={patchQuestions}
             onChanged={afterWrite}
-            onClose={() => close({ ...route, thread: null, file: null })}
+            onClose={() => {
+              close({ ...route, thread: null, file: null });
+            }}
             decisions={threadDecisions}
-            onOpenDecisionPage={(decision) =>
+            onOpenDecisionPage={(decision) => {
               go({
                 page: "decisions",
                 project: decision.project_id,
                 thread: null,
                 decision: decision.id,
-              })
-            }
+              });
+            }}
             file={route.file ?? null}
-            onOpenFile={(file, options) =>
+            onOpenFile={(file, options) => {
               file
                 ? writeRoute({ ...routeRef.current, file }, options)
-                : closeTo({ ...routeRef.current, file })
-            }
-            onOpenGuide={(messageId) => go({ ...route, guide: messageId })}
+                : closeTo({ ...routeRef.current, file });
+            }}
+            onOpenGuide={(messageId) => {
+              go({ ...route, guide: messageId });
+            }}
             landing={
               route.msg
                 ? {
@@ -2309,7 +2525,9 @@ function Inbox() {
             seenThrough={
               look?.threadId === thread.thread_id ? look.through : null
             }
-            onSeen={(through) => seenOnSight(thread.thread_id, through)}
+            onSeen={(through) => {
+              seenOnSight(thread.thread_id, through);
+            }}
             covered={
               !!route.guide ||
               updateDialog !== null ||
@@ -2324,13 +2542,14 @@ function Inbox() {
               // The file's own close (its ×), then focus on this thread's row and one line for a screen reader.
               const root = rootRef.current;
               if (root && sidebarOpen) {
-                const width = root.getBoundingClientRect().width;
+                const { width } = root.getBoundingClientRect();
                 const sidebar =
                   root.querySelector(".ib-sb-inner")?.getBoundingClientRect()
                     .width ?? 0;
                 const room = LIST_MIN_WIDTH + THREAD_BESIDE_FILE_WIDTH;
-                if (width >= room && width - sidebar < room)
+                if (width >= room && width - sidebar < room) {
                   setSidebarHeld(true);
+                }
               }
               backFromFile.current = {
                 thread: thread.thread_id,
@@ -2390,17 +2609,21 @@ function Inbox() {
             update={update}
             restarting={restarting}
             updated={updated}
-            onSearch={(opener) => openSearch(opener)}
-            onInbox={() => go({ page: "inbox", project: null, thread: null })}
-            onProject={(projectId) =>
-              go({ page: "inbox", project: projectId, thread: null })
-            }
-            onSettings={() =>
-              go({ page: "settings", project: null, thread: null })
-            }
-            onDecisions={() =>
-              go({ page: "decisions", project: null, thread: null })
-            }
+            onSearch={(opener) => {
+              openSearch(opener);
+            }}
+            onInbox={() => {
+              go({ page: "inbox", project: null, thread: null });
+            }}
+            onProject={(projectId) => {
+              go({ page: "inbox", project: projectId, thread: null });
+            }}
+            onSettings={() => {
+              go({ page: "settings", project: null, thread: null });
+            }}
+            onDecisions={() => {
+              go({ page: "decisions", project: null, thread: null });
+            }}
             onUpdate={pressUpdate}
             onWhatsNew={openWhatsNew}
             soundNeedsClick={
@@ -2420,8 +2643,12 @@ function Inbox() {
           busy={updateBusy}
           onUpdateNow={() => void updateNow()}
           onRemindTomorrow={() => void remindTomorrow()}
-          onCancel={() => setUpdateDialog(null)}
-          onWhatsNew={() => openWhatsNew(update.version)}
+          onCancel={() => {
+            setUpdateDialog(null);
+          }}
+          onWhatsNew={() => {
+            openWhatsNew(update.version);
+          }}
           onAutoUpdate={(next) =>
             void saveUpdateSwitches({ auto_update: next })
           }
@@ -2435,7 +2662,9 @@ function Inbox() {
             setUpdateDialog(null);
             void restart();
           }}
-          onCancel={() => setUpdateDialog(null)}
+          onCancel={() => {
+            setUpdateDialog(null);
+          }}
         />
       )}
       {updateDialog === "failed" && update && (
@@ -2444,7 +2673,9 @@ function Inbox() {
           details={updateDetails}
           home={settings?.home ?? null}
           onRetry={() => void updateNow()}
-          onClose={() => setUpdateDialog(null)}
+          onClose={() => {
+            setUpdateDialog(null);
+          }}
         />
       )}
       {soundDialog === "open" && settings && (
@@ -2454,12 +2685,16 @@ function Inbox() {
             notifications.permission
           )}
           playing={sound.playing}
-          onPlay={() => sound.preview()}
+          onPlay={() => {
+            sound.preview();
+          }}
           onTurnOnNotifications={() => void notifications.setEnabled(true)}
-          onKeep={() => setSoundDialog("shown")}
+          onKeep={() => {
+            setSoundDialog("shown");
+          }}
           onTurnOff={() => {
             setSoundDialog("shown");
-            void sound.setEnabled(false).then((saved) =>
+            void sound.setEnabled(false).then((saved) => {
               showToast(
                 {
                   text: saved
@@ -2468,8 +2703,8 @@ function Inbox() {
                   warn: !saved,
                 },
                 4200
-              )
-            );
+              );
+            });
           }}
         />
       )}
@@ -2479,15 +2714,17 @@ function Inbox() {
           report={agentNote.report}
           noteText={agents.note_text}
           onModel={setAgents}
-          onSettings={() =>
+          onSettings={() => {
             go({
               page: "settings",
               project: null,
               thread: null,
               section: "agents",
-            })
-          }
-          onClosed={() => setAgentNote("shown")}
+            });
+          }}
+          onClosed={() => {
+            setAgentNote("shown");
+          }}
         />
       )}
       {toast && soundDialog !== "open" && !agentNoteOpen && (
@@ -2509,8 +2746,12 @@ function Inbox() {
         <GuidePane
           thread={thread}
           message={guideMessage}
-          onBack={() => close({ ...route, guide: null })}
-          onClose={() => close({ ...route, thread: null, guide: null })}
+          onBack={() => {
+            close({ ...route, guide: null });
+          }}
+          onClose={() => {
+            close({ ...route, thread: null, guide: null });
+          }}
         />
       )}
     </div>

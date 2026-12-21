@@ -70,13 +70,15 @@ describe("resolveAddressableAgent", () => {
     return {
       app: {
         agents: mock(async () => {
-          if (agents instanceof Error) throw agents;
+          if (agents instanceof Error) {
+            throw agents;
+          }
           return {
-            data: agents as Array<{
+            data: agents as {
               name?: string;
               mode?: string;
               hidden?: boolean;
-            }>,
+            }[],
           };
         }),
         log: mock(() => {}),
@@ -97,7 +99,7 @@ describe("resolveAddressableAgent", () => {
   // which would lose the feedback; hidden agents write messages (compaction)
   // but must never be addressed.
   test("drops unlisted, hidden and subagent names, and a failed listing", async () => {
-    const cases: Array<[string, unknown[] | Error]> = [
+    const cases: [string, unknown[] | Error][] = [
       ["agent-engineer", [{ name: "build", mode: "primary" }]],
       ["compaction", [{ name: "compaction", mode: "primary", hidden: true }]],
       ["explore", [{ name: "explore", mode: "subagent" }]],

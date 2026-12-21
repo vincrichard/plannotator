@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -14,10 +13,14 @@ const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  if (originalDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-  for (const dir of tempDirs.splice(0))
+  if (originalDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+  }
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function prepareDataDir(): void {
@@ -44,7 +47,7 @@ describe("executeSubmitPlan", () => {
       },
       {
         reviewPlan,
-        resolveTargetAgent: async () => undefined,
+        resolveTargetAgent: async () => {},
         sendApprovalHandoff: async () => {},
       }
     );
@@ -79,7 +82,7 @@ describe("executeSubmitPlan", () => {
             feedback: "## Answers to your questions",
             ...(answersOnly === undefined ? {} : { answersOnly }),
           }),
-          resolveTargetAgent: async () => undefined,
+          resolveTargetAgent: async () => {},
           sendApprovalHandoff: async () => {},
         }
       );
@@ -147,7 +150,7 @@ describe("executeSubmitPlan", () => {
         reviewPlan: async () => {
           throw new Error("browser unavailable");
         },
-        resolveTargetAgent: async () => undefined,
+        resolveTargetAgent: async () => {},
         sendApprovalHandoff: async () => {},
       }
     );
@@ -179,7 +182,7 @@ describe("executeSubmitPlan", () => {
           controller.abort(reason);
           throw reason;
         },
-        resolveTargetAgent: async () => undefined,
+        resolveTargetAgent: async () => {},
         sendApprovalHandoff: async () => {},
       }
     );

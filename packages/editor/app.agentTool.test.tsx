@@ -19,7 +19,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -97,15 +98,16 @@ let host: HTMLElement | null = null;
 function stubFetch(session: Session): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://"))
+    if (rawUrl.startsWith("https://")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
     if (url.pathname === "/api/plan") {
       return Response.json({
         plan: "# Session document\n\nA paragraph to review.",
         origin: session.origin,
         sharingEnabled: false,
-        serverConfig: { ...(session.agentTool ?? {}) },
+        serverConfig: { ...session.agentTool },
         ...(session.mode === "annotate"
           ? { mode: "annotate", filePath: "/repo/notes.md" }
           : {}),
@@ -151,8 +153,9 @@ function stubFetch(session: Session): typeof fetch {
         defaultProvider: null,
       });
     }
-    if (url.pathname === "/api/draft")
+    if (url.pathname === "/api/draft") {
       return Response.json({ error: "Not found" }, { status: 404 });
+    }
     return Response.json({});
   }) as typeof fetch;
 }
@@ -166,9 +169,9 @@ async function settle(): Promise<void> {
 async function mountApp(session: Session): Promise<void> {
   globalThis.fetch = stubFetch(session);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
@@ -180,22 +183,30 @@ async function mountApp(session: Session): Promise<void> {
   ) {
     await settle();
   }
-  for (let attempt = 0; attempt < 10; attempt += 1) await settle();
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await settle();
+  }
 }
 
 async function unmountApp(): Promise<void> {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 }
 
 function buttonIn(selector: string, label: string): HTMLButtonElement {
-  const button = Array.from(
-    document.querySelectorAll<HTMLButtonElement>(`${selector} button`)
-  ).find((candidate) => candidate.textContent?.trim() === label);
-  if (!button) throw new Error(`"${label}" did not render`);
+  const button = [
+    ...document.querySelectorAll<HTMLButtonElement>(`${selector} button`),
+  ].find((candidate) => candidate.textContent?.trim() === label);
+  if (!button) {
+    throw new Error(`"${label}" did not render`);
+  }
   return button;
 }
 
@@ -204,20 +215,30 @@ function seedEarlierChainSeen({ askSession = true } = {}): void {
   memory.set("plannotator-plan-look-choice-resolved", "true");
   memory.set("plannotator-permission-mode-configured", "true");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
-  if (askSession) memory.set(ASK_KEY, "1");
+  if (askSession) {
+    memory.set(ASK_KEY, "1");
+  }
 }
 
 async function openSettings(): Promise<void> {
   const options = document.querySelector<HTMLButtonElement>(
     'button[aria-label="Options"]'
   );
-  if (!options) throw new Error("Options menu did not render");
-  await act(async () => options.click());
-  const item = Array.from(
-    document.querySelectorAll<HTMLButtonElement>("button")
-  ).find((candidate) => candidate.textContent?.trim() === "Settings");
-  if (!item) throw new Error("Settings item did not render");
-  await act(async () => item.click());
+  if (!options) {
+    throw new Error("Options menu did not render");
+  }
+  await act(async () => {
+    options.click();
+  });
+  const item = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (candidate) => candidate.textContent?.trim() === "Settings"
+  );
+  if (!item) {
+    throw new Error("Settings item did not render");
+  }
+  await act(async () => {
+    item.click();
+  });
   await settle();
 }
 
@@ -251,7 +272,9 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
     ).toBe("pi");
     expect(memory.has(AGENT_TOOL_KEY)).toBe(false);
 
-    await act(async () => buttonIn(DIALOG, "Yes, turn it on").click());
+    await act(async () => {
+      buttonIn(DIALOG, "Yes, turn it on").click();
+    });
     await settle();
 
     expect(configPosts).toEqual([{ agentTool: true }]);
@@ -260,7 +283,9 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
     ).not.toBeNull();
     expect(memory.get(AGENT_TOOL_KEY)).toBe("1");
 
-    await act(async () => buttonIn(DIALOG, "Done").click());
+    await act(async () => {
+      buttonIn(DIALOG, "Done").click();
+    });
     expect(document.querySelector(DIALOG)).toBeNull();
 
     // The Settings row already reads the new value.
@@ -275,9 +300,9 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
       document.querySelector(DIALOG)?.getAttribute("data-agent-tool-host")
     ).toBe("opencode");
 
-    await act(async () =>
-      buttonIn(DIALOG, "No, I’ll just use slash commands").click()
-    );
+    await act(async () => {
+      buttonIn(DIALOG, "No, I’ll just use slash commands").click();
+    });
     expect(document.querySelector(DIALOG)).toBeNull();
     expect(memory.get(AGENT_TOOL_KEY)).toBe("1");
     expect(configPosts).toEqual([]);
@@ -295,7 +320,9 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
       configStatus: 500,
     });
 
-    await act(async () => buttonIn(DIALOG, "Yes, turn it on").click());
+    await act(async () => {
+      buttonIn(DIALOG, "Yes, turn it on").click();
+    });
     await settle();
 
     expect(
@@ -375,7 +402,9 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
     expect(document.querySelector(ASK_DIALOG)).not.toBeNull();
     expect(document.querySelector(DIALOG)).toBeNull();
 
-    await act(async () => buttonIn(ASK_DIALOG, "Got it").click());
+    await act(async () => {
+      buttonIn(ASK_DIALOG, "Got it").click();
+    });
     await settle();
     expect(document.querySelector(DIALOG)).toBeNull();
     expect(memory.has(AGENT_TOOL_KEY)).toBe(false);
@@ -406,7 +435,9 @@ describe.if(hasDom)("agent tool offer in the plan editor", () => {
     const notNow = buttonIn(DIALOG, "No, I’ll just use slash commands");
     const reached: string[] = [];
     const listener = (event: KeyboardEvent) => {
-      if (event.key === "Enter") reached.push("window");
+      if (event.key === "Enter") {
+        reached.push("window");
+      }
     };
     window.addEventListener("keydown", listener);
     try {

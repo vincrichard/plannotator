@@ -20,7 +20,9 @@ export type ForgePlatform = "github" | "gitlab";
 export function normalizeForgeHost(
   host: string | null | undefined
 ): string | null {
-  if (!host) return null;
+  if (!host) {
+    return null;
+  }
   let h = host.trim().toLowerCase().replace(/:\d+$/, "");
   if (
     h === "www.github.com" ||
@@ -31,7 +33,9 @@ export function normalizeForgeHost(
   } else if (h === "altssh.gitlab.com") {
     h = "gitlab.com";
   }
-  if (!/^[a-z0-9.-]+$/.test(h) || !h.includes(".")) return null;
+  if (!/^[a-z0-9.-]+$/.test(h) || !h.includes(".")) {
+    return null;
+  }
   return h;
 }
 
@@ -43,7 +47,9 @@ export function normalizeForgeHost(
  * return null.
  */
 export function classifyForgeHost(host: string): ForgePlatform | null {
-  if (host === "github.com" || host.startsWith("github.")) return "github";
+  if (host === "github.com" || host.startsWith("github.")) {
+    return "github";
+  }
   if (
     host === "gitlab.com" ||
     host.startsWith("gitlab.") ||
@@ -76,10 +82,14 @@ export function forgeRefLinks(repo: {
   host?: string;
 }): ForgeRefLinks | null {
   const path = repo.display;
-  if (!path || !path.includes("/")) return null;
+  if (!path || !path.includes("/")) {
+    return null;
+  }
   const host = normalizeForgeHost(repo.host) ?? "github.com";
   const platform = classifyForgeHost(host);
-  if (!platform) return null;
+  if (!platform) {
+    return null;
+  }
   const base = `https://${host}`;
   const issues =
     platform === "gitlab"

@@ -16,10 +16,11 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -115,19 +116,26 @@ const DRAFT = {
 function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
   return async (input, init) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/"))
+    if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
     const method = (
       init?.method ?? (input instanceof Request ? input.method : "GET")
     ).toUpperCase();
-    if (url.pathname === "/api/plan") return Response.json(plan);
-    if (url.pathname === "/api/archive/plans")
+    if (url.pathname === "/api/plan") {
+      return Response.json(plan);
+    }
+    if (url.pathname === "/api/archive/plans") {
       return Response.json({ plans: [] });
-    if (url.pathname === "/api/ai/capabilities")
+    }
+    if (url.pathname === "/api/ai/capabilities") {
       return Response.json({ available: false, providers: [] });
+    }
     if (url.pathname === "/api/draft") {
-      if (method === "GET") return Response.json(DRAFT);
+      if (method === "GET") {
+        return Response.json(DRAFT);
+      }
       return Response.json({ ok: true });
     }
     return Response.json({});
@@ -145,7 +153,9 @@ async function settle(ms = 0): Promise<void> {
 
 /** Highlight repaints are deferred behind a `setTimeout(…, 100)`. */
 async function settleRepaint(): Promise<void> {
-  for (let attempt = 0; attempt < 6; attempt += 1) await settle(60);
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await settle(60);
+  }
 }
 
 async function mount(): Promise<void> {
@@ -160,18 +170,20 @@ async function mount(): Promise<void> {
     serverConfig: {},
   });
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 20; attempt += 1) await settle();
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await settle();
+  }
 }
 
 const findButton = (label: string): HTMLButtonElement | undefined =>
-  Array.from(document.querySelectorAll("button")).find(
+  [...document.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === label
   );
 
@@ -179,13 +191,17 @@ const chipCount = (): number =>
   document.querySelectorAll("[data-annotation-unanchored]").length;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   globalThis.fetch = originalFetch;
   globalThis.EventSource = originalEventSource;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
   memory.clear();
   resetStorageBackend();
 });
@@ -200,8 +216,9 @@ describe.if(hasDom)("markdown unanchored chip", () => {
     expect(chipCount()).toBe(0);
 
     const restore = findButton("Restore");
-    if (!restore)
+    if (!restore) {
       throw new Error("Draft recovery dialog did not offer Restore");
+    }
     await act(async () => {
       restore.click();
     });

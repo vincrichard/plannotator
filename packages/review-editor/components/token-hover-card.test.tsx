@@ -15,11 +15,12 @@ import type {
   CodeNavHoverResponse,
   CodeNavRequest,
 } from "@plannotator/shared/code-nav";
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { useTokenHover, type TokenHoverState } from "../hooks/use-token-hover";
+import { useTokenHover } from "../hooks/use-token-hover";
+import type { TokenHoverState } from "../hooks/use-token-hover";
 import { TokenHoverCard } from "./token-hover-card";
 
 const hasDom = typeof document !== "undefined";
@@ -70,20 +71,24 @@ let root: Root | null = null;
 
 async function render(node: React.ReactElement): Promise<HTMLElement> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(node);
   });
   const card = document.querySelector("[data-token-hover-card]");
-  if (!(card instanceof HTMLElement)) throw new Error("card did not render");
+  if (!(card instanceof HTMLElement)) {
+    throw new TypeError("card did not render");
+  }
   return card;
 }
 
 afterEach(async () => {
   if (root) {
     const current = root;
-    await act(async () => current.unmount());
+    await act(async () => {
+      current.unmount();
+    });
     root = null;
   }
   host?.remove();
@@ -235,7 +240,7 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
   });
 
   test("a location click routes into the References flow", async () => {
-    const selected: Array<{ filePath: string; line: number }> = [];
+    const selected: { filePath: string; line: number }[] = [];
     const card = await render(
       <TokenHoverCard
         hover={state(response())}
@@ -260,7 +265,9 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
     let settle: ((data: CodeNavHoverResponse) => void) | null = null;
     globalThis.fetch = (() =>
       new Promise((resolve) => {
-        settle = (data) => resolve(new Response(JSON.stringify(data)));
+        settle = (data) => {
+          resolve(new Response(JSON.stringify(data)));
+        };
       })) as typeof globalThis.fetch;
     jest.useFakeTimers();
 
@@ -279,15 +286,17 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
 
     try {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root!.render(<Harness />);
       });
 
       const token = document.createElement("span");
-      document.body.appendChild(token);
-      await act(async () => hover!.onTokenHoverEnter(REQUEST, token));
+      document.body.append(token);
+      await act(async () => {
+        hover!.onTokenHoverEnter(REQUEST, token);
+      });
       await act(async () => {
         jest.advanceTimersByTime(350);
       });

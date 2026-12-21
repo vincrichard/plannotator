@@ -66,14 +66,19 @@ export const DiffTypePicker: React.FC<DiffTypePickerProps> = ({
   // When a base picker is wired up, strip branch names from the
   // base-dependent labels — the branch belongs in the picker.
   const displayLabel = (opt: DiffOption) => {
-    if (!hasBasePicker) return opt.label;
-    if (opt.id === "merge-base") return "Committed changes (PR view)";
+    if (!hasBasePicker) {
+      return opt.label;
+    }
+    if (opt.id === "merge-base") {
+      return "Committed changes (PR view)";
+    }
     // getGitContext bakes the since-base label from the DETECTED default at
     // session start; render it from the live active base instead so the
     // dropdown agrees with the adjacent base picker after a base switch or a
     // --base launch.
-    if (opt.id === "since-base" && activeBase)
+    if (opt.id === "since-base" && activeBase) {
       return `All changes since ${displayRef(activeBase)}`;
+    }
     return opt.label;
   };
 
@@ -142,7 +147,9 @@ export const DiffTypePicker: React.FC<DiffTypePickerProps> = ({
               return (
                 <Menu.Item
                   key={opt.id}
-                  onClick={() => onSelect(opt.id)}
+                  onClick={() => {
+                    onSelect(opt.id);
+                  }}
                   className={`data-[highlighted]:bg-muted mx-1 flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs outline-none ${
                     isActive
                       ? "text-foreground font-medium"
@@ -176,9 +183,15 @@ export const DiffTypePicker: React.FC<DiffTypePickerProps> = ({
                     >
                       <span
                         className="text-muted-foreground hover:text-foreground flex-shrink-0"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onPointerUp={(e) => e.stopPropagation()}
-                        onClick={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                        }}
+                        onPointerUp={(e) => {
+                          e.stopPropagation();
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                        }}
                       >
                         {/* Heroicons information-circle (outline) */}
                         <svg

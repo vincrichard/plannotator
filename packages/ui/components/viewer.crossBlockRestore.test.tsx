@@ -15,11 +15,12 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
 
 const hasDom = typeof document !== "undefined";
@@ -27,7 +28,7 @@ const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.driftedRestore).
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer as (typeof import("./viewer"))["Viewer"];
+const Viewer = viewerMod?.Viewer;
 
 const MARKDOWN = [
   "First paragraph alpha ends here.",
@@ -62,10 +63,10 @@ interface ViewerHandle {
 
 async function mount(): Promise<React.RefObject<ViewerHandle | null>> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const ref = React.createRef<ViewerHandle>();
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <Viewer
         ref={ref as never}
@@ -87,33 +88,37 @@ async function mount(): Promise<React.RefObject<ViewerHandle | null>> {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 const articleRoot = (): HTMLElement => {
   const article = document.querySelector<HTMLElement>(
     'article[data-print-region="article"]'
   );
-  if (!article)
+  if (!article) {
     throw new Error("Viewer did not render its annotation container");
+  }
   return article;
 };
 
 /** The element carrying a piece of the document's text, by substring. */
 const elementWith = (tagName: string, needle: string): HTMLElement => {
-  const found = Array.from(articleRoot().getElementsByTagName(tagName)).find(
-    (el) => (el.textContent ?? "").includes(needle)
+  const found = [...articleRoot().getElementsByTagName(tagName)].find((el) =>
+    (el.textContent ?? "").includes(needle)
   );
-  if (!found)
+  if (!found) {
     throw new Error(
       `Fixture no longer renders a <${tagName}> containing "${needle}"`
     );
+  }
   return found as HTMLElement;
 };
 
@@ -121,9 +126,7 @@ const elementWith = (tagName: string, needle: string): HTMLElement => {
  *  its tag under the container, plus the text offset inside it. */
 const metaFor = (el: HTMLElement, textOffset: number) => ({
   parentTagName: el.tagName,
-  parentIndex: Array.from(
-    articleRoot().getElementsByTagName(el.tagName)
-  ).indexOf(el),
+  parentIndex: [...articleRoot().getElementsByTagName(el.tagName)].indexOf(el),
   textOffset,
 });
 
@@ -167,11 +170,11 @@ const withoutStoredPositions = (draft: Annotation): Annotation => ({
 });
 
 const paintedText = (id: string): string =>
-  Array.from(
-    document.querySelectorAll<HTMLElement>(
+  [
+    ...document.querySelectorAll<HTMLElement>(
       `[data-bind-id="${id}"], [data-highlight-id="${id}"]`
-    )
-  )
+    ),
+  ]
     .map((el) => el.textContent ?? "")
     .join("");
 
@@ -182,7 +185,7 @@ describe("Viewer restore of a selection spanning two blocks", () => {
     const second = elementWith("p", "beta");
     const draft = crossBlockDraft("annPara", first, second);
     await act(async () => {
-      ref.current!.applySharedAnnotations([draft]);
+      ref.current.applySharedAnnotations([draft]);
     });
 
     expect(paintedText(draft.id)).toBe(
@@ -198,7 +201,7 @@ describe("Viewer restore of a selection spanning two blocks", () => {
     const paragraph = elementWith("p", "delta");
     const draft = crossBlockDraft("annHeading", heading, paragraph);
     await act(async () => {
-      ref.current!.applySharedAnnotations([draft]);
+      ref.current.applySharedAnnotations([draft]);
     });
 
     expect(paintedText(draft.id)).toBe(
@@ -221,7 +224,7 @@ describe("Viewer restore of a selection spanning two blocks", () => {
     expect(marker).not.toBe("");
     const draft = crossBlockDraft("annList", first, second);
     await act(async () => {
-      ref.current!.applySharedAnnotations([draft]);
+      ref.current.applySharedAnnotations([draft]);
     });
 
     expect(paintedText(draft.id)).toBe(
@@ -240,7 +243,7 @@ describe("Viewer restore of a selection spanning two blocks", () => {
       const code = elementWith("code", "hotel");
       const draft = crossBlockDraft("annCode", paragraph, code);
       await act(async () => {
-        ref.current!.applySharedAnnotations([draft]);
+        ref.current.applySharedAnnotations([draft]);
       });
 
       expect(paintedText(draft.id)).toBe(
@@ -266,7 +269,7 @@ describe("Viewer restore of a selection spanning two blocks", () => {
         crossBlockDraft("annSearchPara", first, second)
       );
       await act(async () => {
-        ref.current!.applySharedAnnotations([draft]);
+        ref.current.applySharedAnnotations([draft]);
       });
 
       expect(paintedText(draft.id)).toBe(
@@ -285,7 +288,7 @@ describe("Viewer restore of a selection spanning two blocks", () => {
         crossBlockDraft("annSearchList", first, second)
       );
       await act(async () => {
-        ref.current!.applySharedAnnotations([draft]);
+        ref.current.applySharedAnnotations([draft]);
       });
 
       expect(paintedText(draft.id)).toBe(
@@ -304,7 +307,7 @@ describe("Viewer restore of a selection spanning two blocks", () => {
         crossBlockDraft("annSearchCode", paragraph, code)
       );
       await act(async () => {
-        ref.current!.applySharedAnnotations([draft]);
+        ref.current.applySharedAnnotations([draft]);
       });
 
       expect(paintedText(draft.id)).toBe(
@@ -326,7 +329,7 @@ describe("Viewer restore of a selection spanning two blocks", () => {
       );
       draft.originalText = draft.originalText.replace("beta", "gamma");
       await act(async () => {
-        ref.current!.applySharedAnnotations([draft]);
+        ref.current.applySharedAnnotations([draft]);
       });
 
       expect(paintedText(draft.id)).toBe("");
@@ -345,7 +348,7 @@ describe("Viewer restore of a selection spanning two blocks", () => {
       const draft = crossBlockDraft("annDrift", first, second);
       draft.originalText = draft.originalText.replace("beta", "gamma");
       await act(async () => {
-        ref.current!.applySharedAnnotations([draft]);
+        ref.current.applySharedAnnotations([draft]);
       });
 
       expect(paintedText(draft.id)).toBe("");

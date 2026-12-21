@@ -1,8 +1,8 @@
-import {
-  buildDiagramAnchorValue,
-  type DiagramAnchor,
-  type DiagramKind,
-  type DiagramTarget,
+import { buildDiagramAnchorValue } from "@plannotator/core/diagram-anchor";
+import type {
+  DiagramAnchor,
+  DiagramKind,
+  DiagramTarget,
 } from "@plannotator/core/diagram-anchor";
 import {
   lazy,
@@ -12,32 +12,29 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
+import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import { diagramFamilyOf } from "../../utils/diagram-anchor";
-import { diagramFinder, type DiagramTheme } from "../../utils/diagram-render";
-import {
-  DiagramCanvas,
-  type DiagramCanvasHandle,
-  type DiagramEscapeOutcome,
+import { diagramFinder } from "../../utils/diagram-render";
+import type { DiagramTheme } from "../../utils/diagram-render";
+import { DiagramCanvas } from "./diagram-canvas";
+import type {
+  DiagramCanvasHandle,
+  DiagramEscapeOutcome,
 } from "./diagram-canvas";
 import { DiagramComposer } from "./diagram-composer";
 import { DiagramOverlay } from "./diagram-overlay";
-import {
-  useDiagramComments,
-  type DiagramComment,
-  type DiagramCreateComment,
+import { useDiagramComments } from "./use-diagram-comments";
+import type {
+  DiagramComment,
+  DiagramCreateComment,
 } from "./use-diagram-comments";
-import {
-  useDiagramRender,
-  type DiagramRenderState,
-} from "./use-diagram-render";
-import {
-  useDiagramSourceDraft,
-  type SaveResult,
-} from "./use-diagram-source-draft";
+import { useDiagramRender } from "./use-diagram-render";
+import type { DiagramRenderState } from "./use-diagram-render";
+import { useDiagramSourceDraft } from "./use-diagram-source-draft";
+import type { SaveResult } from "./use-diagram-source-draft";
 
 /**
  * The one diagram viewer: the canvas with its overlay, the Source pane on
@@ -194,10 +191,9 @@ export function DiagramViewer({
   }, [onRenderState, render]);
 
   const [svgRoot, setSvgRoot] = useState<SVGSVGElement | null>(null);
-  const onSvgRoot = useCallback(
-    (root: SVGSVGElement | null) => setSvgRoot(root),
-    []
-  );
+  const onSvgRoot = useCallback((root: SVGSVGElement | null) => {
+    setSvgRoot(root);
+  }, []);
 
   const canCreate =
     onCreateComment !== undefined ||
@@ -224,10 +220,14 @@ export function DiagramViewer({
   // The selected comment's source line for the pane's gutter mark. The
   // anchor names DOCUMENT lines; the pane shows the diagram text.
   const markedLines = useMemo(() => {
-    if (selectedCommentId === null) return null;
+    if (selectedCommentId === null) {
+      return null;
+    }
     const line = comments.find((entry) => entry.id === selectedCommentId)
       ?.anchor.sourceLine;
-    if (line === null || line === undefined) return null;
+    if (line === null || line === undefined) {
+      return null;
+    }
     return [line[0] - sourceLineOffset, line[1] - sourceLineOffset] as const;
   }, [comments, selectedCommentId, sourceLineOffset]);
 
@@ -248,7 +248,9 @@ export function DiagramViewer({
   // not strand it; the draft survives a reopen.
   const cancelComposer = commentsState.cancel;
   useEffect(() => {
-    if (!sourceOpen) cancelComposer();
+    if (!sourceOpen) {
+      cancelComposer();
+    }
   }, [cancelComposer, sourceOpen]);
 
   // The composer handed to the host: the draft's part goes out, and the
@@ -261,7 +263,9 @@ export function DiagramViewer({
   const hostComposes = onHostDraft !== undefined;
   useEffect(() => {
     const report = onHostDraftRef.current;
-    if (!report) return;
+    if (!report) {
+      return;
+    }
     if (openComposer === null) {
       report(null);
       return;
@@ -272,7 +276,9 @@ export function DiagramViewer({
         openComposer.sourceLine
       ),
       cancel: () => {
-        if (openComposerRef.current === openComposer) cancelComposer();
+        if (openComposerRef.current === openComposer) {
+          cancelComposer();
+        }
       },
     });
   }, [cancelComposer, hostComposes, openComposer]);
@@ -286,8 +292,9 @@ export function DiagramViewer({
       onAskAI === undefined ||
       composerDraft === null ||
       onCreateComment === undefined
-    )
-      return undefined;
+    ) {
+      return;
+    }
     return async (question: string): Promise<boolean> => {
       const anchor = buildDiagramAnchorValue(
         composerDraft.primary.target,
@@ -298,7 +305,9 @@ export function DiagramViewer({
         anchor,
         composerDraft.additional.map((extra) => extra.target)
       );
-      if (accepted === false) return false;
+      if (accepted === false) {
+        return false;
+      }
       cancelComposer();
       return true;
     };
@@ -382,19 +391,19 @@ export function DiagramViewer({
       <div className="relative min-h-0 min-w-0 flex-1">
         {showFallback ? (
           <div data-diagram-fallback="" className="h-full min-h-0 w-full">
-            {renderFallback !== undefined ? (
-              renderFallback(render)
-            ) : (
+            {renderFallback === undefined ? (
               <div
                 className="text-muted-foreground flex h-full items-center justify-center p-4 text-xs"
                 aria-live="polite"
               >
-                {render.error !== null
-                  ? `The diagram does not parse${render.error.line === null ? "" : ` (line ${render.error.line})`}: ${render.error.message}`
-                  : render.pending
+                {render.error === null
+                  ? render.pending
                     ? "Rendering diagram…"
-                    : "Nothing to render yet."}
+                    : "Nothing to render yet."
+                  : `The diagram does not parse${render.error.line === null ? "" : ` (line ${render.error.line})`}: ${render.error.message}`}
               </div>
+            ) : (
+              renderFallback(render)
             )}
           </div>
         ) : (

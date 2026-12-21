@@ -70,19 +70,29 @@ function contextMarkdown(context: PRContext): readonly string[] {
 }
 
 function decodeHtmlEntities(value: string): string {
-  return value.replace(
+  return value.replaceAll(
     /&(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);/gi,
     (entity) => {
       const normalized = entity.toLowerCase();
-      if (normalized === "&amp;") return "&";
-      if (normalized === "&quot;") return '"';
-      if (normalized === "&apos;") return "'";
-      if (normalized === "&lt;") return "<";
-      if (normalized === "&gt;") return ">";
+      if (normalized === "&amp;") {
+        return "&";
+      }
+      if (normalized === "&quot;") {
+        return '"';
+      }
+      if (normalized === "&apos;") {
+        return "'";
+      }
+      if (normalized === "&lt;") {
+        return "<";
+      }
+      if (normalized === "&gt;") {
+        return ">";
+      }
       const numeric = normalized.startsWith("&#x")
         ? Number.parseInt(normalized.slice(3, -1), 16)
         : Number.parseInt(normalized.slice(2, -1), 10);
-      return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10ffff
+      return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10_ff_ff
         ? String.fromCodePoint(numeric)
         : entity;
     }
@@ -128,11 +138,13 @@ function githubRepositoryPath(
   if (
     owner?.toLowerCase() !== metadata.owner.toLowerCase() ||
     repo?.toLowerCase() !== metadata.repo.toLowerCase()
-  )
+  ) {
     return null;
+  }
   const mode = rawMode?.toLowerCase();
-  if ((mode !== "blob" && mode !== "raw") || remainder.length === 0)
+  if ((mode !== "blob" && mode !== "raw") || remainder.length === 0) {
     return null;
+  }
   return { mode, remainder: remainder.join("/") };
 }
 
@@ -143,11 +155,14 @@ function isGitHubArtifactHost(
   const origin = url.origin.toLowerCase();
   const metadataOrigin = providerOrigin(metadata);
   if (origin === metadataOrigin) {
-    if (/^\/user-attachments\/(?:assets|files)\//.test(url.pathname))
+    if (/^\/user-attachments\/(?:assets|files)\//.test(url.pathname)) {
       return true;
+    }
     return githubRepositoryPath(url, metadata) !== null;
   }
-  if (metadataOrigin !== "https://github.com") return false;
+  if (metadataOrigin !== "https://github.com") {
+    return false;
+  }
   if (origin === "https://raw.githubusercontent.com") {
     const [owner, repo] = url.pathname.split("/").filter(Boolean);
     return (
@@ -165,8 +180,10 @@ function isGitLabArtifactHost(
   url: URL,
   metadata: Extract<PRMetadata, { platform: "gitlab" }>
 ): boolean {
-  if (!isSameOrigin(url, providerOrigin(metadata))) return false;
-  const projectPath = `/${metadata.projectPath.replace(/^\/+|\/+$/g, "")}`;
+  if (!isSameOrigin(url, providerOrigin(metadata))) {
+    return false;
+  }
+  const projectPath = `/${metadata.projectPath.replaceAll(/^\/+|\/+$/g, "")}`;
   return (
     url.pathname.startsWith("/uploads/") ||
     url.pathname.startsWith(`${projectPath}/uploads/`) ||
@@ -178,7 +195,7 @@ function isGitLabArtifactHost(
 function gitlabProjectPath(
   metadata: Extract<PRMetadata, { platform: "gitlab" }>
 ): string {
-  return metadata.projectPath.replace(/^\/+|\/+$/g, "");
+  return metadata.projectPath.replaceAll(/^\/+|\/+$/g, "");
 }
 
 /**
@@ -197,7 +214,9 @@ function gitlabUploadApiUrl(
     ? url.pathname.slice(projectPrefix.length)
     : url.pathname;
   const match = GITLAB_UPLOAD_RE.exec(uploadPath);
-  if (match === null) return null;
+  if (match === null) {
+    return null;
+  }
   const [, secret, filename] = match;
   return new URL(
     `${url.origin}/api/v4/projects/${encodeURIComponent(projectPath)}/uploads/${secret}/${filename}${url.search}`
@@ -205,16 +224,22 @@ function gitlabUploadApiUrl(
 }
 
 function isProviderArtifactUrl(url: URL, metadata: PRMetadata): boolean {
-  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return false;
+  }
   // Bitbucket artifact documents are not supported yet: no URL is a provider artifact.
-  if (metadata.platform === "bitbucket") return false;
+  if (metadata.platform === "bitbucket") {
+    return false;
+  }
   return metadata.platform === "github"
     ? isGitHubArtifactHost(url, metadata)
     : isGitLabArtifactHost(url, metadata);
 }
 
 function providerContentUrl(url: URL, metadata: PRMetadata): URL {
-  if (metadata.platform === "bitbucket") return url;
+  if (metadata.platform === "bitbucket") {
+    return url;
+  }
   if (metadata.platform === "github") {
     const metadataOrigin = providerOrigin(metadata);
     if (isSameOrigin(url, metadataOrigin)) {
@@ -237,7 +262,9 @@ function providerContentUrl(url: URL, metadata: PRMetadata): URL {
   }
 
   const uploadUrl = gitlabUploadApiUrl(url, metadata);
-  if (uploadUrl !== null) return uploadUrl;
+  if (uploadUrl !== null) {
+    return uploadUrl;
+  }
 
   const blobMarker = "/-/blob/";
   if (url.pathname.includes(blobMarker)) {
@@ -276,8 +303,9 @@ function isPRArtifactContentUrlAllowed(
   if (sourceUrl === undefined) {
     return isPRArtifactDocumentUrlAllowed(rawUrl, metadata, context);
   }
-  if (!isPRArtifactDocumentUrlAllowed(sourceUrl, metadata, context))
+  if (!isPRArtifactDocumentUrlAllowed(sourceUrl, metadata, context)) {
     return false;
+  }
   try {
     const url = new URL(rawUrl);
     url.hash = "";
@@ -301,8 +329,9 @@ function isPrivateNetworkUrl(url: URL): boolean {
 }
 
 function mayFollowProviderRedirect(currentUrl: URL, nextUrl: URL): boolean {
-  if (currentUrl.protocol === "https:" && nextUrl.protocol !== "https:")
+  if (currentUrl.protocol === "https:" && nextUrl.protocol !== "https:") {
     return false;
+  }
   return (
     (nextUrl.protocol === "https:" || nextUrl.protocol === "http:") &&
     !isPrivateNetworkUrl(nextUrl)
@@ -315,11 +344,15 @@ async function providerAuthHeaders(
 ): Promise<Record<string, string>> {
   const cacheKey = `${metadata.platform}:${metadata.host.toLowerCase()}`;
   const cached = providerAuthCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.promise;
+  if (cached && cached.expiresAt > Date.now()) {
+    return await cached.promise;
+  }
 
   const promise = (async (): Promise<Record<string, string>> => {
     try {
-      if (metadata.platform === "bitbucket") return {};
+      if (metadata.platform === "bitbucket") {
+        return {};
+      }
       const command = metadata.platform === "github" ? "gh" : "glab";
       const args =
         metadata.platform === "github"
@@ -327,7 +360,9 @@ async function providerAuthHeaders(
           : ["config", "get", "token", "--host", metadata.host];
       const result = await runtime.runCommand(command, args);
       const token = result.exitCode === 0 ? result.stdout.trim() : "";
-      if (token === "") return {};
+      if (token === "") {
+        return {};
+      }
       return metadata.platform === "github"
         ? { Authorization: `Bearer ${token}` }
         : { "PRIVATE-TOKEN": token };
@@ -349,9 +384,15 @@ async function providerAuthHeaders(
 function shouldSendProviderAuth(url: URL, metadata: PRMetadata): boolean {
   const origin = url.origin.toLowerCase();
   const metadataOrigin = providerOrigin(metadata);
-  if (origin === metadataOrigin) return true;
-  if (metadata.platform === "gitlab" || metadataOrigin !== "https://github.com")
+  if (origin === metadataOrigin) {
+    return true;
+  }
+  if (
+    metadata.platform === "gitlab" ||
+    metadataOrigin !== "https://github.com"
+  ) {
     return false;
+  }
   return (
     origin === "https://raw.githubusercontent.com" ||
     origin === "https://private-user-images.githubusercontent.com"
@@ -389,10 +430,16 @@ function isProviderAuthRefusal(status: number, metadata: PRMetadata): boolean {
 
 function responseContentLength(response: Response): number | undefined {
   const contentEncoding = response.headers.get("content-encoding");
-  if (contentEncoding !== null && contentEncoding.toLowerCase() !== "identity")
+  if (
+    contentEncoding !== null &&
+    contentEncoding.toLowerCase() !== "identity"
+  ) {
     return undefined;
+  }
   const rawLength = response.headers.get("content-length");
-  if (rawLength === null || !/^\d+$/.test(rawLength)) return undefined;
+  if (rawLength === null || !/^\d+$/.test(rawLength)) {
+    return undefined;
+  }
   const contentLength = Number(rawLength);
   return Number.isSafeInteger(contentLength) ? contentLength : undefined;
 }
@@ -402,7 +449,9 @@ async function rejectOversizedResponse(
   maxBytes: number
 ): Promise<void> {
   const contentLength = responseContentLength(response);
-  if (contentLength === undefined || contentLength <= maxBytes) return;
+  if (contentLength === undefined || contentLength <= maxBytes) {
+    return;
+  }
   await response.body?.cancel();
   throw new PRArtifactDocumentError(
     "Artifact content is too large to preview",
@@ -431,7 +480,9 @@ async function readBytesWithLimit(
   let totalBytes = 0;
   while (true) {
     const chunk = await reader.read();
-    if (chunk.done) break;
+    if (chunk.done) {
+      break;
+    }
     totalBytes += chunk.value.byteLength;
     if (totalBytes > maxBytes) {
       await reader.cancel();
@@ -478,7 +529,9 @@ const EXTENSION_CONTENT_TYPES: Readonly<Record<string, string>> = {
 };
 
 function refineOpaqueContentType(contentType: string, url: URL): string {
-  if (contentType !== "application/octet-stream") return contentType;
+  if (contentType !== "application/octet-stream") {
+    return contentType;
+  }
   const extension = url.pathname.split(".").pop()?.toLowerCase() ?? "";
   return EXTENSION_CONTENT_TYPES[extension] ?? contentType;
 }
@@ -508,22 +561,25 @@ function rewriteCssReferences(
     }
     try {
       const resolved = new URL(reference, cssUrl);
-      if (resolved.protocol !== "http:" && resolved.protocol !== "https:")
+      if (resolved.protocol !== "http:" && resolved.protocol !== "https:") {
         return null;
-      if (!isProviderArtifactUrl(resolved, metadata)) return null;
+      }
+      if (!isProviderArtifactUrl(resolved, metadata)) {
+        return null;
+      }
       return proxyUrl(resolved.href, sourceUrl);
     } catch {
       return null;
     }
   };
-  const urlsRewritten = css.replace(
+  const urlsRewritten = css.replaceAll(
     /url\(\s*(["']?)([^"')]+)\1\s*\)/gi,
     (match, quote: string, rawReference: string) => {
       const rewritten = rewriteReference(rawReference);
       return rewritten === null ? match : `url(${quote}${rewritten}${quote})`;
     }
   );
-  return urlsRewritten.replace(
+  return urlsRewritten.replaceAll(
     /(@import\s+)(["'])([^"']+)\2/gi,
     (match, prefix: string, quote: string, rawReference: string) => {
       const rewritten = rewriteReference(rawReference);
@@ -553,7 +609,9 @@ async function fetchArtifactContent(
 
   const providerHeaders = await providerAuthHeaders(runtime, metadata);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, FETCH_TIMEOUT_MS);
   const requestedUrl = new URL(rawUrl);
   requestedUrl.hash = "";
   // Kept so a 404 from the rewritten uploads API can be told apart from a 404 anywhere else.
@@ -656,7 +714,9 @@ async function fetchArtifactContent(
       502
     );
   } catch (error) {
-    if (error instanceof PRArtifactDocumentError) throw error;
+    if (error instanceof PRArtifactDocumentError) {
+      throw error;
+    }
     if (error instanceof Error && error.name === "AbortError") {
       throw new PRArtifactDocumentError(
         "Artifact document request timed out",

@@ -39,14 +39,18 @@ function isSection(value: string | undefined): value is SettingsSection {
 /** Read a hash (without its `#`) as a Settings address, or null when it is not one. */
 export function parseSettingsHash(hash: string): SettingsAddress | null {
   const parts = hash.split("/");
-  if (parts[0] !== "settings") return null;
+  if (parts[0] !== "settings") {
+    return null;
+  }
   const section = isSection(parts[1]) ? parts[1] : null;
   return { section, pair: section === "devices" && parts[2] === "pair" };
 }
 
 /** The hash (without `#`) of a Settings address. */
 export function settingsHash(address: Partial<SettingsAddress>): string {
-  if (!address.section) return "settings";
+  if (!address.section) {
+    return "settings";
+  }
   return address.section === "devices" && address.pair
     ? "settings/devices/pair"
     : `settings/${address.section}`;

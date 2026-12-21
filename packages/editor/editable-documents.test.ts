@@ -7,8 +7,10 @@ import {
   markEditableDocumentSaved,
   markEditableDocumentFileMissing,
   reconcileEditableDocumentDiskSnapshot,
-  type EditableDocumentRecord,
-  type EnabledSourceSaveCapability,
+} from "./editable-documents";
+import type {
+  EditableDocumentRecord,
+  EnabledSourceSaveCapability,
 } from "./editable-documents";
 
 function sourceSave(
@@ -105,8 +107,9 @@ describe("reconcileEditableDocumentDiskSnapshot", () => {
     });
 
     expect(result.type).toBe("clean-updated");
-    if (result.type !== "clean-updated")
+    if (result.type !== "clean-updated") {
       throw new Error("expected clean update");
+    }
     expect(result.clearedSavedChange).toBe(true);
     expect(result.record.currentText).toBe("external\n");
     expect(result.record.diskBaseline).toBe("external\n");
@@ -131,7 +134,9 @@ describe("reconcileEditableDocumentDiskSnapshot", () => {
     });
 
     expect(result.type).toBe("conflict");
-    if (result.type !== "conflict") throw new Error("expected conflict");
+    if (result.type !== "conflict") {
+      throw new Error("expected conflict");
+    }
     expect(result.record.currentText).toBe("after\nunsaved\n");
     expect(result.record.diskBaseline).toBe("after\n");
     expect(result.record.saveStatus).toBe("conflict");
@@ -158,7 +163,9 @@ describe("reconcileEditableDocumentDiskSnapshot", () => {
     });
 
     expect(result.type).toBe("conflict");
-    if (result.type !== "conflict") throw new Error("expected conflict");
+    if (result.type !== "conflict") {
+      throw new Error("expected conflict");
+    }
     expect(result.record.currentText).toBe("local save\n");
     expect(result.record.sourceSave).toEqual(sourceSave("sha256:after"));
     expect(result.record.diskConflict).toEqual({
@@ -188,7 +195,9 @@ describe("reconcileEditableDocumentDiskSnapshot", () => {
 
     expect(first.type).toBe("conflict");
     expect(second.type).toBe("unchanged");
-    if (second.type !== "unchanged") throw new Error("expected unchanged");
+    if (second.type !== "unchanged") {
+      throw new Error("expected unchanged");
+    }
     expect(second.record.saveStatus).toBe("conflict");
     expect(second.record.sourceSave).toEqual(sourceSave("sha256:after"));
     expect(second.record.diskConflict).toEqual({
@@ -211,7 +220,9 @@ describe("reconcileEditableDocumentDiskSnapshot", () => {
     });
 
     expect(result.type).toBe("unchanged");
-    if (result.type !== "unchanged") throw new Error("expected unchanged");
+    if (result.type !== "unchanged") {
+      throw new Error("expected unchanged");
+    }
     expect(result.record.lastKnownMtimeMs).toBe(3000);
     expect(result.record.savedChange).toEqual({
       key: "file:/repo/docs/a.md",
@@ -243,8 +254,9 @@ describe("reconcileEditableDocumentDiskSnapshot", () => {
     });
 
     expect(result.type).toBe("status-updated");
-    if (result.type !== "status-updated")
+    if (result.type !== "status-updated") {
       throw new Error("expected status update");
+    }
     expect(result.record.currentText).toBe("after\nlocal\n");
     expect(result.record.diskBaseline).toBe("after\n");
     expect(result.record.saveStatus).toBe("dirty");
@@ -261,8 +273,9 @@ describe("reconcileEditableDocumentDiskSnapshot", () => {
     const result = markEditableDocumentFileMissing(doc);
 
     expect(result.type).toBe("file-missing");
-    if (result.type !== "file-missing")
+    if (result.type !== "file-missing") {
       throw new Error("expected file missing");
+    }
     expect(result.clearedSavedChange).toBe(true);
     expect(result.record.currentText).toBe("after\nlocal\n");
     expect(result.record.diskBaseline).toBe("after\n");

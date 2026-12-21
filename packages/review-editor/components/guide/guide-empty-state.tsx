@@ -24,20 +24,33 @@ import React, { useEffect, useState } from "react";
 
 import { useGuideLaunch } from "../../hooks/guide/use-guide-launch";
 
-type Option = { value: string; label: string };
+interface Option {
+  value: string;
+  label: string;
+}
 
 /** "2d ago" style age for the previous-guides rows (local convention — same
  *  shape as PRCommentsTab's formatRelativeTime, taking epoch ms instead). */
 function formatSavedAge(savedAt: number): string {
-  if (!savedAt) return "";
+  if (!savedAt) {
+    return "";
+  }
   const diff = Date.now() - savedAt;
-  const minutes = Math.floor(diff / 60000);
+  const minutes = Math.floor(diff / 60_000);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  if (hours < 24) return `${hours}h ago`;
-  if (days < 30) return `${days}d ago`;
+  if (minutes < 1) {
+    return "just now";
+  }
+  if (minutes < 60) {
+    return `${minutes}m ago`;
+  }
+  if (hours < 24) {
+    return `${hours}h ago`;
+  }
+  if (days < 30) {
+    return `${days}d ago`;
+  }
   return new Date(savedAt).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
@@ -85,7 +98,9 @@ function InlinePicker({
     <div className="relative">
       <button
         type="button"
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => {
+          open ? close() : setOpen(true);
+        }}
         className="border-border/50 bg-background hover:border-border flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors"
       >
         <span className="text-muted-foreground">{label}:</span>
@@ -110,12 +125,17 @@ function InlinePicker({
                 <input
                   autoFocus
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                  }}
                   onKeyDown={(e) => {
                     e.stopPropagation();
-                    if (e.key === "Escape") close();
-                    if (e.key === "Enter" && filtered.length > 0)
+                    if (e.key === "Escape") {
+                      close();
+                    }
+                    if (e.key === "Enter" && filtered.length > 0) {
                       select(filtered[0].value);
+                    }
                   }}
                   placeholder="Type to filter…"
                   className="border-border/40 bg-background text-foreground placeholder:text-muted-foreground/40 focus:border-border w-full rounded-md border px-2.5 py-1.5 text-xs outline-none"
@@ -141,7 +161,9 @@ function InlinePicker({
                     <button
                       key={o.value}
                       type="button"
-                      onClick={() => select(o.value)}
+                      onClick={() => {
+                        select(o.value);
+                      }}
                       className={`flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
                         value === o.value
                           ? "bg-muted text-foreground"
@@ -278,8 +300,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
   const handleInstructionsChange = (value: string) => {
     setInstructions(value);
     instructionsRef.current = value;
-    if (instructionsSaveTimer.current)
+    if (instructionsSaveTimer.current) {
       clearTimeout(instructionsSaveTimer.current);
+    }
     instructionsSaveTimer.current = setTimeout(() => {
       instructionsSaveTimer.current = null;
       putInstructions(value);
@@ -297,7 +320,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
     fetch("/api/guides")
       .then((res) => (res.ok ? res.json() : null))
       .then((data: SavedGuideListEntry[] | null) => {
-        if (alive && Array.isArray(data)) setSavedGuides(data);
+        if (alive && Array.isArray(data)) {
+          setSavedGuides(data);
+        }
       })
       .catch(() => {});
     return () => {
@@ -333,11 +358,15 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!failure) return;
+    if (!failure) {
+      return;
+    }
     let alive = true;
     fetch(`/api/guide/${encodeURIComponent(failure.jobId)}/output`)
       .then(async (res) => {
-        if (!alive || !res.ok) return;
+        if (!alive || !res.ok) {
+          return;
+        }
         const data = await res.json().catch(() => null);
         if (data && typeof data.payload === "string") {
           setCapturedPayload(data.payload);
@@ -353,7 +382,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
   }, [failure?.jobId]);
 
   const handleFixOutput = async () => {
-    if (!failure || repairing) return;
+    if (!failure || repairing) {
+      return;
+    }
     setRepairing(true);
     setLaunchError(null);
     try {
@@ -365,9 +396,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
       });
       // A successful launch lands as a new running guide job — GuideScreen's
       // existing running-job branch takes over from here automatically.
-    } catch (err) {
+    } catch (error) {
       setLaunchError(
-        err instanceof Error ? err.message : "Could not start the repair."
+        error instanceof Error ? error.message : "Could not start the repair."
       );
     } finally {
       setRepairing(false);
@@ -375,7 +406,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
   };
 
   const handleSubmitFixedOutput = async () => {
-    if (!failure || submitting) return;
+    if (!failure || submitting) {
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -397,10 +430,10 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
           ? data.error
           : "Could not submit the fixed output."
       );
-    } catch (err) {
+    } catch (error) {
       setSubmitError(
-        err instanceof Error
-          ? err.message
+        error instanceof Error
+          ? error.message
           : "Could not submit the fixed output."
       );
     } finally {
@@ -484,7 +517,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
   const canLaunch = launch.canLaunch && !launching;
 
   const handleGenerate = async () => {
-    if (!canLaunch) return;
+    if (!canLaunch) {
+      return;
+    }
     setLaunching(true);
     setLaunchError(null);
     // Launch-param shapes live in useGuideLaunch (shared with GuideView's
@@ -492,9 +527,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
     const params: AgentLaunchParams = launch.buildParams(instructions);
     try {
       await launchJob(params);
-    } catch (err) {
+    } catch (error) {
       setLaunchError(
-        err instanceof Error ? err.message : "Could not start the guide."
+        error instanceof Error ? error.message : "Could not start the guide."
       );
     } finally {
       setLaunching(false);
@@ -534,7 +569,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setShowOutput((v) => !v)}
+                onClick={() => {
+                  setShowOutput((v) => !v);
+                }}
                 aria-expanded={showOutput}
                 className="text-muted-foreground/70 hover:text-foreground flex items-center gap-1 rounded-md px-2 py-1.5 text-[11.5px] transition-colors"
               >
@@ -551,7 +588,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
             <div className="mt-2.5 w-full">
               <textarea
                 value={editedPayload}
-                onChange={(e) => setEditedPayload(e.target.value)}
+                onChange={(e) => {
+                  setEditedPayload(e.target.value);
+                }}
                 spellCheck={false}
                 className="border-border/50 bg-background text-foreground focus:border-border h-[320px] w-full resize-none overflow-y-auto rounded-md border p-2.5 font-mono text-[11px] leading-relaxed outline-none"
               />
@@ -601,7 +640,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
                     value: e,
                     label: REVIEW_ENGINE_LABEL[e],
                   }))}
-                  onChange={(v) => setGuideEngine(v as ReviewEngine)}
+                  onChange={(v) => {
+                    setGuideEngine(v as ReviewEngine);
+                  }}
                 />
                 <InlinePicker label="Model" {...modelPicker} />
                 {engine === "claude" &&
@@ -657,7 +698,9 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
           <div className="mt-3">
             <button
               type="button"
-              onClick={() => setShowInstructions((v) => !v)}
+              onClick={() => {
+                setShowInstructions((v) => !v);
+              }}
               aria-expanded={showInstructions}
               className="text-muted-foreground/70 hover:text-foreground flex items-center gap-1 rounded-md px-1 py-1 text-[11.5px] transition-colors"
             >
@@ -676,13 +719,13 @@ export const GuideEmptyState: React.FC<GuideEmptyStateProps> = ({
               <div className="mt-1.5 max-w-[560px]">
                 <textarea
                   value={instructions}
-                  onChange={(e) => handleInstructionsChange(e.target.value)}
+                  onChange={(e) => {
+                    handleInstructionsChange(e.target.value);
+                  }}
                   maxLength={GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS}
                   rows={3}
                   spellCheck={false}
-                  placeholder={
-                    'Standing preferences for guide generation, e.g. "prefer product vocabulary over internal codenames".'
-                  }
+                  placeholder='Standing preferences for guide generation, e.g. "prefer product vocabulary over internal codenames".'
                   className="border-border/50 bg-background text-foreground placeholder:text-muted-foreground/40 focus:border-border w-full resize-y rounded-md border p-2.5 text-xs leading-relaxed outline-none"
                 />
                 <p className="text-muted-foreground/60 mt-1 text-[11px] leading-snug">

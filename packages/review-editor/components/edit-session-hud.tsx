@@ -12,7 +12,9 @@ interface EditSessionHudProps {
 }
 
 function changeLabel(count: number): string {
-  if (count === 0) return "No changes yet";
+  if (count === 0) {
+    return "No changes yet";
+  }
   return count === 1 ? "1 change" : `${count} changes`;
 }
 
@@ -41,7 +43,9 @@ export const EditSessionHud: React.FC<EditSessionHudProps> = ({
       className="border-warning/20 bg-warning/5 flex flex-shrink-0 items-center gap-2 border-b px-3 py-1 text-xs"
       data-history-owner="edit-session"
       data-testid="edit-session-hud"
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+      }}
     >
       <span
         className="text-warning flex items-center gap-1 font-medium"

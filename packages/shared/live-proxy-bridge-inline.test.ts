@@ -25,7 +25,7 @@ import {
 } from "./live-proxy-core";
 
 const root = resolve(import.meta.dir, "../..");
-const read = (path: string) => readFileSync(resolve(root, path), "utf8");
+const read = (path: string) => readFileSync(resolve(root, path), "utf-8");
 
 describe("live proxy bridge delivery", () => {
   test("the proxy-served body carries the inline bridge verbatim", () => {

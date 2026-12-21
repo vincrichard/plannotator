@@ -88,10 +88,14 @@ export function isServedTailnetHost(
   servedHostname: string,
   httpsPort: number
 ): boolean {
-  if (!hostHeader) return false;
+  if (!hostHeader) {
+    return false;
+  }
   const value = hostHeader.trim().toLowerCase();
   const colon = value.lastIndexOf(":");
-  if (colon < 0) return false;
+  if (colon === -1) {
+    return false;
+  }
   const name = value.slice(0, colon).replace(/\.$/, "");
   const port = value.slice(colon + 1);
   return (
@@ -121,14 +125,19 @@ export function tailnetFetchSiteAllowed(
   headers: Headers
 ): boolean {
   const site = headers.get("sec-fetch-site")?.trim().toLowerCase();
-  if (site !== "cross-site" && site !== "same-site") return true;
+  if (site !== "cross-site" && site !== "same-site") {
+    return true;
+  }
   const read = method === "GET" || method === "HEAD";
   if (
     read &&
     headers.get("sec-fetch-mode")?.trim().toLowerCase() === "navigate" &&
     path === "/"
-  )
+  ) {
     return true;
-  if (read && path.startsWith("/api/html-assets/")) return true;
+  }
+  if (read && path.startsWith("/api/html-assets/")) {
+    return true;
+  }
   return false;
 }

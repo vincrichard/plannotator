@@ -13,23 +13,25 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import * as InlineMarkdownModule from "./inline-markdown";
 
 // Capture real function references at import time (before configure.test.ts's
 // mock.module() runs and replaces setDocPreviewFetcher with a no-op spy).
-const setDocPreviewFetcher = InlineMarkdownModule.setDocPreviewFetcher;
-const resetDocPreviewFetcher = InlineMarkdownModule.resetDocPreviewFetcher;
-const InlineMarkdown = InlineMarkdownModule.InlineMarkdown;
+const { setDocPreviewFetcher } = InlineMarkdownModule;
+const { resetDocPreviewFetcher } = InlineMarkdownModule;
+const { InlineMarkdown } = InlineMarkdownModule;
 
 const hasDom = typeof document !== "undefined";
 
 afterEach(() => {
   resetDocPreviewFetcher();
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 // The DocPreviewFetcher seam is exercised by the CodeFileLink component when its
@@ -40,7 +42,7 @@ describe("DocPreviewFetcher seam", () => {
   test.skipIf(!hasDom)(
     "fake fetcher is called with the code-file path on hover",
     async () => {
-      const calls: Array<{ path: string; base?: string }> = [];
+      const calls: { path: string; base?: string }[] = [];
       const fakeFetcher = async (path: string, base?: string) => {
         calls.push({ path, base });
         return { contents: "// fake content", filepath: path };
@@ -49,7 +51,7 @@ describe("DocPreviewFetcher seam", () => {
       setDocPreviewFetcher(fakeFetcher);
 
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       let root: Root;
       await act(async () => {
         root = createRoot(host);
@@ -105,7 +107,7 @@ describe("DocPreviewFetcher seam", () => {
       }) as typeof fetch;
 
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       let root: Root;
       await act(async () => {
         root = createRoot(host);

@@ -11,7 +11,9 @@ export const ReviewDockTabRenderer: React.FC<IDockviewPanelHeaderProps> = (
     const titleDisposable = props.api.onDidTitleChange(() => {
       setTitle(props.api.title ?? props.api.id);
     });
-    return () => titleDisposable.dispose();
+    return () => {
+      titleDisposable.dispose();
+    };
   }, [props.api]);
 
   const handleClose = (e: React.MouseEvent) => {

@@ -15,9 +15,9 @@
  */
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const realResolveSyntaxTheme = (
   await import("@plannotator/ui/utils/syntax-theme")
@@ -35,9 +35,7 @@ mock.module("../hooks/use-pierre-theme", () => ({
 }));
 
 mock.module("./toolbar-host", () => ({
-  ToolbarHost: React.forwardRef(function MockToolbarHost() {
-    return null;
-  }),
+  ToolbarHost: React.forwardRef(() => null),
 }));
 
 const { DiffViewer } = await import("./diff-viewer");
@@ -70,23 +68,26 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
   let host: HTMLDivElement | null = null;
   const originalFetch = globalThis.fetch;
   const originalObserver = globalThis.IntersectionObserver;
-  let imageRequests: Array<{ url: string; signal?: AbortSignal | null }> = [];
+  let imageRequests: { url: string; signal?: AbortSignal | null }[] = [];
   let intersect: (() => void) | null = null;
 
   /** An IntersectionObserver the test drives; `autoIntersect` fires on observe. */
   function installObserver(autoIntersect: boolean) {
     globalThis.IntersectionObserver = class {
-      private cb: IntersectionObserverCallback;
+      private readonly cb: IntersectionObserverCallback;
       constructor(cb: IntersectionObserverCallback) {
         this.cb = cb;
       }
       observe() {
-        intersect = () =>
+        intersect = () => {
           this.cb(
             [{ isIntersecting: true } as IntersectionObserverEntry],
             this as never
           );
-        if (autoIntersect) intersect();
+        };
+        if (autoIntersect) {
+          intersect();
+        }
       }
       disconnect() {}
       unobserve() {}
@@ -104,7 +105,9 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
       const url = String(input);
       if (url.startsWith("/api/review-image")) {
         imageRequests.push({ url, signal: init?.signal });
-        return respond(new URL(url, "http://x").searchParams.get("side") ?? "");
+        return await respond(
+          new URL(url, "http://x").searchParams.get("side") ?? ""
+        );
       }
       return new Response(
         JSON.stringify({ oldContent: null, newContent: null }),
@@ -126,7 +129,7 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
 
   async function render(patch: string, filePath: string, available: boolean) {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root!.render(
@@ -163,7 +166,9 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
 
   afterEach(async () => {
     if (root) {
-      await act(async () => root!.unmount());
+      await act(async () => {
+        root!.unmount();
+      });
       root = null;
     }
     host?.remove();
@@ -228,7 +233,9 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
     installFetch(() => new Promise<Response>(() => {}));
     await render(MODIFIED, "assets/logo.png", true);
     expect(imageRequests).toHaveLength(2);
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     root = null;
     expect(imageRequests.every((r) => r.signal?.aborted)).toBe(true);
   });

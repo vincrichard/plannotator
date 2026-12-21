@@ -1,9 +1,11 @@
-import { faviconDataUrl, type FaviconStyle } from "@plannotator/core/favicon";
+import { faviconDataUrl } from "@plannotator/core/favicon";
+import type { FaviconStyle } from "@plannotator/core/favicon";
 import React, { useEffect, useState } from "react";
 
 import { configStore } from "../config/config-store";
 import { useConfigValue } from "../config/use-config";
-import { themesForHalf, type ThemeHalf } from "../utils/theme-registry";
+import { themesForHalf } from "../utils/theme-registry";
+import type { ThemeHalf } from "../utils/theme-registry";
 import { THEME_MODES } from "./theme-modes";
 import { useTheme } from "./theme-provider";
 
@@ -53,7 +55,9 @@ const FaviconStyleControl: React.FC<{ selected: FaviconStyle }> = ({
         key={id}
         type="button"
         aria-pressed={selected === id}
-        onClick={() => configStore.set("faviconStyle", id)}
+        onClick={() => {
+          configStore.set("faviconStyle", id);
+        }}
         className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
           selected === id
             ? "bg-primary text-primary-foreground"
@@ -89,7 +93,9 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
   // Which half the grid assigns to. Follows the mode you are actually seeing,
   // so opening Settings in dark mode edits the dark half first.
   const [half, setHalf] = useState<ThemeHalf>(preferredMode);
-  useEffect(() => setHalf(preferredMode), [preferredMode]);
+  useEffect(() => {
+    setHalf(preferredMode);
+  }, [preferredMode]);
 
   const pair: Record<ThemeHalf, string> = {
     light: lightTheme,
@@ -107,7 +113,9 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
         <React.Fragment key={id}>
           {index > 0 && <span className="text-muted-foreground/40">·</span>}
           <button
-            onClick={() => setHalf(id)}
+            onClick={() => {
+              setHalf(id);
+            }}
             title={`Assign the ${label.toLowerCase()} theme`}
             className={`hover:bg-muted rounded px-1 py-0.5 transition-colors ${
               half === id ? "text-foreground" : ""
@@ -135,7 +143,9 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
             <button
               key={id}
               type="button"
-              onClick={() => setMode(id)}
+              onClick={() => {
+                setMode(id);
+              }}
               className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 mode === id
                   ? "bg-primary text-primary-foreground"
@@ -206,7 +216,9 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
             {HALVES.map(({ id, label }) => (
               <button
                 key={id}
-                onClick={() => setHalf(id)}
+                onClick={() => {
+                  setHalf(id);
+                }}
                 aria-pressed={half === id}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
                   half === id
@@ -229,7 +241,9 @@ export const ThemeTab: React.FC<ThemeTabProps> = ({ onPreview, compact }) => {
             return (
               <button
                 key={theme.id}
-                onClick={() => setHalfTheme(half, theme.id)}
+                onClick={() => {
+                  setHalfTheme(half, theme.id);
+                }}
                 className={`relative rounded-md border p-2 text-left transition-colors ${
                   isSelected
                     ? "border-primary bg-primary/5"

@@ -5,10 +5,8 @@
 import type { Origin } from "@plannotator/core/agents";
 import { useState, useEffect, useCallback } from "react";
 
-import {
-  getAgentSwitchSettings,
-  type AgentSwitchSurface,
-} from "../utils/agent-switch";
+import { getAgentSwitchSettings } from "../utils/agent-switch";
+import type { AgentSwitchSurface } from "../utils/agent-switch";
 
 export interface Agent {
   id: string;
@@ -37,7 +35,9 @@ export function useAgents(
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (origin !== "opencode") return;
+    if (origin !== "opencode") {
+      return;
+    }
 
     setIsLoading(true);
     fetch("/api/agents")
@@ -57,14 +57,18 @@ export function useAgents(
 
   const validateAgent = useCallback(
     (agentName: string): boolean => {
-      if (agents.length === 0) return true; // No agents = can't validate, assume ok
+      if (agents.length === 0) {
+        return true;
+      } // No agents = can't validate, assume ok
       return agents.some((a) => a.id.toLowerCase() === agentName.toLowerCase());
     },
     [agents]
   );
 
   const getAgentWarning = useCallback((): string | null => {
-    if (agents.length === 0) return null; // Can't validate without agents
+    if (agents.length === 0) {
+      return null;
+    } // Can't validate without agents
 
     const settings = getAgentSwitchSettings(surface);
 

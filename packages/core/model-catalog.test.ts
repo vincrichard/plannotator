@@ -11,9 +11,8 @@ import {
   piThinkingLevelsSupported,
   resolveEffortChoice,
   resolveModelChoice,
-  type CatalogModel,
-  type ClaudeSdkModelInfo,
 } from "./model-catalog";
+import type { CatalogModel, ClaudeSdkModelInfo } from "./model-catalog";
 
 const ALL = ["low", "medium", "high", "xhigh", "max"];
 
@@ -69,8 +68,9 @@ describe("claudeCatalogFromSdk", () => {
 
   test("drops the 'default' pointer row and keeps every real model", () => {
     expect(byId("default")).toBeUndefined();
-    for (const id of ["opus[1m]", "claude-fable-5-1[1m]", "sonnet", "haiku"])
+    for (const id of ["opus[1m]", "claude-fable-5-1[1m]", "sonnet", "haiku"]) {
       expect(byId(id)).toBeDefined();
+    }
   });
 
   test("every family the tool offers has its bare alias, carrying that family's support", () => {
@@ -329,15 +329,17 @@ test("fallbacks: one default each, and every default effort is one the model lis
   for (const list of [CLAUDE_FALLBACK_MODELS, CODEX_FALLBACK_MODELS]) {
     expect(list.filter((m) => m.default)).toHaveLength(1);
     for (const m of list) {
-      if (m.defaultReasoningEffort)
+      if (m.defaultReasoningEffort) {
         expect(m.reasoningEfforts?.map((e) => e.id)).toContain(
           m.defaultReasoningEffort
         );
+      }
     }
   }
   // The launchers' Claude surface defaults must exist even without discovery.
-  for (const alias of ["opus", "sonnet"])
+  for (const alias of ["opus", "sonnet"]) {
     expect(CLAUDE_FALLBACK_MODELS.some((m) => m.id === alias)).toBe(true);
+  }
 });
 
 test("claudeModelVersion reads major.minor and ignores date and [1m] suffixes", () => {

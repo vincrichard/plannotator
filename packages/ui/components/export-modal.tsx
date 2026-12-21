@@ -36,7 +36,7 @@ async function defaultSaveToNotes(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  return res.json();
+  return await res.json();
 }
 
 interface ExportModalProps {
@@ -121,7 +121,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   const showNotesTab = isApiMode && !!markdown;
   const obsidianSettings = getObsidianSettings();
@@ -140,7 +142,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   ) => {
     if (await copyTextToClipboard(text)) {
       setCopied(which);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => {
+        setCopied(false);
+      }, 2000);
     } else {
       console.error("Failed to copy");
     }
@@ -166,7 +170,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const handleSaveToNotes = async (target: SaveTarget) => {
-    if (!markdown) return;
+    if (!markdown) {
+      return;
+    }
 
     setSaveStatus((prev) => ({ ...prev, [target]: "saving" }));
     setSaveErrors((prev) => {
@@ -223,9 +229,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleSaveAll = async () => {
     const targets: SaveTarget[] = [];
-    if (isObsidianReady) targets.push("obsidian");
-    if (isBearReady) targets.push("bear");
-    if (isOctarineReady) targets.push("octarine");
+    if (isObsidianReady) {
+      targets.push("obsidian");
+    }
+    if (isBearReady) {
+      targets.push("bear");
+    }
+    if (isOctarineReady) {
+      targets.push("octarine");
+    }
     await Promise.all(targets.map((t) => handleSaveToNotes(t)));
   };
 
@@ -240,7 +252,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
       <div
         className="bg-card border-border relative flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+        }}
       >
         {taterSprite}
 
@@ -250,7 +264,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <h3 className="text-sm font-semibold">Export</h3>
             <div className="flex items-center gap-3">
               <span className="text-muted-foreground text-xs">
-                {annotationCount} annotation{annotationCount !== 1 ? "s" : ""}
+                {annotationCount} annotation{annotationCount === 1 ? "" : "s"}
               </span>
               <button
                 onClick={onClose}
@@ -282,7 +296,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <div className="bg-muted mb-4 flex gap-1 rounded-lg p-1">
                 {sharingEnabled && (
                   <button
-                    onClick={() => setActiveTab("share")}
+                    onClick={() => {
+                      setActiveTab("share");
+                    }}
                     className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                       activeTab === "share"
                         ? "bg-background text-foreground shadow-sm"
@@ -293,7 +309,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </button>
                 )}
                 <button
-                  onClick={() => setActiveTab("annotations")}
+                  onClick={() => {
+                    setActiveTab("annotations");
+                  }}
                   className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                     activeTab === "annotations"
                       ? "bg-background text-foreground shadow-sm"
@@ -304,7 +322,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </button>
                 {showNotesTab && (
                   <button
-                    onClick={() => setActiveTab("notes")}
+                    onClick={() => {
+                      setActiveTab("notes");
+                    }}
                     className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                       activeTab === "notes"
                         ? "bg-background text-foreground shadow-sm"
@@ -331,7 +351,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         readOnly
                         value={shortShareUrl}
                         className="bg-muted focus:ring-accent/50 w-full rounded-lg p-3 pr-20 font-mono text-xs focus:ring-2 focus:outline-none"
-                        onClick={(e) => (e.target as HTMLInputElement).select()}
+                        onClick={(e) => {
+                          (e.target as HTMLInputElement).select();
+                        }}
                       />
                       <button
                         onClick={() => handleCopy(shortShareUrl, "short")}
@@ -430,9 +452,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         readOnly
                         value={shareUrl}
                         className="bg-muted focus:ring-accent/50 h-24 w-full resize-none rounded-lg p-3 pr-20 font-mono text-xs focus:ring-2 focus:outline-none"
-                        onClick={(e) =>
-                          (e.target as HTMLTextAreaElement).select()
-                        }
+                        onClick={(e) => {
+                          (e.target as HTMLTextAreaElement).select();
+                        }}
                       />
                       <button
                         onClick={() => handleCopy(shareUrl, "full")}

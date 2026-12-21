@@ -28,10 +28,8 @@ import {
   INBOX_MAX_REQUEST_BYTES,
   inboxRequestTooLargeMessage,
 } from "@plannotator/shared/inbox/connection";
-import {
-  inboxStatus,
-  type InboxRegistryEntry,
-} from "@plannotator/shared/inbox/registry";
+import { inboxStatus } from "@plannotator/shared/inbox/registry";
+import type { InboxRegistryEntry } from "@plannotator/shared/inbox/registry";
 
 const FILLED_TOOLS = new Set([
   "send_message",
@@ -88,12 +86,13 @@ export function inboxHostSessionFromEnv(
       Object.hasOwn(INBOX_SESSION_HOST_NAMES, host) &&
       HOST_SESSION_ID.test(session)
     ) {
-      return { host, session, name: INBOX_SESSION_HOST_NAMES[host]! };
+      return { host, session, name: INBOX_SESSION_HOST_NAMES[host] };
     }
   }
   const pi = env.PI_SESSION_ID;
-  if (typeof pi === "string" && HOST_SESSION_ID.test(pi))
-    return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi! };
+  if (typeof pi === "string" && HOST_SESSION_ID.test(pi)) {
+    return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi };
+  }
   return null;
 }
 /** The 2026-07-28 per-request envelope's protocol-version key. */
@@ -110,18 +109,18 @@ export interface InboxMcpShimOptions {
   write?: (line: string) => void;
 }
 
-type JsonRpc = {
+interface JsonRpc {
   jsonrpc?: string;
   id?: string | number | null;
   method?: string;
   params?: Record<string, unknown>;
   result?: Record<string, unknown>;
-};
+}
 
 function rpcError(
   id: string | number | null | undefined,
   message: string,
-  code = -32603
+  code = -32_603
 ): string {
   return JSON.stringify({
     jsonrpc: "2.0",
@@ -144,15 +143,20 @@ export function fillInboxToolArguments(
   own: string,
   hostSession?: InboxHostSession | null
 ): JsonRpc {
-  if (message.method !== "tools/call" || !message.params) return message;
-  const name = message.params.name;
-  if (typeof name !== "string" || !FILLED_TOOLS.has(name)) return message;
+  if (message.method !== "tools/call" || !message.params) {
+    return message;
+  }
+  const { name } = message.params;
+  if (typeof name !== "string" || !FILLED_TOOLS.has(name)) {
+    return message;
+  }
   const args = {
     ...((message.params.arguments as Record<string, unknown> | undefined) ??
       {}),
   };
-  if (args.project_path === undefined && args.reply_to === undefined)
+  if (args.project_path === undefined && args.reply_to === undefined) {
     args.project_path = cwd;
+  }
   if (args.agent_session === undefined) {
     if (
       hostSession &&
@@ -161,7 +165,9 @@ export function fillInboxToolArguments(
       args.agent_session = hostSession.session;
       if (AUTHOR_TOOLS.has(name)) {
         args.agent_host = hostSession.host;
-        if (args.agent_name === undefined) args.agent_name = hostSession.name;
+        if (args.agent_name === undefined) {
+          args.agent_name = hostSession.name;
+        }
       }
     } else {
       args.agent_session = own;
@@ -179,7 +185,9 @@ function sseMessages(text: string): string[] {
       .filter((line) => line.startsWith("data:"))
       .map((line) => line.slice(5).replace(/^ /, ""))
       .join("\n");
-    if (data.trim()) out.push(data);
+    if (data.trim()) {
+      out.push(data);
+    }
   }
   return out;
 }
@@ -195,8 +203,10 @@ export async function runInboxMcpShim(
 
   const entry = async (): Promise<InboxRegistryEntry> => {
     const status = await inboxStatus(options.dataDir, 1500);
-    if (status.state === "running") return status.entry;
-    return options.ensureRunning();
+    if (status.state === "running") {
+      return status.entry;
+    }
+    return await options.ensureRunning();
   };
 
   const forward = async (raw: string): Promise<void> => {
@@ -204,7 +214,7 @@ export async function runInboxMcpShim(
     try {
       message = JSON.parse(raw) as JsonRpc;
     } catch {
-      write(rpcError(null, "Parse error", -32700));
+      write(rpcError(null, "Parse error", -32_700));
       return;
     }
     const isRequest =
@@ -222,21 +232,25 @@ export async function runInboxMcpShim(
     try {
       target = await entry();
     } catch (error) {
-      if (isRequest)
+      if (isRequest) {
         write(
           rpcError(
             message.id,
             `Plannotator Inbox is not running: ${error instanceof Error ? error.message : String(error)}`
           )
         );
+      }
       return;
     }
     // Refused before anything is sent: the Inbox would answer 413 to it anyway.
     const body = JSON.stringify(outgoing);
     const bytes = Buffer.byteLength(body);
     if (bytes > INBOX_MAX_REQUEST_BYTES) {
-      if (isRequest)
-        write(rpcError(message.id, inboxRequestTooLargeMessage(bytes), -32600));
+      if (isRequest) {
+        write(
+          rpcError(message.id, inboxRequestTooLargeMessage(bytes), -32_600)
+        );
+      }
       return;
     }
     const headers: Record<string, string> = {
@@ -246,10 +260,11 @@ export async function runInboxMcpShim(
     const envelopeVersion = (
       outgoing.params?._meta as Record<string, unknown> | undefined
     )?.[PROTOCOL_VERSION_META_KEY];
-    if (typeof envelopeVersion === "string")
+    if (typeof envelopeVersion === "string") {
       headers["MCP-Protocol-Version"] = envelopeVersion;
-    else if (negotiatedVersion && outgoing.method !== "initialize")
+    } else if (negotiatedVersion && outgoing.method !== "initialize") {
       headers["MCP-Protocol-Version"] = negotiatedVersion;
+    }
 
     let response: Response;
     try {
@@ -259,16 +274,19 @@ export async function runInboxMcpShim(
         body,
       });
     } catch (error) {
-      if (isRequest)
+      if (isRequest) {
         write(
           rpcError(
             message.id,
             `Plannotator Inbox did not answer: ${error instanceof Error ? error.message : String(error)}`
           )
         );
+      }
       return;
     }
-    if (response.status === 202) return;
+    if (response.status === 202) {
+      return;
+    }
     const text = await response.text();
     const type = response.headers.get("content-type") ?? "";
     const bodies = type.includes("text/event-stream")
@@ -303,7 +321,7 @@ export async function runInboxMcpShim(
           outgoing.method === "initialize" &&
           typeof reply?.result?.protocolVersion === "string"
         ) {
-          negotiatedVersion = reply.result.protocolVersion as string;
+          negotiatedVersion = reply.result.protocolVersion;
         }
         write(JSON.stringify(item));
         wrote = true;
@@ -312,7 +330,7 @@ export async function runInboxMcpShim(
     if (!wrote && isRequest) {
       write(
         response.status === 413
-          ? rpcError(message.id, inboxRequestTooLargeMessage(bytes), -32600)
+          ? rpcError(message.id, inboxRequestTooLargeMessage(bytes), -32_600)
           : rpcError(
               message.id,
               `Plannotator Inbox answered HTTP ${response.status}.`
@@ -325,7 +343,9 @@ export async function runInboxMcpShim(
     options.input ?? (Bun.stdin.stream() as ReadableStream<Uint8Array>);
   const inFlight = new Set<Promise<void>>();
   const dispatch = (line: string) => {
-    if (!line.trim()) return;
+    if (!line.trim()) {
+      return;
+    }
     const task = forward(line).catch((error) => {
       process.stderr.write(
         `[plannotator inbox mcp] ${error instanceof Error ? error.message : String(error)}\n`
@@ -341,7 +361,7 @@ export async function runInboxMcpShim(
   let pending: Uint8Array[] = [];
   const takeLine = (tail: Uint8Array) => {
     pending.push(tail);
-    const line = pending.length === 1 ? pending[0]! : Buffer.concat(pending);
+    const line = pending.length === 1 ? pending[0] : Buffer.concat(pending);
     pending = [];
     dispatch(decoder.decode(line));
   };
@@ -353,8 +373,12 @@ export async function runInboxMcpShim(
       start = newline + 1;
     }
     // A copy: a stream may reuse its chunk buffer.
-    if (start < chunk.length) pending.push(chunk.slice(start));
+    if (start < chunk.length) {
+      pending.push(chunk.slice(start));
+    }
   }
-  if (pending.length > 0) takeLine(new Uint8Array(0));
-  await Promise.all([...inFlight]);
+  if (pending.length > 0) {
+    takeLine(new Uint8Array(0));
+  }
+  await Promise.all(inFlight);
 }

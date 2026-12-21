@@ -19,7 +19,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CodeAnnotation } from "@plannotator/ui/types";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { ReviewSidebar } from "./review-sidebar";
 
@@ -46,7 +47,7 @@ let added: string[] = [];
 async function renderSidebar(annotations: CodeAnnotation[]): Promise<void> {
   if (!root) {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
@@ -86,12 +87,16 @@ function commitButton(): HTMLButtonElement | null {
 }
 
 async function openComposer(): Promise<void> {
-  await act(async () => addButton()!.click());
+  await act(async () => {
+    addButton()!.click();
+  });
 }
 
 async function typeNote(text: string): Promise<void> {
   const input = noteInput();
-  if (!input) throw new Error("composer is not open");
+  if (!input) {
+    throw new Error("composer is not open");
+  }
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
@@ -103,12 +108,16 @@ async function typeNote(text: string): Promise<void> {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   added = [];
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe.if(hasDom)("review sidebar + General comment", () => {
@@ -118,7 +127,9 @@ describe.if(hasDom)("review sidebar + General comment", () => {
 
     await openComposer();
     await typeNote("  Split this into two PRs.  ");
-    await act(async () => commitButton()!.click());
+    await act(async () => {
+      commitButton()!.click();
+    });
 
     expect(added).toEqual(["Split this into two PRs."]);
     // Committed → the composer closes and the draft is cleared.
@@ -150,7 +161,9 @@ describe.if(hasDom)("review sidebar + General comment", () => {
     await renderSidebar([]);
     await openComposer();
     await typeNote("   ");
-    await act(async () => commitButton()!.click());
+    await act(async () => {
+      commitButton()!.click();
+    });
     expect(added).toEqual([]);
     expect(noteInput()).not.toBeNull();
     // The decision-composer contract: an empty commit is answered by focus,

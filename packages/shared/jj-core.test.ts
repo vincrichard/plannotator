@@ -18,10 +18,10 @@ import {
   parseJjBookmarkList,
   parseJjRemoteBookmarkList,
   resolveJjLineBase,
-  type ReviewJjRuntime,
   runJjDiff,
   selectDefaultJjCompareTarget,
 } from "./jj-core";
+import type { ReviewJjRuntime } from "./jj-core";
 
 describe("jj diff args", () => {
   test("maps Call flow modes to the revsets used by each visible Jujutsu diff", () => {
@@ -253,7 +253,9 @@ describe("jj compare targets", () => {
           stderr: "pipe",
         }
       );
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+      if (result.exitCode !== 0) {
+        throw new Error(result.stderr.toString());
+      }
       return result.stdout.toString();
     };
 
@@ -277,7 +279,9 @@ describe("jj compare targets", () => {
       root,
       jj,
       runtime,
-      cleanup: () => rmSync(root, { recursive: true, force: true }),
+      cleanup: () => {
+        rmSync(root, { recursive: true, force: true });
+      },
     };
   }
 
@@ -591,20 +595,19 @@ describe("jj compare targets", () => {
     const runtime: ReviewJjRuntime = {
       async runJj() {
         calls += 1;
-        if (calls === 1)
+        if (calls === 1) {
           return {
             stdout: "",
             stderr: "Revset `exactly()` expected 1 revision",
             exitCode: 1,
           };
+        }
         return {
           stdout:
-            '[{"name":"left"}]\\t' +
-            "a".repeat(40) +
-            '\\t"Merge left"\\n' +
-            '[{"name":"right","remote":"origin"}]\\t' +
-            "b".repeat(40) +
-            '\\t"Merge right"\\n',
+            `[{"name":"left"}]\\t${"a".repeat(40)}\\t"Merge left"\\n` +
+            `[{"name":"right","remote":"origin"}]\\t${"b".repeat(
+              40
+            )}\\t"Merge right"\\n`,
           stderr: "",
           exitCode: 0,
         };

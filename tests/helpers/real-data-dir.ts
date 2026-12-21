@@ -34,14 +34,18 @@ let accountHomeCache: string | null | undefined;
  * shell too: `~user` expands through getpwnam, never through $HOME.
  */
 export function accountHome(): string | null {
-  if (accountHomeCache !== undefined) return accountHomeCache;
+  if (accountHomeCache !== undefined) {
+    return accountHomeCache;
+  }
   let home: string | null = null;
   if (process.platform !== "win32") {
     const out = spawnSync("/bin/sh", ["-c", 'eval echo "~$(id -un)"'], {
-      encoding: "utf8",
+      encoding: "utf-8",
       env: { PATH: "/usr/bin:/bin" },
     }).stdout?.trim();
-    if (out && isAbsolute(out)) home = out;
+    if (out && isAbsolute(out)) {
+      home = out;
+    }
   }
   if (!home) {
     try {
@@ -58,7 +62,9 @@ export function accountHome(): string | null {
 function homes(): string[] {
   const found = new Set<string>();
   for (const home of [homedir(), process.env.HOME, accountHome()]) {
-    if (home && isAbsolute(home)) found.add(home);
+    if (home && isAbsolute(home)) {
+      found.add(home);
+    }
   }
   return [...found];
 }
@@ -71,7 +77,9 @@ export function realDataDirs(): string[] {
     dirs.add(getDefaultPlannotatorDataDir(home));
   }
   const xdg = process.env.XDG_DATA_HOME?.trim();
-  if (xdg && isAbsolute(xdg)) dirs.add(join(xdg, "plannotator"));
+  if (xdg && isAbsolute(xdg)) {
+    dirs.add(join(xdg, "plannotator"));
+  }
   return [...dirs];
 }
 
@@ -90,7 +98,9 @@ function canonical(path: string, depth = 0): string {
     } catch {
       // Nothing here: try the parent.
       const parent = dirname(head);
-      if (parent === head) break;
+      if (parent === head) {
+        break;
+      }
       tail.unshift(basename(head));
       head = parent;
       continue;
@@ -117,9 +127,12 @@ function canonical(path: string, depth = 0): string {
 /** Expand `~` the way Plannotator expands PLANNOTATOR_DATA_DIR, against every home. */
 function expansions(dir: string): string[] {
   const trimmed = dir.trim();
-  if (trimmed === "~") return homes();
-  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\"))
+  if (trimmed === "~") {
+    return homes();
+  }
+  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
     return homes().map((home) => join(home, trimmed.slice(2)));
+  }
   return [resolve(trimmed)];
 }
 
@@ -144,14 +157,17 @@ export const TEST_SANDBOX_ENV = "PLANNOTATOR_TEST_SANDBOX";
 /** The folders a scratch data dir lives under: the OS temp dir, $TMPDIR, /tmp and /var/tmp. */
 function scratchRoots(): string[] {
   const roots = new Set<string>([tmpdir()]);
-  if (process.env.TMPDIR && isAbsolute(process.env.TMPDIR))
+  if (process.env.TMPDIR && isAbsolute(process.env.TMPDIR)) {
     roots.add(process.env.TMPDIR);
+  }
   if (process.platform !== "win32") {
     roots.add("/tmp");
     roots.add("/var/tmp");
   }
   const marker = process.env[TEST_SANDBOX_ENV]?.trim();
-  if (marker && isAbsolute(marker)) roots.add(marker);
+  if (marker && isAbsolute(marker)) {
+    roots.add(marker);
+  }
   return [...roots].map(canonical);
 }
 
@@ -162,7 +178,9 @@ function scratchRoots(): string[] {
  * real Inbox, so "not ~/.plannotator" is not enough.
  */
 export function isScratchDataDir(dir: string): boolean {
-  if (isRealDataDir(dir)) return false;
+  if (isRealDataDir(dir)) {
+    return false;
+  }
   const marker = process.env[TEST_SANDBOX_ENV]?.trim();
   const markerPath = marker && isAbsolute(marker) ? canonical(marker) : null;
   const roots = scratchRoots();
@@ -171,8 +189,9 @@ export function isScratchDataDir(dir: string): boolean {
     if (
       markerPath &&
       (path === markerPath || path.startsWith(`${markerPath}${sep}`))
-    )
+    ) {
       return true;
+    }
     return roots.some((root) => path.startsWith(`${root}${sep}`));
   });
 }

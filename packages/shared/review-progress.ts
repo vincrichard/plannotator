@@ -13,7 +13,8 @@ import { join, resolve } from "node:path";
 import { parseDiffToFiles } from "@plannotator/core/diff-files";
 
 import { getPlannotatorDataDir } from "./data-dir";
-import { parseWorktreeDiffType, type ReviewGitRuntime } from "./review-core";
+import { parseWorktreeDiffType } from "./review-core";
+import type { ReviewGitRuntime } from "./review-core";
 
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -42,16 +43,18 @@ export function reviewFileFingerprints(
   const result: Record<string, string> = Object.create(null);
   for (const file of parseDiffToFiles(patch)) {
     if (identities) {
-      if (Object.hasOwn(identities, file.path))
+      if (Object.hasOwn(identities, file.path)) {
         result[file.path] = hash(identities[file.path]);
+      }
       continue;
     }
     const header = file.patch.split(
       /^(?:@@|--- |Binary files |GIT binary patch)/m
     )[0];
-    const index = header.match(
-      /^index ([a-f0-9]{40}|[a-f0-9]{64})\.\.([a-f0-9]{40}|[a-f0-9]{64})(?: (\d+))?$/m
-    );
+    const index =
+      /^index ([a-f0-9]{40}|[a-f0-9]{64})\.\.([a-f0-9]{40}|[a-f0-9]{64})(?: (\d+))?$/m.exec(
+        header
+      );
     const modes = header
       .split("\n")
       .filter((line) =>
@@ -59,7 +62,9 @@ export function reviewFileFingerprints(
       );
     // An opaque binary stub without IDs cannot prove that its bytes stayed the
     // same. It may be marked for this session, but must not restore as viewed.
-    if (!index && !/^@@ /m.test(file.patch)) continue;
+    if (!index && !/^@@ /m.test(file.patch)) {
+      continue;
+    }
     result[file.path] = hash(
       JSON.stringify(
         index
@@ -109,21 +114,27 @@ export async function captureReviewProgress(
     (!input.vcsType || input.vcsType === "git")
   ) {
     // Local reviews without generation-time identities retain the draft path.
-    if (!input.fileIdentities) return null;
+    if (!input.fileIdentities) {
+      return null;
+    }
     const cwd = worktree?.path ?? input.cwd;
     try {
       const [root, branch] = await Promise.all([
         runGit(["rev-parse", "--show-toplevel"], { cwd }),
         runGit(["symbolic-ref", "--quiet", "HEAD"], { cwd }),
       ]);
-      if (root.exitCode !== 0) return null;
+      if (root.exitCode !== 0) {
+        return null;
+      }
       // Detached checkouts have no durable branch identity. Keep separate
       // histories per detached commit rather than borrowing a branch's marks.
       const head =
         branch.exitCode === 0
           ? branch
           : await runGit(["rev-parse", "HEAD"], { cwd });
-      if (head.exitCode !== 0) return null;
+      if (head.exitCode !== 0) {
+        return null;
+      }
       identity = [
         input.vcsType ?? "git",
         canonicalPath(root.stdout.trim()),
@@ -168,7 +179,7 @@ export function loadReviewProgress(
     let record: ViewedRecord | undefined;
     try {
       const value = JSON.parse(
-        readFileSync(recordPath(snapshot, path), "utf8")
+        readFileSync(recordPath(snapshot, path), "utf-8")
       );
       if (
         value?.v === 1 &&
@@ -176,15 +187,20 @@ export function loadReviewProgress(
         typeof value.fingerprint === "string" &&
         typeof value.viewed === "boolean" &&
         typeof value.suppressed === "boolean"
-      )
+      ) {
         record = value;
+      }
     } catch {
       /* Missing/corrupt progress is unreviewed, never a review blocker. */
     }
     if (record) {
       if (record.fingerprint === fingerprint) {
-        if (record.viewed) viewedFiles.push(path);
-        if (record.suppressed) suppressedFiles.push(path);
+        if (record.viewed) {
+          viewedFiles.push(path);
+        }
+        if (record.suppressed) {
+          suppressedFiles.push(path);
+        }
       }
     } else if (platform.has(path)) {
       viewedFiles.push(path);
@@ -263,8 +279,9 @@ export async function handleReviewProgress(input: {
   body?: unknown;
   platformViewed?: string[];
 }): Promise<{ status: number; body: object }> {
-  if (input.method !== "GET" && input.method !== "POST")
+  if (input.method !== "GET" && input.method !== "POST") {
     return { status: 405, body: { error: "Method not allowed" } };
+  }
   const snapshot = await input.progress;
   if (
     !input.snapshotId ||
@@ -273,7 +290,9 @@ export async function handleReviewProgress(input: {
   ) {
     return { status: 409, body: { error: "Review snapshot changed" } };
   }
-  if (!snapshot) return { status: 200, body: { available: false } };
+  if (!snapshot) {
+    return { status: 200, body: { available: false } };
+  }
   if (input.method === "GET") {
     return {
       status: 200,

@@ -1,5 +1,5 @@
-import { tmpdir } from "os";
-import { resolve, join } from "path";
+import { tmpdir } from "node:os";
+import { resolve, join } from "node:path";
 
 const ALLOWED_IMAGE_EXTENSIONS = new Set([
   "png",
@@ -19,7 +19,9 @@ const UPLOAD_DIR = join(tmpdir(), "plannotator");
 
 function getExtension(filePath: string): string {
   const lastDot = filePath.lastIndexOf(".");
-  if (lastDot === -1) return "";
+  if (lastDot === -1) {
+    return "";
+  }
   return filePath.slice(lastDot + 1).toLowerCase();
 }
 

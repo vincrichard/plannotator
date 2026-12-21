@@ -107,7 +107,9 @@ function ShortcutDescription({
   id: string;
   binding: string | null;
 }) {
-  if (!binding) return null;
+  if (!binding) {
+    return null;
+  }
   return (
     <span id={id} hidden>
       {`Shortcut: ${formatShortcutBindingText(binding)}`}
@@ -208,7 +210,9 @@ export function HtmlSurfaceControls({
   labels,
   shortcuts,
 }: HtmlSurfaceControlsProps) {
-  if (compact) return null;
+  if (compact) {
+    return null;
+  }
   const text = { ...DEFAULT_HTML_SURFACE_CONTROL_LABELS, ...labels };
   const keys = { ...DEFAULT_HTML_SURFACE_CONTROL_SHORTCUTS, ...shortcuts };
   const penDescription = armed ? text.annotateTitle : text.interactTitle;

@@ -7,18 +7,22 @@ export function normalizeDiagnostics(output: string, root: string): string[] {
   const normalized = output
     .replaceAll("\\", "/")
     .replaceAll(`${root.replaceAll("\\", "/").replace(/\/$/, "")}/`, "")
-    .replace(/node_modules\/\.bun\/[^/]+\/node_modules\//g, "node_modules/");
+    .replaceAll(/node_modules\/\.bun\/[^/]+\/node_modules\//g, "node_modules/");
   const diagnostics: string[] = [];
   for (const line of normalized.split(/\r?\n/)) {
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      continue;
+    }
     const header = /^(?:(.+)\(\d+,\d+\): )?error TS(\d+): (.*)$/.exec(line);
-    if (header)
+    if (header) {
       diagnostics.push(
         `${header[1] ?? "<compiler>"}: TS${header[2]}: ${header[3]}`
       );
-    else if (/^\s/.test(line) && diagnostics.length)
+    } else if (/^\s/.test(line) && diagnostics.length) {
       diagnostics[diagnostics.length - 1] += `\n${line.trim()}`;
-    else throw new Error(`Unexpected compiler output: ${line}`);
+    } else {
+      throw new Error(`Unexpected compiler output: ${line}`);
+    }
   }
   return diagnostics.sort();
 }
@@ -42,8 +46,11 @@ export function checkCompilerResult(
   const added: string[] = [];
   for (const diagnostic of actual) {
     const index = stale.indexOf(diagnostic);
-    if (index === -1) added.push(diagnostic);
-    else stale.splice(index, 1);
+    if (index === -1) {
+      added.push(diagnostic);
+    } else {
+      stale.splice(index, 1);
+    }
   }
   return { added, stale };
 }
@@ -70,7 +77,7 @@ if (import.meta.main) {
     const baseline: unknown = JSON.parse(
       readFileSync(
         resolve(import.meta.dir, "review-editor-types.baseline.json"),
-        "utf8"
+        "utf-8"
       )
     );
     if (
@@ -88,14 +95,16 @@ if (import.meta.main) {
       baseline
     );
     if (added.length || stale.length) {
-      if (added.length)
+      if (added.length) {
         console.error(
           `New review-editor type errors (fix these):\n${added.join("\n\n")}`
         );
-      if (stale.length)
+      }
+      if (stale.length) {
         console.error(
           `Resolved type errors (remove these entries from scripts/review-editor-types.baseline.json):\n${stale.join("\n\n")}`
         );
+      }
       process.exitCode = 1;
     } else {
       console.log(

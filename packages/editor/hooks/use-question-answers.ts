@@ -1,19 +1,12 @@
-import {
-  questionAnswerAnnotationId,
-  type QuestionAnswer,
-} from "@plannotator/shared/question-block";
+import { questionAnswerAnnotationId } from "@plannotator/shared/question-block";
+import type { QuestionAnswer } from "@plannotator/shared/question-block";
 import type { UndoHistoryApi } from "@plannotator/ui/hooks/use-undo-history";
 import type { Annotation } from "@plannotator/ui/types";
 import { getIdentity } from "@plannotator/ui/utils/identity";
 import { upsertQuestionAnswerAnnotation } from "@plannotator/ui/utils/question-answers";
 import type { CollectionMutation } from "@plannotator/ui/utils/undo-history";
-import {
-  useCallback,
-  useRef,
-  type Dispatch,
-  type MutableRefObject,
-  type SetStateAction,
-} from "react";
+import { useCallback, useRef } from "react";
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
 /**
  * Typing in a question's free text, "Other…" or note field folds into ONE
@@ -29,8 +22,7 @@ interface Located {
 
 const answerOf = (
   annotation: Annotation | undefined
-): QuestionAnswer | undefined =>
-  annotation?.questionAnswer as QuestionAnswer | undefined;
+): QuestionAnswer | undefined => annotation?.questionAnswer;
 
 const sameAnswer = (
   a: Annotation | undefined,
@@ -55,9 +47,15 @@ export const isQuestionTypingChange = (
     (before?.text ?? "") !== (after?.text ?? "") ||
     (before?.other ?? "") !== (after?.other ?? "") ||
     (before?.note ?? "") !== (after?.note ?? "");
-  if (!textual) return false;
-  if (!!before?.skipped !== !!after?.skipped) return false;
-  if (sameList(before?.selected, after?.selected)) return true;
+  if (!textual) {
+    return false;
+  }
+  if (!!before?.skipped !== !!after?.skipped) {
+    return false;
+  }
+  if (sameList(before?.selected, after?.selected)) {
+    return true;
+  }
   return (after?.selected.length ?? 0) === 0 && !!after?.other?.trim();
 };
 
@@ -67,12 +65,18 @@ export const questionAnswerMutation = (
   from: Located,
   to: Located
 ): CollectionMutation<Annotation> | null => {
-  if (!from.annotation && !to.annotation) return null;
-  if (!to.annotation)
+  if (!from.annotation && !to.annotation) {
+    return null;
+  }
+  if (!to.annotation) {
     return { kind: "delete", item: from.annotation!, index: from.index };
-  if (!from.annotation)
+  }
+  if (!from.annotation) {
     return { kind: "add", item: to.annotation, index: to.index };
-  if (sameAnswer(from.annotation, to.annotation)) return null;
+  }
+  if (sameAnswer(from.annotation, to.annotation)) {
+    return null;
+  }
   return { kind: "edit", before: from.annotation, after: to.annotation };
 };
 
@@ -117,8 +121,10 @@ export function useQuestionAnswers<TAction>({
   return useCallback(
     (blockId: string, answer: QuestionAnswer | null, key: string) => {
       const opts = optionsRef.current;
-      if (opts.readOnly) return;
-      const current = annotationsRef.current;
+      if (opts.readOnly) {
+        return;
+      }
+      const { current } = annotationsRef;
       const id = questionAnswerAnnotationId(key);
       const beforeIndex = current.findIndex((a) => a.id === id);
       const before: Located = {
@@ -127,17 +133,21 @@ export function useQuestionAnswers<TAction>({
       };
 
       let next = upsertQuestionAnswerAnnotation(current, blockId, answer, key);
-      if (next === current) return;
+      if (next === current) {
+        return;
+      }
       const afterIndex = next.findIndex((a) => a.id === id);
       if (afterIndex !== -1 && !next[afterIndex].author) {
-        next = next.slice();
+        next = [...next];
         next[afterIndex] = { ...next[afterIndex], author: getIdentity() };
       }
       const after: Located = {
         annotation: afterIndex === -1 ? undefined : next[afterIndex],
         index: afterIndex === -1 ? next.length : afterIndex,
       };
-      if (!before.annotation && !after.annotation) return;
+      if (!before.annotation && !after.annotation) {
+        return;
+      }
 
       annotationsRef.current = next;
       setAnnotations(next);
@@ -165,7 +175,9 @@ export function useQuestionAnswers<TAction>({
       }
 
       const mutation = questionAnswerMutation(before, after);
-      if (!mutation) return;
+      if (!mutation) {
+        return;
+      }
       const action = opts.toAction(mutation);
       opts.history.record(action);
       burstRef.current = { key, origin: before, action, at, typing };

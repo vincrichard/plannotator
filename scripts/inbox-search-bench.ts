@@ -27,12 +27,12 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  inboxId,
-  type InboxAuthor,
-  type InboxDecision,
+import { inboxId } from "../packages/core/inbox-types";
+import type {
+  InboxAuthor,
+  InboxDecision,
+  InboxAttachment,
 } from "../packages/core/inbox-types";
-import type { InboxAttachment } from "../packages/core/inbox-types";
 import { InboxStore } from "../packages/shared/inbox/store";
 import { refuseRealDataDir } from "../tests/helpers/real-data-dir";
 
@@ -46,7 +46,7 @@ export interface SeedShape {
 
 export const WORST_CASE: SeedShape = {
   threads: 4000,
-  messages: 30000,
+  messages: 30_000,
   projects: 40,
   textBytes: 60 * 1024 * 1024,
 };
@@ -55,11 +55,11 @@ export const WORST_CASE: SeedShape = {
 function rng(seed: number) {
   let s = seed >>> 0;
   return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
+    s = (s + 0x6d_2b_79_f5) >>> 0;
     let t = s;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
   };
 }
 
@@ -133,7 +133,7 @@ export function seedInboxSearchWorld(
   refuseRealDataDir(dataDir, "scripts/inbox-search-bench.ts");
   const random = rng(seed);
   const pick = <T>(items: readonly T[]): T =>
-    items[Math.floor(random() * items.length)]!;
+    items[Math.floor(random() * items.length)];
   const invented = Array.from({ length: 4000 }, () =>
     Array.from({ length: 2 + Math.floor(random() * 3) }, () =>
       pick(SYLLABLES)
@@ -154,13 +154,15 @@ export function seedInboxSearchWorld(
   const topics = Array.from({ length: shape.projects }, (_, i) => {
     const own = Array.from(
       { length: 60 },
-      () => pool[Math.floor(random() * pool.length)]!
+      () => pool[Math.floor(random() * pool.length)]
     );
     // Each named word leads in a few projects.
-    for (let k = 0; k < 6; k++) own[k] = TECH[(i * 6 + k) % TECH.length]!;
+    for (let k = 0; k < 6; k++) {
+      own[k] = TECH[(i * 6 + k) % TECH.length]!;
+    }
     return own;
   });
-  let topical = topics[0]!;
+  let topical = topics[0];
   const zipf = (n: number) =>
     Math.min(n - 1, Math.floor(Math.exp(random() * Math.log(n + 1)) - 1));
   const HEX = "0123456789abcdef";
@@ -174,47 +176,61 @@ export function seedInboxSearchWorld(
   let serial = 0;
   const uniqueToken = (): string => {
     serial += 1;
-    if (unique.kind === "words")
+    if (unique.kind === "words") {
       return chars(LOWER, 5 + Math.floor(random() * 8));
+    }
     const r = random();
-    if (r < 0.25) return chars(HEX, random() < 0.5 ? 40 : 9);
-    if (r < 0.45) return `msg_${chars(B32, 26)}`;
-    if (r < 0.6)
+    if (r < 0.25) {
+      return chars(HEX, random() < 0.5 ? 40 : 9);
+    }
+    if (r < 0.45) {
+      return `msg_${chars(B32, 26)}`;
+    }
+    if (r < 0.6) {
       return `${chars(HEX, 8)}-${chars(HEX, 4)}-${chars(HEX, 4)}-${chars(HEX, 4)}-${chars(HEX, 12)}`;
-    if (r < 0.75)
+    }
+    if (r < 0.75) {
       return String(
         1_700_000_000_000 + serial * 7919 + Math.floor(random() * 1000)
       );
-    if (r < 0.85)
+    }
+    if (r < 0.85) {
       return new Date(
         Date.UTC(2026, 9, 1) + Math.floor(random() * 28 * 86_400_000)
       ).toISOString();
-    return (
-      "/tmp/run-" +
-      chars(LOWER + "0123456789", 8) +
-      "/out-" +
-      chars(LOWER, 6) +
-      ".log"
-    );
+    }
+    return `/tmp/run-${chars(`${LOWER}0123456789`, 8)}/out-${chars(
+      LOWER,
+      6
+    )}.log`;
   };
   const word = (): string => {
-    if (unique.share > 0 && unique.share > random()) return uniqueToken();
+    if (unique.share > 0 && unique.share > random()) {
+      return uniqueToken();
+    }
     const r = random();
-    if (r < 0.45) return pick(COMMON);
-    if (r < 0.7) return topical[zipf(topical.length)]!;
-    if (r < 0.985)
-      return invented[Math.floor(Math.pow(random(), 2) * invented.length)]!;
-    if (r < 0.993) return pick(JAPANESE);
+    if (r < 0.45) {
+      return pick(COMMON);
+    }
+    if (r < 0.7) {
+      return topical[zipf(topical.length)];
+    }
+    if (r < 0.985) {
+      return invented[Math.floor(random() ** 2 * invented.length)];
+    }
+    if (r < 0.993) {
+      return pick(JAPANESE);
+    }
     return pick(ARABIC);
   };
   const sentence = (n: number) => {
     const words = Array.from({ length: n }, word);
-    words[0] = words[0]!.charAt(0).toUpperCase() + words[0]!.slice(1);
+    words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
     return `${words.join(" ")}.`;
   };
   let clock = Date.parse("2026-06-01T09:00:00Z");
   const store = InboxStore.open(dataDir, {
-    now: () => new Date((clock += 7_000)),
+    now: () => new Date((clock += 7000)),
   });
   const projects = Array.from({ length: shape.projects }, (_, i) => {
     const name = `${PROJECT_NAMES[i % PROJECT_NAMES.length]}${i >= PROJECT_NAMES.length ? `-${i}` : ""}`;
@@ -229,17 +245,21 @@ export function seedInboxSearchWorld(
     while (size < target) {
       const r = random();
       let line: string;
-      if (r < 0.06) line = `## ${sentence(4)}`;
-      else if (r < 0.1)
+      if (r < 0.06) {
+        line = `## ${sentence(4)}`;
+      } else if (r < 0.1) {
         line = `\`\`\`ts\nconst ${pick(TECH)} = await ${pick(TECH)}(${Math.floor(random() * 1000)});\n\`\`\``;
-      else if (r < 0.13)
+      } else if (r < 0.13) {
         line = `See https://ci.example.com/pipelines/${pick(TECH)}/jobs/${Math.floor(random() * 1e7)}/artifacts/raw/${pick(TECH)}.log?attempt=2 for the log.`;
-      else if (r < 0.2) line = `- ${sentence(8)}`;
-      else line = sentence(8 + Math.floor(random() * 30));
+      } else if (r < 0.2) {
+        line = `- ${sentence(8)}`;
+      } else {
+        line = sentence(8 + Math.floor(random() * 30));
+      }
       lines.push(line);
       size += line.length + 1;
     }
-    if (withQuestion)
+    if (withQuestion) {
       lines.push(
         "",
         ":::question",
@@ -250,11 +270,12 @@ export function seedInboxSearchWorld(
         `- [ ] ${sentence(3)}`,
         ":::"
       );
+    }
     return lines.join("\n");
   };
   let sent = 0;
   for (let t = 0; t < shape.threads; t++) {
-    const project = projects[t % projects.length]!;
+    const project = projects[t % projects.length];
     topical = topics[t % projects.length]!;
     const author: Extract<InboxAuthor, { kind: "agent" }> = {
       kind: "agent",
@@ -291,7 +312,7 @@ export function seedInboxSearchWorld(
               },
             ]
           : undefined;
-      const message = store.sendMessage({
+      const { message } = store.sendMessage({
         project_id: project.id,
         author,
         subject: root
@@ -301,15 +322,19 @@ export function seedInboxSearchWorld(
         reply_to: root,
         thread: root ? null : `t${t}`,
         ...(attachments ? { attachments } : {}),
-      }).message;
+      });
       sent += 1;
       if (!root) {
         root = message.id;
         threadIds.push(root);
       }
     }
-    if (random() < 0.6) store.markSeen(root!);
-    if (random() < 0.25) store.resolveThread(root!, true);
+    if (random() < 0.6) {
+      store.markSeen(root!);
+    }
+    if (random() < 0.25) {
+      store.resolveThread(root!, true);
+    }
     if (random() < 0.12) {
       const decision: InboxDecision = {
         id: inboxId("dec"),
@@ -377,7 +402,7 @@ function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[
     Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))
-  ]!;
+  ];
 }
 
 /**
@@ -387,7 +412,9 @@ function percentile(values: number[], p: number): number {
  * arrays out and moves with garbage the server's requests leave.
  */
 function heldBytes(): number {
-  for (let i = 0; i < 3; i++) Bun.gc(true);
+  for (let i = 0; i < 3; i++) {
+    Bun.gc(true);
+  }
   const stats = heapStats() as { heapSize: number; extraMemorySize: number };
   return stats.heapSize + stats.extraMemorySize;
 }
@@ -397,14 +424,14 @@ async function main() {
   const asJson = args.includes("--json");
   const uniqueAt = args.indexOf("--unique");
   const unique: UniqueMix = {
-    share: uniqueAt >= 0 ? Number(args[uniqueAt + 1]) / 100 : 0,
+    share: uniqueAt === -1 ? 0 : Number(args[uniqueAt + 1]) / 100,
     kind: args.includes("--unique-words") ? "words" : "ids",
   };
   const keepAt = args.indexOf("--keep");
   const root =
-    keepAt >= 0
-      ? args[keepAt + 1]!
-      : mkdtempSync(join(tmpdir(), "plannotator-inbox-search-bench-"));
+    keepAt === -1
+      ? mkdtempSync(join(tmpdir(), "plannotator-inbox-search-bench-"))
+      : args[keepAt + 1];
   mkdirSync(root, { recursive: true });
   const dataDir = join(root, "data");
   refuseRealDataDir(dataDir, "scripts/inbox-search-bench.ts");
@@ -450,7 +477,9 @@ async function main() {
       first = (await (
         await fetch(`${base}/api/inbox/search?q=relay`)
       ).json()) as Record<string, any>;
-      if (!first.indexing) break;
+      if (!first.indexing) {
+        break;
+      }
       await new Promise((r) => setTimeout(r, 20));
     }
     const buildWall = performance.now() - buildStart;
@@ -463,7 +492,7 @@ async function main() {
     const took: number[] = [];
     const roundTrip: number[] = [];
     const byQuery = new Map<string, number[]>();
-    const project = server.store.listProjects()[0]!.id;
+    const project = server.store.listProjects()[0].id;
     for (let round = 0; round < 10; round++) {
       for (const q of QUERIES) {
         for (const extra of [
@@ -486,7 +515,7 @@ async function main() {
       }
     }
     // A message sent after the build is found by the next search.
-    const p = server.store.listProjects()[1]!;
+    const p = server.store.listProjects()[1];
     server.store.sendMessage({
       project_id: p.id,
       author: { kind: "agent", host: "pi", session: "ses_late", name: null },
@@ -552,12 +581,19 @@ async function main() {
       late_message_ms: +lateMs.toFixed(1),
       first_total_relay: first.totals,
     };
-    if (asJson) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    else log(JSON.stringify(result, null, 2));
+    if (asJson) {
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    } else {
+      log(JSON.stringify(result, null, 2));
+    }
   } finally {
     server.stop();
-    if (keepAt < 0) rmSync(root, { recursive: true, force: true });
+    if (keepAt === -1) {
+      rmSync(root, { recursive: true, force: true });
+    }
   }
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) {
+  await main();
+}

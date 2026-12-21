@@ -9,25 +9,32 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  useHtmlRefresh,
-  type HtmlRefreshResult,
-  type HtmlRefreshSnapshot,
-  type UseHtmlRefreshReturn,
+import { useHtmlRefresh } from "./use-html-refresh";
+import type {
+  HtmlRefreshResult,
+  HtmlRefreshSnapshot,
+  UseHtmlRefreshReturn,
 } from "./use-html-refresh";
 
 const hasDom = typeof document !== "undefined";
 
-type Deferred = { resolve: (value: HtmlRefreshSnapshot) => void };
+interface Deferred {
+  resolve: (value: HtmlRefreshSnapshot) => void;
+}
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 afterEach(async () => {
-  if (!hasDom) return;
-  await act(async () => root?.unmount());
+  if (!hasDom) {
+    return;
+  }
+  await act(async () => {
+    root?.unmount();
+  });
   root = null;
   host?.remove();
   host = null;
@@ -60,11 +67,11 @@ function Harness({
 
 async function mount(initialKey: string | null) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   const api: { current: UseHtmlRefreshReturn | null } = { current: null };
   const pending: Deferred[] = [];
-  const fetched: Array<string | null> = [];
+  const fetched: (string | null)[] = [];
   const snapshots: string[] = [];
   const unanchored: string[][] = [];
   const results: HtmlRefreshResult[] = [];
@@ -75,7 +82,7 @@ async function mount(initialKey: string | null) {
     });
   const render = async (documentKey: string | null) => {
     await act(async () => {
-      root!.render(
+      root.render(
         <Harness
           documentKey={documentKey}
           fetchSnapshot={fetchSnapshot}
@@ -93,7 +100,7 @@ async function mount(initialKey: string | null) {
     // runs several microtasks after the fetch resolves; a macrotask turn
     // keeps every resulting state update inside act.
     await act(async () => {
-      pending[index]!.resolve(value);
+      pending[index].resolve(value);
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
   };
@@ -106,21 +113,21 @@ describe.if(hasDom)("useHtmlRefresh (published)", () => {
     let first!: Promise<void>;
     let second!: Promise<void>;
     await act(async () => {
-      first = h.api.current!.refresh();
+      first = h.api.current.refresh();
     });
     await act(async () => {
-      second = h.api.current!.refresh();
+      second = h.api.current.refresh();
     });
     expect(h.fetched).toEqual(["a.html", "a.html"]);
     await h.settle(0, { status: "ok", rawHtml: "<p>stale</p>" });
     expect(h.snapshots).toEqual([]);
-    expect(h.api.current!.isRefreshing).toBe(true);
+    expect(h.api.current.isRefreshing).toBe(true);
     await h.settle(1, { status: "ok", rawHtml: "<p>fresh</p>" });
     await first;
     await second;
     expect(h.snapshots).toEqual(["<p>fresh</p>"]);
-    expect(h.api.current!.reloadGeneration).toBe(1);
-    expect(h.api.current!.isRefreshing).toBe(false);
+    expect(h.api.current.reloadGeneration).toBe(1);
+    expect(h.api.current.isRefreshing).toBe(false);
     expect(h.results).toEqual(["refreshed"]);
   });
 
@@ -128,16 +135,16 @@ describe.if(hasDom)("useHtmlRefresh (published)", () => {
     const h = await mount("a.html");
     let inflight!: Promise<void>;
     await act(async () => {
-      inflight = h.api.current!.refresh();
+      inflight = h.api.current.refresh();
     });
     await h.render("b.html");
-    expect(h.api.current!.isRefreshing).toBe(false);
+    expect(h.api.current.isRefreshing).toBe(false);
     await h.settle(0, { status: "ok", rawHtml: "<p>from a</p>" });
     await inflight;
     expect(h.snapshots).toEqual([]);
-    expect(h.api.current!.reloadGeneration).toBe(0);
+    expect(h.api.current.reloadGeneration).toBe(0);
     // No pending ack survives the navigation: a report is ignored.
-    h.api.current!.reportAnnotationRestore(["x"]);
+    h.api.current.reportAnnotationRestore(["x"]);
     expect(h.unanchored).toEqual([]);
   });
 
@@ -145,56 +152,56 @@ describe.if(hasDom)("useHtmlRefresh (published)", () => {
     const h = await mount("a.html");
     let p!: Promise<void>;
     await act(async () => {
-      p = h.api.current!.refresh();
+      p = h.api.current.refresh();
     });
     await h.settle(0, { status: "missing" });
     await p;
     await act(async () => {
-      p = h.api.current!.refresh();
+      p = h.api.current.refresh();
     });
     await h.settle(1, { status: "unavailable" });
     await p;
     expect(h.results).toEqual(["missing", "unavailable"]);
     expect(h.snapshots).toEqual([]);
-    expect(h.api.current!.reloadGeneration).toBe(0);
+    expect(h.api.current.reloadGeneration).toBe(0);
   });
 
   test("the restore ack fires once per refresh with the first report, and only for that generation", async () => {
     const h = await mount("a.html");
     // Before any refresh a report has nothing to acknowledge.
-    h.api.current!.reportAnnotationRestore(["early"]);
+    h.api.current.reportAnnotationRestore(["early"]);
     expect(h.unanchored).toEqual([]);
 
     let p!: Promise<void>;
     await act(async () => {
-      p = h.api.current!.refresh();
+      p = h.api.current.refresh();
     });
     await h.settle(0, { status: "ok", rawHtml: "<p>v2</p>" });
     await p;
-    h.api.current!.reportAnnotationRestore(["lost-1", "lost-2"]);
-    h.api.current!.reportAnnotationRestore([]);
+    h.api.current.reportAnnotationRestore(["lost-1", "lost-2"]);
+    h.api.current.reportAnnotationRestore([]);
     expect(h.unanchored).toEqual([["lost-1", "lost-2"]]);
 
     // A clean refresh acknowledges an empty report too (the host clears its chip).
     await act(async () => {
-      p = h.api.current!.refresh();
+      p = h.api.current.refresh();
     });
     await h.settle(1, { status: "ok", rawHtml: "<p>v3</p>" });
     await p;
-    h.api.current!.reportAnnotationRestore([]);
-    h.api.current!.reportAnnotationRestore(["late"]);
+    h.api.current.reportAnnotationRestore([]);
+    h.api.current.reportAnnotationRestore(["late"]);
     expect(h.unanchored).toEqual([["lost-1", "lost-2"], []]);
   });
 
   test("a rejecting fetchSnapshot is an unavailable outcome, never an unhandled rejection", async () => {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     const api: { current: UseHtmlRefreshReturn | null } = { current: null };
     const results: HtmlRefreshResult[] = [];
     const snapshots: string[] = [];
     await act(async () => {
-      root!.render(
+      root.render(
         <Harness
           documentKey="a.html"
           fetchSnapshot={() => Promise.reject(new Error("network down"))}
@@ -206,21 +213,21 @@ describe.if(hasDom)("useHtmlRefresh (published)", () => {
       );
     });
     await act(async () => {
-      await api.current!.refresh();
+      await api.current.refresh();
     });
     expect(results).toEqual(["unavailable"]);
     expect(snapshots).toEqual([]);
-    expect(api.current!.isRefreshing).toBe(false);
+    expect(api.current.isRefreshing).toBe(false);
   });
 
   test("canRefresh follows enabled and the document key", async () => {
     const h = await mount(null);
-    expect(h.api.current!.canRefresh).toBe(false);
+    expect(h.api.current.canRefresh).toBe(false);
     await act(async () => {
-      await h.api.current!.refresh();
+      await h.api.current.refresh();
     });
     expect(h.fetched).toEqual([]);
     await h.render("a.html");
-    expect(h.api.current!.canRefresh).toBe(true);
+    expect(h.api.current.canRefresh).toBe(true);
   });
 });

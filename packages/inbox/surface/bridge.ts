@@ -15,8 +15,10 @@
 import {
   INBOX_SURFACE_BRIDGE_VERSION,
   readSurfaceShellMessage,
-  type SurfaceMessage,
-  type SurfaceShellMessage,
+} from "@plannotator/core/inbox-types";
+import type {
+  SurfaceMessage,
+  SurfaceShellMessage,
 } from "@plannotator/core/inbox-types";
 
 /** A message to the shell, without its `v` (added here). */
@@ -55,8 +57,11 @@ export function listenToShell(
 ): () => void {
   const receive = (value: unknown) => {
     const read = readSurfaceShellMessage(value);
-    if (read.ok) onMessage(read.message);
-    else postToShell({ type: "error", code: read.code, message: read.message });
+    if (read.ok) {
+      onMessage(read.message);
+    } else {
+      postToShell({ type: "error", code: read.code, message: read.message });
+    }
   };
   Object.defineProperty(window, "plannotatorSurface", {
     value: Object.freeze({ receive }),

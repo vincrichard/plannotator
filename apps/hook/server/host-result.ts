@@ -92,7 +92,9 @@ function closedByFields(result: {
   closedBy?: unknown;
   unsentAnnotations?: unknown;
 }): Pick<HostResultRecord, "closedBy" | "unsentAnnotations"> {
-  if (result.closedBy !== "agent") return {};
+  if (result.closedBy !== "agent") {
+    return {};
+  }
   return {
     closedBy: "agent",
     ...(typeof result.unsentAnnotations === "number"
@@ -114,7 +116,9 @@ export function isAllowedHostResultPath(
   path: string,
   dataDir: string = getPlannotatorDataDir()
 ): boolean {
-  if (!isAbsolute(path) || basename(path) !== "result.json") return false;
+  if (!isAbsolute(path) || basename(path) !== "result.json") {
+    return false;
+  }
   return ["claude-code-mod", "t3-code"].some((host) =>
     resolve(path).startsWith(resolve(dataDir, host) + sep)
   );
@@ -147,7 +151,7 @@ export function writeHostResult(path: string, record: HostResultRecord): void {
     mkdirSync(dirname(path), { recursive: true });
     const temp = `${path}.${process.pid}.tmp`;
     writeFileSync(temp, `${JSON.stringify(record)}\n`, {
-      encoding: "utf8",
+      encoding: "utf-8",
       mode: 0o600,
     });
     renameSync(temp, path);
@@ -160,7 +164,9 @@ export function writeHostResult(path: string, record: HostResultRecord): void {
 
 export function publishHostResult(record: HostResultRecord): void {
   const path = takeHostResultPath();
-  if (path) writeHostResult(path, record);
+  if (path) {
+    writeHostResult(path, record);
+  }
 }
 
 // --- Record builders (pure) --------------------------------------------------
@@ -193,9 +199,12 @@ function withTarget(
   record: HostResultRecord,
   target: string | readonly string[] | undefined
 ): HostResultRecord {
-  if (target === undefined) return record;
-  if (typeof target === "string")
+  if (target === undefined) {
+    return record;
+  }
+  if (typeof target === "string") {
     return target.trim() ? { ...record, target } : record;
+  }
   return target.length > 0 ? { ...record, target: [...target] } : record;
 }
 
@@ -316,7 +325,9 @@ function annotateTargetText(context: AnnotateHostContext): string {
  * the same way.
  */
 export function annotateContextLine(context: AnnotateHostContext): string {
-  if (context.kind === "last") return "";
+  if (context.kind === "last") {
+    return "";
+  }
   return `${annotateTargetHeader(context.kind)}: ${annotateTargetText(context)}`;
 }
 
@@ -337,7 +348,9 @@ export function annotateHostResult(
         ? context.bundlePaths
         : context.target
   );
-  if (context.kind !== "bundle") return record;
+  if (context.kind !== "bundle") {
+    return record;
+  }
   // A bundle names each file with its comment count, in review order.
   return {
     ...record,

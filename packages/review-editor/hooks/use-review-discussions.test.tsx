@@ -6,7 +6,8 @@ import {
   __resetServerSessionForTests,
 } from "@plannotator/ui/utils/server-session";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type {
   ReviewDiscussion,
@@ -19,6 +20,7 @@ import {
   useDiscussionCommentRecovery,
   mergeDiscussionComments,
 } from "./use-review-discussions";
+
 let root: Root | undefined;
 let host: HTMLElement | undefined;
 let originalFetch: typeof fetch;
@@ -55,17 +57,27 @@ async function render(
   );
   adoptServerSession("discussion-test");
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<Harness snapshot="snapshot-one" />));
+  await act(async () => {
+    root!.render(<Harness snapshot="snapshot-one" />);
+  });
 }
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root!.unmount();
+    });
+  }
   root = undefined;
   host?.remove();
   host = undefined;
-  if (originalFetch) globalThis.fetch = originalFetch;
-  if (typeof sessionStorage !== "undefined") sessionStorage.clear();
+  if (originalFetch) {
+    globalThis.fetch = originalFetch;
+  }
+  if (typeof sessionStorage !== "undefined") {
+    sessionStorage.clear();
+  }
   __resetServerSessionForTests();
 });
 describe.if(typeof document !== "undefined")("review discussions", () => {
@@ -92,7 +104,9 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       await discussions.send("one", "Keep this question");
     });
     expect(discussions.expandedThreads.one).toBe(false);
-    await act(async () => discussions.setThreadExpanded("one", true));
+    await act(async () => {
+      discussions.setThreadExpanded("one", true);
+    });
     expect(discussions.expandedThreads.one).toBe(true);
   });
   test("conversion recovery waits for draft resolution, preserves edits and does not resurrect deleted comments", async () => {
@@ -152,22 +166,24 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       return null;
     }
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
-    await act(async () =>
-      root!.render(<Recovery ready={false} threads={threads} />)
-    );
+    await act(async () => {
+      root!.render(<Recovery ready={false} threads={threads} />);
+    });
     expect(annotations.current).toEqual([edited]);
-    await act(async () => root!.render(<Recovery ready threads={threads} />));
+    await act(async () => {
+      root!.render(<Recovery ready threads={threads} />);
+    });
     expect(annotations.current).toEqual([edited, annotation]);
-    await act(async () =>
-      root!.render(<Recovery ready threads={structuredClone(threads)} />)
-    );
+    await act(async () => {
+      root!.render(<Recovery ready threads={structuredClone(threads)} />);
+    });
     expect(annotations.current).toEqual([edited, annotation]);
     annotations.current = [];
-    await act(async () =>
-      root!.render(<Recovery ready threads={structuredClone(threads)} />)
-    );
+    await act(async () => {
+      root!.render(<Recovery ready threads={structuredClone(threads)} />);
+    });
     expect(annotations.current).toEqual([]);
   });
 
@@ -198,12 +214,20 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       ...anchor,
       id: "discussion-marker-one",
     });
-    await act(async () => discussions.setDraft("one", "Unsent follow-up"));
-    await act(async () => root!.unmount());
+    await act(async () => {
+      discussions.setDraft("one", "Unsent follow-up");
+    });
+    await act(async () => {
+      root!.unmount();
+    });
     root = createRoot(host!);
-    await act(async () => root!.render(<Harness snapshot="snapshot-one" />));
+    await act(async () => {
+      root!.render(<Harness snapshot="snapshot-one" />);
+    });
     expect(discussions.drafts.one).toBe("Unsent follow-up");
-    await act(async () => root!.render(<Harness snapshot="snapshot-two" />));
+    await act(async () => {
+      root!.render(<Harness snapshot="snapshot-two" />);
+    });
     expect(discussions.markers[0].id).toBe("discussion-marker-other-snapshot");
   });
 
@@ -235,9 +259,9 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       { ...thread, id: "converted", status: "converted" },
     ];
     await render(async (_url, options) => {
-      if (options)
+      if (options) {
         threads = threads.map((t) =>
-          _url.endsWith("/" + t.id)
+          _url.endsWith(`/${t.id}`)
             ? {
                 ...t,
                 status:
@@ -247,6 +271,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
               }
             : t
         );
+      }
       return Response.json({ supported: true, available: true, threads });
     });
     expect(
@@ -288,7 +313,9 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     expect(host!.querySelector('[data-file="unchanged.ts"]')!.textContent).toBe(
       ""
     );
-    await act(async () => root!.render(<Harness snapshot="snapshot-two" />));
+    await act(async () => {
+      root!.render(<Harness snapshot="snapshot-two" />);
+    });
     expect(
       host!.querySelector(
         '[data-file="unchanged.ts"] [aria-label^="1 unresolved question:"]'
@@ -306,9 +333,9 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       }
       return Response.json({ supported: true, available: true, threads: [] });
     });
-    await act(async () =>
-      discussions.setDraft("existing-thread", "Unsent follow-up")
-    );
+    await act(async () => {
+      discussions.setDraft("existing-thread", "Unsent follow-up");
+    });
     await act(async () =>
       expect(await discussions.create(anchor, "Unsent initial question")).toBe(
         false
@@ -320,9 +347,13 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       anchor,
       text: "Unsent initial question",
     });
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     root = createRoot(host!);
-    await act(async () => root!.render(<Harness snapshot="snapshot-one" />));
+    await act(async () => {
+      root!.render(<Harness snapshot="snapshot-one" />);
+    });
     expect(discussions.drafts["existing-thread"]).toBe("Unsent follow-up");
     expect(Object.values(discussions.failedQuestions)[0].text).toBe(
       "Unsent initial question"
@@ -331,7 +362,9 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
 
   test("a network interruption preserves the question without declaring the review ended", async () => {
     await render(async (_url, options) => {
-      if (options) throw new TypeError("Failed to fetch");
+      if (options) {
+        throw new TypeError("Failed to fetch");
+      }
       return Response.json({ supported: true, available: true, threads: [] });
     });
     await act(async () =>
@@ -349,8 +382,9 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     const accepted = new Set<unknown>();
     let fail = true;
     await render(async (_url, options) => {
-      if (!options)
+      if (!options) {
         return Response.json({ supported: true, available: true, threads: [] });
+      }
       const body = JSON.parse(String(options.body));
       bodies.push(body);
       // The server deduplicates by message ID before starting another answer.
@@ -361,24 +395,34 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       }
       return Response.json({ ok: true });
     });
-    await act(async () => discussions.setDraft("thread", "Follow up"));
+    await act(async () => {
+      discussions.setDraft("thread", "Follow up");
+    });
     await act(async () => {
       try {
         await discussions.send("thread", "Follow up");
       } catch {}
     });
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     root = createRoot(host!);
-    await act(async () => root!.render(<Harness snapshot="snapshot-one" />));
+    await act(async () => {
+      root!.render(<Harness snapshot="snapshot-one" />);
+    });
     await act(async () => {
       await discussions.send("thread", discussions.drafts.thread);
     });
     expect(accepted.size).toBe(1);
     expect(bodies[0].id).toBe(bodies[1].id);
     expect(bodies[1].serverSession).toBe("discussion-test");
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     root = createRoot(host!);
-    await act(async () => root!.render(<Harness snapshot="snapshot-one" />));
+    await act(async () => {
+      root!.render(<Harness snapshot="snapshot-one" />);
+    });
     await act(async () => {
       await discussions.send("thread", "Follow up");
     });
@@ -389,8 +433,9 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
   test("edited retries get their own identity and remain scoped to the review session", async () => {
     const bodies: { id: string; text: string }[] = [];
     await render(async (_url, options) => {
-      if (!options)
+      if (!options) {
         return Response.json({ supported: true, available: true, threads: [] });
+      }
       bodies.push(JSON.parse(String(options.body)));
       throw new Error("Response lost");
     });
@@ -405,11 +450,15 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     await send("Edited question");
     expect(bodies[0].id).not.toBe(bodies[1].id);
     adoptServerSession("different-review");
-    await act(async () => root!.render(<Harness snapshot="snapshot-two" />));
+    await act(async () => {
+      root!.render(<Harness snapshot="snapshot-two" />);
+    });
     await send("Edited question");
     expect(bodies[2].id).not.toBe(bodies[1].id);
     adoptServerSession("discussion-test");
-    await act(async () => root!.render(<Harness snapshot="snapshot-one" />));
+    await act(async () => {
+      root!.render(<Harness snapshot="snapshot-one" />);
+    });
     await send("Edited question");
     expect(bodies[3].id).toBe(bodies[1].id);
   });
@@ -424,14 +473,17 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     });
     try {
       await render(async (_url, options) => {
-        if (!options)
+        if (!options) {
           return Response.json({
             supported: true,
             available: true,
             threads: [],
           });
+        }
         bodies.push(JSON.parse(String(options.body)));
-        if (bodies.length === 1) throw new Error("Response lost");
+        if (bodies.length === 1) {
+          throw new Error("Response lost");
+        }
         return Response.json({ ok: true });
       });
       await act(async () => {
@@ -456,11 +508,15 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       acknowledge = resolve;
     });
     await render(async (_url, options) => {
-      if (!options)
+      if (!options) {
         return Response.json({ supported: true, available: true, threads: [] });
+      }
       bodies.push(JSON.parse(String(options.body)));
-      if (bodies.length === 1) await response;
-      else if (bodies.length === 2) throw new Error("Response lost");
+      if (bodies.length === 1) {
+        await response;
+      } else if (bodies.length === 2) {
+        throw new Error("Response lost");
+      }
       return Response.json({ ok: true });
     });
     let first!: Promise<void>;
@@ -476,9 +532,13 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       acknowledge();
       await first;
     });
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     root = createRoot(host!);
-    await act(async () => root!.render(<Harness snapshot="snapshot-one" />));
+    await act(async () => {
+      root!.render(<Harness snapshot="snapshot-one" />);
+    });
     await act(async () => {
       await discussions.send("thread", "Edited question");
     });
@@ -489,10 +549,13 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
   test("retrying a guided question after a lost response preserves its identity and context", async () => {
     const bodies: Record<string, unknown>[] = [];
     await render(async (_url, options) => {
-      if (!options)
+      if (!options) {
         return Response.json({ supported: true, available: true, threads: [] });
+      }
       bodies.push(JSON.parse(String(options.body)));
-      if (bodies.length === 1) throw new Error("Response lost");
+      if (bodies.length === 1) {
+        throw new Error("Response lost");
+      }
       return Response.json({ ok: true });
     });
     await act(async () =>
@@ -528,9 +591,13 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     let online = false;
     let poll: () => void = () => {};
     await render(async (_url, options) => {
-      if (options) throw new Error("Lost send response");
+      if (options) {
+        throw new Error("Lost send response");
+      }
       poll();
-      if (!online) throw new Error("Connection lost");
+      if (!online) {
+        throw new Error("Connection lost");
+      }
       return Response.json({ supported: true, available: true, threads: [] });
     });
     expect(discussions.disconnected).toBe(true);
@@ -548,7 +615,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
         false
       );
     });
-    const error = discussions.error;
+    const { error } = discussions;
     expect(error).toBeTruthy();
     await act(async () => {
       await new Promise<void>((resolve) => {
@@ -566,8 +633,9 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
 
   test("a later successful question does not discard a different failed question", async () => {
     await render(async (_url, options) => {
-      if (!options)
+      if (!options) {
         return Response.json({ supported: true, available: true, threads: [] });
+      }
       const body = JSON.parse(String(options.body));
       return body.text === "First question"
         ? Response.json({ error: "Try again" }, { status: 503 })
@@ -593,7 +661,9 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
         posted = true;
         return Response.json({ ok: true });
       }
-      if (posted) throw new Error("Temporary polling outage");
+      if (posted) {
+        throw new Error("Temporary polling outage");
+      }
       return Response.json({ supported: true, available: true, threads: [] });
     });
     await act(async () =>
@@ -602,8 +672,12 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     expect(Object.keys(discussions.failedQuestions)).toHaveLength(0);
     const id = Object.keys(discussions.expandedThreads)[0];
     expect(discussions.expandedThreads[id]).toBe(false);
-    await act(async () => discussions.setThreadExpanded(id, false));
-    await act(async () => root!.render(<Harness snapshot="snapshot-one" />));
+    await act(async () => {
+      discussions.setThreadExpanded(id, false);
+    });
+    await act(async () => {
+      root!.render(<Harness snapshot="snapshot-one" />);
+    });
     expect(discussions.expandedThreads[id]).toBe(false);
   });
 });

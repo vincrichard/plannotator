@@ -67,7 +67,9 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
 
   // Enable transitions only after first paint
   useEffect(() => {
-    requestAnimationFrame(() => setMounted(true));
+    requestAnimationFrame(() => {
+      setMounted(true);
+    });
   }, []);
 
   return (
@@ -80,7 +82,9 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
           <div className="bg-muted/50 border-border/30 inline-flex items-center gap-0.5 rounded-lg border p-0.5">
             <ToolstripButton
               active={inputMethod === "drag"}
-              onClick={() => onInputMethodChange("drag")}
+              onClick={() => {
+                onInputMethodChange("drag");
+              }}
               label="Select"
               color="primary"
               mounted={mounted}
@@ -106,7 +110,9 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
             />
             <ToolstripButton
               active={inputMethod === "pinpoint"}
-              onClick={() => onInputMethodChange("pinpoint")}
+              onClick={() => {
+                onInputMethodChange("pinpoint");
+              }}
               label="Pinpoint"
               color="primary"
               mounted={mounted}
@@ -138,7 +144,9 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
         <div className="bg-muted/50 border-border/30 inline-flex items-center gap-0.5 rounded-lg border p-0.5">
           <ToolstripButton
             active={mode === "selection"}
-            onClick={() => onModeChange("selection")}
+            onClick={() => {
+              onModeChange("selection");
+            }}
             label="Markup"
             color="secondary"
             mounted={mounted}
@@ -160,7 +168,9 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
           />
           <ToolstripButton
             active={mode === "comment"}
-            onClick={() => onModeChange("comment")}
+            onClick={() => {
+              onModeChange("comment");
+            }}
             label="Comment"
             color="accent"
             mounted={mounted}
@@ -185,7 +195,9 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
           {!hideRedline && (
             <ToolstripButton
               active={mode === "redline"}
-              onClick={() => onModeChange("redline")}
+              onClick={() => {
+                onModeChange("redline");
+              }}
               label="Redline"
               color="destructive"
               mounted={mounted}
@@ -211,7 +223,9 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
           {!hideQuickLabel && (
             <ToolstripButton
               active={mode === "quickLabel"}
-              onClick={() => onModeChange("quickLabel")}
+              onClick={() => {
+                onModeChange("quickLabel");
+              }}
               label="Label"
               color="warning"
               mounted={mounted}
@@ -239,7 +253,9 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
         {/* Help */}
         {!compact && showHelpLink && (
           <button
-            onClick={() => setShowHelp(true)}
+            onClick={() => {
+              setShowHelp(true);
+            }}
             className="text-muted-foreground/60 hover:text-muted-foreground ml-2 hidden text-[10px] transition-colors sm:block"
           >
             how does this work?
@@ -251,17 +267,23 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
       {showHelp && (
         <div
           className="bg-background/80 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm"
-          onClick={() => setShowHelp(false)}
+          onClick={() => {
+            setShowHelp(false);
+          }}
         >
           <div
             className="bg-card border-border relative w-full max-w-2xl rounded-xl border shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+            }}
           >
             {taterMode && <TaterSpritePullup />}
             <div className="border-border flex items-center justify-between border-b p-4">
               <div className="bg-muted/50 flex items-center gap-1 rounded-lg p-0.5">
                 <button
-                  onClick={() => setHelpTab("selection")}
+                  onClick={() => {
+                    setHelpTab("selection");
+                  }}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                     helpTab === "selection"
                       ? "bg-background text-foreground shadow-sm"
@@ -271,7 +293,9 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
                   Selection Modes
                 </button>
                 <button
-                  onClick={() => setHelpTab("plannotator")}
+                  onClick={() => {
+                    setHelpTab("plannotator");
+                  }}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                     helpTab === "plannotator"
                       ? "bg-background text-foreground shadow-sm"
@@ -282,7 +306,9 @@ export const AnnotationToolstrip: React.FC<AnnotationToolstripProps> = ({
                 </button>
               </div>
               <button
-                onClick={() => setShowHelp(false)}
+                onClick={() => {
+                  setShowHelp(false);
+                }}
                 className="hover:bg-muted text-muted-foreground hover:text-foreground rounded-md p-1.5 transition-colors"
               >
                 <svg
@@ -431,8 +457,12 @@ const ToolstripButton: React.FC<{
   return (
     <button
       onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseEnter={() => {
+        setHovered(true);
+      }}
+      onMouseLeave={() => {
+        setHovered(false);
+      }}
       aria-pressed={active}
       className={`relative flex h-7 items-center overflow-hidden rounded-md ${colorClass}`}
       style={{ width: currentWidth, transition }}

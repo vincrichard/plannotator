@@ -8,7 +8,7 @@ import { isSameOriginOrNoOrigin } from "./request-origin";
 // writes, which the client ignores, so settings silently stop saving.
 describe("isSameOriginOrNoOrigin", () => {
   const host = "localhost:4100";
-  const cases: Array<[string, string | null, string | null, boolean]> = [
+  const cases: [string, string | null, string | null, boolean][] = [
     ["no Origin (a non-browser client)", null, null, true],
     ["Origin names the request host", "http://localhost:4100", null, true],
     [

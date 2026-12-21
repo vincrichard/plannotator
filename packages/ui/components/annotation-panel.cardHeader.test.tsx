@@ -12,9 +12,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { AnnotationPanel } from "./annotation-panel";
 
 const hasDom = typeof document !== "undefined";
@@ -25,7 +27,7 @@ const ann = (over: Partial<Annotation> & { id: string }): Annotation => ({
   endOffset: 5,
   type: AnnotationType.COMMENT,
   originalText: "hello world",
-  createdA: 1700000000000,
+  createdA: 1_700_000_000_000,
   author: "brave-yam-tater",
   ...over,
 });
@@ -36,14 +38,14 @@ const CARDS: Annotation[] = [
     id: "a2",
     type: AnnotationType.DELETION,
     originalText: "strike me",
-    createdA: 1700000001000,
+    createdA: 1_700_000_001_000,
   }),
   ann({
     id: "a3",
     type: AnnotationType.GLOBAL_COMMENT,
     text: "a global note",
     originalText: "",
-    createdA: 1700000002000,
+    createdA: 1_700_000_002_000,
   }),
 ];
 
@@ -52,20 +54,26 @@ let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(ui);
   });
   await act(async () => {});
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 const baseProps = {
@@ -84,9 +92,9 @@ const stamp = (a: Annotation) => (
 );
 
 function slots(): HTMLElement[] {
-  return Array.from(
-    document.querySelectorAll<HTMLElement>("[data-annotation-card-header]")
-  );
+  return [
+    ...document.querySelectorAll<HTMLElement>("[data-annotation-card-header]"),
+  ];
 }
 
 describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
@@ -104,9 +112,9 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
         renderCardHeader={stamp}
       />
     );
-    const cards = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-annotation-id]")
-    );
+    const cards = [
+      ...document.querySelectorAll<HTMLElement>("[data-annotation-id]"),
+    ];
     expect(cards.map((c) => c.getAttribute("data-annotation-id"))).toEqual([
       "a1",
       "a2",
@@ -118,7 +126,7 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
       );
       expect(slot).not.toBeNull();
       expect(
-        slot!.querySelector(
+        slot.querySelector(
           `[data-test-stamp="${card.getAttribute("data-annotation-id")}"]`
         )
       ).not.toBeNull();
@@ -126,11 +134,11 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
       // author · time). A slot rendered anywhere else would still be "in the
       // card" while looking nothing like a stamp.
       const headerRow = card.firstElementChild as HTMLElement;
-      expect(slot!.parentElement).toBe(headerRow);
+      expect(slot.parentElement).toBe(headerRow);
       // Deliberately after the timestamp: the stamp reads as part of the meta
       // line, and the built-in actions keep the right edge (ml-auto).
-      const kids = Array.from(headerRow.children);
-      expect(kids.indexOf(slot!)).toBeGreaterThan(0);
+      const kids = [...headerRow.children];
+      expect(kids.indexOf(slot)).toBeGreaterThan(0);
     }
   });
 
@@ -145,7 +153,7 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
     );
     const button = document.querySelector<HTMLButtonElement>(
       '[data-test-stamp="a1"]'
-    )!;
+    );
     await act(async () => {
       button.click();
     });
@@ -153,7 +161,7 @@ describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
     // The card itself still selects, so the stopPropagation is scoped.
     const card = document.querySelector<HTMLElement>(
       '[data-annotation-id="a1"]'
-    )!;
+    );
     await act(async () => {
       card.click();
     });

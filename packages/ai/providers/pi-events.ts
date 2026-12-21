@@ -31,17 +31,22 @@ export function mapPiEvent(
       const ame = event.assistantMessageEvent as
         | Record<string, unknown>
         | undefined;
-      if (!ame) return [];
+      if (!ame) {
+        return [];
+      }
 
       const subType = ame.type as string;
 
       switch (subType) {
-        case "text_delta":
+        case "text_delta": {
           return [{ type: "text_delta", delta: ame.delta as string }];
+        }
 
         case "toolcall_end": {
           const tc = ame.toolCall as Record<string, unknown>;
-          if (!tc) return [];
+          if (!tc) {
+            return [];
+          }
           return [
             {
               type: "tool_use",
@@ -61,14 +66,17 @@ export function mapPiEvent(
           ];
         }
 
-        default:
+        default: {
           return [];
+        }
       }
     }
 
     case "message_end": {
       const message = event.message as Record<string, unknown> | undefined;
-      if (message?.role !== "assistant") return [];
+      if (message?.role !== "assistant") {
+        return [];
+      }
       if (message.stopReason === "error") {
         return [
           {
@@ -81,7 +89,9 @@ export function mapPiEvent(
           },
         ];
       }
-      if (!Array.isArray(message.content)) return [];
+      if (!Array.isArray(message.content)) {
+        return [];
+      }
 
       const text = message.content
         .filter(
@@ -94,7 +104,7 @@ export function mapPiEvent(
     }
 
     case "tool_execution_end": {
-      const result = event.result;
+      const { result } = event;
       const isError = event.isError as boolean;
       const resultStr =
         result == null
@@ -114,7 +124,7 @@ export function mapPiEvent(
       ];
     }
 
-    case "agent_end":
+    case "agent_end": {
       return [
         {
           type: "result",
@@ -122,8 +132,9 @@ export function mapPiEvent(
           success: true,
         },
       ];
+    }
 
-    case "process_exited":
+    case "process_exited": {
       return [
         {
           type: "error",
@@ -131,8 +142,10 @@ export function mapPiEvent(
           code: "pi_process_exit",
         },
       ];
+    }
 
-    default:
+    default: {
       return [];
+    }
   }
 }

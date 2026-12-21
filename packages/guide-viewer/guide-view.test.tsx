@@ -2,9 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CodeGuideData } from "@plannotator/core/guide";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { GuideHostProvider, type GuideHostValue } from "./host";
+import { GuideHostProvider } from "./host";
+import type { GuideHostValue } from "./host";
 import type { DiffFile } from "./types";
 
 let latestCodeViewProps: Record<string, unknown>[] = [];
@@ -41,7 +43,7 @@ class FakeIntersectionObserver {
     this.observed.clear();
   };
 
-  trigger(entries: Array<{ target: Element; isIntersecting: boolean }>) {
+  trigger(entries: { target: Element; isIntersecting: boolean }[]) {
     const observedEntries = entries
       .filter(({ target }) => this.observed.has(target))
       .map(
@@ -78,7 +80,7 @@ function makeFile(path: string): DiffFile {
   };
 }
 
-type HostOverrides = {
+interface HostOverrides {
   files?: DiffFile[];
   guideRevealFile?: { path: string; token: number } | null;
   onGuideRevealFile?: (path: string) => void;
@@ -89,12 +91,10 @@ type HostOverrides = {
     side?: "addition" | "deletion" | "context";
   } | null;
   [passthrough: string]: unknown;
-};
+}
 
 /** Build a GuideHost value: known host fields map onto the contract, anything else is forwarded to the renderer. */
-function makeState(
-  overrides: HostOverrides = {}
-): GuideHostValue<Record<string, unknown>> {
+function makeState(overrides: HostOverrides = {}): GuideHostValue {
   const {
     files = [],
     guideRevealFile = null,
@@ -104,9 +104,7 @@ function makeState(
   } = overrides;
   return {
     files,
-    DiffRenderer: FakeDiffRenderer as unknown as GuideHostValue<
-      Record<string, unknown>
-    >["DiffRenderer"],
+    DiffRenderer: FakeDiffRenderer,
     // Mirrors the in-app host, which also forwards the active match to the renderer.
     getDiffRendererProps: () => ({
       ...passthrough,
@@ -129,14 +127,16 @@ afterEach(async () => {
   host?.remove();
   host = null;
   latestCodeViewProps = [];
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 async function renderView(
   guide: CodeGuideData,
   options: {
     onRegenerate?: () => void;
-    state?: GuideHostValue<Record<string, unknown>>;
+    state?: GuideHostValue;
     onFocusFile?: (path: string) => void;
   } = {}
 ) {
@@ -164,10 +164,12 @@ async function renderView(
   };
 
   // A second render inside one test replaces the previous tree instead of leaking it into document.body.
-  if (root !== null) await act(async () => root?.unmount());
+  if (root !== null) {
+    await act(async () => root?.unmount());
+  }
   host?.remove();
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(<Harness />);
@@ -253,12 +255,16 @@ describe("Guide section layout", () => {
         (button) => button.textContent === "Hide file list"
       )!;
       expect(code).not.toBeNull();
-      await act(async () => toggle.click());
+      await act(async () => {
+        toggle.click();
+      });
       expect(host!.querySelector("[data-guide-files]")).toBeNull();
       expect(host!.querySelector('[role="separator"]')).toBeNull();
       expect(host!.querySelector("[data-guide-code]")).toBe(code);
       expect(host!.querySelector("[data-guide-explanation]")).toBe(explanation);
-      await act(async () => toggle.click());
+      await act(async () => {
+        toggle.click();
+      });
       expect(host!.querySelector("[data-guide-files]")).not.toBeNull();
       expect(host!.querySelector('[role="separator"]')).not.toBeNull();
       expect(host!.querySelector("[data-guide-code]")).toBe(code);
@@ -354,7 +360,9 @@ describe("GuideView persistence affordances (#1112)", () => {
         (button) => button.textContent === "Regenerate"
       );
       expect(regenerate).not.toBeNull();
-      await act(async () => regenerate!.click());
+      await act(async () => {
+        regenerate!.click();
+      });
       expect(regenerated).toBe(1);
     }
   );
@@ -529,7 +537,9 @@ describe("GuideView per-file windowing", () => {
         'button[title^="a.ts"]'
       );
       expect(chip).not.toBeNull();
-      await act(async () => chip!.click());
+      await act(async () => {
+        chip!.click();
+      });
       expect(reveals).toEqual(["a.ts"]);
     }
   );
@@ -612,7 +622,7 @@ describe("GuideView per-file windowing", () => {
           ...host!.querySelectorAll<HTMLElement>("[data-guide-file-shell]"),
         ];
         shells.forEach((shell, index) => {
-          const top = index === 19 ? 100 : 5_000 + index * 100;
+          const top = index === 19 ? 100 : 5000 + index * 100;
           shell.getBoundingClientRect = () => ({
             x: 0,
             y: top,
@@ -710,7 +720,7 @@ describe("GuideView per-file windowing", () => {
         // Let the old 1.5s force-mount lease expire; only the focus pin may keep
         // file 0 alive when the observer moves the near window away.
         await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 1_550));
+          await new Promise((resolve) => setTimeout(resolve, 1550));
         });
         await act(async () => {
           observer!.trigger(
@@ -784,7 +794,9 @@ describe("GuideView per-file windowing", () => {
       const latestByFile = new Map<string, Record<string, unknown>>();
       for (const props of latestCodeViewProps) {
         const path = (props.files as DiffFile[])[0]?.path;
-        if (path) latestByFile.set(path, props);
+        if (path) {
+          latestByFile.set(path, props);
+        }
       }
       expect(latestByFile.get("a.ts")?.isActive).toBe(true);
       expect(latestByFile.get("b.ts")?.isActive).toBe(false);
@@ -799,10 +811,10 @@ describe("Focused guide blocks", () => {
       status: "added",
       additions: 900,
       deletions: 0,
-      patch:
-        "diff --git a/large.ts b/large.ts\nnew file mode 100644\n--- /dev/null\n+++ b/large.ts\n@@ -0,0 +1,900 @@\n" +
-        Array.from({ length: 900 }, (_, i) => `+line ${i + 1}`).join("\n") +
-        "\n",
+      patch: `diff --git a/large.ts b/large.ts\nnew file mode 100644\n--- /dev/null\n+++ b/large.ts\n@@ -0,0 +1,900 @@\n${Array.from(
+        { length: 900 },
+        (_, i) => `+line ${i + 1}`
+      ).join("\n")}\n`,
     };
   }
   function focusedGuide(): CodeGuideData {
@@ -867,10 +879,12 @@ describe("Focused guide blocks", () => {
       expect(
         recent.every((props) => props.contextExpansionAvailable === false)
       ).toBe(true);
-      const expand = Array.from(second.querySelectorAll("button")).find(
+      const expand = [...second.querySelectorAll("button")].find(
         (button) => button.textContent === "Show full file diff"
       )!;
-      await act(async () => expand.click());
+      await act(async () => {
+        expand.click();
+      });
       expect(
         (latestCodeViewProps.at(-1)!.files as DiffFile[])[0].patch
       ).toContain("+line 900");
@@ -879,7 +893,9 @@ describe("Focused guide blocks", () => {
       ).toBeUndefined();
       expect(second.textContent).toContain("Show focused block");
       expect(first.textContent).toContain("Show full file diff");
-      await act(async () => expand.click());
+      await act(async () => {
+        expand.click();
+      });
       expect(latestCodeViewProps.at(-1)!.contextExpansionAvailable).toBe(false);
     }
   );

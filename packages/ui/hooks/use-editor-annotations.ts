@@ -26,15 +26,18 @@ export function useEditorAnnotations(): UseEditorAnnotationsReturn {
   const fetchAnnotations = useCallback(async () => {
     try {
       const res = await fetch("/api/editor-annotations");
-      if (!res.ok) return;
+      if (!res.ok) {
+        return;
+      }
       const data = await res.json();
       const incoming: EditorAnnotation[] = data.annotations ?? [];
       setAnnotations((prev) => {
         if (
           prev.length === incoming.length &&
           prev.every((a, i) => a.id === incoming[i].id)
-        )
+        ) {
           return prev;
+        }
         return incoming;
       });
     } catch {
@@ -43,7 +46,9 @@ export function useEditorAnnotations(): UseEditorAnnotationsReturn {
   }, []);
 
   useEffect(() => {
-    if (!IS_VSCODE) return;
+    if (!IS_VSCODE) {
+      return;
+    }
 
     // Initial fetch + start polling
     fetchAnnotations();
@@ -58,7 +63,9 @@ export function useEditorAnnotations(): UseEditorAnnotationsReturn {
   }, [fetchAnnotations]);
 
   const deleteEditorAnnotation = useCallback(async (id: string) => {
-    if (!IS_VSCODE) return;
+    if (!IS_VSCODE) {
+      return;
+    }
     try {
       await fetch(`/api/editor-annotation?id=${encodeURIComponent(id)}`, {
         method: "DELETE",

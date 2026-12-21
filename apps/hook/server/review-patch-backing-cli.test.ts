@@ -43,9 +43,11 @@ beforeAll(() => {
         "user.email=test@example.invalid",
         ...args,
       ],
-      { cwd: repo, encoding: "utf8" }
+      { cwd: repo, encoding: "utf-8" }
     );
-    if (result.status !== 0) throw new Error(result.stderr);
+    if (result.status !== 0) {
+      throw new Error(result.stderr);
+    }
     return result.stdout;
   };
   git("init", "-q");
@@ -105,14 +107,15 @@ async function unchangedFileFrom(
   );
   try {
     for (const deadline = Date.now() + 20_000; !existsSync(ready);) {
-      if (proc.exitCode !== null || Date.now() > deadline)
+      if (proc.exitCode !== null || Date.now() > deadline) {
         throw new Error(
           `did not start: ${await new Response(proc.stderr).text()}`
         );
+      }
       await Bun.sleep(25);
     }
     const { port } = JSON.parse(
-      readFileSync(ready, "utf8").split("\n")[0]!
+      readFileSync(ready, "utf-8").split("\n")[0]
     ) as { port: number };
     return (
       await fetch(

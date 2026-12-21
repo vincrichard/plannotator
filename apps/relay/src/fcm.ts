@@ -40,16 +40,24 @@ const REQUEST_TIMEOUT_MS = 15_000;
 export function parseServiceAccount(
   text: string | undefined
 ): FcmServiceAccount | null {
-  if (!text) return null;
+  if (!text) {
+    return null;
+  }
   try {
     const value = JSON.parse(text) as Record<string, unknown>;
     const { project_id, client_email, private_key, private_key_id } = value;
-    if (typeof project_id !== "string" || !/^[a-z0-9-]+$/.test(project_id))
+    if (typeof project_id !== "string" || !/^[a-z0-9-]+$/.test(project_id)) {
       return null;
-    if (typeof client_email !== "string" || !client_email.includes("@"))
+    }
+    if (typeof client_email !== "string" || !client_email.includes("@")) {
       return null;
-    if (typeof private_key !== "string" || !private_key.includes("PRIVATE KEY"))
+    }
+    if (
+      typeof private_key !== "string" ||
+      !private_key.includes("PRIVATE KEY")
+    ) {
       return null;
+    }
     return {
       projectId: project_id,
       clientEmail: client_email,
@@ -82,10 +90,12 @@ export function fcmMessage(
 
 function base64url(bytes: Uint8Array): string {
   let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
   return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
 
@@ -130,7 +140,9 @@ async function assertion(
   try {
     const der = Uint8Array.from(
       atob(
-        account.privateKey.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")
+        account.privateKey
+          .replaceAll(/-----[^-]+-----/g, "")
+          .replaceAll(/\s+/g, "")
       ),
       (c) => c.charCodeAt(0)
     );
@@ -212,10 +224,13 @@ async function accessToken(
   now: number
 ): Promise<string> {
   const signer = `${oauthOrigin}\n${account.clientEmail}\n${account.privateKeyId ?? ""}`;
-  if (cached && cached.signer === signer && now < cached.until)
+  if (cached && cached.signer === signer && now < cached.until) {
     return cached.token;
+  }
   const memory = refused.get(signer);
-  if (memory && now < memory.until) throw memory.error;
+  if (memory && now < memory.until) {
+    throw memory.error;
+  }
   let pending = inflight.get(signer);
   if (!pending) {
     pending = exchange(account, oauthOrigin, signer, now)
@@ -224,14 +239,15 @@ async function accessToken(
         return token;
       })
       .catch((error: unknown) => {
-        if (error instanceof FcmAuthError)
+        if (error instanceof FcmAuthError) {
           refused.set(signer, { error, until: Date.now() + REFUSAL_MEMORY_MS });
+        }
         throw error;
       })
       .finally(() => inflight.delete(signer));
     inflight.set(signer, pending);
   }
-  return pending;
+  return await pending;
 }
 
 export interface FcmResult {
@@ -277,7 +293,9 @@ export async function sendFcm(input: {
   );
   const text = await answer.text();
   // Drop the token only if it is still the one FCM refused: another push may have minted a fresh one meanwhile.
-  if (answer.status === 401 && cached?.token === bearer) cached = null;
+  if (answer.status === 401 && cached?.token === bearer) {
+    cached = null;
+  }
   let reason: string | null = null;
   if (answer.status !== 200) {
     try {

@@ -168,9 +168,13 @@ function json(body: unknown, status = 200): Response {
 
 /** Constant-time string comparison (both sides are short ASCII tokens). */
 function tokensEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
+  if (a.length !== b.length) {
+    return false;
+  }
   let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
   return diff === 0;
 }
 
@@ -185,7 +189,9 @@ export function parseSessionBridgeModes(value: string | undefined | null): {
     .filter(Boolean);
   const turn = parts.includes("turn");
   const transient = parts.includes("transient");
-  if (!turn && !transient) return { turn: true, transient: false };
+  if (!turn && !transient) {
+    return { turn: true, transient: false };
+  }
   return { turn, transient };
 }
 
@@ -204,8 +210,9 @@ export function takePullSessionBridgeConfig(
   delete env[SESSION_BRIDGE_HOST_ENV];
   delete env[SESSION_BRIDGE_MODES_ENV];
   // 32+ characters: a host-generated random secret, never a guessable word.
-  if (!token || token.length < 32 || !host || !BRIDGE_HOSTS.has(host))
+  if (!token || token.length < 32 || !host || !BRIDGE_HOSTS.has(host)) {
     return undefined;
+  }
   return {
     token,
     host: host as SessionBridgeHost,
@@ -247,7 +254,7 @@ export function createPullSessionBridge(
   const now = options.now ?? (() => Date.now());
   const connectTimeoutMs = options.connectTimeoutMs ?? 30_000;
   const goneAfterMs = options.goneAfterMs ?? 30_000;
-  const resendAfterMs = options.resendAfterMs ?? 5_000;
+  const resendAfterMs = options.resendAfterMs ?? 5000;
   const interruptTimeoutMs = options.interruptTimeoutMs ?? 15_000;
   const cancelGraceMs = options.cancelGraceMs ?? 15_000;
   const createdAt = now();
@@ -264,8 +271,12 @@ export function createPullSessionBridge(
   let livenessTimer: ReturnType<typeof setInterval> | null = null;
 
   const isGone = (): boolean => {
-    if (disposed) return true;
-    if (openPoll) return false;
+    if (disposed) {
+      return true;
+    }
+    if (openPoll) {
+      return false;
+    }
     const silence = now() - lastSeen;
     return connected ? silence > goneAfterMs : silence > connectTimeoutMs;
   };
@@ -273,15 +284,23 @@ export function createPullSessionBridge(
   const status = (): SessionBridgeStatus => (isGone() ? "gone" : hostStatus);
 
   const stopLivenessTimer = () => {
-    if (livenessTimer) clearInterval(livenessTimer);
+    if (livenessTimer) {
+      clearInterval(livenessTimer);
+    }
     livenessTimer = null;
   };
 
   const finishActive = (ask: ActiveAsk) => {
-    if (ask.cancelTimer) clearTimeout(ask.cancelTimer);
+    if (ask.cancelTimer) {
+      clearTimeout(ask.cancelTimer);
+    }
     ask.cancelTimer = null;
-    if (active === ask) active = null;
-    if (!active && !pendingInterrupt) stopLivenessTimer();
+    if (active === ask) {
+      active = null;
+    }
+    if (!active && !pendingInterrupt) {
+      stopLivenessTimer();
+    }
   };
 
   const failForGone = () => {
@@ -301,10 +320,14 @@ export function createPullSessionBridge(
 
   // While something waits on the host, notice when it disappears.
   const ensureLivenessTimer = () => {
-    if (livenessTimer || disposed) return;
+    if (livenessTimer || disposed) {
+      return;
+    }
     livenessTimer = setInterval(() => {
-      if (isGone()) failForGone();
-    }, 1_000);
+      if (isGone()) {
+        failForGone();
+      }
+    }, 1000);
     (livenessTimer as { unref?: () => void }).unref?.();
   };
 
@@ -345,9 +368,13 @@ export function createPullSessionBridge(
   /** Hand due commands to the open poll, if there is one. */
   const flush = () => {
     const poll = openPoll;
-    if (!poll) return;
+    if (!poll) {
+      return;
+    }
     const commands = takeDueCommands();
-    if (commands.length === 0) return;
+    if (commands.length === 0) {
+      return;
+    }
     openPoll = null;
     clearTimeout(poll.timer);
     lastSeen = now();
@@ -393,7 +420,9 @@ export function createPullSessionBridge(
       signal.addEventListener(
         "abort",
         () => {
-          if (active !== ask || ask.cancelled) return;
+          if (active !== ask || ask.cancelled) {
+            return;
+          }
           ask.cancelled = true;
           if (!ask.acked) {
             // The host never confirmed it: drop it. If the host does pick it up,
@@ -404,7 +433,9 @@ export function createPullSessionBridge(
           }
           // Our question is in the session: ask the host to stop it, and free
           // the slot once it confirms (or after a grace period).
-          ask.cancelTimer = setTimeout(() => finishActive(ask), cancelGraceMs);
+          ask.cancelTimer = setTimeout(() => {
+            finishActive(ask);
+          }, cancelGraceMs);
           (ask.cancelTimer as { unref?: () => void }).unref?.();
           flush();
         },
@@ -413,12 +444,14 @@ export function createPullSessionBridge(
       flush();
     },
     interrupt() {
-      if (disposed || isGone())
+      if (disposed || isGone()) {
         return Promise.reject(new Error("The session is no longer available."));
-      if (pendingInterrupt)
+      }
+      if (pendingInterrupt) {
         return Promise.reject(
           new Error("An interrupt is already in progress.")
         );
+      }
       return new Promise<void>((resolve, reject) => {
         interruptSeq += 1;
         const interrupt: PendingInterrupt = {
@@ -427,7 +460,9 @@ export function createPullSessionBridge(
           resolve,
           reject,
           timer: setTimeout(() => {
-            if (pendingInterrupt !== interrupt) return;
+            if (pendingInterrupt !== interrupt) {
+              return;
+            }
             pendingInterrupt = null;
             reject(
               new Error("The session did not confirm the interrupt in time.")
@@ -444,7 +479,9 @@ export function createPullSessionBridge(
       // Decision / shutdown: a question the host never confirmed is dropped;
       // one already running in the session is left alone.
       const ask = active;
-      if (ask && !ask.acked) finishActive(ask);
+      if (ask && !ask.acked) {
+        finishActive(ask);
+      }
     },
   };
 
@@ -474,8 +511,9 @@ export function createPullSessionBridge(
 
   const readJson = async (req: Request): Promise<unknown> => {
     const text = await req.text();
-    if (text.length > MAX_EVENT_BODY_BYTES)
+    if (text.length > MAX_EVENT_BODY_BYTES) {
       throw new Error("Request body too large.");
+    }
     return text ? JSON.parse(text) : {};
   };
 
@@ -485,8 +523,9 @@ export function createPullSessionBridge(
   };
 
   const applyStatus = (value: unknown) => {
-    if (typeof value === "string" && STATUSES.has(value))
+    if (typeof value === "string" && STATUSES.has(value)) {
       hostStatus = value as SessionBridgeStatus;
+    }
   };
 
   const handlePoll = async (req: Request): Promise<Response> => {
@@ -500,15 +539,23 @@ export function createPullSessionBridge(
     if (isRecord(body)) {
       applyStatus(body.status);
       if (isRecord(body.modes)) {
-        if (typeof body.modes.turn === "boolean") modes.turn = body.modes.turn;
-        if (typeof body.modes.transient === "boolean")
+        if (typeof body.modes.turn === "boolean") {
+          modes.turn = body.modes.turn;
+        }
+        if (typeof body.modes.transient === "boolean") {
           modes.transient = body.modes.transient;
+        }
       }
-      if (typeof body.interruptible === "boolean")
+      if (typeof body.interruptible === "boolean") {
         interruptible = body.interruptible ? undefined : false;
+      }
     }
-    if (disposed) return pollReply({ commands: [], closing: true });
-    if (hostStatus === "gone") failForGone();
+    if (disposed) {
+      return pollReply({ commands: [], closing: true });
+    }
+    if (hostStatus === "gone") {
+      failForGone();
+    }
 
     const requested =
       isRecord(body) &&
@@ -527,13 +574,17 @@ export function createPullSessionBridge(
     }
 
     const commands = takeDueCommands();
-    if (commands.length > 0 || waitMs === 0) return pollReply({ commands });
+    if (commands.length > 0 || waitMs === 0) {
+      return pollReply({ commands });
+    }
 
     return await new Promise<Response>((resolve) => {
       const poll: OpenPoll = {
         resolve,
         timer: setTimeout(() => {
-          if (openPoll !== poll) return;
+          if (openPoll !== poll) {
+            return;
+          }
           openPoll = null;
           lastSeen = now();
           resolve(pollReply({ commands: takeDueCommands() }));
@@ -544,7 +595,9 @@ export function createPullSessionBridge(
       req.signal?.addEventListener(
         "abort",
         () => {
-          if (openPoll !== poll) return;
+          if (openPoll !== poll) {
+            return;
+          }
           openPoll = null;
           clearTimeout(poll.timer);
           lastSeen = now();
@@ -557,20 +610,26 @@ export function createPullSessionBridge(
 
   /** Apply one host event. Returns false when it names a question that is not running. */
   const applyEvent = (event: unknown): boolean => {
-    if (!isRecord(event) || typeof event.type !== "string") return true;
+    if (!isRecord(event) || typeof event.type !== "string") {
+      return true;
+    }
     if (event.type === "status") {
       applyStatus(event.status);
-      if (hostStatus === "gone") failForGone();
+      if (hostStatus === "gone") {
+        failForGone();
+      }
       return true;
     }
     if (event.type === "interrupted") {
       const interrupt = pendingInterrupt;
-      if (!interrupt || event.interruptId !== interrupt.interruptId)
+      if (!interrupt || event.interruptId !== interrupt.interruptId) {
         return true;
+      }
       pendingInterrupt = null;
       clearTimeout(interrupt.timer);
-      if (event.ok === true) interrupt.resolve();
-      else
+      if (event.ok === true) {
+        interrupt.resolve();
+      } else {
         interrupt.reject(
           new Error(
             typeof event.message === "string" && event.message
@@ -578,29 +637,40 @@ export function createPullSessionBridge(
               : "The session could not be interrupted."
           )
         );
+      }
       return true;
     }
     const askId = typeof event.askId === "string" ? event.askId : "";
     const ask = active;
-    if (!ask || ask.askId !== askId) return false;
+    if (!ask || ask.askId !== askId) {
+      return false;
+    }
     ask.acked = true;
     switch (event.type) {
-      case "started":
+      case "started": {
         return true;
-      case "delta":
-        if (typeof event.text === "string" && event.text && !ask.cancelled)
+      }
+      case "delta": {
+        if (typeof event.text === "string" && event.text && !ask.cancelled) {
           ask.sink.delta(event.text);
+        }
         return true;
-      case "tool":
-        if (typeof event.name === "string" && event.name && !ask.cancelled)
+      }
+      case "tool": {
+        if (typeof event.name === "string" && event.name && !ask.cancelled) {
           ask.sink.tool?.(event.name);
+        }
         return true;
-      case "done":
+      }
+      case "done": {
         finishActive(ask);
-        if (ask.cancelled) ask.sink.error("aborted");
-        else
+        if (ask.cancelled) {
+          ask.sink.error("aborted");
+        } else {
           ask.sink.done(typeof event.answer === "string" ? event.answer : "");
+        }
         return true;
+      }
       case "error": {
         finishActive(ask);
         const code =
@@ -614,8 +684,9 @@ export function createPullSessionBridge(
         ask.sink.error(ask.cancelled ? "aborted" : code, message);
         return true;
       }
-      default:
+      default: {
         return true;
+      }
     }
   };
 
@@ -631,7 +702,9 @@ export function createPullSessionBridge(
       isRecord(body) && Array.isArray(body.events) ? body.events : [body];
     let ok = true;
     for (const event of events) {
-      if (!applyEvent(event)) ok = false;
+      if (!applyEvent(event)) {
+        ok = false;
+      }
     }
     // An acknowledgement may have made a cancel due.
     flush();
@@ -647,18 +720,24 @@ export function createPullSessionBridge(
       if (
         path !== SESSION_BRIDGE_POLL_PATH &&
         path !== SESSION_BRIDGE_EVENT_PATH
-      )
+      ) {
         return null;
-      if (req.method !== "POST")
+      }
+      if (req.method !== "POST") {
         return Promise.resolve(json({ error: "Method not allowed." }, 405));
+      }
       const refused = authorize(req);
-      if (refused) return Promise.resolve(refused);
+      if (refused) {
+        return Promise.resolve(refused);
+      }
       return path === SESSION_BRIDGE_POLL_PATH
         ? handlePoll(req)
         : handleEvent(req);
     },
     dispose() {
-      if (disposed) return;
+      if (disposed) {
+        return;
+      }
       disposed = true;
       const poll = openPoll;
       openPoll = null;

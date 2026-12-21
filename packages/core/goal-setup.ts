@@ -117,10 +117,12 @@ function normalizeAnswerMode(value: unknown): GoalSetupAnswerMode {
     case "single-custom":
     case "multi-custom":
     case "custom":
-    case "text":
+    case "text": {
       return value;
-    default:
+    }
+    default: {
       return "text";
+    }
   }
 }
 
@@ -221,7 +223,7 @@ export function normalizeInterviewBundle(
 export function normalizeFactsBundle(value: unknown): GoalSetupFactsBundle {
   const raw = asRecord(value, "goal setup facts bundle");
   if (!Array.isArray(raw.facts)) {
-    throw new Error("facts bundle requires a facts array");
+    throw new TypeError("facts bundle requires a facts array");
   }
   return {
     stage: "facts",
@@ -242,8 +244,12 @@ export function normalizeGoalSetupBundle(
 ): GoalSetupBundle {
   const raw = asRecord(value, "goal setup bundle");
   const stage = expectedStage ?? raw.stage;
-  if (stage === "interview") return normalizeInterviewBundle(raw);
-  if (stage === "facts") return normalizeFactsBundle(raw);
+  if (stage === "interview") {
+    return normalizeInterviewBundle(raw);
+  }
+  if (stage === "facts") {
+    return normalizeFactsBundle(raw);
+  }
   throw new Error("goal setup bundle stage must be interview or facts");
 }
 
@@ -269,7 +275,7 @@ export function createInterviewResult(
       const normalized: GoalSetupQuestionAnswer = {
         questionId: question.id,
         selectedOptionIds: Array.isArray(answer?.selectedOptionIds)
-          ? answer!.selectedOptionIds
+          ? answer.selectedOptionIds
           : [],
         customAnswer: asString(answer?.customAnswer),
         ...(asString(answer?.note).trim()
@@ -292,7 +298,9 @@ export function createInterviewResult(
 export function filterReviewableFacts(
   bundle: GoalSetupFactsBundle
 ): GoalSetupFact[] {
-  if (bundle.showAccepted) return bundle.facts;
+  if (bundle.showAccepted) {
+    return bundle.facts;
+  }
   return bundle.facts.filter((fact) => !fact.accepted);
 }
 
@@ -311,7 +319,7 @@ export function createFactsResult(
       );
     }
     const comment = (
-      next && Object.prototype.hasOwnProperty.call(next, "comment")
+      next && Object.hasOwn(next, "comment")
         ? asString(next.comment)
         : asString(fact.comment)
     ).trim();
@@ -342,7 +350,9 @@ export function createFactsResult(
 
 export function factsResultToMarkdown(facts: GoalSetupFactResult[]): string {
   const accepted = facts.filter((fact) => fact.accepted && !fact.removed);
-  if (accepted.length === 0) return "# Facts\n\nNo accepted facts.";
+  if (accepted.length === 0) {
+    return "# Facts\n\nNo accepted facts.";
+  }
 
   const lines = ["# Facts", ""];
   for (const fact of accepted) {

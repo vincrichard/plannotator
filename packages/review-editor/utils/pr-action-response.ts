@@ -17,12 +17,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function optionalString(value: unknown): string | undefined | null {
-  if (value === undefined) return undefined;
+  if (value === undefined) {
+    return undefined;
+  }
   return typeof value === "string" ? value : null;
 }
 
 function parseFileComment(value: unknown): PRReviewFileComment | null {
-  if (!isRecord(value)) return null;
+  if (!isRecord(value)) {
+    return null;
+  }
   if (
     typeof value.path !== "string" ||
     typeof value.line !== "number" ||
@@ -48,8 +52,8 @@ function parseFileComment(value: unknown): PRReviewFileComment | null {
     line: value.line,
     side: value.side,
     body: value.body,
-    ...(startLine !== undefined ? { start_line: startLine } : {}),
-    ...(startSide !== undefined ? { start_side: startSide } : {}),
+    ...(startLine === undefined ? {} : { start_line: startLine }),
+    ...(startSide === undefined ? {} : { start_side: startSide }),
   };
 }
 
@@ -64,7 +68,9 @@ function parseRetry(value: unknown): PRReviewRetry | null {
     return null;
   }
   const fileComments = value.fileComments.map(parseFileComment);
-  if (fileComments.some((comment) => comment === null)) return null;
+  if (fileComments.some((comment) => comment === null)) {
+    return null;
+  }
   if (
     value.body !== undefined &&
     (typeof value.body !== "string" || value.body.trim() === "")
@@ -81,7 +87,9 @@ function parseRetry(value: unknown): PRReviewRetry | null {
 }
 
 function parseCommentFailure(value: unknown): PRReviewCommentFailure | null {
-  if (!isRecord(value) || typeof value.error !== "string") return null;
+  if (!isRecord(value) || typeof value.error !== "string") {
+    return null;
+  }
   const comment = parseFileComment(value.comment);
   return comment ? { comment, error: value.error } : null;
 }
@@ -118,7 +126,9 @@ export function parsePRReviewSubmissionPartial(
   }
 
   const failedFileComments = value.failedFileComments.map(parseCommentFailure);
-  if (failedFileComments.some((failure) => failure === null)) return null;
+  if (failedFileComments.some((failure) => failure === null)) {
+    return null;
+  }
   const retry = parseRetry(value.retry);
   const approvalError = optionalString(value.approvalError);
   const reviewBodyError = optionalString(value.reviewBodyError);
@@ -128,8 +138,9 @@ export function parsePRReviewSubmissionPartial(
     approvalError === null ||
     reviewBodyError === null ||
     recoveryFile === null
-  )
+  ) {
     return null;
+  }
   const failures = failedFileComments.filter(
     (failure): failure is PRReviewCommentFailure => failure !== null
   );
@@ -164,9 +175,9 @@ export function parsePRReviewSubmissionPartial(
     failedFileComments: failures,
     reviewBodyPosted: value.reviewBodyPosted,
     approval: value.approval,
-    ...(approvalError !== undefined ? { approvalError } : {}),
-    ...(reviewBodyError !== undefined ? { reviewBodyError } : {}),
-    ...(recoveryFile !== undefined ? { recoveryFile } : {}),
+    ...(approvalError === undefined ? {} : { approvalError }),
+    ...(reviewBodyError === undefined ? {} : { reviewBodyError }),
+    ...(recoveryFile === undefined ? {} : { recoveryFile }),
     retry,
   };
 }
@@ -181,21 +192,25 @@ export function parsePRActionSuccess(value: unknown): PRActionSuccess | null {
     return null;
   }
   const prUrl = optionalString(value.prUrl);
-  if (prUrl === null) return null;
+  if (prUrl === null) {
+    return null;
+  }
 
   let submission: PRReviewSubmissionResult;
   if (value.submission.status === "complete") {
     submission = { status: "complete" };
   } else if (value.submission.status === "partial") {
     const partial = parsePRReviewSubmissionPartial(value.submission);
-    if (!partial) return null;
+    if (!partial) {
+      return null;
+    }
     submission = partial;
   } else {
     return null;
   }
 
   return {
-    ...(prUrl !== undefined ? { prUrl } : {}),
+    ...(prUrl === undefined ? {} : { prUrl }),
     submission,
   };
 }

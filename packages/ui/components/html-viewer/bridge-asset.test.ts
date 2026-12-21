@@ -52,7 +52,7 @@ describe("generated bridge assets", () => {
         [BRIDGE_ASSET_FILENAME, BRIDGE_LITE_FILENAME].sort()
       );
       const asset = readFileSync(join(dir, BRIDGE_ASSET_FILENAME));
-      expect(asset.equals(Buffer.from(BRIDGE_SCRIPT, "utf8"))).toBe(true);
+      expect(asset.equals(Buffer.from(BRIDGE_SCRIPT, "utf-8"))).toBe(true);
 
       // Determinism: a second run produces the same bytes.
       writeBridgeAssets(dir);
@@ -78,7 +78,7 @@ describe("generated bridge assets", () => {
     () => {
       const asset = readFileSync(
         join(BRIDGE_ASSET_DIR, BRIDGE_ASSET_FILENAME),
-        "utf8"
+        "utf-8"
       );
       expect(asset === BRIDGE_SCRIPT).toBe(true);
     }
@@ -86,7 +86,7 @@ describe("generated bridge assets", () => {
 
   test("the package manifest ships and exports both generated files", () => {
     const pkg = JSON.parse(
-      readFileSync(join(uiRoot, "package.json"), "utf8")
+      readFileSync(join(uiRoot, "package.json"), "utf-8")
     ) as {
       exports: Record<string, string>;
       files: string[];
@@ -102,7 +102,7 @@ describe("generated bridge assets", () => {
     expect(pkg.files).toContain("components");
     expect(
       pkg.files.some(
-        (entry) => entry.startsWith("!") && /bridge-script/.test(entry)
+        (entry) => entry.startsWith("!") && entry.includes("bridge-script")
       )
     ).toBe(false);
     expect(pkg.scripts.prepack).toContain("build:bridge-assets");
@@ -272,7 +272,7 @@ describe("bridge protocol version", () => {
         (m as { type?: unknown }).type === "plannotator-bridge-ready"
     ) as { protocolVersion?: unknown } | undefined;
     expect(ready).toBeDefined();
-    expect(ready!.protocolVersion).toBe(BRIDGE_PROTOCOL_VERSION);
+    expect(ready.protocolVersion).toBe(BRIDGE_PROTOCOL_VERSION);
     // The parent's check accepts the real bridge's ready as-is.
     expect(checkBridgeProtocolVersion(ready).ok).toBe(true);
   });

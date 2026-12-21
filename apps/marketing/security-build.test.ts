@@ -29,7 +29,7 @@ async function listFiles(directory: string, relative = ""): Promise<string[]> {
 }
 
 function stripAnsi(value: string): string {
-  return value.replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "");
+  return value.replaceAll(/\u001B\[[0-?]*[ -/]*[@-~]/g, "");
 }
 
 beforeAll(async () => {
@@ -89,7 +89,7 @@ describe("marketing security build", () => {
   test("escapes define:vars values that contain HTML script terminators", async () => {
     const html = await readFile(
       join(outputRoot, "workspaces/index.html"),
-      "utf8"
+      "utf-8"
     );
 
     expect(html).toContain("astro-define-vars-probe");
@@ -120,7 +120,7 @@ describe("marketing security build", () => {
   });
 
   test("indexes live root blog pages without indexing migrated redirects", async () => {
-    const sitemap = await readFile(join(outputRoot, "sitemap-0.xml"), "utf8");
+    const sitemap = await readFile(join(outputRoot, "sitemap-0.xml"), "utf-8");
 
     expect(sitemap).toContain("<loc>https://plannotator.ai/blog/</loc>");
     expect(sitemap).toContain(

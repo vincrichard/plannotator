@@ -38,7 +38,8 @@ import { join, resolve } from "node:path";
 
 import type { InboxListSection } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { PHONE_QUERY } from "./phone";
 import { rowInSlot, SETTLE_BEAT_MS } from "./settle";
@@ -53,7 +54,10 @@ const SERVER_SCRIPT = resolve(
   "../../tests/helpers/inbox-dom-server.ts"
 );
 
-type World = { project: string; news: string[] };
+interface World {
+  project: string;
+  news: string[];
+}
 let child: ReturnType<typeof Bun.spawn> | null = null;
 let childOut: ReadableStreamDefaultReader<Uint8Array> | null = null;
 let port = 0;
@@ -91,16 +95,18 @@ function loopback(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () =>
+        res.on("end", () => {
           done({
             status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf8"),
-          })
-        );
+            text: Buffer.concat(chunks).toString("utf-8"),
+          });
+        });
       }
     );
     req.on("error", fail);
-    if (body) req.write(body);
+    if (body) {
+      req.write(body);
+    }
     req.end();
   });
 }
@@ -118,7 +124,9 @@ async function readLine(): Promise<string> {
   let line = "";
   while (!line.includes("\n")) {
     const { value, done } = await childOut!.read();
-    if (done) throw new Error("the Inbox stopped");
+    if (done) {
+      throw new Error("the Inbox stopped");
+    }
     line += new TextDecoder().decode(value);
   }
   return line.trim();
@@ -136,7 +144,9 @@ async function agentSends(body: string, reply_to?: string): Promise<string> {
 const TESTS = 9;
 
 beforeAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   dir = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-staysput-dom-"))
   );
@@ -175,12 +185,16 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   childOut?.releaseLock();
   child?.kill();
   await child?.exited;
   child = null;
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) {
+    rmSync(dir, { recursive: true, force: true });
+  }
   dir = null;
 });
 
@@ -188,7 +202,9 @@ afterAll(async () => {
 let media = { phone: false, reduce: false };
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   world = worlds.shift()!;
   media = { phone: false, reduce: false };
   savedFetch = globalThis.fetch;
@@ -220,13 +236,16 @@ beforeEach(() => {
       type: string,
       listener: (event: MessageEvent<string>) => void
     ) {
-      if (type === "record")
-        pokeStream = () => listener({ data: "" } as MessageEvent<string>);
+      if (type === "record") {
+        pokeStream = () => {
+          listener({ data: "" } as MessageEvent<string>);
+        };
+      }
     }
     close() {}
   };
   savedMatchMedia = window.matchMedia;
-  window.matchMedia = ((query: string) => ({
+  window.matchMedia = (query: string) => ({
     matches:
       query === PHONE_QUERY
         ? media.phone
@@ -240,12 +259,14 @@ beforeEach(() => {
     addListener() {},
     removeListener() {},
     dispatchEvent: () => false,
-  })) as typeof window.matchMedia;
+  });
   window.location.hash = "";
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -264,7 +285,9 @@ async function wait(ms: number) {
 
 async function until(check: () => boolean | Promise<boolean>, what: string) {
   for (let i = 0; i < 100; i++) {
-    if (await check()) return;
+    if (await check()) {
+      return;
+    }
     await wait(50);
   }
   throw new Error(`timed out waiting for ${what}`);
@@ -273,7 +296,7 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 async function renderApp(hash: string): Promise<HTMLElement> {
   window.location.hash = hash;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(<InboxApp />);
@@ -317,11 +340,12 @@ async function openRow(
     `the thread ${id}`
   );
   // The look is recorded and the list read again.
-  if (looked)
+  if (looked) {
     await until(
       async () => (await serverSection(id)) === looked,
       "the look on the server"
     );
+  }
   await wait(120);
 }
 
@@ -359,7 +383,7 @@ test.skipIf(!hasDom)(
   async () => {
     const el = await renderApp(`#project=${world.project}`);
     // By id, never by position: rows written in the same millisecond order by id.
-    const first = world.news[0]!;
+    const first = world.news[0];
     expect(sectionOfRow(el, first)).toBe("new");
     expect(rowOf(el, first)!.classList.contains("ib-u")).toBe(true);
     const before = order(el);
@@ -380,22 +404,22 @@ test.skipIf(!hasDom)(
     const el = await renderApp(`#project=${world.project}`);
     const [first, second] = world.news;
     const before = order(el);
-    await openRow(el, first!);
-    await openRow(el, second!);
+    await openRow(el, first);
+    await openRow(el, second);
     expect(order(el)).toEqual(before);
-    expect(sectionOfRow(el, first!)).toBe("new");
-    expect(rowOf(el, first!)!.classList.contains("ib-u")).toBe(false);
+    expect(sectionOfRow(el, first)).toBe("new");
+    expect(rowOf(el, first)!.classList.contains("ib-u")).toBe(false);
 
     closeThread();
     // The list widened; the rows wait out the beat, and focus is on the closed row.
     await wait(20);
     expect(el.querySelector("section.ib-pane")).toBeNull();
     expect(order(el)).toEqual(before);
-    expect(document.activeElement).toBe(rowOf(el, second!));
+    expect(document.activeElement).toBe(rowOf(el, second));
     // Then they settle: both read rows leave for folded Quiet.
     await wait(SETTLE_BEAT_MS + 60);
     await until(
-      () => rowOf(el, first!) === null && rowOf(el, second!) === null,
+      () => rowOf(el, first) === null && rowOf(el, second) === null,
       "the settle"
     );
     expect(
@@ -403,7 +427,7 @@ test.skipIf(!hasDom)(
     ).toBe("2");
     // Focus is never dropped to the page: the row that now sits in the closed row's slot has it.
     // (The next row on screen, else the one before: which rows follow depends on ids when times tie.)
-    const slot = rowInSlot(before, second!, (id) => rowOf(el, id) !== null)!;
+    const slot = rowInSlot(before, second, (id) => rowOf(el, id) !== null)!;
     expect(slot).toBeTruthy();
     expect(document.activeElement).toBe(rowOf(el, slot));
   }
@@ -413,10 +437,12 @@ test.skipIf(!hasDom)(
   "an agent's message that arrives while reading stays behind Show after the close; Show brings it in",
   async () => {
     const el = await renderApp(`#project=${world.project}`);
-    const first = world.news[0]!;
+    const first = world.news[0];
     await openRow(el, first);
     const late = await agentSends("A late note from the agent.");
-    act(() => pokeStream!());
+    act(() => {
+      pokeStream!();
+    });
     await until(
       () => el.querySelector("[data-inbox-notice]") !== null,
       'the "1 new" notice'
@@ -459,7 +485,7 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "the look sent on open covers the newest agent message the window read, and an arrival after it stays unseen",
   async () => {
-    const first = world.news[0]!;
+    const first = world.news[0];
     // The thread holds two agent messages before the person opens it.
     await agentSends("A follow-up before you looked.", first);
     const read = JSON.parse(
@@ -476,12 +502,14 @@ test.skipIf(!hasDom)(
       p.path.startsWith(`/api/inbox/threads/${first}/seen`)
     );
     expect(looks.length).toBe(1);
-    expect(looks[0]!.body.through_seq).toBe(newest);
+    expect(looks[0].body.through_seq).toBe(newest);
 
     // An agent message lands in the open thread: drawn, but not shown long enough to count (happy-dom lays
     // nothing out), so the store keeps it unseen and the list's "N new" never names the open thread.
     const arrival = await agentSends("Arrived while you read.", first);
-    act(() => pokeStream!());
+    act(() => {
+      pokeStream!();
+    });
     await until(
       () => el.querySelector(`[data-message-article="${arrival}"]`) !== null,
       "the arrival in the thread"
@@ -501,7 +529,7 @@ test.skipIf(!hasDom)(
   "under reduced motion the close settles at once, with nothing animated",
   async () => {
     media.reduce = true;
-    const animate = HTMLElement.prototype.animate;
+    const { animate } = HTMLElement.prototype;
     let animations = 0;
     HTMLElement.prototype.animate = function (
       ...args: Parameters<typeof animate>
@@ -513,7 +541,7 @@ test.skipIf(!hasDom)(
     };
     try {
       const el = await renderApp(`#project=${world.project}`);
-      const first = world.news[0]!;
+      const first = world.news[0];
       await openRow(el, first);
       closeThread();
       // No beat: the list is settled in the same commit as the close.
@@ -535,21 +563,23 @@ test.skipIf(!hasDom)(
     const el = await renderApp(`#project=${world.project}`);
     const [first, second] = world.news;
     const before = order(el);
-    await openRow(el, first!);
+    await openRow(el, first);
     // Back from the keyboard (Escape).
     closeThread();
     await until(() => el.querySelector("section.ib-pane") === null, "Back");
     await wait(SETTLE_BEAT_MS + 60);
     // As left: the row read is in place, no longer bold, with focus on it.
     expect(order(el)).toEqual(before);
-    expect(rowOf(el, first!)!.classList.contains("ib-u")).toBe(false);
-    expect(document.activeElement).toBe(rowOf(el, first!));
-    act(() => (document.activeElement as HTMLElement).blur());
+    expect(rowOf(el, first)!.classList.contains("ib-u")).toBe(false);
+    expect(document.activeElement).toBe(rowOf(el, first));
+    act(() => {
+      (document.activeElement as HTMLElement).blur();
+    });
 
-    await openRow(el, second!);
+    await openRow(el, second);
     // Behind the thread the list caught up: the first read row went to Quiet; the one opened kept its place.
-    expect(rowOf(el, first!)).toBeNull();
-    expect(sectionOfRow(el, second!)).toBe("new");
+    expect(rowOf(el, first)).toBeNull();
+    expect(sectionOfRow(el, second)).toBe("new");
     // A tap on Back: the list as left, and no row is handed focus (nothing the person did not choose).
     // (A real phone hides the list under the thread, which takes focus off the row opened; happy-dom does not.)
     act(() => (document.activeElement as HTMLElement | null)?.blur?.());
@@ -557,7 +587,7 @@ test.skipIf(!hasDom)(
       el.querySelector("section.ib-pane [data-phone-back]") as HTMLButtonElement
     );
     await until(() => el.querySelector("section.ib-pane") === null, "Back");
-    expect(sectionOfRow(el, second!)).toBe("new");
+    expect(sectionOfRow(el, second)).toBe("new");
     expect(
       document.activeElement?.closest("[data-thread-id]") ?? null
     ).toBeNull();
@@ -568,13 +598,15 @@ test.skipIf(!hasDom)(
   "after a mouse close the window hands no row focus, and E marks nothing the person did not choose",
   async () => {
     const el = await renderApp(`#project=${world.project}`);
-    const first = world.news[0]!;
+    const first = world.news[0];
     await openRow(el, first);
     // A row that waits on the person (a question), so Mark read would apply to it.
     const asked = await agentSends(
       "One question:\n\n:::question\nShip it?\n\n- [ ] Yes\n- [ ] No\n:::"
     );
-    act(() => pokeStream!());
+    act(() => {
+      pokeStream!();
+    });
     await until(
       () => el.querySelector("[data-inbox-notice]") !== null,
       'the "1 new" notice'
@@ -605,20 +637,22 @@ test.skipIf(!hasDom)(
   "Mark read inside an open thread: the toast says the row will move, and it moves when the list settles",
   async () => {
     const el = await renderApp(`#project=${world.project}`);
-    const first = world.news[0]!;
+    const first = world.news[0];
     await openRow(el, first);
     // A New row once looked at waits on nobody (Mark read is off): a question from an agent does.
     const asked = await agentSends(
       "One question:\n\n:::question\nShip it?\n\n- [ ] Yes\n- [ ] No\n:::"
     );
-    act(() => pokeStream!());
+    act(() => {
+      pokeStream!();
+    });
     await until(
       () => el.querySelector("[data-inbox-notice]") !== null,
       'the "1 new" notice'
     );
-    act(() =>
-      (el.querySelector("[data-inbox-notice]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (el.querySelector("[data-inbox-notice]") as HTMLButtonElement).click();
+    });
     await until(() => rowOf(el, asked) !== null, "Show");
     await openRow(el, asked, null);
     await until(
@@ -627,9 +661,9 @@ test.skipIf(!hasDom)(
         !(el.querySelector("[data-mark-read]") as HTMLButtonElement).disabled,
       "Mark read"
     );
-    act(() =>
-      (el.querySelector("[data-mark-read]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (el.querySelector("[data-mark-read]") as HTMLButtonElement).click();
+    });
     await until(
       () => document.querySelector("[data-inbox-toast]") !== null,
       "the toast"
@@ -648,18 +682,18 @@ test.skipIf(!hasDom)(
   "a screen reader closing the thread (a click with no pointer and no key before it) keeps focus on the row",
   async () => {
     const el = await renderApp(`#project=${world.project}`);
-    const first = world.news[0]!;
+    const first = world.news[0];
     await openRow(el, first);
     // The person used a mouse earlier; then their screen reader presses Close, which is a click counting none.
     pointerDown();
     act(() => (document.activeElement as HTMLElement | null)?.blur?.());
-    act(() =>
+    act(() => {
       (
         el.querySelector(
           'section.ib-pane [aria-label="Close the thread"]'
         ) as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     await until(
       () => el.querySelector("section.ib-pane") === null,
       "the close"

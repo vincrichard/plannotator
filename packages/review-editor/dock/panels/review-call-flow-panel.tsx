@@ -1,8 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
-import {
-  getCallFlowLanguage,
-  type CallFlowLanguageId,
-} from "@plannotator/shared/call-flow-languages";
+import { getCallFlowLanguage } from "@plannotator/shared/call-flow-languages";
+import type { CallFlowLanguageId } from "@plannotator/shared/call-flow-languages";
 import type {
   CallFlowAdvert,
   CallFlowInstallStage,
@@ -32,10 +30,10 @@ function errorMessage(
   return error.message || "Call-flow analysis failed.";
 }
 
-const INSTALL_STAGES: ReadonlyArray<{
+const INSTALL_STAGES: readonly {
   id: CallFlowInstallStage;
   label: string;
-}> = [
+}[] = [
   { id: "downloading", label: "Downloading pinned packages" },
   { id: "verifying", label: "Verifying package integrity" },
   { id: "installing-deps", label: "Installing pinned dependencies" },
@@ -50,8 +48,12 @@ function installFailedForLanguage(
   status: CallFlowInstallController["status"],
   languageId: CallFlowLanguageId
 ): status is Extract<CallFlowInstallController["status"], { state: "error" }> {
-  if (status.state !== "error") return false;
-  if (status.currentLanguageId) return status.currentLanguageId === languageId;
+  if (status.state !== "error") {
+    return false;
+  }
+  if (status.currentLanguageId) {
+    return status.currentLanguageId === languageId;
+  }
   return status.languageIds?.includes(languageId) === true;
 }
 
@@ -153,7 +155,9 @@ function CallFlowLanguagesMenu({
                       !languageInstalling && (
                         <button
                           type="button"
-                          onClick={() => install.start([language.id])}
+                          onClick={() => {
+                            install.start([language.id]);
+                          }}
                           disabled={install.status.state === "running"}
                         >
                           {languageInstallError ? "Retry" : "Install"}
@@ -265,7 +269,9 @@ export function CallFlowInstallFunnel({
             <button
               type="button"
               className="call-flow-install-cta"
-              onClick={() => install.start(status.languageIds)}
+              onClick={() => {
+                install.start(status.languageIds);
+              }}
             >
               Retry install
             </button>
@@ -307,7 +313,9 @@ export function ReviewCallFlowPanel() {
   const [view, setView] = useState<"paths" | "raw">("paths");
 
   const openNode = (node: CallFlowNode) => {
-    if (!node.file) return;
+    if (!node.file) {
+      return;
+    }
     state.openDiffFile(node.file);
     state.onLineSelection(selectionForCallFlowNode(node));
   };
@@ -405,7 +413,9 @@ export function ReviewCallFlowPanel() {
   const skippedInstallRunning = skippedLanguageIds.some((languageId) =>
     installIncludesLanguage(state.callFlowInstall.status, languageId)
   );
-  const retrySkipped = () => state.callFlowInstall.start(skippedLanguageIds);
+  const retrySkipped = () => {
+    state.callFlowInstall.start(skippedLanguageIds);
+  };
   return (
     <div className="call-flow-panel">
       <div className="call-flow-shell">
@@ -429,14 +439,18 @@ export function ReviewCallFlowPanel() {
               <button
                 type="button"
                 aria-pressed={view === "paths"}
-                onClick={() => setView("paths")}
+                onClick={() => {
+                  setView("paths");
+                }}
               >
                 Paths
               </button>
               <button
                 type="button"
                 aria-pressed={view === "raw"}
-                onClick={() => setView("raw")}
+                onClick={() => {
+                  setView("raw");
+                }}
               >
                 Raw
               </button>

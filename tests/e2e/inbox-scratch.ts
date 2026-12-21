@@ -35,13 +35,13 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 
 import {
-  type InboxEntry,
   inboxEntryOf,
   mustSignalInbox,
   readInboxEntry,
   stopProvenInboxes,
   waitGone,
 } from "../helpers/inbox-process";
+import type { InboxEntry } from "../helpers/inbox-process";
 import { refuseRealDataDir } from "../helpers/real-data-dir";
 
 /** Each scratch folder and the entries remembered for it. */
@@ -69,7 +69,9 @@ function rootOf(dataDir: string): string | undefined {
 export function rememberInboxOf(dataDir: string): void {
   const root = rootOf(dataDir);
   const entry = root ? inboxEntryOf(dataDir) : null;
-  if (root && entry) roots.get(root)!.set(keyOf(entry), entry);
+  if (root && entry) {
+    roots.get(root)!.set(keyOf(entry), entry);
+  }
 }
 
 /**
@@ -84,16 +86,18 @@ export async function stopScratchInbox(
   signal: NodeJS.Signals = "SIGTERM"
 ): Promise<number> {
   const root = rootOf(dataDir);
-  if (!root)
+  if (!root) {
     throw new Error(
       `${dataDir} is not inside a scratch folder from inboxScratch()`
     );
+  }
   const entry = await mustSignalInbox(inboxEntryOf(dataDir), root, signal);
   roots.get(root)!.set(keyOf(entry), entry);
-  if ((await waitGone([entry.pid], 10_000)).length > 0)
+  if ((await waitGone([entry.pid], 10_000)).length > 0) {
     throw new Error(
       `the Inbox (pid ${entry.pid}) did not exit after ${signal}`
     );
+  }
   return entry.pid;
 }
 
@@ -103,7 +107,9 @@ function registriesUnder(
   depth: number,
   found: string[] = []
 ): string[] {
-  if (depth < 0) return found;
+  if (depth < 0) {
+    return found;
+  }
   let entries: import("node:fs").Dirent[];
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -111,11 +117,15 @@ function registriesUnder(
     return found;
   }
   for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory()) {
+      continue;
+    }
     const path = join(dir, entry.name);
-    if (entry.name === "inbox" && existsSync(join(path, "inbox.json")))
+    if (entry.name === "inbox" && existsSync(join(path, "inbox.json"))) {
       found.push(join(path, "inbox.json"));
-    else registriesUnder(path, depth - 1, found);
+    } else {
+      registriesUnder(path, depth - 1, found);
+    }
   }
   return found;
 }
@@ -128,12 +138,16 @@ export async function removeInboxScratch(root?: string): Promise<void> {
   const chosen = root ? [root].filter((r) => roots.has(r)) : [...roots.keys()];
   const targets: { entry: InboxEntry; root: string }[] = [];
   for (const dir of chosen) {
-    const entries = new Map(roots.get(dir)!);
+    const entries = new Map(roots.get(dir));
     for (const file of registriesUnder(dir, 4)) {
       const entry = readInboxEntry(file);
-      if (entry) entries.set(keyOf(entry), entry);
+      if (entry) {
+        entries.set(keyOf(entry), entry);
+      }
     }
-    for (const entry of entries.values()) targets.push({ entry, root: dir });
+    for (const entry of entries.values()) {
+      targets.push({ entry, root: dir });
+    }
   }
   await stopProvenInboxes(targets);
   for (const dir of chosen) {

@@ -9,9 +9,9 @@ import {
   setSkillContentTransport,
 } from "@plannotator/ui/utils/skill-catalog";
 import type { SkillCatalogEntry } from "@plannotator/ui/utils/skill-references";
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useEditableDocuments } from "./editable-documents";
 
@@ -28,8 +28,8 @@ const hasDom = typeof document !== "undefined";
 
 const RENDER_CAP = 40; // keeps a regression from hanging the test run
 
-let roots: Root[] = [];
-let containers: HTMLElement[] = [];
+const roots: Root[] = [];
+const containers: HTMLElement[] = [];
 
 beforeEach(() => {
   resetSkillCatalogCache();
@@ -60,7 +60,9 @@ afterEach(async () => {
       root.unmount();
     });
   }
-  for (const container of containers.splice(0)) container.remove();
+  for (const container of containers.splice(0)) {
+    container.remove();
+  }
   resetSkillCatalogCache();
   resetSkillCatalogTransport();
   resetSkillContentTransport();
@@ -71,7 +73,7 @@ describe("skill-content priming effect", () => {
     "settles instead of re-render looping once a human-only skill is referenced",
     async () => {
       const container = document.createElement("div");
-      document.body.appendChild(container);
+      document.body.append(container);
       const root = createRoot(container);
       roots.push(root);
       containers.push(container);
@@ -90,13 +92,16 @@ describe("skill-content priming effect", () => {
         );
         const [, setSkillContentGeneration] = React.useState(0);
         React.useEffect(() => {
-          if (renderCount.current > RENDER_CAP) return;
+          if (renderCount.current > RENDER_CAP) {
+            return;
+          }
           let cancelled = false;
           void getDocAnnotations();
           primeSkillContentsForExport(["See $plannotator-review"]).then(
             (changed) => {
-              if (changed && !cancelled)
+              if (changed && !cancelled) {
                 setSkillContentGeneration((g) => g + 1);
+              }
             }
           );
           return () => {

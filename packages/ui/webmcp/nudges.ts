@@ -43,11 +43,11 @@ export interface NudgeSnapshot {
   /** Set by the response builder when text was windowed: the continuation call's arguments. */
   truncated?: { nextOffset: number; args: Record<string, unknown> };
   /** `inReplyTo` per live annotation id, for `replies_new`. */
-  annotations: ReadonlyArray<{
+  annotations: readonly {
     id: string;
     inReplyTo?: string;
     source?: string;
-  }>;
+  }[];
   otherDocuments: OtherDocumentActivity[];
   /** Watermark the novelty checks run against. */
   since: number;
@@ -63,7 +63,9 @@ function plural(count: number, noun: string): string {
 
 /** The first MAX_NUDGE_IDS ids plus a suffix for the message when some are left out. */
 function capIds(ids: string[]): { ids: string[]; suffix: string } {
-  if (ids.length <= MAX_NUDGE_IDS) return { ids, suffix: "" };
+  if (ids.length <= MAX_NUDGE_IDS) {
+    return { ids, suffix: "" };
+  }
   const more = ids.length - MAX_NUDGE_IDS;
   return {
     ids: ids.slice(0, MAX_NUDGE_IDS),
@@ -77,7 +79,7 @@ export function buildNudges(
   toolName: (bare: string) => string
 ): Nudge[] {
   const nudges: Nudge[] = [];
-  const since = snapshot.since;
+  const { since } = snapshot;
   const agentIds = new Set(
     snapshot.annotations
       .filter((a) => a.source === "browser-agent")

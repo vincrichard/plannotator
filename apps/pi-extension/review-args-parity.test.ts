@@ -83,10 +83,7 @@ describe("vendored review-args parity", () => {
     // startCodeReviewBrowserSession call site would make the flags silently
     // inert on Pi — precisely the degrade story §9.1 rules out.
     const { readFileSync } = await import("node:fs");
-    const source = readFileSync(
-      new URL("./index.ts", import.meta.url),
-      "utf-8"
-    );
+    const source = readFileSync(new URL("index.ts", import.meta.url), "utf-8");
     expect(source).toContain("defaultBranch: reviewArgs.base");
     expect(source).toContain("diffType: reviewArgs.diffType");
     expect(source).toContain("openStateFromFlags:");

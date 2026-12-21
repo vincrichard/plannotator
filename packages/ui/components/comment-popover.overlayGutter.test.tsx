@@ -21,9 +21,9 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   resetSkillCatalogCache,
@@ -35,8 +35,7 @@ import type { SkillCatalogEntry } from "../utils/skill-references";
 const hasDom = typeof document !== "undefined";
 
 const popoverMod = hasDom ? await import("./comment-popover") : null;
-const CommentPopover =
-  popoverMod?.CommentPopover as (typeof import("./comment-popover"))["CommentPopover"];
+const CommentPopover = popoverMod?.CommentPopover;
 
 const catalog: SkillCatalogEntry[] = [
   {
@@ -52,9 +51,9 @@ let host: HTMLElement | null = null;
 
 async function mountPopover() {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 100, 60, 20)}
@@ -70,7 +69,9 @@ async function mountPopover() {
 }
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   resetSkillCatalogCache();
   setSkillCatalogTransport(async () => catalog);
 });
@@ -78,13 +79,15 @@ beforeEach(() => {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
   resetSkillCatalogCache();
   resetSkillCatalogTransport();
 });
@@ -93,13 +96,17 @@ function textarea(): HTMLTextAreaElement {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
-  if (!el) throw new Error("CommentPopover textarea did not render");
+  if (!el) {
+    throw new Error("CommentPopover textarea did not render");
+  }
   return el;
 }
 
 function overlay(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-skill-ref-overlay]");
-  if (!el) throw new Error("composer overlay did not render");
+  if (!el) {
+    throw new Error("composer overlay did not render");
+  }
   return el;
 }
 
@@ -115,7 +122,9 @@ function stubBox(el: HTMLTextAreaElement, scrollbar: number, border = 0): void {
     configurable: true,
   });
   el.style.paddingRight = "4px"; // stands in for the composer's `px-1`
-  if (border) el.style.border = `${border}px solid black`;
+  if (border) {
+    el.style.border = `${border}px solid black`;
+  }
 }
 
 async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
@@ -124,8 +133,11 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
     "value"
   )?.set;
   await act(async () => {
-    if (setter) setter.call(el, value);
-    else el.value = value;
+    if (setter) {
+      setter.call(el, value);
+    } else {
+      el.value = value;
+    }
     el.selectionStart = el.selectionEnd = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -203,8 +215,7 @@ describe("composer overlay gutter", () => {
           disconnected++;
         }
       }
-      globalThis.ResizeObserver =
-        FakeResizeObserver as unknown as typeof ResizeObserver;
+      globalThis.ResizeObserver = FakeResizeObserver;
       try {
         await mountPopover();
         const el = textarea();
@@ -218,16 +229,13 @@ describe("composer overlay gutter", () => {
         expect(callbacks.length).toBeGreaterThan(0);
         await act(async () => {
           for (const cb of callbacks) {
-            cb(
-              [] as unknown as ResizeObserverEntry[],
-              null as unknown as ResizeObserver
-            );
+            cb([], null);
           }
         });
         expect(overlay().style.paddingRight).toBe("16px");
 
         await act(async () => {
-          root!.unmount();
+          root.unmount();
           root = null;
         });
         expect(disconnected).toBeGreaterThan(0);

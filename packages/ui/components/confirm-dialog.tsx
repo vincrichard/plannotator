@@ -38,20 +38,29 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         event.stopPropagation();
-        if (onConfirm) onConfirm();
-        else onClose();
+        if (onConfirm) {
+          onConfirm();
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
+    return () => {
+      window.removeEventListener("keydown", handleKey);
+    };
   }, [isOpen, onConfirm, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   const iconColors = {
     info: "bg-accent/20 text-accent",
@@ -102,7 +111,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       open={isOpen}
       disablePointerDismissal
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) {
+          onClose();
+        }
       }}
     >
       <DialogContent

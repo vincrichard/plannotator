@@ -32,13 +32,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   DEMO_MESSAGES,
@@ -92,9 +87,14 @@ function decisionLines(): {
   const out: { seq: number; id: string; record: Record<string, any> }[] = [];
   for (const key of readdirSync(projects)) {
     const file = join(projects, key, "decisions.jsonl");
-    if (!existsSync(file)) continue;
-    for (const line of readFileSync(file, "utf8").split("\n"))
-      if (line.trim()) out.push(JSON.parse(line));
+    if (!existsSync(file)) {
+      continue;
+    }
+    for (const line of readFileSync(file, "utf-8").split("\n")) {
+      if (line.trim()) {
+        out.push(JSON.parse(line));
+      }
+    }
   }
   return out;
 }
@@ -102,13 +102,14 @@ function decisionLines(): {
 /** The current snapshot per decision id. */
 function decisionsOnDisk(): Map<string, Record<string, any>> {
   const out = new Map<string, Record<string, any>>();
-  for (const line of decisionLines().sort((a, b) => a.seq - b.seq))
+  for (const line of decisionLines().sort((a, b) => a.seq - b.seq)) {
     out.set(line.id, line.record);
+  }
   return out;
 }
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
@@ -171,7 +172,7 @@ async function expectEyebrowPillsAligned(page: Page): Promise<void> {
     for (const pill of pills.slice(1)) {
       for (const edge of ["top", "bottom", "height"] as const) {
         expect(
-          Math.abs(pill[edge] - pills[0]![edge]),
+          Math.abs(pill[edge] - pills[0][edge]),
           `${edge}: ${JSON.stringify(pills)}`
         ).toBeLessThanOrEqual(0.5);
       }
@@ -206,7 +207,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -219,7 +220,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   const claude = await SimAgent.connect({
     binary,
@@ -254,7 +257,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all([
       world.claude.close().catch(() => {}),
       world.opencode.close().catch(() => {}),
@@ -416,7 +421,7 @@ test('Send records a decision only where the switch is on, and the thread says "
   // On disk: one decision, the switched-on question's, in the card's words.
   const onDisk = [...decisionsOnDisk().values()];
   expect(onDisk).toHaveLength(1);
-  const decision = onDisk[0]!;
+  const decision = onDisk[0];
   expect(decision).toMatchObject({
     text: EDITED,
     reason: `Asked by Claude Code: ${Q1}`,

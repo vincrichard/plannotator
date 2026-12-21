@@ -176,9 +176,13 @@ const TAB_GLYPHS: Partial<Record<string, string>> = {
 };
 
 export function TabGlyph({ harness }: { harness: string }) {
-  if (harness === "codex") return <CodexIcon className="ib-tglyph ib-img" />;
+  if (harness === "codex") {
+    return <CodexIcon className="ib-tglyph ib-img" />;
+  }
   const d = TAB_GLYPHS[harness];
-  if (!d) return null;
+  if (!d) {
+    return null;
+  }
   return (
     <svg
       className="ib-tglyph"
@@ -203,12 +207,13 @@ export function HostMark({
   switch (host) {
     case "claude-code":
     case "claude":
-    case "claude-app":
+    case "claude-app": {
       mark = <ClaudeIcon />;
       break;
+    }
     case "gemini":
     case "zed":
-    case "vscode":
+    case "vscode": {
       mark = (
         <svg
           className="ib-glyph"
@@ -220,20 +225,26 @@ export function HostMark({
         </svg>
       );
       break;
-    case "pi":
+    }
+    case "pi": {
       mark = <PiIcon />;
       break;
-    case "opencode":
+    }
+    case "opencode": {
       mark = <OpenCodeIcon />;
       break;
-    case "codex":
+    }
+    case "codex": {
       mark = <CodexIcon />;
       break;
-    case "cursor":
+    }
+    case "cursor": {
       mark = <CursorIcon />;
       break;
-    default:
+    }
+    default: {
       mark = <Icon name="code" />;
+    }
   }
   return <span className={`ib-mk${big ? " ib-big" : ""}`}>{mark}</span>;
 }

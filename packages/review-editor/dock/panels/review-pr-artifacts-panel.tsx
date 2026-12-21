@@ -29,12 +29,12 @@ import {
 import type { PRArtifact } from "../../utils/pr-artifacts";
 import { useReviewState } from "../review-state-context";
 import {
-  type ArtifactProviderLocation,
   artifactContentProxyUrl,
   injectArtifactBaseUrl,
   rewriteArtifactMarkdownReferences,
   useRemoteArtifactDocument,
 } from "./artifact-document";
+import type { ArtifactProviderLocation } from "./artifact-document";
 import { PRArtifactGallery } from "./pr-artifact-gallery";
 import { PRArtifactIcon } from "./pr-artifact-icon";
 
@@ -75,21 +75,29 @@ function isResolvedArtifact(artifact: PRArtifact): boolean {
 
 function artifactSourceLabel(artifact: PRArtifact): string {
   switch (artifact.provenance.surface) {
-    case "description":
+    case "description": {
       return "PR description";
-    case "comment":
+    }
+    case "comment": {
       return "Comment";
-    case "review":
+    }
+    case "review": {
       return "Review";
-    case "review-thread":
+    }
+    case "review-thread": {
       return "Review thread";
+    }
   }
 }
 
 function formattedTimestamp(artifact: PRArtifact): string | null {
-  if (artifact.provenance.surface === "description") return null;
+  if (artifact.provenance.surface === "description") {
+    return null;
+  }
   const timestamp = Date.parse(artifact.provenance.createdAt);
-  if (Number.isNaN(timestamp)) return null;
+  if (Number.isNaN(timestamp)) {
+    return null;
+  }
   return ARTIFACT_TIMESTAMP_FORMATTER.format(timestamp);
 }
 
@@ -121,7 +129,9 @@ function hiddenStorageKey(prUrl: string): string {
 function readHiddenArtifacts(key: string): Set<string> {
   try {
     const raw = localStorage.getItem(key);
-    if (raw === null) return new Set();
+    if (raw === null) {
+      return new Set();
+    }
     const parsed: unknown = JSON.parse(raw);
     return new Set(
       Array.isArray(parsed)
@@ -196,7 +206,9 @@ function ImageArtifactStage({
         title="Click the image to comment at that point"
         onClick={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
-          if (box.width <= 0 || box.height <= 0) return;
+          if (box.width <= 0 || box.height <= 0) {
+            return;
+          }
           onRequestComment(
             { anchorRect: new DOMRect(event.clientX, event.clientY, 0, 0) },
             {
@@ -218,11 +230,15 @@ function ImageArtifactStage({
           alt={artifact.name}
           className="block max-h-full max-w-full rounded-md object-contain shadow-sm"
           draggable={false}
-          onError={() => setFailedUrl(artifact.url)}
+          onError={() => {
+            setFailedUrl(artifact.url);
+          }}
         />
         {pins.map((note, index) => {
-          const anchor = note.meta.anchor;
-          if (anchor.kind !== "image") return null;
+          const { anchor } = note.meta;
+          if (anchor.kind !== "image") {
+            return null;
+          }
           return (
             <button
               key={note.id}
@@ -301,28 +317,30 @@ function VideoArtifactStage({
         controls
         preload="metadata"
         className="max-h-[calc(100%-4.5rem)] max-w-full rounded-md bg-black shadow-sm"
-        onLoadedMetadata={(event) =>
+        onLoadedMetadata={(event) => {
           setDuration(
             Number.isFinite(event.currentTarget.duration)
               ? event.currentTarget.duration
               : 0
-          )
-        }
-        onTimeUpdate={(event) =>
-          setCurrentTime(event.currentTarget.currentTime)
-        }
-        onError={() => setFailedUrl(artifact.url)}
+          );
+        }}
+        onTimeUpdate={(event) => {
+          setCurrentTime(event.currentTarget.currentTime);
+        }}
+        onError={() => {
+          setFailedUrl(artifact.url);
+        }}
       />
       <div className="flex w-full max-w-3xl items-center gap-2">
         <button
           type="button"
           className="bg-muted/60 text-foreground hover:bg-muted focus-visible:ring-ring inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium focus-visible:ring-2 focus-visible:outline-none"
-          onClick={(event) =>
+          onClick={(event) => {
             onRequestComment(
               { anchorEl: event.currentTarget },
               { kind: "video", timestamp: currentTime }
-            )
-          }
+            );
+          }}
         >
           <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
           Comment at {formatArtifactTimestamp(currentTime)}
@@ -336,8 +354,10 @@ function VideoArtifactStage({
             aria-hidden="true"
           />
           {timestampNotes.map((note, index) => {
-            const anchor = note.meta.anchor;
-            if (anchor.kind !== "video") return null;
+            const { anchor } = note.meta;
+            if (anchor.kind !== "video") {
+              return null;
+            }
             return (
               <button
                 key={note.id}
@@ -349,8 +369,9 @@ function VideoArtifactStage({
                   left: `${Math.min(1, Math.max(0, anchor.timestamp / timelineDuration)) * 100}%`,
                 }}
                 onClick={() => {
-                  if (videoRef.current)
+                  if (videoRef.current) {
                     videoRef.current.currentTime = anchor.timestamp;
+                  }
                   onSelectNote(note.id);
                 }}
               >
@@ -405,7 +426,9 @@ function AnnotatableMarkdownStage({
     }
     const ids = new Set(annotations.map((annotation) => annotation.id));
     for (const id of previousIdsRef.current) {
-      if (!ids.has(id)) hook.removeHighlight(id);
+      if (!ids.has(id)) {
+        hook.removeHighlight(id);
+      }
     }
     hook.applyAnnotations(annotations);
     previousIdsRef.current = ids;
@@ -569,7 +592,7 @@ function ArtifactStage({
 }): React.JSX.Element {
   switch (artifact.kind) {
     case "image":
-    case "gif":
+    case "gif": {
       return (
         <ImageArtifactStage
           artifact={artifact}
@@ -579,7 +602,8 @@ function ArtifactStage({
           onSelectNote={onSelectAnnotation}
         />
       );
-    case "video":
+    }
+    case "video": {
       return (
         <VideoArtifactStage
           artifact={artifact}
@@ -588,7 +612,8 @@ function ArtifactStage({
           onSelectNote={onSelectAnnotation}
         />
       );
-    case "markdown":
+    }
+    case "markdown": {
       return (
         <MarkdownArtifactStage
           artifact={artifact}
@@ -600,7 +625,8 @@ function ArtifactStage({
           onAskAI={onAskAI}
         />
       );
-    case "html":
+    }
+    case "html": {
       return (
         <HtmlArtifactStage
           artifact={artifact}
@@ -612,6 +638,7 @@ function ArtifactStage({
           onAskAI={onAskAI}
         />
       );
+    }
   }
 }
 
@@ -654,7 +681,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
       : readHiddenArtifacts(storageKey);
 
   useEffect(() => {
-    if (hiddenState.key !== storageKey) return;
+    if (hiddenState.key !== storageKey) {
+      return;
+    }
     try {
       localStorage.setItem(storageKey, JSON.stringify([...hiddenState.ids]));
     } catch {
@@ -690,7 +719,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
       ...commentAnnotations,
     ]) {
       const artifactId = annotation.artifact?.artifactId;
-      if (artifactId) counts.set(artifactId, (counts.get(artifactId) ?? 0) + 1);
+      if (artifactId) {
+        counts.set(artifactId, (counts.get(artifactId) ?? 0) + 1);
+      }
     }
     return counts;
   }, [commentAnnotations, descriptionAnnotations]);
@@ -698,7 +729,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
     hiddenIds.has(artifact.id)
   ).length;
 
-  useEffect(() => setPendingComment(null), [selected?.id]);
+  useEffect(() => {
+    setPendingComment(null);
+  }, [selected?.id]);
 
   useEffect(() => {
     if (
@@ -733,7 +766,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
 
   const selectedIsDescription = selected?.provenance.surface === "description";
   const artifactNotes = useMemo<ArtifactNote[]>(() => {
-    if (selected === null) return [];
+    if (selected === null) {
+      return [];
+    }
     if (selectedIsDescription) {
       return descriptionAnnotations
         .filter(
@@ -769,7 +804,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
   ]);
 
   const documentAnnotations = useMemo<Annotation[]>(() => {
-    if (selected === null) return [];
+    if (selected === null) {
+      return [];
+    }
     if (selectedIsDescription) {
       return descriptionAnnotations.filter(
         (annotation) =>
@@ -869,9 +906,13 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
     text: string,
     documentAnnotation?: Annotation
   ): void => {
-    if (selected === null) return;
+    if (selected === null) {
+      return;
+    }
     const meta = artifactMeta(anchor);
-    if (meta === null) return;
+    if (meta === null) {
+      return;
+    }
     if (selected.provenance.surface === "description") {
       const now = Date.now();
       onAddDescriptionAnnotation({
@@ -900,7 +941,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
   };
 
   const stepSelection = (direction: -1 | 1): void => {
-    if (visibleArtifacts.length === 0) return;
+    if (visibleArtifacts.length === 0) {
+      return;
+    }
     const currentIndex = selected
       ? visibleArtifacts.findIndex((artifact) => artifact.id === selected.id)
       : -1;
@@ -909,14 +952,16 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
       Math.max(0, currentIndex + direction)
     );
     const next = visibleArtifacts[nextIndex];
-    if (next) setSelectedId(next.id);
+    if (next) {
+      setSelectedId(next.id);
+    }
   };
 
   return (
     <div
       className="bg-background flex h-full min-w-0"
       onKeyDown={(event) => {
-        const target = event.target;
+        const { target } = event;
         const isArrowKey =
           event.key === "ArrowDown" ||
           event.key === "ArrowRight" ||
@@ -925,10 +970,13 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
         if (
           target instanceof HTMLElement &&
           (target.tagName === "INPUT" || target.tagName === "TEXTAREA")
-        )
+        ) {
           return;
+        }
         if (target instanceof HTMLElement && target.tagName === "VIDEO") {
-          if (isArrowKey) event.stopPropagation();
+          if (isArrowKey) {
+            event.stopPropagation();
+          }
           return;
         }
         if (event.key === "ArrowDown" || event.key === "ArrowRight") {
@@ -955,7 +1003,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
               <button
                 type="button"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-[10px] font-medium focus-visible:ring-2 focus-visible:outline-none"
-                onClick={() => setHidden(() => new Set())}
+                onClick={() => {
+                  setHidden(() => new Set());
+                }}
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Restore{" "}
                 {hiddenCatalogCount}
@@ -966,7 +1016,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
                 <input
                   type="checkbox"
                   checked={hideResolved}
-                  onChange={(event) => setHideResolved(event.target.checked)}
+                  onChange={(event) => {
+                    setHideResolved(event.target.checked);
+                  }}
                   className="accent-primary h-3 w-3"
                 />
                 Hide resolved
@@ -979,7 +1031,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
             type="button"
             aria-current={selectedId === null ? "page" : undefined}
             className={`focus-visible:ring-ring mb-2 flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset ${selectedId === null ? "bg-primary/12 text-foreground" : "text-muted-foreground hover:bg-muted/65 hover:text-foreground"}`}
-            onClick={() => setSelectedId(null)}
+            onClick={() => {
+              setSelectedId(null);
+            }}
           >
             <span className="flex h-7 w-7 items-center justify-center">
               <LayoutGrid className="h-4 w-4" aria-hidden="true" />
@@ -1009,7 +1063,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
                       <button
                         type="button"
                         aria-current={active ? "true" : undefined}
-                        onClick={() => setSelectedId(artifact.id)}
+                        onClick={() => {
+                          setSelectedId(artifact.id);
+                        }}
                         className="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-2 rounded-l-md px-2 text-left focus-visible:z-10 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                       >
                         <PRArtifactIcon kind={artifact.kind} />
@@ -1050,12 +1106,12 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
                         aria-label={`Hide ${artifact.name}`}
                         title="Hide artifact"
                         className={`text-muted-foreground/55 hover:bg-muted hover:text-foreground focus-visible:ring-ring flex min-h-11 w-11 shrink-0 items-center justify-center rounded-r-md transition-opacity duration-150 focus-visible:z-10 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none ${active ? "opacity-70" : "opacity-0 group-focus-within:opacity-55 group-hover:opacity-55"}`}
-                        onClick={() =>
+                        onClick={() => {
                           setHidden((ids) => {
                             ids.add(artifact.id);
                             return ids;
-                          })
-                        }
+                          });
+                        }}
                       >
                         <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -1072,7 +1128,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
                 <button
                   type="button"
                   className="text-foreground hover:bg-muted mt-2 min-h-10 rounded-md px-3"
-                  onClick={() => setHidden(() => new Set())}
+                  onClick={() => {
+                    setHidden(() => new Set());
+                  }}
                 >
                   Restore hidden artifacts
                 </button>
@@ -1122,13 +1180,13 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
               <button
                 type="button"
                 className="bg-muted/55 text-foreground hover:bg-muted focus-visible:ring-ring inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-[10px] font-medium focus-visible:ring-2 focus-visible:outline-none"
-                onClick={(event) =>
+                onClick={(event) => {
                   setPendingComment({
                     artifactId: selected.id,
                     anchorEl: event.currentTarget,
                     anchor: { kind: "page" },
-                  })
-                }
+                  });
+                }}
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />{" "}
                 Add note
@@ -1159,20 +1217,20 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
                 documentAnnotations={documentAnnotations}
                 selectedAnnotationId={selectedAnnotationId}
                 pending={pendingComment}
-                onAddDocumentAnnotation={(annotation) =>
+                onAddDocumentAnnotation={(annotation) => {
                   addArtifactAnnotation(
                     documentAnchorFromAnnotation(annotation),
                     annotation.text ?? "",
                     annotation
-                  )
-                }
-                onRequestComment={(target, anchor) =>
+                  );
+                }}
+                onRequestComment={(target, anchor) => {
                   setPendingComment({
                     artifactId: selected.id,
                     ...target,
                     anchor,
-                  })
-                }
+                  });
+                }}
                 onSelectAnnotation={selectAnnotation}
                 onAskAI={
                   selectedIsDescription
@@ -1219,7 +1277,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
               addArtifactAnnotation(pendingComment.anchor, text);
               setPendingComment(null);
             }}
-            onClose={() => setPendingComment(null)}
+            onClose={() => {
+              setPendingComment(null);
+            }}
             onAskAI={
               selectedIsDescription ? onAskAIForDescription : onAskAIForComment
             }

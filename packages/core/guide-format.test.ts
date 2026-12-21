@@ -14,8 +14,8 @@ import {
   parseGuideSnapshotJson,
   readEmbeddedGuideSnapshot,
   renderGuideFallbackHtml,
-  type GuideSnapshotV1,
 } from "./guide-format";
+import type { GuideSnapshotV1 } from "./guide-format";
 import {
   FIXTURE_PATCH_TS_JSON,
   FIXTURE_V1_FOCUSED,
@@ -52,9 +52,12 @@ function snapshotFromHtml(html: string): GuideSnapshotV1 {
     },
   };
   const parsed = readEmbeddedGuideSnapshot(doc);
-  if (!parsed) throw new Error("snapshot script missing");
-  if (!parsed.ok)
+  if (!parsed) {
+    throw new Error("snapshot script missing");
+  }
+  if (!parsed.ok) {
     throw new Error(`${parsed.error.path}: ${parsed.error.message}`);
+  }
   return parsed.value;
 }
 
@@ -77,7 +80,7 @@ describe("compatibility: every shipped fixture parses with the current parser", 
 });
 
 describe("parseGuideSnapshot rejects what it must", () => {
-  const cases: Array<[string, (s: any) => void, string]> = [
+  const cases: [string, (s: any) => void, string][] = [
     ["unknown top-level field", (s) => (s.annotations = []), "$"],
     ["unknown guide field", (s) => (s.guide.saved = true), "$.guide"],
     [
@@ -115,7 +118,9 @@ describe("parseGuideSnapshot rejects what it must", () => {
       mutate(s);
       const parsed = parseGuideSnapshot(s);
       expect(parsed.ok).toBe(false);
-      if (!parsed.ok) expect(parsed.error.path).toBe(path);
+      if (!parsed.ok) {
+        expect(parsed.error.path).toBe(path);
+      }
     });
   }
 
@@ -132,7 +137,9 @@ describe("parseGuideSnapshot rejects what it must", () => {
   test("invalid JSON text is a parse error, not a throw", () => {
     const parsed = parseGuideSnapshotJson("{nope");
     expect(parsed.ok).toBe(false);
-    if (!parsed.ok) expect(parsed.error.path).toBe("$");
+    if (!parsed.ok) {
+      expect(parsed.error.path).toBe("$");
+    }
   });
 });
 
@@ -200,10 +207,10 @@ describe("createGuideHtml", () => {
     const code = (ref: GuideDiffRef) => {
       const s = structuredClone(FIXTURE_V1_FOCUSED);
       s.review.rawPatch = edit("a.ts") + mail + move + mail + edit("b.ts");
-      s.guide.sections = [{ ...s.guide.sections[0]!, diffs: [ref] }];
+      s.guide.sections = [{ ...s.guide.sections[0], diffs: [ref] }];
       return /<pre class="pgr-code">(.*?)<\/pre>/s.exec(
         renderGuideFallbackHtml(s)
-      )![1]!;
+      )![1];
     };
     const whole = code({ id: "b1", file: "a.ts", summary: "" });
     expect(
@@ -253,7 +260,7 @@ describe("createGuideHtml", () => {
       escapeJsonForHtmlScript(JSON.stringify(FIXTURE_V1_LOCAL))
     ).byteLength;
     const overhead = new TextEncoder().encode(html).byteLength - snapshotBytes;
-    expect(overhead).toBeLessThan(6_000);
+    expect(overhead).toBeLessThan(6000);
   });
 
   test("refuses a non-https viewer base (except http localhost)", () => {

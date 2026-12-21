@@ -22,7 +22,9 @@ export function useCallFlowAnalysis(
 ): CallFlowAnalysisController {
   const [state, setState] = useState<CallFlowAnalysisState>({ status: "idle" });
   const [attempt, setAttempt] = useState(0);
-  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  const retry = useCallback(() => {
+    setAttempt((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     if (!available || !snapshotId) {
@@ -40,7 +42,9 @@ export function useCallFlowAnalysis(
         return payload;
       })
       .then((payload) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
         setState(
           payload.status === "ok"
             ? { status: "ready", data: payload }
@@ -48,13 +52,17 @@ export function useCallFlowAnalysis(
         );
       })
       .catch((error) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
         setState({
           status: "error",
           error: error instanceof Error ? error : new Error(String(error)),
         });
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+    };
   }, [attempt, available, snapshotId]);
 
   return { state, retry };

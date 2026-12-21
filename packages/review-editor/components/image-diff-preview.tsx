@@ -7,9 +7,11 @@ import {
   formatImageBytes,
   peekReviewImage,
   retainReviewImageUrl,
-  type ReviewImageData,
-  type ReviewImageError,
-  type ReviewImageSide,
+} from "../utils/review-image";
+import type {
+  ReviewImageData,
+  ReviewImageError,
+  ReviewImageSide,
 } from "../utils/review-image";
 
 /**
@@ -64,24 +66,33 @@ function initialState(
 
 function describeError(error: ReviewImageError): string {
   switch (error.reason) {
-    case "lfs-pointer":
+    case "lfs-pointer": {
       return "the file is stored in Git LFS";
-    case "not-image":
+    }
+    case "not-image": {
       return "not a recognized image format";
-    case "decode":
+    }
+    case "decode": {
       return "the image could not be decoded";
-    case "too-large":
-      if (error.width && error.height)
+    }
+    case "too-large": {
+      if (error.width && error.height) {
         return `${error.width} × ${error.height} px is over the preview limit`;
+      }
       return `larger than ${MAX_REVIEW_IMAGE_PREVIEW_LABEL}${error.bytes ? ` (${formatImageBytes(error.bytes)})` : ""}`;
-    case "missing":
+    }
+    case "missing": {
       return "the file could not be found at this version";
-    case "stale":
+    }
+    case "stale": {
       return "the diff changed; refresh the review";
-    case "network":
+    }
+    case "network": {
       return "the server could not be reached";
-    default:
+    }
+    default: {
       return "the file could not be loaded";
+    }
   }
 }
 
@@ -130,7 +141,9 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
   );
   useEffect(() => {
     const el = rootRef.current;
-    if (visible || !el || typeof IntersectionObserver === "undefined") return;
+    if (visible || !el || typeof IntersectionObserver === "undefined") {
+      return;
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -141,7 +154,9 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
       { rootMargin: "200px 0px" }
     );
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [visible]);
 
   // Keep every URL this card shows alive until it unmounts, even if the cache
@@ -159,7 +174,9 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
 
   const sidesKey = sides.join(",");
   useEffect(() => {
-    if (!snapshotId || !visible) return;
+    if (!snapshotId || !visible) {
+      return;
+    }
     const controller = new AbortController();
     for (const side of sidesKey.split(",") as ReviewImageSide[]) {
       const cached = peekReviewImage(snapshotId, filePath, side);
@@ -174,7 +191,9 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
       setStates((prev) => ({ ...prev, [side]: { state: "loading" } }));
       fetchReviewImage(snapshotId, filePath, side, controller.signal)
         .then((result) => {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted) {
+            return;
+          }
           setStates((prev) => ({
             ...prev,
             [side]: result.ok
@@ -186,7 +205,9 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
           // Aborted on unmount / snapshot change: nothing to update.
         });
     }
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+    };
   }, [snapshotId, filePath, sidesKey, visible]);
 
   const sideStates = sides.map((side) => ({ side, ...states[side] }));
@@ -252,8 +273,9 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
     ? "preview"
     : "fallback";
   if (mode === "preview" && errors.length === sides.length) {
-    if (errors.every((e) => e.error.reason === "not-image")) mode = "fallback";
-    else if (
+    if (errors.every((e) => e.error.reason === "not-image")) {
+      mode = "fallback";
+    } else if (
       tooLargeFallback &&
       errors.every((e) => e.error.reason === "too-large" && !e.error.width)
     ) {
@@ -267,24 +289,34 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
   const lastHeight = useRef<number>(-1);
   useLayoutEffect(() => {
     const el = rootRef.current;
-    if (!el || !onHeightChange) return;
+    if (!el || !onHeightChange) {
+      return;
+    }
     const report = () => {
-      const height = el.getBoundingClientRect().height;
+      const { height } = el.getBoundingClientRect();
       if (height !== lastHeight.current) {
         lastHeight.current = height;
         onHeightChange();
       }
     };
     report();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
     const observer = new ResizeObserver(report);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
-  if (mode === "fallback") return <>{fallback}</>;
-  if (mode === "too-large") return <>{tooLargeFallback}</>;
+  if (mode === "fallback") {
+    return <>{fallback}</>;
+  }
+  if (mode === "too-large") {
+    return <>{tooLargeFallback}</>;
+  }
 
   const before = loaded.find((s) => s.side === "old")?.image;
   const after = loaded.find((s) => s.side === "new")?.image;
@@ -345,15 +377,15 @@ export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
                   }));
                 }
               }}
-              onError={() =>
+              onError={() => {
                 setStates((prev) => ({
                   ...prev,
                   [side]: {
                     state: "error",
                     error: { status: 200, reason: "decode" },
                   },
-                }))
-              }
+                }));
+              }}
             />
           )}
           {state.state === "error" && (

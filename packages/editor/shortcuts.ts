@@ -16,8 +16,8 @@ import {
   inputMethodShortcuts,
   viewerShortcuts,
   vimSelectionShortcuts,
-  type ShortcutSurface,
 } from "@plannotator/ui/shortcuts";
+import type { ShortcutSurface } from "@plannotator/ui/shortcuts";
 
 export const planEditorShortcuts = defineShortcutScope({
   id: "plan-editor",

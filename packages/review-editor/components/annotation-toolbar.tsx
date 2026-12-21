@@ -3,8 +3,8 @@ import { useDraggable } from "@plannotator/ui/hooks/use-draggable";
 import {
   hasPrimaryCoarsePointer,
   useVisibleViewportBounds,
-  type VisibleViewportBounds,
 } from "@plannotator/ui/hooks/use-viewport-environment";
+import type { VisibleViewportBounds } from "@plannotator/ui/hooks/use-viewport-environment";
 import type {
   ConventionalLabel,
   ConventionalDecoration,
@@ -13,7 +13,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { AIChatEntry } from "../hooks/use-ai-chat";
-import { ToolbarState } from "../hooks/use-annotation-toolbar";
+import type { ToolbarState } from "../hooks/use-annotation-toolbar";
 import { useReviewDiscussions } from "../hooks/use-review-discussions";
 import { useTabIndent } from "../hooks/use-tab-indent";
 import {
@@ -21,10 +21,8 @@ import {
   formatTokenContext,
 } from "../utils/format-line-range";
 import { AskAIInput } from "./ask-ai-input";
-import {
-  ConventionalLabelPicker,
-  type LabelDef,
-} from "./conventional-label-picker";
+import { ConventionalLabelPicker } from "./conventional-label-picker";
+import type { LabelDef } from "./conventional-label-picker";
 import { QuestionMarkIcon } from "./question-mark-icon";
 
 interface AnnotationToolbarProps {
@@ -162,7 +160,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
   // already applied can never feed back into the next measurement.
   useLayoutEffect(() => {
     const element = toolbarRef.current;
-    if (!element) return;
+    if (!element) {
+      return;
+    }
     const measured = Math.max(element.scrollHeight, element.offsetHeight);
     setToolbarHeight((previous) =>
       previous === measured ? previous : measured
@@ -193,18 +193,26 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     setSendingQuestion(true);
     try {
       const sent = await onAskAI?.(question);
-      if (sent === false) return false;
+      if (sent === false) {
+        return false;
+      }
       setCommentText("");
-      if (discussions?.supported) onCancel();
-      else setAskAIMode(true);
+      if (discussions?.supported) {
+        onCancel();
+      } else {
+        setAskAIMode(true);
+      }
       return true;
     } finally {
       setSendingQuestion(false);
     }
   };
   const handleAskAIClick = () => {
-    if (commentText.trim()) void handleAskAISubmit(commentText.trim());
-    else setAskAIMode(true);
+    if (commentText.trim()) {
+      void handleAskAISubmit(commentText.trim());
+    } else {
+      setAskAIMode(true);
+    }
   };
 
   const handleAskAIClose = () => {
@@ -263,7 +271,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
           isLoading={isAILoading || sendingQuestion}
           aiHistory={aiHistoryMessages}
           onViewResponse={onViewAIResponse}
-          onSwitchToComment={() => setAskAIMode(false)}
+          onSwitchToComment={() => {
+            setAskAIMode(false);
+          }}
           dragHandleProps={dragHandleProps}
         />
       ) : (
@@ -287,7 +297,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
             </span>
             <div className="flex items-center gap-1">
               <button
-                onClick={() => setShowCommentModal(true)}
+                onClick={() => {
+                  setShowCommentModal(true);
+                }}
                 className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-1 transition-colors"
                 title="Expand comment"
                 aria-label="Expand comment"
@@ -329,7 +341,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
           <textarea
             data-pn-mobile-editable="true"
             value={commentText}
-            onChange={(e) => setCommentText(e.target.value)}
+            onChange={(e) => {
+              setCommentText(e.target.value);
+            }}
             placeholder="Leave feedback..."
             className="bg-muted focus:ring-primary/50 placeholder:text-muted-foreground max-h-[calc(var(--pn-viewport-height,100vh)-16rem)] min-h-[4.5rem] w-full resize-y rounded-lg border-0 px-3 py-2 text-xs leading-6 focus:ring-1 focus:outline-none"
             rows={3}
@@ -356,7 +370,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
                   Suggested code
                 </span>
                 <button
-                  onClick={() => setShowCodeModal(true)}
+                  onClick={() => {
+                    setShowCodeModal(true);
+                  }}
                   className="hover:bg-muted text-muted-foreground hover:text-foreground rounded p-0.5 transition-colors"
                   title="Expand editor"
                 >
@@ -378,7 +394,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
               <textarea
                 ref={suggestedCodeRef}
                 value={suggestedCode}
-                onChange={(e) => setSuggestedCode(e.target.value)}
+                onChange={(e) => {
+                  setSuggestedCode(e.target.value);
+                }}
                 placeholder="Enter code suggestion..."
                 className="suggested-code-input"
                 rows={4}

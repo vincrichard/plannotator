@@ -56,10 +56,11 @@ function fakePi() {
   };
   const ctx = {
     get mode() {
-      if (!alive)
+      if (!alive) {
         throw new Error(
           "This extension ctx is stale after session replacement or reload."
         );
+      }
       return "tui";
     },
     isIdle: () => idle,
@@ -69,7 +70,9 @@ function fakePi() {
     },
   };
   const emit = (event: string, payload: unknown) => {
-    for (const handler of handlers.get(event) ?? []) handler(payload, ctx);
+    for (const handler of handlers.get(event) ?? []) {
+      handler(payload, ctx);
+    }
   };
   return {
     pi,
@@ -139,7 +142,7 @@ function fakePi() {
 }
 
 function sink() {
-  const calls: Array<[string, ...unknown[]]> = [];
+  const calls: [string, ...unknown[]][] = [];
   return {
     calls,
     sink: {
@@ -305,8 +308,9 @@ describe("Pi session bridge", () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(out.calls).toEqual([]);
     host.setIdle(true);
-    for (let i = 0; i < 40 && out.calls.length === 0; i++)
+    for (let i = 0; i < 40 && out.calls.length === 0; i++) {
       await new Promise((resolve) => setTimeout(resolve, 25));
+    }
     expect(out.calls).toEqual([["error", "failed", "bad request"]]);
     expect(hub.hasActiveAsk).toBe(false);
   });
@@ -327,8 +331,9 @@ describe("Pi session bridge", () => {
     expect(out.calls).toEqual([]);
     // The turn ends without ever reading it (e.g. the user aborted it in Pi).
     host.setIdle(true);
-    for (let i = 0; i < 40 && out.calls.length === 0; i++)
+    for (let i = 0; i < 40 && out.calls.length === 0; i++) {
       await new Promise((resolve) => setTimeout(resolve, 10));
+    }
     expect(out.calls.map((call) => call.slice(0, 2))).toEqual([
       ["error", "failed"],
     ]);
@@ -613,11 +618,13 @@ describe("Pi session bridge", () => {
     });
     const messages: AIMessage[] = [];
     const done = (async () => {
-      for await (const message of session.query("What did you mean?"))
+      for await (const message of session.query("What did you mean?")) {
         messages.push(message);
+      }
     })();
-    while (host.sent.length === 0)
+    while (host.sent.length === 0) {
       await new Promise((resolve) => setTimeout(resolve, 2));
+    }
     host.startTurn(host.sent[0].message.details!.askId!);
     host.assistantText("I meant ");
     host.nextTurn();
@@ -665,14 +672,16 @@ describe("Pi session bridge", () => {
     const done = (async () => {
       for await (const message of session.query("What did you mean?", {
         busyPolicy: "wait",
-      }))
+      })) {
         messages.push(message);
+      }
     })();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(host.sent).toHaveLength(0);
     host.setIdle(true);
-    while (host.sent.length === 0)
+    while (host.sent.length === 0) {
       await new Promise((resolve) => setTimeout(resolve, 2));
+    }
     const text = host.sent[0].message.content as string;
     expect(text.startsWith(SESSION_ASK_HEADER)).toBe(true);
     expect(text).toContain("your last message");
@@ -702,7 +711,9 @@ describe("Pi annotate server with Ask this session", () => {
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "pn-pi-session-ask-"));
-    for (const key of keys) saved[key] = process.env[key];
+    for (const key of keys) {
+      saved[key] = process.env[key];
+    }
     delete process.env.PLANNOTATOR_PORT;
     delete process.env.PLANNOTATOR_AI;
     process.env.PLANNOTATOR_REMOTE = "0";
@@ -713,8 +724,11 @@ describe("Pi annotate server with Ask this session", () => {
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
     for (const key of keys) {
-      if (saved[key] === undefined) delete process.env[key];
-      else process.env[key] = saved[key];
+      if (saved[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = saved[key];
+      }
     }
   });
 
@@ -736,11 +750,11 @@ describe("Pi annotate server with Ask this session", () => {
       const caps = (await (
         await fetch(`${server.url}/api/ai/capabilities`)
       ).json()) as {
-        providers: Array<{
+        providers: {
           id: string;
           label?: string;
           sessionBridge?: { host: string; status: string };
-        }>;
+        }[];
       };
       const offered = caps.providers.find((p) => p.sessionBridge);
       expect(offered?.label).toBe("Ask this session · Pi");
@@ -781,9 +795,9 @@ describe("Pi annotate server with Ask this session", () => {
               res.on("data", (chunk) => {
                 body += chunk;
               });
-              res.on("end", () =>
-                resolve({ status: res.statusCode ?? 0, body })
-              );
+              res.on("end", () => {
+                resolve({ status: res.statusCode ?? 0, body });
+              });
             }
           );
           req.on("error", reject);
@@ -802,8 +816,9 @@ describe("Pi annotate server with Ask this session", () => {
         method: "POST",
         body: JSON.stringify({ sessionId, prompt: "Is the title right?" }),
       });
-      while (host.sent.length === 0)
+      while (host.sent.length === 0) {
         await new Promise((resolve) => setTimeout(resolve, 2));
+      }
       expect(host.sent[0].message.content).toContain(file);
       host.startTurn(host.sent[0].message.details!.askId!);
       host.assistantText("Yes.");
@@ -820,8 +835,9 @@ describe("Pi annotate server with Ask this session", () => {
       })
         .then((r) => r.text())
         .catch(() => "");
-      while (host.sent.length === 1)
+      while (host.sent.length === 1) {
         await new Promise((resolve) => setTimeout(resolve, 2));
+      }
       host.startTurn(host.sent[1].message.details!.askId!);
       server.stop();
       await new Promise((resolve) => setTimeout(resolve, 20));

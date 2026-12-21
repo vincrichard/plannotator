@@ -67,7 +67,9 @@ export function buildSelectionActionElement(
   // Suppress the default mousedown so clicking the action doesn't blur the
   // editor and collapse the selection we're about to read (same trick as
   // Pierre's own selection-action demo).
-  button.addEventListener("mousedown", (event) => event.preventDefault());
+  button.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+  });
   button.addEventListener("click", () => {
     onMakeAnnotation(button.getBoundingClientRect());
   });

@@ -34,7 +34,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { InboxApp } = (
@@ -50,7 +51,7 @@ const SERVER_SCRIPT = resolve(
 let child: ReturnType<typeof Bun.spawn> | null = null;
 let port = 0;
 /** One seeded project per test: the window keeps the first server session it saw, so every test shares one server. */
-type World = {
+interface World {
   project: string;
   stopped: string;
   waiting: string;
@@ -62,7 +63,7 @@ type World = {
   pickedUpdate: string;
   filed: string;
   attachment: string;
-};
+}
 let worlds: World[] = [];
 let ids: World = {
   project: "",
@@ -104,16 +105,18 @@ function loopback(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () =>
+        res.on("end", () => {
           done({
             status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf8"),
-          })
-        );
+            text: Buffer.concat(chunks).toString("utf-8"),
+          });
+        });
       }
     );
     req.on("error", fail);
-    if (body) req.write(body);
+    if (body) {
+      req.write(body);
+    }
     req.end();
   });
 }
@@ -121,7 +124,9 @@ function loopback(
 const TESTS = 4;
 
 beforeAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   dir = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-fileback-dom-"))
   );
@@ -153,7 +158,9 @@ beforeAll(async () => {
   let line = "";
   while (!line.includes("\n")) {
     const { value, done } = await reader.read();
-    if (done) throw new Error("the Inbox did not start");
+    if (done) {
+      throw new Error("the Inbox did not start");
+    }
     line += new TextDecoder().decode(value);
   }
   reader.releaseLock();
@@ -166,16 +173,22 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   child?.kill();
   await child?.exited;
   child = null;
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) {
+    rmSync(dir, { recursive: true, force: true });
+  }
   dir = null;
 });
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   ids = worlds.shift()!;
   savedFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -198,7 +211,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -218,7 +233,9 @@ async function settle(ms = 40) {
 /** Act until `check` holds (the window's reads go to another process), or fail after 5 s. */
 async function until(check: () => boolean | Promise<boolean>, what: string) {
   for (let i = 0; i < 100; i++) {
-    if (await check()) return;
+    if (await check()) {
+      return;
+    }
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
@@ -229,7 +246,7 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 async function renderApp(hash = "") {
   window.location.hash = hash;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(<InboxApp />);
@@ -272,7 +289,9 @@ test.skipIf(!hasDom)(
     expect(closeThread(el)).toBeNull();
     expect(el.querySelector("[data-stack-back]")).toBeNull();
 
-    await act(async () => back(el)!.click());
+    await act(async () => {
+      back(el)!.click();
+    });
     await until(
       () =>
         el.querySelector(".ib-view") === null &&
@@ -313,7 +332,9 @@ test.skipIf(!hasDom)(
     const name = back(el)!.textContent?.trim() ?? "";
     expect(name).toMatch(/^billing-\d+$/);
     expect(back(el)!.getAttribute("aria-label")).toBe(`Back to ${name}`);
-    await act(async () => back(el)!.click());
+    await act(async () => {
+      back(el)!.click();
+    });
     await until(() => listRow(el, ids.filed) !== null, "the project list back");
     expect(window.location.hash).toContain(`project=${ids.project}`);
     await until(
@@ -336,29 +357,33 @@ test.skipIf(!hasDom)(
     popover.setAttribute("data-comment-popover", "");
     const area = document.createElement("textarea");
     area.value = "Not saved yet";
-    popover.appendChild(area);
-    document.body.appendChild(popover);
+    popover.append(area);
+    document.body.append(popover);
     try {
-      await act(async () => back(el)!.click());
+      await act(async () => {
+        back(el)!.click();
+      });
       await until(
         () => el.querySelector("[data-step-guard]") !== null,
         "the question row"
       );
-      await act(async () =>
-        el.querySelector<HTMLButtonElement>("[data-guard-keep]")!.click()
-      );
+      await act(async () => {
+        el.querySelector<HTMLButtonElement>("[data-guard-keep]")!.click();
+      });
       await settle();
       expect(el.querySelector(".ib-view")).not.toBeNull();
       expect(window.location.hash).toContain("file=");
       // Discard goes on: the file closes and the list comes back.
-      await act(async () => back(el)!.click());
+      await act(async () => {
+        back(el)!.click();
+      });
       await until(
         () => el.querySelector("[data-step-guard]") !== null,
         "the question row again"
       );
-      await act(async () =>
-        el.querySelector<HTMLButtonElement>("[data-guard-discard]")!.click()
-      );
+      await act(async () => {
+        el.querySelector<HTMLButtonElement>("[data-guard-discard]")!.click();
+      });
       await until(
         () =>
           el.querySelector(".ib-view") === null &&

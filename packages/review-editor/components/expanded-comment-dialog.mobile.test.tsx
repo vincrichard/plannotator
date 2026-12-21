@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const dialogModule = hasDom ? await import("./expanded-comment-dialog") : null;
@@ -14,18 +14,24 @@ let root: Root | null = null;
 
 async function mount(ui: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => root?.render(ui));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe("ExpandedCommentDialog mobile composition", () => {
@@ -34,7 +40,7 @@ describe("ExpandedCommentDialog mobile composition", () => {
     async () => {
       const trigger = document.createElement("button");
       trigger.textContent = "Line 12";
-      document.body.appendChild(trigger);
+      document.body.append(trigger);
       trigger.focus();
 
       let suggestionOpens = 0;
@@ -76,9 +82,9 @@ describe("ExpandedCommentDialog mobile composition", () => {
         document.querySelector('button[aria-label="Collapse expanded comment"]')
       ).toBeNull();
       expect(document.activeElement).not.toBe(textarea);
-      const suggestButton = Array.from(
-        document.querySelectorAll("button")
-      ).find((button) => button.textContent?.trim() === "Suggest code");
+      const suggestButton = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === "Suggest code"
+      );
       expect(suggestButton).not.toBeNull();
       await act(async () => suggestButton?.click());
       expect(suggestionOpens).toBe(1);

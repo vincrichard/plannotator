@@ -7,8 +7,10 @@ import {
   createGuideHtml,
   guideExportFilename,
   parseGuideSnapshot,
-  type GuideSnapshot,
-  type GuideViewerAssets,
+} from "@plannotator/core/guide-format";
+import type {
+  GuideSnapshot,
+  GuideViewerAssets,
 } from "@plannotator/core/guide-format";
 /**
  * The hosted side of the portable viewer: what changes when the page came from
@@ -55,7 +57,9 @@ export function readHostedPage(doc: Document): HostedPageInfo {
 /** The key an encrypted link carries in its fragment (`#key=...`), or null. */
 export function readShareKey(hash: string): string | null {
   const fragment = hash.startsWith("#") ? hash.slice(1) : hash;
-  if (!fragment) return null;
+  if (!fragment) {
+    return null;
+  }
   const key = new URLSearchParams(fragment).get(GUIDE_SHARE_KEY_PARAM)?.trim();
   return key ? key : null;
 }
@@ -83,12 +87,14 @@ export async function loadHostedEncryptedSnapshot(
   payloadUrl: string,
   hash: string,
   fetchImpl: typeof fetch = fetch,
-  baseUrl: string | undefined = typeof document !== "undefined"
-    ? document.baseURI
-    : undefined
+  baseUrl: string | undefined = typeof document === "undefined"
+    ? undefined
+    : document.baseURI
 ): Promise<HostedLoadResult> {
   const key = readShareKey(hash);
-  if (!key) return { kind: "missing-key" };
+  if (!key) {
+    return { kind: "missing-key" };
+  }
 
   let body: string;
   try {
@@ -99,13 +105,16 @@ export async function loadHostedEncryptedSnapshot(
       mode: "cors",
       credentials: "omit",
     });
-    if (!response.ok)
+    if (!response.ok) {
       return {
         kind: "unavailable",
         detail: `${response.status} ${response.statusText}`.trim(),
       };
+    }
     body = (await response.text()).trim();
-    if (!body) return { kind: "unavailable", detail: "empty payload" };
+    if (!body) {
+      return { kind: "unavailable", detail: "empty payload" };
+    }
   } catch (error) {
     return {
       kind: "unavailable",
@@ -137,12 +146,13 @@ export async function loadHostedEncryptedSnapshot(
     };
   }
   const parsed = parseGuideSnapshot(value);
-  if (parsed.ok === false)
+  if (parsed.ok === false) {
     return {
       kind: "invalid",
       path: parsed.error.path,
       message: parsed.error.message,
     };
+  }
   return { kind: "ok", snapshot: parsed.value };
 }
 
@@ -180,7 +190,9 @@ export function readViewerAssetsFromDocument(
       ? href.slice(baseHref.length)
       : null;
   const js = relativeTo(script.href);
-  if (!js) return null;
+  if (!js) {
+    return null;
+  }
 
   const scripts = Array.from(
     doc.querySelectorAll('script[type="module"][src]')
@@ -201,7 +213,9 @@ export function readViewerAssetsFromDocument(
   const css = cssEl
     ? relativeTo(safeHref(cssEl.getAttribute("href"), doc.baseURI))
     : null;
-  if (!css) return null;
+  if (!css) {
+    return null;
+  }
 
   const jsIntegrity = scriptEl?.getAttribute("integrity")?.trim() || undefined;
   const cssIntegrity = cssEl?.getAttribute("integrity")?.trim() || undefined;
@@ -209,7 +223,9 @@ export function readViewerAssetsFromDocument(
 }
 
 function safeHref(value: string | null, base: string): string | null {
-  if (value === null) return null;
+  if (value === null) {
+    return null;
+  }
   try {
     return new URL(value, base).href;
   } catch {
@@ -241,12 +257,14 @@ function saveBlob(html: string, filename: string): void {
   anchor.href = url;
   anchor.download = filename;
   anchor.rel = "noopener";
-  document.body.appendChild(anchor);
+  document.body.append(anchor);
   anchor.click();
   anchor.remove();
   // Revoke after the click has been dispatched; revoking synchronously races
   // the download start in some browsers.
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
 }
 
 /**
@@ -293,7 +311,9 @@ export function HostedDownloadButton({
     [scriptUrl]
   );
   const [failed, setFailed] = useState(false);
-  if (!viewer) return null;
+  if (!viewer) {
+    return null;
+  }
 
   // A <button>, not an <a href="#">: a hash navigation would wipe the
   // `#key=` fragment the encrypted page depends on.

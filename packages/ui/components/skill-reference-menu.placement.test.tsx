@@ -26,9 +26,9 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   resetSkillCatalogCache,
@@ -40,8 +40,7 @@ import type { SkillCatalogEntry } from "../utils/skill-references";
 const hasDom = typeof document !== "undefined";
 
 const popoverMod = hasDom ? await import("./comment-popover") : null;
-const CommentPopover =
-  popoverMod?.CommentPopover as (typeof import("./comment-popover"))["CommentPopover"];
+const CommentPopover = popoverMod?.CommentPopover;
 
 // 12 filterable entries: `$` shows all 12 (natural height 480 under the 40px
 // row stub, so the 256px cap engages), `$zeb` narrows to exactly one. `zebra`
@@ -72,9 +71,9 @@ async function mountPopover(
   props: Partial<React.ComponentProps<typeof CommentPopover>> = {}
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 300, 60, 20)}
@@ -91,7 +90,9 @@ async function mountPopover(
 }
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   resetSkillCatalogCache();
   setSkillCatalogTransport(async () => catalog);
 });
@@ -99,7 +100,7 @@ beforeEach(() => {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
@@ -117,7 +118,9 @@ function textarea(): HTMLTextAreaElement {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
-  if (!el) throw new Error("CommentPopover textarea did not render");
+  if (!el) {
+    throw new Error("CommentPopover textarea did not render");
+  }
   return el;
 }
 
@@ -127,8 +130,11 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
     "value"
   )?.set;
   await act(async () => {
-    if (setter) setter.call(el, value);
-    else el.value = value;
+    if (setter) {
+      setter.call(el, value);
+    } else {
+      el.value = value;
+    }
     el.selectionStart = el.selectionEnd = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(
@@ -139,13 +145,17 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
 
 function menu(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-skill-menu]");
-  if (!el) throw new Error("skill menu did not render");
+  if (!el) {
+    throw new Error("skill menu did not render");
+  }
   return el;
 }
 
 function list(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-skill-menu-list]");
-  if (!el) throw new Error("skill menu list did not render");
+  if (!el) {
+    throw new Error("skill menu list did not render");
+  }
   return el;
 }
 
@@ -158,7 +168,9 @@ function clippingAncestor(el: HTMLElement): HTMLElement | null {
       style.overflowX,
       style.overflowY,
     ].some((value) => /^(auto|clip|hidden|scroll)$/.test(value));
-    if (clipsOverflow) return ancestor;
+    if (clipsOverflow) {
+      return ancestor;
+    }
     ancestor = ancestor.parentElement;
   }
   return null;
@@ -175,7 +187,7 @@ function makeRect(top: number, bottom: number): DOMRect {
     width: 360,
     height: bottom - top,
     toJSON: () => ({}),
-  } as DOMRect;
+  };
 }
 
 function setInnerHeight(value: number) {
@@ -188,7 +200,7 @@ function setInnerHeight(value: number) {
  * filtering shrinks it the way real layout would).
  */
 function stubGeometry(wrapper: { top: number; bottom: number }) {
-  const wrapperEl = menu().parentElement as HTMLElement;
+  const wrapperEl = menu().parentElement;
   wrapperEl.getBoundingClientRect = () => makeRect(wrapper.top, wrapper.bottom);
   const listEl = list();
   Object.defineProperty(listEl, "scrollHeight", {
@@ -217,13 +229,11 @@ function assertMenuInsideViewport(): {
   if (direction !== "above" && direction !== "below") {
     throw new Error(`missing placement attribute: ${String(direction)}`);
   }
-  const maxListHeight = parseFloat(listEl.style.maxHeight);
+  const maxListHeight = Number.parseFloat(listEl.style.maxHeight);
   expect(Number.isFinite(maxListHeight)).toBe(true);
   const natural = listEl.querySelectorAll("[data-skill-item]").length * ROW;
   const menuHeight = Math.min(natural, maxListHeight); // chrome is 0 in happy-dom
-  const wrapperRect = (
-    menuEl.parentElement as HTMLElement
-  ).getBoundingClientRect();
+  const wrapperRect = menuEl.parentElement.getBoundingClientRect();
   const top =
     direction === "above"
       ? wrapperRect.top - GAP - menuHeight
@@ -365,12 +375,13 @@ describe("SkillReferenceMenu adaptive placement", () => {
       // menu-clamped popover.
       setInnerHeight(320);
       await remeasure();
-      await act(
-        async () =>
-          new Promise((resolve) =>
-            requestAnimationFrame(() => resolve(undefined))
-          )
-      );
+      await act(async () => {
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => {
+            resolve(undefined);
+          })
+        );
+      });
       expect(
         document.querySelector(".pn-visible-viewport-overlay")
       ).not.toBeNull();
@@ -439,7 +450,7 @@ describe("SkillReferenceMenu adaptive placement", () => {
       const before = menuEl.outerHTML;
       const placementBefore = assertMenuInsideViewport();
       for (const name of ["zebra", "alpha-00"]) {
-        const row = document.querySelector(`[data-skill-item="${name}"]`)!;
+        const row = document.querySelector(`[data-skill-item="${name}"]`);
         await act(async () => {
           row.dispatchEvent(new Event("pointermove", { bubbles: true }));
           row.dispatchEvent(new Event("pointerover", { bubbles: true }));
@@ -481,9 +492,11 @@ describe("SkillReferenceMenu adaptive placement", () => {
       // pointermove past the 3px threshold, then pointerup (useDraggable).
       const popoverEl = document.querySelector<HTMLElement>(
         "[data-comment-popover]"
-      )!;
+      );
       const header = popoverEl.querySelector<HTMLElement>('div[style*="grab"]');
-      if (!header) throw new Error("drag handle did not render");
+      if (!header) {
+        throw new Error("drag handle did not render");
+      }
       await act(async () => {
         header.dispatchEvent(
           new MouseEvent("pointerdown", {

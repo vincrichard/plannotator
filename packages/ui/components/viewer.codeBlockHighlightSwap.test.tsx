@@ -18,11 +18,12 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation, type Block } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation, Block } from "../types";
 import {
   __resetCodeHighlightCacheForTests,
   __setCodeHighlightModuleForTests,
@@ -35,13 +36,11 @@ const hasDom = typeof document !== "undefined";
 // at module-eval time. Import lazily so this file loads under the DOM-less
 // default `bun test` run.
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer as (typeof import("./viewer"))["Viewer"];
+const Viewer = viewerMod?.Viewer;
 type ViewerHandle = import("./viewer").ViewerHandle;
 const themeMod = hasDom ? await import("./theme-provider") : null;
-const ThemeProvider =
-  themeMod?.ThemeProvider as (typeof import("./theme-provider"))["ThemeProvider"];
-const useTheme =
-  themeMod?.useTheme as (typeof import("./theme-provider"))["useTheme"];
+const ThemeProvider = themeMod?.ThemeProvider;
+const useTheme = themeMod?.useTheme;
 
 const CODE = "const archived = true;";
 const codeBlocks: Block[] = [
@@ -72,12 +71,16 @@ function fakePierre(attach: "immediate" | "gated"): {
   mod: typeof import("@pierre/diffs");
   release: () => void;
 } {
-  const pending: Array<() => void> = [];
+  const pending: (() => void)[] = [];
   const mod = {
     getSharedHighlighter: () =>
       attach === "immediate"
         ? Promise.resolve(undefined)
-        : new Promise((resolve) => pending.push(() => resolve(undefined))),
+        : new Promise((resolve) =>
+            pending.push(() => {
+              resolve(undefined);
+            })
+          ),
     getHighlighterIfLoaded: () => ({
       codeToTokens: (code: string, { theme }: { theme: string }) => ({
         // One token per line reproduces the source byte-for-byte, which is what
@@ -94,7 +97,9 @@ function fakePierre(attach: "immediate" | "gated"): {
     mod: mod as unknown as typeof import("@pierre/diffs"),
     release: () => {
       const waiting = pending.splice(0);
-      waiting.forEach((resolve) => resolve());
+      waiting.forEach((resolve) => {
+        resolve();
+      });
     },
   };
 }
@@ -144,7 +149,9 @@ const Harness: React.FC<{ initial: Annotation[] }> = ({ initial }) => {
     };
     controls.repaintAnnotation = (id: string) => {
       const annotation = annotations.find((candidate) => candidate.id === id);
-      if (!annotation) return;
+      if (!annotation) {
+        return;
+      }
       syncHistoryHighlight(viewerRef.current, annotation, true);
     };
   });
@@ -154,9 +161,9 @@ const Harness: React.FC<{ initial: Annotation[] }> = ({ initial }) => {
       blocks={codeBlocks}
       markdown={`\`\`\`typescript\n${CODE}\n\`\`\``}
       annotations={annotations}
-      onAddAnnotation={(annotation) =>
-        setAnnotations((prev) => [...prev, annotation])
-      }
+      onAddAnnotation={(annotation) => {
+        setAnnotations((prev) => [...prev, annotation]);
+      }}
       onSelectAnnotation={() => {}}
       selectedAnnotationId={null}
       mode="redline"
@@ -169,9 +176,9 @@ const Harness: React.FC<{ initial: Annotation[] }> = ({ initial }) => {
 
 async function mountHarness(initial: Annotation[] = []): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       // A fresh storage key per mount: ThemeProvider persists the palette, and
       // a leftover cookie would otherwise decide the starting theme.
@@ -199,12 +206,14 @@ function codeEl(): HTMLElement {
   const el = document.querySelector<HTMLElement>(
     '[data-block-id="code-1"] code'
   );
-  if (!el) throw new Error("fenced code block did not render");
+  if (!el) {
+    throw new Error("fenced code block did not render");
+  }
   return el;
 }
 
 function tokenColors(): string[] {
-  return Array.from(codeEl().querySelectorAll<HTMLElement>("span[style]")).map(
+  return [...codeEl().querySelectorAll<HTMLElement>("span[style]")].map(
     (span) => span.getAttribute("style") ?? ""
   );
 }
@@ -212,7 +221,7 @@ function tokenColors(): string[] {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
@@ -222,7 +231,9 @@ afterEach(async () => {
   controls.setColorTheme = () => {};
   controls.removeAnnotation = () => {};
   controls.repaintAnnotation = () => {};
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
   __resetCodeHighlightCacheForTests();
 });
 
@@ -242,14 +253,14 @@ describe("code-block annotations across highlight swaps", () => {
       // Annotate the whole fence (pinpoint + redline is the code-block path).
       const block = document.querySelector<HTMLElement>(
         '[data-block-id="code-1"]'
-      )!;
+      );
       await act(async () => {
         block.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         block.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       const mark = codeEl().querySelector<HTMLElement>("mark[data-bind-id]");
       expect(mark).not.toBeNull();
-      expect(mark!.textContent).toBe(CODE);
+      expect(mark.textContent).toBe(CODE);
 
       // Switch the palette. This is the reported repro.
       await act(async () => {
@@ -261,7 +272,7 @@ describe("code-block annotations across highlight swaps", () => {
       // Both facts, together: the mark is still there...
       const survivor = after.querySelector<HTMLElement>("mark[data-bind-id]");
       expect(survivor).not.toBeNull();
-      expect(survivor!.textContent).toBe(CODE);
+      expect(survivor.textContent).toBe(CODE);
       expect(after.textContent).toBe(CODE);
       // ...and the tokens moved to the new theme.
       const styles = tokenColors().join(" ");
@@ -282,7 +293,9 @@ describe("code-block annotations across highlight swaps", () => {
       const block = document.querySelector<HTMLElement>(
         '[data-block-id="code-1"]'
       );
-      if (!block) throw new Error("fenced code block did not render");
+      if (!block) {
+        throw new Error("fenced code block did not render");
+      }
       await act(async () => {
         block.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         block.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -291,7 +304,9 @@ describe("code-block annotations across highlight swaps", () => {
       const annotationId = codeEl()
         .querySelector<HTMLElement>("mark[data-bind-id]")
         ?.getAttribute("data-bind-id");
-      if (!annotationId) throw new Error("fenced code block was not annotated");
+      if (!annotationId) {
+        throw new Error("fenced code block was not annotated");
+      }
 
       await act(async () => {
         controls.repaintAnnotation(annotationId);

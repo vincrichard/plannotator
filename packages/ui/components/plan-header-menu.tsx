@@ -111,7 +111,9 @@ export const PlanHeaderMenu: React.FC<PlanHeaderMenuProps> = ({
           data-pn-touch-target={compactTouchLayout || undefined}
           data-pn-touch-target-icon={compactTouchLayout || undefined}
           onClick={() => {
-            if (!isOpen && showUpdateDot) updateInfo?.dismiss();
+            if (!isOpen && showUpdateDot) {
+              updateInfo?.dismiss();
+            }
             toggleMenu();
           }}
           className={`relative flex items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors ${compactTouchLayout ? "h-11 w-11 p-0" : "p-1.5 md:px-2.5 md:py-1"} ${

@@ -45,17 +45,21 @@ function isPermanentFileBrowserFetchError(status: number): boolean {
 }
 
 function normalizeRoot(path: string): string {
-  return path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return path.replaceAll("\\", "/").replace(/\/+$/, "");
 }
 
 function remapWorkspaceStatusForDir(
   status: WorkspaceStatusPayload | undefined,
   dirPath: string
 ): WorkspaceStatusPayload | undefined {
-  if (!status?.rootPath) return status;
+  if (!status?.rootPath) {
+    return status;
+  }
   const fromRoot = normalizeRoot(status.rootPath);
   const toRoot = normalizeRoot(dirPath);
-  if (!fromRoot) return status;
+  if (!fromRoot) {
+    return status;
+  }
 
   const files: WorkspaceStatusPayload["files"] = {};
   for (const [path, change] of Object.entries(status.files)) {
@@ -119,18 +123,24 @@ const defaultFileTreeBackend: FileTreeBackend = {
     );
   },
   watchTrees(paths, onChange) {
-    if (typeof EventSource === "undefined") return undefined;
+    if (typeof EventSource === "undefined") {
+      return;
+    }
 
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const readyPaths = new Set<string>();
     const params = new URLSearchParams();
-    for (const path of paths) params.append("dirPath", path);
+    for (const path of paths) {
+      params.append("dirPath", path);
+    }
     const source = new EventSource(
       `/api/reference/files/stream?${params.toString()}`
     );
     const scheduleFetch = (path: string) => {
       const existing = timers.get(path);
-      if (existing) clearTimeout(existing);
+      if (existing) {
+        clearTimeout(existing);
+      }
       timers.set(
         path,
         setTimeout(() => {
@@ -144,17 +154,23 @@ const defaultFileTreeBackend: FileTreeBackend = {
         scheduleFetch(dirPath);
         return;
       }
-      for (const path of paths) scheduleFetch(path);
+      for (const path of paths) {
+        scheduleFetch(path);
+      }
     };
     const hasSeenReady = (dirPath: unknown): boolean => {
       if (typeof dirPath === "string" && paths.includes(dirPath)) {
-        if (readyPaths.has(dirPath)) return true;
+        if (readyPaths.has(dirPath)) {
+          return true;
+        }
         readyPaths.add(dirPath);
         return false;
       }
 
       const hadAll = paths.every((path) => readyPaths.has(path));
-      for (const path of paths) readyPaths.add(path);
+      for (const path of paths) {
+        readyPaths.add(path);
+      }
       return hadAll;
     };
     source.onmessage = (event) => {
@@ -164,10 +180,14 @@ const defaultFileTreeBackend: FileTreeBackend = {
           dirPath?: string;
         };
         if (data.type === "ready") {
-          if (hasSeenReady(data.dirPath)) scheduleEventFetch(data.dirPath);
+          if (hasSeenReady(data.dirPath)) {
+            scheduleEventFetch(data.dirPath);
+          }
           return;
         }
-        if (data.type !== "changed") return;
+        if (data.type !== "changed") {
+          return;
+        }
         scheduleEventFetch(data.dirPath);
       } catch {
         return;
@@ -175,7 +195,9 @@ const defaultFileTreeBackend: FileTreeBackend = {
     };
 
     return () => {
-      for (const timer of timers.values()) clearTimeout(timer);
+      for (const timer of timers.values()) {
+        clearTimeout(timer);
+      }
       source.close();
     };
   },
@@ -206,8 +228,11 @@ export function useFileBrowser(): UseFileBrowserReturn {
   const toggleCollapse = useCallback((dirPath: string) => {
     setCollapsedDirs((prev) => {
       const next = new Set(prev);
-      if (next.has(dirPath)) next.delete(dirPath);
-      else next.add(dirPath);
+      if (next.has(dirPath)) {
+        next.delete(dirPath);
+      } else {
+        next.add(dirPath);
+      }
       return next;
     });
   }, []);
@@ -434,7 +459,9 @@ export function useFileBrowser(): UseFileBrowserReturn {
     const initialLoadPending = regularDirs.some(
       (dir) => dir.isLoading && !dir.hasLoadedTree
     );
-    if (initialLoadPending) return "";
+    if (initialLoadPending) {
+      return "";
+    }
 
     return (
       regularDirs
@@ -448,7 +475,9 @@ export function useFileBrowser(): UseFileBrowserReturn {
   }, [dirs]);
 
   useEffect(() => {
-    if (!watchDirsKey) return;
+    if (!watchDirsKey) {
+      return;
+    }
     const paths = watchDirsKey.split("\n").filter(Boolean);
     return fileTreeBackend.watchTrees(paths, (path) => {
       fetchTreeRef.current(path, { quiet: true });
@@ -467,7 +496,7 @@ export function useFileBrowser(): UseFileBrowserReturn {
     clearVaultDirs,
     activeFile,
     activeDirPath: activeFile
-      ? (dirs.find((d) => activeFile.startsWith(d.path + "/"))?.path ?? null)
+      ? (dirs.find((d) => activeFile.startsWith(`${d.path}/`))?.path ?? null)
       : null,
     setActiveFile,
   };

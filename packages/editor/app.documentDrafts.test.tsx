@@ -10,10 +10,11 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -103,8 +104,9 @@ let documentCopy: { status: number; body: unknown } = {
 
 const fakeFetch: typeof fetch = async (input, init) => {
   const rawUrl = input instanceof Request ? input.url : String(input);
-  if (rawUrl.startsWith("https://api.github.com/"))
+  if (rawUrl.startsWith("https://api.github.com/")) {
     return new Response(null, { status: 404 });
+  }
   const url = new URL(rawUrl, "http://localhost");
   const method = (init?.method ?? "GET").toUpperCase();
   requests.push({
@@ -142,10 +144,12 @@ const fakeFetch: typeof fetch = async (input, init) => {
       ts: 1,
     });
   }
-  if (url.pathname === "/api/archive/plans")
+  if (url.pathname === "/api/archive/plans") {
     return Response.json({ plans: [] });
-  if (url.pathname === "/api/ai/capabilities")
+  }
+  if (url.pathname === "/api/ai/capabilities") {
     return Response.json({ available: false, providers: [] });
+  }
   return Response.json({ ok: true });
 };
 
@@ -163,24 +167,30 @@ async function mount(): Promise<void> {
   seedAnnouncementsSeen();
   globalThis.fetch = fakeFetch;
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 20; attempt += 1) await settle();
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await settle();
+  }
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   globalThis.fetch = originalFetch;
   globalThis.EventSource = originalEventSource;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
   memory.clear();
   requests.length = 0;
   resetStorageBackend();
@@ -191,7 +201,7 @@ afterAll(() => {
 });
 
 const findButton = (label: string): HTMLButtonElement | undefined =>
-  Array.from(document.querySelectorAll("button")).find(
+  [...document.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === label
   );
 
@@ -199,21 +209,29 @@ const findButton = (label: string): HTMLButtonElement | undefined =>
 async function restoreRootThenOpenLinked(): Promise<number> {
   await mount();
   const restore = findButton("Restore");
-  if (!restore) throw new Error("Draft recovery dialog did not offer Restore");
+  if (!restore) {
+    throw new Error("Draft recovery dialog did not offer Restore");
+  }
   await act(async () => {
     restore.click();
   });
-  for (let attempt = 0; attempt < 6; attempt += 1) await settle(60);
-  const link = Array.from(document.querySelectorAll("a")).find((a) =>
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await settle(60);
+  }
+  const link = [...document.querySelectorAll("a")].find((a) =>
     a.textContent?.includes("the other doc")
   );
-  if (!link) throw new Error("linked document link not rendered");
+  if (!link) {
+    throw new Error("linked document link not rendered");
+  }
   const before = requests.length;
   await act(async () => {
     link.click();
   });
   // Past the 500ms debounce of both draft writers.
-  for (let attempt = 0; attempt < 14; attempt += 1) await settle(60);
+  for (let attempt = 0; attempt < 14; attempt += 1) {
+    await settle(60);
+  }
   return before;
 }
 
@@ -260,8 +278,9 @@ describe.if(hasDom)("per-document draft copies", () => {
     // The merged copy is never written back empty (or at all: it is unchanged).
     for (const write of documentWrites()) {
       for (const doc of write.documents) {
-        if (doc.path === LINKED_PATH)
+        if (doc.path === LINKED_PATH) {
           expect(doc.annotations.length).toBeGreaterThan(0);
+        }
       }
     }
   });
@@ -281,11 +300,15 @@ describe.if(hasDom)("per-document draft copies", () => {
     const remove = document.querySelector<HTMLButtonElement>(
       'button[title="Delete annotation"]'
     );
-    if (!remove) throw new Error("merged comment has no Delete control");
+    if (!remove) {
+      throw new Error("merged comment has no Delete control");
+    }
     await act(async () => {
       remove.click();
     });
-    for (let attempt = 0; attempt < 12; attempt += 1) await settle(60);
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await settle(60);
+    }
 
     const writes = documentWrites(before)
       .flatMap((w) => w.documents)
@@ -298,22 +321,29 @@ describe.if(hasDom)("per-document draft copies", () => {
     // An Obsidian vault document, or a symlink alias of the root: 403.
     documentCopy = { status: 403, body: { error: "Path not allowed" } };
     await mount();
-    const link = Array.from(document.querySelectorAll("a")).find((a) =>
+    const link = [...document.querySelectorAll("a")].find((a) =>
       a.textContent?.includes("the other doc")
     );
-    if (!link) throw new Error("linked document link not rendered");
+    if (!link) {
+      throw new Error("linked document link not rendered");
+    }
     await act(async () => {
       link.click();
     });
-    for (let attempt = 0; attempt < 6; attempt += 1) await settle(60);
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await settle(60);
+    }
     // Restoring while the linked document is open puts the comment on it.
     const restore = findButton("Restore");
-    if (!restore)
+    if (!restore) {
       throw new Error("Draft recovery dialog did not offer Restore");
+    }
     await act(async () => {
       restore.click();
     });
-    for (let attempt = 0; attempt < 14; attempt += 1) await settle(60);
+    for (let attempt = 0; attempt < 14; attempt += 1) {
+      await settle(60);
+    }
 
     const sessionSaves = requests.filter(
       (r) => r.path === "/api/draft" && r.method === "POST"

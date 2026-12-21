@@ -21,14 +21,18 @@ export function formatArtifactTimestamp(seconds: number): string {
 /** Describe an artifact annotation anchor for review output and note chrome. */
 export function artifactAnchorLabel(anchor: ArtifactAnnotationAnchor): string {
   switch (anchor.kind) {
-    case "document":
+    case "document": {
       return anchor.originalText ? "Selected text" : "Document note";
-    case "image":
+    }
+    case "image": {
       return `Pin at ${Math.round(anchor.x * 100)}%, ${Math.round(anchor.y * 100)}%`;
-    case "video":
+    }
+    case "video": {
       return `Video at ${formatArtifactTimestamp(anchor.timestamp)}`;
-    case "page":
+    }
+    case "page": {
       return "Whole artifact";
+    }
   }
 }
 
@@ -52,7 +56,9 @@ export function commentAnnotationAsDocument(
   annotation: CommentAnnotation
 ): Annotation | null {
   const anchor = annotation.artifact?.anchor;
-  if (anchor?.kind !== "document") return null;
+  if (anchor?.kind !== "document") {
+    return null;
+  }
   return {
     id: annotation.id,
     blockId: anchor.blockId,

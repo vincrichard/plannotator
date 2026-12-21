@@ -19,7 +19,7 @@ function stubFetch(
   const urls: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     urls.push(String(input));
-    return handler(String(input));
+    return await handler(String(input));
   }) as typeof fetch;
   return urls;
 }

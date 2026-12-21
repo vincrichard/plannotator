@@ -10,7 +10,9 @@ const originalFetch = globalThis.fetch;
 
 function mockFetch(response: Response | Error) {
   globalThis.fetch = (async () => {
-    if (response instanceof Error) throw response;
+    if (response instanceof Error) {
+      throw response;
+    }
     return response;
   }) as typeof fetch;
 }

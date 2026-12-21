@@ -12,10 +12,11 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -72,16 +73,22 @@ class SilentEventSource {
 function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
   return async (input) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/"))
+    if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/plan") return Response.json(plan);
-    if (url.pathname === "/api/archive/plans")
+    if (url.pathname === "/api/plan") {
+      return Response.json(plan);
+    }
+    if (url.pathname === "/api/archive/plans") {
       return Response.json({ plans: [] });
-    if (url.pathname === "/api/ai/capabilities")
+    }
+    if (url.pathname === "/api/ai/capabilities") {
       return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft")
+    }
+    if (url.pathname === "/api/draft") {
       return Response.json({ error: "Not found" }, { status: 404 });
+    }
     return Response.json({});
   };
 }
@@ -100,24 +107,30 @@ async function mount(plan: Record<string, unknown>): Promise<void> {
   seedAnnouncementsSeen();
   globalThis.fetch = fetchForPlan(plan);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 10; attempt += 1) await settle();
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await settle();
+  }
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   globalThis.fetch = originalFetch;
   globalThis.EventSource = originalEventSource;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
   memory.clear();
   resetStorageBackend();
 });

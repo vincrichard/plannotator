@@ -1,4 +1,4 @@
-import { posix as pathPosix } from "path";
+import { posix as pathPosix } from "node:path";
 
 import {
   isDotenvFileName,
@@ -40,7 +40,9 @@ export const MAX_HTML_ASSET_DOCUMENT_BYTES = MAX_ANNOTATABLE_FILE_BYTES;
  */
 export function refusesHiddenHtmlAssetPath(relativePath: string): boolean {
   const segments = relativePath.split(/[\\/]+/).filter(Boolean);
-  if (segments.some((segment) => segment.startsWith("."))) return true;
+  if (segments.some((segment) => segment.startsWith("."))) {
+    return true;
+  }
   const parts = relativePath.split(/[\\/]/);
   return isDotenvFileName(parts[parts.length - 1] ?? relativePath);
 }
@@ -104,10 +106,14 @@ const FILE_NAME_SEGMENT = /\.[A-Za-z0-9][A-Za-z0-9_-]{0,9}$/;
 export function pathNamesEmbeddedDocument(pathname: string): boolean {
   const segments = pathname.split("/").filter(Boolean);
   // `/` (and `//`): the app document. Never a missing embed.
-  if (segments.length === 0) return false;
+  if (segments.length === 0) {
+    return false;
+  }
   // Under a directory segment (`/assets/frame`): only a file reference is
   // spelled that way; the app has no nested routes.
-  if (segments.length > 1) return true;
+  if (segments.length > 1) {
+    return true;
+  }
   // One segment: a file name (`/prototype-slash.html`), not a bare word, which
   // stays with the app so a future SPA route cannot 404 inside a frame.
   return FILE_NAME_SEGMENT.test(segments[0]);
@@ -156,9 +162,9 @@ export function buildHtmlAssetErrorDocument(
 
 function escapeHtmlText(value: string): string {
   return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 const CONTENT_TYPES_BY_EXT: Record<string, string> = {
@@ -258,7 +264,9 @@ export function resolveHtmlAssetRoute(
   lookupRoot: (token: string) => string | undefined
 ): HtmlAssetRouteDecision {
   const prefix = `${HTML_ASSET_ROUTE_PREFIX}/`;
-  if (!request.pathname.startsWith(prefix)) return { kind: "not-asset-route" };
+  if (!request.pathname.startsWith(prefix)) {
+    return { kind: "not-asset-route" };
+  }
 
   // Under the assets prefix a framed request is the common case, but a plain
   // `.html` request is a document however it was made — a reviewer pasting the
@@ -360,7 +368,9 @@ function assetDisplayName(rawPath: string): string | undefined {
   const path = stripUrlSuffix(rawPath);
   const segments = path.split("/").filter(Boolean);
   const last = segments[segments.length - 1];
-  if (!last) return undefined;
+  if (!last) {
+    return undefined;
+  }
   try {
     return decodeURIComponent(last).slice(0, 120);
   } catch {
@@ -370,7 +380,9 @@ function assetDisplayName(rawPath: string): string | undefined {
 
 export function normalizeHtmlAssetRoutePath(routePath: string): string | null {
   const decoded = decodeUrlPath(routePath);
-  if (decoded === null) return null;
+  if (decoded === null) {
+    return null;
+  }
   return normalizeDecodedLocalAssetPath(decoded);
 }
 
@@ -413,13 +425,17 @@ export function rewriteHtmlAssetReferences(
   visit(root, (node) => {
     rewriteNodeAssetReferences(node, assetUrlFor, options.assetBasePath ?? "");
     const tagName = node.tagName?.toLowerCase();
-    if (tagName && tagName in FRAME_URL_ATTRS) hasFrame = true;
+    if (tagName && tagName in FRAME_URL_ATTRS) {
+      hasFrame = true;
+    }
   });
   const baseHref =
     options.baseHref ??
     (options.inertBase && hasFrame ? INERT_HTML_BASE_HREF : null);
-  if (baseHref) applyDocumentBase(root, baseHref);
-  return parse5.serialize(tree as never);
+  if (baseHref) {
+    applyDocumentBase(root, baseHref);
+  }
+  return parse5.serialize(tree);
 }
 
 /**
@@ -437,18 +453,24 @@ export function rewriteHtmlAssetReferences(
 function applyDocumentBase(root: HtmlNode, baseHref: string): void {
   let existing: HtmlNode | null = null;
   visit(root, (node) => {
-    if (existing) return;
-    if (node.tagName?.toLowerCase() === "base" && findAttr(node, "href"))
+    if (existing) {
+      return;
+    }
+    if (node.tagName?.toLowerCase() === "base" && findAttr(node, "href")) {
       existing = node;
+    }
   });
 
   if (existing) {
     const attr = findAttr(existing, "href")!;
     const value = attr.value.trim();
-    if (!value || shouldSkipUrl(value) || baseHref === INERT_HTML_BASE_HREF)
+    if (!value || shouldSkipUrl(value) || baseHref === INERT_HTML_BASE_HREF) {
       return;
+    }
     const normalized = normalizeLocalAssetPath(value);
-    if (normalized === null) return;
+    if (normalized === null) {
+      return;
+    }
     attr.value = `${baseHref}${encodeHtmlAssetPath(normalized)}${value.endsWith("/") && !normalized.endsWith("/") ? "/" : ""}`;
     return;
   }
@@ -462,14 +484,18 @@ function applyDocumentBase(root: HtmlNode, baseHref: string): void {
     childNodes: [],
     parentNode: head,
   };
-  if (!head.childNodes) head.childNodes = [];
+  if (!head.childNodes) {
+    head.childNodes = [];
+  }
   head.childNodes.unshift(node);
 }
 
 function findElement(root: HtmlNode, tagName: string): HtmlNode | null {
   let found: HtmlNode | null = null;
   visit(root, (node) => {
-    if (!found && node.tagName?.toLowerCase() === tagName) found = node;
+    if (!found && node.tagName?.toLowerCase() === tagName) {
+      found = node;
+    }
   });
   return found;
 }
@@ -479,7 +505,7 @@ export function rewriteCssAssetReferences(
   assetUrlFor: HtmlAssetUrlMapper,
   basePath = ""
 ): string {
-  let rewritten = css.replace(
+  let rewritten = css.replaceAll(
     /url\(\s*(["']?)([^"')]+)\1\s*\)/gi,
     (match, _quote: string, value: string) => {
       const next = rewriteLocalAssetUrl(value, assetUrlFor, basePath);
@@ -487,7 +513,7 @@ export function rewriteCssAssetReferences(
     }
   );
 
-  rewritten = rewritten.replace(
+  rewritten = rewritten.replaceAll(
     /@import\s+(?:url\(\s*)?(["'])([^"']+)\1\s*\)?/gi,
     (match, _quote: string, value: string) => {
       const next = rewriteLocalAssetUrl(value, assetUrlFor, basePath);
@@ -504,7 +530,9 @@ function rewriteNodeAssetReferences(
   basePath: string
 ): void {
   const tagName = node.tagName?.toLowerCase();
-  if (!tagName) return;
+  if (!tagName) {
+    return;
+  }
 
   rewriteStyleAttr(node, assetUrlFor, basePath);
 
@@ -543,7 +571,9 @@ function rewriteNodeAssetReferences(
 
 function visit(node: HtmlNode, fn: (node: HtmlNode) => void): void {
   fn(node);
-  for (const child of node.childNodes ?? []) visit(child, fn);
+  for (const child of node.childNodes ?? []) {
+    visit(child, fn);
+  }
 }
 
 function rewriteAttr(
@@ -553,9 +583,13 @@ function rewriteAttr(
   basePath: string
 ): void {
   const attr = findAttr(node, name);
-  if (!attr) return;
+  if (!attr) {
+    return;
+  }
   const rewritten = rewriteLocalAssetUrl(attr.value, assetUrlFor, basePath);
-  if (rewritten !== null) attr.value = rewritten;
+  if (rewritten !== null) {
+    attr.value = rewritten;
+  }
 }
 
 function rewriteSrcsetAttr(
@@ -565,9 +599,13 @@ function rewriteSrcsetAttr(
   basePath: string
 ): void {
   const attr = findAttr(node, name);
-  if (!attr) return;
+  if (!attr) {
+    return;
+  }
   const rewritten = rewriteSrcset(attr.value, assetUrlFor, basePath);
-  if (rewritten !== attr.value) attr.value = rewritten;
+  if (rewritten !== attr.value) {
+    attr.value = rewritten;
+  }
 }
 
 function findAttr(node: HtmlNode, name: string): HtmlAttr | null {
@@ -585,7 +623,9 @@ function rewriteStyleAttr(
   basePath: string
 ): void {
   const attr = findAttr(node, "style");
-  if (!attr) return;
+  if (!attr) {
+    return;
+  }
   attr.value = rewriteCssAssetReferences(attr.value, assetUrlFor, basePath);
 }
 
@@ -607,7 +647,9 @@ function rewriteStyleContent(
 
 function isSupportLink(node: HtmlNode): boolean {
   const rel = attrValue(node, "rel");
-  if (!rel) return false;
+  if (!rel) {
+    return false;
+  }
   const tokens = new Set(rel.toLowerCase().split(/\s+/).filter(Boolean));
   return (
     tokens.has("stylesheet") ||
@@ -626,19 +668,29 @@ function rewriteLocalAssetUrl(
   basePath = ""
 ): string | null {
   const trimmed = value.trim();
-  if (shouldSkipUrl(trimmed)) return null;
+  if (shouldSkipUrl(trimmed)) {
+    return null;
+  }
 
   const { path, suffix } = splitPathSuffix(trimmed);
   const decoded = decodeUrlPath(path);
-  if (decoded === null) return null;
+  if (decoded === null) {
+    return null;
+  }
   const normalized = normalizeDecodedLocalAssetPath(
     basePath ? pathPosix.join(basePath, decoded) : decoded
   );
-  if (normalized === null) return null;
-  if (htmlAssetContentType(normalized) === null) return null;
+  if (normalized === null) {
+    return null;
+  }
+  if (htmlAssetContentType(normalized) === null) {
+    return null;
+  }
 
   const next = assetUrlFor(normalized);
-  if (next === null) return null;
+  if (next === null) {
+    return null;
+  }
   return /^data:/i.test(next) ? next : `${next}${suffix}`;
 }
 
@@ -652,27 +704,41 @@ function rewriteSrcset(
   let i = 0;
 
   while (i < srcset.length) {
-    while (i < srcset.length && /[\s,]/u.test(srcset[i])) i++;
-    if (i >= srcset.length) break;
+    while (i < srcset.length && /[\s,]/u.test(srcset[i])) {
+      i++;
+    }
+    if (i >= srcset.length) {
+      break;
+    }
 
     const urlStart = i;
-    while (i < srcset.length && !/[\s,]/u.test(srcset[i])) i++;
+    while (i < srcset.length && !/[\s,]/u.test(srcset[i])) {
+      i++;
+    }
 
     if (srcset.slice(urlStart, i).toLowerCase().startsWith("data:")) {
-      while (i < srcset.length && !/\s/u.test(srcset[i])) i++;
+      while (i < srcset.length && !/\s/u.test(srcset[i])) {
+        i++;
+      }
     }
 
     const originalUrl = srcset.slice(urlStart, i);
     const descriptorStart = i;
-    while (i < srcset.length && srcset[i] !== ",") i++;
+    while (i < srcset.length && srcset[i] !== ",") {
+      i++;
+    }
     const descriptor = srcset.slice(descriptorStart, i).trim();
 
     const nextUrl =
       rewriteLocalAssetUrl(originalUrl, assetUrlFor, basePath) ?? originalUrl;
-    if (nextUrl !== originalUrl) changed = true;
+    if (nextUrl !== originalUrl) {
+      changed = true;
+    }
     rewritten.push(descriptor ? `${nextUrl} ${descriptor}` : nextUrl);
 
-    if (srcset[i] === ",") i++;
+    if (srcset[i] === ",") {
+      i++;
+    }
   }
 
   return changed ? rewritten.join(", ") : srcset;
@@ -694,10 +760,15 @@ function splitPathSuffix(value: string): { path: string; suffix: string } {
   const queryIndex = value.indexOf("?");
   const hashIndex = value.indexOf("#");
   let splitAt = -1;
-  if (queryIndex >= 0) splitAt = queryIndex;
-  if (hashIndex >= 0 && (splitAt < 0 || hashIndex < splitAt))
+  if (queryIndex !== -1) {
+    splitAt = queryIndex;
+  }
+  if (hashIndex !== -1 && (splitAt < 0 || hashIndex < splitAt)) {
     splitAt = hashIndex;
-  if (splitAt < 0) return { path: value, suffix: "" };
+  }
+  if (splitAt < 0) {
+    return { path: value, suffix: "" };
+  }
   return { path: value.slice(0, splitAt), suffix: value.slice(splitAt) };
 }
 
@@ -714,19 +785,21 @@ function decodeUrlPath(value: string): string | null {
 
 function normalizeLocalAssetPath(value: string): string | null {
   const decoded = decodeUrlPath(value.trim());
-  if (decoded === null) return null;
+  if (decoded === null) {
+    return null;
+  }
   return normalizeDecodedLocalAssetPath(decoded);
 }
 
 function normalizeDecodedLocalAssetPath(value: string): string | null {
-  const normalized = pathPosix.normalize(value.trim().replace(/\\/g, "/"));
+  const normalized = pathPosix.normalize(value.trim().replaceAll("\\", "/"));
   if (
     normalized === "." ||
     normalized === ".." ||
     normalized.startsWith("../") ||
     normalized.startsWith("/") ||
     normalized.includes("\0") ||
-    /[\u0000-\u001f]/u.test(normalized)
+    /[\u0000-\u001F]/u.test(normalized)
   ) {
     return null;
   }

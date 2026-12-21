@@ -18,13 +18,7 @@ import { useReviewState } from "../dock/review-state-context";
  * parent re-renders (they're re-applied idempotently below regardless).
  */
 export const AnnotatableDescription = React.memo(
-  function AnnotatableDescription({
-    markdown,
-    className,
-  }: {
-    markdown: string;
-    className?: string;
-  }) {
+  ({ markdown, className }: { markdown: string; className?: string }) => {
     const {
       descriptionAnnotations,
       selectedDescriptionAnnotationId,
@@ -51,7 +45,9 @@ export const AnnotatableDescription = React.memo(
     useEffect(() => {
       const ids = new Set(descriptionAnnotations.map((a) => a.id));
       for (const id of prevIdsRef.current) {
-        if (!ids.has(id)) hook.removeHighlight(id);
+        if (!ids.has(id)) {
+          hook.removeHighlight(id);
+        }
       }
       hook.applyAnnotations(descriptionAnnotations);
       prevIdsRef.current = ids;

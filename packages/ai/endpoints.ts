@@ -227,17 +227,20 @@ export function createDeferredModelDiscovery() {
       provider: object | null | undefined,
       { blockSession = true }: { blockSession?: boolean } = {}
     ) {
-      if (!provider || !("fetchModels" in provider)) return;
+      if (!provider || !("fetchModels" in provider)) {
+        return;
+      }
       const fetchModels = provider.fetchModels as () => Promise<void>;
       initializers.set(
         providerId,
         createBestEffortOnce(() => fetchModels.call(provider))
       );
-      if (!blockSession)
+      if (!blockSession) {
         background.set(
           providerId,
           provider as Pick<AIProvider, "models" | "modelsSource">
         );
+      }
     },
     async beforeProviderSession(
       providerId: string,
@@ -245,7 +248,9 @@ export function createDeferredModelDiscovery() {
       requestedModel?: string
     ): Promise<void> {
       const initialize = initializers.get(providerId);
-      if (!initialize) return;
+      if (!initialize) {
+        return;
+      }
       const provider = background.get(providerId);
       if (reason === "session" && provider) {
         const pickOnFallbackOnly =
@@ -263,13 +268,16 @@ export function createDeferredModelDiscovery() {
 }
 
 function clampPositiveInteger(value: unknown, max: number): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return undefined;
+  }
   return Math.max(1, Math.min(max, Math.floor(value)));
 }
 
 function clampPositiveNumber(value: unknown, max: number): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
     return undefined;
+  }
   return Math.min(max, value);
 }
 
@@ -309,7 +317,9 @@ export function createAIEndpoints(deps: AIEndpointDeps) {
         { status: 404 }
       );
     }
-    if (!authorizeSessionBridgeRequest?.(req)) return sessionBridgeForbidden();
+    if (!authorizeSessionBridgeRequest?.(req)) {
+      return sessionBridgeForbidden();
+    }
     return (
       (await pullBridge.handle(req)) ??
       Response.json({ error: "Not found" }, { status: 404 })
@@ -460,11 +470,13 @@ export function createAIEndpoints(deps: AIEndpointDeps) {
           mode: context.mode,
           createdAt: entry.createdAt,
         });
-      } catch (err) {
+      } catch (error) {
         return Response.json(
           {
             error:
-              err instanceof Error ? err.message : "Failed to create session",
+              error instanceof Error
+                ? error.message
+                : "Failed to create session",
           },
           { status: 500 }
         );
@@ -544,10 +556,10 @@ export function createAIEndpoints(deps: AIEndpointDeps) {
               controller.enqueue(encoder.encode(`data: ${data}\n\n`));
             }
             controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-          } catch (err) {
+          } catch (error) {
             const errorMsg: AIMessage = {
               type: "error",
-              error: err instanceof Error ? err.message : String(err),
+              error: error instanceof Error ? error.message : String(error),
               code: "stream_error",
             };
             controller.enqueue(

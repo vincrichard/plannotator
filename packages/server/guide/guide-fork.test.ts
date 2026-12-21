@@ -41,8 +41,9 @@ const originalPath = process.env.PATH;
 const dirs: string[] = [];
 afterEach(() => {
   process.env.PATH = originalPath;
-  for (const dir of dirs.splice(0))
+  for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function fixture(
@@ -168,10 +169,12 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
           source: { kind: "local", repo: "test" },
         },
       });
-      if (!result.summary) {
+      if (result.summary) {
+        job.summary = result.summary;
+      } else {
         job.status = "failed";
         job.error = result.error ?? "Invalid guide";
-      } else job.summary = result.summary;
+      }
     },
   });
   return { cwd, guide, handler };
@@ -202,13 +205,15 @@ async function terminal(
 ) {
   for (let i = 0; i < 200; i++) {
     const job = handler.getJob(id)!;
-    if (["done", "failed", "killed"].includes(job.status)) return job;
+    if (["done", "failed", "killed"].includes(job.status)) {
+      return job;
+    }
     await Bun.sleep(10);
   }
   throw new Error("Guide did not finish");
 }
 
-for (const provider of ["codex", "claude", "opencode"] as const)
+for (const provider of ["codex", "claude", "opencode"] as const) {
   test(`${provider} guide inherits parent and validates final output through normal job ingestion`, async () => {
     const { cwd, guide, handler } = fixture(provider);
     try {
@@ -222,21 +227,21 @@ for (const provider of ["codex", "claude", "opencode"] as const)
           newRange: { start: 1, end: 1 },
         },
       ]);
-      const prompt = readFileSync(join(cwd, "prompt.txt"), "utf8");
+      const prompt = readFileSync(join(cwd, "prompt.txt"), "utf-8");
       expect(prompt).toContain(patch);
       expect(prompt).not.toContain("git diff --cached");
       expect(prompt).toContain("Return only JSON");
-      expect(readFileSync(join(cwd, "argv.jsonl"), "utf8")).not.toContain(
+      expect(readFileSync(join(cwd, "argv.jsonl"), "utf-8")).not.toContain(
         "other-model"
       );
       if (provider === "codex") {
-        const calls = readFileSync(join(cwd, "calls.jsonl"), "utf8");
+        const calls = readFileSync(join(cwd, "calls.jsonl"), "utf-8");
         expect(calls).toContain("thread/fork");
         expect(calls).toContain(parentId);
         expect(calls).not.toContain("thread/start");
         expect(calls).not.toContain("thread/resume");
       } else {
-        const args = readFileSync(join(cwd, "argv.jsonl"), "utf8");
+        const args = readFileSync(join(cwd, "argv.jsonl"), "utf-8");
         if (provider === "claude") {
           expect(args).toContain("--fork-session");
           expect(args).toContain(parentId);
@@ -253,8 +258,9 @@ for (const provider of ["codex", "claude", "opencode"] as const)
       handler.killAll();
     }
   });
+}
 
-for (const provider of ["codex", "opencode"] as const)
+for (const provider of ["codex", "opencode"] as const) {
   test(`${provider}: unavailable parent fails visibly without a context-free fallback`, async () => {
     const { handler, guide } = fixture(provider, "failure");
     try {
@@ -267,12 +273,14 @@ for (const provider of ["codex", "opencode"] as const)
       handler.killAll();
     }
   });
+}
 
 test("cancelling a fork never publishes its result", async () => {
   const { handler, guide, cwd } = fixture("codex", "pending");
   const id = await launch(handler);
-  for (let i = 0; i < 200 && !existsSync(join(cwd, "prompt.txt")); i++)
+  for (let i = 0; i < 200 && !existsSync(join(cwd, "prompt.txt")); i++) {
     await Bun.sleep(10);
+  }
   expect(existsSync(join(cwd, "prompt.txt"))).toBe(true);
   const response = await handler.handle(
     new Request(`${jobsUrl}/${id}`, { method: "DELETE" }),
@@ -307,7 +315,7 @@ test("incomplete fork guide repairs only missing blocks within the same read-onl
     expect(
       guide.getGuide(id)?.sections[0].diffs.map((block) => block.id)
     ).toEqual(["value", "addition"]);
-    const calls = readFileSync(join(cwd, "calls.jsonl"), "utf8")
+    const calls = readFileSync(join(cwd, "calls.jsonl"), "utf-8")
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
@@ -317,7 +325,7 @@ test("incomplete fork guide repairs only missing blocks within the same read-onl
     expect(calls.filter((call) => call.method === "turn/start")).toHaveLength(
       2
     );
-    expect(readFileSync(join(cwd, "prompt.txt"), "utf8")).toContain(
+    expect(readFileSync(join(cwd, "prompt.txt"), "utf-8")).toContain(
       "uncovered added lines 1-1"
     );
   } finally {

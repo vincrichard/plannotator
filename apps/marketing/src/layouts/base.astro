@@ -52,14 +52,14 @@ import '../styles/global.css';
     <script is:inline>
       // Read theme cookies and set classes before paint to prevent FOUC
       (function() {
-        var root = document.documentElement;
+        const root = document.documentElement;
         // Color theme (palette) — marketing uses whatever the user set in the app
-        var colorMatch = document.cookie.match(/(?:^|; )plannotator-color-theme=([^;]*)/);
-        var colorTheme = colorMatch ? decodeURIComponent(colorMatch[1]) : 'plannotator';
-        root.classList.add('theme-' + colorTheme);
+        const colorMatch = document.cookie.match(/(?:^|; )plannotator-color-theme=([^;]*)/);
+        const colorTheme = colorMatch ? decodeURIComponent(colorMatch[1]) : 'plannotator';
+        root.classList.add(`theme-${  colorTheme}`);
         // Mode (dark/light/system)
-        var modeMatch = document.cookie.match(/(?:^|; )plannotator-theme=([^;]*)/);
-        var mode = modeMatch ? decodeURIComponent(modeMatch[1]) : 'dark';
+        const modeMatch = document.cookie.match(/(?:^|; )plannotator-theme=([^;]*)/);
+        const mode = modeMatch ? decodeURIComponent(modeMatch[1]) : 'dark';
         if (mode === 'light') {
           root.classList.add('light');
         } else if (mode === 'system') {
@@ -71,35 +71,35 @@ import '../styles/global.css';
     </script>
     <script is:inline>
       // Add copy buttons to code blocks
-      document.querySelectorAll('.prose pre').forEach(function(pre) {
-        var btn = document.createElement('button');
+      document.querySelectorAll('.prose pre').forEach((pre) => {
+        const btn = document.createElement('button');
         btn.className = 'copy-btn';
         btn.setAttribute('aria-label', 'Copy code');
         btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
-        btn.addEventListener('click', function() {
-          var code = pre.querySelector('code');
-          var text = code ? code.textContent : pre.textContent;
-          navigator.clipboard.writeText(text).then(function() {
+        btn.addEventListener('click', () => {
+          const code = pre.querySelector('code');
+          const text = code ? code.textContent : pre.textContent;
+          navigator.clipboard.writeText(text).then(() => {
             btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>';
-            setTimeout(function() {
+            setTimeout(() => {
               btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
             }, 1500);
           });
         });
-        pre.appendChild(btn);
+        pre.append(btn);
       });
     </script>
     <script is:inline>
       // Install block copy buttons (landing page)
-      document.querySelectorAll('.install-copy-btn').forEach(function(btn) {
-        btn.addEventListener('click', function(e) {
+      document.querySelectorAll('.install-copy-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
           e.preventDefault();
-          var block = btn.closest('.install-block');
-          var code = block.querySelector('code');
-          var text = code ? code.textContent : '';
-          navigator.clipboard.writeText(text.trim()).then(function() {
+          const block = btn.closest('.install-block');
+          const code = block.querySelector('code');
+          const text = code ? code.textContent : '';
+          navigator.clipboard.writeText(text.trim()).then(() => {
             btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>';
-            setTimeout(function() {
+            setTimeout(() => {
               btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
             }, 1500);
           });
@@ -109,28 +109,28 @@ import '../styles/global.css';
     <script is:inline>
       // How it works toggle (plan review / code review)
       (function() {
-        var planSteps = [
+        const planSteps = [
           'Work with your coding agent exactly as you do today. When it proposes a plan, Plannotator intercepts the approval step automatically.',
           'Instead of squinting at terminal text, you get a proper review workspace. Annotate inline, mark what needs to change, then approve or deny with structured feedback. You own the specification.',
           'Your annotations are sent directly to the agent as structured feedback. No copy-pasting, no retyping. The agent revises based on exactly what you said.'
         ];
-        var codeSteps = [
+        const codeSteps = [
           'Your agent writes code. Run the review command and Plannotator opens a full diff viewer in your browser with every uncommitted change.',
           'Browse the file tree, expand context, and leave line-level comments or code suggestions. Stage the files you want, send back the ones that need work.',
           'Your feedback goes straight to the agent. It sees exactly which lines you commented on and what you want changed. No ambiguity.'
         ];
 
-        document.querySelectorAll('.hiw-toggle-btn').forEach(function(btn) {
-          btn.addEventListener('click', function() {
-            var mode = btn.dataset.hiw;
-            document.querySelectorAll('.hiw-toggle-btn').forEach(function(b) {
+        document.querySelectorAll('.hiw-toggle-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const mode = btn.dataset.hiw;
+            document.querySelectorAll('.hiw-toggle-btn').forEach((b) => {
               b.classList.toggle('active', b.dataset.hiw === mode);
               b.setAttribute('aria-selected', b.dataset.hiw === mode ? 'true' : 'false');
             });
 
-            var planImg = document.getElementById('hiw-img-plan');
-            var codeImg = document.getElementById('hiw-img-code');
-            var barTitle = document.querySelector('.hiw-bar-title');
+            const planImg = document.querySelector('#hiw-img-plan');
+            const codeImg = document.querySelector('#hiw-img-code');
+            const barTitle = document.querySelector('.hiw-bar-title');
             if (planImg && codeImg) {
               planImg.classList.toggle('hidden', mode === 'code');
               codeImg.classList.toggle('hidden', mode === 'plan');
@@ -141,10 +141,10 @@ import '../styles/global.css';
                 : 'Plannotator · Code Review';
             }
 
-            var steps = mode === 'plan' ? planSteps : codeSteps;
-            for (var i = 0; i < 3; i++) {
-              var el = document.getElementById('hiw-step-' + (i + 1));
-              if (el) el.textContent = steps[i];
+            const steps = mode === 'plan' ? planSteps : codeSteps;
+            for (let i = 0; i < 3; i++) {
+              const el = document.getElementById(`hiw-step-${  i + 1}`);
+              if (el) {el.textContent = steps[i];}
             }
           });
         });
@@ -153,27 +153,27 @@ import '../styles/global.css';
     <script is:inline>
       // Plan review terminal demo — starts on viewport entry
       (function() {
-        var demo = document.getElementById('plan-demo');
-        var terminal = document.getElementById('plan-demo-terminal');
-        var screen = document.getElementById('plan-demo-screen');
-        var image = document.getElementById('plan-demo-image');
-        var typed = document.getElementById('plan-demo-typed');
-        var caret = document.getElementById('plan-demo-caret');
-        var output = document.getElementById('plan-demo-output');
-        var ascii = document.getElementById('plan-demo-ascii');
-        var denyBtn = document.getElementById('plan-demo-deny');
-        var glove = document.getElementById('plan-demo-glove');
-        if (!demo || !terminal || !screen || !image || !typed || !caret || !output || !denyBtn) return;
+        const demo = document.querySelector('#plan-demo');
+        const terminal = document.querySelector('#plan-demo-terminal');
+        const screen = document.querySelector('#plan-demo-screen');
+        const image = document.querySelector('#plan-demo-image');
+        const typed = document.querySelector('#plan-demo-typed');
+        const caret = document.querySelector('#plan-demo-caret');
+        const output = document.querySelector('#plan-demo-output');
+        const ascii = document.querySelector('#plan-demo-ascii');
+        const denyBtn = document.querySelector('#plan-demo-deny');
+        const glove = document.querySelector('#plan-demo-glove');
+        if (!demo || !terminal || !screen || !image || !typed || !caret || !output || !denyBtn) {return;}
 
         function scrollToBottom() {
           screen.scrollTop = screen.scrollHeight;
         }
 
-        var active = false;
-        var timers = [];
+        let active = false;
+        let timers = [];
 
         function delay(fn, ms) {
-          var t = setTimeout(fn, ms);
+          const t = setTimeout(fn, ms);
           timers.push(t);
           return t;
         }
@@ -184,9 +184,9 @@ import '../styles/global.css';
         }
 
         function typeText(el, text, speed, cb) {
-          var i = 0;
+          let i = 0;
           function tick() {
-            if (!active) return;
+            if (!active) {return;}
             if (i < text.length) {
               el.textContent += text[i];
               i++;
@@ -201,8 +201,8 @@ import '../styles/global.css';
           typed.textContent = '';
           output.innerHTML = '';
           caret.classList.remove('hidden');
-          if (ascii) ascii.style.opacity = '1';
-          if (glove) glove.classList.remove('visible');
+          if (ascii) {ascii.style.opacity = '1';}
+          if (glove) {glove.classList.remove('visible');}
           image.classList.remove('plan-demo-visible');
           terminal.classList.remove('plan-demo-faded');
         }
@@ -210,7 +210,7 @@ import '../styles/global.css';
         function showImage() {
           terminal.classList.add('plan-demo-faded');
           image.classList.add('plan-demo-visible');
-          if (glove) delay(function() { glove.classList.add('visible'); }, 600);
+          if (glove) {delay(() => { glove.classList.add('visible'); }, 600);}
         }
 
         function showTerminal() {
@@ -219,39 +219,39 @@ import '../styles/global.css';
         }
 
         function showOutput(text, cls) {
-          var line = document.createElement('div');
-          if (cls) line.className = cls;
+          const line = document.createElement('div');
+          if (cls) {line.className = cls;}
           line.textContent = text;
-          output.appendChild(line);
+          output.append(line);
           screen.scrollTop = screen.scrollHeight;
         }
 
         function runPhase1() {
-          if (!active) return;
+          if (!active) {return;}
           resetDemo();
           active = true;
-          delay(function() {
-            if (!active) return;
-            if (ascii) ascii.style.opacity = '0.4';
-            delay(function() {
-              if (!active) return;
-              typeText(typed, '/plan', 100, function() {
-                delay(function() {
-                  if (!active) return;
+          delay(() => {
+            if (!active) {return;}
+            if (ascii) {ascii.style.opacity = '0.4';}
+            delay(() => {
+              if (!active) {return;}
+              typeText(typed, '/plan', 100, () => {
+                delay(() => {
+                  if (!active) {return;}
                   caret.classList.add('hidden');
-                  delay(function() {
-                    if (!active) return;
+                  delay(() => {
+                    if (!active) {return;}
                     showOutput('... exploring codebase', 'plan-demo-step');
-                    delay(function() {
-                      if (!active) return;
+                    delay(() => {
+                      if (!active) {return;}
                       showOutput('... asking questions', 'plan-demo-step');
-                      delay(function() {
-                        if (!active) return;
+                      delay(() => {
+                        if (!active) {return;}
                         showOutput('... gathering context', 'plan-demo-step');
-                        delay(function() {
-                          if (!active) return;
+                        delay(() => {
+                          if (!active) {return;}
                           showOutput('... writing plan', 'plan-demo-step');
-                          delay(function() {
+                          delay(() => {
                             if (!active) return;
                             showOutput('submit_plan()', 'plan-demo-submit');
                             delay(function() { if (active) showImage(); }, 900);
@@ -267,26 +267,26 @@ import '../styles/global.css';
         }
 
         function runPhase2() {
-          if (!active) return;
-          if (glove) glove.classList.remove('visible');
+          if (!active) {return;}
+          if (glove) {glove.classList.remove('visible');}
           showTerminal();
           typed.textContent = '';
           output.innerHTML = '';
           caret.classList.add('hidden');
-          if (ascii) ascii.style.opacity = '0.4';
+          if (ascii) {ascii.style.opacity = '0.4';}
           typed.textContent = '...';
           screen.scrollTop = screen.scrollHeight;
-          delay(function() {
-            if (!active) return;
+          delay(() => {
+            if (!active) {return;}
             showOutput('✗ Plan denied with feedback', 'text-destructive');
-            delay(function() {
-              if (!active) return;
+            delay(() => {
+              if (!active) {return;}
               showOutput('"Keep Postgres — Redis adds infra', 'text-primary');
-              delay(function() {
-                if (!active) return;
+              delay(() => {
+                if (!active) {return;}
                 showOutput('we don\'t need yet."', 'text-primary');
-                delay(function() {
-                  if (!active) return;
+                delay(() => {
+                  if (!active) {return;}
                   showOutput('Updating the plan...', 'text-success');
                   delay(runPhase1, 3000);
                 }, 800);
@@ -298,8 +298,8 @@ import '../styles/global.css';
         denyBtn.addEventListener('click', runPhase2);
 
         // Continuous observation — start/stop based on visibility
-        var observer = new IntersectionObserver(function(entries) {
-          entries.forEach(function(entry) {
+        const observer = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
             if (entry.isIntersecting && !active) {
               active = true;
               delay(runPhase1, 600);
@@ -316,23 +316,23 @@ import '../styles/global.css';
     <script is:inline>
       // Code review terminal demo — starts on viewport entry
       (function() {
-        var demo = document.getElementById('code-demo');
-        var terminal = document.getElementById('code-demo-terminal');
-        var screen = document.getElementById('code-demo-screen');
-        var image = document.getElementById('code-demo-image');
-        var typed = document.getElementById('code-demo-typed');
-        var caret = document.getElementById('code-demo-caret');
-        var output = document.getElementById('code-demo-output');
-        var ascii = document.getElementById('code-demo-ascii');
-        var sendBtn = document.getElementById('code-demo-send');
-        var glove = document.getElementById('code-demo-glove');
-        if (!demo || !terminal || !screen || !image || !typed || !caret || !output || !sendBtn) return;
+        const demo = document.querySelector('#code-demo');
+        const terminal = document.querySelector('#code-demo-terminal');
+        const screen = document.querySelector('#code-demo-screen');
+        const image = document.querySelector('#code-demo-image');
+        const typed = document.querySelector('#code-demo-typed');
+        const caret = document.querySelector('#code-demo-caret');
+        const output = document.querySelector('#code-demo-output');
+        const ascii = document.querySelector('#code-demo-ascii');
+        const sendBtn = document.querySelector('#code-demo-send');
+        const glove = document.querySelector('#code-demo-glove');
+        if (!demo || !terminal || !screen || !image || !typed || !caret || !output || !sendBtn) {return;}
 
-        var active = false;
-        var timers = [];
+        let active = false;
+        let timers = [];
 
         function delay(fn, ms) {
-          var t = setTimeout(fn, ms);
+          const t = setTimeout(fn, ms);
           timers.push(t);
           return t;
         }
@@ -343,9 +343,9 @@ import '../styles/global.css';
         }
 
         function typeText(el, text, speed, cb) {
-          var i = 0;
+          let i = 0;
           function tick() {
-            if (!active) return;
+            if (!active) {return;}
             if (i < text.length) {
               el.textContent += text[i];
               i++;
@@ -360,8 +360,8 @@ import '../styles/global.css';
           typed.textContent = '';
           output.innerHTML = '';
           caret.classList.remove('hidden');
-          if (ascii) ascii.style.opacity = '1';
-          if (glove) glove.classList.remove('visible');
+          if (ascii) {ascii.style.opacity = '1';}
+          if (glove) {glove.classList.remove('visible');}
           image.classList.remove('plan-demo-visible');
           terminal.classList.remove('plan-demo-faded');
         }
@@ -369,7 +369,7 @@ import '../styles/global.css';
         function showImage() {
           terminal.classList.add('plan-demo-faded');
           image.classList.add('plan-demo-visible');
-          if (glove) delay(function() { glove.classList.add('visible'); }, 600);
+          if (glove) {delay(() => { glove.classList.add('visible'); }, 600);}
         }
 
         function showTerminal() {
@@ -378,28 +378,28 @@ import '../styles/global.css';
         }
 
         function addLine(text, cls) {
-          var line = document.createElement('div');
-          if (cls) line.className = cls;
+          const line = document.createElement('div');
+          if (cls) {line.className = cls;}
           line.textContent = text;
-          output.appendChild(line);
+          output.append(line);
           screen.scrollTop = screen.scrollHeight;
         }
 
         function runPhase1() {
-          if (!active) return;
+          if (!active) {return;}
           resetDemo();
           active = true;
-          delay(function() {
-            if (!active) return;
-            if (ascii) ascii.style.opacity = '0.4';
-            delay(function() {
-              if (!active) return;
-              typeText(typed, '/plannotator-review', 60, function() {
-                delay(function() {
-                  if (!active) return;
+          delay(() => {
+            if (!active) {return;}
+            if (ascii) {ascii.style.opacity = '0.4';}
+            delay(() => {
+              if (!active) {return;}
+              typeText(typed, '/plannotator-review', 60, () => {
+                delay(() => {
+                  if (!active) {return;}
                   caret.classList.add('hidden');
                   addLine('Loading diff...', 'plan-demo-step');
-                  delay(function() { if (active) showImage(); }, 800);
+                  delay(() => { if (active) {showImage();} }, 800);
                 }, 600);
               });
             }, 400);
@@ -407,23 +407,23 @@ import '../styles/global.css';
         }
 
         function runPhase2() {
-          if (!active) return;
-          if (glove) glove.classList.remove('visible');
+          if (!active) {return;}
+          if (glove) {glove.classList.remove('visible');}
           showTerminal();
           typed.textContent = '';
           output.innerHTML = '';
           caret.classList.add('hidden');
-          if (ascii) ascii.style.opacity = '0.4';
+          if (ascii) {ascii.style.opacity = '0.4';}
           typed.textContent = '...';
           screen.scrollTop = screen.scrollHeight;
-          delay(function() {
-            if (!active) return;
+          delay(() => {
+            if (!active) {return;}
             addLine('Feedback sent to agent', 'text-primary');
-            delay(function() {
-              if (!active) return;
+            delay(() => {
+              if (!active) {return;}
               addLine('2 comments, 1 suggestion', 'plan-demo-step');
-              delay(function() {
-                if (!active) return;
+              delay(() => {
+                if (!active) {return;}
                 addLine('Addressing feedback...', 'text-success');
                 delay(runPhase1, 3000);
               }, 800);
@@ -433,8 +433,8 @@ import '../styles/global.css';
 
         sendBtn.addEventListener('click', runPhase2);
 
-        var observer = new IntersectionObserver(function(entries) {
-          entries.forEach(function(entry) {
+        const observer = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
             if (entry.isIntersecting && !active) {
               active = true;
               delay(runPhase1, 600);
@@ -451,15 +451,15 @@ import '../styles/global.css';
     <script is:inline>
       // Scroll reveal for landing sections
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        var observer = new IntersectionObserver(function(entries) {
-          entries.forEach(function(entry) {
+        var observer = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
             if (entry.isIntersecting) {
               entry.target.classList.add('revealed');
               observer.unobserve(entry.target);
             }
           });
         }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
-        document.querySelectorAll('.landing-reveal').forEach(function(el) {
+        document.querySelectorAll('.landing-reveal').forEach((el) => {
           observer.observe(el);
         });
       }

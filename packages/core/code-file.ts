@@ -20,8 +20,10 @@ const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+))?$/;
 
 export function parseCodePath(input: string): ParsedCodePath {
   const clean = input.replace(/#.*$/, "");
-  const m = clean.match(LINE_SUFFIX_RE);
-  if (!m) return { filePath: clean };
+  const m = LINE_SUFFIX_RE.exec(clean);
+  if (!m) {
+    return { filePath: clean };
+  }
   let line = Number.parseInt(m[1], 10);
   let lineEnd = m[2] ? Number.parseInt(m[2], 10) : undefined;
   if (lineEnd != null && lineEnd < line) {
@@ -37,7 +39,9 @@ export function stripLineRef(input: string): string {
 }
 
 export function isCodeFilePath(input: string): boolean {
-  if (!isPlausibleCodeFilePath(input)) return false;
+  if (!isPlausibleCodeFilePath(input)) {
+    return false;
+  }
   return (
     CODE_FILE_REGEX.test(stripLineRef(input)) &&
     !input.startsWith("http://") &&

@@ -65,13 +65,17 @@ export interface HostControl {
  * and are not counted.
  */
 export function countUnsentDraftComments(draft: unknown): number {
-  if (!draft || typeof draft !== "object") return 0;
+  if (!draft || typeof draft !== "object") {
+    return 0;
+  }
   const value = draft as Record<string, unknown>;
   const count = (list: unknown) =>
     Array.isArray(list)
       ? list.filter((entry) => {
-          if (!entry || typeof entry !== "object") return false;
-          const source = (entry as { source?: unknown }).source;
+          if (!entry || typeof entry !== "object") {
+            return false;
+          }
+          const { source } = entry as { source?: unknown };
           return typeof source !== "string" || source.length === 0;
         }).length
       : 0;
@@ -85,10 +89,13 @@ export function countUnsentDraftComments(draft: unknown): number {
 
 /** Constant-time comparison of two short ASCII tokens. */
 function tokensEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
+  if (a.length !== b.length) {
+    return false;
+  }
   let diff = 0;
-  for (let index = 0; index < a.length; index += 1)
+  for (let index = 0; index < a.length; index += 1) {
     diff |= a.charCodeAt(index) ^ b.charCodeAt(index);
+  }
   return diff === 0;
 }
 
@@ -125,16 +132,19 @@ export function handleHostControlRequest(
   request: HostControlRequest,
   route: HostControlRoute
 ): HostControlAnswer | null {
-  if (!isHostControlPath(request.pathname)) return null;
+  if (!isHostControlPath(request.pathname)) {
+    return null;
+  }
   // Off (remote mode, or launched without a token): a 404 like an unknown
   // path, but with a code, so a host can tell "this Plannotator turned host
   // control off" from "this Plannotator predates it" and not fall back to
   // signalling its process.
-  if (!route.token)
+  if (!route.token) {
     return {
       status: 404,
       body: { error: "Not found", code: HOST_CONTROL_DISABLED_CODE },
     };
+  }
   if (!isLoopbackHostHeader(request.host, route.getServerPort())) {
     return {
       status: 403,
@@ -154,7 +164,7 @@ export function handleHostControlRequest(
     };
   }
   const match = /^Bearer\s+(\S+)$/i.exec((request.authorization ?? "").trim());
-  if (!match || !tokensEqual(match[1] as string, route.token)) {
+  if (!match || !tokensEqual(match[1], route.token)) {
     return {
       status: 401,
       body: {
@@ -165,14 +175,16 @@ export function handleHostControlRequest(
   }
 
   if (request.pathname === HOST_STATUS_PATH) {
-    if (request.method !== "GET")
+    if (request.method !== "GET") {
       return { status: 405, body: { error: "Use GET." } };
+    }
     return { status: 200, body: route.control.status() };
   }
 
-  if (request.method !== "POST")
+  if (request.method !== "POST") {
     return { status: 405, body: { error: "Use POST." } };
-  const close = route.control.close;
+  }
+  const { close } = route.control;
   if (!close) {
     return {
       status: 409,
@@ -268,22 +280,29 @@ function jsonObjectOf(text: string): Record<string, unknown> | null {
 export function classifyHostCloseAnswer(
   answer: HostHttpAnswer | null
 ): HostCloseAnswer {
-  if (!answer) return { kind: "unreachable" };
+  if (!answer) {
+    return { kind: "unreachable" };
+  }
   const ok = answer.status >= 200 && answer.status < 300;
   const body = jsonObjectOf(answer.text);
   if (body) {
-    if (ok && typeof body.unsentAnnotations === "number")
+    if (ok && typeof body.unsentAnnotations === "number") {
       return { kind: "closed", unsent: body.unsentAnnotations };
-    if (answer.status === 409 && body.code === "already_decided")
+    }
+    if (answer.status === 409 && body.code === "already_decided") {
       return { kind: "decided" };
-    if (answer.status === 404 && body.code === HOST_CONTROL_DISABLED_CODE)
+    }
+    if (answer.status === 404 && body.code === HOST_CONTROL_DISABLED_CODE) {
       return { kind: "disabled" };
-    if (answer.status === 404 && typeof body.error === "string")
+    }
+    if (answer.status === 404 && typeof body.error === "string") {
       return { kind: "older" };
+    }
     return { kind: "refused", status: answer.status };
   }
-  if (answer.status === 200 && /<html|<!doctype html/i.test(answer.text))
+  if (answer.status === 200 && /<html|<!doctype html/i.test(answer.text)) {
     return { kind: "older" };
+  }
   return { kind: "refused", status: answer.status };
 }
 
@@ -291,8 +310,12 @@ export function classifyHostCloseAnswer(
 export function readHostStatusAnswer(
   answer: HostHttpAnswer | null
 ): { unsent: number; decided: boolean } | null {
-  if (!answer || answer.status < 200 || answer.status >= 300) return null;
+  if (!answer || answer.status < 200 || answer.status >= 300) {
+    return null;
+  }
   const body = jsonObjectOf(answer.text);
-  if (!body || typeof body.unsentAnnotations !== "number") return null;
+  if (!body || typeof body.unsentAnnotations !== "number") {
+    return null;
+  }
   return { unsent: body.unsentAnnotations, decided: body.decided === true };
 }

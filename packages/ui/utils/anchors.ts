@@ -1,6 +1,8 @@
 export function decodeAnchorHash(hash: string): string | null {
   const raw = hash.replace(/^#/, "").split("?")[0]?.trim();
-  if (!raw) return null;
+  if (!raw) {
+    return null;
+  }
 
   try {
     const decoded = decodeURIComponent(raw).trim();

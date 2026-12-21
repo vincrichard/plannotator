@@ -12,14 +12,10 @@
  *                        "opencode", "codex", "copilot-cli", "gemini-cli", "pi", "oh-my-pi".
  */
 
-import { resolve } from "path";
+import { resolve } from "node:path";
 
-import {
-  isAIEndpointPath,
-  isLongLivedAIEndpointPath,
-  type AIEndpoints,
-  type SessionBridge,
-} from "@plannotator/ai";
+import { isAIEndpointPath, isLongLivedAIEndpointPath } from "@plannotator/ai";
+import type { AIEndpoints, SessionBridge } from "@plannotator/ai";
 import type { Origin } from "@plannotator/shared/agents";
 import {
   appHtmlResponse,
@@ -28,11 +24,10 @@ import {
 } from "@plannotator/shared/app-html";
 import { isArchiveDocumentMutation } from "@plannotator/shared/archive-mode";
 import { readPlanFile } from "@plannotator/shared/doc-resolve";
-import { isFaviconStyle, type FaviconStyle } from "@plannotator/shared/favicon";
-import {
-  appendFeedbackRecord,
-  type FeedbackDecision,
-} from "@plannotator/shared/feedback-archive";
+import { isFaviconStyle } from "@plannotator/shared/favicon";
+import type { FaviconStyle } from "@plannotator/shared/favicon";
+import { appendFeedbackRecord } from "@plannotator/shared/feedback-archive";
+import type { FeedbackDecision } from "@plannotator/shared/feedback-archive";
 import { countUnsentDraftComments } from "@plannotator/shared/host-control";
 import {
   readImprovementHook,
@@ -66,20 +61,15 @@ import {
 import { contentHash, deleteDraft, loadDraft } from "./draft";
 import { createEditorAnnotationHandler } from "./editor-annotations";
 import { createExternalAnnotationHandler } from "./external-annotations";
-import {
-  handleHostControl,
-  resolveHostControlToken,
-  type HostControl,
-} from "./host-control";
+import { handleHostControl, resolveHostControlToken } from "./host-control";
+import type { HostControl } from "./host-control";
 import { openEditorDiff } from "./ide";
-import {
-  saveToObsidian,
-  saveToBear,
-  saveToOctarine,
-  type ObsidianConfig,
-  type BearConfig,
-  type OctarineConfig,
-  type IntegrationResult,
+import { saveToObsidian, saveToBear, saveToOctarine } from "./integrations";
+import type {
+  ObsidianConfig,
+  BearConfig,
+  OctarineConfig,
+  IntegrationResult,
 } from "./integrations";
 import { detectProjectName } from "./project";
 import {
@@ -116,8 +106,8 @@ import {
   handleReferenceSkillContent,
   handleSaveNotes,
   readDraftGenerationFromBody,
-  type OpencodeClient,
 } from "./shared-handlers";
+import type { OpencodeClient } from "./shared-handlers";
 import {
   generateSlug,
   savePlan,
@@ -130,8 +120,8 @@ import {
   listVersions,
   listArchivedPlans,
   readArchivedPlan,
-  type ArchivedPlan,
 } from "./storage";
+import type { ArchivedPlan } from "./storage";
 
 // Re-export utilities
 export { isRemoteSession, getServerPort } from "./remote";
@@ -271,7 +261,7 @@ export async function startPlannotatorServer(
   } = options;
   // `plan`, its slug, file trust and version diff are `let`: a host with
   // `planRevisions` pushes revised plans into the open review (updatePlan).
-  let plan = options.plan;
+  let { plan } = options;
   let planFile = mode === "archive" ? null : readPlanFile(planFilePath, plan);
   // Bumped by every accepted updatePlan; decisions echo the revision the tab
   // shows and a stale one is refused (409), so nobody approves unseen text.
@@ -328,11 +318,11 @@ export async function startPlannotatorServer(
   }
 
   // --- Plan review mode setup (skip in archive mode) ---
-  const draftKey = mode !== "archive" ? contentHash(plan) : "";
+  const draftKey = mode === "archive" ? "" : contentHash(plan);
   const editorAnnotations =
-    mode !== "archive" ? createEditorAnnotationHandler() : null;
+    mode === "archive" ? null : createEditorAnnotationHandler();
   const externalAnnotations =
-    mode !== "archive" ? createExternalAnnotationHandler("plan") : null;
+    mode === "archive" ? null : createExternalAnnotationHandler("plan");
   // Set once bound: "Ask this session" answers only a loopback Host with this port.
   let boundPort: number | undefined;
   const aiRuntime =
@@ -342,7 +332,7 @@ export async function startPlannotatorServer(
           getServerPort: () => boundPort,
         })
       : null;
-  let slug = mode !== "archive" ? generateSlug(plan) : "";
+  let slug = mode === "archive" ? "" : generateSlug(plan);
 
   // Lazy cache for in-session archive browsing (plan review sidebar tab)
   let cachedArchivePlans: ReturnType<typeof listArchivedPlans> | null = null;
@@ -371,7 +361,10 @@ export async function startPlannotatorServer(
     answersOnly?: boolean;
   }>;
 
-  if (mode !== "archive") {
+  if (mode === "archive") {
+    // Never-resolving promise — archive mode uses waitForDone instead
+    decisionPromise = new Promise(() => {});
+  } else {
     repoInfo = await getRepoInfo();
     project = (await detectProjectName()) ?? "_unknown";
     const historyResult = saveToHistory(project, slug, plan);
@@ -389,9 +382,6 @@ export async function startPlannotatorServer(
     decisionPromise = new Promise((resolve) => {
       resolveDecision = resolve;
     });
-  } else {
-    // Never-resolving promise — archive mode uses waitForDone instead
-    decisionPromise = new Promise(() => {});
   }
 
   // Durable feedback archive: append the decision (and any notes the reviewer
@@ -422,8 +412,12 @@ export async function startPlannotatorServer(
     decision: FeedbackDecision,
     feedback?: string
   ): void => {
-    if (mode === "archive") return;
-    if (!resolveFeedbackHistory(loadConfig())) return;
+    if (mode === "archive") {
+      return;
+    }
+    if (!resolveFeedbackHistory(loadConfig())) {
+      return;
+    }
     appendFeedbackRecord({
       project,
       origin,
@@ -477,7 +471,9 @@ export async function startPlannotatorServer(
       async fetch(req, server) {
         // Host allowlist first, before any route (request-host-guard.ts).
         const hostRefusal = requestHostGuard.check(req);
-        if (hostRefusal) return hostRefusal;
+        if (hostRefusal) {
+          return hostRefusal;
+        }
 
         const url = new URL(req.url);
 
@@ -486,7 +482,9 @@ export async function startPlannotatorServer(
           getServerPort: () => boundPort,
           control: hostControl,
         });
-        if (hostControlResponse) return hostControlResponse;
+        if (hostControlResponse) {
+          return hostControlResponse;
+        }
 
         // API: Get a specific plan version from history
         if (url.pathname === "/api/plan/version") {
@@ -494,7 +492,7 @@ export async function startPlannotatorServer(
           if (!vParam) {
             return new Response("Missing v parameter", { status: 400 });
           }
-          const v = parseInt(vParam, 10);
+          const v = Number.parseInt(vParam, 10);
           if (isNaN(v) || v < 1) {
             return new Response("Invalid version number", { status: 400 });
           }
@@ -521,8 +519,9 @@ export async function startPlannotatorServer(
         // Cached for session lifetime — new plans won't appear during a single review
         if (url.pathname === "/api/archive/plans" && req.method === "GET") {
           const customPath = url.searchParams.get("customPath") || undefined;
-          if (!cachedArchivePlans)
+          if (!cachedArchivePlans) {
             cachedArchivePlans = listArchivedPlans(customPath);
+          }
           return Response.json({ plans: cachedArchivePlans });
         }
 
@@ -622,12 +621,12 @@ export async function startPlannotatorServer(
 
         // API: Serve a linked markdown document
         if (url.pathname === "/api/doc" && req.method === "GET") {
-          return handleDoc(req, { planFile });
+          return await handleDoc(req, { planFile });
         }
 
         // API: Batch existence check for code-file paths the renderer detected
         if (url.pathname === "/api/doc/exists" && req.method === "POST") {
-          return handleDocExists(req);
+          return await handleDocExists(req);
         }
 
         // API: Hook status for the Settings Hooks tab
@@ -661,7 +660,9 @@ export async function startPlannotatorServer(
           serverSession,
         });
 
-        if (updateRoute) return updateRoute;
+        if (updateRoute) {
+          return await updateRoute;
+        }
 
         // API: Update user config (write-back to ~/.plannotator/config.json)
         if (url.pathname === "/api/config" && req.method === "POST") {
@@ -691,32 +692,46 @@ export async function startPlannotatorServer(
               pfmReminder?: boolean;
             };
             const toSave: Record<string, unknown> = {};
-            if (body.displayName !== undefined)
+            if (body.displayName !== undefined) {
               toSave.displayName = body.displayName;
-            if (body.diffOptions !== undefined)
+            }
+            if (body.diffOptions !== undefined) {
               toSave.diffOptions = body.diffOptions;
-            if (body.theme !== undefined) toSave.theme = body.theme;
-            if (isFaviconStyle(body.favicon)) toSave.favicon = body.favicon;
-            if (typeof body.autoUpdate === "boolean")
+            }
+            if (body.theme !== undefined) {
+              toSave.theme = body.theme;
+            }
+            if (isFaviconStyle(body.favicon)) {
+              toSave.favicon = body.favicon;
+            }
+            if (typeof body.autoUpdate === "boolean") {
               toSave.autoUpdate = body.autoUpdate;
-            if (typeof body.updateCheck === "boolean")
+            }
+            if (typeof body.updateCheck === "boolean") {
               toSave.updateCheck = body.updateCheck;
+            }
             // The agent tool switch: boolean only; it applies to the next session.
-            if (typeof body.agentTool === "boolean")
+            if (typeof body.agentTool === "boolean") {
               toSave.agentTool = body.agentTool;
-            if (body.conventionalComments !== undefined)
+            }
+            if (body.conventionalComments !== undefined) {
               toSave.conventionalComments = body.conventionalComments;
-            if (body.conventionalLabels !== undefined)
+            }
+            if (body.conventionalLabels !== undefined) {
               toSave.conventionalLabels = body.conventionalLabels;
-            if (body.pfmReminder !== undefined)
+            }
+            if (body.pfmReminder !== undefined) {
               toSave.pfmReminder = body.pfmReminder;
-            if (Object.keys(toSave).length > 0)
+            }
+            if (Object.keys(toSave).length > 0) {
               saveConfig(toSave as Parameters<typeof saveConfig>[0]);
-            if (agentToolSaveFailed(toSave))
+            }
+            if (agentToolSaveFailed(toSave)) {
               return Response.json(
                 { error: "Could not save the setting to config.json." },
                 { status: 500 }
               );
+            }
             return Response.json({ ok: true });
           } catch {
             return Response.json({ error: "Invalid request" }, { status: 400 });
@@ -725,12 +740,12 @@ export async function startPlannotatorServer(
 
         // API: Serve images (local paths or temp uploads)
         if (url.pathname === "/api/image") {
-          return handleImage(req);
+          return await handleImage(req);
         }
 
         // API: Upload image -> save to temp -> return path
         if (url.pathname === "/api/upload" && req.method === "POST") {
-          return handleUpload(req);
+          return await handleUpload(req);
         }
 
         // API: Open plan diff in VS Code
@@ -762,10 +777,10 @@ export async function startPlannotatorServer(
               return Response.json({ error: result.error }, { status: 500 });
             }
             return Response.json({ ok: true });
-          } catch (err) {
+          } catch (error) {
             const message =
-              err instanceof Error
-                ? err.message
+              error instanceof Error
+                ? error.message
                 : "Failed to open VS Code diff";
             return Response.json({ error: message }, { status: 500 });
           }
@@ -791,7 +806,7 @@ export async function startPlannotatorServer(
           url.pathname === "/api/reference/obsidian/files" &&
           req.method === "GET"
         ) {
-          return handleObsidianFiles(req);
+          return await handleObsidianFiles(req);
         }
 
         // API: Read an Obsidian vault document
@@ -799,12 +814,12 @@ export async function startPlannotatorServer(
           url.pathname === "/api/reference/obsidian/doc" &&
           req.method === "GET"
         ) {
-          return handleObsidianDoc(req);
+          return await handleObsidianDoc(req);
         }
 
         // API: List markdown files in a directory as a tree
         if (url.pathname === "/api/reference/files" && req.method === "GET") {
-          return handleFileBrowserFiles(req);
+          return await handleFileBrowserFiles(req);
         }
 
         // API: Watch file browser roots and refresh the tree/status snapshot on changes
@@ -813,31 +828,43 @@ export async function startPlannotatorServer(
           req.method === "GET"
         ) {
           return handleFileBrowserFilesStream(req, {
-            disableIdleTimeout: () => server.timeout(req, 0),
+            disableIdleTimeout: () => {
+              server.timeout(req, 0);
+            },
           });
         }
 
         // API: Get available agents (OpenCode only)
         if (url.pathname === "/api/agents") {
-          return handleAgents(options.opencodeClient);
+          return await handleAgents(options.opencodeClient);
         }
 
         // API: Annotation draft persistence
         if (url.pathname === "/api/draft") {
-          if (req.method === "POST") return handleDraftSave(req, draftKey);
-          if (req.method === "DELETE") return handleDraftDelete(draftKey, req);
+          if (req.method === "POST") {
+            return await handleDraftSave(req, draftKey);
+          }
+          if (req.method === "DELETE") {
+            return handleDraftDelete(draftKey, req);
+          }
           return handleDraftLoad(draftKey);
         }
 
         // API: Editor annotations (VS Code extension)
         const editorResponse = await editorAnnotations?.handle(req, url);
-        if (editorResponse) return editorResponse;
+        if (editorResponse) {
+          return editorResponse;
+        }
 
         // API: External annotations (SSE-based, for any external tool)
         const externalResponse = await externalAnnotations?.handle(req, url, {
-          disableIdleTimeout: () => server.timeout(req, 0),
+          disableIdleTimeout: () => {
+            server.timeout(req, 0);
+          },
         });
-        if (externalResponse) return externalResponse;
+        if (externalResponse) {
+          return externalResponse;
+        }
 
         if (url.pathname.startsWith("/api/ai/")) {
           if (!aiRuntime) {
@@ -861,14 +888,14 @@ export async function startPlannotatorServer(
             if (isLongLivedAIEndpointPath(url.pathname)) {
               server.timeout(req, 0);
             }
-            return handler(req);
+            return await handler(req);
           }
           return handleApiNotFound(url.pathname);
         }
 
         // API: Save to notes (decoupled from approve/deny)
         if (url.pathname === "/api/save-notes" && req.method === "POST") {
-          return handleSaveNotes(req);
+          return await handleSaveNotes(req);
         }
 
         // API: Approve plan
@@ -884,9 +911,14 @@ export async function startPlannotatorServer(
             string,
             unknown
           > | null;
-          if (checkServerSession(rawApproveBody, serverSession) === "mismatch")
+          if (
+            checkServerSession(rawApproveBody, serverSession) === "mismatch"
+          ) {
             return Response.json(serverSessionMismatchBody(), { status: 409 });
-          if (isStaleRevision(rawApproveBody)) return staleRevisionResponse();
+          }
+          if (isStaleRevision(rawApproveBody)) {
+            return staleRevisionResponse();
+          }
           decisionClaimed = true;
           try {
             const body = (rawApproveBody ?? {}) as {
@@ -953,9 +985,9 @@ export async function startPlannotatorServer(
                 console.error(`[${name}] Save failed: ${result.error}`);
               }
             }
-          } catch (err) {
+          } catch (error) {
             // Don't block approval on integration errors
-            console.error(`[Integration] Error:`, err);
+            console.error(`[Integration] Error:`, error);
           }
 
           // Save annotations and final snapshot (if enabled)
@@ -1011,13 +1043,17 @@ export async function startPlannotatorServer(
             string,
             unknown
           > | null;
-          if (checkServerSession(rawDenyBody, serverSession) === "mismatch")
+          if (checkServerSession(rawDenyBody, serverSession) === "mismatch") {
             return Response.json(serverSessionMismatchBody(), { status: 409 });
-          if (isStaleRevision(rawDenyBody)) return staleRevisionResponse();
+          }
+          if (isStaleRevision(rawDenyBody)) {
+            return staleRevisionResponse();
+          }
           decisionClaimed = true;
           try {
-            if (!rawDenyBody || typeof rawDenyBody !== "object")
+            if (!rawDenyBody || typeof rawDenyBody !== "object") {
               throw new Error("no body");
+            }
             const body = rawDenyBody as {
               feedback?: string;
               planSave?: { enabled: boolean; customPath?: string };
@@ -1064,7 +1100,9 @@ export async function startPlannotatorServer(
         }
 
         // Favicon
-        if (url.pathname === "/favicon.png") return handleFavicon();
+        if (url.pathname === "/favicon.png") {
+          return handleFavicon();
+        }
 
         // API 404 guard: unknown /api/* routes should return JSON, not HTML
         if (url.pathname.startsWith("/api/")) {
@@ -1072,7 +1110,7 @@ export async function startPlannotatorServer(
         }
 
         // Serve embedded HTML for all other routes (SPA)
-        return appHtmlResponse(req, htmlContent, isRemote);
+        return await appHtmlResponse(req, htmlContent, isRemote);
       },
 
       error(err) {
@@ -1103,7 +1141,9 @@ export async function startPlannotatorServer(
 
   // Remote sessions serve the app page compressed (#1617); start the likely
   // encoding (gzip over plain http) now so the first load does not wait.
-  if (isRemote) prewarmAppHtml(htmlContent, likelyAppHtmlEncoding(false));
+  if (isRemote) {
+    prewarmAppHtml(htmlContent, likelyAppHtmlEncoding(false));
+  }
 
   // The cache warm must never gate the listening socket. Its async filesystem
   // walk yields between directories while requests remain serviceable.
@@ -1126,13 +1166,16 @@ export async function startPlannotatorServer(
     waitForDecision: () => decisionPromise,
     ...(donePromise && { waitForDone: () => donePromise }),
     updatePlan: (next) => {
-      if (mode === "archive" || decisionSettled || decisionClaimed) return null;
-      if (next === plan)
+      if (mode === "archive" || decisionSettled || decisionClaimed) {
+        return null;
+      }
+      if (next === plan) {
         return {
           revision: planRevision,
           version: versionInfo.version,
           unchanged: true,
         };
+      }
       // Same bookkeeping a resubmission gets from a fresh server.
       slug = generateSlug(next);
       const historyResult = saveToHistory(project, slug, next);

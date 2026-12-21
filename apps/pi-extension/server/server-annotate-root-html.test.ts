@@ -51,13 +51,21 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
-    if (savedHistoryFlag === undefined)
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
+    if (savedHistoryFlag === undefined) {
       delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
-    else process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    } else {
+      process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    }
   });
 
   const mintedProjects: string[] = [];
@@ -122,13 +130,13 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
   test("/api/plan serves the root document's current bytes and recomputes the version diff against them", async () => {
     const pagePath = join(freshDocDir("plan"), "page.html");
     const project = uniqueProject("plan");
-    type PlanPayload = {
+    interface PlanPayload {
       rawHtml?: string;
       previousPlan?: string | null;
       versionInfo?: { version: number };
       diffCurrent?: string;
       diffHtml?: string;
-    };
+    }
 
     writeFileSync(pagePath, page("V1"), "utf-8");
     const seed = await startAnnotateServer({
@@ -236,22 +244,21 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
     return { pagePath, project };
   }
 
-  type FallbackPayload = {
+  interface FallbackPayload {
     rawHtml?: string;
     previousPlan?: string | null;
     versionInfo?: { version: number };
     diffHtml?: string;
-  };
+  }
 
   // The old behavior hung forever, so the request is raced against a timeout.
   const withTimeout = <T>(p: Promise<T>, ms = 5000): Promise<T> =>
     Promise.race([
       p,
       new Promise<T>((_, reject) =>
-        setTimeout(
-          () => reject(new Error(`request did not answer within ${ms}ms`)),
-          ms
-        )
+        setTimeout(() => {
+          reject(new Error(`request did not answer within ${ms}ms`));
+        }, ms)
       ),
     ]);
 

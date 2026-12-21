@@ -20,13 +20,18 @@ import { BRIDGE_SCRIPT } from "./bridge-script";
 
 function extractFunction(source: string, name: string): string {
   const start = source.indexOf(`function ${name}(`);
-  if (start < 0) throw new Error(`bridge no longer defines ${name}`);
+  if (start === -1) {
+    throw new Error(`bridge no longer defines ${name}`);
+  }
   let depth = 0;
   for (let i = source.indexOf("{", start); i < source.length; i += 1) {
-    if (source[i] === "{") depth += 1;
-    else if (source[i] === "}") {
+    if (source[i] === "{") {
+      depth += 1;
+    } else if (source[i] === "}") {
       depth -= 1;
-      if (depth === 0) return source.slice(start, i + 1);
+      if (depth === 0) {
+        return source.slice(start, i + 1);
+      }
     }
   }
   throw new Error(`unbalanced braces around ${name}`);
@@ -188,7 +193,9 @@ describe("nextResizeHeight (feedback guard)", () => {
     const posted: number[] = [];
     for (let i = 0; i < 50; i += 1) {
       const h = next(state, measureAt(viewport), viewport);
-      if (h === null) break;
+      if (h === null) {
+        break;
+      }
       posted.push(h);
       viewport = h; // the parent applies the height
     }

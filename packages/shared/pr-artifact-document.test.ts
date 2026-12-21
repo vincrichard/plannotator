@@ -623,8 +623,8 @@ describe("fetchPRArtifactDocument", () => {
       },
     };
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (input) => {
-      return String(input).includes("/api/v4/")
+    globalThis.fetch = async (input) =>
+      String(input).includes("/api/v4/")
         ? new Response(null, {
             status: 302,
             headers: { location: "https://gitlab.example.com/users/auth/saml" },
@@ -632,7 +632,6 @@ describe("fetchPRArtifactDocument", () => {
         : new Response('<form action="/users/auth/saml">', {
             headers: { "content-type": "text/html" },
           });
-    };
     try {
       const promise = fetchPRArtifactDocument(
         runtime,
@@ -769,8 +768,9 @@ describe("fetchPRArtifactContent", () => {
       });
       await bodyStarted;
       expect(settled).toBe(false);
-      if (finishBody === undefined)
+      if (finishBody === undefined) {
         throw new Error("Expected response body controller");
+      }
       finishBody();
       const result = await pending;
       expect([...result.content]).toEqual([1, 2, 3, 4]);

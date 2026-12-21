@@ -32,20 +32,20 @@ const DEFAULT_RUNTIME: RuntimeMode = "auto";
 const DEFAULT_PLANNING_AGENTS = ["plan"];
 const BUILTIN_PLAN_AGENT = "plan";
 
-type AgentConfig = {
+interface AgentConfig {
   mode?: string;
   permission?: Record<string, any>;
   [key: string]: any;
-};
+}
 
-type OpenCodeConfig = {
+interface OpenCodeConfig {
   experimental?: {
     primary_tools?: unknown;
     [key: string]: any;
   };
   agent?: Record<string, AgentConfig>;
   [key: string]: any;
-};
+}
 
 export function normalizeWorkflowOptions(
   rawOptions: PlannotatorOpenCodeOptions | null | undefined
@@ -78,12 +78,18 @@ function normalizePlanningAgents(value: unknown): string[] {
   const agents: string[] = [BUILTIN_PLAN_AGENT];
   seen.add(BUILTIN_PLAN_AGENT);
 
-  if (!Array.isArray(value)) return agents;
+  if (!Array.isArray(value)) {
+    return agents;
+  }
 
   for (const item of value) {
-    if (typeof item !== "string") continue;
+    if (typeof item !== "string") {
+      continue;
+    }
     const trimmed = item.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
+    if (!trimmed || seen.has(trimmed)) {
+      continue;
+    }
     seen.add(trimmed);
     agents.push(trimmed);
   }
@@ -92,14 +98,20 @@ function normalizePlanningAgents(value: unknown): string[] {
 }
 
 function normalizePrimaryTools(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
+  if (!Array.isArray(value)) {
+    return [];
+  }
 
   const seen = new Set<string>();
   const tools: string[] = [];
   for (const item of value) {
-    if (typeof item !== "string") continue;
+    if (typeof item !== "string") {
+      continue;
+    }
     const trimmed = item.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
+    if (!trimmed || seen.has(trimmed)) {
+      continue;
+    }
     seen.add(trimmed);
     tools.push(trimmed);
   }
@@ -152,9 +164,15 @@ export function shouldInjectGenericPlanReminder(
   isSubagent: boolean,
   options: NormalizedWorkflowOptions
 ): boolean {
-  if (options.workflow !== "all-agents") return false;
-  if (!agentName || isSubagent) return false;
-  if (agentName === "build") return false;
+  if (options.workflow !== "all-agents") {
+    return false;
+  }
+  if (!agentName || isSubagent) {
+    return false;
+  }
+  if (agentName === "build") {
+    return false;
+  }
   return !isPlanningAgent(agentName, options);
 }
 
@@ -172,8 +190,9 @@ export function applyWorkflowConfig(
   options: NormalizedWorkflowOptions,
   allowSubagents: boolean
 ): void {
-  if (options.workflow === "manual" || options.workflow === "user-managed")
+  if (options.workflow === "manual" || options.workflow === "user-managed") {
     return;
+  }
 
   if (!allowSubagents) {
     const existingPrimaryTools = normalizePrimaryTools(
@@ -197,7 +216,9 @@ export function applyWorkflowConfig(
     allowPlanningAgent(opencodeConfig, agentName);
   }
 
-  if (options.workflow === "all-agents") return;
+  if (options.workflow === "all-agents") {
+    return;
+  }
 
   if (!options.planningAgentSet.has("build")) {
     denySubmitPlan(opencodeConfig, "build");
@@ -241,7 +262,7 @@ function denySubmitPlan(
 
 function normalizeAgentLookupKey(value: string): string {
   return value
-    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replaceAll(/[\u200B-\u200D\uFEFF]/g, "")
     .trim()
     .toLowerCase();
 }
@@ -252,7 +273,7 @@ function resolveAgentConfigKey(
 ): string {
   opencodeConfig.agent ??= {};
 
-  if (Object.prototype.hasOwnProperty.call(opencodeConfig.agent, agentName)) {
+  if (Object.hasOwn(opencodeConfig.agent, agentName)) {
     return agentName;
   }
 
@@ -299,6 +320,8 @@ function isPrimaryCapableAgent(
   allowSubagents: boolean
 ): boolean {
   const mode = typeof agent.mode === "string" ? agent.mode : "all";
-  if (mode === "subagent") return allowSubagents;
+  if (mode === "subagent") {
+    return allowSubagents;
+  }
   return mode === "primary" || mode === "all" || !agent.mode;
 }

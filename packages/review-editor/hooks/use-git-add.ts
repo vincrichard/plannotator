@@ -50,8 +50,11 @@ export function useGitAdd({
   const stagedFiles = useMemo(() => {
     const next = new Set<string>(sidecarStaged ?? []);
     for (const [path, staged] of overrides) {
-      if (staged) next.add(path);
-      else next.delete(path);
+      if (staged) {
+        next.add(path);
+      } else {
+        next.delete(path);
+      }
     }
     return next;
   }, [overrides, sidecarStaged]);
@@ -85,10 +88,13 @@ export function useGitAdd({
         if (!isUndo) {
           onFileViewed(filePath);
         }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Git add failed";
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Git add failed";
         setStageError(message);
-        errorTimeoutRef.current = setTimeout(() => setStageError(null), 3000);
+        errorTimeoutRef.current = setTimeout(() => {
+          setStageError(null);
+        }, 3000);
       } finally {
         setStagingFile(null);
       }

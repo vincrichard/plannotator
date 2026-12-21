@@ -14,7 +14,9 @@ import {
 
 function ok(body: unknown) {
   const r = transformReviewInput(body);
-  if ("error" in r) throw new Error(`expected ok, got error: ${r.error}`);
+  if ("error" in r) {
+    throw new Error(`expected ok, got error: ${r.error}`);
+  }
   return r.annotations;
 }
 
@@ -146,12 +148,12 @@ describe("transformReviewInput — scope-aware location requirements", () => {
 });
 
 describe("annotation store update — identity fields are pinned", () => {
-  type Ann = {
+  interface Ann {
     id: string;
     source?: string;
     text?: string;
     dismissed?: boolean;
-  };
+  }
 
   test("update cannot clear, change, or set `source` (the injection guard field)", () => {
     // #1229's exporter defense keys on `source`: annotations carrying one are
@@ -164,7 +166,7 @@ describe("annotation store update — identity fields are pinned", () => {
     const cleared = store.update("a1", {
       source: "",
       text: "edited",
-    } as Partial<Ann>);
+    });
     expect(cleared).toEqual({
       id: "a1",
       source: "rogue-agent",
@@ -173,17 +175,17 @@ describe("annotation store update — identity fields are pinned", () => {
 
     const swapped = store.update("a1", {
       source: "other-tool",
-    } as Partial<Ann>);
+    });
     expect(swapped!.source).toBe("rogue-agent");
 
-    const undefd = store.update("a1", { source: undefined } as Partial<Ann>);
+    const undefd = store.update("a1", { source: undefined });
     expect(undefd!.source).toBe("rogue-agent");
   });
 
   test("update cannot change `id`", () => {
     const store = createAnnotationStore<Ann>();
     store.add([{ id: "a1", source: "tool" }]);
-    const updated = store.update("a1", { id: "b2", text: "x" } as Partial<Ann>);
+    const updated = store.update("a1", { id: "b2", text: "x" });
     expect(updated!.id).toBe("a1");
     expect(store.getAll().map((a) => a.id)).toEqual(["a1"]);
   });
@@ -191,7 +193,7 @@ describe("annotation store update — identity fields are pinned", () => {
   test("an annotation without a source cannot gain one via update", () => {
     const store = createAnnotationStore<Ann>();
     store.add([{ id: "a1", text: "reviewer-authored" }]);
-    const updated = store.update("a1", { source: "fake-tool" } as Partial<Ann>);
+    const updated = store.update("a1", { source: "fake-tool" });
     expect(updated!.source).toBeUndefined();
   });
 
@@ -230,7 +232,9 @@ describe("external annotations never carry questionAnswer", () => {
       originalText: "Which?",
       questionAnswer,
     });
-    if ("error" in r) throw new Error(r.error);
+    if ("error" in r) {
+      throw new Error(r.error);
+    }
     expect(r.annotations[0]).not.toHaveProperty("questionAnswer");
   });
 
@@ -239,7 +243,9 @@ describe("external annotations never carry questionAnswer", () => {
       text: "edited",
       questionAnswer,
     });
-    if ("error" in r) throw new Error(r.error);
+    if ("error" in r) {
+      throw new Error(r.error);
+    }
     expect(r.fields).toEqual({ text: "edited" });
   });
 });

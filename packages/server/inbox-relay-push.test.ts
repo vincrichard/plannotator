@@ -20,7 +20,9 @@ import { createInboxRelay } from "./inbox-relay";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
-  for (const run of cleanup.splice(0).reverse()) run();
+  for (const run of cleanup.splice(0).reverse()) {
+    run();
+  }
 });
 
 const AGENT = {
@@ -42,22 +44,27 @@ const QUESTION = (prompt: string, replaces?: string) =>
 
 async function world() {
   const dataDir = mkdtempSync(join(tmpdir(), "plannotator-inbox-relay-push-"));
-  cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
+  cleanup.push(() => {
+    rmSync(dataDir, { recursive: true, force: true });
+  });
   const pushes: { collapse_id: string; ciphertext: string }[] = [];
   const relay = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
       const path = new URL(req.url).pathname;
-      if (req.method === "POST" && path === "/v1/mailboxes")
+      if (req.method === "POST" && path === "/v1/mailboxes") {
         return Response.json({ mailbox_id: "mbx_test" }, { status: 201 });
+      }
       if (req.method === "POST" && path.endsWith("/push")) {
         pushes.push(
           (await req.json()) as { collapse_id: string; ciphertext: string }
         );
         return Response.json({});
       }
-      if (req.method === "PUT") return Response.json({});
+      if (req.method === "PUT") {
+        return Response.json({});
+      }
       return new Response("not here", { status: 404 });
     },
   });
@@ -84,7 +91,9 @@ async function world() {
   });
   expect(await client.paired(device)).not.toBeNull();
   client.start();
-  cleanup.push(() => client.stop());
+  cleanup.push(() => {
+    client.stop();
+  });
   const keys = await deriveRelayKeys(secret, device.id);
   const project = store.ensureProject({
     name: "billing-svc",
@@ -92,9 +101,13 @@ async function world() {
   });
   /** The next push, opened with the phone's key. */
   const nextPush = async (after: number) => {
-    for (let i = 0; i < 200 && pushes.length <= after; i++) await Bun.sleep(10);
+    for (let i = 0; i < 200 && pushes.length <= after; i++) {
+      await Bun.sleep(10);
+    }
     const push = pushes[after];
-    if (!push) throw new Error("no push");
+    if (!push) {
+      throw new Error("no push");
+    }
     return {
       collapse_id: push.collapse_id,
       summary: JSON.parse(
@@ -149,7 +162,7 @@ test("a replacement pushes the new open question on the same collapse id", async
     body: QUESTION("Retry a 409?"),
   }).message;
   const asked = await w.nextPush(0);
-  const key = first.questions![0]!.key;
+  const { key } = first.questions![0];
   const second = w.store.sendMessage({
     project_id: w.project.id,
     author: AGENT,
@@ -163,7 +176,7 @@ test("a replacement pushes the new open question on the same collapse id", async
   expect(replaced.collapse_id).toBe(asked.collapse_id);
   expect(replaced.summary.message_id).toBe(second.id);
   expect(replaced.summary.question).toMatchObject({
-    key: second.questions![0]!.key,
+    key: second.questions![0].key,
     prompt: "How many retries before dead-letter?",
   });
   expect(replaced.summary.subject).toBe("How many retries before dead-letter?");
@@ -191,10 +204,10 @@ test("a question asked after the archive line is pushed answerable; the archive-
   expect(pushed.summary.message_id).toBe(later.id);
   expect(pushed.summary.question).toMatchObject({
     prompt: "Ship it today?",
-    key: later.questions![0]!.key,
+    key: later.questions![0].key,
   });
   // The lock-screen answer goes through: the message is answerable while the thread stays resolved.
-  const q = w.store.questionsOf(later.id)[0]!;
+  const q = w.store.questionsOf(later.id)[0];
   w.store.savePicks(later.id, [
     {
       key: q.key,
@@ -208,7 +221,7 @@ test("a question asked after the archive line is pushed answerable; the archive-
       },
     },
   ]);
-  expect(w.store.questionsOf(later.id)[0]!.state).toBe("picked");
-  expect(w.store.questionsOf(first.id)[0]!.state).toBe("closed");
+  expect(w.store.questionsOf(later.id)[0].state).toBe("picked");
+  expect(w.store.questionsOf(first.id)[0].state).toBe("closed");
   expect(w.store.message(first.id)!.resolved_at).not.toBeNull();
 });

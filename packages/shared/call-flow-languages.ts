@@ -242,7 +242,9 @@ export function getCallFlowLanguage(
   id: CallFlowLanguageId
 ): CallFlowLanguageDefinition {
   const language = LANGUAGE_BY_ID.get(id);
-  if (!language) throw new Error(`Unknown CallDiff language: ${id}`);
+  if (!language) {
+    throw new Error(`Unknown CallDiff language: ${id}`);
+  }
   return language;
 }
 
@@ -262,7 +264,9 @@ export function getCallFlowLanguageForPath(
 ): CallFlowLanguageDefinition | null {
   const slash = filePath.lastIndexOf("/");
   const dot = filePath.lastIndexOf(".");
-  if (dot <= slash) return null;
+  if (dot <= slash) {
+    return null;
+  }
   return LANGUAGE_BY_EXTENSION.get(filePath.slice(dot).toLowerCase()) ?? null;
 }
 
@@ -270,7 +274,9 @@ export function getCallFlowLanguageForPath(
 export function getCallFlowPatchFiles(rawPatch: string): string[] {
   const files = new Set<string>();
   for (const chunk of rawPatch.split(/(?=^diff --git )/m)) {
-    if (!chunk.startsWith("diff --git ")) continue;
+    if (!chunk.startsWith("diff --git ")) {
+      continue;
+    }
     const lines = chunk.split("\n");
     const header = parseDiffGitHeader(lines[0]);
     const fileLines = parseDiffFilePathLines(lines);
@@ -278,7 +284,9 @@ export function getCallFlowPatchFiles(rawPatch: string): string[] {
       fileLines.oldPath ?? header.oldPath,
       fileLines.newPath ?? header.newPath,
     ]) {
-      if (filePath) files.add(filePath.replaceAll("\\", "/"));
+      if (filePath) {
+        files.add(filePath.replaceAll("\\", "/"));
+      }
     }
   }
   return [...files];
@@ -296,7 +304,9 @@ export function getCallFlowPatchLanguageUsage(
   const filesByLanguage = new Map<CallFlowLanguageId, string[]>();
   for (const filePath of getCallFlowPatchFiles(rawPatch)) {
     const language = getCallFlowLanguageForPath(filePath);
-    if (!language) continue;
+    if (!language) {
+      continue;
+    }
     const files = filesByLanguage.get(language.id) ?? [];
     files.push(filePath);
     filesByLanguage.set(language.id, files);
@@ -311,19 +321,27 @@ export function getCallFlowPatchLanguageUsage(
 export function parseCallFlowInstallRequest(
   value: unknown
 ): { languageIds?: CallFlowLanguageId[] } | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
+  }
   const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((key) => key !== "languageIds")) return null;
-  if (record.languageIds === undefined) return {};
+  if (Object.keys(record).some((key) => key !== "languageIds")) {
+    return null;
+  }
+  if (record.languageIds === undefined) {
+    return {};
+  }
   if (
     !Array.isArray(record.languageIds) ||
     record.languageIds.length === 0 ||
     record.languageIds.length > CALL_FLOW_LANGUAGES.length
-  )
+  ) {
     return null;
+  }
   const parsed = record.languageIds.map(parseCallFlowLanguageId);
-  if (parsed.some((id) => id === null)) return null;
+  if (parsed.some((id) => id === null)) {
+    return null;
+  }
   return { languageIds: [...new Set(parsed as CallFlowLanguageId[])] };
 }
 
@@ -337,7 +355,9 @@ export function resolveCallFlowInstallTargets(
   defaultPlanIds: readonly CallFlowLanguageId[] | undefined,
   runtimeAvailable: boolean
 ): CallFlowLanguageId[] {
-  if (requestedIds === undefined) return [...(defaultPlanIds ?? [])];
+  if (requestedIds === undefined) {
+    return [...(defaultPlanIds ?? [])];
+  }
   const needsCore =
     !runtimeAvailable && defaultPlanIds?.includes(CALL_FLOW_CORE_LANGUAGE_ID);
   return [

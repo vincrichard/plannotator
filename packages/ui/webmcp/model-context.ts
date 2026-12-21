@@ -103,13 +103,18 @@ export function resolveModelContext(
 ): ModelContextLike | null {
   try {
     const target = doc ?? (typeof document === "undefined" ? null : document);
-    if (!target) return null;
+    if (!target) {
+      return null;
+    }
     const ctx = (target as unknown as Record<string, unknown>)[
       MODEL_CONTEXT_PROPERTY
     ];
-    if (!ctx || typeof ctx !== "object") return null;
-    if (typeof (ctx as ModelContextLike).registerTool !== "function")
+    if (!ctx || typeof ctx !== "object") {
       return null;
+    }
+    if (typeof (ctx as ModelContextLike).registerTool !== "function") {
+      return null;
+    }
     return ctx as ModelContextLike;
   } catch {
     return null;

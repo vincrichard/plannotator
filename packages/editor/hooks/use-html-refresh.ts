@@ -1,14 +1,10 @@
-import {
-  useHtmlRefresh as usePublishedHtmlRefresh,
-  type HtmlRefreshSnapshot,
-} from "@plannotator/ui/hooks/use-html-refresh";
+import { useHtmlRefresh as usePublishedHtmlRefresh } from "@plannotator/ui/hooks/use-html-refresh";
+import type { HtmlRefreshSnapshot } from "@plannotator/ui/hooks/use-html-refresh";
 import { useCallback } from "react";
 import { toast } from "sonner";
 
-import {
-  fetchHtmlDocumentSnapshot,
-  type HtmlVersionDiffFields,
-} from "../source-document-client";
+import { fetchHtmlDocumentSnapshot } from "../source-document-client";
+import type { HtmlVersionDiffFields } from "../source-document-client";
 
 /** What a refresh hands the app: the bytes plus, for the root document, the
  * version-diff fields the server recomputed against them. */
@@ -52,7 +48,9 @@ export function useHtmlRefresh({
       path: string | null
     ): Promise<HtmlRefreshSnapshot<HtmlVersionDiffFields>> => {
       const result = await fetchHtmlDocumentSnapshot(path ?? "");
-      if (result.status !== "ok") return { status: result.status };
+      if (result.status !== "ok") {
+        return { status: result.status };
+      }
       const { rawHtml, diffHtml, previousPlan, versionInfo } = result.snapshot;
       return { status: "ok", rawHtml, diffHtml, previousPlan, versionInfo };
     },
@@ -92,7 +90,9 @@ export function useHtmlRefresh({
   const handleUnanchored = useCallback(
     (missingIds: string[]) => {
       onUnanchored?.(missingIds);
-      if (missingIds.length === 0) return;
+      if (missingIds.length === 0) {
+        return;
+      }
       toast(
         `${missingIds.length} annotation${missingIds.length === 1 ? " no longer matches" : "s no longer match"} the HTML`,
         {

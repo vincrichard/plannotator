@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync, type FSWatcher } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import type { FSWatcher } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  createFileBrowserWatchRegistry,
-  type FileBrowserChangeEvent,
-  type FileBrowserWatchTarget,
+import { createFileBrowserWatchRegistry } from "./file-browser-watch-core";
+import type {
+  FileBrowserChangeEvent,
+  FileBrowserWatchTarget,
 } from "./file-browser-watch-core";
 
 // Timing note: watcher construction is deferred one macrotask and broadcasts
@@ -27,7 +28,9 @@ function makeRegistry(options?: {
   const registry = createFileBrowserWatchRegistry<string>({
     send: (subscriber, event) => {
       const box = recorded.get(subscriber);
-      if (!box) return false;
+      if (!box) {
+        return false;
+      }
       box.events.push(event);
       return true;
     },
@@ -58,11 +61,13 @@ function dirTarget(watchPath: string): FileBrowserWatchTarget {
 
 async function waitFor(
   predicate: () => boolean,
-  timeoutMs = 3_000
+  timeoutMs = 3000
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
     await Bun.sleep(25);
   }
   throw new Error("Timed out waiting for condition");
@@ -179,7 +184,7 @@ describe("file-browser-watch-core", () => {
       await Bun.sleep(50);
       registry.release(handle, "only");
       expect(registry.diagnostics().entries).toBe(1);
-      await waitFor(() => registry.diagnostics().entries === 0, 2_000);
+      await waitFor(() => registry.diagnostics().entries === 0, 2000);
     } finally {
       registry.closeAll();
       rmSync(root, { recursive: true, force: true });

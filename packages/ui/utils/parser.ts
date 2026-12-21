@@ -13,8 +13,8 @@ import {
   resolveReferenceLinks,
   scanDisplayMath,
   splitFrontmatter,
-  type TagCloseIndex,
 } from "@plannotator/core/markdown-structure";
+import type { TagCloseIndex } from "@plannotator/core/markdown-structure";
 import {
   formatQuestionAnswerLines,
   formatQuestionAnswerText,
@@ -22,8 +22,10 @@ import {
   indexQuestionBlocks,
   parseQuestionAnswer,
   questionExportItems,
-  type QuestionAnswer,
-  type QuestionExportItem,
+} from "@plannotator/core/question-block";
+import type {
+  QuestionAnswer,
+  QuestionExportItem,
 } from "@plannotator/core/question-block";
 
 import type {
@@ -50,9 +52,7 @@ export type FrontmatterValue =
 /**
  * Parsed YAML frontmatter as key-value pairs.
  */
-export interface Frontmatter {
-  [key: string]: FrontmatterValue;
-}
+export type Frontmatter = Record<string, FrontmatterValue>;
 
 /** Number of leading whitespace characters on a line. */
 function indentWidth(line: string): number {
@@ -80,12 +80,12 @@ function foldScalarLines(lines: string[]): string {
       blanks++;
       continue;
     }
-    if (!started) {
-      text = l;
-      started = true;
-    } else {
+    if (started) {
       text += blanks > 0 ? "\n".repeat(blanks) : " ";
       text += l;
+    } else {
+      text = l;
+      started = true;
     }
     blanks = 0;
   }
@@ -115,12 +115,15 @@ function parseBlockScalar(
       body.push("");
       continue;
     }
-    if (indentWidth(bodyLine) <= keyIndent) break; // dedent ends the block
+    if (indentWidth(bodyLine) <= keyIndent) {
+      break;
+    } // dedent ends the block
     body.push(bodyLine);
   }
   const dedented = dedentLines(body);
-  while (dedented.length && dedented[dedented.length - 1] === "")
+  while (dedented.length && dedented[dedented.length - 1] === "") {
     dedented.pop();
+  }
   const value = (
     folded ? foldScalarLines(dedented) : dedented.join("\n")
   ).trim();
@@ -139,8 +142,12 @@ function parseKeyValue(str: string): { key: string; value: string } | null {
   const quote = str[0];
   if (quote === '"' || quote === "'") {
     const closing = str.indexOf(quote, 1);
-    if (closing === -1) return null;
-    if (str[closing + 1] !== ":") return null;
+    if (closing === -1) {
+      return null;
+    }
+    if (str[closing + 1] !== ":") {
+      return null;
+    }
     // Same rule the unquoted branch applies: `key:value` is a scalar, not a
     // mapping entry. A colon at end of line (empty value) is fine.
     const afterColon = str[closing + 2];
@@ -150,7 +157,9 @@ function parseKeyValue(str: string): { key: string; value: string } | null {
     return { key: str.slice(1, closing), value: str.slice(closing + 2).trim() };
   }
   const colonIndex = str.indexOf(":");
-  if (colonIndex <= 0) return null;
+  if (colonIndex <= 0) {
+    return null;
+  }
   if (
     colonIndex < str.length - 1 &&
     str[colonIndex + 1] !== " " &&
@@ -187,13 +196,13 @@ export function extractFrontmatter(markdown: string): {
   const frontmatter: Frontmatter = {};
   const mapStack: {
     indent: number;
-    map: { [key: string]: FrontmatterValue };
+    map: Record<string, FrontmatterValue>;
   }[] = [{ indent: -1, map: frontmatter }];
   const arrayStack: { indent: number; array: FrontmatterValue[] }[] = [];
   let pendingKey: {
     key: string;
     indent: number;
-    parentMap: { [key: string]: FrontmatterValue };
+    parentMap: Record<string, FrontmatterValue>;
   } | null = null;
 
   const lines = frontmatterRaw.split("\n");
@@ -201,7 +210,9 @@ export function extractFrontmatter(markdown: string): {
     const rawLine = lines[i].replace(/\r$/, "");
     const trimmedLine = rawLine.trim();
 
-    if (!trimmedLine) continue;
+    if (!trimmedLine) {
+      continue;
+    }
 
     const lineIndent = indentWidth(rawLine);
 
@@ -249,7 +260,7 @@ export function extractFrontmatter(markdown: string): {
           i = endIndex;
         }
 
-        const mapElem: { [key: string]: FrontmatterValue } = {};
+        const mapElem: Record<string, FrontmatterValue> = {};
         if (scalarVal) {
           mapElem[kv.key] = scalarVal;
         } else {
@@ -282,7 +293,7 @@ export function extractFrontmatter(markdown: string): {
     if (kv) {
       if (pendingKey) {
         if (lineIndent > pendingKey.indent) {
-          const newMap: { [key: string]: FrontmatterValue } = {};
+          const newMap: Record<string, FrontmatterValue> = {};
           pendingKey.parentMap[pendingKey.key] = newMap;
           mapStack.push({ indent: pendingKey.indent, map: newMap });
         }
@@ -404,7 +415,7 @@ export const parseMarkdownToBlocks = (
 
   let buffer: string[] = [];
   let currentType: Block["type"] = "paragraph";
-  let currentLevel = 0;
+  const currentLevel = 0;
   let bufferStartLine = contentStartLine;
   let lastLineWasBlank = false;
 
@@ -414,7 +425,7 @@ export const parseMarkdownToBlocks = (
       blocks.push({
         id: `block-${currentId++}`,
         type: currentType,
-        content: content,
+        content,
         level: currentLevel,
         order: currentId,
         startLine: bufferStartLine,
@@ -468,18 +479,20 @@ export const parseMarkdownToBlocks = (
       // Calculate indentation level from leading whitespace
       const leadingWhitespace = line.match(/^(\s*)/)?.[1] || "";
       // Count spaces (2 spaces = 1 level) or tabs (1 tab = 1 level)
-      const spaceCount = leadingWhitespace.replace(/\t/g, "  ").length;
+      const spaceCount = leadingWhitespace.replaceAll("	", "  ").length;
       const listLevel = Math.floor(spaceCount / 2);
 
       // Distinguish numeric markers (\d+.) from bullet markers (* / -)
       const ordered = listMatch[2] !== undefined;
-      const orderedStart = ordered ? parseInt(listMatch[2]!, 10) : undefined;
+      const orderedStart = ordered
+        ? Number.parseInt(listMatch[2]!, 10)
+        : undefined;
 
       // Remove list marker
       let content = trimmed.slice(listMatch[0].length);
 
       // Check for checkbox syntax: [ ] or [x] or [X]
-      let checked: boolean | undefined = undefined;
+      let checked: boolean | undefined;
       const checkboxMatch = content.match(/^\[([ xX])\]\s*/);
       if (checkboxMatch) {
         checked = checkboxMatch[1].toLowerCase() === "x";
@@ -526,8 +539,9 @@ export const parseMarkdownToBlocks = (
       while (
         runEnd + 1 < lines.length &&
         lines[runEnd + 1].trim().startsWith(">")
-      )
+      ) {
         runEnd++;
+      }
       const run = lines.slice(i, runEnd + 1);
       const quoteStartLine = currentLineNum;
       i = runEnd;
@@ -537,7 +551,7 @@ export const parseMarkdownToBlocks = (
       if (alertMatch) {
         const body = run.slice(1).reduce((acc, raw) => {
           const stripped = raw.trim().replace(/^>\s*/, "");
-          return acc ? acc + "\n" + stripped : stripped;
+          return acc ? `${acc}\n${stripped}` : stripped;
         }, "");
         blocks.push({
           id: `block-${currentId++}`,
@@ -556,9 +570,13 @@ export const parseMarkdownToBlocks = (
       }
       const inner = run.map((raw) => raw.replace(/^\s*>[ \t]?/, "").trimEnd());
       let first = 0;
-      while (first < inner.length - 1 && inner[first] === "") first++;
+      while (first < inner.length - 1 && inner[first] === "") {
+        first++;
+      }
       let last = inner.length - 1;
-      while (last > first && inner[last] === "") last--;
+      while (last > first && inner[last] === "") {
+        last--;
+      }
       blocks.push({
         id: `block-${currentId++}`,
         type: "blockquote",
@@ -817,11 +835,19 @@ const blockEndLine = (block: Block): number => {
   if (block.sourceLineCount && block.sourceLineCount > 0) {
     return block.startLine + block.sourceLineCount - 1;
   }
-  if (!block.content) return block.startLine;
+  if (!block.content) {
+    return block.startLine;
+  }
   const contentLines = block.content.split("\n").length;
-  if (block.type === "code") return block.startLine + contentLines + 1;
-  if (block.type === "directive") return block.startLine + contentLines + 1;
-  if (block.alertKind) return block.startLine + contentLines;
+  if (block.type === "code") {
+    return block.startLine + contentLines + 1;
+  }
+  if (block.type === "directive") {
+    return block.startLine + contentLines + 1;
+  }
+  if (block.alertKind) {
+    return block.startLine + contentLines;
+  }
   return block.startLine + contentLines - 1;
 };
 
@@ -832,8 +858,8 @@ const blockEndLine = (block: Block): number => {
  *  backtick run that could close an inline code span or a fence. */
 const safeInline = (value: unknown, max = 200): string => {
   const collapsed =
-    typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
-  const defused = collapsed.replace(/`+/g, "'");
+    typeof value === "string" ? value.replaceAll(/\s+/g, " ").trim() : "";
+  const defused = collapsed.replaceAll(/`+/g, "'");
   return defused.length > max ? `${defused.slice(0, max)}…` : defused;
 };
 
@@ -861,8 +887,9 @@ const elementSubject = (ann: any): string | null => {
     !context ||
     typeof context.tag !== "string" ||
     !isElementPlaceholderQuote(ann.originalText)
-  )
+  ) {
     return null;
+  }
   const tag = safeInline(context.tag, 32);
   const name = context.name ? safeInline(context.name, 120) : "";
   const file = elementSourceFileName(context);
@@ -886,13 +913,16 @@ const elementSourceFileName = (context: any): string => {
     (p: unknown) =>
       Array.isArray(p) && p[0] === "src" && typeof p[1] === "string"
   );
-  if (!pair) return "";
+  if (!pair) {
+    return "";
+  }
   const value: string = pair[1].trim();
-  if (/^data:/i.test(value))
+  if (/^data:/i.test(value)) {
     return safeInline(
       `data:${value.slice(5).split(/[;,]/)[0] || "unknown"}`,
       60
     );
+  }
   const path = value.replace(/\?…$/, "").replace(/\/+$/, "");
   const name = path.slice(path.lastIndexOf("/") + 1);
   return safeInline(name || path, 60);
@@ -921,8 +951,9 @@ export const elementContextExportBlock = (
     !context ||
     typeof context !== "object" ||
     typeof context.tag !== "string"
-  )
+  ) {
     return "";
+  }
   const includeOutline = opts.includeOutline ?? true;
   let block = "";
   if (
@@ -932,23 +963,31 @@ export const elementContextExportBlock = (
   ) {
     // Fence at 4 backticks; the boundary already defuses 3+ runs inside the
     // outline, and a 4-run here cannot be closed by anything the page wrote.
-    const outline = context.outline.replace(/`{3,}/g, "'''").trim();
+    const outline = context.outline.replaceAll(/`{3,}/g, "'''").trim();
     block += `\n\`\`\`\`html\n${outline}\n\`\`\`\`\n`;
   } else {
     block += "\n";
   }
   const selector = ann?.htmlAnchor?.selector;
-  if (typeof selector === "string" && selector)
+  if (typeof selector === "string" && selector) {
     block += `- **selector** \`${safeInline(selector, 300)}\`\n`;
-  if (context.path)
+  }
+  if (context.path) {
     block += `- **path** \`${safeInline(context.path, 512)}\`\n`;
+  }
   const identity: string[] = [];
-  if (context.role) identity.push(`**role** ${safeInline(context.role, 32)}`);
-  if (context.name)
+  if (context.role) {
+    identity.push(`**role** ${safeInline(context.role, 32)}`);
+  }
+  if (context.name) {
     identity.push(`**name** "${safeInline(context.name, 120)}"`);
-  if (context.component)
+  }
+  if (context.component) {
     identity.push(`**component** \`${safeInline(context.component, 100)}\``);
-  if (identity.length) block += `- ${identity.join(" · ")}\n`;
+  }
+  if (identity.length) {
+    block += `- ${identity.join(" · ")}\n`;
+  }
   if (Array.isArray(context.attrs) && context.attrs.length) {
     const attrs = context.attrs
       .filter((pair: unknown) => Array.isArray(pair) && pair.length === 2)
@@ -957,9 +996,13 @@ export const elementContextExportBlock = (
           `${safeInline(pair[0], 40)}="${safeInline(pair[1], 120)}"`
       )
       .join(" ");
-    if (attrs) block += `- **attrs** \`${attrs.replace(/`/g, "'")}\`\n`;
+    if (attrs) {
+      block += `- **attrs** \`${attrs.replaceAll("`", "'")}\`\n`;
+    }
   }
-  if (context.text) block += `- **text** "${safeInline(context.text, 300)}"\n`;
+  if (context.text) {
+    block += `- **text** "${safeInline(context.text, 300)}"\n`;
+  }
   if (opts.includeRoute && context.page && context.page.url) {
     const title = context.page.title
       ? ` — "${safeInline(context.page.title, 200)}"`
@@ -976,9 +1019,15 @@ export const elementContextExportBlock = (
     block += `- **box** ${r.x},${r.y} ${r.w}×${r.h} (viewport ${r.vw}×${r.vh})\n`;
   }
   const near: string[] = [];
-  if (context.landmark) near.push(safeInline(context.landmark, 80));
-  if (context.heading) near.push(`heading ${safeInline(context.heading, 130)}`);
-  if (near.length) block += `- **near** ${near.join(" · ")}\n`;
+  if (context.landmark) {
+    near.push(safeInline(context.landmark, 80));
+  }
+  if (context.heading) {
+    near.push(`heading ${safeInline(context.heading, 130)}`);
+  }
+  if (near.length) {
+    block += `- **near** ${near.join(" · ")}\n`;
+  }
   return block;
 };
 
@@ -989,7 +1038,9 @@ export const elementContextExportBlock = (
  *  single-target annotations, keeping their output byte-identical. */
 const additionalTargetsExportBlock = (ann: any): string => {
   const targets = ann?.htmlAdditionalTargets;
-  if (!Array.isArray(targets) || targets.length === 0) return "";
+  if (!Array.isArray(targets) || targets.length === 0) {
+    return "";
+  }
   // Leading blank line: the preceding comment line is a `> blockquote`, and
   // markdown lazy continuation would otherwise fold this block into it.
   let block = `\n**Also applies to ${targets.length} more element${targets.length > 1 ? "s" : ""}:**\n`;
@@ -1000,11 +1051,11 @@ const additionalTargetsExportBlock = (ann: any): string => {
     // with them fake markdown structure — into agent-read feedback.
     const rawLabel =
       typeof target?.label === "string"
-        ? target.label.replace(/\s+/g, " ").trim()
+        ? target.label.replaceAll(/\s+/g, " ").trim()
         : "";
     const label = rawLabel ? `[${rawLabel}] ` : "";
     const raw = typeof target?.text === "string" ? target.text : "";
-    const excerpt = raw.replace(/\s+/g, " ").trim();
+    const excerpt = raw.replaceAll(/\s+/g, " ").trim();
     const clipped =
       excerpt.length > 120 ? `${excerpt.slice(0, 120)}…` : excerpt;
     // Element identity for the agent, one line per extra target: the
@@ -1018,11 +1069,13 @@ const additionalTargetsExportBlock = (ann: any): string => {
     const locators: string[] = [];
     if (target?.context && typeof target.context === "object") {
       const selector = target?.anchor?.selector;
-      if (typeof selector === "string" && selector)
+      if (typeof selector === "string" && selector) {
         locators.push(`\`${safeInline(selector, 300)}\``);
+      }
       const path = target?.context?.path;
-      if (typeof path === "string" && path)
+      if (typeof path === "string" && path) {
         locators.push(`\`${safeInline(path, 512)}\``);
+      }
     }
     block += `- ${label}"${clipped}"${locators.length ? ` — ${locators.join(" · ")}` : ""}\n`;
   });
@@ -1040,7 +1093,9 @@ const scrubUrlQuery = (url: string): string => {
  *  (the persisted context keeps it, since that is the page that was reviewed). */
 const withoutRouteQuery = (context: unknown): unknown => {
   const page = (context as any)?.page;
-  if (!page || typeof page.url !== "string") return context;
+  if (!page || typeof page.url !== "string") {
+    return context;
+  }
   return {
     ...(context as object),
     page: { ...page, url: scrubUrlQuery(page.url) },
@@ -1053,8 +1108,10 @@ const withoutRouteQuery = (context: unknown): unknown => {
 const withoutSelectorQuery = (
   anchor: AskAIElementTarget["anchor"]
 ): AskAIElementTarget["anchor"] => {
-  if (!anchor || typeof anchor.selector !== "string") return anchor;
-  const selector = anchor.selector.replace(
+  if (!anchor || typeof anchor.selector !== "string") {
+    return anchor;
+  }
+  const selector = anchor.selector.replaceAll(
     /(\[(?:href|src)=")((?:[^"\\]|\\.)*)(")/g,
     (_m, open: string, value: string, close: string) =>
       `${open}${scrubUrlQuery(value)}${close}`
@@ -1080,7 +1137,9 @@ export interface AskAIElementTarget {
 export const elementIdentityForAskAI = (
   targets: readonly AskAIElementTarget[] | null | undefined
 ): string => {
-  if (!Array.isArray(targets)) return "";
+  if (!Array.isArray(targets)) {
+    return "";
+  }
   const blocks = targets
     .map((target) => ({
       text:
@@ -1094,8 +1153,12 @@ export const elementIdentityForAskAI = (
       ).trim(),
     }))
     .filter((block) => block.lines);
-  if (blocks.length === 0) return "";
-  if (blocks.length === 1) return blocks[0].lines;
+  if (blocks.length === 0) {
+    return "";
+  }
+  if (blocks.length === 1) {
+    return blocks[0].lines;
+  }
   return blocks
     .map(
       (block, i) =>
@@ -1127,25 +1190,30 @@ export const exportAnnotationEntry = (
   }
   let output = "";
   switch (ann?.type) {
-    case "DELETION":
+    case "DELETION": {
       output += `Remove this\n\`\`\`\n${ann.originalText}\n\`\`\`\n`;
       break;
-    case "GLOBAL_COMMENT":
+    }
+    case "GLOBAL_COMMENT": {
       output += `General feedback\n> ${ann.text}\n`;
       break;
-    default:
+    }
+    default: {
       if (ann?.isQuickLabel) {
         output += `[${ann.text}] ${commentHeadingLine(ann)}\n`;
-        if (ann.quickLabelTip) output += `> ${ann.quickLabelTip}\n`;
+        if (ann.quickLabelTip) {
+          output += `> ${ann.quickLabelTip}\n`;
+        }
       } else {
         output += `${commentHeadingLine(ann)}\n${diagramLocationExportLine(ann)}> ${ann?.text ?? ""}\n`;
       }
+    }
   }
   const resolvedOpts: ElementContextExportOptions = {
     includeRoute: opts.includeRoute ?? true,
-    ...(opts.includeOutline !== undefined
-      ? { includeOutline: opts.includeOutline }
-      : {}),
+    ...(opts.includeOutline === undefined
+      ? {}
+      : { includeOutline: opts.includeOutline }),
   };
   output += elementContextExportBlock(ann, resolvedOpts);
   output += additionalTargetsExportBlock(ann);
@@ -1174,13 +1242,23 @@ const diagramLocationExportLine = (ann: any): string => {
 };
 
 const lineLabelForAnnotation = (blocks: Block[], ann: any): string | null => {
-  if (!ann.blockId || ann.type === "GLOBAL_COMMENT") return null;
-  if (typeof ann.blockId === "string" && ann.blockId.startsWith("diff-block-"))
+  if (!ann.blockId || ann.type === "GLOBAL_COMMENT") {
     return null;
+  }
+  if (
+    typeof ann.blockId === "string" &&
+    ann.blockId.startsWith("diff-block-")
+  ) {
+    return null;
+  }
   const block = blocks.find((b) => b.id === ann.blockId);
-  if (!block || typeof block.startLine !== "number") return null;
+  if (!block || typeof block.startLine !== "number") {
+    return null;
+  }
   const end = blockEndLine(block);
-  if (end <= block.startLine) return `line ${block.startLine}`;
+  if (end <= block.startLine) {
+    return `line ${block.startLine}`;
+  }
   return `lines ${block.startLine}–${end}`;
 };
 
@@ -1198,10 +1276,13 @@ export const selectionSourceLines = (
   let lineStart = Infinity;
   let lineEnd = -Infinity;
   for (const id of blockIds) {
-    if (id.startsWith("diff-block-")) continue;
-    const block = blocks.find((b) => b.id === id);
-    if (!block || typeof block.startLine !== "number" || block.startLine < 1)
+    if (id.startsWith("diff-block-")) {
       continue;
+    }
+    const block = blocks.find((b) => b.id === id);
+    if (!block || typeof block.startLine !== "number" || block.startLine < 1) {
+      continue;
+    }
     lineStart = Math.min(lineStart, block.startLine);
     lineEnd = Math.max(lineEnd, blockEndLine(block), block.startLine);
   }
@@ -1221,8 +1302,11 @@ const splitQuestionAnswers = (
       ann?.questionAnswer == null
         ? null
         : parseQuestionAnswer(ann.questionAnswer);
-    if (answer) answers.push(answer);
-    else annotations.push(ann);
+    if (answer) {
+      answers.push(answer);
+    } else {
+      annotations.push(ann);
+    }
   }
   return { answers, annotations };
 };
@@ -1273,9 +1357,15 @@ const sortAnnotationsInDocumentOrder = (
     const diffA = diffBlockIndex(a);
     const diffB = diffBlockIndex(b);
     if (diffA !== null || diffB !== null) {
-      if (diffA === null) return -1;
-      if (diffB === null) return 1;
-      if (diffA !== diffB) return diffA - diffB;
+      if (diffA === null) {
+        return -1;
+      }
+      if (diffB === null) {
+        return 1;
+      }
+      if (diffA !== diffB) {
+        return diffA - diffB;
+      }
       return a.startOffset - b.startOffset;
     }
     if (a.blockId !== b.blockId) {
@@ -1288,7 +1378,9 @@ const sortAnnotationsInDocumentOrder = (
             undefined,
             { numeric: true }
           );
-      if (byBlock) return byBlock;
+      if (byBlock) {
+        return byBlock;
+      }
     }
     return a.startOffset - b.startOffset;
   });
@@ -1297,7 +1389,9 @@ const sortAnnotationsInDocumentOrder = (
 /** `Label Summary` heading (at `level`) tallying quick labels, or '' when none. */
 const labelSummaryBlock = (sortedAnns: any[], level: number): string => {
   const labeledAnns = sortedAnns.filter((a: any) => a.isQuickLabel && a.text);
-  if (labeledAnns.length === 0) return "";
+  if (labeledAnns.length === 0) {
+    return "";
+  }
   const grouped = new Map<string, number>();
   labeledAnns.forEach((a: any) => {
     grouped.set(a.text, (grouped.get(a.text) || 0) + 1);
@@ -1349,8 +1443,9 @@ const renderAnnotationEntries = (
     const unpaged = sortedAnns.filter((a: any) => !a.pageUrl);
     const pageOrder: string[] = [];
     for (const ann of sortedAnns) {
-      if (ann.pageUrl && !pageOrder.includes(ann.pageUrl))
+      if (ann.pageUrl && !pageOrder.includes(ann.pageUrl)) {
         pageOrder.push(ann.pageUrl);
+      }
     }
     emitOrder = [
       ...unpaged,
@@ -1378,13 +1473,16 @@ const renderAnnotationEntries = (
   if (hasReplies) {
     for (const a of sortedAnns as any[]) {
       const parent = replyParents.get(a.id);
-      if (!parent) continue;
+      if (!parent) {
+        continue;
+      }
       const list = repliesByParent.get(parent) ?? [];
       list.push(a);
       repliesByParent.set(parent, list);
     }
-    for (const list of repliesByParent.values())
+    for (const list of repliesByParent.values()) {
       list.sort((a: any, b: any) => a.createdA - b.createdA);
+    }
     emitOrder = emitOrder.filter((a) => !isReply(a));
     // Numbers stay consecutive over the entries that are actually emitted.
     annotationNumbers.clear();
@@ -1397,12 +1495,15 @@ const renderAnnotationEntries = (
   const MAX_REPLY_INDENT_DEPTH = 8;
   const replyBlock = (parent: any): string => {
     const parts: string[] = [];
-    const stack: Array<{ reply: any; depth: number }> = [];
+    const stack: { reply: any; depth: number }[] = [];
     const pushReplies = (of: any, depth: number) => {
       const replies = repliesByParent.get(of.id);
-      if (!replies) return;
-      for (let i = replies.length - 1; i >= 0; i--)
+      if (!replies) {
+        return;
+      }
+      for (let i = replies.length - 1; i >= 0; i--) {
         stack.push({ reply: replies[i], depth });
+      }
     };
     pushReplies(parent, 0);
     while (stack.length > 0) {
@@ -1410,7 +1511,7 @@ const renderAnnotationEntries = (
       const who = reply.author ? `${reply.author}` : "reply";
       const indent = "  ".repeat(Math.min(depth, MAX_REPLY_INDENT_DEPTH));
       parts.push(
-        `${indent}- **Reply (${who}):** ${String(reply.text ?? "").replace(/\r?\n/g, `\n${indent}  `)}\n`
+        `${indent}- **Reply (${who}):** ${String(reply.text ?? "").replaceAll(/\r?\n/g, `\n${indent}  `)}\n`
       );
       if (reply.images && reply.images.length > 0) {
         reply.images.forEach((img: ImageAttachment) => {
@@ -1435,17 +1536,20 @@ const renderAnnotationEntries = (
       output += `[In diff content] `;
     } else {
       const lineLabel = blocks ? lineLabelForAnnotation(blocks, ann) : null;
-      if (lineLabel) output += `(${lineLabel}) `;
+      if (lineLabel) {
+        output += `(${lineLabel}) `;
+      }
     }
 
     switch (ann.type) {
-      case "DELETION":
+      case "DELETION": {
         output += `Remove this\n`;
         output += `\`\`\`\n${ann.originalText}\n\`\`\`\n`;
         output += `> I don't want this in the ${subject}.\n`;
         break;
+      }
 
-      case "COMMENT":
+      case "COMMENT": {
         if (ann.isQuickLabel) {
           output += `[${ann.text}] ${commentHeadingLine(ann)}\n`;
           output += diagramLocationExportLine(ann);
@@ -1458,11 +1562,13 @@ const renderAnnotationEntries = (
           output += `> ${ann.text}\n`;
         }
         break;
+      }
 
-      case "GLOBAL_COMMENT":
+      case "GLOBAL_COMMENT": {
         output += `General feedback about the ${subject}\n`;
         output += `> ${ann.text}\n`;
         break;
+      }
     }
 
     // Raw-HTML / live-app pinpoints describe their element for the agent
@@ -1492,7 +1598,9 @@ const renderAnnotationEntries = (
     // Threaded replies nest under the entry they answer.
     if (hasReplies) {
       const thread = replyBlock(ann);
-      if (thread) output += `**Replies:**\n${thread}`;
+      if (thread) {
+        output += `**Replies:**\n${thread}`;
+      }
     }
 
     output += "\n";
@@ -1565,7 +1673,9 @@ export const exportAnnotations = (
   output += `---\n`;
 
   const summary = labelSummaryBlock(sortedAnns, 2);
-  if (summary) output += `\n${summary}`;
+  if (summary) {
+    output += `\n${summary}`;
+  }
 
   return output;
 };
@@ -1621,8 +1731,9 @@ export const exportLinkedDocAnnotations = (
       isConverted,
     },
   ] of docAnnotations) {
-    if (docAnnotationList.length === 0 && globalAttachments.length === 0)
+    if (docAnnotationList.length === 0 && globalAttachments.length === 0) {
       continue;
+    }
     const { answers, annotations } = splitQuestionAnswers(docAnnotationList);
 
     output += `## ${filepath}${isConverted ? " (converted from HTML — line numbers refer to converted markdown)" : ""}\n\n`;
@@ -1630,7 +1741,7 @@ export const exportLinkedDocAnnotations = (
     if (answers.length > 0) {
       const questionBlocks =
         docBlocks ??
-        (docMarkdown !== undefined ? parseMarkdownToBlocks(docMarkdown) : null);
+        (docMarkdown === undefined ? null : parseMarkdownToBlocks(docMarkdown));
       const items = questionBlocks
         ? questionExportItems(indexQuestionBlocks(questionBlocks))
         : questionItemsFromAnswers(answers);
@@ -1651,7 +1762,7 @@ export const exportLinkedDocAnnotations = (
     const sortedAnns = sortAnnotationsInDocumentOrder(annotations, docBlocks);
 
     if (annotations.length > 0 || answers.length === 0) {
-      output += `I've reviewed this document and have ${annotations.length} piece${annotations.length !== 1 ? "s" : ""} of feedback:\n\n`;
+      output += `I've reviewed this document and have ${annotations.length} piece${annotations.length === 1 ? "" : "s"} of feedback:\n\n`;
     }
 
     output += renderAnnotationEntries(sortedAnns, docBlocks, {
@@ -1669,7 +1780,9 @@ export const exportLinkedDocAnnotations = (
 export const exportEditorAnnotations = (
   editorAnnotations: EditorAnnotation[]
 ): string => {
-  if (editorAnnotations.length === 0) return "";
+  if (editorAnnotations.length === 0) {
+    return "";
+  }
 
   let output = `\n# Editor File Annotations\n\nThe following annotations reference code files in the project.\n\n`;
 
@@ -1696,14 +1809,20 @@ export const exportEditorAnnotations = (
 export const exportCodeFileAnnotations = (
   annotations: CodeAnnotation[]
 ): string => {
-  if (annotations.length === 0) return "";
+  if (annotations.length === 0) {
+    return "";
+  }
 
   let output = `\n# Code File Feedback\n\nThe following feedback is on code files referenced from the reviewed document.\n\n`;
   // One injection per export, across all code-file comments.
   const injectedSkills = new Set<string>();
   const sorted = [...annotations].sort((a, b) => {
-    if (a.filePath !== b.filePath) return a.filePath.localeCompare(b.filePath);
-    if (a.lineStart !== b.lineStart) return a.lineStart - b.lineStart;
+    if (a.filePath !== b.filePath) {
+      return a.filePath.localeCompare(b.filePath);
+    }
+    if (a.lineStart !== b.lineStart) {
+      return a.lineStart - b.lineStart;
+    }
     return a.createdAt - b.createdAt;
   });
 
@@ -1771,10 +1890,15 @@ const ASK_DRAFT_TEXT_CHARS = 1000;
 export const formatDraftAnnotationsForAsk = (
   input: DraftAnnotationsForAsk
 ): string => {
-  type Row = { ann: any; where: string | null };
+  interface Row {
+    ann: any;
+    where: string | null;
+  }
   const rows: Row[] = [];
   const placeOf = (blocks: Block[] | undefined, ann: any): string | null => {
-    if (ann.diffContext) return "in the version diff";
+    if (ann.diffContext) {
+      return "in the version diff";
+    }
     return blocks ? lineLabelForAnnotation(blocks, ann) : null;
   };
   for (const ann of sortAnnotationsInDocumentOrder(
@@ -1800,7 +1924,9 @@ export const formatDraftAnnotationsForAsk = (
 
   const numbers = new Map<string, number>();
   rows.forEach((row, index) => {
-    if (typeof row.ann?.id === "string") numbers.set(row.ann.id, index + 1);
+    if (typeof row.ann?.id === "string") {
+      numbers.set(row.ann.id, index + 1);
+    }
   });
   const replyParents = resolveReplyParents(rows.map((row) => row.ann));
   const quote = (value: unknown) =>
@@ -1876,12 +2002,14 @@ export const formatDraftAnnotationsForAsk = (
   }
 
   const shown = lines.slice(0, MAX_ASK_DRAFT_ENTRIES);
-  if (lines.length > shown.length)
+  if (lines.length > shown.length) {
     shown.push(`… and ${lines.length - shown.length} more draft annotations`);
+  }
 
   const attachments = input.globalAttachments ?? [];
-  if (attachments.length > 0)
+  if (attachments.length > 0) {
     shown.push(`Reference images: ${imageList(attachments)}`);
+  }
   for (const [path, doc] of input.documents ?? []) {
     if (doc.globalAttachments.length > 0) {
       shown.push(
@@ -1907,13 +2035,17 @@ const MESSAGE_EXCERPT_MAX_CHARS = 1200;
 
 const excerptMessageText = (text: string): string => {
   const trimmed = text.trim();
-  if (trimmed.length <= MESSAGE_EXCERPT_MAX_CHARS) return trimmed;
+  if (trimmed.length <= MESSAGE_EXCERPT_MAX_CHARS) {
+    return trimmed;
+  }
   return `${trimmed.slice(0, MESSAGE_EXCERPT_MAX_CHARS).trimEnd()}...`;
 };
 
 const fencedBlock = (text: string, language = ""): string => {
   let fence = "```";
-  while (text.includes(fence)) fence += "`";
+  while (text.includes(fence)) {
+    fence += "`";
+  }
   return `${fence}${language}\n${text}\n${fence}\n`;
 };
 
@@ -1922,7 +2054,7 @@ export const exportMessageAnnotations = (
 ): string => {
   const nonEmpty = entries.filter((entry) => {
     const linkedDocCount = entry.linkedDocs
-      ? Array.from(entry.linkedDocs.values()).reduce(
+      ? [...entry.linkedDocs.values()].reduce(
           (sum, doc) =>
             sum + doc.annotations.length + doc.globalAttachments.length,
           0
@@ -1961,7 +2093,7 @@ export const exportMessageAnnotations = (
     }
 
     const hasLinkedDocFeedback = entry.linkedDocs
-      ? Array.from(entry.linkedDocs.values()).some(
+      ? [...entry.linkedDocs.values()].some(
           (doc) =>
             doc.annotations.length > 0 || doc.globalAttachments.length > 0
         )

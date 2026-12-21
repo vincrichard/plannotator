@@ -97,9 +97,9 @@ export const ListMarker: React.FC<ListMarkerProps> = ({
             <circle cx="12" cy="12" r="9" />
           </svg>
         )
-      ) : !showNumeral ? (
+      ) : showNumeral ? null : (
         <span className="text-primary/60">{bullet}</span>
-      ) : null}
+      )}
     </span>
   );
 };

@@ -21,12 +21,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  useAutoViewed,
-  type UseAutoViewedOptions,
-  type UseAutoViewedResult,
+import { useAutoViewed } from "./use-auto-viewed";
+import type {
+  UseAutoViewedOptions,
+  UseAutoViewedResult,
 } from "./use-auto-viewed";
 
 const hasDom = typeof document !== "undefined";
@@ -57,7 +58,7 @@ interface Session {
 
 async function mount(opts: UseAutoViewedOptions): Promise<Session> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const out: { current: UseAutoViewedResult | null } = { current: null };
   let current = opts;
   await act(async () => {
@@ -98,7 +99,9 @@ function baseOptions(
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -120,7 +123,9 @@ describe.if(hasDom)("useAutoViewed", () => {
       ["b.ts", "c.ts"],
       ["c.ts", "d.ts"],
     ] as const) {
-      act(() => s.api.current!.handleReadingFileChange(file));
+      act(() => {
+        s.api.current!.handleReadingFileChange(file);
+      });
       await wait(DWELL_MS + 10);
       act(() => {
         s.api.current!.handleReadingFileChange(next);
@@ -140,7 +145,9 @@ describe.if(hasDom)("useAutoViewed", () => {
     const s = await mount(
       baseOptions({ enabled: false, onMark: (p) => marked.push(...p) })
     );
-    act(() => s.api.current!.handleReadingFileChange("a.ts"));
+    act(() => {
+      s.api.current!.handleReadingFileChange("a.ts");
+    });
     await wait(DWELL_MS + 10);
     act(() => {
       s.api.current!.handleReadingFileChange("b.ts");
@@ -157,7 +164,9 @@ describe.if(hasDom)("useAutoViewed", () => {
         onMark: (p) => marked.push(...p),
       })
     );
-    act(() => s.api.current!.handleReadingFileChange("a.ts"));
+    act(() => {
+      s.api.current!.handleReadingFileChange("a.ts");
+    });
     await wait(DWELL_MS + 10);
     act(() => {
       s.api.current!.handleReadingFileChange("b.ts");
@@ -171,7 +180,9 @@ describe.if(hasDom)("useAutoViewed", () => {
     const s = await mount(
       baseOptions({ suspended: true, onMark: (p) => marked.push(...p) })
     );
-    act(() => s.api.current!.handleReadingFileChange("a.ts"));
+    act(() => {
+      s.api.current!.handleReadingFileChange("a.ts");
+    });
     await wait(DWELL_MS * 3);
     act(() => {
       s.api.current!.handleReadingFileChange("b.ts");
@@ -229,7 +240,9 @@ describe.if(hasDom)("useAutoViewed", () => {
     // in the new diff the instant they were passed.
     const marked: string[] = [];
     const s = await mount(baseOptions({ onMark: (p) => marked.push(...p) }));
-    act(() => s.api.current!.handleReadingFileChange("a.ts"));
+    act(() => {
+      s.api.current!.handleReadingFileChange("a.ts");
+    });
     await wait(DWELL_MS + 10);
     await s.rerender(
       baseOptions({ snapshotKey: "snap-2", onMark: (p) => marked.push(...p) })
@@ -246,9 +259,13 @@ describe.if(hasDom)("useAutoViewed", () => {
     // can never scroll out above — would otherwise never reach its dwell.
     const marked: string[] = [];
     const s = await mount(baseOptions({ onMark: (p) => marked.push(...p) }));
-    act(() => s.api.current!.handleReadingFileChange("last.ts"));
+    act(() => {
+      s.api.current!.handleReadingFileChange("last.ts");
+    });
     // The at-bottom emission arrives immediately, well before the floor.
-    act(() => s.api.current!.handleFileScrolledPast("last.ts"));
+    act(() => {
+      s.api.current!.handleFileScrolledPast("last.ts");
+    });
     expect(marked).toEqual([]);
     await wait(DWELL_MS + 60);
     expect(marked).toEqual(["last.ts"]);

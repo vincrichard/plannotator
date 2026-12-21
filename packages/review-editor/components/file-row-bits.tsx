@@ -112,13 +112,17 @@ export const StageControl: React.FC<{
         tabIndex={0}
         onClick={(e) => {
           e.stopPropagation();
-          if (!isStaging) onStage?.();
+          if (!isStaging) {
+            onStage?.();
+          }
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             e.stopPropagation();
-            if (!isStaging) onStage?.();
+            if (!isStaging) {
+              onStage?.();
+            }
           }
         }}
         className="stage-plus border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/60 hover:bg-muted/50 focus-visible:outline-primary/60 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline focus-visible:outline-1"
@@ -164,7 +168,9 @@ export const CommittedDot: React.FC = () => (
  * only a filename that alone exceeds the row truncates at its own end. */
 export const TruncatedPath: React.FC<{ path: string }> = ({ path }) => {
   const slash = path.lastIndexOf("/");
-  if (slash === -1) return <span className="truncate">{path}</span>;
+  if (slash === -1) {
+    return <span className="truncate">{path}</span>;
+  }
   return (
     <span className="flex min-w-0 items-center">
       <span className="truncate">{path.slice(0, slash)}</span>
@@ -177,7 +183,9 @@ export const TruncatedPath: React.FC<{ path: string }> = ({ path }) => {
 
 /** Comment icon + annotation count, rendered directly after the file path. */
 export const AnnotationBadge: React.FC<{ count: number }> = ({ count }) => {
-  if (count <= 0) return null;
+  if (count <= 0) {
+    return null;
+  }
   return (
     <span
       className="text-primary flex flex-shrink-0 items-center gap-0.5 text-[10px]"
@@ -213,7 +221,9 @@ export const QuestionBadge: React.FC<{ filePath: string }> = ({ filePath }) => {
         thread.status !== "converted"
     ) ?? [];
   const count = threads.length;
-  if (!count) return null;
+  if (!count) {
+    return null;
+  }
   const label = `${count} unresolved question${count === 1 ? "" : "s"}`;
   const answered = threads.filter(
     (thread) => thread.status === "answered"

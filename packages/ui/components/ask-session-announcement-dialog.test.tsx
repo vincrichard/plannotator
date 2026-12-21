@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { AskSessionAgent } from "../utils/ask-session-announcement";
 import {
@@ -27,7 +28,7 @@ async function mountDialog(
   props: MountProps = {}
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(
@@ -58,7 +59,7 @@ function Harness({ onDismiss }: { readonly onDismiss: () => void }) {
 
 async function mountHarness(onDismiss: () => void) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<Harness onDismiss={onDismiss} />);
@@ -66,24 +67,34 @@ async function mountHarness(onDismiss: () => void) {
 }
 
 async function unmount() {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 }
 
 function gotItButton(): HTMLButtonElement {
-  const match = Array.from(
-    document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`)
-  ).find((button) => button.textContent?.trim() === "Got it");
-  if (!match) throw new Error("Dismiss action did not render");
+  const match = [
+    ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
+  ].find((button) => button.textContent?.trim() === "Got it");
+  if (!match) {
+    throw new Error("Dismiss action did not render");
+  }
   return match;
 }
 
 function video(): HTMLVideoElement {
   const match = document.querySelector<HTMLVideoElement>(VIDEO);
-  if (!match) throw new Error("Demo video did not render");
+  if (!match) {
+    throw new Error("Demo video did not render");
+  }
   return match;
 }
 
@@ -105,9 +116,9 @@ describe("AskSessionAnnouncementDialog", () => {
         document.getElementById(dialog?.getAttribute("aria-describedby") ?? "")
       ).not.toBeNull();
 
-      const completions = Array.from(
-        document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`)
-      ).filter((button) => button.textContent?.trim() === "Got it");
+      const completions = [
+        ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
+      ].filter((button) => button.textContent?.trim() === "Got it");
       expect(completions).toHaveLength(1);
       expect(document.activeElement).toBe(completions[0]);
     }
@@ -167,7 +178,9 @@ describe("AskSessionAnnouncementDialog", () => {
         const link = document.querySelector<HTMLAnchorElement>(
           `${DIALOG} ${selector}`
         );
-        if (!link) throw new Error(`${selector} did not render`);
+        if (!link) {
+          throw new Error(`${selector} did not render`);
+        }
         expect(link.getAttribute("href")).toBe(href);
         expect(link.getAttribute("target")).toBe("_blank");
         expect(link.getAttribute("rel")).toBe("noopener noreferrer");
@@ -177,9 +190,13 @@ describe("AskSessionAnnouncementDialog", () => {
 
         // Like the terminal-tools announcement's outbound links, following one
         // neither closes the announcement nor spends its cookie.
-        const stopNavigation = (event: Event) => event.preventDefault();
+        const stopNavigation = (event: Event) => {
+          event.preventDefault();
+        };
         link.addEventListener("click", stopNavigation);
-        await act(async () => link.click());
+        await act(async () => {
+          link.click();
+        });
         link.removeEventListener("click", stopNavigation);
       }
       expect(onDismiss).not.toHaveBeenCalled();
@@ -200,15 +217,16 @@ describe("AskSessionAnnouncementDialog", () => {
       expect(element.getAttribute("poster")).toMatch(
         /^https:\/\/plannotator\.ai\/assets\//
       );
-      const sources = Array.from(element.querySelectorAll("source"));
+      const sources = [...element.querySelectorAll("source")];
       expect(sources.map((source) => source.type)).toEqual([
         "video/mp4",
         "video/webm",
       ]);
-      for (const source of sources)
+      for (const source of sources) {
         expect(source.getAttribute("src")).toMatch(
           /^https:\/\/plannotator\.ai\/assets\//
         );
+      }
     }
   );
 
@@ -251,7 +269,9 @@ describe("AskSessionAnnouncementDialog", () => {
     async () => {
       const onDismiss = mock(() => {});
       await mountHarness(onDismiss);
-      await act(async () => gotItButton().click());
+      await act(async () => {
+        gotItButton().click();
+      });
       expect(onDismiss).toHaveBeenCalledTimes(1);
       expect(document.querySelector(DIALOG)).toBeNull();
       await unmount();
@@ -270,7 +290,9 @@ describe("AskSessionAnnouncementDialog", () => {
       const onBackdrop = mock(() => {});
       await mountHarness(onBackdrop);
       const backdrop = document.querySelector(DIALOG)?.parentElement;
-      if (!backdrop) throw new Error("Backdrop did not render");
+      if (!backdrop) {
+        throw new Error("Backdrop did not render");
+      }
       await act(async () => {
         backdrop.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       });
@@ -285,7 +307,9 @@ describe("AskSessionAnnouncementDialog", () => {
       const onDismiss = mock(() => {});
       await mountHarness(onDismiss);
       const panel = document.querySelector<HTMLElement>(DIALOG);
-      if (!panel) throw new Error("Dialog did not render");
+      if (!panel) {
+        throw new Error("Dialog did not render");
+      }
       await act(async () => {
         panel.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       });
@@ -329,15 +353,15 @@ describe("AskSessionAnnouncementDialog", () => {
     async () => {
       const outside = document.createElement("button");
       outside.textContent = "behind the dialog";
-      document.body.appendChild(outside);
+      document.body.append(outside);
       outside.focus();
       await mountHarness(() => {});
 
-      const focusable = Array.from(
-        document.querySelectorAll<HTMLElement>(
+      const focusable = [
+        ...document.querySelectorAll<HTMLElement>(
           `${DIALOG} button, ${DIALOG} [href]`
-        )
-      ).filter((element) => element.getAttribute("tabindex") !== "-1");
+        ),
+      ].filter((element) => element.getAttribute("tabindex") !== "-1");
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
 
@@ -361,7 +385,9 @@ describe("AskSessionAnnouncementDialog", () => {
       });
       expect(document.activeElement).toBe(last);
 
-      await act(async () => gotItButton().click());
+      await act(async () => {
+        gotItButton().click();
+      });
       expect(document.activeElement).toBe(outside);
     }
   );

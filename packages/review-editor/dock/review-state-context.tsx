@@ -19,8 +19,8 @@ import type {
   ArtifactAnnotationMeta,
   ImageAttachment,
   MarkdownPreviewAnchor,
+  AgentJobInfo,
 } from "@plannotator/ui/types";
-import type { AgentJobInfo } from "@plannotator/ui/types";
 import React, { createContext, useContext } from "react";
 
 import type { SuggestionHunk } from "../edit/derive-suggestions";
@@ -414,8 +414,9 @@ export function ReviewStateProvider({
 
 export function useReviewState(): ReviewState {
   const ctx = useContext(ReviewStateContext);
-  if (!ctx)
+  if (!ctx) {
     throw new Error("useReviewState must be used within ReviewStateProvider");
+  }
   return ctx;
 }
 

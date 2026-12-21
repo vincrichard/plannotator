@@ -75,7 +75,9 @@ export function useDiagramSourceDraft({
   useEffect(() => {
     if (dirtyRef.current) {
       setBaseline((current) => {
-        if (current !== source) setNewer(source);
+        if (current !== source) {
+          setNewer(source);
+        }
         return current;
       });
       return;
@@ -88,14 +90,22 @@ export function useDiagramSourceDraft({
 
   // The live preview: one render per typing burst.
   useEffect(() => {
-    if (draft === preview) return;
-    const timer = setTimeout(() => setPreview(draft), PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
+    if (draft === preview) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setPreview(draft);
+    }, PREVIEW_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [draft, preview]);
 
   const setDraft = useCallback(
     (next: string) => {
-      if (!editable) return;
+      if (!editable) {
+        return;
+      }
       setDraftState(next);
       setSaveError(null);
     },
@@ -105,8 +115,9 @@ export function useDiagramSourceDraft({
   const stale = newer !== null && newer !== baseline;
 
   const save = useCallback(async () => {
-    if (!editable || saving || !dirtyRef.current || onSave === undefined)
+    if (!editable || saving || !dirtyRef.current || onSave === undefined) {
       return;
+    }
     const text = draft;
     setSaving(true);
     setSaveError(null);
@@ -136,7 +147,9 @@ export function useDiagramSourceDraft({
   }, [baseline]);
 
   const reload = useCallback(() => {
-    if (newer === null) return;
+    if (newer === null) {
+      return;
+    }
     setBaseline(newer);
     setSaveError(null);
     if (!dirtyRef.current) {

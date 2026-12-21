@@ -178,7 +178,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <button
                 key={id}
                 type="button"
-                onClick={() => onToolChange(id)}
+                onClick={() => {
+                  onToolChange(id);
+                }}
                 title={label}
                 className={`rounded p-1.5 transition-colors ${
                   tool === id
@@ -197,10 +199,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <div className="flex items-center gap-0.5">
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
                 canDecrease &&
-                onStrokeSizeChange(STROKE_SIZES[currentSizeIndex - 1])
-              }
+                  onStrokeSizeChange(STROKE_SIZES[currentSizeIndex - 1]);
+              }}
               disabled={!canDecrease}
               title="Smaller stroke"
               className={`rounded p-1 transition-colors ${
@@ -226,10 +228,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             </div>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
                 canIncrease &&
-                onStrokeSizeChange(STROKE_SIZES[currentSizeIndex + 1])
-              }
+                  onStrokeSizeChange(STROKE_SIZES[currentSizeIndex + 1]);
+              }}
               disabled={!canIncrease}
               title="Larger stroke"
               className={`rounded p-1 transition-colors ${
@@ -250,7 +252,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <button
                 key={c}
                 type="button"
-                onClick={() => onColorChange(c)}
+                onClick={() => {
+                  onColorChange(c);
+                }}
                 className={`h-5 w-5 rounded-full border-2 transition-transform ${
                   color === c
                     ? "border-foreground scale-110"

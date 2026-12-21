@@ -12,8 +12,8 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactNode,
 } from "react";
+import type { ReactNode } from "react";
 
 import { useSidebar } from "./sidebar";
 
@@ -34,7 +34,9 @@ function useIsDesktopLg(): boolean {
 function subscribe(onChange: () => void): () => void {
   const mediaQuery = window.matchMedia(DESKTOP_LG_QUERY);
   mediaQuery.addEventListener("change", onChange);
-  return () => mediaQuery.removeEventListener("change", onChange);
+  return () => {
+    mediaQuery.removeEventListener("change", onChange);
+  };
 }
 
 function snapshot(): boolean {
@@ -65,9 +67,13 @@ export function SidebarPeek({ children }: { children: ReactNode }) {
   // Edge strip: arm a delayed reveal (hover intent).
   const scheduleShow = useCallback(() => {
     clearHide();
-    if (visible) return;
+    if (visible) {
+      return;
+    }
     clearShow();
-    showTimeout.current = setTimeout(() => setVisible(true), SHOW_DELAY_MS);
+    showTimeout.current = setTimeout(() => {
+      setVisible(true);
+    }, SHOW_DELAY_MS);
   }, [visible, clearHide, clearShow]);
 
   // Left the edge before the delay elapsed: cancel the pending reveal.
@@ -85,7 +91,9 @@ export function SidebarPeek({ children }: { children: ReactNode }) {
   const hide = useCallback(() => {
     clearShow();
     clearHide();
-    hideTimeout.current = setTimeout(() => setVisible(false), HIDE_DELAY_MS);
+    hideTimeout.current = setTimeout(() => {
+      setVisible(false);
+    }, HIDE_DELAY_MS);
   }, [clearShow, clearHide]);
 
   // If the real sidebar opens, drop any pending peek state.
@@ -100,13 +108,19 @@ export function SidebarPeek({ children }: { children: ReactNode }) {
   // Clean up timers on unmount.
   useEffect(
     () => () => {
-      if (showTimeout.current) clearTimeout(showTimeout.current);
-      if (hideTimeout.current) clearTimeout(hideTimeout.current);
+      if (showTimeout.current) {
+        clearTimeout(showTimeout.current);
+      }
+      if (hideTimeout.current) {
+        clearTimeout(hideTimeout.current);
+      }
     },
     []
   );
 
-  if (open || !isLgDesktop) return null;
+  if (open || !isLgDesktop) {
+    return null;
+  }
 
   return (
     <>

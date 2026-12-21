@@ -52,30 +52,48 @@ const KINDS: ReadonlySet<InboxRecordKind> = new Set([
  */
 export function parseInboxLine(text: string): InboxLine | null {
   const trimmed = text.trim();
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return null;
+  }
   let value: unknown;
   try {
     value = JSON.parse(trimmed);
   } catch {
     return null;
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
   const line = value as Record<string, unknown>;
-  if (typeof line.v !== "number") return null;
+  if (typeof line.v !== "number") {
+    return null;
+  }
   if (
     typeof line.seq !== "number" ||
     !Number.isSafeInteger(line.seq) ||
     line.seq < 1
-  )
+  ) {
     return null;
-  if (typeof line.at !== "string") return null;
-  if (typeof line.kind !== "string" || !KINDS.has(line.kind as InboxRecordKind))
+  }
+  if (typeof line.at !== "string") {
     return null;
-  if (typeof line.id !== "string" || !line.id) return null;
-  const record = line.record;
-  if (!record || typeof record !== "object" || Array.isArray(record))
+  }
+  if (
+    typeof line.kind !== "string" ||
+    !KINDS.has(line.kind as InboxRecordKind)
+  ) {
     return null;
-  if ((record as Record<string, unknown>).id !== line.id) return null;
+  }
+  if (typeof line.id !== "string" || !line.id) {
+    return null;
+  }
+  const { record } = line;
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    return null;
+  }
+  if ((record as Record<string, unknown>).id !== line.id) {
+    return null;
+  }
   return value as InboxLine;
 }
 

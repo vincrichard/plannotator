@@ -60,7 +60,7 @@ describe("Vim HUD reticle labels", () => {
   test("keeps motion compositor-only and disables it for reduced motion", () => {
     const themeCss = readFileSync(
       resolve(import.meta.dir, "../theme.css"),
-      "utf8"
+      "utf-8"
     );
     const reticleCss = themeCss.slice(themeCss.indexOf(".vim-target-reticle"));
     expect(reticleCss).toContain("transition: transform");

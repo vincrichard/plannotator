@@ -11,9 +11,8 @@ import {
   isSameProject,
   parsePRUrl,
   prRefFromMetadata,
-  type PRMetadata,
-  type PRRef,
 } from "./pr-types";
+import type { PRMetadata, PRRef } from "./pr-types";
 
 describe("pr-provider platform helpers", () => {
   test("parses GitHub PR URLs including nested suffixes", () => {

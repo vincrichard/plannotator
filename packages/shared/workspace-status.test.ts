@@ -39,7 +39,7 @@ function tempRepo(): string {
 }
 
 function git(cwd: string, ...args: string[]): void {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
   }
@@ -47,7 +47,7 @@ function git(cwd: string, ...args: string[]): void {
 
 function findGit(): string {
   const command = process.platform === "win32" ? "where.exe" : "which";
-  const result = spawnSync(command, ["git"], { encoding: "utf8" });
+  const result = spawnSync(command, ["git"], { encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || "Unable to find git");
   }
@@ -56,7 +56,9 @@ function findGit(): string {
 
 async function waitForFile(path: string): Promise<void> {
   for (let i = 0; i < 50; i++) {
-    if (existsSync(path)) return;
+    if (existsSync(path)) {
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error(`Timed out waiting for ${path}`);

@@ -34,9 +34,11 @@ import { join, resolve } from "node:path";
  * desktop 1280x800 and 375x820, dark and light, at 2x. Build the binary first
  * (see inbox.spec.ts), then `bun run test:e2e:inbox`.
  */
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 
-import { createFakeAgents, type FakeAgents } from "../helpers/fake-agents";
+import { createFakeAgents } from "../helpers/fake-agents";
+import type { FakeAgents } from "../helpers/fake-agents";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
 const repo = resolve(__dirname, "../..");
@@ -103,7 +105,7 @@ const dialogOf = (page: Page) =>
   page.locator('dialog[data-dialog="agent-note"]');
 const rowsOf = (page: Page) => dialogOf(page).locator(".ib-anote-table > li");
 const config = (root: string) =>
-  JSON.parse(readFileSync(join(root, "data", "config.json"), "utf8"));
+  JSON.parse(readFileSync(join(root, "data", "config.json"), "utf-8"));
 
 /** No note dialog on this load: the page has loaded the list and settled its one-time dialogs. */
 async function expectNoDialog(page: Page): Promise<void> {
@@ -114,7 +116,7 @@ async function expectNoDialog(page: Page): Promise<void> {
 }
 
 async function newContext(browser: Browser) {
-  return browser.newContext({
+  return await browser.newContext({
     viewport: DESKTOP,
     deviceScaleFactor: 2,
     colorScheme: "dark",
@@ -151,7 +153,7 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
     spawnSync(binary, ["inbox", ...args], {
       env,
       cwd: root,
-      encoding: "utf8",
+      encoding: "utf-8",
       timeout: 90_000,
     });
   const adds = () =>
@@ -209,8 +211,9 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
     ]);
     for (const box of await rowsOf(page)
       .locator('input[type="checkbox"]')
-      .all())
+      .all()) {
       await expect(box).toBeChecked();
+    }
     const primary = dialog.locator("[data-anote-primary]");
     await expect(primary).toHaveText(
       "Add to Codex, Gemini CLI and Claude Code"
@@ -237,7 +240,9 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
 
     // Gemini's folder cannot be written (a permission a root runner would ignore): its row says why, with Try again.
     const failGemini = process.getuid?.() !== 0;
-    if (failGemini) chmodSync(join(fake.home, ".gemini"), 0o555);
+    if (failGemini) {
+      chmodSync(join(fake.home, ".gemini"), 0o555);
+    }
     await primary.click();
     if (failGemini) {
       await expect(
@@ -275,10 +280,10 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toHaveCount(0);
     expect(
-      readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf8")
+      readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf-8")
     ).toMatch(/^# My rules\n\nBe brief\.\n\n<!-- plannotator-inbox:start v1 /);
     expect(
-      readFileSync(join(fake.home, ".gemini", "GEMINI.md"), "utf8")
+      readFileSync(join(fake.home, ".gemini", "GEMINI.md"), "utf-8")
     ).toContain("## Plannotator Inbox");
     // Claude Code was unticked: no file, and it is answered (asked once).
     expect(
@@ -309,7 +314,7 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
       return answer.status;
     });
     expect(removed).toBe(200);
-    expect(readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf8")).toBe(
+    expect(readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf-8")).toBe(
       "# My rules\n\nBe brief.\n"
     );
     await page.reload();
@@ -337,7 +342,7 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
     expect(off).toBe(200);
     expect(
       JSON.parse(
-        readFileSync(join(fake.home, ".gemini", "settings.json"), "utf8")
+        readFileSync(join(fake.home, ".gemini", "settings.json"), "utf-8")
       ).mcpServers
     ).toEqual({});
 
@@ -462,7 +467,7 @@ test("stress: every note agent at once, long and non-Latin paths, at 1280 and 37
     spawnSync(binary, ["inbox", ...args], {
       env,
       cwd: root,
-      encoding: "utf8",
+      encoding: "utf-8",
       timeout: 90_000,
     });
   const context = await newContext(browser);
@@ -500,7 +505,7 @@ test("stress: every note agent at once, long and non-Latin paths, at 1280 and 37
     await shot(page, "checklist-04-stress", ["desktop", "narrow"]);
     await dialog.getByRole("button", { name: "Not now" }).click();
     await expect(dialog).toHaveCount(0);
-    expect(readFileSync(join(codexHome, "AGENTS.override.md"), "utf8")).toBe(
+    expect(readFileSync(join(codexHome, "AGENTS.override.md"), "utf-8")).toBe(
       "# Work rules\n"
     );
   } finally {

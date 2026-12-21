@@ -33,11 +33,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
 
 const hasDom = typeof document !== "undefined";
@@ -45,13 +47,11 @@ const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.crossBlockRestore).
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer as (typeof import("./viewer"))["Viewer"];
+const Viewer = viewerMod?.Viewer;
 const panelMod = hasDom ? await import("./annotation-panel") : null;
-const AnnotationPanel =
-  panelMod?.AnnotationPanel as (typeof import("./annotation-panel"))["AnnotationPanel"];
+const AnnotationPanel = panelMod?.AnnotationPanel;
 const mermaidMod = hasDom ? await import("./mermaid-block") : null;
-const setLoader =
-  mermaidMod?.__setMermaidRuntimeLoaderForTests as (typeof import("./mermaid-block"))["__setMermaidRuntimeLoaderForTests"];
+const setLoader = mermaidMod?.__setMermaidRuntimeLoaderForTests;
 
 const FIXTURES = join(
   import.meta.dir,
@@ -63,12 +63,12 @@ const FIXTURES = join(
 const CAPTURE_ID = "diagram-fixture";
 const SVG = readFileSync(
   join(FIXTURES, "06-flowchart-review-decision.svg"),
-  "utf8"
+  "utf-8"
 );
 const GEOMETRY = JSON.parse(
   readFileSync(
     join(FIXTURES, "06-flowchart-review-decision.geometry.json"),
-    "utf8"
+    "utf-8"
   )
 ) as {
   elements: Record<
@@ -137,28 +137,33 @@ const elementProto = (hasDom ? Element.prototype : {}) as unknown as Record<
   unknown
 >;
 const saved = {
-  getBBox: svgProto["getBBox"],
-  getScreenCTM: svgProto["getScreenCTM"],
+  getBBox: svgProto.getBBox,
+  getScreenCTM: svgProto.getScreenCTM,
 };
 const noop = (): void => {};
 
 beforeAll(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   restoreParser = installInertDiagramSvgParser();
-  elementProto["setPointerCapture"] ??= noop;
-  elementProto["releasePointerCapture"] ??= noop;
-  elementProto["hasPointerCapture"] ??= () => false;
-  svgProto["getBBox"] = function (this: Element) {
-    if (this.tagName.toLowerCase() === "svg")
+  elementProto.setPointerCapture ??= noop;
+  elementProto.releasePointerCapture ??= noop;
+  elementProto.hasPointerCapture ??= () => false;
+  svgProto.getBBox = function getBBox(this: Element) {
+    if (this.tagName.toLowerCase() === "svg") {
       return { x: 0, y: 0, width: 452, height: 182 };
+    }
     const found = CAPTURED.find(([suffix]) => this.id.endsWith(suffix));
-    if (found === undefined)
+    if (found === undefined) {
       throw new Error(`no captured geometry for ${this.id}`);
+    }
     return { ...found[1].bbox };
   };
-  svgProto["getScreenCTM"] = function (this: Element) {
-    if (this.tagName.toLowerCase() === "svg")
+  svgProto.getScreenCTM = function getScreenCTM(this: Element) {
+    if (this.tagName.toLowerCase() === "svg") {
       return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    }
     return (
       CAPTURED.find(([suffix]) => this.id.endsWith(suffix))?.[1].ctm ?? null
     );
@@ -166,9 +171,11 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  if (!hasDom) return;
-  svgProto["getBBox"] = saved.getBBox;
-  svgProto["getScreenCTM"] = saved.getScreenCTM;
+  if (!hasDom) {
+    return;
+  }
+  svgProto.getBBox = saved.getBBox;
+  svgProto.getScreenCTM = saved.getScreenCTM;
   setLoader(undefined);
   restoreParser?.();
 });
@@ -183,7 +190,9 @@ afterEach(async () => {
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 async function settle(ms = 25): Promise<void> {
@@ -221,7 +230,9 @@ function gatedRuntime(): {
       Promise.resolve({ svg: SVG.replaceAll(CAPTURE_ID, id) }),
   };
   return {
-    arrive: () => release?.(),
+    arrive: () => {
+      release?.();
+    },
     loader: async () => {
       await gate;
       return runtime;
@@ -238,9 +249,9 @@ describe.if(hasDom)(
       const reports: AnnotationRestoreReport[] = [];
 
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       await act(async () => {
-        root = createRoot(host!);
+        root = createRoot(host);
         root.render(
           <>
             <Viewer
@@ -267,15 +278,15 @@ describe.if(hasDom)(
         );
       });
       // The lazy block chunk has resolved; its engine has not.
-      await waitFor(() =>
-        expect(host!.querySelector("[data-diagram-pending]")).not.toBeNull()
-      );
+      await waitFor(() => {
+        expect(host.querySelector("[data-diagram-pending]")).not.toBeNull();
+      });
       await settle(60);
 
-      expect(host!.querySelector("[data-diagram-svg] > svg")).toBeNull();
+      expect(host.querySelector("[data-diagram-svg] > svg")).toBeNull();
       // Listed: the panel is the comment's only home until the diagram arrives.
       expect(
-        host!.querySelector(
+        host.querySelector(
           `[data-annotation-panel] [data-annotation-id="${RESTORED.id}"]`
         )
       ).not.toBeNull();
@@ -283,24 +294,24 @@ describe.if(hasDom)(
       expect(reports.flatMap((r) => r.unanchored)).not.toContain(RESTORED.id);
 
       engine.arrive();
-      await waitFor(() =>
+      await waitFor(() => {
         expect(
-          host!.querySelector(`[data-diagram-badge="${RESTORED.id}"]`)
-        ).not.toBeNull()
-      );
-      await waitFor(() =>
+          host.querySelector(`[data-diagram-badge="${RESTORED.id}"]`)
+        ).not.toBeNull();
+      });
+      await waitFor(() => {
         expect(reports.some((r) => r.attempted.includes(RESTORED.id))).toBe(
           true
-        )
-      );
+        );
+      });
 
       expect(
-        host!.querySelector(
+        host.querySelector(
           `[data-annotation-panel] [data-annotation-id="${RESTORED.id}"]`
         )
       ).not.toBeNull();
       expect(reports.flatMap((r) => r.unanchored)).not.toContain(RESTORED.id);
-      expect(host!.querySelectorAll("[data-diagram-mark]")).toHaveLength(1);
+      expect(host.querySelectorAll("[data-diagram-mark]")).toHaveLength(1);
     });
   }
 );

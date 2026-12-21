@@ -43,7 +43,7 @@ function createFakeScheduler() {
 
 describe("annotate client-lease tracker: defaults", () => {
   test("exposes the documented heartbeat and grace constants", () => {
-    expect(ANNOTATE_CLIENT_LEASE_HEARTBEAT_MS).toBe(5_000);
+    expect(ANNOTATE_CLIENT_LEASE_HEARTBEAT_MS).toBe(5000);
     expect(ANNOTATE_CLIENT_LEASE_GRACE_MS).toBe(30_000);
   });
 });
@@ -103,7 +103,7 @@ describe("annotate client-lease tracker: last disconnect expiry", () => {
       {
         setTimer: scheduler.setTimer,
         clearTimer: scheduler.clearTimer,
-        graceMs: 1_000,
+        graceMs: 1000,
       }
     );
 
@@ -308,7 +308,9 @@ describe("annotate client-lease stream session", () => {
         };
         return scheduler.setTimer(repeat, ms);
       },
-      clearHeartbeat: (handle) => scheduler.clearTimer(handle as number),
+      clearHeartbeat: (handle) => {
+        scheduler.clearTimer(handle as number);
+      },
       write: (chunk) => {
         if (
           chunk === ANNOTATE_CLIENT_LEASE_READY_COMMENT &&

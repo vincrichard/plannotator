@@ -7,8 +7,8 @@ import {
   openSync,
   readFileSync,
   realpathSync,
-  type Stats,
 } from "node:fs";
+import type { Stats } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 import { GUIDE_BLOCK_MAX_LINES } from "@plannotator/core/guide-blocks";
@@ -36,7 +36,7 @@ export function captureGuideContext(
     const root = realpathSync(
       execFileSync("git", ["rev-parse", "--show-toplevel"], {
         cwd,
-        encoding: "utf8",
+        encoding: "utf-8",
         stdio: ["ignore", "pipe", "ignore"],
       }).trim()
     );
@@ -56,13 +56,14 @@ export function captureGuideContext(
       !index &&
       !["last-commit", "branch", "merge-base", "all"].includes(diffType) &&
       !diffType.startsWith("commit:")
-    )
+    ) {
       return undefined;
+    }
     const entries =
       worktree || index
         ? execFileSync("git", ["ls-files", "--stage", "-z"], {
             cwd: root,
-            encoding: "utf8",
+            encoding: "utf-8",
             maxBuffer: 16 * 1024 * 1024,
           })
         : execFileSync(
@@ -79,17 +80,19 @@ export function captureGuideContext(
                   "--end-of-options",
                   `${commitRef}^{commit}`,
                 ],
-                { cwd: root, encoding: "utf8" }
+                { cwd: root, encoding: "utf-8" }
               ).trim(),
             ],
-            { cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }
+            { cwd: root, encoding: "utf-8", maxBuffer: 16 * 1024 * 1024 }
           );
     const files = new Map<string, FileIdentity>();
     for (const entry of entries.split("\0")) {
       const match = /^(100644|100755) (?:blob )?([0-9a-f]+)(?: 0)?\t(.+)$/.exec(
         entry
       );
-      if (!match || files.size >= MAX_CONTEXT_FILES) continue;
+      if (!match || files.size >= MAX_CONTEXT_FILES) {
+        continue;
+      }
       const file = match[3];
       if (!worktree) {
         files.set(file, `blob:${match[2]}`);
@@ -97,10 +100,13 @@ export function captureGuideContext(
       }
       try {
         const target = resolve(root, file);
-        if (realpathSync(target) !== target) continue;
+        if (realpathSync(target) !== target) {
+          continue;
+        }
         const stat = lstatSync(target);
-        if (stat.isFile() && stat.size <= MAX_CONTEXT_BYTES)
+        if (stat.isFile() && stat.size <= MAX_CONTEXT_BYTES) {
           files.set(file, identity(stat));
+        }
       } catch {
         /* A missing tracked file cannot provide context. */
       }
@@ -121,8 +127,12 @@ export function hydrateGuideContext(
       ...section,
       diffs: section.diffs.map((block) => {
         const { source: _untrusted, ...ref } = block;
-        if (ref.kind !== "context") return ref;
-        if (!snapshot || !snapshot.files.has(ref.file)) return ref;
+        if (ref.kind !== "context") {
+          return ref;
+        }
+        if (!snapshot || !snapshot.files.has(ref.file)) {
+          return ref;
+        }
         const range = ref.newRange;
         if (
           !range ||
@@ -131,22 +141,28 @@ export function hydrateGuideContext(
           range.start < 1 ||
           range.end < range.start ||
           range.end - range.start >= GUIDE_BLOCK_MAX_LINES
-        )
+        ) {
           return ref;
+        }
         const key = JSON.stringify([ref.file, range.start, range.end]);
         const captured = snapshot.excerpts.get(key);
-        if (captured !== undefined) return { ...ref, source: captured };
+        if (captured !== undefined) {
+          return { ...ref, source: captured };
+        }
         if (
           isAbsolute(ref.file) ||
           ref.file.includes("\\") ||
           ref.file
             .split("/")
             .some((part) => part === ".." || part === "." || !part)
-        )
+        ) {
           return ref;
+        }
         const target = resolve(snapshot.root, ref.file);
         const rel = relative(snapshot.root, target);
-        if (rel.startsWith(`..${sep}`) || isAbsolute(rel)) return ref;
+        if (rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+          return ref;
+        }
         let fd: number | undefined;
         try {
           const version = snapshot.files.get(ref.file)!;
@@ -160,39 +176,58 @@ export function hydrateGuideContext(
                 stdio: ["ignore", "pipe", "ignore"],
               }
             );
-            if (bytes.includes(0)) return ref;
+            if (bytes.includes(0)) {
+              return ref;
+            }
             const lines = new TextDecoder("utf-8", { fatal: true })
               .decode(bytes)
               .split("\n");
-            if (lines.at(-1) === "") lines.pop();
-            if (range.end > lines.length) return ref;
+            if (lines.at(-1) === "") {
+              lines.pop();
+            }
+            if (range.end > lines.length) {
+              return ref;
+            }
             const source = lines.slice(range.start - 1, range.end).join("\n");
             snapshot.excerpts.set(key, source);
             return { ...ref, source };
           }
-          if (realpathSync(target) !== target) return ref;
+          if (realpathSync(target) !== target) {
+            return ref;
+          }
           fd = openSync(target, constants.O_RDONLY | constants.O_NOFOLLOW);
           const before = fstatSync(fd);
           if (
             !before.isFile() ||
             identity(before) !== snapshot.files.get(ref.file) ||
             before.size > MAX_CONTEXT_BYTES
-          )
+          ) {
             return ref;
+          }
           const bytes = readFileSync(fd);
-          if (identity(fstatSync(fd)) !== identity(before) || bytes.includes(0))
+          if (
+            identity(fstatSync(fd)) !== identity(before) ||
+            bytes.includes(0)
+          ) {
             return ref;
+          }
           const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
           const lines = text.split("\n");
-          if (lines.at(-1) === "") lines.pop();
-          if (range.end > lines.length) return ref;
+          if (lines.at(-1) === "") {
+            lines.pop();
+          }
+          if (range.end > lines.length) {
+            return ref;
+          }
           const source = lines.slice(range.start - 1, range.end).join("\n");
           snapshot.excerpts.set(key, source);
           return { ...ref, source };
         } catch {
           return ref;
         } finally {
-          if (fd !== undefined) closeSync(fd);
+          if (fd !== undefined) {
+            closeSync(fd);
+          }
         }
       }),
     })),
@@ -209,8 +244,9 @@ export function applyGuideBlockUpdates(
   guide: CodeGuideOutput,
   updates: unknown
 ): CodeGuideOutput {
-  if (!Array.isArray(updates) || updates.length === 0 || updates.length > 200)
+  if (!Array.isArray(updates) || updates.length === 0 || updates.length > 200) {
     throw new Error("updates must contain 1–200 block updates");
+  }
   const next = {
     ...guide,
     sections: guide.sections.map((section) => ({
@@ -229,22 +265,27 @@ export function applyGuideBlockUpdates(
       !update.block.id.trim() ||
       typeof update.block.file !== "string" ||
       seen.has(update.block.id)
-    )
+    ) {
       throw new Error(
         "Each update needs a valid sectionIndex and unique block.id and block.file"
       );
+    }
     seen.add(update.block.id);
     const existingSection = next.sections.findIndex((section) =>
       section.diffs.some((block) => block.id === update.block.id)
     );
-    if (existingSection !== -1 && existingSection !== update.sectionIndex)
+    if (existingSection !== -1 && existingSection !== update.sectionIndex) {
       throw new Error(
         `Block ${update.block.id} belongs to section ${existingSection}; update it there`
       );
+    }
     const blocks = next.sections[update.sectionIndex].diffs;
     const index = blocks.findIndex((block) => block.id === update.block.id);
-    if (index < 0) blocks.push({ ...update.block });
-    else blocks[index] = { ...update.block };
+    if (index === -1) {
+      blocks.push({ ...update.block });
+    } else {
+      blocks[index] = { ...update.block };
+    }
   }
   return next;
 }

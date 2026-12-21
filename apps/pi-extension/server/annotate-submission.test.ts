@@ -55,13 +55,21 @@ describe("pi annotate server: durable submit records (#678)", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
-    if (savedHistoryFlag === undefined)
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
+    if (savedHistoryFlag === undefined) {
       delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
-    else process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    } else {
+      process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    }
   });
 
   const mintedProjects: string[] = [];
@@ -94,7 +102,7 @@ describe("pi annotate server: durable submit records (#678)", () => {
   async function startServer(project: string, docPath: string) {
     const markdown = `# Doc ${project}\n\nBody\n`;
     writeFileSync(docPath, markdown, "utf-8");
-    return startAnnotateServer({
+    return await startAnnotateServer({
       markdown,
       filePath: docPath,
       htmlContent: "<html></html>",

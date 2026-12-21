@@ -12,9 +12,9 @@
  */
 
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { mkdirSync, writeFileSync, rmSync, existsSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const TEST_HOME = join(tmpdir(), `prompts-integration-test-${Date.now()}`);
 const CONFIG_DIR = join(TEST_HOME, ".plannotator");

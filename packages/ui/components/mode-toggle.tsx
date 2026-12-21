@@ -18,14 +18,17 @@ export function ModeToggle() {
       }
     };
     document.addEventListener("pointerdown", handleClickOutside);
-    return () =>
+    return () => {
       document.removeEventListener("pointerdown", handleClickOutside);
+    };
   }, []);
 
   return (
     <div className="relative" ref={dropdownRef}>
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          setIsOpen(!isOpen);
+        }}
         className="text-muted-foreground hover:text-foreground hover:bg-muted relative rounded-md p-1.5 transition-colors pointer-coarse:before:absolute pointer-coarse:before:-inset-2 pointer-coarse:before:content-['']"
         title="Toggle theme"
         aria-label="Toggle theme"

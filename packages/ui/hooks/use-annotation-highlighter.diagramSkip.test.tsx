@@ -11,18 +11,17 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import React, { useRef } from "react";
-import { act } from "react";
+import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 
 const hasDom = typeof document !== "undefined";
 
 // web-highlighter reads `window` at module-eval time (see the sibling test).
 const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const useAnnotationHighlighter =
-  mod?.useAnnotationHighlighter as (typeof import("./use-annotation-highlighter"))["useAnnotationHighlighter"];
+const useAnnotationHighlighter = mod?.useAnnotationHighlighter;
 type Report = import("./use-annotation-highlighter").AnnotationRestoreReport;
 
 const DIAGRAM: Annotation = {
@@ -108,7 +107,9 @@ function Harness({
   });
   // The restore pass is imperative (Viewer runs it once the blocks are on
   // screen); the harness runs it the same way.
-  applyRef.current = () => hook.applyAnnotations(annotations);
+  applyRef.current = () => {
+    hook.applyAnnotations(annotations);
+  };
   return (
     <div ref={containerRef}>
       <p data-block-id="block-1">Should we Approve? the plan</p>
@@ -131,7 +132,7 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
     "a diagramAnchor row is neither painted, attempted nor unanchored",
     async () => {
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       const reports: Report[] = [];
       const applyRef: { current: (() => void) | null } = { current: null };
@@ -149,11 +150,11 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
       });
       const last = reports[reports.length - 1];
       expect(last).toBeDefined();
-      expect(last!.attempted).not.toContain("d1");
-      expect(last!.unanchored).not.toContain("d1");
+      expect(last.attempted).not.toContain("d1");
+      expect(last.unanchored).not.toContain("d1");
       // The text row went through the pass as usual; the diagram row's label
       // IS in the prose and must not be painted there.
-      expect(last!.attempted).toContain("t1");
+      expect(last.attempted).toContain("t1");
       expect(
         host.querySelector('[data-bind-id="d1"], [data-highlight-id="d1"]')
       ).toBeNull();
@@ -161,8 +162,10 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
       // Text restore never enters a diagram: no <mark> is ever wrapped into
       // the svg, whatever the row's quote is.
       expect(host.querySelector("[data-diagram-block] mark")).toBeNull();
-      expect(host.querySelector("svg")!.innerHTML).not.toContain("mark");
-      await act(async () => root.unmount());
+      expect(host.querySelector("svg").innerHTML).not.toContain("mark");
+      await act(async () => {
+        root.unmount();
+      });
       host.remove();
     }
   );
@@ -176,7 +179,7 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
     "a diagram row with no quote and no blockId is skipped, not called unrestorable",
     async () => {
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       const reports: Report[] = [];
       const applyRef: { current: (() => void) | null } = { current: null };
@@ -196,12 +199,14 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
       });
       const last = reports[reports.length - 1];
       expect(last).toBeDefined();
-      expect(last!.attempted).not.toContain("d2");
-      expect(last!.unanchored).not.toContain("d2");
+      expect(last.attempted).not.toContain("d2");
+      expect(last.unanchored).not.toContain("d2");
       expect(
         host.querySelector('[data-bind-id="d2"], [data-highlight-id="d2"]')
       ).toBeNull();
-      await act(async () => root.unmount());
+      await act(async () => {
+        root.unmount();
+      });
       host.remove();
     }
   );

@@ -15,8 +15,8 @@ import {
   questionKey,
   questionStatus,
   recommendedQuestionAnswer,
-  type QuestionAnswer,
 } from "./question-block";
+import type { QuestionAnswer } from "./question-block";
 
 const SPEC_BODY = `Where should losing conflict versions be kept?
 
@@ -1122,7 +1122,7 @@ describe("long task-list choices (picked as written)", () => {
   ] as const) {
     test(`${name}: the label round-trips through parseQuestionAnswer whole`, () => {
       const q = parseQuestionBlock("question", block(choice))!;
-      const label = q.choices[0].label;
+      const { label } = q.choices[0];
       expect(label.length).toBeGreaterThan(200);
       const saved = parseQuestionAnswer({
         v: 1,

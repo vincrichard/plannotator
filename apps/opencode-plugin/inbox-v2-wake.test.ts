@@ -32,13 +32,10 @@ import {
   startInbox,
   stubBuiltHtml,
   waitFor,
-  type InboxWorld,
 } from "../../tests/helpers/inbox-world";
-import {
-  findInboxConnection,
-  registerInboxOpenCode2,
-  type InboxToolDomainLike,
-} from "./inbox";
+import type { InboxWorld } from "../../tests/helpers/inbox-world";
+import { findInboxConnection, registerInboxOpenCode2 } from "./inbox";
+import type { InboxToolDomainLike } from "./inbox";
 
 let stubs: string[] = [];
 const worlds: InboxWorld[] = [];
@@ -53,16 +50,23 @@ afterAll(() => {
   removeStubbedHtml(stubs);
 });
 afterEach(async () => {
-  for (const stop of stops.splice(0)) stop.abort();
+  for (const stop of stops.splice(0)) {
+    stop.abort();
+  }
   for (const key of [
     "PLANNOTATOR_DATA_DIR",
     "PLANNOTATOR_INBOX_TOOL",
     "PLANNOTATOR_BIN",
   ]) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key];
+    }
   }
-  for (const w of worlds.splice(0)) await destroyInboxWorld(w);
+  for (const w of worlds.splice(0)) {
+    await destroyInboxWorld(w);
+  }
 });
 
 /** An OpenCode 2 event stream the test feeds, ending when the subscriber's signal aborts. */
@@ -84,7 +88,7 @@ function eventStream() {
     },
     subscribe({ signal }: { signal?: AbortSignal } = {}) {
       subscribers++;
-      return (async function* () {
+      return (async function* subscribe() {
         while (!signal?.aborted) {
           if (queue.length > 0) {
             yield queue.shift();
@@ -92,7 +96,13 @@ function eventStream() {
           }
           await new Promise<void>((resolve) => {
             wake = resolve;
-            signal?.addEventListener("abort", () => resolve(), { once: true });
+            signal?.addEventListener(
+              "abort",
+              () => {
+                resolve();
+              },
+              { once: true }
+            );
           });
         }
         aborted++;
@@ -151,7 +161,7 @@ describe.skipIf(process.platform === "win32")(
       stops.push(stop);
       await registerInboxOpenCode2(
         toolDomain,
-        v2 as never,
+        v2,
         connection!,
         async (sessionID) => ({ root: sessionID }),
         { signal: stop.signal }
@@ -201,7 +211,7 @@ describe.skipIf(process.platform === "win32")(
       await waitFor(
         "the event subscription to end",
         () => (events.aborted === 1 ? true : undefined),
-        5_000
+        5000
       );
     }, 60_000);
 
@@ -233,11 +243,13 @@ describe.skipIf(process.platform === "win32")(
       stops.push(stop);
       // An eager host whose draft has no `add`.
       const toolDomain: InboxToolDomainLike = {
-        transform: (apply) => void apply({}),
+        transform: (apply) => {
+          apply({});
+        },
       };
       const added = await registerInboxOpenCode2(
         toolDomain,
-        v2 as never,
+        v2,
         connection!,
         async (sessionID) => ({ root: sessionID }),
         { signal: stop.signal }
@@ -247,7 +259,7 @@ describe.skipIf(process.platform === "win32")(
       await waitFor(
         "the event subscription to end",
         () => (events.aborted === 1 ? true : undefined),
-        5_000
+        5000
       );
       w.proof(
         "a draft without add: registered nothing, and the wakes' event subscription ended"

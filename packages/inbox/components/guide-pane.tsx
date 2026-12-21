@@ -15,10 +15,8 @@
  * shows the guide read-only.
  */
 
-import {
-  parseGuideSnapshot,
-  type GuideSnapshot,
-} from "@plannotator/core/guide-format";
+import { parseGuideSnapshot } from "@plannotator/core/guide-format";
+import type { GuideSnapshot } from "@plannotator/core/guide-format";
 import type {
   InboxAnnotationRecord,
   InboxMessageWire,
@@ -96,14 +94,13 @@ export function GuidePane({
    * back a comment just removed or drop one just saved.
    */
   const localWrites = useRef(0);
-  const [paneRef, folded] = useNarrowerThan<HTMLElement>(
-    GUIDE_FOLD_PANEL_BELOW,
-    false
-  );
+  const [paneRef, folded] = useNarrowerThan(GUIDE_FOLD_PANEL_BELOW, false);
   /** The folded panel, open over the guide. */
   const [sheet, setSheet] = useState(false);
   useEffect(() => {
-    if (!folded) setSheet(false);
+    if (!folded) {
+      setSheet(false);
+    }
   }, [folded]);
   const sheetButtonRef = useRef<HTMLButtonElement>(null);
   const sheetId = useId();
@@ -130,21 +127,26 @@ export function GuidePane({
     inboxApi
       .guide(message.id)
       .then((answer) => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         const parsed = parseGuideSnapshot(answer.snapshot);
-        if (parsed.ok) setSnapshot(parsed.value);
-        else
+        if (parsed.ok) {
+          setSnapshot(parsed.value);
+        } else {
           setError(
             `This guided review could not be read (${parsed.error.path}: ${parsed.error.message}).`
           );
+        }
       })
-      .catch((cause: unknown) => {
-        if (!cancelled)
+      .catch((error_: unknown) => {
+        if (!cancelled) {
           setError(
-            cause instanceof Error
-              ? cause.message
+            error_ instanceof Error
+              ? error_.message
               : "The guided review did not load."
           );
+        }
       });
     return () => {
       cancelled = true;
@@ -160,7 +162,9 @@ export function GuidePane({
     inboxApi
       .attachments(thread.thread_id)
       .then((model) => {
-        if (cancelled || localWrites.current !== startedAt) return;
+        if (cancelled || localWrites.current !== startedAt) {
+          return;
+        }
         setRecords(
           model.annotations.filter(
             (r) => r.message_id === message.id && r.guide
@@ -179,13 +183,16 @@ export function GuidePane({
     setReviewed(next);
     setSaveError(null);
     inboxApi.saveGuideReviewed(message.id, next).then(
-      (saved) => setReviewed(saved.reviewed),
-      (cause: unknown) =>
+      (saved) => {
+        setReviewed(saved.reviewed);
+      },
+      (error_: unknown) => {
         setSaveError(
-          cause instanceof Error
-            ? cause.message
+          error_ instanceof Error
+            ? error_.message
             : "The reviewed tick was not saved."
-        )
+        );
+      }
     );
   };
 
@@ -210,12 +217,13 @@ export function GuidePane({
             saved.annotation,
           ]);
         },
-        (cause: unknown) =>
+        (error_: unknown) => {
           setSaveError(
-            cause instanceof InboxApiError
-              ? cause.message
+            error_ instanceof InboxApiError
+              ? error_.message
               : "The comment was not saved."
-          )
+          );
+        }
       );
     },
     [message.id]
@@ -228,17 +236,20 @@ export function GuidePane({
         localWrites.current += 1;
         setRecords((list) => list.filter((r) => r.id !== id));
       },
-      (cause: unknown) =>
+      (error_: unknown) => {
         setSaveError(
-          cause instanceof InboxApiError
-            ? cause.message
+          error_ instanceof InboxApiError
+            ? error_.message
             : "The comment was not removed."
-        )
+        );
+      }
     );
   }, []);
   const edit = (id: string, updates: Partial<CodeAnnotation>) => {
     const before = comments.find((c) => c.id === id);
-    if (before) save({ ...before, ...updates });
+    if (before) {
+      save({ ...before, ...updates });
+    }
   };
   const showComment = (id: string) => {
     setSelectedId(id);
@@ -284,7 +295,9 @@ export function GuidePane({
             type="button"
             ref={sheetButtonRef}
             className={`ib-btn ib-sm ib-vcomments${sheet ? " ib-on" : ""}`}
-            onClick={() => setSheet((v) => !v)}
+            onClick={() => {
+              setSheet((v) => !v);
+            }}
             onKeyDown={onSheetKey}
             aria-expanded={sheet}
             aria-controls={sheetId}
@@ -367,13 +380,17 @@ export function GuidePane({
             onSelect={(id) => {
               showComment(id);
               // A folded panel steps aside to show the comment in the guide.
-              if (folded) setSheet(false);
+              if (folded) {
+                setSheet(false);
+              }
             }}
             onDelete={remove}
             selectedId={selectedId}
             onSelectCodeAnnotation={(id) => {
               showComment(id);
-              if (folded) setSheet(false);
+              if (folded) {
+                setSheet(false);
+              }
             }}
             onDeleteCodeAnnotation={remove}
             onEditCodeAnnotation={readOnly ? undefined : edit}

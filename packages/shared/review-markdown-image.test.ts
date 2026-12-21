@@ -10,8 +10,8 @@ import {
   handleReviewMarkdownImageRequest,
   markdownImageRefs,
   resolveMarkdownImagePath,
-  type ReviewMarkdownImageRequest,
 } from "./review-markdown-image";
+import type { ReviewMarkdownImageRequest } from "./review-markdown-image";
 
 const encoder = new TextEncoder();
 
@@ -87,9 +87,12 @@ function makeRequest(
       const path = side === "old" ? (oldPath ?? filePath) : filePath;
       reads.push(`${side}:${path}`);
       const value = store[`${side}:${path}`];
-      if (!value) return { kind: "missing" };
-      if (value instanceof Uint8Array)
+      if (!value) {
+        return { kind: "missing" };
+      }
+      if (value instanceof Uint8Array) {
         return { kind: "ok", bytes: value, etag: `"${side}-${path}"` };
+      }
       return value;
     },
     ...overrides,
@@ -352,14 +355,12 @@ describe("handleReviewMarkdownImageRequest", () => {
   });
 
   test("refusals before anything is read", async () => {
-    const cases: Array<
-      [
-        Record<string, string>,
-        Partial<ReviewMarkdownImageRequest> | undefined,
-        number,
-        string,
-      ]
-    > = [
+    const cases: [
+      Record<string, string>,
+      Partial<ReviewMarkdownImageRequest> | undefined,
+      number,
+      string,
+    ][] = [
       [
         { doc: "docs/guide.md", side: "new", src: "img/a.png" },
         { available: false },

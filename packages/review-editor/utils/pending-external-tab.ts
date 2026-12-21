@@ -47,7 +47,9 @@ export function openPendingTab(
   } catch {
     return null;
   }
-  if (!tab) return null;
+  if (!tab) {
+    return null;
+  }
   try {
     // The PR page must not be able to reach back into this one.
     tab.opener = null;
@@ -97,7 +99,9 @@ export function settlePendingTab(
 
 /** Close a placeholder tab the submission will not use. */
 export function closePendingTab(tab: PendingTabWindow | null): void {
-  if (!tab || tab.closed) return;
+  if (!tab || tab.closed) {
+    return;
+  }
   try {
     tab.close();
   } catch {

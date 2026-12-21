@@ -276,8 +276,9 @@ export function PanelControlsRow({
                     onClick={() => {
                       // Hiding the only filter affordance must never leave the
                       // file list silently filtered.
-                      if (showViewedControls && hideViewedFiles)
+                      if (showViewedControls && hideViewedFiles) {
                         onToggleHideViewed?.();
+                      }
                       onToggleShowViewedControls();
                     }}
                     className="hover:bg-muted focus-visible:outline-primary/60 flex w-full items-center gap-3 rounded px-2 py-2 text-left focus-visible:outline focus-visible:outline-1"
@@ -421,7 +422,9 @@ export function PanelSearchField({
           ref={inputRef}
           type="text"
           value={query}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
           onKeyDown={onKeyDown}
           placeholder="Search diff..."
           aria-label="Search diff"

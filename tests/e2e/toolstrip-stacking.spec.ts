@@ -25,18 +25,13 @@
  * $PLANNOTATOR_E2E_PROOF_DIR/toolstrip-stacking).
  */
 
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  devices,
-  expect,
-  test,
-  type Browser,
-  type BrowserContextOptions,
-  type Page,
-} from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
+import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -116,7 +111,7 @@ const DOC = [
 ].join("\n");
 
 /** Each block kind, by a selector inside the scrolling document. */
-const BLOCKS: Array<{ name: string; selector: string }> = [
+const BLOCKS: { name: string; selector: string }[] = [
   { name: "table", selector: "table" },
   { name: "code", selector: "pre" },
   { name: "alert", selector: "[data-alert-kind], blockquote" },
@@ -149,11 +144,15 @@ async function probe(
           ? document.scrollingElement!
           : document.querySelector(scrollerSelector);
       const strip = document.querySelector(stripSelector);
-      if (!scroller || !strip) return { found: false };
+      if (!scroller || !strip) {
+        return { found: false };
+      }
       const block = [...scroller.querySelectorAll(blockSelector)].find(
         (el) => el.getBoundingClientRect().height > 30
       );
-      if (!block) return { found: false };
+      if (!block) {
+        return { found: false };
+      }
       // Twice: a sticky strip moves on the first scroll.
       for (let i = 0; i < 2; i++) {
         const s = strip.getBoundingClientRect();
@@ -164,10 +163,12 @@ async function probe(
     },
     { scrollerSelector, stripSelector, blockSelector }
   );
-  if (!placed.found) return { covered: [], overlapped: false, found: false };
+  if (!placed.found) {
+    return { covered: [], overlapped: false, found: false };
+  }
   // Let a sticky header settle and any scroll-driven state paint.
   await page.waitForTimeout(150);
-  return page.evaluate(
+  return await page.evaluate(
     ({ scrollerSelector, stripSelector, blockSelector }) => {
       const scroller =
         scrollerSelector === "window"
@@ -219,10 +220,11 @@ async function checkSurface(
     await page.screenshot({
       path: join(proofDir, `${label}-${block.name}.png`),
     });
-    if (block.name === "table")
+    if (block.name === "table") {
       expect(result.overlapped, `${label}: the table crossed the strip`).toBe(
         true
       );
+    }
     expect
       .soft(
         result.covered,
@@ -285,12 +287,13 @@ async function checkStepListAbove(page: Page, label: string): Promise<void> {
         r.left + r.width / 2,
         r.top + r.height * fy
       );
-      if (!top || !el.contains(top))
+      if (!top || !el.contains(top)) {
         misses.push(
           top
             ? `${top.tagName.toLowerCase()}.${String(top.className).slice(0, 60)}`
             : "nothing"
         );
+      }
     }
     return misses;
   });
@@ -324,7 +327,7 @@ test("Inbox: the attached document never paints over the toolstrip, beside the t
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -349,11 +352,11 @@ test("Inbox: the attached document never paints over the toolstrip, beside the t
       attachments: ["DESIGN.md", "NOTES.md"],
     });
     const fileUrl = `${url}#thread=${sent.thread_id}&file=${sent.attachments[0].id as string}`;
-    const layouts: Array<{
+    const layouts: {
       label: string;
       options: BrowserContextOptions;
       full?: boolean;
-    }> = [
+    }[] = [
       {
         label: "inbox-beside-1440",
         options: { viewport: { width: 1440, height: 900 } },
@@ -377,10 +380,11 @@ test("Inbox: the attached document never paints over the toolstrip, beside the t
       for (const look of ["grid", "clean"] as const) {
         const context = await browser.newContext(layout.options);
         try {
-          if (look === "clean")
+          if (look === "clean") {
             await context.addCookies([
               { name: "plannotator-grid-enabled", value: "false", url },
             ]);
+          }
           const page = await context.newPage();
           await page.goto(fileUrl);
           await expect(
@@ -402,8 +406,9 @@ test("Inbox: the attached document never paints over the toolstrip, beside the t
             "[data-attachment-pane] .ib-docscroll",
             "[data-attachment-pane] .ib-toolstrip"
           );
-          if (!layout.options.isMobile)
+          if (!layout.options.isMobile) {
             await checkStepListAbove(page, `${layout.label}-${look}`);
+          }
         } finally {
           await context.close();
         }
@@ -445,16 +450,16 @@ test("Annotate (the editor plan review shares): the document never paints over t
     });
     await expect
       .poll(
-        () => (existsSync(readyFile) ? readFileSync(readyFile, "utf8") : ""),
+        () => (existsSync(readyFile) ? readFileSync(readyFile, "utf-8") : ""),
         { timeout: 30_000 }
       )
       .toContain('"url"');
     url = (
-      JSON.parse(readFileSync(readyFile, "utf8").trim().split("\n")[0]!) as {
+      JSON.parse(readFileSync(readyFile, "utf-8").trim().split("\n")[0]) as {
         url: string;
       }
     ).url;
-    const layouts: Array<{ label: string; options: BrowserContextOptions }> = [
+    const layouts: { label: string; options: BrowserContextOptions }[] = [
       {
         label: "annotate-1440",
         options: { viewport: { width: 1440, height: 900 } },
@@ -478,7 +483,7 @@ test("Annotate (the editor plan review shares): the document never paints over t
             ["plannotator-announce-tui-herdr-seen", "1"],
             ["plannotator-announce-ask-session-seen", "1"],
             ["plannotator-announce-agent-tool-seen", "1"],
-          ].map(([name, value]) => ({ name: name!, value: value!, url }))
+          ].map(([name, value]) => ({ name, value, url }))
         );
         const page = await context.newPage();
         await page.goto(url);
@@ -493,9 +498,12 @@ test("Annotate (the editor plan review shares): the document never paints over t
               el.scrollHeight > el.clientHeight &&
               /auto|scroll/.test(getComputedStyle(el).overflowY)
             )
-          )
+          ) {
             el = el.parentElement;
-          if (!el) return "window";
+          }
+          if (!el) {
+            return "window";
+          }
           el.setAttribute("data-test-doc-scroller", "");
           return "[data-test-doc-scroller]";
         });
@@ -517,20 +525,23 @@ test("Annotate (the editor plan review shares): the document never paints over t
     }
   } finally {
     // Close the session the way the reviewer's Close does, so the CLI exits by itself.
-    if (url)
+    if (url) {
       await fetch(new URL("/api/exit", url), { method: "POST" }).catch(
         () => {}
       );
+    }
     if (child && child.exitCode === null) {
       await new Promise((done) => {
-        const timer = setTimeout(done, 5_000);
+        const timer = setTimeout(done, 5000);
         child!.once("exit", () => {
           clearTimeout(timer);
           done(undefined);
         });
       });
       // inbox-guard: own child (the annotate CLI this test spawned, never an Inbox)
-      if (child.exitCode === null) child.kill("SIGTERM");
+      if (child.exitCode === null) {
+        child.kill("SIGTERM");
+      }
     }
     await removeInboxScratch(root);
   }

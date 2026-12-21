@@ -65,14 +65,17 @@ export function firstLines(
  * its side with the keyboard up), so a short view can still see a message.
  */
 export function requiredLines(lines: FirstLines, view: Span, band = 0): Span {
-  if (view.bottom - band - view.top >= lines.bottom - lines.top)
+  if (view.bottom - band - view.top >= lines.bottom - lines.top) {
     return { top: lines.top, bottom: lines.bottom };
+  }
   return { top: lines.top, bottom: lines.line };
 }
 
 /** The first lines are wholly inside the view, above the band the pill covers (0 when it does not show). */
 export function firstLinesInView(lines: Span, view: Span, band = 0): boolean {
-  if (lines.bottom <= lines.top) return false;
+  if (lines.bottom <= lines.top) {
+    return false;
+  }
   return lines.top >= view.top - 1 && lines.bottom <= view.bottom - band + 1;
 }
 
@@ -105,11 +108,15 @@ export function samplePoints(
 export function latestAgentSeq(thread: {
   messages: readonly InboxMessageWire[];
 }): number | null {
-  if (thread.messages.some((m) => typeof m.seq !== "number")) return null;
+  if (thread.messages.some((m) => typeof m.seq !== "number")) {
+    return null;
+  }
   let latest: number | null = null;
-  for (const message of thread.messages)
-    if (message.author.kind === "agent")
+  for (const message of thread.messages) {
+    if (message.author.kind === "agent") {
       latest = Math.max(latest ?? 0, message.seq!);
+    }
+  }
   return latest;
 }
 
@@ -124,11 +131,15 @@ export function unseenArrivals(
   messages: readonly InboxMessageWire[],
   through: number | null
 ): InboxMessageWire[] {
-  if (through === null) return [];
+  if (through === null) {
+    return [];
+  }
   let floor = through;
-  for (const message of messages)
-    if (isPersonReply(message) && typeof message.seq === "number")
+  for (const message of messages) {
+    if (isPersonReply(message) && typeof message.seq === "number") {
       floor = Math.max(floor, message.seq);
+    }
+  }
   return messages.filter(
     (m) =>
       m.author.kind === "agent" && typeof m.seq === "number" && m.seq > floor
@@ -147,7 +158,9 @@ export function lookThrough(
 ): number | null {
   let through: number | null = null;
   for (const message of arrivals) {
-    if (!seen.has(message.id)) break;
+    if (!seen.has(message.id)) {
+      break;
+    }
     through = message.seq ?? through;
   }
   return through;
@@ -186,15 +199,20 @@ function entranceShift(article: HTMLElement): number {
     !article.hasAttribute("data-arrived") ||
     typeof window === "undefined" ||
     typeof window.getComputedStyle !== "function"
-  )
+  ) {
     return 0;
-  const transform = window.getComputedStyle(article).transform;
-  if (!transform || transform === "none") return 0;
+  }
+  const { transform } = window.getComputedStyle(article);
+  if (!transform || transform === "none") {
+    return 0;
+  }
   const values = /^matrix(3d)?\(([^)]*)\)$/
     .exec(transform)?.[2]
     ?.split(",")
     .map(Number);
-  if (!values) return 0;
+  if (!values) {
+    return 0;
+  }
   const ty = values.length === 16 ? values[13] : values[5];
   return ty !== undefined && Number.isFinite(ty) ? ty : 0;
 }
@@ -219,7 +237,9 @@ export function measureFirstLines(article: HTMLElement): FirstLines {
  * other checks decide alone.
  */
 function onTop(article: HTMLElement, lines: Span, view: DOMRect): boolean {
-  if (typeof document.elementFromPoint !== "function") return true;
+  if (typeof document.elementFromPoint !== "function") {
+    return true;
+  }
   return samplePoints(lines, article.getBoundingClientRect(), view).every(
     ({ x, y }) => {
       const hit = document.elementFromPoint(x, y);
@@ -264,7 +284,9 @@ export function useSeenOnSight({
   useEffect(() => {
     const timers = timersRef.current;
     return () => {
-      for (const timer of timers.values()) clearTimeout(timer);
+      for (const timer of timers.values()) {
+        clearTimeout(timer);
+      }
       timers.clear();
     };
   }, []);
@@ -278,20 +300,28 @@ export function useSeenOnSight({
     // Kept across runs: a second arrival must not restart the first one's dwell.
     const timers = timersRef.current;
     for (const [id, timer] of timers) {
-      if (candidates.includes(id)) continue;
+      if (candidates.includes(id)) {
+        continue;
+      }
       clearTimeout(timer);
       timers.delete(id);
     }
     const body = bodyRef.current;
-    if (!body || candidates.length === 0) return;
+    if (!body || candidates.length === 0) {
+      return;
+    }
     const articleOf = (id: string) =>
       body.querySelector<HTMLElement>(
         `[data-message-article="${CSS.escape(id)}"]`
       );
     const showing = (id: string): boolean => {
-      if (state.current.covered || dialogOpen() || !pageInFront()) return false;
+      if (state.current.covered || dialogOpen() || !pageInFront()) {
+        return false;
+      }
       const article = articleOf(id);
-      if (!article) return false;
+      if (!article) {
+        return false;
+      }
       const view = body.getBoundingClientRect();
       const band = state.current.pill ? PILL_BAND_PX : 0;
       const lines = requiredLines(measureFirstLines(article), view, band);
@@ -301,31 +331,44 @@ export function useSeenOnSight({
       for (const id of candidates) {
         if (!showing(id)) {
           const timer = timers.get(id);
-          if (timer !== undefined) clearTimeout(timer);
+          if (timer !== undefined) {
+            clearTimeout(timer);
+          }
           timers.delete(id);
           continue;
         }
-        if (timers.has(id)) continue;
+        if (timers.has(id)) {
+          continue;
+        }
         timers.set(
           id,
           setTimeout(() => {
             timers.delete(id);
             // Checked again at the end of the dwell: a dialog that opened meanwhile raises no event here.
-            if (showing(id)) onSeenRef.current(id);
+            if (showing(id)) {
+              onSeenRef.current(id);
+            }
           }, SEEN_DWELL_MS)
         );
       }
     };
     const observer =
       typeof IntersectionObserver === "function"
-        ? new IntersectionObserver(() => evaluate(), {
-            root: body,
-            threshold: [0, 0.1, 0.25, 0.5, 0.75, 1],
-          })
+        ? new IntersectionObserver(
+            () => {
+              evaluate();
+            },
+            {
+              root: body,
+              threshold: [0, 0.1, 0.25, 0.5, 0.75, 1],
+            }
+          )
         : null;
     for (const id of candidates) {
       const article = articleOf(id);
-      if (article) observer?.observe(article);
+      if (article) {
+        observer?.observe(article);
+      }
     }
     body.addEventListener("scroll", evaluate, { passive: true });
     window.addEventListener("resize", evaluate);

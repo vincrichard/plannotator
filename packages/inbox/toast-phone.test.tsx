@@ -8,7 +8,8 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { markReadToast } from "./mark-read";
 
@@ -33,7 +34,7 @@ function render(
   onReply: () => void
 ): HTMLElement {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   // An agent stopped on the thread: the desktop warns and offers Reply.
   const copy = markReadToast(
@@ -50,15 +51,15 @@ function render(
     },
     1
   );
-  act(() =>
+  act(() => {
     root!.render(
       <InboxToast
         toast={{ id: 1, ...copy, onUndo, onReply }}
         onDismiss={() => {}}
         phone={phone}
       />
-    )
-  );
+    );
+  });
   return host.querySelector("[data-inbox-toast]") as HTMLElement;
 }
 
@@ -81,9 +82,9 @@ test.skipIf(!hasDom)("a phone: the short line and Undo, which undoes", () => {
     b.textContent?.trim()
   );
   expect(buttons).toEqual(["Undo"]);
-  act(() =>
-    (toast.querySelector("[data-toast-undo]") as HTMLButtonElement).click()
-  );
+  act(() => {
+    (toast.querySelector("[data-toast-undo]") as HTMLButtonElement).click();
+  });
   expect(undone).toBe(1);
 });
 
@@ -91,9 +92,9 @@ test.skipIf(!hasDom)(
   "a phone: an error (no short line) keeps its words whole and may wrap, with a close",
   () => {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
-    act(() =>
+    act(() => {
       root!.render(
         <InboxToast
           toast={{
@@ -104,8 +105,8 @@ test.skipIf(!hasDom)(
           onDismiss={() => {}}
           phone
         />
-      )
-    );
+      );
+    });
     const toast = host.querySelector("[data-inbox-toast]") as HTMLElement;
     const line = toast.querySelector(".ib-tline")!;
     expect(line.textContent).toBe(

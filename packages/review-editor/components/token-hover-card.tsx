@@ -17,11 +17,11 @@ const ANCHOR_GAP = 8;
 const CARD_SURFACE_CLASS =
   "w-[400px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl";
 
-export type TokenHoverLocation = {
+export interface TokenHoverLocation {
   filePath: string;
   line: number;
   column: number;
-};
+}
 
 export interface TokenHoverCardProps {
   hover: TokenHoverState;
@@ -113,7 +113,7 @@ function TokenHoverCardContent({
         <div className="border-border bg-muted/40 text-foreground mx-3.5 mt-2 overflow-x-auto rounded-md border px-2.5 py-2 font-mono text-[11.5px] whitespace-pre">
           {definition.signature}
           {definition.signatureApproximate && (
-            <span className="text-muted-foreground"> {"// matched line"}</span>
+            <span className="text-muted-foreground"> // matched line</span>
           )}
         </div>
       )}
@@ -127,13 +127,15 @@ function TokenHoverCardContent({
       {definition && (
         <div className="text-muted-foreground mt-2.5 px-3.5 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span aria-hidden="true">{"→"}</span>
+            <span aria-hidden="true">→</span>
             <span>Defined at</span>
             <button
               type="button"
               {...inertProps}
               className={`text-success font-mono text-[11.5px] hover:underline${locationClass}`}
-              onClick={() => onSelectLocation(definition)}
+              onClick={() => {
+                onSelectLocation(definition);
+              }}
             >
               {locationLabel(definition.filePath, definition.line)}
             </button>
@@ -141,14 +143,16 @@ function TokenHoverCardContent({
           {alternateDefinition && (
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
               <span className="invisible" aria-hidden="true">
-                {"→"}
+                →
               </span>
               <span>or possibly</span>
               <button
                 type="button"
                 {...inertProps}
                 className={`text-success font-mono text-[11.5px] hover:underline${locationClass}`}
-                onClick={() => onSelectLocation(alternateDefinition)}
+                onClick={() => {
+                  onSelectLocation(alternateDefinition);
+                }}
               >
                 {locationLabel(
                   alternateDefinition.filePath,
@@ -171,13 +175,15 @@ function TokenHoverCardContent({
               className="flex gap-1.5 py-0.5 font-mono text-[11px]"
             >
               <span className="text-muted-foreground/60" aria-hidden="true">
-                {"❯"}
+                ❯
               </span>
               <button
                 type="button"
                 {...inertProps}
                 className={`text-primary truncate text-left hover:underline${locationClass}`}
-                onClick={() => onSelectLocation(reference)}
+                onClick={() => {
+                  onSelectLocation(reference);
+                }}
               >
                 {locationLabel(reference.filePath, reference.line)}
               </button>

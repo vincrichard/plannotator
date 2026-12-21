@@ -144,13 +144,17 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
   const isToolstripIconOnly = headerGeometry.layout === "tight";
 
   useEffect(() => {
-    if (!wrapperRef.current) return;
+    if (!wrapperRef.current) {
+      return;
+    }
     const ro = new ResizeObserver(([entry]) => {
       const next = snapCompactHeaderWidth(entry.contentRect.width);
       setWrapperWidth((prev) => (prev === next ? prev : next));
     });
     ro.observe(wrapperRef.current);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+    };
   }, []);
 
   // Measure the Viewer's action button cluster so the right reserve
@@ -167,13 +171,17 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
     // and the new observer firing its first callback.
     setActionsWidth(0);
     const el = document.querySelector<HTMLElement>("[data-sticky-actions]");
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const ro = new ResizeObserver(([entry]) => {
       const next = snapCompactHeaderWidth(entry.contentRect.width);
       setActionsWidth((prev) => (prev === next ? prev : next));
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+    };
   }, [remountToken]);
 
   // IntersectionObserver-on-sentinel pattern (mirrors viewer.tsx:257-267).
@@ -189,9 +197,13 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
       setIsStuck(false);
       return;
     }
-    if (!sentinelRef.current || !scrollViewport) return;
+    if (!sentinelRef.current || !scrollViewport) {
+      return;
+    }
     const observer = new IntersectionObserver(
-      ([entry]) => setIsStuck(!entry.isIntersecting),
+      ([entry]) => {
+        setIsStuck(!entry.isIntersecting);
+      },
       {
         root: getScrollViewportIntersectionRoot(scrollViewport),
         rootMargin: "80px 0px 0px 0px",
@@ -199,7 +211,9 @@ export const StickyHeaderLane: React.FC<StickyHeaderLaneProps> = ({
       }
     );
     observer.observe(sentinelRef.current);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [scrollViewport, sticky]);
 
   return (

@@ -1,40 +1,40 @@
 import { randomBytes } from "node:crypto";
 
-import {
-  buildAgentTerminalWsPath,
-  type AgentTerminalAgent,
-  type AgentTerminalCapability,
+import { buildAgentTerminalWsPath } from "@plannotator/shared/agent-terminal";
+import type {
+  AgentTerminalAgent,
+  AgentTerminalCapability,
 } from "@plannotator/shared/agent-terminal";
 
 import {
   isAgentTerminalRemoteEnabled,
   resolveAgentTerminalRuntime,
-  type ResolvedAgentTerminalRuntime,
 } from "./agent-terminal-runtime";
+import type { ResolvedAgentTerminalRuntime } from "./agent-terminal-runtime";
 import { isRemoteSession } from "./remote";
 
-type AgentTerminalSocketData = {
+interface AgentTerminalSocketData {
   upstream: WebSocket | null;
   pending: string[];
-};
+}
 
 const MAX_PENDING_MESSAGES = 100;
 
 type WebTuiCore = typeof import("@plannotator/webtui/core");
 
-type NodeAgentTerminalSidecar = {
+interface NodeAgentTerminalSidecar {
   wsUrl: string;
   exited: Promise<void>;
   dispose(): void;
-};
+}
 
-export type BunAgentTerminalBridge = {
+export interface BunAgentTerminalBridge {
   capability: AgentTerminalCapability;
   matches(pathname: string): boolean;
   upgrade(req: Request, server: Bun.Server<AgentTerminalSocketData>): boolean;
   websocket: Bun.WebSocketHandler<AgentTerminalSocketData>;
   dispose(): void;
-};
+}
 
 export async function createBunAgentTerminalBridge(args: {
   enabled: boolean;
@@ -73,11 +73,11 @@ export async function createBunAgentTerminalBridge(args: {
   let core: WebTuiCore;
   try {
     core = await import("@plannotator/webtui/core");
-  } catch (err) {
+  } catch (error) {
     return createDisabledBridge({
       enabled: false,
       reason: "webtui-unavailable",
-      message: err instanceof Error ? err.message : String(err),
+      message: error instanceof Error ? error.message : String(error),
     });
   }
 
@@ -110,7 +110,9 @@ export async function createBunAgentTerminalBridge(args: {
       return pathname === wsPath;
     },
     upgrade(req, server) {
-      if (!isAllowedOrigin(req)) return false;
+      if (!isAllowedOrigin(req)) {
+        return false;
+      }
       return server.upgrade(req, {
         data: { upstream: null, pending: [] },
       });
@@ -132,7 +134,9 @@ export async function createBunAgentTerminalBridge(args: {
             upstream.addEventListener("open", () => {
               const queued = ws.data.pending;
               ws.data.pending = [];
-              for (const payload of queued) upstream.send(payload);
+              for (const payload of queued) {
+                upstream.send(payload);
+              }
             });
 
             upstream.addEventListener("message", (event) => {
@@ -143,7 +147,9 @@ export async function createBunAgentTerminalBridge(args: {
 
             upstream.addEventListener("close", () => {
               upstreams.delete(upstream);
-              if (ws.readyState === WebSocket.OPEN) ws.close();
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.close();
+              }
               releaseSidecarIfIdle(activeSidecar);
             });
 
@@ -161,13 +167,14 @@ export async function createBunAgentTerminalBridge(args: {
               releaseSidecarIfIdle(activeSidecar);
             });
           })
-          .catch((err) => {
+          .catch((error) => {
             connectingClients = Math.max(0, connectingClients - 1);
             if (ws.readyState === WebSocket.OPEN) {
               ws.send(
                 JSON.stringify({
                   type: "error",
-                  message: err instanceof Error ? err.message : String(err),
+                  message:
+                    error instanceof Error ? error.message : String(error),
                 })
               );
               ws.close();
@@ -175,8 +182,8 @@ export async function createBunAgentTerminalBridge(args: {
           });
       },
       message(ws, raw) {
-        const payload = typeof raw === "string" ? raw : raw.toString("utf8");
-        const upstream = ws.data.upstream;
+        const payload = typeof raw === "string" ? raw : raw.toString("utf-8");
+        const { upstream } = ws.data;
         if (upstream?.readyState === WebSocket.OPEN) {
           upstream.send(payload);
           return;
@@ -195,7 +202,7 @@ export async function createBunAgentTerminalBridge(args: {
       },
       close(ws) {
         ws.data.pending = [];
-        const upstream = ws.data.upstream;
+        const { upstream } = ws.data;
         ws.data.upstream = null;
         if (upstream) {
           upstreams.delete(upstream);
@@ -206,17 +213,23 @@ export async function createBunAgentTerminalBridge(args: {
     },
     dispose() {
       disposed = true;
-      for (const upstream of upstreams) upstream.close();
+      for (const upstream of upstreams) {
+        upstream.close();
+      }
       upstreams.clear();
       sidecar?.dispose();
       void sidecarPromise
-        ?.then((activeSidecar) => activeSidecar.dispose())
+        ?.then((activeSidecar) => {
+          activeSidecar.dispose();
+        })
         .catch(() => {});
     },
   };
 
   function getSidecar(): Promise<NodeAgentTerminalSidecar> {
-    if (sidecar) return Promise.resolve(sidecar);
+    if (sidecar) {
+      return Promise.resolve(sidecar);
+    }
     if (!sidecarPromise) {
       let promise: Promise<NodeAgentTerminalSidecar>;
       promise = startNodeAgentTerminalSidecar(args.cwd, resolvedRuntime, wsPath)
@@ -229,18 +242,26 @@ export async function createBunAgentTerminalBridge(args: {
           void activeSidecar.exited.finally(() => {
             const wasCurrent =
               sidecar === activeSidecar || sidecarPromise === promise;
-            if (sidecar === activeSidecar) sidecar = null;
-            if (sidecarPromise === promise) sidecarPromise = null;
+            if (sidecar === activeSidecar) {
+              sidecar = null;
+            }
+            if (sidecarPromise === promise) {
+              sidecarPromise = null;
+            }
             if (wasCurrent) {
-              for (const upstream of upstreams) upstream.close();
+              for (const upstream of upstreams) {
+                upstream.close();
+              }
               upstreams.clear();
             }
           });
           return activeSidecar;
         })
-        .catch((err) => {
-          if (sidecarPromise === promise) sidecarPromise = null;
-          throw err;
+        .catch((error) => {
+          if (sidecarPromise === promise) {
+            sidecarPromise = null;
+          }
+          throw error;
         });
       sidecarPromise = promise;
     }
@@ -250,9 +271,15 @@ export async function createBunAgentTerminalBridge(args: {
   function releaseSidecarIfIdle(
     activeSidecar: NodeAgentTerminalSidecar | null = sidecar
   ): void {
-    if (!activeSidecar || disposed) return;
-    if (connectingClients > 0 || upstreams.size > 0) return;
-    if (sidecar === activeSidecar) sidecar = null;
+    if (!activeSidecar || disposed) {
+      return;
+    }
+    if (connectingClients > 0 || upstreams.size > 0) {
+      return;
+    }
+    if (sidecar === activeSidecar) {
+      sidecar = null;
+    }
     sidecarPromise = null;
     activeSidecar.dispose();
   }
@@ -296,7 +323,7 @@ async function startNodeAgentTerminalSidecar(
   });
 
   try {
-    const line = await withTimeout(readFirstLine(proc.stdout), 5_000);
+    const line = await withTimeout(readFirstLine(proc.stdout), 5000);
     const ready = JSON.parse(line) as {
       ok?: boolean;
       wsUrl?: string;
@@ -315,32 +342,39 @@ async function startNodeAgentTerminalSidecar(
         () => {}
       ),
       dispose() {
-        if (didDispose) return;
+        if (didDispose) {
+          return;
+        }
         didDispose = true;
         proc.kill();
       },
     };
-  } catch (err) {
+  } catch (error) {
     proc.kill();
-    throw err;
+    throw error;
   }
 }
 
 async function readFirstLine(
   stream: ReadableStream<Uint8Array> | null
 ): Promise<string> {
-  if (!stream)
+  if (!stream) {
     throw new Error("Agent terminal sidecar stdout was unavailable.");
+  }
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let text = "";
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       text += decoder.decode(value, { stream: true });
       const newline = text.indexOf("\n");
-      if (newline !== -1) return text.slice(0, newline).trim();
+      if (newline !== -1) {
+        return text.slice(0, newline).trim();
+      }
     }
   } finally {
     reader.releaseLock();
@@ -351,19 +385,24 @@ async function readFirstLine(
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<T>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error("Agent terminal sidecar timed out.")),
-      timeoutMs
-    );
+    timer = setTimeout(() => {
+      reject(new Error("Agent terminal sidecar timed out."));
+    }, timeoutMs);
   });
   return Promise.race([promise, timeout]).finally(() => {
-    if (timer) clearTimeout(timer);
+    if (timer) {
+      clearTimeout(timer);
+    }
   });
 }
 
 function toWebSocketPayload(data: unknown): string | ArrayBuffer {
-  if (typeof data === "string") return data;
-  if (data instanceof ArrayBuffer) return data;
+  if (typeof data === "string") {
+    return data;
+  }
+  if (data instanceof ArrayBuffer) {
+    return data;
+  }
   if (Buffer.isBuffer(data)) {
     return Uint8Array.from(data).buffer;
   }
@@ -377,7 +416,9 @@ function toWebSocketPayload(data: unknown): string | ArrayBuffer {
 
 function isAllowedOrigin(req: Request): boolean {
   const origin = req.headers.get("origin");
-  if (!origin) return true;
+  if (!origin) {
+    return true;
+  }
   try {
     return new URL(origin).host === new URL(req.url).host;
   } catch {
@@ -406,7 +447,9 @@ function formatAgentName(id: string): string {
     opencode: "OpenCode",
     pi: "Pi",
   };
-  if (overrides[id]) return overrides[id];
+  if (overrides[id]) {
+    return overrides[id];
+  }
   return id
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))

@@ -38,13 +38,12 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type FrameLocator,
-  type Page,
+import { expect, test } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  FrameLocator,
+  Page,
 } from "@playwright/test";
 
 import {
@@ -150,7 +149,7 @@ interface World {
 let world: World;
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(250);
@@ -163,7 +162,9 @@ async function shot(name: string): Promise<void> {
 }
 
 function writeContactSheet(): void {
-  if (!existsSync(proofDir)) return;
+  if (!existsSync(proofDir)) {
+    return;
+  }
   const names = [
     ...new Set(
       readdirSync(proofDir)
@@ -202,17 +203,21 @@ function composer(page: Page) {
 async function selectText(page: Page, text: string): Promise<void> {
   const box = await page.evaluate((needle) => {
     const root = document.querySelector("[data-attachment-pane] .ib-docscroll");
-    if (!root) return null;
+    if (!root) {
+      return null;
+    }
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const at = node.textContent?.indexOf(needle) ?? -1;
-      if (at < 0) continue;
+      if (at < 0) {
+        continue;
+      }
       const range = document.createRange();
       range.setStart(node, at);
       range.setEnd(node, at + needle.length);
       const rects = [...range.getClientRects()];
-      const first = rects[0]!;
-      const last = rects[rects.length - 1]!;
+      const first = rects[0];
+      const last = rects[rects.length - 1];
       return {
         x1: first.left + 1,
         y1: first.top + first.height / 2,
@@ -252,7 +257,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(builtBinary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -275,13 +280,16 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   page.on("response", (response) => {
-    if (response.status() >= 400)
+    if (response.status() >= 400) {
       errors.push(
         `HTTP ${response.status()} ${new URL(response.url()).pathname}`
       );
+    }
   });
   world = {
     root,
@@ -312,7 +320,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all([
       world.claude.close().catch(() => {}),
       world.opencode.close().catch(() => {}),
@@ -486,7 +496,7 @@ test("refused: .env, a folder, a symlink retargeted to a directory, and a reques
 });
 
 test("the thread shows its attachments at the foot; the plan opens beside the thread with Full screen", async () => {
-  const page = world.page;
+  const { page } = world;
   await page.goto(`${world.url}#thread=${world.threads.billing}`);
   const tiles = page.locator(".ib-att-t");
   await expect(tiles).toHaveCount(2);
@@ -494,9 +504,9 @@ test("the thread shows its attachments at the foot; the plan opens beside the th
   await expect(tiles.nth(0)).toContainText("retry-plan.md");
   await expect(tiles.nth(0)).toContainText("Markdown");
   await expect(tiles.nth(1)).toContainText("HTML");
-  await page
-    .locator(".ib-pbody")
-    .evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await page.locator(".ib-pbody").evaluate((el) => {
+    el.scrollTo({ top: el.scrollHeight });
+  });
   await shot("2.1-attachments-at-the-foot");
 
   await page.getByRole("button", { name: "Open retry-plan.md" }).click();
@@ -518,7 +528,7 @@ test("the thread shows its attachments at the foot; the plan opens beside the th
 });
 
 test("the plan follows Plannotator's look: Grid (the default) is the card on the grid paper, Clean the document edge to edge", async () => {
-  const page = world.page;
+  const { page } = world;
   const pane = page.locator(
     `[data-attachment-pane="${world.attachments.plan}"]`
   );
@@ -559,7 +569,7 @@ test("the plan follows Plannotator's look: Grid (the default) is the card on the
 });
 
 test("a selection comment on the plan is saved and listed in the reply box chip", async () => {
-  const page = world.page;
+  const { page } = world;
   const pane = page.locator(
     `[data-attachment-pane="${world.attachments.plan}"]`
   );
@@ -641,7 +651,7 @@ test("a selection comment on the plan is saved and listed in the reply box chip"
 });
 
 test('the HTML prototype opens full screen: its image and frame load from its folder, never the Inbox; a marker pins "Retry all"', async () => {
-  const page = world.page;
+  const { page } = world;
   await page.getByRole("button", { name: "Open admin-view.html" }).click();
   const pane = page.locator(
     `[data-attachment-pane="${world.attachments.html}"]`
@@ -714,30 +724,34 @@ async function replyChipProblems(
   page: Page,
   sentenceMayWrap = false
 ): Promise<string[]> {
-  return page.evaluate((sentenceMayWrap) => {
+  return await page.evaluate((sentenceMayWrap) => {
     const box = [
       ...document.querySelectorAll<HTMLElement>("section.ib-pane .ib-rbox"),
     ].find((b) => b.getClientRects().length > 0);
-    if (!box) return ["no reply box on screen"];
+    if (!box) {
+      return ["no reply box on screen"];
+    }
     const outer = box.getBoundingClientRect();
     const chips = [
       ...box.querySelectorAll<HTMLElement>(
         ".ib-rfoot .ib-rchip, .ib-rfoot .ib-skipchip"
       ),
     ];
-    if (chips.length < 2)
+    if (chips.length < 2) {
       return [`expected at least two chips, found ${chips.length}`];
+    }
     const problems: string[] = [];
     for (const chip of chips) {
-      const name = chip.textContent?.replace(/\s+/g, " ").trim() ?? "?";
+      const name = chip.textContent?.replaceAll(/\s+/g, " ").trim() ?? "?";
       const r = chip.getBoundingClientRect();
       if (
         r.left < outer.left - 0.5 ||
         r.right > outer.right + 0.5 ||
         r.top < outer.top - 0.5 ||
         r.bottom > outer.bottom + 0.5
-      )
+      ) {
         problems.push(`"${name}" leaves the reply box`);
+      }
       // What the chip draws (its text, icon and button; not a phone's invisible ::after hit area) stays inside it.
       const range = document.createRange();
       range.selectNodeContents(chip);
@@ -752,20 +766,22 @@ async function replyChipProblems(
             d.top < r.top - 0.5 ||
             d.bottom > r.bottom + 0.5
         )
-      )
+      ) {
         problems.push(`"${name}" overflows itself`);
+      }
       const tops = new Set(
         drawn.map((rect) => Math.round(rect.top + rect.height / 2))
       );
       const lines = [...tops]
         .sort((a, b) => a - b)
-        .filter((t, i, all) => i === 0 || t - all[i - 1]! > 4);
+        .filter((t, i, all) => i === 0 || t - all[i - 1] > 4);
       // A label chip ("3 annotations", "1 pick") never breaks; the skip chip is a sentence and may wrap inside itself on a phone.
       if (
         lines.length > 1 &&
         (!sentenceMayWrap || chip.classList.contains("ib-rchip"))
-      )
+      ) {
         problems.push(`"${name}" breaks across ${lines.length} lines`);
+      }
     }
     return problems;
   }, sentenceMayWrap);
@@ -814,38 +830,45 @@ async function annotationListProblems(
     const out: string[] = [];
     const box = pop.getBoundingClientRect();
     const view = document.documentElement.clientWidth;
-    if (box.left < 0 || box.right > view)
+    if (box.left < 0 || box.right > view) {
       out.push(
         `the list runs past the window (${Math.round(box.left)} to ${Math.round(box.right)} of ${view})`
       );
+    }
     const close = pop
       .querySelector('[aria-label="Close the list"]')!
       .getBoundingClientRect();
-    if (close.right > view || close.left < 0)
+    if (close.right > view || close.left < 0) {
       out.push("the close button is off screen");
+    }
     let wrapped = 0;
     for (const el of pop.querySelectorAll<HTMLElement>(".ib-aq, .ib-ac")) {
       const r = el.getBoundingClientRect();
       const text = (el.textContent ?? "").slice(0, 30);
-      if (el.scrollWidth > el.clientWidth + 1 || r.right > box.right + 0.5)
+      if (el.scrollWidth > el.clientWidth + 1 || r.right > box.right + 0.5) {
         out.push(`"${text}" does not wrap inside the list`);
-      if (r.height > parseFloat(getComputedStyle(el).lineHeight) * 1.5)
+      }
+      if (r.height > Number.parseFloat(getComputedStyle(el).lineHeight) * 1.5) {
         wrapped++;
+      }
     }
-    if (wrapped === 0)
+    if (wrapped === 0) {
       out.push(
         "no comment needed more than one line, so wrapping was not proved"
       );
+    }
     return out;
   });
-  if (shotName) await shot(shotName);
+  if (shotName) {
+    await shot(shotName);
+  }
   await page.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
   return problems;
 }
 
 test("the reply box's chips wrap inside it beside a file, stacked and on a phone; no chip breaks its own label", async () => {
-  const page = world.page;
+  const { page } = world;
   // The reply box is open (picks, the skip chip, 3 annotations) from the tests above.
   await page.getByRole("button", { name: "Open admin-view.html" }).click();
   const pane = page.locator(
@@ -937,7 +960,7 @@ test("the reply box's chips wrap inside it beside a file, stacked and on a phone
 
 test("leaving full screen keeps the file beside the thread with ‹ Inbox leading its header; ‹ Inbox closes the file and brings the list back", async () => {
   // Design record "inbox-file-back-to-list", variant 1, approved 2026-10-12.
-  const page = world.page;
+  const { page } = world;
   const nav = page.getByRole("complementary", { name: "Inbox navigation" });
   const thread = page.locator("section.ib-pane");
   const back = thread.locator(".ib-phead [data-file-back]");
@@ -1009,7 +1032,7 @@ test("leaving full screen keeps the file beside the thread with ‹ Inbox leadin
 });
 
 test("at 1000 px ‹ Inbox still ends with the list beside the thread: the sidebar stays closed on screen, its choice unchanged, and comes back with room", async () => {
-  const page = world.page;
+  const { page } = world;
   const nav = page.getByRole("complementary", { name: "Inbox navigation" });
   const thread = page.locator("section.ib-pane");
   const back = thread.locator(".ib-phead [data-file-back]");
@@ -1083,7 +1106,7 @@ test("at 1000 px ‹ Inbox still ends with the list beside the thread: the sideb
 });
 
 test("a Mermaid diagram opens beside its thread and takes a node comment", async () => {
-  const page = world.page;
+  const { page } = world;
   await page.goto(`${world.url}#thread=${world.threads.docs}`);
   await page.getByRole("button", { name: "Open install-flow.mmd" }).click();
   const pane = page.locator(
@@ -1112,8 +1135,8 @@ test("a Mermaid diagram opens beside its thread and takes a node comment", async
       annotation: { diagramAnchor?: { kind: string; label: string } };
     }[];
   };
-  expect(model.annotations[0]!.annotation.diagramAnchor?.kind).toBe("node");
-  expect(model.annotations[0]!.annotation.diagramAnchor?.label).toBe(
+  expect(model.annotations[0].annotation.diagramAnchor?.kind).toBe("node");
+  expect(model.annotations[0].annotation.diagramAnchor?.label).toBe(
     "Detect installed agents"
   );
   // The tile counts it; the reply box's chip lists it with the node it names.
@@ -1129,7 +1152,7 @@ test("a Mermaid diagram opens beside its thread and takes a node comment", async
 });
 
 test("a click on the tile itself, its name rather than Open, opens the file", async () => {
-  const page = world.page;
+  const { page } = world;
   await page.goto(`${world.url}#thread=${world.threads.docs}`);
   const tile = page.locator(
     `.ib-att-t[data-attachment-id="${world.attachments.flow}"]`
@@ -1149,7 +1172,7 @@ test("a click on the tile itself, its name rather than Open, opens the file", as
 });
 
 test('the agent edits the plan on disk: the changed line, the annotations survive, and "Open the version it sent" shows the bytes sent', async () => {
-  const page = world.page;
+  const { page } = world;
   appendFileSync(
     join(world.billing, "docs", "retry-plan.md"),
     "\n## Open questions\n\nHow long does Stripe keep a key in flight?\n"
@@ -1215,7 +1238,7 @@ test('the agent edits the plan on disk: the changed line, the annotations surviv
 
 test("the header says the message has files: its count opens the same tiles under the sender, Escape closes them, and a file opens from there as from its tile", async () => {
   // Design record "inbox-attachments-header", variant Count (approved 2026-10-11).
-  const page = world.page;
+  const { page } = world;
   await page.goto(`${world.url}#thread=${world.threads.billing}`);
   const count = page.getByRole("button", {
     name: "2 attachments, 1 changed",
@@ -1263,7 +1286,7 @@ test("the header says the message has files: its count opens the same tiles unde
 });
 
 test("Send carries the picks and then the annotations as feedback; wait_for_reply returns both", async () => {
-  const page = world.page;
+  const { page } = world;
   await page
     .getByRole("radio", { name: /Retry with the same idempotency key/ })
     .click();
@@ -1347,14 +1370,14 @@ test("Send carries the picks and then the annotations as feedback; wait_for_repl
     .locator(`[data-attachment-pane="${world.attachments.html}"]`)
     .getByRole("button", { name: "Close admin-view.html" })
     .click();
-  await page
-    .locator(".ib-pbody")
-    .evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await page.locator(".ib-pbody").evaluate((el) => {
+    el.scrollTo({ top: el.scrollHeight });
+  });
   await shot("2.6-sent-with-feedback");
 });
 
 test("Settings: the store size counts the sent files; delete thread removes its blobs and the size falls", async () => {
-  const page = world.page;
+  const { page } = world;
   await page.goto(`${world.url}#settings/storage`);
   // A fresh page, so the size read below is the store as it is now, not Settings as an earlier visit left it.
   await page.reload();
@@ -1408,7 +1431,7 @@ test("Settings: the store size counts the sent files; delete thread removes its 
 test("no page errors along the way", async () => {
   // The prototype's own probe of the Inbox API is refused by design (its CORS error and the failed load).
   const probe = (e: string) =>
-    /from origin 'null' has been blocked by CORS policy/.test(e) ||
+    e.includes("from origin 'null' has been blocked by CORS policy") ||
     e === "Failed to load resource: net::ERR_FAILED";
   expect(world.errors.filter((e) => !probe(e))).toEqual([]);
 });

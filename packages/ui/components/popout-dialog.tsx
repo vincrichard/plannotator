@@ -35,7 +35,9 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
   const handleBackdropClick = useCallback(
     (e: React.MouseEvent) => {
       const target = e.target as Element;
-      if (ANNOTATION_SELECTORS.some((sel) => target.closest(sel))) return;
+      if (ANNOTATION_SELECTORS.some((sel) => target.closest(sel))) {
+        return;
+      }
       onClose();
     },
     [onClose]
@@ -43,7 +45,9 @@ export const PopoutDialog: React.FC<PopoutDialogProps> = ({
 
   const handleOpenChange = useCallback(
     (next: boolean, eventDetails: Dialog.Root.ChangeEventDetails) => {
-      if (next) return;
+      if (next) {
+        return;
+      }
       // Interactions with annotation UI (toolbars/popovers portal outside the
       // dialog) must not dismiss the popout — the Radix version guarded this
       // via onInteractOutside preventDefault; Base UI expresses it as

@@ -20,7 +20,9 @@ const environment = createTestEnvironment(
   "plannotator-pi-port-compat-"
 );
 
-afterEach(() => environment.restore());
+afterEach(() => {
+  environment.restore();
+});
 
 describe("Pi startup port compatibility", () => {
   test("unset local startup keeps its random URL for browser handoff", async () => {

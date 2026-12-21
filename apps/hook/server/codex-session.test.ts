@@ -169,7 +169,7 @@ function buildRollout(...lines: string[]): string {
 
 // --- Temp file helpers ---
 
-let tempFiles: string[] = [];
+const tempFiles: string[] = [];
 
 function writeTempRollout(content: string): string {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-codex-test-"));
@@ -206,8 +206,11 @@ describe("findCodexRolloutByThreadId", () => {
       expect(findCodexRolloutByThreadId(threadId)).toBe(rollout);
       expect(findCodexRolloutByThreadId("no-such-thread")).toBeNull();
     } finally {
-      if (prev === undefined) delete process.env.CODEX_HOME;
-      else process.env.CODEX_HOME = prev;
+      if (prev === undefined) {
+        delete process.env.CODEX_HOME;
+      } else {
+        process.env.CODEX_HOME = prev;
+      }
     }
   });
 });
@@ -232,8 +235,11 @@ describe("multi-rollout threads (#1367)", () => {
     try {
       return fn();
     } finally {
-      if (prev === undefined) delete process.env.CODEX_HOME;
-      else process.env.CODEX_HOME = prev;
+      if (prev === undefined) {
+        delete process.env.CODEX_HOME;
+      } else {
+        process.env.CODEX_HOME = prev;
+      }
     }
   }
 
@@ -273,7 +279,9 @@ describe("multi-rollout threads (#1367)", () => {
         const recent = getRecentCodexMessages(rollout, 25, {
           beforeActiveTurn: true,
         });
-        if (recent.length > 0) return recent[0].text;
+        if (recent.length > 0) {
+          return recent[0].text;
+        }
       }
       return null;
     });
@@ -295,7 +303,9 @@ describe("multi-rollout threads (#1367)", () => {
         findCodexRolloutsByThreadId(THREAD_ID).find((path) =>
           existsSync(path)
         ) ?? null;
-      if (!rollout) return null;
+      if (!rollout) {
+        return null;
+      }
       const plan = getLatestCodexPlan(rollout, {
         turnId: options.turnId,
         stopHookActive: !!options.stopHookActive,

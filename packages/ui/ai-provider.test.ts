@@ -4,9 +4,8 @@ import {
   applyAIProviderSelection,
   findOriginAIProvider,
   resolveAIProviderSelection,
-  type AIProviderOption,
-  type AIProviderSettings,
 } from "./utils/ai-provider";
+import type { AIProviderOption, AIProviderSettings } from "./utils/ai-provider";
 
 const providers: AIProviderOption[] = [
   {

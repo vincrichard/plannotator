@@ -3,10 +3,10 @@ import type { SourceSaveProbeResult } from "./source-document-client";
 
 export interface SavedFileChangeValidationResult {
   valid: SavedFileChangeDraftData[];
-  dropped: Array<{
+  dropped: {
     change: SavedFileChangeDraftData;
     reason: "changed" | "missing" | "noop";
-  }>;
+  }[];
   unverified: SavedFileChangeDraftData[];
 }
 

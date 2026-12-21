@@ -12,9 +12,11 @@ import type {
   CallFlowInstallStatus,
 } from "@plannotator/shared/call-flow-types";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { ReviewStateProvider, type ReviewState } from "../review-state-context";
+import { ReviewStateProvider } from "../review-state-context";
+import type { ReviewState } from "../review-state-context";
 import { ReviewCallFlowPanel } from "./review-call-flow-panel";
 
 const hasDom = typeof document !== "undefined";
@@ -64,7 +66,7 @@ function stateWith(
 async function render(state: ReviewState) {
   if (!host) {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
@@ -102,7 +104,9 @@ async function openLanguagesMenu(): Promise<HTMLElement> {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;

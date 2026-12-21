@@ -8,11 +8,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import {
-  createFakeAgents,
-  type FakeAgents,
-} from "../../tests/helpers/fake-agents";
-import { startInboxServer, type InboxServer } from "./inbox";
+import { createFakeAgents } from "../../tests/helpers/fake-agents";
+import type { FakeAgents } from "../../tests/helpers/fake-agents";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { createAgentEnvironmentFor } from "./inbox-agents";
 
 let fake: FakeAgents;
@@ -98,14 +97,16 @@ test("the Inbox stopping mid-run kills the agent CLIs still running", async () =
   });
   const running = server.connectAgents();
   const started = Date.now();
-  while (fake.calls().length === 0 && Date.now() - started < 5000)
+  while (fake.calls().length === 0 && Date.now() - started < 5000) {
     await Bun.sleep(25);
+  }
   expect(fake.live().map((p) => p.name)).toEqual(["amp"]);
   server.stop();
   server = null;
   expect((await running).unfinished).toEqual(["amp"]);
-  for (let waited = 0; waited < 1000 && fake.live().length > 0; waited += 25)
+  for (let waited = 0; waited < 1000 && fake.live().length > 0; waited += 25) {
     await Bun.sleep(25);
+  }
   expect(fake.live()).toEqual([]);
 });
 

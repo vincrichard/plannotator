@@ -43,23 +43,31 @@ export function methodRanges(path: string, content: string): MethodRange[] {
                 ? javascriptLanguage
                 : null;
   // shortcut: support Python, JS/TS and Go; add parsers for other languages when needed.
-  if (!language) return [];
+  if (!language) {
+    return [];
+  }
   const tree = language.parser.parse(content);
   const document = Text.of(content.split("\n"));
   const named = (node: SyntaxNode): string | undefined => {
     if (node.name === "FunctionDecl" || node.name === "MethodDecl") {
       // Go also permits declarations with an external body; there is nothing to expand there.
-      if (!node.getChild("Block")) return;
+      if (!node.getChild("Block")) {
+        return;
+      }
       const name = node.getChild("DefName") ?? node.getChild("FieldName");
-      if (!name) return;
+      if (!name) {
+        return;
+      }
       const label = content.slice(name.from, name.to);
       if (node.name === "MethodDecl") {
         const receiver = node.getChild("Parameters")?.cursor();
-        if (receiver)
+        if (receiver) {
           do {
-            if (receiver.name === "TypeName")
+            if (receiver.name === "TypeName") {
               return `${content.slice(receiver.from, receiver.to)}.${label}`;
+            }
           } while (receiver.next());
+        }
       }
       return label;
     }
@@ -71,7 +79,7 @@ export function methodRanges(path: string, content: string): MethodRange[] {
           node.getChild("PropertyDefinition") ??
           node.getChild("PrivatePropertyDefinition"));
     if (!name && ["ArrowFunction", "FunctionExpression"].includes(node.name)) {
-      const parent = node.parent;
+      const { parent } = node;
       if (parent?.name === "VariableDeclaration") {
         // A declaration can bind several variables; use the one immediately before this function.
         for (
@@ -79,19 +87,24 @@ export function methodRanges(path: string, content: string): MethodRange[] {
           child && child.from < node.from;
           child = child.nextSibling
         ) {
-          if (child.name === "VariableDefinition") name = child;
+          if (child.name === "VariableDefinition") {
+            name = child;
+          }
         }
-      } else if (parent?.name === "Property")
+      } else if (parent?.name === "Property") {
         name = parent.getChild("PropertyDefinition");
+      }
     }
     return name ? content.slice(name.from, name.to) : undefined;
   };
-  const methods: Array<MethodRange & { from: number; to: number }> = [];
+  const methods: (MethodRange & { from: number; to: number })[] = [];
   const errors: number[] = [];
   tree.iterate({
     enter(cursor) {
-      if (cursor.type.isError) errors.push(cursor.from);
-      const node = cursor.node;
+      if (cursor.type.isError) {
+        errors.push(cursor.from);
+      }
+      const { node } = cursor;
       if (
         !functions.has(node.name) &&
         !(
@@ -99,18 +112,23 @@ export function methodRanges(path: string, content: string): MethodRange[] {
           node.getChild("ParamList") &&
           node.getChild("Block")
         )
-      )
+      ) {
         return;
+      }
       const name = named(node);
-      if (!name) return;
+      if (!name) {
+        return;
+      }
       const owners: string[] = [];
-      for (let parent = node.parent; parent; parent = parent.parent) {
+      for (let { parent } = node; parent; parent = parent.parent) {
         if (
           functions.has(parent.name) ||
           ["ClassDefinition", "ClassDeclaration"].includes(parent.name)
         ) {
           const owner = named(parent);
-          if (owner) owners.unshift(owner);
+          if (owner) {
+            owners.unshift(owner);
+          }
         }
       }
       const from =

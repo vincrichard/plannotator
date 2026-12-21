@@ -18,8 +18,11 @@ export function splitShellWords(input: string): string[] {
     const char = input[index] as string;
 
     if (quote === "'") {
-      if (char === "'") quote = null;
-      else word += char;
+      if (char === "'") {
+        quote = null;
+      } else {
+        word += char;
+      }
       continue;
     }
 
@@ -65,6 +68,8 @@ export function splitShellWords(input: string): string[] {
     inWord = true;
   }
 
-  if (inWord) words.push(word);
+  if (inWord) {
+    words.push(word);
+  }
   return words;
 }

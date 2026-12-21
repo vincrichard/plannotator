@@ -24,7 +24,9 @@ export const MentionAutocompleteMenu: React.FC<{
   /** `useMentionAutocomplete`'s `select`. */
   readonly onSelect: (index: number) => void;
 }> = ({ id, menu, onSelect }) => {
-  if (menu === null) return null;
+  if (menu === null) {
+    return null;
+  }
   return (
     <MentionPicker
       id={id}
@@ -35,7 +37,9 @@ export const MentionAutocompleteMenu: React.FC<{
       anchor={menu.anchor}
       onPick={(person) => {
         const index = menu.items.findIndex((p) => p.id === person.id);
-        if (index >= 0) onSelect(index);
+        if (index !== -1) {
+          onSelect(index);
+        }
       }}
       onHover={() => {}}
     />
@@ -51,6 +55,8 @@ export function mentionActiveOptionId(
   listboxId: string,
   menu: MentionMenuState | null
 ): string | undefined {
-  if (menu === null || menu.activeIndex === null) return undefined;
+  if (menu === null || menu.activeIndex === null) {
+    return undefined;
+  }
   return `${listboxId}-option-${menu.activeIndex}`;
 }

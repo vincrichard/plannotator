@@ -65,7 +65,9 @@ interface OwnedTodo {
  */
 export function resolveTodoDir(cwd: string): string {
   const fromEnv = process.env[TODO_PATH_ENV]?.trim();
-  if (fromEnv) return path.resolve(cwd, fromEnv);
+  if (fromEnv) {
+    return path.resolve(cwd, fromEnv);
+  }
   return path.join(cwd, TODO_DIR_NAME);
 }
 
@@ -93,7 +95,9 @@ function resolveThroughExistingAncestor(target: string): string {
     } catch {
       const parent = path.dirname(current);
       // Reached the filesystem root without finding anything resolvable.
-      if (parent === current) return absolute;
+      if (parent === current) {
+        return absolute;
+      }
       pending.unshift(path.basename(current));
       current = parent;
     }
@@ -126,7 +130,9 @@ function resolveThroughExistingAncestor(target: string): string {
  */
 export function resolveContainedTodoDir(cwd: string): string | null {
   const todosDir = resolveTodoDir(cwd);
-  if (process.env[TODO_PATH_ENV]?.trim()) return todosDir;
+  if (process.env[TODO_PATH_ENV]?.trim()) {
+    return todosDir;
+  }
   return isWithinDirectory(resolveThroughExistingAncestor(todosDir), cwd)
     ? todosDir
     : null;
@@ -181,21 +187,29 @@ function serialize(frontMatter: PiTodoFrontMatter, body: string): string {
  * a greedy regex so bodies containing braces survive intact.
  */
 function splitFrontMatter(content: string): { json: string; body: string } {
-  if (!content.startsWith("{")) return { json: "", body: content };
+  if (!content.startsWith("{")) {
+    return { json: "", body: content };
+  }
   let depth = 0;
   let inString = false;
   let escaped = false;
   for (let i = 0; i < content.length; i += 1) {
     const char = content[i];
     if (inString) {
-      if (escaped) escaped = false;
-      else if (char === "\\") escaped = true;
-      else if (char === '"') inString = false;
+      if (escaped) {
+        escaped = false;
+      } else if (char === "\\") {
+        escaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
       continue;
     }
-    if (char === '"') inString = true;
-    else if (char === "{") depth += 1;
-    else if (char === "}") {
+    if (char === '"') {
+      inString = true;
+    } else if (char === "{") {
+      depth += 1;
+    } else if (char === "}") {
       depth -= 1;
       if (depth === 0) {
         return {
@@ -213,7 +227,9 @@ function parseFrontMatter(
   id: string
 ): PiTodoFrontMatter | null {
   const { json } = splitFrontMatter(content);
-  if (!json) return null;
+  if (!json) {
+    return null;
+  }
   try {
     const parsed = JSON.parse(json) as Partial<PiTodoFrontMatter>;
     return {
@@ -255,7 +271,9 @@ async function withLock<T>(
   try {
     handle = await fs.open(lockPath, "wx");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "EEXIST") return null;
+    if ((error as NodeJS.ErrnoException)?.code === "EEXIST") {
+      return null;
+    }
     throw error;
   }
   try {
@@ -271,7 +289,7 @@ async function withLock<T>(
           null,
           2
         ),
-        "utf8"
+        "utf-8"
       );
     } finally {
       // Always release the fd, even when the write above threw, so a
@@ -294,18 +312,26 @@ async function readOwnedTodos(
   const entries = await fs.readdir(todosDir).catch(() => [] as string[]);
   const wantPlan = `${OWNER_TAG}:plan:${planId}`;
   for (const entry of entries) {
-    if (!entry.endsWith(".md")) continue;
+    if (!entry.endsWith(".md")) {
+      continue;
+    }
     const id = entry.slice(0, -3);
     const content = await fs
-      .readFile(path.join(todosDir, entry), "utf8")
+      .readFile(path.join(todosDir, entry), "utf-8")
       .catch(() => null);
-    if (content === null) continue;
+    if (content === null) {
+      continue;
+    }
     const frontMatter = parseFrontMatter(content, id);
-    if (!frontMatter || !frontMatter.tags.includes(wantPlan)) continue;
+    if (!frontMatter || !frontMatter.tags.includes(wantPlan)) {
+      continue;
+    }
     const step = frontMatter.tags
       .map((tag) => STEP_TAG_PATTERN.exec(tag)?.[1])
       .find((value): value is string => value !== undefined);
-    if (step === undefined) continue;
+    if (step === undefined) {
+      continue;
+    }
     owned.set(Number(step), {
       id,
       frontMatter,
@@ -335,7 +361,9 @@ export function createPiTodosProvider(env: TodoProviderEnv): TodoProvider {
     // Fail closed. `resolveTodoProvider` already gates on `detectPiTodos`,
     // which applies the same containment check; re-deriving it here keeps a
     // provider constructed directly (tests, a future caller) safe too.
-    if (todosDir === null) return;
+    if (todosDir === null) {
+      return;
+    }
     await fs.mkdir(todosDir, { recursive: true });
     const owned = await readOwnedTodos(todosDir, planId);
     // pi-todos sorts by created_at and has no explicit order field, and
@@ -363,7 +391,7 @@ export function createPiTodosProvider(env: TodoProviderEnv): TodoProvider {
               { ...existing.frontMatter, title, status },
               existing.body
             ),
-            "utf8"
+            "utf-8"
           )
         );
         continue;
@@ -395,7 +423,7 @@ export function createPiTodosProvider(env: TodoProviderEnv): TodoProvider {
             },
             `Plan step ${item.step} from \`${planId}\`.`
           ),
-          "utf8"
+          "utf-8"
         )
       );
     }
@@ -409,14 +437,17 @@ export function createPiTodosProvider(env: TodoProviderEnv): TodoProvider {
     // clears out what this planId used to own.
     const liveSteps = new Set(items.map((item) => item.step));
     for (const [step, stale] of owned) {
-      if (liveSteps.has(step)) continue;
-      if (["closed", "done"].includes(stale.frontMatter.status.toLowerCase()))
+      if (liveSteps.has(step)) {
         continue;
+      }
+      if (["closed", "done"].includes(stale.frontMatter.status.toLowerCase())) {
+        continue;
+      }
       await withLock(todosDir, stale.id, () =>
         fs.writeFile(
           path.join(todosDir, `${stale.id}.md`),
           serialize({ ...stale.frontMatter, status: "closed" }, stale.body),
-          "utf8"
+          "utf-8"
         )
       );
     }
@@ -431,8 +462,8 @@ export function createPiTodosProvider(env: TodoProviderEnv): TodoProvider {
       // runs; `run` itself still rejects, so the caller (index.ts)
       // sees the error and handles/notifies it.
       queue = run.then(
-        () => undefined,
-        () => undefined
+        () => {},
+        () => {}
       );
       return run;
     },

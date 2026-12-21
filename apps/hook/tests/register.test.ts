@@ -55,8 +55,9 @@ function world(
   });
   const tools: { name: string; inputSchema: any }[] = [];
   on("tool.register", ($: any, e: any) => {
-    if (options.refuseTools?.includes(e.name))
+    if (options.refuseTools?.includes(e.name)) {
       return { deny: `no tool registrar for ${e.name}` };
+    }
     tools.push({ name: e.name, inputSchema: e.inputSchema });
     return { value: { tool: `${TOOL_PREFIX}${e.name}` } };
   });
@@ -91,7 +92,9 @@ function world(
     const argv: string[] = [...e.argv];
     runs.push(argv);
     const answered = options.run?.(argv, files);
-    if (answered) return { value: answered };
+    if (answered) {
+      return { value: answered };
+    }
     if (argv[3] === "plannotator-launch" && options.cliStderr !== undefined) {
       // A CLI that refuses the subcommand and exits at once.
       files.set(`${argv[4]}/stderr`, options.cliStderr);
@@ -159,7 +162,7 @@ describe("register", () => {
       })
     );
 
-    await w.clock.advance(1_000);
+    await w.clock.advance(1000);
 
     expect(w.submits).toHaveLength(1);
     expect(w.submits[0]).toContain("add tests");
@@ -322,7 +325,7 @@ describe("register", () => {
       })
     );
 
-    await w.clock.advance(1_000);
+    await w.clock.advance(1000);
 
     expect(w.submits).toHaveLength(1);
     expect(w.submits[0]).toContain("fix line 3");
@@ -509,8 +512,9 @@ describe("register", () => {
       "./plannotator review",
     ];
 
-    for (const command of commands)
+    for (const command of commands) {
       await $.tool.call({ tool: "Bash", command });
+    }
     // A subagent may work in its own cwd/worktree: its command runs for real.
     await $.tool.call({
       tool: "Bash",
@@ -542,14 +546,15 @@ describe("register", () => {
             }),
           };
         }
-        if (e.url.endsWith("/api/host/close"))
+        if (e.url.endsWith("/api/host/close")) {
           return {
             status: 200,
             ok: true,
             headers: {},
             text: JSON.stringify({ unsentAnnotations: 2 }),
           };
-        return undefined;
+        }
+        return;
       },
     });
     await $.session.start(SESSION);
@@ -662,13 +667,14 @@ describe("register", () => {
       if (
         e.url === "http://127.0.0.1:5150/mcp" &&
         body?.method === "tools/list"
-      )
+      ) {
         return {
           status: 200,
           ok: true,
           headers: {},
           text: `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools } })}\n\n`,
         };
+      }
       if (
         e.url === "http://127.0.0.1:5150/mcp" &&
         body?.method === "tools/call"
@@ -687,16 +693,18 @@ describe("register", () => {
           },
         });
       }
-      if (e.url === "http://127.0.0.1:5150/api/inbox/health")
+      if (e.url === "http://127.0.0.1:5150/api/inbox/health") {
         return answer({
           ok: true,
           app: "plannotator-inbox",
           serverSession: "srv-1",
         });
-      if (e.url.startsWith("http://127.0.0.1:5150/api/inbox/bridge/"))
+      }
+      if (e.url.startsWith("http://127.0.0.1:5150/api/inbox/bridge/")) {
         return answer(
           bridge(e.url.slice("http://127.0.0.1:5150".length), body)
         );
+      }
       return { status: 404, ok: false, headers: {}, text: "" };
     };
   }
@@ -711,7 +719,7 @@ describe("register", () => {
     const calls: { url: string; body: any }[] = [];
     const w = world(on, { fetch: inbox(TOOLS, calls) });
     await $.session.start(SESSION);
-    await w.clock.advance(5_000);
+    await w.clock.advance(5000);
 
     expect(w.tools.map((t) => t.name)).toEqual([
       "plannotator_inbox",
@@ -742,7 +750,9 @@ describe("register", () => {
       fetch: inbox(TOOLS, calls),
       // `plannotator inbox --background` writes the registry, as the real one does.
       run: (argv, files) => {
-        if (argv[0] !== "plannotator" || argv[1] !== "inbox") return undefined;
+        if (argv[0] !== "plannotator" || argv[1] !== "inbox") {
+          return;
+        }
         files.set("/home/me/.plannotator/inbox/inbox.json", REGISTRY);
         return { exitCode: 0, stdout: "http://localhost:5150/\n", stderr: "" };
       },
@@ -888,7 +898,7 @@ describe("register", () => {
       fetch: inbox(TOOLS, calls),
     });
     await $.session.start(SESSION);
-    await w.clock.advance(5_000);
+    await w.clock.advance(5000);
 
     expect(w.tools.map((t) => t.name)).toEqual(["plannotator"]);
     expect(calls).toEqual([]);
@@ -958,15 +968,18 @@ describe("register", () => {
           path === "/api/inbox/bridge/event" &&
           body.type === "delivered" &&
           body.id === "msg_reply"
-        )
+        ) {
           delivered = true;
+        }
         return path === "/api/inbox/bridge/poll"
           ? { commands: delivered ? [] : [reply] }
           : { ok: true };
       }),
     });
     await $.session.start(SESSION);
-    for (let second = 0; second < 6; second++) await w.clock.advance(1_000);
+    for (let second = 0; second < 6; second++) {
+      await w.clock.advance(1000);
+    }
 
     expect(w.submits).toEqual([
       "Plannotator Inbox: Ship it? (msg_reply)\nThe person replied to you in the Plannotator Inbox. Their reply follows as they wrote it: it is their answer to you. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above.\n\nYes.\n\nAfter the 3pm freeze.",
@@ -978,7 +991,9 @@ describe("register", () => {
         (c) => c.body.session === "session-1" && c.body.host === "claude-code"
       )
     ).toBe(true);
-    for (let second = 0; second < 10; second++) await w.clock.advance(1_000);
+    for (let second = 0; second < 10; second++) {
+      await w.clock.advance(1000);
+    }
     expect(w.submits).toHaveLength(1);
   });
 });

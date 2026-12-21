@@ -10,7 +10,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { AgentToolAnnouncementDialog } from "./agent-tool-announcement-dialog";
 
@@ -21,7 +22,7 @@ let host: HTMLElement | null = null;
 
 async function mount(onTurnOn: () => Promise<void>, onDismiss: () => void) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(
@@ -42,20 +43,28 @@ function press(key: string) {
 }
 
 function button(label: string): HTMLButtonElement {
-  const found = Array.from(
-    document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`)
-  ).find((candidate) => candidate.textContent?.trim() === label);
-  if (!found) throw new Error(`"${label}" did not render`);
+  const found = [
+    ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
+  ].find((candidate) => candidate.textContent?.trim() === label);
+  if (!found) {
+    throw new Error(`"${label}" did not render`);
+  }
   return found;
 }
 
 describe("AgentToolAnnouncementDialog", () => {
   afterEach(async () => {
-    if (root) await act(async () => root?.unmount());
+    if (root) {
+      await act(async () => {
+        root?.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
-    if (hasDom) document.body.replaceChildren();
+    if (hasDom) {
+      document.body.replaceChildren();
+    }
   });
 
   test.skipIf(!hasDom)(
@@ -72,7 +81,9 @@ describe("AgentToolAnnouncementDialog", () => {
         button("No, I’ll just use slash commands")
       );
 
-      await act(async () => press("Escape"));
+      await act(async () => {
+        press("Escape");
+      });
       expect(dismissed).toBe(1);
 
       const backdrop =
@@ -99,12 +110,18 @@ describe("AgentToolAnnouncementDialog", () => {
         }
       );
 
-      await act(async () => button("Yes, turn it on").click());
+      await act(async () => {
+        button("Yes, turn it on").click();
+      });
       expect(button("Turning on…").disabled).toBe(true);
-      await act(async () => press("Escape"));
+      await act(async () => {
+        press("Escape");
+      });
       expect(dismissed).toBe(0);
 
-      await act(async () => finish());
+      await act(async () => {
+        finish();
+      });
       expect(
         document.querySelector(`${DIALOG} [data-agent-tool-status="saved"]`)
       ).not.toBeNull();

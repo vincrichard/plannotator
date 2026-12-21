@@ -1,9 +1,7 @@
 import { formatPatchPathToken } from "@plannotator/shared/diff-paths";
 import { displayPatch } from "@plannotator/shared/patch-hunks";
-import {
-  shownLines,
-  type PatchSection,
-} from "@plannotator/shared/patch-sections";
+import { shownLines } from "@plannotator/shared/patch-sections";
+import type { PatchSection } from "@plannotator/shared/patch-sections";
 import { matchSourceLine } from "@plannotator/shared/source-line";
 
 import type { DiffFile } from "../types";
@@ -14,7 +12,9 @@ export function unchangedReferenceFile(
   content: string
 ): DiffFile {
   const lines = content ? content.split("\n") : [];
-  if (content.endsWith("\n")) lines.pop();
+  if (content.endsWith("\n")) {
+    lines.pop();
+  }
   const oldPath = formatPatchPathToken("a", filePath);
   const newPath = formatPatchPathToken("b", filePath);
   const patch = [
@@ -25,7 +25,7 @@ export function unchangedReferenceFile(
       ? [
           `@@ -1,${lines.length} +1,${lines.length} @@`,
           ...lines.map((line) => ` ${line}`),
-          ...(!content.endsWith("\n") ? ["\\ No newline at end of file"] : []),
+          ...(content.endsWith("\n") ? [] : ["\\ No newline at end of file"]),
         ]
       : []),
     "",
@@ -68,8 +68,9 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
         ;
         next < changes.length && changes[next].from + changes[next].count <= at;
         next++
-      )
+      ) {
         shift += changes[next].count - changes[next].oldCount;
+      }
       const change = changes[next];
       if (change && change.from <= at) {
         at = change.from + change.count;
@@ -86,7 +87,9 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
       at = stop;
     }
   }
-  if (!kept.length) return { ...file, patch };
+  if (!kept.length) {
+    return { ...file, patch };
+  }
 
   const merged: typeof changes = [];
   // Stable: lines removed before a kept one come first.
@@ -99,8 +102,12 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
     ) {
       last.count += piece.count;
       last.oldCount += piece.oldCount;
-      for (const row of piece.rows) last.rows.push(row);
-    } else merged.push(piece);
+      for (const row of piece.rows) {
+        last.rows.push(row);
+      }
+    } else {
+      merged.push(piece);
+    }
   }
   const header = hunks.length
     ? source.slice(0, hunks[0].header)
@@ -131,10 +138,14 @@ export function referenceLineInSnapshot(
   snippet: string,
   lineHash?: string
 ): number | null {
-  if (!snippet.trimEnd()) return null;
+  if (!snippet.trimEnd()) {
+    return null;
+  }
   const lines = content.split("\n");
   const quote = { snippet, lineHash };
-  if (matchSourceLine(lines[line - 1], quote) === "line") return line;
+  if (matchSourceLine(lines[line - 1], quote) === "line") {
+    return line;
+  }
   // Anywhere else, or when only the start of a long line is known, it must be the only candidate.
   const matches = lines.flatMap((text, index) =>
     matchSourceLine(text, quote) ? [index + 1] : []

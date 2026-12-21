@@ -26,8 +26,8 @@ import {
   looksLikeFilePath,
   plannotatorBundleSubject,
   plannotatorTargetSubject,
-  type PlannotatorTarget,
 } from "./tool";
+import type { PlannotatorTarget } from "./tool";
 
 /** The wrapper. `$1` is the launch directory; the CLI argv follows. */
 export const LAUNCH_SCRIPT = [
@@ -120,18 +120,28 @@ export function dataDirOf(env: {
   const home = env.home?.replace(/\/+$/, "");
   const custom = env.dataDir?.trim();
   if (custom) {
-    if (custom === "~") return home ?? null;
-    if (custom.startsWith("~/"))
+    if (custom === "~") {
+      return home ?? null;
+    }
+    if (custom.startsWith("~/")) {
       return home ? `${home}/${custom.slice(2)}` : null;
-    if (custom.startsWith("/")) return custom.replace(/\/+$/, "") || "/";
+    }
+    if (custom.startsWith("/")) {
+      return custom.replace(/\/+$/, "") || "/";
+    }
     return null;
   }
-  if (!home) return null;
+  if (!home) {
+    return null;
+  }
   const legacy = `${home}/.plannotator`;
-  if (env.legacyExists) return legacy;
+  if (env.legacyExists) {
+    return legacy;
+  }
   const xdg = env.xdgDataHome?.trim();
-  if (xdg && xdg.startsWith("/"))
+  if (xdg && xdg.startsWith("/")) {
     return `${xdg.replace(/\/+$/, "")}/plannotator`;
+  }
   return legacy;
 }
 
@@ -156,9 +166,14 @@ export function privateDirArgv(dir: string): string[] {
 function normalizeAbsolute(path: string): string {
   const out: string[] = [];
   for (const segment of path.split("/")) {
-    if (segment === "" || segment === ".") continue;
-    if (segment === "..") out.pop();
-    else out.push(segment);
+    if (segment === "" || segment === ".") {
+      continue;
+    }
+    if (segment === "..") {
+      out.pop();
+    } else {
+      out.push(segment);
+    }
   }
   return `/${out.join("/")}`;
 }
@@ -194,17 +209,23 @@ export function modTargetFor(
       index += 1;
       continue;
     }
-    if (!word.startsWith("-")) words.push(word);
+    if (!word.startsWith("-")) {
+      words.push(word);
+    }
   }
   switch (kind) {
     case "plan":
-    case "last":
+    case "last": {
       return undefined;
+    }
     case "review": {
       const pr = words.find((word) => PR_URL.test(word));
-      if (pr) return pr;
-      if (words.length === 0)
+      if (pr) {
+        return pr;
+      }
+      if (words.length === 0) {
         return cwd && cwd.startsWith("/") ? normalizeAbsolute(cwd) : undefined;
+      }
       return words.length === 1 ? absoluteWord(words[0] as string) : undefined;
     }
     case "annotate": {
@@ -214,9 +235,13 @@ export function modTargetFor(
           ? paths
           : undefined;
       }
-      if (words.length !== 1) return undefined;
+      if (words.length !== 1) {
+        return undefined;
+      }
       const target = words[0] as string;
-      if (/^https?:\/\//i.test(target)) return target;
+      if (/^https?:\/\//i.test(target)) {
+        return target;
+      }
       return absoluteWord(target);
     }
   }
@@ -430,7 +455,7 @@ export function launchDirOf(
   sessionId: string,
   launchId: string
 ): string {
-  const safe = (value: string) => value.replace(/[^A-Za-z0-9._-]/g, "_");
+  const safe = (value: string) => value.replaceAll(/[^A-Za-z0-9._-]/g, "_");
   return `${dataDir}/claude-code-mod/${safe(sessionId)}/${safe(launchId)}`;
 }
 
@@ -443,7 +468,9 @@ export interface ReadyInfo {
 }
 
 function readyTargetOf(value: unknown): string | string[] | undefined {
-  if (typeof value === "string") return value.trim() ? value : undefined;
+  if (typeof value === "string") {
+    return value.trim() ? value : undefined;
+  }
   if (
     Array.isArray(value) &&
     value.length > 0 &&
@@ -457,7 +484,9 @@ function readyTargetOf(value: unknown): string | string[] | undefined {
 /** The first well-formed line of the ready file. */
 export function parseReadyFile(text: string): ReadyInfo | null {
   for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      continue;
+    }
     try {
       const value = JSON.parse(line) as Record<string, unknown>;
       if (typeof value.url === "string" && typeof value.port === "number") {
@@ -466,7 +495,7 @@ export function parseReadyFile(text: string): ReadyInfo | null {
           url: value.url,
           port: value.port,
           isRemote: value.isRemote === true,
-          ...(target !== undefined ? { target } : {}),
+          ...(target === undefined ? {} : { target }),
         };
       }
     } catch {
@@ -506,7 +535,7 @@ export const COMMANDS = {
 export type CommandName = keyof typeof COMMANDS;
 
 export function isModCommand(name: string): name is CommandName {
-  return Object.prototype.hasOwnProperty.call(COMMANDS, name);
+  return Object.hasOwn(COMMANDS, name);
 }
 
 /** A slash command's typed arguments split like its shell line, or words that are already split (a tool call). */
@@ -521,12 +550,15 @@ export function cliArgvFor(
 ): string[] {
   const words = wordsOf(args);
   switch (kind) {
-    case "review":
+    case "review": {
       return ["plannotator", "review", ...words];
-    case "annotate":
+    }
+    case "annotate": {
       return ["plannotator", "annotate", ...words];
-    case "last":
+    }
+    case "last": {
       return ["plannotator", "annotate-last", "--stdin"];
+    }
   }
 }
 
@@ -563,8 +595,12 @@ export function subjectFromServerTarget(
   typed: string,
   target: PlannotatorTarget | undefined
 ): string | null {
-  if (kind === "plan" || kind === "last") return null;
-  if (kind === "review" && typed === LOCAL_CHANGES_SUBJECT) return null;
+  if (kind === "plan" || kind === "last") {
+    return null;
+  }
+  if (kind === "review" && typed === LOCAL_CHANGES_SUBJECT) {
+    return null;
+  }
   return plannotatorTargetSubject(kind, target);
 }
 
@@ -576,17 +612,20 @@ export function subjectFor(
 ): string {
   const words = wordsOf(args).filter((word) => !word.startsWith("-"));
   switch (kind) {
-    case "plan":
+    case "plan": {
       return `Plan v${version ?? 1}`;
-    case "last":
+    }
+    case "last": {
       return "Claude's last message";
+    }
     case "review": {
       for (const word of words) {
         const match = PR_URL.exec(word);
-        if (match)
+        if (match) {
           return /merge_requests/i.test(word)
             ? `MR !${match[1]}`
             : `PR #${match[1]}`;
+        }
       }
       const directory = words[words.length - 1];
       return directory
@@ -595,12 +634,15 @@ export function subjectFor(
     }
     case "annotate": {
       // Several file paths open as one review: name it as a bundle.
-      if (isSeveralFilePaths(words))
+      if (isSeveralFilePaths(words)) {
         return plannotatorBundleSubject([...new Set(words)]);
+      }
       const target =
         words.find((word) => /^https?:\/\//i.test(word) || /[./]/.test(word)) ??
         words[0];
-      if (!target) return "document";
+      if (!target) {
+        return "document";
+      }
       if (/^https?:\/\//i.test(target)) {
         try {
           return new URL(target).host;
@@ -647,7 +689,9 @@ export function recentAssistantTexts(
   const flush = () => {
     const text = run.join("\n");
     run = [];
-    if (text.trim()) texts.push(text);
+    if (text.trim()) {
+      texts.push(text);
+    }
   };
   for (
     let index = messages.length - 1;
@@ -655,14 +699,20 @@ export function recentAssistantTexts(
     index -= 1
   ) {
     const message = messages[index];
-    if (!message) continue;
+    if (!message) {
+      continue;
+    }
     if (message.role === "assistant") {
-      if (message.text.trim()) run.unshift(message.text);
+      if (message.text.trim()) {
+        run.unshift(message.text);
+      }
     } else {
       flush();
     }
   }
-  if (texts.length < limit) flush();
+  if (texts.length < limit) {
+    flush();
+  }
   return texts;
 }
 
@@ -707,7 +757,9 @@ export async function pickerFile(
     };
     const cost = size(JSON.stringify(message)) + (picked.length > 0 ? 1 : 0);
     if (!fits || total + cost > budgetBytes) {
-      if (index === 0) return empty;
+      if (index === 0) {
+        return empty;
+      }
       continue;
     }
     total += cost;

@@ -1,12 +1,8 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
-import {
-  Decoration,
-  EditorView,
-  keymap,
-  lineNumbers,
-  type DecorationSet,
-} from "@codemirror/view";
+import { Compartment, EditorState } from "@codemirror/state";
+import type { Extension } from "@codemirror/state";
+import { Decoration, EditorView, keymap, lineNumbers } from "@codemirror/view";
+import type { DecorationSet } from "@codemirror/view";
 import React, { useEffect, useRef } from "react";
 
 import { cn } from "../../lib/utils";
@@ -55,7 +51,9 @@ function lineMarks(
   state: EditorState,
   range: readonly [number, number] | null
 ): DecorationSet {
-  if (range === null) return Decoration.none;
+  if (range === null) {
+    return Decoration.none;
+  }
   const first = Math.max(1, Math.min(range[0], state.doc.lines));
   const last = Math.max(first, Math.min(range[1], state.doc.lines));
   const marks = [];
@@ -124,7 +122,9 @@ export function DiagramSourcePane({
   // One view for the pane's life; props reconfigure compartments.
   useEffect(() => {
     const host = hostRef.current;
-    if (host === null) return;
+    if (host === null) {
+      return;
+    }
     const editableExtensions = (on: boolean): Extension => [
       EditorView.editable.of(on),
       EditorState.readOnly.of(!on),
@@ -154,8 +154,9 @@ export function DiagramSourcePane({
             EditorView.decorations.of(Decoration.none)
           ),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged)
+            if (update.docChanged) {
               draftRef.current.setDraft(update.state.doc.toString());
+            }
           }),
         ],
       }),
@@ -183,9 +184,13 @@ export function DiagramSourcePane({
   // round-trips (the listener above already reported it).
   useEffect(() => {
     const view = viewRef.current;
-    if (view === null) return;
+    if (view === null) {
+      return;
+    }
     const current = view.state.doc.toString();
-    if (current === draft.draft) return;
+    if (current === draft.draft) {
+      return;
+    }
     view.dispatch({
       changes: { from: 0, to: current.length, insert: draft.draft },
     });
@@ -193,7 +198,9 @@ export function DiagramSourcePane({
 
   useEffect(() => {
     const view = viewRef.current;
-    if (view === null) return;
+    if (view === null) {
+      return;
+    }
     view.dispatch({
       effects: marksCompartment.current.reconfigure(
         EditorView.decorations.of(lineMarks(view.state, markedLines))
@@ -219,7 +226,9 @@ export function DiagramSourcePane({
       // keystroke mid-draft would take the pane, the preview and the
       // person's place with it.
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (event.key !== "Escape" || event.defaultPrevented) {
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         viewRef.current?.contentDOM.blur();

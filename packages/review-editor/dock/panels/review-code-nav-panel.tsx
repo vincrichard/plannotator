@@ -1,9 +1,7 @@
 import type { CodeNavLocation } from "@plannotator/shared/code-nav";
 import { patchFileOwners } from "@plannotator/shared/diff-files";
-import {
-  describePatchFiles,
-  type PatchSection,
-} from "@plannotator/shared/patch-sections";
+import { describePatchFiles } from "@plannotator/shared/patch-sections";
+import type { PatchSection } from "@plannotator/shared/patch-sections";
 import { matchSourceLine } from "@plannotator/shared/source-line";
 import type { SelectedLineRange } from "@plannotator/ui/types";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -45,10 +43,13 @@ function groupByFile(locations: CodeNavLocation[]): FileGroup[] {
   const map = new Map<string, CodeNavLocation[]>();
   for (const loc of locations) {
     const existing = map.get(loc.filePath);
-    if (existing) existing.push(loc);
-    else map.set(loc.filePath, [loc]);
+    if (existing) {
+      existing.push(loc);
+    } else {
+      map.set(loc.filePath, [loc]);
+    }
   }
-  return Array.from(map.entries()).map(([filePath, locations]) => ({
+  return [...map.entries()].map(([filePath, locations]) => ({
     filePath,
     locations,
   }));
@@ -82,20 +83,20 @@ const CodePreview: React.FC<{
     if (target.snippet !== undefined) {
       const content = preview.fileContents?.new;
       line =
-        content != null
-          ? referenceLineInSnapshot(
+        content == null
+          ? file &&
+            matchSourceLine(
+              readPatchLines(file.patch, "new", target.line, target.line),
+              { snippet: target.snippet, lineHash: target.lineHash }
+            )
+            ? target.line
+            : null
+          : referenceLineInSnapshot(
               content,
               target.line,
               target.snippet,
               target.lineHash
-            )
-          : file &&
-              matchSourceLine(
-                readPatchLines(file.patch, "new", target.line, target.line),
-                { snippet: target.snippet, lineHash: target.lineHash }
-              )
-            ? target.line
-            : null;
+            );
     }
     return line == null
       ? null
@@ -171,8 +172,11 @@ const ReferenceList: React.FC<{
   const toggleCollapse = (filePath: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
-      if (next.has(filePath)) next.delete(filePath);
-      else next.add(filePath);
+      if (next.has(filePath)) {
+        next.delete(filePath);
+      } else {
+        next.add(filePath);
+      }
       return next;
     });
   };
@@ -185,7 +189,9 @@ const ReferenceList: React.FC<{
           <div key={group.filePath}>
             <button
               className="hover:bg-muted/50 bg-card/95 sticky top-0 z-10 flex w-full items-center gap-1.5 px-2 py-1 text-left backdrop-blur-sm transition-colors"
-              onClick={() => toggleCollapse(group.filePath)}
+              onClick={() => {
+                toggleCollapse(group.filePath);
+              }}
               title={group.filePath}
             >
               <svg
@@ -225,7 +231,9 @@ const ReferenceList: React.FC<{
                           ? "bg-primary/15 text-primary"
                           : "hover:bg-muted/40 text-muted-foreground"
                       }`}
-                      onClick={() => onSelect(loc)}
+                      onClick={() => {
+                        onSelect(loc);
+                      }}
                     >
                       <span className="w-8 flex-shrink-0 text-right font-mono text-[10px]">
                         :{loc.line}
@@ -251,10 +259,12 @@ export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
   const { codeNavResult, codeNavIsLoading, codeNavActiveSymbol } = state;
   const [isActive, setIsActive] = useState(props.api.isActive);
   useEffect(() => {
-    const listener = props.api.onDidActiveChange((event) =>
-      setIsActive(event.isActive)
-    );
-    return () => listener.dispose();
+    const listener = props.api.onDidActiveChange((event) => {
+      setIsActive(event.isActive);
+    });
+    return () => {
+      listener.dispose();
+    };
   }, [props.api]);
 
   const definitions = useMemo(
@@ -320,8 +330,9 @@ export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
       className="border-border/50 flex h-full min-h-0 min-w-0 border-t"
       onKeyDown={(event) => {
         // Escape in a comment composer belongs to the composer, not the panel.
-        if (event.key === "Escape" && event.target === containerRef.current)
+        if (event.key === "Escape" && event.target === containerRef.current) {
           props.api.close();
+        }
       }}
     >
       <div className="min-h-0 min-w-0 flex-1">

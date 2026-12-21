@@ -58,31 +58,43 @@ let copyListeners = 0;
  * whole instead. Installed once while any FileName is on the page.
  */
 function keepNamesWholeOnCopy(): () => void {
-  if (copyListeners++ === 0) document.addEventListener("copy", onCopy);
+  if (copyListeners++ === 0) {
+    document.addEventListener("copy", onCopy);
+  }
   return () => {
-    if (--copyListeners === 0) document.removeEventListener("copy", onCopy);
+    if (--copyListeners === 0) {
+      document.removeEventListener("copy", onCopy);
+    }
   };
 }
 
 function onCopy(event: ClipboardEvent): void {
   const selection = document.getSelection();
-  if (!selection || selection.isCollapsed || !event.clipboardData) return;
+  if (!selection || selection.isCollapsed || !event.clipboardData) {
+    return;
+  }
   const text = selection.toString();
   let whole = text;
   for (const el of document.querySelectorAll<HTMLElement>(
     ".ib-fname[data-name]"
   )) {
-    if (!selection.containsNode(el, true)) continue;
+    if (!selection.containsNode(el, true)) {
+      continue;
+    }
     const head = el.querySelector(".ib-fname-h")?.textContent ?? "";
     const tail = el.querySelector(".ib-fname-t")?.textContent ?? "";
-    if (!head || !tail) continue;
+    if (!head || !tail) {
+      continue;
+    }
     // A selection across the cut holds the head's last character, the break, then the tail's first, however
     // much of either part it took.
     whole = whole
       .split(`${head.slice(-1)}\n${tail.slice(0, 1)}`)
       .join(`${head.slice(-1)}${tail.slice(0, 1)}`);
   }
-  if (whole === text) return;
+  if (whole === text) {
+    return;
+  }
   event.clipboardData.setData("text/plain", whole);
   event.preventDefault();
 }
@@ -99,7 +111,9 @@ const TAIL_STEM = 12;
  * splitting a character. `end` is empty for a short name.
  */
 export function splitFileName(name: string): [string, string] {
-  if (name.length <= SHORT) return [name, ""];
+  if (name.length <= SHORT) {
+    return [name, ""];
+  }
   const dot = name.lastIndexOf(".");
   // An extension: a dot that is not the first character, 1 to 8 letters or digits after it.
   const ext =
@@ -114,8 +128,9 @@ export function splitFileName(name: string): [string, string] {
     stem.lastIndexOf(".")
   );
   let keep: string;
-  if (sep > 0 && stem.length - sep <= TAIL_STEM + 1) keep = stem.slice(sep);
-  else {
+  if (sep > 0 && stem.length - sep <= TAIL_STEM + 1) {
+    keep = stem.slice(sep);
+  } else {
     // The last few characters, never half of one: cut the stem's start whole, keep what is left.
     const start = sliceText(stem, Math.max(0, stem.length - 6));
     keep = stem.slice(start.length);

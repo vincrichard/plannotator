@@ -19,9 +19,11 @@ const inboxAssets = {
   name: "inbox-assets",
   hooks: {
     "astro:build:done": async ({ dir }) => {
-      if (!INBOX_LAUNCHED) return;
+      if (!INBOX_LAUNCHED) {
+        return;
+      }
       await cp(
-        new URL("./inbox-assets/", import.meta.url),
+        new URL("inbox-assets/", import.meta.url),
         new URL("assets/inbox/", dir),
         { recursive: true }
       );

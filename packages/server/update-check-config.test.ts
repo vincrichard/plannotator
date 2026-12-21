@@ -29,7 +29,9 @@ const saved: Record<string, string | undefined> = {};
 let dataDir: string;
 
 beforeEach(() => {
-  for (const key of KEYS) saved[key] = process.env[key];
+  for (const key of KEYS) {
+    saved[key] = process.env[key];
+  }
   dataDir = mkdtempSync(join(tmpdir(), "plannotator-update-check-config-"));
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   process.env.PLANNOTATOR_REMOTE = "0";
@@ -40,8 +42,11 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const key of KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key];
+    }
   }
   rmSync(dataDir, { recursive: true, force: true });
 });

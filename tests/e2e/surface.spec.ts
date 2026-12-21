@@ -41,14 +41,13 @@ import {
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Frame,
-  type FrameLocator,
-  type Page,
+import { expect, test } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  Frame,
+  FrameLocator,
+  Page,
 } from "@playwright/test";
 
 import { FIXTURE_V1_LOCAL } from "../../packages/core/guide-format-fixtures";
@@ -240,7 +239,7 @@ async function inboxJson(
       : undefined
   );
   expect(response.ok, `${path}: ${response.status}`).toBe(true);
-  return response.json();
+  return await response.json();
 }
 
 /** What the shell does to open a file: read its view through the door (here, the window's route) and hand it over. */
@@ -327,10 +326,10 @@ async function armed(frame: FrameLocator, count: 0 | 1): Promise<void> {
         body: document.body
           ? [...document.body.attributes].map((a) => a.name)
           : null,
-        probe: document.getElementById("probe")?.textContent,
+        probe: document.querySelector("#probe")?.textContent,
         fromParent: (window as any).__seenMessages,
       }))
-      .catch((e) => String(e));
+      .catch((error_) => String(error_));
     const main = await world.page.evaluate(() => ({
       fromFrame: (window as any).__seenMessages,
       iframes: document.querySelectorAll("[data-surface-attachment] iframe")
@@ -358,17 +357,21 @@ async function selectText(text: string): Promise<void> {
     const root = document.querySelector(
       '[data-surface-attachment] [data-print-region="article"]'
     );
-    if (!root) return null;
+    if (!root) {
+      return null;
+    }
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const at = node.textContent?.indexOf(needle) ?? -1;
-      if (at < 0) continue;
+      if (at < 0) {
+        continue;
+      }
       const range = document.createRange();
       range.setStart(node, at);
       range.setEnd(node, at + needle.length);
       const rects = [...range.getClientRects()];
-      const first = rects[0]!;
-      const last = rects[rects.length - 1]!;
+      const first = rects[0];
+      const last = rects[rects.length - 1];
       return {
         x1: first.left + 1,
         y1: first.top + first.height / 2,
@@ -412,7 +415,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -485,8 +488,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     if (
       message.type() === "error" &&
       !/Content Security Policy|Refused to/.test(message.text())
-    )
+    ) {
       errors.push(message.text());
+    }
   });
   const inbox: ShellMessage[] = [];
   // The shell's message handler, as WKWebView injects it: in every frame, telling the shell which frame posted.
@@ -535,10 +539,14 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
     await world.context.close();
-    if (!existsSync(proofDir)) return;
+    if (!existsSync(proofDir)) {
+      return;
+    }
     const names = [
       ...new Set(
         readdirSync(proofDir)
@@ -594,7 +602,7 @@ test("with connect-src none a fetch from the surface fails", async () => {
 
 test("markdown: a selection becomes a draft with its quote; saved, it is drawn; a pinpoint tap opens the composer", async () => {
   const { page } = world;
-  const plan = world.attachments.plan;
+  const { plan } = world.attachments;
   await openAttachment(plan);
   await expect(page.locator("[data-surface-attachment] h1")).toHaveText(
     "Retry worker for Stripe 409s"
@@ -690,13 +698,13 @@ test("markdown: a selection becomes a draft with its quote; saved, it is drawn; 
   expect(page.url()).toContain("surface.html");
   // A scripted click on the same link is not a tap: nothing goes to the shell.
   from = mark();
-  await page.evaluate(() =>
+  await page.evaluate(() => {
     (
       document.querySelector(
         '[data-surface-attachment] a[href^="https://docs.stripe.com"]'
       ) as HTMLElement
-    ).click()
-  );
+    ).click();
+  });
   await page.waitForTimeout(300);
   expect(
     world.inbox.slice(from).filter((m) => m.main && m.message.type === "link")
@@ -706,7 +714,7 @@ test("markdown: a selection becomes a draft with its quote; saved, it is drawn; 
 
 test("HTML: a pin steps to its parent and back to its child, is saved and drawn; Interact and Annotate switch", async () => {
   const { page } = world;
-  const ticket = world.attachments.ticket;
+  const { ticket } = world.attachments;
   const from0 = mark();
   await openAttachment(ticket);
   const frame = ticketFrame();
@@ -777,7 +785,7 @@ test("HTML: a pin steps to its parent and back to its child, is saved and drawn;
   expect((await next("pin", from)).draft.originalText).toBe(
     "Sat 18 Oct · 21:00"
   );
-  void from0;
+  from0;
 });
 
 test("the agent's HTML frame cannot reach the bridge", async () => {
@@ -831,7 +839,7 @@ test("the agent's HTML frame cannot reach the bridge", async () => {
 
 test("diagram: a tap on a node drafts a comment on it; saved, its badge shows", async () => {
   const { page } = world;
-  const flow = world.attachments.flow;
+  const { flow } = world.attachments;
   await openAttachment(flow);
   const node = page
     .locator("[data-surface-attachment] svg g.node", { hasText: "Pick a host" })
@@ -884,10 +892,13 @@ test("a guided review: sections, a tick, Continue, one section with Reviewed; th
   await shot("08-guide-sections");
 
   const saveTicks = async (reviewed: boolean[]) =>
-    inboxJson(`/api/inbox/messages/${world.guide.message_id}/guide/reviewed`, {
-      method: "POST",
-      body: { reviewed },
-    });
+    await inboxJson(
+      `/api/inbox/messages/${world.guide.message_id}/guide/reviewed`,
+      {
+        method: "POST",
+        body: { reviewed },
+      }
+    );
 
   // The snapshot came with its first section reviewed: Continue offers the second.
   await expect(page.locator(".sf-gtickbtn").first()).toHaveAttribute(

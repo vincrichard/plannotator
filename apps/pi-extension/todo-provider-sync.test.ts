@@ -34,8 +34,11 @@ function makeTempDir(prefix: string): string {
 
 /** Restore an env var to its pre-test value instead of deleting ambient state. */
 function restoreEnv(name: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[name];
-  else process.env[name] = value;
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
 }
 
 beforeEach(() => {
@@ -69,24 +72,24 @@ function createHarness(cwd: string) {
   >();
   const handlers = new Map<
     string,
-    Array<(event: unknown, ctx: unknown) => unknown>
+    ((event: unknown, ctx: unknown) => unknown)[]
   >();
   const notifications: string[] = [];
-  const widgets: Array<string[] | undefined> = [];
+  const widgets: (string[] | undefined)[] = [];
   const state = {
     activeTools: ["read", "bash", "edit", "write"],
     thinkingLevel: "medium",
   };
 
   const pi = {
-    events: { on: () => undefined, emit: () => undefined },
+    events: { on: () => {}, emit: () => {} },
     on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => {
       const eventHandlers = handlers.get(event) ?? [];
       eventHandlers.push(handler);
       handlers.set(event, eventHandlers);
     },
-    registerFlag: () => undefined,
-    registerShortcut: () => undefined,
+    registerFlag: () => {},
+    registerShortcut: () => {},
     registerCommand: (
       name: string,
       command: { handler: (args: string, ctx: unknown) => Promise<void> }
@@ -105,9 +108,9 @@ function createHarness(cwd: string) {
       state.thinkingLevel = level;
     },
     setModel: async () => true,
-    appendEntry: () => undefined,
-    sendMessage: () => undefined,
-    sendUserMessage: () => undefined,
+    appendEntry: () => {},
+    sendMessage: () => {},
+    sendUserMessage: () => {},
   };
 
   const ctx = {
@@ -124,11 +127,11 @@ function createHarness(cwd: string) {
       getEntries: () => [],
       getSessionId: () => "test-session",
       getSessionFile: () => "session.json",
-      getSessionName: () => undefined,
+      getSessionName: () => {},
     },
     ui: {
       notify: (message: string) => notifications.push(message),
-      setStatus: () => undefined,
+      setStatus: () => {},
       setWidget: (_key: string, content: string[] | undefined) =>
         widgets.push(content),
       theme: {
@@ -176,17 +179,19 @@ function createHarness(cwd: string) {
 
 const PLAN_CONTENT = "# Plan\n\n- [ ] First step\n- [ ] Second step\n";
 
-function readTodos(todosDir: string): Array<{
+function readTodos(todosDir: string): {
   title: string;
   status: string;
   tags: string[];
   assigned_to_session?: string;
-}> {
-  if (!existsSync(todosDir)) return [];
+}[] {
+  if (!existsSync(todosDir)) {
+    return [];
+  }
   return readdirSync(todosDir)
     .filter((entry) => entry.endsWith(".md"))
     .map((entry) => {
-      const content = readFileSync(join(todosDir, entry), "utf8");
+      const content = readFileSync(join(todosDir, entry), "utf-8");
       const end = content.indexOf("\n}");
       return JSON.parse(content.slice(0, end + 2)) as {
         title: string;
@@ -235,7 +240,7 @@ describe("plan execution mirrors into a detected todo provider", () => {
     await harness.submitPlan("PLAN.md");
     await harness.markStepDone(1);
 
-    expect(readFileSync(planPath, "utf8")).toBe(
+    expect(readFileSync(planPath, "utf-8")).toBe(
       "# Plan\n\n- [x] First step\n- [ ] Second step\n"
     );
     const byTitle = new Map(
@@ -262,7 +267,7 @@ describe("plan execution mirrors into a detected todo provider", () => {
     );
     expect(byTitle.get("1. First step")?.status).toBe("done");
     expect(byTitle.get("2. Second step")?.status).toBe("open");
-    expect(readFileSync(planPath, "utf8")).toBe(
+    expect(readFileSync(planPath, "utf-8")).toBe(
       "# Plan\n\n- [x] First step\n- [ ] Second step\n"
     );
   });
@@ -290,7 +295,9 @@ describe("plan execution mirrors into a detected todo provider", () => {
       "1. First step",
       "2. Second step",
     ]);
-    for (const todo of todos) expect(todo.status).toBe("open");
+    for (const todo of todos) {
+      expect(todo.status).toBe("open");
+    }
   });
 
   test("stays widget-only when no provider is present", async () => {

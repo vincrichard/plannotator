@@ -50,7 +50,7 @@ export interface HtmlElementContext {
   /** Accessible name: aria-label, aria-labelledby, alt, title, <label for>, own short text. */
   name?: string;
   /** Allowlisted attributes in a fixed order (href/src scrubbed of query and fragment). */
-  attrs?: Array<[string, string]>;
+  attrs?: [string, string][];
   /** Rendered text (innerText), whitespace-collapsed, word-boundary truncated. */
   text?: string;
   /** Collapsed HTML skeleton: opening tag with allowlisted attributes, then children as bare tags. */
@@ -161,18 +161,28 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * (a lone high surrogate becomes U+FFFD once UTF-8-encoded on the wire).
  */
 export function truncateSurrogateSafe(text: string, max: number): string {
-  if (text.length <= max) return text;
+  if (text.length <= max) {
+    return text;
+  }
   let cut = max;
   const last = text.charCodeAt(cut - 1);
-  if (last >= 0xd800 && last <= 0xdbff) cut -= 1;
+  if (last >= 0xd8_00 && last <= 0xdb_ff) {
+    cut -= 1;
+  }
   return text.slice(0, cut);
 }
 
 function parseHtmlAnchorPoint(value: unknown): HtmlAnchorPoint | undefined {
-  if (!isRecord(value)) return undefined;
+  if (!isRecord(value)) {
+    return undefined;
+  }
   const { x, y } = value;
-  if (typeof x !== "number" || !Number.isFinite(x)) return undefined;
-  if (typeof y !== "number" || !Number.isFinite(y)) return undefined;
+  if (typeof x !== "number" || !Number.isFinite(x)) {
+    return undefined;
+  }
+  if (typeof y !== "number" || !Number.isFinite(y)) {
+    return undefined;
+  }
   return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
 }
 
@@ -185,7 +195,9 @@ function parseHtmlAnchorPoint(value: unknown): HtmlAnchorPoint | undefined {
 export function parseHtmlElementAnchor(
   value: unknown
 ): HtmlElementAnchor | null {
-  if (!isRecord(value)) return null;
+  if (!isRecord(value)) {
+    return null;
+  }
   const { selector, tagName, text } = value;
   if (
     typeof selector !== "string" ||
@@ -198,10 +210,12 @@ export function parseHtmlElementAnchor(
     return null;
   }
   const point = parseHtmlAnchorPoint(value.point);
-  if (text === undefined)
+  if (text === undefined) {
     return { selector, tagName, ...(point ? { point } : {}) };
-  if (typeof text !== "string" || text.length > MAX_HTML_ANCHOR_TEXT_LENGTH)
+  }
+  if (typeof text !== "string" || text.length > MAX_HTML_ANCHOR_TEXT_LENGTH) {
     return null;
+  }
   return { selector, tagName, text, ...(point ? { point } : {}) };
 }
 
@@ -210,12 +224,16 @@ function collapseContextScalar(
   value: unknown,
   max: number
 ): string | undefined {
-  if (typeof value !== "string") return undefined;
+  if (typeof value !== "string") {
+    return undefined;
+  }
   const collapsed = value
-    .replace(/[\x00-\x1f\x7f]+/g, " ")
-    .replace(/\s+/g, " ")
+    .replaceAll(/[\u0000-\u001F\u007F]+/g, " ")
+    .replaceAll(/\s+/g, " ")
     .trim();
-  if (!collapsed) return undefined;
+  if (!collapsed) {
+    return undefined;
+  }
   return collapsed.length > max
     ? truncateSurrogateSafe(collapsed, max)
     : collapsed;
@@ -225,20 +243,24 @@ function collapseContextScalar(
  *  else: control characters go, each line is whitespace-collapsed, and a
  *  backtick run that could close the export's fence is defused. */
 function collapseContextOutline(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
+  if (typeof value !== "string") {
+    return undefined;
+  }
   const lines = value
-    .replace(/[\x00-\x09\x0b-\x1f\x7f]+/g, " ")
-    .replace(/`{3,}/g, "'''")
+    .replaceAll(/[\u0000-\u0009\u000B-\u001F\u007F]+/g, " ")
+    .replaceAll(/`{3,}/g, "'''")
     .split("\n")
     .map((line) => {
       // Keep the skeleton's indentation (capped), collapse everything else.
       const indent = (/^ */.exec(line)?.[0] ?? "").slice(0, 12);
-      return indent + line.slice(indent.length).replace(/\s+/g, " ").trim();
+      return indent + line.slice(indent.length).replaceAll(/\s+/g, " ").trim();
     })
     .filter((line) => line.trim().length > 0)
     .slice(0, MAX_CONTEXT_OUTLINE_LINES);
   const joined = lines.join("\n").trim();
-  if (!joined) return undefined;
+  if (!joined) {
+    return undefined;
+  }
   return joined.length > MAX_CONTEXT_OUTLINE_LENGTH
     ? truncateSurrogateSafe(joined, MAX_CONTEXT_OUTLINE_LENGTH)
     : joined;
@@ -254,19 +276,18 @@ function contextBytes(value: unknown): number {
  * export heading falls back to the `src` attribute without it, and shedding it
  * is still better than losing the whole context.
  */
-export const ELEMENT_CONTEXT_SHED_ORDER: ReadonlyArray<
-  keyof HtmlElementContext
-> = [
-  "outline",
-  "text",
-  "attrs",
-  "classes",
-  "path",
-  "heading",
-  "landmark",
-  "component",
-  "sourceName",
-];
+export const ELEMENT_CONTEXT_SHED_ORDER: readonly (keyof HtmlElementContext)[] =
+  [
+    "outline",
+    "text",
+    "attrs",
+    "classes",
+    "path",
+    "heading",
+    "landmark",
+    "component",
+    "sourceName",
+  ];
 
 /**
  * Validate a bridge-posted element context. Pure and fail-closed: returns
@@ -279,59 +300,90 @@ export const ELEMENT_CONTEXT_SHED_ORDER: ReadonlyArray<
 export function parseHtmlElementContext(
   value: unknown
 ): HtmlElementContext | undefined {
-  if (!isRecord(value)) return undefined;
+  if (!isRecord(value)) {
+    return undefined;
+  }
   const tag = collapseContextScalar(value.tag, MAX_CONTEXT_TAG_LENGTH);
-  if (!tag) return undefined;
+  if (!tag) {
+    return undefined;
+  }
   const context: HtmlElementContext = { tag: tag.toLowerCase() };
   const id = collapseContextScalar(value.id, MAX_CONTEXT_ID_LENGTH);
-  if (id) context.id = id;
+  if (id) {
+    context.id = id;
+  }
   if (Array.isArray(value.classes)) {
     const classes: string[] = [];
     for (const entry of value.classes) {
-      if (classes.length >= MAX_CONTEXT_CLASSES) break;
+      if (classes.length >= MAX_CONTEXT_CLASSES) {
+        break;
+      }
       const cls = collapseContextScalar(entry, MAX_CONTEXT_CLASS_LENGTH);
-      if (cls) classes.push(cls);
+      if (cls) {
+        classes.push(cls);
+      }
     }
-    if (classes.length) context.classes = classes;
+    if (classes.length) {
+      context.classes = classes;
+    }
   }
   const path = collapseContextScalar(value.path, MAX_CONTEXT_PATH_LENGTH);
-  if (path) context.path = path;
+  if (path) {
+    context.path = path;
+  }
   const role = collapseContextScalar(value.role, MAX_CONTEXT_ROLE_LENGTH);
-  if (role) context.role = role;
+  if (role) {
+    context.role = role;
+  }
   const name = collapseContextScalar(value.name, MAX_CONTEXT_NAME_LENGTH);
-  if (name) context.name = name;
+  if (name) {
+    context.name = name;
+  }
   if (Array.isArray(value.attrs)) {
-    const attrs: Array<[string, string]> = [];
+    const attrs: [string, string][] = [];
     for (const entry of value.attrs) {
-      if (attrs.length >= MAX_CONTEXT_ATTRS) break;
-      if (!Array.isArray(entry) || entry.length !== 2) continue;
+      if (attrs.length >= MAX_CONTEXT_ATTRS) {
+        break;
+      }
+      if (!Array.isArray(entry) || entry.length !== 2) {
+        continue;
+      }
       const attrName = collapseContextScalar(
         entry[0],
         MAX_CONTEXT_ATTR_NAME_LENGTH
       );
-      if (!attrName || !CONTEXT_ATTR_ALLOWLIST.has(attrName.toLowerCase()))
+      if (!attrName || !CONTEXT_ATTR_ALLOWLIST.has(attrName.toLowerCase())) {
         continue;
-      if (typeof entry[1] !== "string") continue;
+      }
+      if (typeof entry[1] !== "string") {
+        continue;
+      }
       attrs.push([
         attrName.toLowerCase(),
         collapseContextScalar(entry[1], MAX_CONTEXT_ATTR_VALUE_LENGTH) ?? "",
       ]);
     }
-    if (attrs.length) context.attrs = attrs;
+    if (attrs.length) {
+      context.attrs = attrs;
+    }
   }
   const text = collapseContextScalar(value.text, MAX_CONTEXT_TEXT_LENGTH);
-  if (text) context.text = text;
+  if (text) {
+    context.text = text;
+  }
   const outline = collapseContextOutline(value.outline);
-  if (outline) context.outline = outline;
+  if (outline) {
+    context.outline = outline;
+  }
   if (
     typeof value.children === "number" &&
     Number.isFinite(value.children) &&
     value.children >= 0
   ) {
-    context.children = Math.min(100000, Math.floor(value.children));
+    context.children = Math.min(100_000, Math.floor(value.children));
   }
   if (isRecord(value.rect)) {
-    const rect = value.rect;
+    const { rect } = value;
     const nums = ["x", "y", "w", "h", "vw", "vh"].map((key) => {
       const n = rect[key];
       return typeof n === "number" && Number.isFinite(n)
@@ -339,30 +391,38 @@ export function parseHtmlElementContext(
         : null;
     });
     if (nums.every((n) => n !== null)) {
-      const [x, y, w, h, vw, vh] = nums as number[];
-      context.rect = { x: x!, y: y!, w: w!, h: h!, vw: vw!, vh: vh! };
+      const [x, y, w, h, vw, vh] = nums;
+      context.rect = { x, y, w, h, vw, vh };
     }
   }
   const landmark = collapseContextScalar(
     value.landmark,
     MAX_CONTEXT_LANDMARK_LENGTH
   );
-  if (landmark) context.landmark = landmark;
+  if (landmark) {
+    context.landmark = landmark;
+  }
   const heading = collapseContextScalar(
     value.heading,
     MAX_CONTEXT_HEADING_LENGTH
   );
-  if (heading) context.heading = heading;
+  if (heading) {
+    context.heading = heading;
+  }
   const component = collapseContextScalar(
     value.component,
     MAX_CONTEXT_COMPONENT_LENGTH
   );
-  if (component) context.component = component;
+  if (component) {
+    context.component = component;
+  }
   const sourceName = collapseContextScalar(
     value.sourceName,
     MAX_CONTEXT_SOURCE_NAME_LENGTH
   );
-  if (sourceName) context.sourceName = sourceName;
+  if (sourceName) {
+    context.sourceName = sourceName;
+  }
   if (isRecord(value.page)) {
     const url = collapseContextScalar(value.page.url, MAX_PAGE_URL_LENGTH);
     if (url) {
@@ -371,12 +431,16 @@ export function parseHtmlElementContext(
         value.page.title,
         MAX_CONTEXT_PAGE_TITLE_LENGTH
       );
-      if (title) context.page.title = title;
+      if (title) {
+        context.page.title = title;
+      }
     }
   }
   // Serialized bound: shed the expendable fields in the bridge's order until the whole fits.
   for (const field of ELEMENT_CONTEXT_SHED_ORDER) {
-    if (contextBytes(context) <= MAX_ELEMENT_CONTEXT_BYTES) break;
+    if (contextBytes(context) <= MAX_ELEMENT_CONTEXT_BYTES) {
+      break;
+    }
     delete context[field];
   }
   return contextBytes(context) <= MAX_ELEMENT_CONTEXT_BYTES
@@ -395,13 +459,21 @@ export function parseHtmlAdditionalTargets(
   value: unknown,
   maxTargets: number = MAX_HTML_ADDITIONAL_TARGETS
 ): HtmlAnnotationTarget[] {
-  if (!Array.isArray(value)) return [];
+  if (!Array.isArray(value)) {
+    return [];
+  }
   const targets: HtmlAnnotationTarget[] = [];
   for (const entry of value) {
-    if (targets.length >= maxTargets) break;
-    if (!isRecord(entry)) continue;
+    if (targets.length >= maxTargets) {
+      break;
+    }
+    if (!isRecord(entry)) {
+      continue;
+    }
     const { label, text, anchor, context } = entry;
-    if (typeof text !== "string" || text.length === 0) continue;
+    if (typeof text !== "string" || text.length === 0) {
+      continue;
+    }
     const parsedAnchor = parseHtmlElementAnchor(anchor);
     const parsedContext = parseHtmlElementContext(context);
     const validLabel =
@@ -411,10 +483,10 @@ export function parseHtmlAdditionalTargets(
         ? label
         : undefined;
     targets.push({
-      ...(validLabel !== undefined ? { label: validLabel } : {}),
+      ...(validLabel === undefined ? {} : { label: validLabel }),
       text: truncateSurrogateSafe(text, MAX_HTML_TARGET_TEXT_LENGTH),
-      ...(parsedAnchor !== null ? { anchor: parsedAnchor } : {}),
-      ...(parsedContext !== undefined ? { context: parsedContext } : {}),
+      ...(parsedAnchor === null ? {} : { anchor: parsedAnchor }),
+      ...(parsedContext === undefined ? {} : { context: parsedContext }),
     });
   }
   return targets;
@@ -508,19 +580,23 @@ export function buildPersistedHtmlAnchor(
       );
     }
     const targetAnchor = parseHtmlElementAnchor(target.anchor);
-    if (targetAnchor !== null) entry.anchor = targetAnchor;
+    if (targetAnchor !== null) {
+      entry.anchor = targetAnchor;
+    }
     const targetContext = parseHtmlElementContext(target.context);
-    if (targetContext !== undefined) entry.context = targetContext;
+    if (targetContext !== undefined) {
+      entry.context = targetContext;
+    }
     return entry;
   });
   const capDroppedTargets = drafted.length - kept.length;
-  let originalText = source.originalText;
+  let { originalText } = source;
 
   const compose = (): PersistedHtmlAnchor => ({
     originalText,
-    ...(htmlAnchor !== undefined ? { htmlAnchor } : {}),
+    ...(htmlAnchor === undefined ? {} : { htmlAnchor }),
     ...(kept.length > 0 ? { htmlAdditionalTargets: kept } : {}),
-    ...(elementContext !== undefined ? { elementContext } : {}),
+    ...(elementContext === undefined ? {} : { elementContext }),
   });
 
   let anchor = compose();
@@ -559,7 +635,7 @@ export function buildPersistedHtmlAnchor(
     i--
   ) {
     if (kept[i]?.context !== undefined) {
-      const { context: _, ...rest } = kept[i]!;
+      const { context: _, ...rest } = kept[i];
       kept[i] = rest;
       anchor = compose();
     }
@@ -574,7 +650,7 @@ export function buildPersistedHtmlAnchor(
 
   // 3. Targets from the end.
   while (serializedAnchorBytes(anchor) > maxBytes && kept.length > 0) {
-    kept = kept.slice(0, kept.length - 1);
+    kept = kept.slice(0, -1);
     anchor = compose();
   }
 
@@ -608,7 +684,7 @@ export interface HostThread {
   text?: string;
   author?: string;
   createdA?: number;
-  images?: Array<{ path: string; name: string }>;
+  images?: { path: string; name: string }[];
 }
 
 export interface ProjectHostThreadsOptions {
@@ -651,7 +727,7 @@ export interface ProjectedHostAnnotation {
   originalText: string;
   createdA: number;
   author?: string;
-  images?: Array<{ path: string; name: string }>;
+  images?: { path: string; name: string }[];
   htmlAnchor?: HtmlElementAnchor;
   htmlAdditionalTargets?: HtmlAnnotationTarget[];
   elementContext?: HtmlElementContext;
@@ -693,8 +769,9 @@ export function projectHostThreads(
       options.openOnly &&
       thread.state !== undefined &&
       thread.state !== "open"
-    )
+    ) {
       continue;
+    }
     const htmlAnchor = parseHtmlElementAnchor(thread.htmlAnchor);
     const htmlAdditionalTargets = parseHtmlAdditionalTargets(
       thread.htmlAdditionalTargets,
@@ -711,19 +788,19 @@ export function projectHostThreads(
       endOffset: 0,
       type:
         anchorless && documentLevel === "global" ? "GLOBAL_COMMENT" : "COMMENT",
-      ...(thread.text !== undefined ? { text: thread.text } : {}),
+      ...(thread.text === undefined ? {} : { text: thread.text }),
       originalText,
       createdA:
         typeof thread.createdA === "number" && Number.isFinite(thread.createdA)
           ? thread.createdA
           : 0,
-      ...(thread.author !== undefined ? { author: thread.author } : {}),
+      ...(thread.author === undefined ? {} : { author: thread.author }),
       ...(thread.images && thread.images.length > 0
         ? { images: thread.images.map((image) => ({ ...image })) }
         : {}),
-      ...(htmlAnchor !== null ? { htmlAnchor } : {}),
+      ...(htmlAnchor === null ? {} : { htmlAnchor }),
       ...(htmlAdditionalTargets.length > 0 ? { htmlAdditionalTargets } : {}),
-      ...(elementContext !== undefined ? { elementContext } : {}),
+      ...(elementContext === undefined ? {} : { elementContext }),
     });
   }
   return out;

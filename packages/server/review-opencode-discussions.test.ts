@@ -29,8 +29,9 @@ test("embedded OpenCode reviews use their explicit parent and fail closed withou
         ).json();
         expect(snapshot.supported).toBe(true);
         expect(snapshot.available).toBe(Boolean(sessionId));
-        if (sessionId) expect(snapshot.provider).toBe("opencode");
-        else {
+        if (sessionId) {
+          expect(snapshot.provider).toBe("opencode");
+        } else {
           expect(snapshot.provider).toBeUndefined();
           expect(snapshot.reason).toContain("OpenCode");
         }
@@ -46,8 +47,11 @@ test("embedded OpenCode reviews use their explicit parent and fail closed withou
       "PLANNOTATOR_DISCUSSION_PROVIDER",
       "PLANNOTATOR_DISCUSSION_SESSION_ID",
     ]) {
-      if (before[key] === undefined) delete process.env[key];
-      else process.env[key] = before[key];
+      if (before[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = before[key];
+      }
     }
     rmSync(cwd, { recursive: true, force: true });
   }

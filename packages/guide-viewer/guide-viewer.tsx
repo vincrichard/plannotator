@@ -1,17 +1,12 @@
-import {
-  GUIDE_ENGINE_LABEL,
-  type CodeGuideData,
-} from "@plannotator/core/guide";
+import { GUIDE_ENGINE_LABEL } from "@plannotator/core/guide";
+import type { CodeGuideData } from "@plannotator/core/guide";
 import type { GuideSnapshot } from "@plannotator/core/guide-format";
 import React, { useCallback, useMemo, useState } from "react";
 
 import { parseDiffToFiles } from "./diff-parser";
 import { GuideView } from "./guide-view";
-import {
-  GuideHostProvider,
-  type GuideDiffRendererContext,
-  type GuideDiffRendererProps,
-} from "./host";
+import { GuideHostProvider } from "./host";
+import type { GuideDiffRendererContext, GuideDiffRendererProps } from "./host";
 import type { DiffFile } from "./types";
 
 /**
@@ -62,7 +57,9 @@ export function engineLabel(
   engine: string | undefined,
   model: string | undefined
 ): string | undefined {
-  if (!engine) return model || undefined;
+  if (!engine) {
+    return model || undefined;
+  }
   const label =
     (GUIDE_ENGINE_LABEL as Record<string, string>)[engine] ??
     AUTHORED_ENGINE_LABEL[engine] ??

@@ -2,10 +2,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { GuideSection } from "@plannotator/core/guide";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { GuideViewportProvider } from "./guide-viewport-manager";
-import { GuideHostProvider, type GuideHostValue } from "./host";
+import { GuideHostProvider } from "./host";
+import type { GuideHostValue } from "./host";
 import type { DiffFile } from "./types";
 
 let codeViewProps: Record<string, unknown>[] = [];
@@ -20,11 +22,12 @@ function FakeDiffRenderer(props: Record<string, unknown>) {
         <section
           data-discussion-id="t1"
           ref={(el) => {
-            if (el)
+            if (el) {
               Object.defineProperty(el, "offsetHeight", {
                 value: 300,
                 configurable: true,
               });
+            }
           }}
         >
           <button aria-expanded={props.threadOpen as boolean}>
@@ -55,18 +58,16 @@ function makeFile(path = "src/payments/localize.ts"): DiffFile {
   };
 }
 
-type HostOverrides = {
+interface HostOverrides {
   files?: DiffFile[];
   guideRevealFile?: { path: string; token: number } | null;
   onGuideRevealFile?: (path: string) => void;
   allFilesActiveSearchMatch?: { id: string; filePath: string } | null;
   [passthrough: string]: unknown;
-};
+}
 
 /** Build a GuideHost value: known host fields map onto the contract, anything else is forwarded to the renderer. */
-function makeState(
-  overrides: HostOverrides = {}
-): GuideHostValue<Record<string, unknown>> {
+function makeState(overrides: HostOverrides = {}): GuideHostValue {
   const {
     files = [],
     guideRevealFile = null,
@@ -76,9 +77,7 @@ function makeState(
   } = overrides;
   return {
     files,
-    DiffRenderer: FakeDiffRenderer as unknown as GuideHostValue<
-      Record<string, unknown>
-    >["DiffRenderer"],
+    DiffRenderer: FakeDiffRenderer,
     // Mirrors the in-app host, which also forwards the active match to the renderer.
     getDiffRendererProps: () => ({
       ...passthrough,
@@ -101,11 +100,13 @@ afterEach(async () => {
   host?.remove();
   host = null;
   codeViewProps = [];
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 function renderCard(
-  state: GuideHostValue<Record<string, unknown>>,
+  state: GuideHostValue,
   props: Partial<React.ComponentProps<typeof GuideSectionCard>> = {}
 ) {
   const file = makeFile();
@@ -147,7 +148,7 @@ describe("GuideSectionCard", () => {
         })),
       };
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       await act(async () => {
         root = createRoot(host!);
         root.render(
@@ -173,7 +174,7 @@ describe("GuideSectionCard", () => {
     async () => {
       const file = makeFile();
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       await act(async () => {
         root = createRoot(host!);
         root.render(
@@ -205,16 +206,18 @@ describe("GuideSectionCard", () => {
     async () => {
       const file = makeFile();
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       let toggled = 0;
       const scrolled: unknown[] = [];
       const original = HTMLElement.prototype.scrollIntoView;
-      HTMLElement.prototype.scrollIntoView = function (options?: unknown) {
+      HTMLElement.prototype.scrollIntoView = function scrollIntoView(
+        options?: unknown
+      ) {
         scrolled.push(options);
       };
       try {
-        const render = async (reviewed: boolean) =>
-          act(async () => {
+        const render = async (reviewed: boolean) => {
+          await act(async () => {
             root ??= createRoot(host!);
             root.render(
               renderCard(makeState({ files: [file] }), {
@@ -225,12 +228,15 @@ describe("GuideSectionCard", () => {
               })
             );
           });
+        };
         await render(false);
         const footer = host.querySelector("[data-guide-section-footer]")!;
         const reviewedButton = [...footer.querySelectorAll("button")].find(
           (b) => b.textContent === "Reviewed"
         )!;
-        await act(async () => reviewedButton.click());
+        await act(async () => {
+          reviewedButton.click();
+        });
         expect(toggled).toBe(1);
         await render(true);
         expect(host.querySelector("[data-guide-file-shell]")).toBeNull();
@@ -246,7 +252,7 @@ describe("GuideSectionCard", () => {
     async () => {
       const file = makeFile();
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const height = () =>
         (host!.querySelector("[data-guide-code-view-mounted]") as HTMLElement)
           .style.height;
@@ -262,7 +268,7 @@ describe("GuideSectionCard", () => {
       await render(false);
       const closed = height();
       await render(true);
-      expect(parseInt(height())).toBe(parseInt(closed) + 300);
+      expect(Number.parseInt(height())).toBe(Number.parseInt(closed) + 300);
       await render(false);
       expect(height()).toBe(closed);
     }
@@ -273,7 +279,7 @@ describe("GuideSectionCard", () => {
     async () => {
       const file = makeFile();
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       await act(async () => {
         root = createRoot(host!);
         root.render(renderCard(makeState({ files: [file] })));
@@ -304,7 +310,7 @@ describe("GuideSectionCard", () => {
     async () => {
       const files = [makeFile()];
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       await act(async () => {
         root = createRoot(host!);
         root.render(renderCard(makeState({ files }), { files }));
@@ -326,7 +332,7 @@ describe("GuideSectionCard", () => {
     async () => {
       const file = makeFile();
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       await act(async () => {
         root = createRoot(host!);
         // Sentinel: the chain must hand getDiffRendererProps() output to the renderer untouched.

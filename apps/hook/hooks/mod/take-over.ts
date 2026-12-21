@@ -15,10 +15,8 @@
  * would open the wrong diff or file. A subagent's command runs for real.
  */
 
-import {
-  plannotatorCommandToToolInput,
-  type PlannotatorToolInput,
-} from "./tool";
+import { plannotatorCommandToToolInput } from "./tool";
+import type { PlannotatorToolInput } from "./tool";
 
 /** Claude Code's shell tool. */
 export const SHELL_TOOL = "Bash";
@@ -28,7 +26,9 @@ export function shellTakeOver(
   command: unknown,
   fromSubagent: boolean
 ): PlannotatorToolInput | null {
-  if (fromSubagent || typeof command !== "string") return null;
+  if (fromSubagent || typeof command !== "string") {
+    return null;
+  }
   return plannotatorCommandToToolInput(command);
 }
 

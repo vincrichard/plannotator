@@ -80,8 +80,9 @@ function jj(args: string[]): string {
     stdout: "pipe",
     stderr: "pipe",
   });
-  if (result.exitCode !== 0)
+  if (result.exitCode !== 0) {
     throw new Error(result.stderr.toString() || `jj ${args.join(" ")} failed`);
+  }
   return result.stdout.toString().trim();
 }
 
@@ -131,7 +132,9 @@ function initWorkspace(): Record<
 }
 
 afterEach(() => {
-  if (workspace) rmSync(workspace, { recursive: true, force: true });
+  if (workspace) {
+    rmSync(workspace, { recursive: true, force: true });
+  }
   workspace = "";
 });
 
@@ -301,7 +304,7 @@ describe("jj Commits rail against a real repository", () => {
       });
       expect(info!.shortSha).toMatch(/^[k-z]{8}$/);
       expect(
-        await getJjCommitDiffInfo(jjRuntime, "0".repeat(39) + "1", workspace)
+        await getJjCommitDiffInfo(jjRuntime, `${"0".repeat(39)}1`, workspace)
       ).toBeNull();
     }
   );

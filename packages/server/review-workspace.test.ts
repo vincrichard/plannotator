@@ -30,9 +30,10 @@ import {
   resolveWorkspaceFilePath,
   discoverWorkspaceRepoPaths,
   WorkspaceReviewSession,
-  type WorkspaceRepoRuntimeState,
 } from "./review-workspace";
-import { getVcsContext, type DiffType, type GitContext } from "./vcs";
+import type { WorkspaceRepoRuntimeState } from "./review-workspace";
+import { getVcsContext } from "./vcs";
+import type { DiffType, GitContext } from "./vcs";
 
 const tempDirs: string[] = [];
 const originalSemPath = process.env.PLANNOTATOR_SEM_PATH;
@@ -164,7 +165,9 @@ function makeBlockingSem(dir: string): {
 
 async function waitForFile(path: string): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (existsSync(path)) return;
+    if (existsSync(path)) {
+      return;
+    }
     await Bun.sleep(10);
   }
   throw new Error(`Timed out waiting for ${path}`);
@@ -248,11 +251,11 @@ describe("review-workspace", () => {
         ).then((response) => response.json())) as {
           status: string;
           summary?: { added: number; fileCount: number };
-          changes?: Array<{
+          changes?: {
             entityType: string;
             entityName: string;
             filePath: string;
-          }>;
+          }[];
         };
         expect(semanticPayload).toMatchObject({
           status: "ok",
@@ -324,8 +327,9 @@ describe("review-workspace", () => {
             gitRef: "Initial snapshot",
           });
         } finally {
-          if (!existsSync(blocker.releasePath))
+          if (!existsSync(blocker.releasePath)) {
             writeFileSync(blocker.releasePath, "release\n", "utf-8");
+          }
           server.stop();
         }
       },
@@ -953,9 +957,11 @@ describe("review-workspace", () => {
         const repos = discoverWorkspaceRepoPaths(root);
         expect(repos).toEqual([repo]);
       } finally {
-        if (prior === undefined)
+        if (prior === undefined) {
           delete process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES;
-        else process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES = prior;
+        } else {
+          process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES = prior;
+        }
       }
     });
 
@@ -1251,7 +1257,7 @@ describe("review-workspace", () => {
       const jjRepo = join(root, "web");
       mkdirSync(join(gitRepo, ".git"), { recursive: true });
       mkdirSync(join(jjRepo, ".jj"), { recursive: true });
-      const calls: Array<{ cwd?: string; diffType: DiffType }> = [];
+      const calls: { cwd?: string; diffType: DiffType }[] = [];
 
       const runtime = {
         async getVcsContext(cwd?: string): Promise<GitContext> {
@@ -1343,7 +1349,7 @@ describe("review-workspace", () => {
       const gitButlerRepo = join(root, "web");
       mkdirSync(join(gitRepo, ".git"), { recursive: true });
       mkdirSync(join(gitButlerRepo, ".git"), { recursive: true });
-      const calls: Array<{ cwd?: string; diffType: DiffType }> = [];
+      const calls: { cwd?: string; diffType: DiffType }[] = [];
 
       const runtime = {
         async getVcsContext(cwd?: string): Promise<GitContext> {
@@ -1478,7 +1484,9 @@ describe("review-workspace", () => {
 
       const runtime = {
         async getVcsContext(cwd?: string): Promise<GitContext> {
-          if (cwd === broken) throw new Error("broken repo");
+          if (cwd === broken) {
+            throw new Error("broken repo");
+          }
           return {
             vcsType: "git",
             currentBranch: "main",
@@ -1548,7 +1556,9 @@ describe("review-workspace", () => {
           return cwd === broken ? "gitbutler" : "git";
         },
         async getVcsContext(cwd?: string): Promise<GitContext> {
-          if (cwd === broken) throw new Error("GitButler CLI missing");
+          if (cwd === broken) {
+            throw new Error("GitButler CLI missing");
+          }
           return {
             vcsType: "git",
             currentBranch: "main",
@@ -1643,7 +1653,7 @@ describe("review-workspace", () => {
       workspace.getFingerprint = async () => {
         fingerprintCalls += 1;
         await Bun.sleep(25);
-        return getFingerprint();
+        return await getFingerprint();
       };
       const aggregate = aggregateWorkspacePatch(workspace.repos);
       const server = await startReviewServer({
@@ -1663,7 +1673,7 @@ describe("review-workspace", () => {
           mode?: string;
           rawPatch: string;
           diffType?: string;
-          diffOptions?: Array<{ id: string }>;
+          diffOptions?: { id: string }[];
           agentCwd?: string;
           semanticDiff?: { available: boolean };
         };
@@ -1714,7 +1724,7 @@ describe("review-workspace", () => {
         const lastPayload = (await lastResponse.json()) as {
           diffType?: string;
           rawPatch: string;
-          diffOptions?: Array<{ id: string }>;
+          diffOptions?: { id: string }[];
           semanticDiff?: { available: boolean };
         };
         expect(lastPayload.diffType).toBe("workspace-last");

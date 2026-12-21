@@ -4,7 +4,7 @@
  * beside the window into dist/ (build:hook copies it to
  * apps/hook/dist/surface.html), with the window's plugins and aliases.
  */
-import path from "path";
+import path from "node:path";
 
 import { defineConfig, mergeConfig } from "vite";
 

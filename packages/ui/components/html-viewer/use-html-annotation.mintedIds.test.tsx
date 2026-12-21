@@ -10,7 +10,8 @@ import { afterEach, describe, expect, test } from "bun:test";
  */
 import React from "react";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { Annotation } from "../../types";
 
@@ -21,7 +22,9 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 afterEach(() => {
-  act(() => root?.unmount());
+  act(() => {
+    root?.unmount();
+  });
   root = null;
   host?.remove();
   host = null;
@@ -39,7 +42,7 @@ function Harness({
   onAdd: (a: Annotation) => void;
 }) {
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
-  const result = hookModule!.useHtmlAnnotation({
+  const result = hookModule.useHtmlAnnotation({
     iframeRef,
     enabled: true,
     annotations: [],
@@ -49,7 +52,9 @@ function Harness({
     mode: "comment",
   });
   React.useEffect(() => {
-    if (iframeRef.current) onResult(result, iframeRef.current);
+    if (iframeRef.current) {
+      onResult(result, iframeRef.current);
+    }
   });
   return <iframe ref={iframeRef} title="t" />;
 }
@@ -58,14 +63,16 @@ function mount(
   onAdd: (a: Annotation) => void
 ): Promise<{ result: HookResult; iframe: HTMLIFrameElement }> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   return new Promise((resolve) => {
     act(() => {
-      root!.render(
+      root.render(
         <Harness
           onAdd={onAdd}
-          onResult={(result, iframe) => resolve({ result, iframe })}
+          onResult={(result, iframe) => {
+            resolve({ result, iframe });
+          }}
         />
       );
     });
@@ -98,7 +105,9 @@ describe.if(hasDom)("useHtmlAnnotation minted ids", () => {
     expect(added.length).toBe(1);
     expect(first.result.createdAnnotationIds.has(added[0].id)).toBe(true);
 
-    act(() => root?.unmount());
+    act(() => {
+      root?.unmount();
+    });
     root = null;
     host?.remove();
     host = null;

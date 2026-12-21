@@ -36,7 +36,9 @@ const hasJj = (() => {
 
 const tempDirs: string[] = [];
 afterAll(() => {
-  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 /** Files whose names are fileset operators, beside the files those operators would also match. */
@@ -55,14 +57,16 @@ function initRepo(): string {
   tempDirs.push(dir);
   const jj = (args: string[]) => {
     const result = spawnSync("jj", args, { cwd: dir, encoding: "utf-8" });
-    if (result.status !== 0)
+    if (result.status !== 0) {
       throw new Error(result.stderr || `jj ${args.join(" ")} failed`);
+    }
   };
   jj(["git", "init", "."]);
   jj(["config", "set", "--repo", "user.name", "Fileset Test"]);
   jj(["config", "set", "--repo", "user.email", "fileset-test@example.invalid"]);
-  for (const [name, body] of Object.entries(FILES))
+  for (const [name, body] of Object.entries(FILES)) {
     writeFileSync(join(dir, name), body);
+  }
   return dir;
 }
 

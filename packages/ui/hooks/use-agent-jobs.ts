@@ -27,7 +27,7 @@ const AGENT_JOB_STATUSES = new Set([
   "killed",
 ]);
 
-export type AgentLaunchParams = {
+export interface AgentLaunchParams {
   provider?: string;
   command?: string[];
   label?: string;
@@ -47,7 +47,7 @@ export type AgentLaunchParams = {
   /** Reviewer-supplied extra instructions (#1265), appended to the Guided
    *  Review organizer prompt. Guide launches only; other providers ignore it. */
   instructions?: string;
-};
+}
 
 /** Does a job belong to the given review context? Jobs launched against a PR
  *  are stamped with that PR's url; local-diff jobs carry none. Used to scope
@@ -80,8 +80,12 @@ export function jobMatchesReviewContext(
   currentPrUrl: string | undefined,
   currentWorktreePath?: string | null
 ): boolean {
-  if (currentPrUrl) return job.prUrl === currentPrUrl;
-  if (job.prUrl) return false;
+  if (currentPrUrl) {
+    return job.prUrl === currentPrUrl;
+  }
+  if (job.prUrl) {
+    return false;
+  }
   return (
     (job.diffContext?.worktreePath ?? null) === (currentWorktreePath ?? null)
   );
@@ -98,7 +102,9 @@ function isStringArray(value: unknown): value is string[] {
 }
 
 function isAgentJobInfo(value: unknown): value is AgentJobInfo {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value)) {
+    return false;
+  }
   return (
     typeof value.id === "string" &&
     typeof value.source === "string" &&
@@ -113,7 +119,9 @@ function isAgentJobInfo(value: unknown): value is AgentJobInfo {
 
 function upsertJob(jobs: AgentJobInfo[], job: AgentJobInfo): AgentJobInfo[] {
   const existing = jobs.findIndex((current) => current.id === job.id);
-  if (existing === -1) return [...jobs, job];
+  if (existing === -1) {
+    return [...jobs, job];
+  }
   const next = [...jobs];
   next[existing] = job;
   return next;
@@ -123,8 +131,10 @@ async function readResponseError(response: Response): Promise<string> {
   try {
     const body: unknown = await response.json();
     if (body && typeof body === "object" && "error" in body) {
-      const error = (body as { readonly error?: unknown }).error;
-      if (typeof error === "string" && error.trim()) return error;
+      const { error } = body as { readonly error?: unknown };
+      if (typeof error === "string" && error.trim()) {
+        return error;
+      }
     }
   } catch {
     // Fall through to the generic launch message.
@@ -133,8 +143,10 @@ async function readResponseError(response: Response): Promise<string> {
 }
 
 function parseLaunchJob(body: unknown): AgentJobInfo | null {
-  if (!isRecord(body)) return null;
-  const job = body.job;
+  if (!isRecord(body)) {
+    return null;
+  }
+  const { job } = body;
   return isAgentJobInfo(job) ? job : null;
 }
 
@@ -165,7 +177,9 @@ export function useAgentJobs(options?: {
 
   // Fetch capabilities once on mount
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
 
     fetch(CAPABILITIES_URL)
       .then((res) => res.json())
@@ -181,7 +195,9 @@ export function useAgentJobs(options?: {
 
   // SSE + polling for job state
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     let cancelled = false;
     versionRef.current = -1;
     receivedSnapshotRef.current = false;
@@ -191,26 +207,31 @@ export function useAgentJobs(options?: {
     const es = new EventSource(STREAM_URL);
 
     es.onmessage = (event) => {
-      if (cancelled) return;
+      if (cancelled) {
+        return;
+      }
 
       try {
         const parsed: AgentJobEvent = JSON.parse(event.data);
 
         switch (parsed.type) {
-          case "snapshot":
+          case "snapshot": {
             receivedSnapshotRef.current = true;
             setJobs(parsed.jobs);
             break;
-          case "job:started":
+          }
+          case "job:started": {
             setJobs((prev) => upsertJob(prev, parsed.job));
             break;
+          }
           case "job:updated":
-          case "job:completed":
+          case "job:completed": {
             setJobs((prev) =>
               prev.map((j) => (j.id === parsed.job.id ? parsed.job : j))
             );
             break;
-          case "job:log":
+          }
+          case "job:log": {
             setJobLogs((prev) => {
               const next = new Map(prev);
               next.set(
@@ -220,10 +241,12 @@ export function useAgentJobs(options?: {
               return next;
             });
             break;
-          case "jobs:cleared":
+          }
+          case "jobs:cleared": {
             // No-op: killAll() already broadcasts individual job:completed events
             // for each killed job, so the UI updates incrementally.
             break;
+          }
         }
       } catch {
         // Ignore malformed events (e.g., heartbeat comments)
@@ -242,12 +265,16 @@ export function useAgentJobs(options?: {
 
     // --- Polling fallback ---
     function startPolling() {
-      if (cancelled) return;
+      if (cancelled) {
+        return;
+      }
 
       fetchSnapshot();
 
       pollTimerRef.current = setInterval(() => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         fetchSnapshot();
       }, POLL_INTERVAL_MS);
     }
@@ -261,11 +288,17 @@ export function useAgentJobs(options?: {
 
         const res = await fetch(url);
 
-        if (res.status === 304) return;
-        if (!res.ok) return;
+        if (res.status === 304) {
+          return;
+        }
+        if (!res.ok) {
+          return;
+        }
 
         const data = await res.json();
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         if (Array.isArray(data.jobs)) {
           setJobs(data.jobs);
         }
@@ -300,7 +333,9 @@ export function useAgentJobs(options?: {
 
       const data: unknown = await res.json();
       const job = parseLaunchJob(data);
-      if (job) setJobs((prev) => upsertJob(prev, job));
+      if (job) {
+        setJobs((prev) => upsertJob(prev, job));
+      }
       return job;
     },
     []

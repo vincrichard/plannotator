@@ -13,7 +13,9 @@ export function askScopeFromContext(
   context: CommentAskAIContext | undefined,
   options: { documentPath: string; sourceConverted: boolean }
 ): AIQuestion["scope"] {
-  if (!context) return undefined;
+  if (!context) {
+    return undefined;
+  }
   return {
     kind: context.kind,
     label: context.label,

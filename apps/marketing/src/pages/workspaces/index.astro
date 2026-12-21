@@ -308,32 +308,32 @@ const teamSizes = [
     define:vars={{ waitlistUrl, turnstileEnabled: !!turnstileSitekey }}
   >
     (function () {
-      var form = document.getElementById('signup-form');
-      if (!form) return;
+      const form = document.querySelector('#signup-form');
+      if (!form) {return;}
 
-      var turnstileEl = document.getElementById('ws-turnstile');
-      var turnstileToken = null;
-      var turnstileWaiters = [];
-      var isSubmitting = false;
-      var fields = { teamSize: '' };
-      var contributor = false;
+      const turnstileEl = document.querySelector('#ws-turnstile');
+      let turnstileToken = null;
+      let turnstileWaiters = [];
+      let isSubmitting = false;
+      const fields = { teamSize: '' };
+      let contributor = false;
 
-      window.onWsTurnstile = function (token) {
+      window.onWsTurnstile = function  onWsTurnstile(token) {
         // Useful breadcrumb when debugging signup failures from devtools.
         console.info('[waitlist] turnstile token received');
         turnstileToken = token;
-        var waiters = turnstileWaiters;
+        const waiters = turnstileWaiters;
         turnstileWaiters = [];
-        waiters.forEach(function (resolve) { resolve(token); });
+        waiters.forEach((resolve) => { resolve(token); });
       };
-      window.onWsTurnstileExpired = function () {
+      window.onWsTurnstileExpired = function  onWsTurnstileExpired() {
         console.info('[waitlist] turnstile token expired');
         turnstileToken = null;
         if (window.turnstile && turnstileEl) {
-          try { window.turnstile.reset(turnstileEl); } catch (_) {}
+          try { window.turnstile.reset(turnstileEl); } catch {}
         }
       };
-      window.onWsTurnstileError = function (err) {
+      window.onWsTurnstileError = function  onWsTurnstileError(err) {
         console.warn('[waitlist] turnstile error:', err);
         turnstileToken = null;
       };
@@ -342,8 +342,8 @@ const teamSizes = [
       // 'no-script' if the Turnstile API never loaded (usually a content
       // blocker), 'timeout' if it loaded but didn't issue a token in time.
       function awaitTurnstileToken() {
-        if (!turnstileEnabled) return Promise.resolve({ token: null, reason: null });
-        if (turnstileToken) return Promise.resolve({ token: turnstileToken, reason: null });
+        if (!turnstileEnabled) {return Promise.resolve({ token: null, reason: null });}
+        if (turnstileToken) {return Promise.resolve({ token: turnstileToken, reason: null });}
 
         if (!window.turnstile) {
           // Script never executed — extension blocked it, or the user is
@@ -352,35 +352,35 @@ const teamSizes = [
           return Promise.resolve({ token: null, reason: 'no-script' });
         }
         if (turnstileEl) {
-          try { window.turnstile.execute(turnstileEl); } catch (_) {}
+          try { window.turnstile.execute(turnstileEl); } catch {}
         }
-        return new Promise(function (resolve) {
-          var done = false;
-          turnstileWaiters.push(function (token) {
-            if (done) return;
+        return new Promise((resolve) => {
+          let done = false;
+          turnstileWaiters.push((token) => {
+            if (done) {return;}
             done = true;
-            resolve({ token: token, reason: null });
+            resolve({ token, reason: null });
           });
           // 10s gives Turnstile plenty of time on slow networks. Most
           // legit visitors get a token in well under 1s.
-          setTimeout(function () {
-            if (done) return;
+          setTimeout(() => {
+            if (done) {return;}
             done = true;
             resolve({ token: null, reason: 'timeout' });
-          }, 10000);
+          }, 10_000);
         });
       }
 
       // Pill picker
-      document.querySelectorAll('.ws-pills').forEach(function (group) {
-        var key = group.dataset.field;
-        var single = group.dataset.single === '1';
-        group.addEventListener('click', function (e) {
-          var p = e.target.closest('.ws-pill');
-          if (!p) return;
-          var v = p.dataset.v;
+      document.querySelectorAll('.ws-pills').forEach((group) => {
+        const key = group.dataset.field;
+        const single = group.dataset.single === '1';
+        group.addEventListener('click', (e) => {
+          const p = e.target.closest('.ws-pill');
+          if (!p) {return;}
+          const {v} = p.dataset;
           if (single) {
-            group.querySelectorAll('.ws-pill').forEach(function (x) {
+            group.querySelectorAll('.ws-pill').forEach((x) => {
               x.classList.remove('on');
               x.setAttribute('aria-pressed', 'false');
             });
@@ -393,7 +393,7 @@ const teamSizes = [
       });
 
       // Contributor toggle (click + keyboard)
-      var contribEl = document.getElementById('contributor-toggle');
+      const contribEl = document.querySelector('#contributor-toggle');
       function toggleContributor() {
         contributor = !contributor;
         contribEl.classList.toggle('on', contributor);
@@ -401,7 +401,7 @@ const teamSizes = [
       }
       if (contribEl) {
         contribEl.addEventListener('click', toggleContributor);
-        contribEl.addEventListener('keydown', function (e) {
+        contribEl.addEventListener('keydown', (e) => {
           if (e.key === ' ' || e.key === 'Enter') {
             e.preventDefault();
             toggleContributor();
@@ -410,91 +410,91 @@ const teamSizes = [
       }
 
       function clearErr(el) {
-        var f = el.closest('.ws-field');
-        if (!f) return;
-        var existing = f.querySelector('.ws-err');
-        if (existing) existing.remove();
+        const f = el.closest('.ws-field');
+        if (!f) {return;}
+        const existing = f.querySelector('.ws-err');
+        if (existing) {existing.remove();}
       }
       function showErr(el, msg) {
         clearErr(el);
-        var f = el.closest('.ws-field');
-        if (!f) return;
-        var e = document.createElement('div');
+        const f = el.closest('.ws-field');
+        if (!f) {return;}
+        const e = document.createElement('div');
         e.className = 'ws-err';
-        e.textContent = '↳ ' + msg;
-        f.appendChild(e);
+        e.textContent = `↳ ${  msg}`;
+        f.append(e);
       }
       function clearAllFormErrors() {
-        form.querySelectorAll('.ws-err').forEach(function (n) { n.remove(); });
+        form.querySelectorAll('.ws-err').forEach((n) => { n.remove(); });
       }
 
-      form.querySelectorAll('input, textarea').forEach(function (el) {
-        el.addEventListener('input', function () { clearErr(el); });
+      form.querySelectorAll('input, textarea').forEach((el) => {
+        el.addEventListener('input', () => { clearErr(el); });
       });
 
       function setBusy(busy, label) {
-        var btn = form.querySelector('.ws-submit');
-        if (!btn) return;
+        const btn = form.querySelector('.ws-submit');
+        if (!btn) {return;}
         btn.disabled = busy;
         btn.classList.toggle('is-loading', busy);
         if (busy) {
-          var labelEl = btn.querySelector('.ws-submit-busy-label');
-          if (labelEl && label) labelEl.textContent = label;
+          const labelEl = btn.querySelector('.ws-submit-busy-label');
+          if (labelEl && label) {labelEl.textContent = label;}
         }
       }
 
       function teamSizeLabel(slug) {
-        var pill = form.querySelector('[data-field="teamSize"] [data-v="' + slug + '"]');
+        const pill = form.querySelector(`[data-field="teamSize"] [data-v="${  slug  }"]`);
         return pill ? pill.textContent : slug;
       }
 
       function renderReceipt(data) {
-        var company = data.company;
+        const {company} = data;
         // Derive a 2-letter sigil from email + company. Email gives the user's
         // initial, company gives the org's. Avoids needing the user's name.
-        var emailInitial = (data.email.charAt(0) || 'X').toUpperCase();
-        var companyInitial = (company.charAt(0) || 'X').toUpperCase();
-        var id = 'WL-' + Math.floor(Math.random() * 9000 + 1000) + '-' +
-          emailInitial + companyInitial;
-        var pos = Math.floor(Math.random() * 240 + 380);
+        const emailInitial = (data.email.charAt(0) || 'X').toUpperCase();
+        const companyInitial = (company.charAt(0) || 'X').toUpperCase();
+        const id = `WL-${  Math.floor(Math.random() * 9000 + 1000)  }-${ 
+          emailInitial  }${companyInitial}`;
+        const pos = Math.floor(Math.random() * 240 + 380);
 
         // Address by the email-local-part as a friendly fallback for "name".
-        var greeting = data.email.split('@')[0] || 'friend';
-        document.getElementById('ok-name').textContent = greeting;
-        document.getElementById('ok-email').textContent = data.email;
-        document.getElementById('ok-stamp').textContent =
-          'SIGNUP CONFIRMED · ' + new Date().toISOString().slice(0, 10);
+        const greeting = data.email.split('@')[0] || 'friend';
+        document.querySelector('#ok-name').textContent = greeting;
+        document.querySelector('#ok-email').textContent = data.email;
+        document.querySelector('#ok-stamp').textContent =
+          `SIGNUP CONFIRMED · ${  new Date().toISOString().slice(0, 10)}`;
         if (data.is_contributor) {
-          document.getElementById('ok-contrib-note').textContent =
+          document.querySelector('#ok-contrib-note').textContent =
             "Since you contribute to the core, you'll hear from us about lifetime access shortly.";
         }
 
-        var receipt = document.getElementById('receipt');
-        var rows = [
+        const receipt = document.querySelector('#receipt');
+        const rows = [
           ['ticket', id],
           ['company', company],
           ['team size', teamSizeLabel(data.team_size)],
-          ['cohort position', '~#' + pos],
+          ['cohort position', `~#${  pos}`],
           ['oss contributor', data.is_contributor ? 'yes, flagged for review' : 'no'],
         ];
-        receipt.innerHTML = rows.map(function (r) {
-          return '<div class="ws-r"><span class="ws-r-k">' + r[0] +
-            '</span><span class="ws-r-v">' + (r[1] || '-') + '</span></div>';
-        }).join('');
+        receipt.innerHTML = rows.map((r) => 
+          `<div class="ws-r"><span class="ws-r-k">${  r[0] 
+            }</span><span class="ws-r-v">${  r[1] || '-'  }</span></div>`
+        ).join('');
       }
 
-      form.addEventListener('submit', function (e) {
+      form.addEventListener('submit', (e) => {
         e.preventDefault();
-        if (isSubmitting) return;
+        if (isSubmitting) {return;}
         clearAllFormErrors();
 
-        var get = function (n) { return form.querySelector('[name="' + n + '"]'); };
-        var email = (get('email').value || '').trim();
-        var company = (get('company').value || '').trim();
-        var note = (get('note').value || '').trim();
-        var team_size = fields.teamSize;
+        const get = function  get(n) { return form.querySelector(`[name="${  n  }"]`); };
+        const email = (get('email').value || '').trim();
+        let company = (get('company').value || '').trim();
+        const note = (get('note').value || '').trim();
+        const team_size = fields.teamSize;
 
-        var ok = true;
+        let ok = true;
         if (!email) { showErr(get('email'), 'Required'); ok = false; }
         else if (!/^[^\s@]+@[^\s@.]+\.[^\s@]+$/.test(email)) {
           showErr(get('email'), 'Looks invalid'); ok = false;
@@ -502,17 +502,17 @@ const teamSizes = [
         // Company is presented as optional in the UI. The worker still
         // requires a non-empty value, so stub one here when the user
         // leaves it blank — keeps the server contract untouched.
-        if (!company) company = '(not provided)';
+        if (!company) {company = '(not provided)';}
         if (!team_size) {
           showErr(form.querySelector('[data-field="teamSize"]'), 'Pick one');
           ok = false;
         }
-        if (!ok) return;
+        if (!ok) {return;}
 
-        var payload = {
-          email: email,
-          company: company,
-          team_size: team_size,
+        const payload = {
+          email,
+          company,
+          team_size,
           note: note || undefined,
           is_contributor: contributor,
           website: (get('website') && get('website').value) || '',
@@ -522,7 +522,7 @@ const teamSizes = [
         setBusy(true, turnstileEnabled ? 'Verifying…' : 'Submitting…');
 
         awaitTurnstileToken()
-          .then(function (result) {
+          .then((result) => {
             if (result.reason === 'no-script') {
               showErr(get('email'),
                 "Couldn't load Cloudflare's verification. Try disabling your ad/content blocker for this site, then retry.");
@@ -532,42 +532,42 @@ const teamSizes = [
               showErr(get('email'),
                 'Verification timed out. Refresh the page and try again.');
               if (window.turnstile && turnstileEl) {
-                try { window.turnstile.reset(turnstileEl); } catch (_) {}
+                try { window.turnstile.reset(turnstileEl); } catch {}
               }
               return null;
             }
             // Token may be null when Turnstile is disabled entirely; that's
             // fine — the worker won't enforce verification in that mode.
-            if (result.token) payload.turnstile_token = result.token;
+            if (result.token) {payload.turnstile_token = result.token;}
             setBusy(true, 'Submitting…');
-            return fetch(waitlistUrl + '/signup', {
+            return fetch(`${waitlistUrl  }/signup`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload),
             });
           })
-          .then(function (res) {
-            if (!res) return null; // Turnstile failure — already surfaced.
-            return res.json().then(function (body) { return { res: res, body: body }; });
+          .then((res) => {
+            if (!res) {return null;} // Turnstile failure — already surfaced.
+            return res.json().then((body) => ( { res, body } ));
           })
-          .then(function (result) {
-            if (!result) return; // Turnstile failure path.
+          .then((result) => {
+            if (!result) {return;} // Turnstile failure path.
             if (!result.res.ok) {
-              var msg = (result.body && result.body.error) || 'Something went wrong. Please try again.';
+              const msg = (result.body && result.body.error) || 'Something went wrong. Please try again.';
               showErr(get('email'), msg);
               if (turnstileEnabled && window.turnstile && turnstileEl) {
                 turnstileToken = null;
-                try { window.turnstile.reset(turnstileEl); } catch (_) {}
+                try { window.turnstile.reset(turnstileEl); } catch {}
               }
               return;
             }
             renderReceipt(payload);
             form.classList.add('ws-submitted');
           })
-          .catch(function () {
+          .catch(() => {
             showErr(get('email'), "Couldn't reach the waitlist server. Try again.");
           })
-          .finally(function () {
+          .finally(() => {
             isSubmitting = false;
             setBusy(false);
           });

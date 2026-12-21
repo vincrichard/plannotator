@@ -87,9 +87,9 @@ export function writeChildLine(
         );
       }
     });
-  } catch (err) {
+  } catch (error) {
     return new Error(
-      `${label} stdin write failed: ${toChildError(err).message}`
+      `${label} stdin write failed: ${toChildError(error).message}`
     );
   }
   return null;

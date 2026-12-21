@@ -49,10 +49,14 @@ export function useExternalAnnotationHighlights(params: {
   }, [planKey]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
 
     const viewer = viewerRef.current;
-    if (!viewer) return;
+    if (!viewer) {
+      return;
+    }
 
     const eligible = externalAnnotations.filter(
       (a) =>
@@ -77,18 +81,24 @@ export function useExternalAnnotationHighlights(params: {
 
     // Additions: eligible but not yet applied (includes re-adds from updates).
     const toAdd = eligible.filter((a) => !applied.has(a.id));
-    if (toAdd.length === 0) return;
+    if (toAdd.length === 0) {
+      return;
+    }
 
     // Paint delay matches the existing draft/share restore pattern —
     // ensures blocks are mounted before we walk the DOM.
     const timer = setTimeout(() => {
       const v = viewerRef.current;
-      if (!v) return;
+      if (!v) {
+        return;
+      }
       v.applySharedAnnotations(toAdd);
       toAdd.forEach((a) => applied.set(a.id, fingerprint(a)));
     }, 100);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+    };
     // viewerRef is a stable ref object and intentionally omitted from deps.
   }, [externalAnnotations, enabled, planKey, resetCount]);
 

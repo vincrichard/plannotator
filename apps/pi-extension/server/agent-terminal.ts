@@ -11,10 +11,10 @@ import type {
   Unsubscribe,
 } from "@plannotator/webtui/core";
 
-import {
-  buildAgentTerminalWsPath,
-  type AgentTerminalAgent,
-  type AgentTerminalCapability,
+import { buildAgentTerminalWsPath } from "../generated/agent-terminal.ts";
+import type {
+  AgentTerminalAgent,
+  AgentTerminalCapability,
 } from "../generated/agent-terminal.ts";
 import { isRemoteSession } from "./network.ts";
 
@@ -22,10 +22,10 @@ type WebTuiCore = typeof import("@plannotator/webtui/core");
 type WebTuiServer = typeof import("@plannotator/webtui/server");
 type BuildAgentLaunchPlan = WebTuiCore["buildAgentLaunchPlan"];
 
-export type NodeAgentTerminalBridge = {
+export interface NodeAgentTerminalBridge {
   capability: AgentTerminalCapability;
   dispose(): void;
-};
+}
 
 export async function createNodeAgentTerminalBridge(args: {
   enabled: boolean;
@@ -55,22 +55,22 @@ export async function createNodeAgentTerminalBridge(args: {
       import("@plannotator/webtui/core"),
       import("@plannotator/webtui/server"),
     ]);
-  } catch (err) {
+  } catch (error) {
     return createDisabledBridge({
       enabled: false,
       reason: "webtui-unavailable",
-      message: err instanceof Error ? err.message : String(err),
+      message: error instanceof Error ? error.message : String(error),
     });
   }
 
   let baseBackend: PtyBackend;
   try {
     baseBackend = new serverModule.NodePtyBackend();
-  } catch (err) {
+  } catch (error) {
     return createDisabledBridge({
       enabled: false,
       reason: "pty-unavailable",
-      message: err instanceof Error ? err.message : String(err),
+      message: error instanceof Error ? error.message : String(error),
     });
   }
 
@@ -89,7 +89,9 @@ export async function createNodeAgentTerminalBridge(args: {
         allowedAgents,
         core.buildAgentLaunchPlan
       );
-      if (!normalized.ok) throw new Error(normalized.message);
+      if (!normalized.ok) {
+        throw new Error(normalized.message);
+      }
       spawnInFlight = true;
       try {
         const session = wrapPtySession(
@@ -117,7 +119,9 @@ export async function createNodeAgentTerminalBridge(args: {
       agents: listAgents(core),
     },
     dispose() {
-      for (const session of sessions) session.kill();
+      for (const session of sessions) {
+        session.kill();
+      }
       sessions.clear();
       void ptyServer.close().catch(() => {});
     },
@@ -139,9 +143,13 @@ function wrapPtySession(session: PtySession): PtySession {
   let underlyingExitUnsubscribe: Unsubscribe | null = null;
 
   function markExited(exit: PtyExit): void {
-    if (exited) return;
+    if (exited) {
+      return;
+    }
     exited = true;
-    for (const listener of exitListeners) listener(exit);
+    for (const listener of exitListeners) {
+      listener(exit);
+    }
     exitListeners.clear();
     underlyingExitUnsubscribe?.();
     underlyingExitUnsubscribe = null;
@@ -154,7 +162,9 @@ function wrapPtySession(session: PtySession): PtySession {
   return {
     id: session.id,
     write(data) {
-      if (exited) return;
+      if (exited) {
+        return;
+      }
       try {
         session.write(data);
       } catch {
@@ -163,7 +173,9 @@ function wrapPtySession(session: PtySession): PtySession {
       }
     },
     resize(cols, rows) {
-      if (exited) return;
+      if (exited) {
+        return;
+      }
       try {
         session.resize(cols, rows);
       } catch {
@@ -172,7 +184,9 @@ function wrapPtySession(session: PtySession): PtySession {
       }
     },
     kill(signal) {
-      if (exited) return;
+      if (exited) {
+        return;
+      }
       try {
         session.kill(signal);
       } catch {
@@ -192,7 +206,9 @@ function wrapPtySession(session: PtySession): PtySession {
     },
     getForegroundProcess: session.getForegroundProcess
       ? async () => {
-          if (exited || !session.getForegroundProcess) return null;
+          if (exited || !session.getForegroundProcess) {
+            return null;
+          }
           try {
             return await session.getForegroundProcess();
           } catch {
@@ -202,7 +218,9 @@ function wrapPtySession(session: PtySession): PtySession {
       : undefined,
     hasChildProcesses: session.hasChildProcesses
       ? async () => {
-          if (exited || !session.hasChildProcesses) return false;
+          if (exited || !session.hasChildProcesses) {
+            return false;
+          }
           try {
             return await session.hasChildProcesses();
           } catch {
@@ -239,11 +257,19 @@ export function normalizeSpawnOptions(
     startupCommandMode: "shell-ready",
   };
   const cols = normalizeTerminalDimension(options.cols);
-  if (cols !== undefined) value.cols = cols;
+  if (cols !== undefined) {
+    value.cols = cols;
+  }
   const rows = normalizeTerminalDimension(options.rows);
-  if (rows !== undefined) value.rows = rows;
-  if (Object.keys(launch.env).length > 0) value.env = launch.env;
-  if (launch.preflightTrust) value.preflightTrust = launch.preflightTrust;
+  if (rows !== undefined) {
+    value.rows = rows;
+  }
+  if (Object.keys(launch.env).length > 0) {
+    value.env = launch.env;
+  }
+  if (launch.preflightTrust) {
+    value.preflightTrust = launch.preflightTrust;
+  }
   return {
     ok: true,
     value,
@@ -251,8 +277,10 @@ export function normalizeSpawnOptions(
 }
 
 function normalizeTerminalDimension(value: unknown): number | undefined {
-  if (!Number.isInteger(value) || (value as number) <= 0) return undefined;
-  return Math.min(value as number, 1_000);
+  if (!Number.isInteger(value) || (value as number) <= 0) {
+    return undefined;
+  }
+  return Math.min(value as number, 1000);
 }
 
 function isAgentTerminalRemoteEnabled(
@@ -274,7 +302,9 @@ function listAgents(core: WebTuiCore): AgentTerminalAgent[] {
 
 function commandExists(command: string): boolean {
   const pathValue = process.env.PATH;
-  if (!pathValue) return false;
+  if (!pathValue) {
+    return false;
+  }
   const extensions =
     process.platform === "win32"
       ? (process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM").split(";")
@@ -287,8 +317,9 @@ function commandExists(command: string): boolean {
         process.platform === "win32" ? command + ext : command
       );
       try {
-        if (existsSync(candidate) && !statSync(candidate).isDirectory())
+        if (existsSync(candidate) && !statSync(candidate).isDirectory()) {
           return true;
+        }
       } catch {
         // Keep scanning PATH.
       }
@@ -307,7 +338,9 @@ function formatAgentName(id: string): string {
     opencode: "OpenCode",
     pi: "Pi",
   };
-  if (overrides[id]) return overrides[id];
+  if (overrides[id]) {
+    return overrides[id];
+  }
   return id
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))

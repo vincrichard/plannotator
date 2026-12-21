@@ -2,8 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { Annotation } from "../types";
@@ -36,10 +35,10 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       }
       const markdown = readFileSync(
         resolve(import.meta.dir, "../../../tests/test-fixtures", fixture),
-        "utf8"
+        "utf-8"
       );
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       const annotations: Annotation[] = [];
 
@@ -65,8 +64,12 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       const article = host.querySelector<HTMLElement>(
         '[data-vim-mode="enabled"]'
       );
-      if (!article) throw new Error(`Vim article missing for ${fixture}`);
-      act(() => article.focus());
+      if (!article) {
+        throw new Error(`Vim article missing for ${fixture}`);
+      }
+      act(() => {
+        article.focus();
+      });
       act(() => {
         keydown(article, "v");
       });
@@ -85,7 +88,9 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
         host.querySelectorAll("mark.annotation-highlight.deletion").length
       ).toBeGreaterThan(0);
 
-      act(() => root.unmount());
+      act(() => {
+        root.unmount();
+      });
       host.remove();
       window.getSelection()?.removeAllRanges();
     });
@@ -98,7 +103,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     const markdown =
       "# Compatibility\n\nExisting interaction remains unchanged.";
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
 
     await act(async () => {
@@ -123,13 +128,17 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     const article = host.querySelector<HTMLElement>(
       '[data-print-region="article"]'
     );
-    if (!article) throw new Error("Viewer article missing");
+    if (!article) {
+      throw new Error("Viewer article missing");
+    }
     const event = keydown(article, "v");
     expect(event.defaultPrevented).toBe(false);
     expect(article.hasAttribute("tabindex")).toBe(false);
     expect(article.hasAttribute("data-vim-mode")).toBe(false);
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
     host.remove();
   });
 
@@ -139,7 +148,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     }
     const markdown = "# Actions\n\nAnnotate this paragraph.";
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
 
     await act(async () => {
@@ -164,8 +173,12 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     const article = host.querySelector<HTMLElement>(
       '[data-vim-mode="enabled"]'
     );
-    if (!article) throw new Error("Vim article missing");
-    act(() => article.focus());
+    if (!article) {
+      throw new Error("Vim article missing");
+    }
+    act(() => {
+      article.focus();
+    });
     let markupEvent: KeyboardEvent | null = null;
     act(() => {
       markupEvent = keydown(article, "m");
@@ -177,7 +190,9 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     expect(document.querySelector(".annotation-toolbar")).not.toBeNull();
     expect(document.querySelector('[data-comment-popover="true"]')).toBeNull();
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
     host.remove();
   });
 
@@ -193,7 +208,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       "Second paragraph.",
     ].join("\n");
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
 
     await act(async () => {
@@ -218,8 +233,12 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     const article = host.querySelector<HTMLElement>(
       '[data-vim-mode="enabled"]'
     );
-    if (!article) throw new Error("Vim article missing");
-    act(() => article.focus());
+    if (!article) {
+      throw new Error("Vim article missing");
+    }
+    act(() => {
+      article.focus();
+    });
 
     expect(article.style.outline).toContain("none");
     expect(article.className).not.toContain("focus-visible:ring");
@@ -238,7 +257,9 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
         .pinpointLabel
     ).toContain("First paragraph");
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
     host.remove();
   });
 
@@ -248,7 +269,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     }
     const markdown = "Alpha **bravo** charlie.";
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
 
     await act(async () => {
@@ -274,7 +295,9 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       '[data-vim-mode="enabled"]'
     );
     const strong = host.querySelector<HTMLElement>("strong");
-    if (!article || !strong) throw new Error("Missing inline Pinpoint fixture");
+    if (!article || !strong) {
+      throw new Error("Missing inline Pinpoint fixture");
+    }
 
     act(() => {
       strong.dispatchEvent(
@@ -290,7 +313,9 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     )?.dataset.pinpointLabel;
     expect(pointerLabel).toContain("bold");
 
-    act(() => article.focus());
+    act(() => {
+      article.focus();
+    });
     act(() => {
       keydown(article, "l");
     });
@@ -308,7 +333,9 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
         .pinpointLabel
     ).toContain("paragraph");
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
     host.remove();
   });
 
@@ -318,7 +345,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     }
     const markdown = "# Keyboard HUD\n\nFirst paragraph.\n\nSecond paragraph.";
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
     let keyPanelEnabled = true;
 
@@ -348,8 +375,12 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     const article = host.querySelector<HTMLElement>(
       '[data-vim-mode="enabled"]'
     );
-    if (!article) throw new Error("Vim article missing");
-    act(() => article.focus());
+    if (!article) {
+      throw new Error("Vim article missing");
+    }
+    act(() => {
+      article.focus();
+    });
     act(() => {
       keydown(article, "j");
     });
@@ -390,9 +421,11 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       keydown(article, "k");
     });
     expect(
-      Array.from(
-        document.querySelectorAll<HTMLElement>("[data-vim-hud-previous-key]")
-      ).map((element) => element.dataset.vimHudPreviousKey)
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          "[data-vim-hud-previous-key]"
+        ),
+      ].map((element) => element.dataset.vimHudPreviousKey)
     ).toEqual(["j", "k", "j"]);
     expect(
       document.querySelector('[data-vim-hud-active-key="k"]')
@@ -451,7 +484,9 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     expect(keyPanelEnabled).toBe(false);
     expect(document.querySelector("[data-vim-key-map]")).toBeNull();
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
     host.remove();
   });
 
@@ -461,7 +496,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     }
     const markdown = "# Reticle only\n\nNavigate without a persistent legend.";
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
 
     await act(async () => {
@@ -488,8 +523,12 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     const article = host.querySelector<HTMLElement>(
       '[data-vim-mode="enabled"]'
     );
-    if (!article) throw new Error("Vim article missing");
-    act(() => article.focus());
+    if (!article) {
+      throw new Error("Vim article missing");
+    }
+    act(() => {
+      article.focus();
+    });
     act(() => {
       keydown(article, "j");
     });
@@ -509,7 +548,9 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     expect(document.querySelector("[data-vim-key-hud]")).toBeNull();
     expect(host.querySelector("[data-vim-target-reticle]")).not.toBeNull();
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
     host.remove();
   });
 
@@ -519,7 +560,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     }
     const markdown = "# Reticle\n\nAlpha bravo charlie.";
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
 
     await act(async () => {
@@ -545,8 +586,12 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     const article = host.querySelector<HTMLElement>(
       '[data-vim-mode="enabled"]'
     );
-    if (!article) throw new Error("Vim article missing");
-    act(() => article.focus());
+    if (!article) {
+      throw new Error("Vim article missing");
+    }
+    act(() => {
+      article.focus();
+    });
     act(() => {
       keydown(article, "l");
     });
@@ -568,7 +613,9 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
     expect(reticle?.dataset.vimTargetPhase).toBe("visual");
     expect(reticle?.dataset.vimTargetLabel).toBe("VISUAL · EXACT TOKEN");
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
     host.remove();
     window.getSelection()?.removeAllRanges();
   });
@@ -589,7 +636,7 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       "After code.",
     ].join("\n");
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
 
     await act(async () => {
@@ -616,9 +663,12 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       '[data-vim-mode="enabled"]'
     );
     const codeBlock = host.querySelector<HTMLElement>("pre")?.parentElement;
-    if (!article || !codeBlock)
+    if (!article || !codeBlock) {
       throw new Error("Missing code-hover Vim fixture");
-    act(() => article.focus());
+    }
+    act(() => {
+      article.focus();
+    });
 
     // Scrolling with j/k can move a code block underneath a stationary pointer.
     // React reports that as mouseenter even though the user did not switch to
@@ -682,7 +732,9 @@ describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
       "x"
     );
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
     host.remove();
   });
 });

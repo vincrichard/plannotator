@@ -8,8 +8,8 @@ import {
   recordUndoAction,
   takeRedoAction,
   takeUndoAction,
-  type CollectionMutation,
 } from "./undo-history";
+import type { CollectionMutation } from "./undo-history";
 
 interface TestItem {
   id: string;

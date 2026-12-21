@@ -81,7 +81,9 @@ export function formatAnnotateOutcome(
   extra: AnnotateApprovalNotesContext & AnnotateOutcomeExtra = {}
 ): string | null {
   if (options.hook) {
-    if (result.approved || result.exit) return null;
+    if (result.approved || result.exit) {
+      return null;
+    }
     return result.feedback
       ? JSON.stringify({ decision: "block", reason: result.feedback })
       : null;
@@ -111,8 +113,9 @@ export function formatAnnotateOutcome(
         ...target,
       });
     }
-    if (result.exit)
+    if (result.exit) {
       return JSON.stringify({ decision: "dismissed", ...target });
+    }
     return JSON.stringify({
       decision: "annotated",
       feedback: result.feedback || "",
@@ -125,12 +128,16 @@ export function formatAnnotateOutcome(
     });
   }
 
-  if (result.exit) return null;
+  if (result.exit) {
+    return null;
+  }
   if (result.approved) {
     // A bare approval keeps the legacy marker byte for byte; only an approval
     // that carries a note (gate sessions, "Approve with a note…") is framed.
     const feedback = result.feedback?.trim() ? result.feedback : "";
-    if (!feedback) return APPROVED_PLAINTEXT_MARKER;
+    if (!feedback) {
+      return APPROVED_PLAINTEXT_MARKER;
+    }
     return getAnnotateApprovedWithNotesPrompt(extra.runtime, extra.config, {
       context: extra.context,
       feedback,
@@ -147,6 +154,8 @@ export function createAnnotateOutcomeEmitter(
 ) => void {
   return (result, extra) => {
     const output = formatAnnotateOutcome(result, options, extra);
-    if (output !== null) console.log(output);
+    if (output !== null) {
+      console.log(output);
+    }
   };
 }

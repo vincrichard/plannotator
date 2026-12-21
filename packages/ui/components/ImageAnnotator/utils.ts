@@ -13,7 +13,9 @@ const STROKE_OPTIONS = {
  * Convert perfect-freehand output to SVG path data
  */
 function getSvgPathFromStroke(stroke: number[][]): string {
-  if (!stroke.length) return "";
+  if (!stroke.length) {
+    return "";
+  }
 
   const d = stroke.reduce(
     (acc, [x0, y0], i, arr) => {
@@ -38,7 +40,9 @@ export function renderPenStroke(
   size: number,
   scale = 1
 ) {
-  if (points.length < 2) return;
+  if (points.length < 2) {
+    return;
+  }
 
   const scaledPoints = points.map((p) => [
     p.x * scale,
@@ -139,13 +143,16 @@ export function renderStroke(
   stroke: Stroke,
   scale = 1
 ) {
-  if (stroke.points.length < 2) return;
+  if (stroke.points.length < 2) {
+    return;
+  }
 
   switch (stroke.tool) {
-    case "pen":
+    case "pen": {
       renderPenStroke(ctx, stroke.points, stroke.color, stroke.size, scale);
       break;
-    case "arrow":
+    }
+    case "arrow": {
       renderArrow(
         ctx,
         stroke.points[0],
@@ -155,7 +162,8 @@ export function renderStroke(
         scale
       );
       break;
-    case "circle":
+    }
+    case "circle": {
       renderCircle(
         ctx,
         stroke.points[0],
@@ -165,5 +173,6 @@ export function renderStroke(
         scale
       );
       break;
+    }
   }
 }

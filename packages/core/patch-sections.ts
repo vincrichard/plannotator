@@ -9,15 +9,10 @@ import {
   patchFileHeader,
   patchFileOwners,
   splitPatchDiffs,
-  type DiffFile,
 } from "./diff-files";
-import {
-  carryLines,
-  parsePatchHunks,
-  trimFilePatch,
-  type LineRun,
-  type PatchHunk,
-} from "./patch-hunks";
+import type { DiffFile } from "./diff-files";
+import { carryLines, parsePatchHunks, trimFilePatch } from "./patch-hunks";
+import type { LineRun, PatchHunk } from "./patch-hunks";
 
 /** One file of one diff in the patch. */
 export interface PatchSection {
@@ -60,13 +55,16 @@ export function describePatchFiles(files: DiffFile[]): PatchSections {
       );
     });
     // A name that is gone says nothing about a file that has it later.
-    for (const { file } of sections)
-      if (file.status === "deleted" || (file.oldPath && !isCopiedFile(file)))
+    for (const { file } of sections) {
+      if (file.status === "deleted" || (file.oldPath && !isCopiedFile(file))) {
         writers.delete(formerPath(file));
+      }
+    }
     for (const section of sections) {
       all.push(section);
-      if (section.file.status !== "deleted")
+      if (section.file.status !== "deleted") {
         writers.set(section.file.path, section);
+      }
     }
   }
   const sectionOf = new Map(all.map((section) => [section.file, section]));
@@ -88,21 +86,30 @@ const shownBySection = new WeakMap<PatchSection, LineRun[]>();
  */
 export function shownLines(section: PatchSection): LineRun[] {
   const known = shownBySection.get(section);
-  if (known) return known;
+  if (known) {
+    return known;
+  }
   const steps: PatchSection[] = [];
   for (
     let at: PatchSection | undefined = section;
     at;
     at = at.file.status === "added" ? undefined : at.from.writer
-  )
+  ) {
     steps.push(at);
+  }
   let changes: PatchHunk[][] = [];
   let left: string | null | undefined;
   for (const { blobs, hunks, sameContent } of steps.reverse()) {
-    if (sameContent) continue;
+    if (sameContent) {
+      continue;
+    }
     // Another version came in between, or the change itself is not shown.
-    if (!hunks.length || (left && blobs?.old && !isSameBlobId(left, blobs.old)))
+    if (
+      !hunks.length ||
+      (left && blobs?.old && !isSameBlobId(left, blobs.old))
+    ) {
       changes = [];
+    }
     changes.push(hunks);
     left = blobs?.new;
   }

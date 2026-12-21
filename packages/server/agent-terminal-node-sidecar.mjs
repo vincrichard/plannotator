@@ -91,17 +91,27 @@ function normalizeSpawnOptions(options) {
     startupCommandMode: "shell-ready",
   };
   const cols = normalizeTerminalDimension(options.cols);
-  if (cols !== undefined) normalized.cols = cols;
+  if (cols !== undefined) {
+    normalized.cols = cols;
+  }
   const rows = normalizeTerminalDimension(options.rows);
-  if (rows !== undefined) normalized.rows = rows;
-  if (Object.keys(launch.env).length > 0) normalized.env = launch.env;
-  if (launch.preflightTrust) normalized.preflightTrust = launch.preflightTrust;
+  if (rows !== undefined) {
+    normalized.rows = rows;
+  }
+  if (Object.keys(launch.env).length > 0) {
+    normalized.env = launch.env;
+  }
+  if (launch.preflightTrust) {
+    normalized.preflightTrust = launch.preflightTrust;
+  }
   return normalized;
 }
 
 function normalizeTerminalDimension(value) {
-  if (!Number.isInteger(value) || value <= 0) return undefined;
-  return Math.min(value, 1_000);
+  if (!Number.isInteger(value) || value <= 0) {
+    return;
+  }
+  return Math.min(value, 1000);
 }
 
 function wrapPtySession(session) {
@@ -110,9 +120,13 @@ function wrapPtySession(session) {
   let underlyingExitUnsubscribe = null;
 
   function markExited(exit) {
-    if (exited) return;
+    if (exited) {
+      return;
+    }
     exited = true;
-    for (const listener of exitListeners) listener(exit);
+    for (const listener of exitListeners) {
+      listener(exit);
+    }
     exitListeners.clear();
     underlyingExitUnsubscribe?.();
     underlyingExitUnsubscribe = null;
@@ -125,7 +139,9 @@ function wrapPtySession(session) {
   return {
     id: session.id,
     write(data) {
-      if (exited) return;
+      if (exited) {
+        return;
+      }
       try {
         session.write(data);
       } catch {
@@ -133,7 +149,9 @@ function wrapPtySession(session) {
       }
     },
     resize(cols, rows) {
-      if (exited) return;
+      if (exited) {
+        return;
+      }
       try {
         session.resize(cols, rows);
       } catch {
@@ -141,7 +159,9 @@ function wrapPtySession(session) {
       }
     },
     kill(signal) {
-      if (exited) return;
+      if (exited) {
+        return;
+      }
       try {
         session.kill(signal);
       } catch {
@@ -160,7 +180,9 @@ function wrapPtySession(session) {
     },
     getForegroundProcess: session.getForegroundProcess
       ? async () => {
-          if (exited || !session.getForegroundProcess) return null;
+          if (exited || !session.getForegroundProcess) {
+            return null;
+          }
           try {
             return await session.getForegroundProcess();
           } catch {
@@ -170,7 +192,9 @@ function wrapPtySession(session) {
       : undefined,
     hasChildProcesses: session.hasChildProcesses
       ? async () => {
-          if (exited || !session.hasChildProcesses) return false;
+          if (exited || !session.hasChildProcesses) {
+            return false;
+          }
           try {
             return await session.hasChildProcesses();
           } catch {

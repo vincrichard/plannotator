@@ -41,24 +41,27 @@ const EMOJI_MAP: Record<string, string> = {
 };
 
 function replaceEmoji(s: string): string {
-  return s.replace(/:([a-z_]+):/g, (whole, code) => EMOJI_MAP[code] ?? whole);
+  return s.replaceAll(
+    /:([a-z_]+):/g,
+    (whole, code) => EMOJI_MAP[code] ?? whole
+  );
 }
 
 function smartypants(s: string): string {
   return (
     s
-      .replace(/\.{3}/g, "…")
-      .replace(/---/g, "—")
+      .replaceAll(/\.{3}/g, "…")
+      .replaceAll("---", "—")
       // Narrow en-dash rule to numeric ranges (e.g. "pages 3--5" → "3–5").
       // Previously matched any non-hyphen context, which rewrote CLI flags
       // like "bun --watch" into "bun –watch". Letter-to-letter en-dashes
       // are rare in technical writing; we accept losing them to avoid the
       // false positive on command-line arguments.
-      .replace(/(\d)--(?=\d)/g, "$1–")
-      .replace(/(^|[\s([{])"/g, "$1“")
-      .replace(/"/g, "”")
-      .replace(/(^|[\s([{])'/g, "$1‘")
-      .replace(/'/g, "’")
+      .replaceAll(/(\d)--(?=\d)/g, "$1–")
+      .replaceAll(/(^|[\s([{])"/g, "$1“")
+      .replaceAll('"', "”")
+      .replaceAll(/(^|[\s([{])'/g, "$1‘")
+      .replaceAll("'", "’")
   );
 }
 

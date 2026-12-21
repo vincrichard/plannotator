@@ -8,9 +8,9 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useRef, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -19,11 +19,17 @@ let host: HTMLDivElement | null = null;
 const original = hasDom ? globalThis.IntersectionObserver : undefined;
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root.unmount();
+    });
+  }
   host?.remove();
   root = null;
   host = null;
-  if (hasDom) globalThis.IntersectionObserver = original!;
+  if (hasDom) {
+    globalThis.IntersectionObserver = original!;
+  }
 });
 
 describe.if(hasDom)("useActiveSection", () => {
@@ -58,9 +64,11 @@ describe.if(hasDom)("useActiveSection", () => {
       );
     }
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(<Doc />));
+    await act(async () => {
+      root.render(<Doc />);
+    });
     expect(observed.map((el) => el.textContent)).toEqual(["Plan"]);
   });
 });

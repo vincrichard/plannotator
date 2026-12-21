@@ -39,9 +39,13 @@ export class DiagramAnchorClaims {
         changed = true;
       }
     }
-    if (!changed) return;
+    if (!changed) {
+      return;
+    }
     this.version += 1;
-    for (const listener of [...this.listeners]) listener();
+    for (const listener of [...this.listeners]) {
+      listener();
+    }
   }
 
   /** The block that shows the comment; `null` when every block answered and
@@ -50,8 +54,12 @@ export class DiagramAnchorClaims {
   owner(annotationId: string): string | null | undefined {
     for (const blockId of this.blockIds) {
       const verdict = this.reports.get(blockId)?.get(annotationId);
-      if (verdict === undefined) return undefined;
-      if (verdict) return blockId;
+      if (verdict === undefined) {
+        return undefined;
+      }
+      if (verdict) {
+        return blockId;
+      }
     }
     return null;
   }

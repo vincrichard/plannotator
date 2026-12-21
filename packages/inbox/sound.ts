@@ -18,10 +18,8 @@
  * and the sidebar hint say so.
  */
 
-import {
-  INBOX_SOUND_DEFAULT_VOLUME,
-  type InboxSoundSettings,
-} from "@plannotator/core/inbox-types";
+import { INBOX_SOUND_DEFAULT_VOLUME } from "@plannotator/core/inbox-types";
+import type { InboxSoundSettings } from "@plannotator/core/inbox-types";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { inboxApi } from "./api";
@@ -38,7 +36,7 @@ interface Note {
 }
 
 /** Semitones from C4 (0 = C4), as the sound picker computes them. */
-const N = (semis: number) => 440 * Math.pow(2, (semis - 9) / 12);
+const N = (semis: number) => 440 * 2 ** ((semis - 9) / 12);
 
 /** Tile #9 of the approved sound picker, unchanged: two triangle notes, each with a quiet sine an octave above. */
 export const DING_DONG: readonly Note[] = [
@@ -70,7 +68,9 @@ function scheduleNote(ctx: AudioContext, master: GainNode, note: Note): void {
 type AudioContextCtor = new () => AudioContext;
 
 function audioContextCtor(): AudioContextCtor | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined") {
+    return null;
+  }
   const w = window as unknown as {
     AudioContext?: AudioContextCtor;
     webkitAudioContext?: AudioContextCtor;
@@ -86,23 +86,35 @@ class InboxAudio {
   /** Make the context (and resume it): call from a click or key press. */
   arm(): void {
     const ctx = this.ensure();
-    if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
+    if (ctx && ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
   }
 
   /** Play the sound at `volume` (10–100). Without a context yet, nothing (a ring before the first gesture is lost). */
   play(volume: number, options: { create: boolean }): boolean {
     const ctx = options.create ? this.ensure() : this.ctx;
-    if (!ctx || !this.master) return false;
-    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    if (!ctx || !this.master) {
+      return false;
+    }
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
     this.master.gain.value = Math.max(0, Math.min(1, volume / 100));
-    for (const note of DING_DONG) scheduleNote(ctx, this.master, note);
+    for (const note of DING_DONG) {
+      scheduleNote(ctx, this.master, note);
+    }
     return true;
   }
 
   private ensure(): AudioContext | null {
-    if (this.ctx) return this.ctx;
+    if (this.ctx) {
+      return this.ctx;
+    }
     const Ctor = audioContextCtor();
-    if (!Ctor) return null;
+    if (!Ctor) {
+      return null;
+    }
     try {
       this.ctx = new Ctor();
       this.master = this.ctx.createGain();
@@ -146,11 +158,15 @@ export function decideRing(
     otherTabInFront: boolean;
   }
 ): { ring: boolean; gate: RingGate } {
-  if (!input.enabled) return { ring: false, gate };
-  if (input.inFront || input.otherTabInFront)
+  if (!input.enabled) {
+    return { ring: false, gate };
+  }
+  if (input.inFront || input.otherTabInFront) {
     return { ring: false, gate: QUIET_GATE };
-  if (gate.lastAt !== null && input.now - gate.lastAt < RING_BURST_MS)
+  }
+  if (gate.lastAt !== null && input.now - gate.lastAt < RING_BURST_MS) {
     return { ring: false, gate: { lastAt: input.now } };
+  }
   return { ring: true, gate: { lastAt: input.now } };
 }
 
@@ -166,7 +182,7 @@ export const SOUND_CHANNEL = "plannotator-inbox-sound";
 export const RING_LOCK_MS = 3000;
 /** A tab that said "in front" counts for this long without saying it again (it repeats every 5 s while in front). */
 const FRONT_FRESH_MS = 15_000;
-const FRONT_REPEAT_MS = 5_000;
+const FRONT_REPEAT_MS = 5000;
 
 type ChannelMessage =
   | { type: "hello"; id: string }
@@ -204,14 +220,16 @@ function endRingHold(): void {
  * which is close enough for a doorbell.
  */
 async function withRingLock(ring: () => void): Promise<boolean> {
-  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
   if (locks?.request) {
     try {
       return await locks.request(
         SOUND_CHANNEL,
         { ifAvailable: true },
         async (lock) => {
-          if (!lock) return false;
+          if (!lock) {
+            return false;
+          }
           ring();
           await new Promise<void>((resolve) => {
             const timer = setTimeout(resolve, RING_LOCK_MS);
@@ -231,7 +249,9 @@ async function withRingLock(ring: () => void): Promise<boolean> {
   try {
     const held = Number(window.localStorage.getItem(LOCK_KEY) ?? 0);
     const now = Date.now();
-    if (now - held < RING_LOCK_MS) return false;
+    if (now - held < RING_LOCK_MS) {
+      return false;
+    }
     window.localStorage.setItem(LOCK_KEY, String(now));
   } catch {
     // No storage: this tab rings.
@@ -274,8 +294,10 @@ const ARMING_EVENTS = [
  */
 function userActivated(): boolean {
   const activation =
-    typeof navigator !== "undefined" ? navigator.userActivation : undefined;
-  if (!activation) return true;
+    typeof navigator === "undefined" ? undefined : navigator.userActivation;
+  if (!activation) {
+    return true;
+  }
   return activation.isActive || activation.hasBeenActive;
 }
 
@@ -304,7 +326,9 @@ export function useInboxSound(options: {
   const onSettingsRef = useRef(options.onSettings);
   onSettingsRef.current = options.onSettings;
   const audio = useRef<InboxAudio | null>(null);
-  if (audio.current === null) audio.current = new InboxAudio();
+  if (audio.current === null) {
+    audio.current = new InboxAudio();
+  }
   const [armed, setArmed] = useState(
     () =>
       typeof navigator !== "undefined" &&
@@ -328,21 +352,27 @@ export function useInboxSound(options: {
       return;
     }
     const arm = () => {
-      if (!userActivated()) return;
+      if (!userActivated()) {
+        return;
+      }
       audio.current?.arm();
       setArmed(true);
     };
-    for (const type of ARMING_EVENTS)
+    for (const type of ARMING_EVENTS) {
       window.addEventListener(type, arm, { capture: true });
+    }
     return () => {
-      for (const type of ARMING_EVENTS)
+      for (const type of ARMING_EVENTS) {
         window.removeEventListener(type, arm, { capture: true });
+      }
     };
   }, [armed]);
 
   // The tabs tell each other who is in front and who rang.
   useEffect(() => {
-    if (typeof BroadcastChannel === "undefined") return;
+    if (typeof BroadcastChannel === "undefined") {
+      return;
+    }
     const ch = new BroadcastChannel(SOUND_CHANNEL);
     channel.current = ch;
     const me = id.current;
@@ -355,10 +385,12 @@ export function useInboxSound(options: {
     };
     ch.onmessage = (event: MessageEvent<ChannelMessage>) => {
       const message = event.data;
-      if (!message || typeof message !== "object" || message.id === me) return;
-      if (message.type === "hello")
+      if (!message || typeof message !== "object" || message.id === me) {
+        return;
+      }
+      if (message.type === "hello") {
         say({ type: "front", id: me, front: pageInFront() });
-      else if (message.type === "front") {
+      } else if (message.type === "front") {
         others.current.set(message.id, {
           front: message.front,
           at: Date.now(),
@@ -368,9 +400,11 @@ export function useInboxSound(options: {
           gate.current = QUIET_GATE;
           endRingHold();
         }
-      } else if (message.type === "bye") others.current.delete(message.id);
-      else if (message.type === "rang" && typeof message.at === "number")
+      } else if (message.type === "bye") {
+        others.current.delete(message.id);
+      } else if (message.type === "rang" && typeof message.at === "number") {
         gate.current = heardRing(gate.current, message.at);
+      }
     };
     const report = () => {
       const front = pageInFront();
@@ -381,11 +415,15 @@ export function useInboxSound(options: {
       }
       say({ type: "front", id: me, front });
     };
-    const bye = () => say({ type: "bye", id: me });
+    const bye = () => {
+      say({ type: "bye", id: me });
+    };
     say({ type: "hello", id: me });
     report();
     const repeat = setInterval(() => {
-      if (pageInFront()) say({ type: "front", id: me, front: true });
+      if (pageInFront()) {
+        say({ type: "front", id: me, front: true });
+      }
     }, FRONT_REPEAT_MS);
     window.addEventListener("focus", report);
     window.addEventListener("blur", report);
@@ -406,7 +444,9 @@ export function useInboxSound(options: {
   // Without a channel, this tab alone still ends its burst when it comes to the front.
   useEffect(() => {
     const back = () => {
-      if (!pageInFront()) return;
+      if (!pageInFront()) {
+        return;
+      }
       gate.current = QUIET_GATE;
       endRingHold();
     };
@@ -420,7 +460,9 @@ export function useInboxSound(options: {
 
   useEffect(
     () => () => {
-      if (playingTimer.current) clearTimeout(playingTimer.current);
+      if (playingTimer.current) {
+        clearTimeout(playingTimer.current);
+      }
     },
     []
   );
@@ -438,7 +480,9 @@ export function useInboxSound(options: {
     });
     gate.current = decided.gate;
     // Before the first click Chrome keeps the context suspended: the ring would be lost, so none is tried.
-    if (!decided.ring || !armedRef.current) return;
+    if (!decided.ring || !armedRef.current) {
+      return;
+    }
     void withRingLock(() => {
       audio.current?.play(settingsRef.current.volume, { create: true });
       try {
@@ -459,8 +503,12 @@ export function useInboxSound(options: {
     setArmed(true);
     audio.current?.play(volume ?? settingsRef.current.volume, { create: true });
     setPlaying(true);
-    if (playingTimer.current) clearTimeout(playingTimer.current);
-    playingTimer.current = setTimeout(() => setPlaying(false), DING_DONG_MS);
+    if (playingTimer.current) {
+      clearTimeout(playingTimer.current);
+    }
+    playingTimer.current = setTimeout(() => {
+      setPlaying(false);
+    }, DING_DONG_MS);
   }, []);
 
   const save = useCallback(

@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useCallback, useMemo, useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useCallback, useMemo, useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { useSharing } from "./use-sharing";
 
 const hasDom = typeof document !== "undefined";
@@ -13,8 +14,12 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 afterEach(() => {
-  if (!hasDom) return;
-  act(() => root?.unmount());
+  if (!hasDom) {
+    return;
+  }
+  act(() => {
+    root?.unmount();
+  });
   root = null;
   host?.remove();
   host = null;
@@ -100,7 +105,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
 
     let latest: SharingResult | null = null;
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(
@@ -149,7 +154,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
 
     let latest: SharingResult | null = null;
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(
@@ -199,7 +204,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
       if (String(input).includes("/api/share-html")) {
         return Response.json({ shareHtml: "<h1>Portable</h1>" });
       }
-      return new Promise<Response>((resolve) => {
+      return await new Promise<Response>((resolve) => {
         resolvePaste = resolve;
       });
     }) as unknown as typeof fetch;
@@ -224,7 +229,9 @@ describe.if(hasDom)("useSharing request invalidation", () => {
       const resolveRawHtmlForShare = useCallback(async (): Promise<
         string | null
       > => {
-        if (shareHtml) return shareHtml;
+        if (shareHtml) {
+          return shareHtml;
+        }
         const res = await fetch("/api/share-html");
         const data = (await res.json()) as { shareHtml: string };
         setShareHtml(data.shareHtml);
@@ -253,7 +260,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
 
     let latest: SharingResult | null = null;
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(

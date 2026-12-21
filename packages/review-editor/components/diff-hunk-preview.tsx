@@ -38,7 +38,9 @@ function buildPierreCSS(
     const styles = getComputedStyle(document.documentElement);
     const bg = styles.getPropertyValue("--background").trim();
     const fg = styles.getPropertyValue("--foreground").trim();
-    if (!bg || !fg) return "";
+    if (!bg || !fg) {
+      return "";
+    }
 
     const fontCSS =
       fontFamily || fontSize
@@ -88,7 +90,9 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
 
   const shown = !expanded && collapsedHunk ? collapsedHunk : hunk;
   const fileDiff = useMemo(() => {
-    if (!shown) return undefined;
+    if (!shown) {
+      return;
+    }
     try {
       // Robustly handle all three hunk formats the tour agent might produce:
       //   1. Full git diff: starts with "diff --git" — use as-is
@@ -101,7 +105,7 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
           : `diff --git a/file b/file\n--- a/file\n+++ b/file\n${shown}`;
       return getSingularPatch(patch);
     } catch {
-      return undefined;
+      return;
     }
   }, [shown]);
 
@@ -133,7 +137,9 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
         ),
       });
     });
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+    };
   }, [
     resolvedMode,
     colorTheme,
@@ -172,7 +178,7 @@ export const DiffHunkPreview: React.FC<DiffHunkPreviewProps> = ({
             // A narrowed hunk starts mid-file; Pierre would otherwise spend a
             // row on an "N unmodified lines" separator for the lines it cut
             // (which are not even unmodified on a new file).
-            ...(shown !== hunk ? { hunkSeparators: "simple" as const } : {}),
+            ...(shown === hunk ? {} : { hunkSeparators: "simple" as const }),
           }}
         />
       </div>

@@ -1,13 +1,11 @@
-import {
-  composeReviewPrompt,
-  type ResolvedReviewProfile,
-} from "@plannotator/shared/review-profiles";
+import { composeReviewPrompt } from "@plannotator/shared/review-profiles";
+import type { ResolvedReviewProfile } from "@plannotator/shared/review-profiles";
 
-import {
-  transformSeverityFindings,
-  type ReviewSeverity,
-  type ReviewFinding,
-  type ReviewAnnotationInput,
+import { transformSeverityFindings } from "./review-findings";
+import type {
+  ReviewSeverity,
+  ReviewFinding,
+  ReviewAnnotationInput,
 } from "./review-findings";
 
 /**
@@ -465,31 +463,42 @@ export function findClaudeStructuredOutput<T>(
   accept: (output: unknown) => T | null,
   onUnparsedLine?: (line: string) => T | null
 ): T | null {
-  if (!stdout.trim()) return null;
+  if (!stdout.trim()) {
+    return null;
+  }
 
   const lines = stdout.trim().split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i].trim();
-    if (!line) continue;
+    if (!line) {
+      continue;
+    }
 
     let event: unknown;
     try {
       event = JSON.parse(line);
     } catch {
       const recovered = onUnparsedLine?.(line) ?? null;
-      if (recovered !== null) return recovered;
+      if (recovered !== null) {
+        return recovered;
+      }
       continue;
     }
-    if (!event || typeof event !== "object") continue;
+    if (!event || typeof event !== "object") {
+      continue;
+    }
     const record = event as Record<string, unknown>;
     if (
       record.type !== "result" ||
       record.is_error ||
       record.structured_output == null
-    )
+    ) {
       continue;
+    }
     const output = accept(record.structured_output);
-    if (output !== null) return output;
+    if (output !== null) {
+      return output;
+    }
   }
 
   return null;
@@ -547,7 +556,9 @@ export function formatClaudeLogEvent(line: string): string | null {
     const event = JSON.parse(line);
 
     // Skip the final result event — handled separately
-    if (event.type === "result") return null;
+    if (event.type === "result") {
+      return null;
+    }
 
     // Assistant messages (the agent's thinking/responses)
     if (event.type === "assistant" && event.message?.content) {
@@ -557,7 +568,9 @@ export function formatClaudeLogEvent(line: string): string | null {
       const texts = parts
         .filter((p: any) => p.type === "text" && p.text)
         .map((p: any) => p.text);
-      if (texts.length > 0) return texts.join("\n");
+      if (texts.length > 0) {
+        return texts.join("\n");
+      }
 
       // Tool use events (only reached if no text parts found)
       const tools = parts.filter((p: any) => p.type === "tool_use");
@@ -627,10 +640,12 @@ function ruleMatchers(tools: string): RegExp[] {
       prefixForm = true;
       pattern = pattern.slice(0, -2);
     }
-    if (!pattern) continue;
+    if (!pattern) {
+      continue;
+    }
     const body = pattern
       .split("*")
-      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .map((part) => part.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join(".*");
     out.push(new RegExp(`^${body}${prefixForm ? "(\\s|$)" : "$"}`));
   }
@@ -666,9 +681,13 @@ function isPlainAllowlistedCommand(
   allow: RegExp[],
   deny: RegExp[]
 ): boolean {
-  if (typeof command !== "string") return false;
+  if (typeof command !== "string") {
+    return false;
+  }
   const cmd = command.trim();
-  if (!cmd || /[|&;<>`$\n\\(){}]/.test(cmd)) return false;
+  if (!cmd || /[|&;<>`$\n\\(){}]/.test(cmd)) {
+    return false;
+  }
   return allow.some((re) => re.test(cmd)) && !deny.some((re) => re.test(cmd));
 }
 
@@ -695,14 +714,18 @@ export function detectClaudeShellBlocked(
   disallowedTools = ""
 ): boolean {
   const matchers = ruleMatchers(allowedTools);
-  if (matchers.length === 0) return false;
+  if (matchers.length === 0) {
+    return false;
+  }
   const denyMatchers = ruleMatchers(disallowedTools);
   const bashCommands = new Map<string, unknown>();
   const refused = new Set<string>();
   let succeeded = 0;
   for (const raw of stdout.split("\n")) {
     const line = raw.trim();
-    if (!line) continue;
+    if (!line) {
+      continue;
+    }
     let event: any;
     try {
       event = JSON.parse(line);
@@ -727,29 +750,40 @@ export function detectClaudeShellBlocked(
         if (
           block?.type !== "tool_result" ||
           !bashCommands.has(block.tool_use_id)
-        )
+        ) {
           continue;
-        if (block.is_error !== true) succeeded++;
-        else if (isBashRefusal(block.content)) refused.add(block.tool_use_id);
+        }
+        if (block.is_error !== true) {
+          succeeded++;
+        } else if (isBashRefusal(block.content)) {
+          refused.add(block.tool_use_id);
+        }
       }
     } else if (
       event?.type === "result" &&
       Array.isArray(event.permission_denials)
     ) {
       for (const d of event.permission_denials) {
-        if (d?.tool_name !== "Bash" || typeof d.tool_use_id !== "string")
+        if (d?.tool_name !== "Bash" || typeof d.tool_use_id !== "string") {
           continue;
+        }
         refused.add(d.tool_use_id);
         // A denial carries its own input; keep it when the tool_use line was missed.
-        if (!bashCommands.has(d.tool_use_id))
+        if (!bashCommands.has(d.tool_use_id)) {
           bashCommands.set(d.tool_use_id, d.tool_input?.command);
+        }
       }
     }
   }
-  if (succeeded > 0) return false;
+  if (succeeded > 0) {
+    return false;
+  }
   for (const id of refused) {
-    if (isPlainAllowlistedCommand(bashCommands.get(id), matchers, denyMatchers))
+    if (
+      isPlainAllowlistedCommand(bashCommands.get(id), matchers, denyMatchers)
+    ) {
       return true;
+    }
   }
   return false;
 }

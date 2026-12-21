@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 import { createPiAIRuntime } from "../apps/pi-extension/server/ai-runtime.ts";
 
 function writeText(path: string, content: string): void {
-  writeFileSync(path, content.replace(/\n/g, "\r\n"), "utf-8");
+  writeFileSync(path, content.replaceAll("\n", "\r\n"), "utf-8");
 }
 
 function sleep(ms: number): Promise<void> {
@@ -115,7 +115,9 @@ setInterval(() => {}, 1000);
       cwd: tempDir,
       getCwd: () => tempDir,
     });
-    if (!runtime) throw new Error("createPiAIRuntime returned null");
+    if (!runtime) {
+      throw new Error("createPiAIRuntime returned null");
+    }
 
     try {
       const response = await runtime.endpoints["/api/ai/capabilities"](
@@ -128,11 +130,11 @@ setInterval(() => {}, 1000);
       }
 
       const body = (await response.json()) as {
-        providers?: Array<{
+        providers?: {
           id: string;
           name: string;
-          models?: Array<{ id: string; label: string }>;
-        }>;
+          models?: { id: string; label: string }[];
+        }[];
       };
       const piProvider = body.providers?.find(
         (provider) => provider.name === "pi-sdk"

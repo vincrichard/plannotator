@@ -77,8 +77,9 @@ describe("on/off knob", () => {
   });
 
   test("the opt-out: an off env value or claudeCodeMod false; the env wins over the file", () => {
-    for (const off of ["0", "false", "off", "disabled", " OFF "])
+    for (const off of ["0", "false", "off", "disabled", " OFF "]) {
       expect(resolveClaudeModEnabled(off, null)).toBe(false);
+    }
     expect(resolveClaudeModEnabled(undefined, '{"claudeCodeMod":false}')).toBe(
       false
     );
@@ -247,10 +248,14 @@ describe("inbox reminder switch", () => {
       for (const tool of tools) {
         for (const reminder of reminders) {
           const config: Record<string, unknown> = {};
-          if (tool !== undefined) config.inboxTool = tool;
-          if (reminder !== undefined) config.inboxReminder = reminder;
+          if (tool !== undefined) {
+            config.inboxTool = tool;
+          }
+          if (reminder !== undefined) {
+            config.inboxReminder = reminder;
+          }
           const shared = resolveInboxReminder(
-            config as never,
+            config,
             env === undefined ? {} : { PLANNOTATOR_INBOX_TOOL: env },
             "claude-code"
           );

@@ -57,14 +57,24 @@ export function useFileContents({
     setLoading(enabled);
     setStale(false);
     // Nothing to expand into: the patch is the whole content of the session.
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     const params = new URLSearchParams({ path: filePath });
-    if (oldPath) params.set("oldPath", oldPath);
-    if (reviewBase) params.set("base", reviewBase);
-    if (reviewSnapshotId) params.set("snapshot", reviewSnapshotId);
+    if (oldPath) {
+      params.set("oldPath", oldPath);
+    }
+    if (reviewBase) {
+      params.set("base", reviewBase);
+    }
+    if (reviewSnapshotId) {
+      params.set("snapshot", reviewSnapshotId);
+    }
     fetch(`/api/file-content?${params}`, { signal: controller.signal })
       .then((res) => {
-        if (res.status === 409 && !controller.signal.aborted) setStale(true);
+        if (res.status === 409 && !controller.signal.aborted) {
+          setStale(true);
+        }
         return res.ok ? res.json() : null;
       })
       .then(
@@ -86,9 +96,13 @@ export function useFileContents({
       )
       .catch(() => {}) // Silent fallback — no expansion in demo mode
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+    };
   }, [filePath, oldPath, reviewBase, reviewSnapshotId, enabled, reloadToken]);
 
   return { fileContents, loading, stale };

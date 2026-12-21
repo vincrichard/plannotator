@@ -19,9 +19,11 @@ import {
   SESSION_ASK_TRANSIENT_NOTE,
   SESSION_BRIDGE_PROVIDER_NAME,
   SessionBridgeProvider,
-  type SessionBridge,
-  type SessionBridgeAskRequest,
-  type SessionBridgeSink,
+} from "./session-bridge.ts";
+import type {
+  SessionBridge,
+  SessionBridgeAskRequest,
+  SessionBridgeSink,
 } from "./session-bridge.ts";
 import { SessionManager } from "./session-manager.ts";
 import type { AIContext } from "./types.ts";
@@ -46,14 +48,15 @@ const FEEDBACK_EXPORT_OF_DRAFTS = [
   "---",
 ].join("\n");
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
+  for (const cleanup of cleanups.splice(0)) {
+    cleanup();
+  }
 });
 
 function setup(modes = { turn: true, transient: false }) {
-  const asks: Array<{ req: SessionBridgeAskRequest; sink: SessionBridgeSink }> =
-    [];
+  const asks: { req: SessionBridgeAskRequest; sink: SessionBridgeSink }[] = [];
   const bridge: SessionBridge = {
     host: "claude-code",
     modes,
@@ -69,8 +72,8 @@ function setup(modes = { turn: true, transient: false }) {
     token: TOKEN,
     host: "claude-code",
     modes: bridge.modes,
-    connectTimeoutMs: 2_000,
-    goneAfterMs: 2_000,
+    connectTimeoutMs: 2000,
+    goneAfterMs: 2000,
     resendAfterMs: 50,
   });
   const registry = new ProviderRegistry();
@@ -102,7 +105,7 @@ function setup(modes = { turn: true, transient: false }) {
     deltaFlushMs: 5,
     maxFailures: 2,
     fetch: (async (url: string | URL | Request, init?: RequestInit) =>
-      call(new URL(String(url)).pathname, init ?? {})) as typeof fetch,
+      await call(new URL(String(url)).pathname, init ?? {})) as typeof fetch,
   });
   cleanups.push(() => {
     controller.abort();

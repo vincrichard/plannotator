@@ -45,7 +45,7 @@ test("a link to an attached file opens it beside the thread; an unattached one i
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);

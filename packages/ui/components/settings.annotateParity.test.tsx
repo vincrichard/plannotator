@@ -8,7 +8,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { Settings } from "./settings";
 
@@ -22,22 +23,28 @@ async function setObsidianEnabled(enabled: boolean) {
     'button[role="switch"]'
   );
   if (toggle && (toggle.getAttribute("aria-checked") === "true") !== enabled) {
-    await act(async () => toggle.click());
+    await act(async () => {
+      toggle.click();
+    });
   }
 }
 
 function sidebarTabs(): string[] {
-  return Array.from(
-    document.querySelectorAll<HTMLButtonElement>("nav.hidden button")
-  ).map((b) => b.textContent?.trim() ?? "");
+  return [
+    ...document.querySelectorAll<HTMLButtonElement>("nav.hidden button"),
+  ].map((b) => b.textContent?.trim() ?? "");
 }
 
 async function openTab(label: string) {
-  const tab = Array.from(
-    document.querySelectorAll<HTMLButtonElement>("nav.hidden button")
-  ).find((b) => b.textContent?.trim() === label);
-  if (!tab) throw new Error(`Tab "${label}" did not render`);
-  await act(async () => tab.click());
+  const tab = [
+    ...document.querySelectorAll<HTMLButtonElement>("nav.hidden button"),
+  ].find((b) => b.textContent?.trim() === label);
+  if (!tab) {
+    throw new Error(`Tab "${label}" did not render`);
+  }
+  await act(async () => {
+    tab.click();
+  });
 }
 
 async function mountSettings(
@@ -47,7 +54,7 @@ async function mountSettings(
   annotateParity = mode === "annotate"
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(
@@ -66,11 +73,17 @@ async function mountSettings(
 describe("Settings annotate/plan parity", () => {
   afterEach(async () => {
     const mounted = root;
-    if (mounted) await act(async () => mounted.unmount());
+    if (mounted) {
+      await act(async () => {
+        mounted.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
-    if (hasDom) document.body.replaceChildren();
+    if (hasDom) {
+      document.body.replaceChildren();
+    }
   });
 
   test.skipIf(!hasDom)(
@@ -109,7 +122,7 @@ describe("Settings annotate/plan parity", () => {
       }
       // ...and the agent-switch row it always showed.
       expect(
-        Array.from(document.querySelectorAll("option")).some(
+        [...document.querySelectorAll("option")].some(
           (o) => o.value === "disabled"
         )
       ).toBe(true);
@@ -144,7 +157,9 @@ describe("Settings annotate/plan parity", () => {
         'button[role="switch"]'
       ).length;
       const annotateSelects = document.querySelectorAll("select").length;
-      await act(async () => root?.unmount());
+      await act(async () => {
+        root?.unmount();
+      });
       root = null;
       host?.remove();
 
@@ -165,24 +180,26 @@ describe("Settings annotate/plan parity", () => {
       await mountSettings("annotate");
       await openTab("Obsidian");
       await setObsidianEnabled(true);
-      const annotateSwitches = Array.from(
-        document.querySelectorAll('button[role="switch"]')
-      );
+      const annotateSwitches = [
+        ...document.querySelectorAll('button[role="switch"]'),
+      ];
       // Deliberately pinned (owner decision): the switch is shared with plan
       // review, whose approve auto-saves to the same app, so annotate must say so.
       const annotateCopy = document.body.textContent ?? "";
       expect(annotateCopy).toContain("approved plan");
       expect(annotateCopy).not.toContain("Plans saved to");
-      await act(async () => root?.unmount());
+      await act(async () => {
+        root?.unmount();
+      });
       root = null;
       host?.remove();
 
       await mountSettings("plan");
       await openTab("Obsidian");
       await setObsidianEnabled(true);
-      const planSwitches = Array.from(
-        document.querySelectorAll('button[role="switch"]')
-      );
+      const planSwitches = [
+        ...document.querySelectorAll('button[role="switch"]'),
+      ];
       await setObsidianEnabled(false);
       // enabled + vault browser in annotate; enabled + auto-save + vault browser in plan.
       expect(annotateSwitches.length).toBe(2);
@@ -194,17 +211,19 @@ describe("Settings annotate/plan parity", () => {
     "OpenCode agent switching applies to plan approval only",
     async () => {
       await mountSettings("annotate", "opencode");
-      const annotateHasSwitch = Array.from(
-        document.querySelectorAll("option")
-      ).some((o) => o.value === "disabled");
-      await act(async () => root?.unmount());
+      const annotateHasSwitch = [...document.querySelectorAll("option")].some(
+        (o) => o.value === "disabled"
+      );
+      await act(async () => {
+        root?.unmount();
+      });
       root = null;
       host?.remove();
 
       await mountSettings("plan", "opencode");
-      const planHasSwitch = Array.from(
-        document.querySelectorAll("option")
-      ).some((o) => o.value === "disabled");
+      const planHasSwitch = [...document.querySelectorAll("option")].some(
+        (o) => o.value === "disabled"
+      );
       expect(annotateHasSwitch).toBe(false);
       expect(planHasSwitch).toBe(true);
     }

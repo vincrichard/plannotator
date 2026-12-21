@@ -1,16 +1,16 @@
-export type AnnotateFeedbackTarget = {
+export interface AnnotateFeedbackTarget {
   /** "Files" names every file of a review of several files. */
   fileHeader: "File" | "Folder" | "Files";
   filePath: string;
-};
+}
 
-export type AgentTerminalDeliveryRecord = {
+export interface AgentTerminalDeliveryRecord {
   terminalSessionId: number;
   feedbackKey: string;
   targetPath: string | null;
-};
+}
 
-export type TerminalAskPromptParams = {
+export interface TerminalAskPromptParams {
   scopedQuestion: string;
   documentPath: string;
   /** The reviewer's unsubmitted annotations as a plain list
@@ -22,13 +22,13 @@ export type TerminalAskPromptParams = {
     label: string;
     content: string;
   } | null;
-};
+}
 
 export function textKey(value: string): string {
-  let hash = 0x811c9dc5;
+  let hash = 0x81_1c_9d_c5;
   for (let i = 0; i < value.length; i += 1) {
     hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
+    hash = Math.imul(hash, 0x01_00_01_93);
   }
   return `${value.length}:${(hash >>> 0).toString(16).padStart(8, "0")}`;
 }
@@ -81,9 +81,11 @@ const ASK_DRAFTS_END_LOOKALIKE =
   /\[\s*end\s+of\s+(?:the\s+)?draft\s+annotations?\b[^\]\n]*\]/gi;
 
 function terminalDraftBlock(draftAnnotations: string | undefined): string {
-  if (draftAnnotations === undefined) return "";
+  if (draftAnnotations === undefined) {
+    return "";
+  }
   const list = draftAnnotations
-    .replace(ASK_DRAFTS_END_LOOKALIKE, "(quoted: end of draft annotations)")
+    .replaceAll(ASK_DRAFTS_END_LOOKALIKE, "(quoted: end of draft annotations)")
     .trim();
   return list
     ? [ASK_DRAFTS_LABEL, list, ASK_DRAFTS_END].join("\n")

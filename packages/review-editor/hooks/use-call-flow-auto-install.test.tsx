@@ -7,7 +7,8 @@ import type {
   CallFlowInstallStatus,
 } from "@plannotator/shared/call-flow-types";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useCallFlowAutoInstall } from "./use-call-flow-auto-install";
 import { useCallFlowInstall } from "./use-call-flow-install";
@@ -56,13 +57,13 @@ function Harness({
       <span data-state>{install.status.state}</span>
       <button
         type="button"
-        onClick={() =>
+        onClick={() => {
           install.start(
             install.status.state === "error"
               ? install.status.languageIds
               : undefined
-          )
-        }
+          );
+        }}
       >
         Retry
       </button>
@@ -78,7 +79,7 @@ async function render(
 ) {
   if (!host) {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
@@ -96,7 +97,9 @@ async function render(
 
 async function waitFor(predicate: () => boolean, label: string) {
   for (let attempt = 0; attempt < 300; attempt++) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
     await act(async () => {
       await Bun.sleep(5);
     });
@@ -113,7 +116,9 @@ function jsonResponse(payload: CallFlowInstallStatus): Response {
 
 afterEach(async () => {
   globalThis.fetch = originalFetch;
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -259,7 +264,7 @@ describe("useCallFlowAutoInstall", () => {
   test.skipIf(!hasDom)(
     "attempts a newly required target after an earlier target fails",
     async () => {
-      const bodies: Array<{ languageIds: CallFlowLanguageId[] }> = [];
+      const bodies: { languageIds: CallFlowLanguageId[] }[] = [];
       globalThis.fetch = async (_input, init) => {
         const body = JSON.parse(String(init?.body)) as {
           languageIds: CallFlowLanguageId[];
@@ -303,7 +308,7 @@ describe("useCallFlowAutoInstall", () => {
   test.skipIf(!hasDom)(
     "filters a failed target out of a mixed plan and starts only the new target",
     async () => {
-      const bodies: Array<{ languageIds: CallFlowLanguageId[] }> = [];
+      const bodies: { languageIds: CallFlowLanguageId[] }[] = [];
       globalThis.fetch = async (_input, init) => {
         const body = JSON.parse(String(init?.body)) as {
           languageIds: CallFlowLanguageId[];
@@ -339,7 +344,7 @@ describe("useCallFlowAutoInstall", () => {
   test.skipIf(!hasDom)(
     "gives a queued target its own attempt when an earlier pack in the flight fails",
     async () => {
-      const bodies: Array<{ languageIds: CallFlowLanguageId[] }> = [];
+      const bodies: { languageIds: CallFlowLanguageId[] }[] = [];
       globalThis.fetch = async (_input, init) => {
         const body = JSON.parse(String(init?.body)) as {
           languageIds: CallFlowLanguageId[];

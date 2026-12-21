@@ -30,7 +30,9 @@ function SafeHtml({
 }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!ref.current) return;
+    if (!ref.current) {
+      return;
+    }
     const imgs = ref.current.querySelectorAll("img");
     imgs.forEach((img) => {
       img.onerror = () => {
@@ -61,11 +63,13 @@ function parseLoneVideoLink(
   content: string
 ): { url: string; label: string } | null {
   const t = content.trim();
-  const md = t.match(/^\[([^\]]*)\]\(([^)\s]+)\)$/);
-  if (md && VIDEO_EXT_RE.test(md[2]))
+  const md = /^\[([^\]]*)\]\(([^)\s]+)\)$/.exec(t);
+  if (md && VIDEO_EXT_RE.test(md[2])) {
     return { url: md[2], label: md[1] || md[2] };
-  if (/^https?:\/\/\S+$/.test(t) && VIDEO_EXT_RE.test(t))
+  }
+  if (/^https?:\/\/\S+$/.test(t) && VIDEO_EXT_RE.test(t)) {
     return { url: t, label: t };
+  }
   return null;
 }
 
@@ -93,7 +97,9 @@ export function MarkdownBody({
  *  MAX_QUOTE_DEPTH nested quotes the rest is text (a PR comment can nest
  *  `>` thousands deep, and each level recurses). */
 function quoteBlocks(content: string, depth: number): Block[] | null {
-  if (depth + 1 >= MAX_QUOTE_DEPTH) return null;
+  if (depth + 1 >= MAX_QUOTE_DEPTH) {
+    return null;
+  }
   const inner = parseQuoteBody(content);
   return isProseQuote(inner) ? null : inner;
 }
@@ -119,7 +125,7 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
           </Tag>
         );
       }
-      case "code":
+      case "code": {
         return (
           <pre
             key={block.id}
@@ -128,7 +134,8 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
             <code>{block.content}</code>
           </pre>
         );
-      case "list-item":
+      }
+      case "list-item": {
         return (
           <div
             key={block.id}
@@ -136,11 +143,12 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
             style={{ paddingLeft: (block.level ?? 0) * 12 }}
           >
             <span className="text-muted-foreground shrink-0">
-              {block.checked !== undefined ? (block.checked ? "☑" : "☐") : "•"}
+              {block.checked === undefined ? "•" : block.checked ? "☑" : "☐"}
             </span>
             <span>{renderContent(block.content)}</span>
           </div>
         );
+      }
       case "blockquote": {
         const inner = block.alertKind
           ? null
@@ -160,11 +168,14 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
           </blockquote>
         );
       }
-      case "hr":
+      case "hr": {
         return <hr key={block.id} className="border-border/50" />;
+      }
       case "table": {
         const { headers, rows } = parseTableContent(block.content);
-        if (!headers.length) return null;
+        if (!headers.length) {
+          return null;
+        }
         return (
           <div key={block.id} className="overflow-x-auto">
             <table className="min-w-full border-collapse">
@@ -196,7 +207,9 @@ function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {
         );
       }
       default: {
-        if (!block.content) return null;
+        if (!block.content) {
+          return null;
+        }
         // A paragraph that is just a link to a video file → inline player
         const video = parseLoneVideoLink(block.content);
         if (video) {

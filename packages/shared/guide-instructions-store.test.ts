@@ -30,8 +30,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (priorDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = priorDataDir;
+  if (priorDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = priorDataDir;
+  }
   rmSync(dir, { recursive: true, force: true });
 });
 

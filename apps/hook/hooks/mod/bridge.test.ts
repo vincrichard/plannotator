@@ -5,16 +5,15 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import {
-  createPullSessionBridge,
-  type PullSessionBridge,
-} from "../../../../packages/ai/session-bridge-pull.ts";
+import { createPullSessionBridge } from "../../../../packages/ai/session-bridge-pull.ts";
+import type { PullSessionBridge } from "../../../../packages/ai/session-bridge-pull.ts";
 import {
   createBridge,
   TAKEN_OVER_INTERRUPT_TEXT,
   takenOverFallback,
 } from "./bridge";
-import { fakeHost, type FakeHost } from "./testing/fake-host";
+import { fakeHost } from "./testing/fake-host";
+import type { FakeHost } from "./testing/fake-host";
 import { TAKEN_OVER_BY_PERSON_TEXT, TurnTracker } from "./turns";
 
 const TOKEN = "k".repeat(64);
@@ -43,7 +42,9 @@ function wire(
         body: JSON.stringify(body),
       })
     );
-    if (!response) return { status: 404, ok: false, text: "" };
+    if (!response) {
+      return { status: 404, ok: false, text: "" };
+    }
     let text = await response.text();
     if (options.olderServer && url.endsWith("/poll")) {
       // A server from before the `features` advert.
@@ -54,10 +55,12 @@ function wire(
   };
 }
 
-async function until(check: () => boolean, ms = 3_000) {
+async function until(check: () => boolean, ms = 3000) {
   const deadline = Date.now() + ms;
   while (!check()) {
-    if (Date.now() > deadline) throw new Error("timed out");
+    if (Date.now() > deadline) {
+      throw new Error("timed out");
+    }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
@@ -382,15 +385,18 @@ describe("how a bridge loop ends", () => {
     const host = fakeHost();
     let polls = 0;
     host.onFetch = (url) => {
-      if (url !== POLL) return { status: 200, ok: true, text: "{}" };
+      if (url !== POLL) {
+        return { status: 200, ok: true, text: "{}" };
+      }
       polls += 1;
       // The first poll is answered; then the server goes silent ($.http.fetch gives up).
-      if (polls === 1)
+      if (polls === 1) {
         return {
           status: 200,
           ok: true,
           text: JSON.stringify({ commands: [] }),
         };
+      }
       throw new Error("The operation timed out.");
     };
     expect(await client(host).run()).toEqual({
@@ -420,7 +426,9 @@ describe("how a bridge loop ends", () => {
     const host = fakeHost();
     const pollTimes: number[] = [];
     host.onFetch = (url) => {
-      if (url !== POLL) return { status: 200, ok: true, text: "{}" };
+      if (url !== POLL) {
+        return { status: 200, ok: true, text: "{}" };
+      }
       pollTimes.push(host.clock);
       // Superseded twice (another client polls this server), then the server closes.
       const body =
@@ -435,7 +443,7 @@ describe("how a bridge loop ends", () => {
     });
     expect(pollTimes).toHaveLength(3);
     for (const [index, time] of pollTimes.slice(1).entries()) {
-      const gap = time - (pollTimes[index] as number);
+      const gap = time - pollTimes[index];
       expect(gap).toBeGreaterThanOrEqual(10_000);
       expect(gap).toBeLessThanOrEqual(15_000);
     }

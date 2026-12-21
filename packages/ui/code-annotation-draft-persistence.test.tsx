@@ -25,9 +25,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   saveDraft,
@@ -86,9 +86,9 @@ function installFetchShim() {
           : new Response(
               JSON.stringify({
                 found: false,
-                ...(getDraftGeneration(DRAFT_KEY) !== null
-                  ? { draftGeneration: getDraftGeneration(DRAFT_KEY) }
-                  : {}),
+                ...(getDraftGeneration(DRAFT_KEY) === null
+                  ? {}
+                  : { draftGeneration: getDraftGeneration(DRAFT_KEY) }),
               }),
               { status: 404, headers: { "Content-Type": "application/json" } }
             );
@@ -115,7 +115,9 @@ function installFetchShim() {
 }
 
 beforeAll(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   dataDir = mkdtempSync(join(tmpdir(), "plannotator-code-draft-test-"));
   prevDataDirEnv = process.env.PLANNOTATOR_DATA_DIR;
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
@@ -123,15 +125,22 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   globalThis.fetch = realFetch;
-  if (prevDataDirEnv === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = prevDataDirEnv;
+  if (prevDataDirEnv === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = prevDataDirEnv;
+  }
   rmSync(dataDir, { recursive: true, force: true });
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   deleteDraft(DRAFT_KEY);
   draftCalls.length = 0;
 });
@@ -169,11 +178,13 @@ interface Session {
 }
 
 const tick = (ms: number) =>
-  act(async () => new Promise((r) => setTimeout(r, ms)));
+  act(async () => {
+    await new Promise((r) => setTimeout(r, ms));
+  });
 
 async function mountSession(opts: HookOptions): Promise<Session> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
   let root: Root;
   await act(async () => {
@@ -211,15 +222,15 @@ describe("code-review annotation draft persistence", () => {
         ts: Date.now(),
       });
       const s = await mountSession(options({ persistViewedFiles: false }));
-      expect(s.result.current!.draftBanner).toBeNull();
+      expect(s.result.current.draftBanner).toBeNull();
       await s.rerender(options({ persistViewedFiles: true }));
-      expect(s.result.current!.draftBanner?.viewedCount).toBe(1);
+      expect(s.result.current.draftBanner?.viewedCount).toBe(1);
       let restored: ReturnType<HookResult["restoreDraft"]>;
       await act(async () => {
-        restored = s.result.current!.restoreDraft();
+        restored = s.result.current.restoreDraft();
       });
-      expect(restored!.viewedFiles).toEqual(["a.ts"]);
-      expect(restored!.autoViewSuppressed).toEqual(["b.ts"]);
+      expect(restored.viewedFiles).toEqual(["a.ts"]);
+      expect(restored.autoViewSuppressed).toEqual(["b.ts"]);
       await s.unmount();
     }
   );
@@ -234,14 +245,14 @@ describe("code-review annotation draft persistence", () => {
         ts: Date.now(),
       });
       const s = await mountSession(options({ persistViewedFiles: false }));
-      expect(s.result.current!.draftBanner?.viewedCount).toBe(0);
+      expect(s.result.current.draftBanner?.viewedCount).toBe(0);
       let restored: ReturnType<HookResult["restoreDraft"]>;
       await act(async () => {
-        restored = s.result.current!.restoreDraft();
+        restored = s.result.current.restoreDraft();
       });
-      expect(restored!.annotations).toHaveLength(1);
-      expect(restored!.viewedFiles).toEqual([]);
-      expect(restored!.autoViewSuppressed).toEqual([]);
+      expect(restored.annotations).toHaveLength(1);
+      expect(restored.viewedFiles).toEqual([]);
+      expect(restored.autoViewSuppressed).toEqual([]);
       await s.rerender(
         options({
           persistViewedFiles: false,
@@ -272,7 +283,7 @@ describe("code-review annotation draft persistence", () => {
         codeAnnotations?: unknown[];
       } | null;
       expect(afterSave).not.toBeNull();
-      expect(afterSave!.codeAnnotations).toHaveLength(1);
+      expect(afterSave.codeAnnotations).toHaveLength(1);
 
       // User deletes the last annotation -> list empty. Pre-fix the autosave
       // skipped, leaving the stale draft on disk; now it must delete it.
@@ -283,7 +294,7 @@ describe("code-review annotation draft persistence", () => {
 
       // Session 2: fresh page -> no draft on disk -> no recovery banner.
       const s2 = await mountSession(options());
-      expect(s2.result.current!.draftBanner).toBeNull();
+      expect(s2.result.current.draftBanner).toBeNull();
       await s2.unmount();
     }
   );
@@ -332,7 +343,7 @@ describe("code-review annotation draft persistence", () => {
       // empty-state autosave must NOT fire a delete (the guard keys on having had
       // annotations this session, which we haven't).
       const s = await mountSession(options());
-      expect(s.result.current!.draftBanner).toEqual({
+      expect(s.result.current.draftBanner).toEqual({
         count: 1,
         viewedCount: 0,
         timeAgo: "just now",
@@ -348,7 +359,7 @@ describe("code-review annotation draft persistence", () => {
         codeAnnotations?: unknown[];
       } | null;
       expect(stillThere).not.toBeNull();
-      expect(stillThere!.codeAnnotations).toHaveLength(1);
+      expect(stillThere.codeAnnotations).toHaveLength(1);
       await s.unmount();
     }
   );
@@ -372,7 +383,7 @@ describe("code-review annotation draft persistence", () => {
       const saved = loadDraft(DRAFT_KEY) as {
         autoViewSuppressed?: string[];
       } | null;
-      expect(saved!.autoViewSuppressed).toEqual(["src/b.ts"]);
+      expect(saved.autoViewSuppressed).toEqual(["src/b.ts"]);
       await s1.unmount();
 
       const s2 = await mountSession(options());
@@ -380,7 +391,7 @@ describe("code-review annotation draft persistence", () => {
       let restoredSuppressed: string[] = [];
       await act(async () => {
         restoredSuppressed =
-          s2.result.current!.restoreDraft().autoViewSuppressed;
+          s2.result.current.restoreDraft().autoViewSuppressed;
       });
       expect(restoredSuppressed).toEqual(["src/b.ts"]);
       await s2.unmount();
@@ -399,7 +410,7 @@ describe("code-review annotation draft persistence", () => {
         autoViewSuppressed: [] as string[],
       };
       await act(async () => {
-        restored = s3.result.current!.restoreDraft();
+        restored = s3.result.current.restoreDraft();
       });
       expect(restored.viewedFiles).toEqual(["src/a.ts"]);
       expect(restored.autoViewSuppressed).toEqual([]);
@@ -442,13 +453,13 @@ describe("PR draft served for a changed patch (#1590)", () => {
         patchChanged: true,
       });
       const s = await mountSession(options());
-      expect(s.result.current!.draftBanner).not.toBeNull();
+      expect(s.result.current.draftBanner).not.toBeNull();
       let restored: ReturnType<HookResult["restoreDraft"]> | null = null;
       await act(async () => {
-        restored = s.result.current!.restoreDraft();
+        restored = s.result.current.restoreDraft();
       });
-      expect(restored!.patchChanged).toBe(true);
-      expect(restored!.annotations).toHaveLength(1);
+      expect(restored.patchChanged).toBe(true);
+      expect(restored.annotations).toHaveLength(1);
       await s.unmount();
 
       deleteDraft(DRAFT_KEY);
@@ -460,9 +471,9 @@ describe("PR draft served for a changed patch (#1590)", () => {
       const s2 = await mountSession(options());
       let plain: ReturnType<HookResult["restoreDraft"]> | null = null;
       await act(async () => {
-        plain = s2.result.current!.restoreDraft();
+        plain = s2.result.current.restoreDraft();
       });
-      expect(plain!.patchChanged).toBe(false);
+      expect(plain.patchChanged).toBe(false);
       await s2.unmount();
     }
   );
@@ -491,7 +502,7 @@ describe("in-place switch onto another draft target (#1590)", () => {
     extra: Partial<HookOptions> = {}
   ): Promise<Host> {
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const resultRef: { current: HookResult | null } = { current: null };
     const control: {
       setAnnotations?: React.Dispatch<React.SetStateAction<CodeAnnotation[]>>;
@@ -509,8 +520,9 @@ describe("in-place switch onto another draft target (#1590)", () => {
         options({
           annotations,
           viewedFiles,
-          onDraftTargetMerge: (items) =>
-            setAnnotations((prev) => [...prev, ...items.annotations]),
+          onDraftTargetMerge: (items) => {
+            setAnnotations((prev) => [...prev, ...items.annotations]);
+          },
           ...extra,
         })
       );
@@ -527,17 +539,17 @@ describe("in-place switch onto another draft target (#1590)", () => {
       ids: () => control.annotations.map((a) => a.id),
       setAnnotations: async (next) => {
         await act(async () => {
-          control.setAnnotations!(next);
+          control.setAnnotations(next);
         });
       },
       setViewed: async (next) => {
         await act(async () => {
-          control.setViewed!(next);
+          control.setViewed(next);
         });
       },
       adopt: async (state) => {
         await act(async () => {
-          resultRef.current!.adoptDraftTarget(state);
+          resultRef.current.adoptDraftTarget(state);
         });
       },
       unmount: async () => {
@@ -553,7 +565,7 @@ describe("in-place switch onto another draft target (#1590)", () => {
     (
       (
         loadDraft(DRAFT_KEY) as {
-          codeAnnotations?: Array<{ id: string }>;
+          codeAnnotations?: { id: string }[];
         } | null
       )?.codeAnnotations ?? []
     ).map((a) => a.id);
@@ -574,7 +586,7 @@ describe("in-place switch onto another draft target (#1590)", () => {
       await tick(DEBOUNCE_WAIT_MS);
       const saved = loadDraft(DRAFT_KEY) as { draftGeneration?: number } | null;
       expect(diskIds()).toEqual(["new-after-switch"]);
-      expect(saved!.draftGeneration!).toBeGreaterThan(40);
+      expect(saved.draftGeneration).toBeGreaterThan(40);
       await h.unmount();
     }
   );
@@ -593,7 +605,7 @@ describe("in-place switch onto another draft target (#1590)", () => {
       await tick(DEBOUNCE_WAIT_MS);
       expect(h.ids()).toEqual(["mine", "waiting-on-b"]);
       expect(diskIds()).toEqual(["mine", "waiting-on-b"]);
-      expect(h.result.current!.draftBanner).toBeNull();
+      expect(h.result.current.draftBanner).toBeNull();
       // Nothing is left waiting: later edits keep saving.
       await h.setAnnotations([ann("mine"), ann("waiting-on-b"), ann("later")]);
       await tick(DEBOUNCE_WAIT_MS);
@@ -658,11 +670,11 @@ describe("in-place switch onto another draft target (#1590)", () => {
         ts: Date.now(),
       });
       await act(async () => {
-        s.result.current!.adoptDraftTarget({ found: true, draftGeneration: 3 });
+        s.result.current.adoptDraftTarget({ found: true, draftGeneration: 3 });
       });
       await tick(0);
       expect(merges).toBe(0);
-      expect(s.result.current!.draftBanner).toBeNull();
+      expect(s.result.current.draftBanner).toBeNull();
       await s.unmount();
     }
   );
@@ -671,17 +683,18 @@ describe("in-place switch onto another draft target (#1590)", () => {
     // A transport whose loads resolve only when the test says so, so a slow
     // B load can be made to land after the switch to C.
     function deferredTransport() {
-      const loads: Array<
-        (v: { data: unknown; generation: number | null }) => void
-      > = [];
-      const saves: Array<{ codeAnnotations?: Array<{ id: string }> }> = [];
+      const loads: ((v: {
+        data: unknown;
+        generation: number | null;
+      }) => void)[] = [];
+      const saves: { codeAnnotations?: { id: string }[] }[] = [];
       setDraftTransport({
         load: () =>
           new Promise((resolve) => {
             loads.push(resolve);
           }),
         save: async (body) => {
-          saves.push(body as { codeAnnotations?: Array<{ id: string }> });
+          saves.push(body);
         },
         remove: async () => {},
       });
@@ -721,7 +734,7 @@ describe("in-place switch onto another draft target (#1590)", () => {
         });
         await tick(0);
         expect(h.ids()).toEqual(["mine", "on-c"]);
-        expect(h.result.current!.draftBanner).toBeNull();
+        expect(h.result.current.draftBanner).toBeNull();
         await h.unmount();
       }
     );
@@ -735,7 +748,7 @@ describe("in-place switch onto another draft target (#1590)", () => {
         await tick(0);
         await h.adopt({ found: true, draftGeneration: 5 }); // B
         await h.adopt({ found: true, draftGeneration: 7 }); // C
-        const [bLoad, cLoad] = [t.loads.shift()!, t.loads.shift()!];
+        const [bLoad, cLoad] = [t.loads.shift(), t.loads.shift()];
         await act(async () => {
           cLoad({
             data: { codeAnnotations: [ann("on-c")], draftGeneration: 7, ts: 1 },
@@ -765,22 +778,27 @@ describe("in-place switch onto another draft target (#1590)", () => {
     // A transport whose target loads follow a script: each entry answers one
     // load call ('fail' rejects, 'hang' never settles, otherwise resolves).
     function scriptedTransport(
-      script: Array<"fail" | "hang" | { data: unknown }>
+      script: ("fail" | "hang" | { data: unknown })[]
     ) {
-      const saves: Array<{ codeAnnotations?: Array<{ id: string }> }> = [];
+      const saves: { codeAnnotations?: { id: string }[] }[] = [];
       let calls = 0;
       setDraftTransport({
         load: () => {
           calls += 1;
-          if (calls === 1)
-            return Promise.resolve({ data: null, generation: null }); // page-load GET
+          if (calls === 1) {
+            return Promise.resolve({ data: null, generation: null });
+          } // page-load GET
           const step = script.shift() ?? "fail";
-          if (step === "fail") return Promise.reject(new Error("offline"));
-          if (step === "hang") return new Promise(() => {});
+          if (step === "fail") {
+            return Promise.reject(new Error("offline"));
+          }
+          if (step === "hang") {
+            return new Promise(() => {});
+          }
           return Promise.resolve({ data: step.data, generation: null });
         },
         save: async (body) => {
-          saves.push(body as { codeAnnotations?: Array<{ id: string }> });
+          saves.push(body);
         },
         remove: async () => {},
       });
@@ -891,7 +909,7 @@ test.skipIf(!hasDom)(
       remove: async () => {},
     });
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
     let result!: HookResult;
     let restore!: () => void;
@@ -902,31 +920,38 @@ test.skipIf(!hasDom)(
       );
       result = useCodeAnnotationDraft(options({ annotations }));
       React.useEffect(() => {
-        if (result.initialDraftChecked && !result.draftBanner)
+        if (result.initialDraftChecked && !result.draftBanner) {
           setAnnotations((previous) =>
             previous.some((annotation) => annotation.id === converted.id)
               ? previous
               : [...previous, converted]
           );
+        }
       }, [result.initialDraftChecked, result.draftBanner]);
-      restore = () => setAnnotations(result.restoreDraft().annotations);
+      restore = () => {
+        setAnnotations(result.restoreDraft().annotations);
+      };
       return null;
     }
     try {
-      await act(async () => root.render(<RecoveryHost />));
+      await act(async () => {
+        root.render(<RecoveryHost />);
+      });
       await tick(DEBOUNCE_WAIT_MS);
       expect(result.initialDraftChecked).toBe(false);
       expect(saves).toHaveLength(0);
-      await act(async () =>
+      await act(async () => {
         finishLoad({
           data: { codeAnnotations: [ANNOTATION], ts: Date.now() },
           generation: 0,
-        })
-      );
+        });
+      });
       await tick(DEBOUNCE_WAIT_MS);
       expect(result.draftBanner?.count).toBe(1);
       expect(saves).toHaveLength(0);
-      await act(async () => restore());
+      await act(async () => {
+        restore();
+      });
       await tick(DEBOUNCE_WAIT_MS);
       expect(
         (
@@ -934,7 +959,9 @@ test.skipIf(!hasDom)(
         ).codeAnnotations.map((annotation) => annotation.id)
       ).toEqual([ANNOTATION.id, converted.id]);
     } finally {
-      await act(async () => root.unmount());
+      await act(async () => {
+        root.unmount();
+      });
       host.remove();
       resetDraftTransport();
     }

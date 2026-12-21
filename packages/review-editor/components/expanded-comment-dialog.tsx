@@ -84,7 +84,9 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
   });
 
   const handleAskAI = async () => {
-    if (!askAIEnabled) return;
+    if (!askAIEnabled) {
+      return;
+    }
     setSendingQuestion(true);
     try {
       await onAskAI?.(commentText.trim());
@@ -106,7 +108,9 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
           details.cancel();
           return;
         }
-        if (!open) onCollapse();
+        if (!open) {
+          onCollapse();
+        }
       }}
     >
       <Dialog.Portal>
@@ -173,7 +177,9 @@ export const ExpandedCommentDialog: React.FC<ExpandedCommentDialogProps> = ({
                 data-pn-mobile-editable="true"
                 ref={textareaRef}
                 value={commentText}
-                onChange={(event) => setCommentText(event.target.value)}
+                onChange={(event) => {
+                  setCommentText(event.target.value);
+                }}
                 placeholder="Leave feedback..."
                 className="bg-muted placeholder:text-muted-foreground h-full max-h-full min-h-0 w-full resize-y rounded-lg border-0 px-3 py-2 text-sm leading-relaxed focus:outline-none"
               />

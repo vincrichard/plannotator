@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -86,8 +87,9 @@ let host: HTMLElement | null = null;
 function stubFetch(session: Session): typeof fetch {
   return async (input) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://"))
+    if (rawUrl.startsWith("https://")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
     if (url.pathname === "/api/plan") {
       return Response.json({
@@ -110,12 +112,16 @@ function stubFetch(session: Session): typeof fetch {
           : {}),
       });
     }
-    if (url.pathname === "/api/archive/plans")
+    if (url.pathname === "/api/archive/plans") {
       return Response.json({ plans: [] });
+    }
     if (url.pathname === "/api/ai/capabilities") {
-      if (capabilitiesGate) await capabilitiesGate;
-      if (session.ai === "off")
+      if (capabilitiesGate) {
+        await capabilitiesGate;
+      }
+      if (session.ai === "off") {
         return Response.json({ available: false, providers: [] });
+      }
       const providers =
         session.ai === "bridge"
           ? [sessionBridge(session.origin, "ready")]
@@ -132,14 +138,15 @@ function stubFetch(session: Session): typeof fetch {
       decisions.push(url.pathname);
       return Response.json({ ok: true });
     }
-    if (url.pathname === "/api/draft")
+    if (url.pathname === "/api/draft") {
       return Response.json({ error: "Not found" }, { status: 404 });
+    }
     return Response.json({});
   };
 }
 
 function useCompactTouchMedia(): void {
-  window.matchMedia = ((query: string): MediaQueryList => ({
+  window.matchMedia = (query: string): MediaQueryList => ({
     matches: query.includes("max-width") || query.includes("pointer: coarse"),
     media: query,
     onchange: null,
@@ -148,7 +155,7 @@ function useCompactTouchMedia(): void {
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true,
-  })) as typeof window.matchMedia;
+  });
 }
 
 async function settle(): Promise<void> {
@@ -160,9 +167,9 @@ async function settle(): Promise<void> {
 async function mountApp(session: Session): Promise<void> {
   globalThis.fetch = stubFetch(session);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
@@ -175,22 +182,30 @@ async function mountApp(session: Session): Promise<void> {
     await settle();
   }
   // Capabilities land after the plan; give them a few ticks.
-  for (let attempt = 0; attempt < 10; attempt += 1) await settle();
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await settle();
+  }
 }
 
 async function unmountApp(): Promise<void> {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 }
 
 function gotIt(selector: string): HTMLButtonElement {
-  const button = Array.from(
-    document.querySelectorAll<HTMLButtonElement>(`${selector} button`)
-  ).find((candidate) => candidate.textContent?.trim() === "Got it");
-  if (!button) throw new Error("Dismiss action did not render");
+  const button = [
+    ...document.querySelectorAll<HTMLButtonElement>(`${selector} button`),
+  ].find((candidate) => candidate.textContent?.trim() === "Got it");
+  if (!button) {
+    throw new Error("Dismiss action did not render");
+  }
   return button;
 }
 
@@ -213,7 +228,9 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     await unmountApp();
     globalThis.fetch = originalFetch;
     globalThis.EventSource = originalEventSource;
-    if (originalMatchMedia) window.matchMedia = originalMatchMedia;
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    }
     storageModule?.resetStorageBackend();
     memory.clear();
   });
@@ -230,7 +247,9 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     ).not.toBeNull();
     expect(memory.has(ASK_KEY)).toBe(false);
 
-    await act(async () => gotIt(DIALOG).click());
+    await act(async () => {
+      gotIt(DIALOG).click();
+    });
     expect(document.querySelector(DIALOG)).toBeNull();
     expect(memory.get(ASK_KEY)).toBe("1");
 
@@ -282,7 +301,9 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     await act(async () => {
       answerCapabilities();
     });
-    for (let attempt = 0; attempt < 10; attempt += 1) await settle();
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await settle();
+    }
 
     expect(document.querySelector(DIALOG)).toBeNull();
     // Deferred, not spent: a later load may show it.
@@ -306,7 +327,9 @@ describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
     expect(document.querySelector(TERMINAL_TOOLS_DIALOG)).not.toBeNull();
     expect(document.querySelector(DIALOG)).toBeNull();
 
-    await act(async () => gotIt(TERMINAL_TOOLS_DIALOG).click());
+    await act(async () => {
+      gotIt(TERMINAL_TOOLS_DIALOG).click();
+    });
     await settle();
     // Not back to back on the same load.
     expect(document.querySelector(DIALOG)).toBeNull();

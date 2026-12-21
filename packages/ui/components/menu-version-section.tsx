@@ -8,7 +8,9 @@ import { requestUpdateNow } from "../utils/update-notice";
 
 /** The command when the server sent none (an advert always carries one). */
 function fallbackCommand(origin?: Origin | null, isWSL = false): string {
-  if (origin === "pi") return "pi update --extensions";
+  if (origin === "pi") {
+    return "pi update --extensions";
+  }
   return isWindows && !isWSL
     ? "irm https://plannotator.ai/install.ps1 | iex"
     : "curl -fsSL https://plannotator.ai/install.sh | bash";
@@ -45,7 +47,9 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
   const handleCopy = async () => {
     if (await copyTextToClipboard(command)) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => {
+        setCopied(false);
+      }, 2000);
     }
   };
 
@@ -76,7 +80,7 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
           {hasUpdate && (
             <>
               <span className="text-foreground font-medium">
-                {updateInfo!.latestVersion} is available
+                {updateInfo.latestVersion} is available
               </span>
               <span className="text-muted-foreground/40">·</span>
             </>
@@ -84,7 +88,7 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
           <a
             href={
               hasUpdate
-                ? updateInfo!.releaseUrl
+                ? updateInfo.releaseUrl
                 : "https://github.com/backnotprop/plannotator/releases"
             }
             target="_blank"
@@ -108,14 +112,14 @@ export const MenuVersionSection: React.FC<MenuVersionSectionProps> = ({
                 {copied ? "Copied" : "Copy"}
               </button>
             </div>
-            {updateInfo!.action === "script" && (
+            {updateInfo.action === "script" && (
               <button
                 onClick={handleUpdate}
                 disabled={updating === "starting" || updating === "started"}
                 className="bg-primary text-primary-foreground mt-1 w-full rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
               >
                 {updating === "started"
-                  ? `Updating to ${updateInfo!.latestVersion}…`
+                  ? `Updating to ${updateInfo.latestVersion}…`
                   : updating === "starting"
                     ? "Starting…"
                     : "Update now"}

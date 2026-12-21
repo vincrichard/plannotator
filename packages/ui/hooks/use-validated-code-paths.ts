@@ -64,7 +64,9 @@ export function useValidatedCodePaths(
               : { paths: candidates }
           ),
         });
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         if (!res.ok) {
           setReady(true);
           return;
@@ -72,7 +74,9 @@ export function useValidatedCodePaths(
         const data = (await res.json()) as {
           results: Record<string, ValidationEntry>;
         };
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         const next: ValidatedMap = new Map();
         for (const [k, v] of Object.entries(data.results ?? {})) {
           next.set(k, v);
@@ -80,7 +84,9 @@ export function useValidatedCodePaths(
         setValidated(next);
         setReady(true);
       } catch {
-        if (!cancelled) setReady(true);
+        if (!cancelled) {
+          setReady(true);
+        }
       }
     })();
 

@@ -48,7 +48,9 @@ export abstract class BaseSession implements AISession {
    * signal, or null if the session is busy.
    */
   protected startQuery(): { gen: number; signal: AbortSignal } | null {
-    if (this._isActive) return null;
+    if (this._isActive) {
+      return null;
+    }
 
     const gen = ++this._queryGen;
     this._isActive = true;
@@ -72,7 +74,9 @@ export abstract class BaseSession implements AISession {
    * Fires the onIdResolved callback so the SessionManager can remap its key.
    */
   protected resolveId(newId: string): void {
-    if (this._resolvedId) return; // Already resolved
+    if (this._resolvedId) {
+      return;
+    } // Already resolved
     const oldId = this._placeholderId;
     this._resolvedId = newId;
     this.onIdResolved?.(oldId, newId);

@@ -17,11 +17,8 @@ import type {
   CachedDocState,
   FeedbackDocuments,
 } from "@plannotator/ui/hooks/use-linked-doc";
-import {
-  AnnotationType,
-  type Annotation,
-  type ImageAttachment,
-} from "@plannotator/ui/types";
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation, ImageAttachment } from "@plannotator/ui/types";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 
 import { buildCompleteAnnotateFeedback } from "./annotate-submission";
@@ -196,7 +193,7 @@ describe("folder session feedback export", () => {
       at("q1", "block-7", "Needs tests", {
         isQuickLabel: true,
         quickLabelTip: "Add a test.",
-      } as Partial<Annotation>),
+      }),
     ];
     const out = submit({
       annotateSource: "folder",
@@ -263,8 +260,9 @@ describe("folder session feedback export", () => {
       live: { markdown: A_TEXT, annotations: aAnns },
     });
 
-    for (const text of ["OPEN-GLOBAL", "OPEN-INLINE", "OTHER-INLINE"])
+    for (const text of ["OPEN-GLOBAL", "OPEN-INLINE", "OTHER-INLINE"]) {
       expect(count(out, text)).toBe(1);
+    }
     const aSection = out.slice(out.indexOf(`## ${A_PATH}`));
     const bSection = out.slice(
       out.indexOf(`## ${B_PATH}`),
@@ -536,8 +534,8 @@ describe("mergeExternalsIntoMessageEntries", () => {
         merged
       ).map((a) => a.id)
     ).toEqual(["x1"]);
-    expect(merged[1]!.annotations.map((a) => a.id)).toEqual(["x1"]);
-    expect(merged[0]!.annotations).toEqual([]);
+    expect(merged[1].annotations.map((a) => a.id)).toEqual(["x1"]);
+    expect(merged[0].annotations).toEqual([]);
   });
 
   test("a draft-restored copy of the same external is not exported twice", () => {
@@ -547,7 +545,7 @@ describe("mergeExternalsIntoMessageEntries", () => {
       "latest",
       [external("x1", "AGENT-NOTE")]
     );
-    expect(merged[0]!.annotations.map((a) => a.id)).toEqual(["x1"]);
+    expect(merged[0].annotations.map((a) => a.id)).toEqual(["x1"]);
   });
 
   test("with no current match the latest message carries them; no externals changes nothing", () => {
@@ -555,7 +553,7 @@ describe("mergeExternalsIntoMessageEntries", () => {
     expect(
       mergeExternalsIntoMessageEntries(entries, null, [
         external("x1", "N"),
-      ])[0]!.annotations.map((a) => a.id)
+      ])[0].annotations.map((a) => a.id)
     ).toEqual(["x1"]);
     expect(mergeExternalsIntoMessageEntries(entries, "older", [])).toBe(
       entries

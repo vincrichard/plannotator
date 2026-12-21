@@ -29,7 +29,7 @@ function block(lines: string[]): string {
 function only(lines: string[]) {
   const parsed = parseInboxQuestionBlocks(block(lines));
   expect(parsed).toHaveLength(1);
-  return parsed[0]!;
+  return parsed[0];
 }
 
 const NEGATIVES = [

@@ -4,10 +4,8 @@ import {
   modelSourceToolForProvider,
 } from "@plannotator/ui/components/model-source-hint";
 import { getProviderMeta } from "@plannotator/ui/components/provider-icons";
-import {
-  findSessionBridge,
-  type AIProviderOption,
-} from "@plannotator/ui/utils/ai-provider";
+import { findSessionBridge } from "@plannotator/ui/utils/ai-provider";
+import type { AIProviderOption } from "@plannotator/ui/utils/ai-provider";
 import type React from "react";
 import { useState, useEffect, useRef } from "react";
 
@@ -50,14 +48,20 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
   // Flash "New chat session" briefly when config changes while a session exists
   useEffect(() => {
     if (showSessionNote) {
-      const t = setTimeout(() => setShowSessionNote(false), 2000);
-      return () => clearTimeout(t);
+      const t = setTimeout(() => {
+        setShowSessionNote(false);
+      }, 2000);
+      return () => {
+        clearTimeout(t);
+      };
     }
   }, [showSessionNote]);
 
   // Close menu on click outside
   useEffect(() => {
-    if (!openMenu) return;
+    if (!openMenu) {
+      return;
+    }
     const handler = (e: MouseEvent) => {
       if (barRef.current && !barRef.current.contains(e.target as Node)) {
         setOpenMenu(null);
@@ -65,7 +69,9 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
       }
     };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    return () => {
+      document.removeEventListener("mousedown", handler);
+    };
   }, [openMenu]);
 
   if (providers.length === 0) {
@@ -83,7 +89,9 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
     sessionBridge ??
     providers.find((p) => p.id === selectedProviderId) ??
     providers[0];
-  if (!currentProvider) return null;
+  if (!currentProvider) {
+    return null;
+  }
   const effectiveProviderId = currentProvider.id;
 
   const meta = getProviderMeta(currentProvider.name, currentProvider.label);
@@ -102,20 +110,26 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
   const activeEffort = selectedReasoningEffort ?? defaultEffort ?? "";
 
   const handleProviderSelect = (id: string) => {
-    if (hasSession) setShowSessionNote(true);
+    if (hasSession) {
+      setShowSessionNote(true);
+    }
     onProviderChange(id);
     setOpenMenu(null);
   };
 
   const handleModelSelect = (id: string) => {
-    if (hasSession) setShowSessionNote(true);
+    if (hasSession) {
+      setShowSessionNote(true);
+    }
     onModelChange(id);
     setOpenMenu(null);
     setModelSearch("");
   };
 
   const handleEffortSelect = (id: string | null) => {
-    if (hasSession) setShowSessionNote(true);
+    if (hasSession) {
+      setShowSessionNote(true);
+    }
     onReasoningEffortChange(id);
     setOpenMenu(null);
   };
@@ -143,9 +157,9 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
           <div className="relative">
             <button
               type="button"
-              onClick={() =>
-                setOpenMenu(openMenu === "provider" ? null : "provider")
-              }
+              onClick={() => {
+                setOpenMenu(openMenu === "provider" ? null : "provider");
+              }}
               className="hover:bg-muted/50 -mx-1 flex items-center gap-1.5 rounded px-1 py-0.5 transition-colors"
             >
               <Icon className="h-3.5 w-3.5 flex-shrink-0" />
@@ -163,7 +177,9 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => handleProviderSelect(p.id)}
+                      onClick={() => {
+                        handleProviderSelect(p.id);
+                      }}
                       className={`ai-config-menu-item ${isActive ? "ai-config-menu-item-active" : ""}`}
                     >
                       <ProvIcon className="h-3.5 w-3.5 flex-shrink-0" />
@@ -203,9 +219,9 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
             <div className="relative">
               <button
                 type="button"
-                onClick={() =>
-                  setOpenMenu(openMenu === "model" ? null : "model")
-                }
+                onClick={() => {
+                  setOpenMenu(openMenu === "model" ? null : "model");
+                }}
                 className="hover:bg-muted/50 -mx-1 flex items-center gap-1 rounded px-1 py-0.5 transition-colors"
               >
                 <span>{currentModelLabel}</span>
@@ -221,7 +237,9 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
                         type="text"
                         placeholder="Filter models…"
                         value={modelSearch}
-                        onChange={(e) => setModelSearch(e.target.value)}
+                        onChange={(e) => {
+                          setModelSearch(e.target.value);
+                        }}
                         autoFocus
                       />
                     </div>
@@ -243,7 +261,9 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
                           <button
                             key={m.id}
                             type="button"
-                            onClick={() => handleModelSelect(m.id)}
+                            onClick={() => {
+                              handleModelSelect(m.id);
+                            }}
                             className={`ai-config-menu-item ${isActive ? "ai-config-menu-item-active" : ""}`}
                           >
                             <span>{m.label}</span>
@@ -284,9 +304,9 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
             <div className="relative">
               <button
                 type="button"
-                onClick={() =>
-                  setOpenMenu(openMenu === "effort" ? null : "effort")
-                }
+                onClick={() => {
+                  setOpenMenu(openMenu === "effort" ? null : "effort");
+                }}
                 className="hover:bg-muted/50 -mx-1 flex items-center gap-1 rounded px-1 py-0.5 transition-colors"
                 title="Reasoning effort"
               >
@@ -302,7 +322,9 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
                   {!defaultEffort && (
                     <button
                       type="button"
-                      onClick={() => handleEffortSelect(null)}
+                      onClick={() => {
+                        handleEffortSelect(null);
+                      }}
                       className={`ai-config-menu-item ${activeEffort === "" ? "ai-config-menu-item-active" : ""}`}
                     >
                       <span>Auto</span>
@@ -329,7 +351,9 @@ export const AIConfigBar: React.FC<AIConfigBarProps> = ({
                       <button
                         key={e.id}
                         type="button"
-                        onClick={() => handleEffortSelect(e.id)}
+                        onClick={() => {
+                          handleEffortSelect(e.id);
+                        }}
                         className={`ai-config-menu-item ${isActive ? "ai-config-menu-item-active" : ""}`}
                       >
                         <span>{e.label}</span>

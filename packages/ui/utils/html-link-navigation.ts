@@ -94,21 +94,30 @@ export interface HtmlLinkContext {
 }
 
 /** Control characters never appear in a real href; they are how structure gets smuggled. */
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+const CONTROL_CHARS = /[\u0000-\u001F\u007F]/;
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 export function resolveHtmlLinkIntent(
   href: string,
   context: HtmlLinkContext
 ): HtmlLinkIntent {
-  if (typeof href !== "string") return { kind: "ignored", reason: "invalid" };
+  if (typeof href !== "string") {
+    return { kind: "ignored", reason: "invalid" };
+  }
   const raw = href.trim();
-  if (!raw) return { kind: "ignored", reason: "empty" };
-  if (raw.length > MAX_HTML_LINK_HREF_LENGTH)
+  if (!raw) {
+    return { kind: "ignored", reason: "empty" };
+  }
+  if (raw.length > MAX_HTML_LINK_HREF_LENGTH) {
     return { kind: "ignored", reason: "too-long" };
-  if (CONTROL_CHARS.test(raw)) return { kind: "ignored", reason: "invalid" };
+  }
+  if (CONTROL_CHARS.test(raw)) {
+    return { kind: "ignored", reason: "invalid" };
+  }
   // The bridge scrolls in-page fragments itself; one reaching here is a no-op.
-  if (raw.startsWith("#")) return { kind: "ignored", reason: "fragment" };
+  if (raw.startsWith("#")) {
+    return { kind: "ignored", reason: "fragment" };
+  }
 
   // Scheme-relative (`//host/x`) and absolute URLs both go through URL
   // parsing, which is the only reliable way to compare origins.
@@ -155,17 +164,24 @@ function resolveRelative(
   context: HtmlLinkContext
 ): HtmlLinkIntent {
   const { path: pathPart, hash } = splitHash(stripQuery(raw));
-  if (!pathPart) return { kind: "ignored", reason: "fragment" };
+  if (!pathPart) {
+    return { kind: "ignored", reason: "fragment" };
+  }
   const decoded = decodePath(pathPart);
   if (decoded === null || CONTROL_CHARS.test(decoded)) {
     return { kind: "ignored", reason: "invalid" };
   }
-  if (!baseDir) return { kind: "ignored", reason: "no-base" };
+  if (!baseDir) {
+    return { kind: "ignored", reason: "no-base" };
+  }
   const resolved = joinPath(baseDir, decoded);
-  if (!resolved) return { kind: "ignored", reason: "invalid" };
+  if (!resolved) {
+    return { kind: "ignored", reason: "invalid" };
+  }
   const label = basename(resolved);
-  if (isReviewImagePath(resolved))
+  if (isReviewImagePath(resolved)) {
     return resolveImage(resolved, label, context.assetRoot);
+  }
   // Containment is the server's call (`/api/doc` answers 403 for an escaping
   // path). The extension gate is ours: a `.pdf` would be a pointless fetch
   // and a confusing server error, so it is reported as unsupported here.
@@ -195,7 +211,7 @@ function resolveImage(
   if (!assetRoot?.dir || !assetRoot.url) {
     return { kind: "unsupported", path, label, reason: "no-asset-root" };
   }
-  const dir = assetRoot.dir.replace(/\\/g, "/").replace(/\/+$/, "");
+  const dir = assetRoot.dir.replaceAll("\\", "/").replace(/\/+$/, "");
   if (!path.startsWith(`${dir}/`)) {
     return { kind: "unsupported", path, label, reason: "outside-asset-root" };
   }
@@ -225,11 +241,15 @@ const HTML_COMMENT_PATTERN = new RegExp("<!--[\\s\\S]*?(?:-->|$)", "g");
 export function htmlAssetRouteFromDocument(
   rawHtml: string | null | undefined
 ): string | null {
-  if (!rawHtml) return null;
+  if (!rawHtml) {
+    return null;
+  }
   // RegExp constructor, not a literal: Semgrep's TS parser chokes on `<!--` in a regex literal.
-  const withoutComments = rawHtml.replace(HTML_COMMENT_PATTERN, "");
+  const withoutComments = rawHtml.replaceAll(HTML_COMMENT_PATTERN, "");
   const baseTag = /<base\b[^>]*>/i.exec(withoutComments);
-  if (!baseTag) return null;
+  if (!baseTag) {
+    return null;
+  }
   const match =
     /\bhref\s*=\s*["']?\/api\/html-assets\/([A-Za-z0-9_-]+)\//i.exec(
       baseTag[0]
@@ -254,7 +274,9 @@ export function documentRendersHtml(
 
 function stripQuery(value: string): string {
   const q = value.indexOf("?");
-  if (q < 0) return value;
+  if (q === -1) {
+    return value;
+  }
   const h = value.indexOf("#");
   // `a.html?x=1#frag` — drop the query, keep the fragment.
   return h > q ? value.slice(0, q) + value.slice(h) : value.slice(0, q);
@@ -262,7 +284,9 @@ function stripQuery(value: string): string {
 
 function splitHash(value: string): { path: string; hash: string } {
   const h = value.indexOf("#");
-  if (h < 0) return { path: value, hash: "" };
+  if (h === -1) {
+    return { path: value, hash: "" };
+  }
   return { path: value.slice(0, h), hash: value.slice(h + 1) };
 }
 
@@ -285,15 +309,21 @@ function basename(path: string): string {
  * the caller has already chosen which directory plays the role of root.
  */
 function joinPath(baseDir: string, relative: string): string | null {
-  const base = baseDir.replace(/\\/g, "/").replace(/\/+$/, "");
-  const rel = relative.replace(/\\/g, "/").replace(/^\/+/, "");
-  if (!rel) return null;
+  const base = baseDir.replaceAll("\\", "/").replace(/\/+$/, "");
+  const rel = relative.replaceAll("\\", "/").replace(/^\/+/, "");
+  if (!rel) {
+    return null;
+  }
   const segments = base.split("/");
   for (const segment of rel.split("/")) {
-    if (!segment || segment === ".") continue;
+    if (!segment || segment === ".") {
+      continue;
+    }
     if (segment === "..") {
       // Never pop past the root marker (the leading "" of an absolute base).
-      if (segments.length > 1) segments.pop();
+      if (segments.length > 1) {
+        segments.pop();
+      }
       continue;
     }
     segments.push(segment);

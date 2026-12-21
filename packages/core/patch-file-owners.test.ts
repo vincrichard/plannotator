@@ -151,11 +151,12 @@ describe("patchFileOwners", () => {
       at("new.ts", "bbbbbbb", "ccccccc", "two"),
     ];
     for (const header of [log, mail()]) {
-      for (const order of [chain, [...chain].reverse()])
+      for (const order of [chain, [...chain].reverse()]) {
         expect(owned(order.join(header))).toEqual({
           "old.ts": "new.ts two",
           "new.ts": "new.ts two",
         });
+      }
     }
   });
 
@@ -192,10 +193,11 @@ describe("patchFileOwners", () => {
     }
     // A copy takes nothing away: its source may have been edited before or after it.
     const copied = [edit("b.ts", "edited"), move("copy", "b.ts", "d.ts")];
-    for (const order of [copied, [...copied].reverse()])
+    for (const order of [copied, [...copied].reverse()]) {
       expect(
-        splitPatchDiffs(parseDiffToFiles(order.join(log)))[0]![0]!.patch
-      ).toStartWith(order[1]!);
+        splitPatchDiffs(parseDiffToFiles(order.join(log)))[0][0].patch
+      ).toStartWith(order[1]);
+    }
   });
 
   test("with nothing else to go by, `git log` runs newest first and mails oldest first, whatever their dates", () => {
@@ -250,8 +252,10 @@ describe("patchFileOwners", () => {
       ids: string,
       text: string
     ) =>
-      move(verb, from, to).replace("100%", "90%") +
-      `index ${ids} 100644\n--- a/${from}\n+++ b/${to}\n@@ -1 +1,2 @@\n same\n+${text}\n`;
+      `${move(verb, from, to).replace(
+        "100%",
+        "90%"
+      )}index ${ids} 100644\n--- a/${from}\n+++ b/${to}\n@@ -1 +1,2 @@\n same\n+${text}\n`;
 
     test("a new file under the name an edited one gave up", () => {
       const moved = movedAndEdited(
@@ -335,7 +339,7 @@ describe("patchFileOwners", () => {
       ).toEqual({ "a.ts": "a.ts oldEdited" });
       // A version that does connect still tells the order.
       const connected = at("a.ts", "ccccccc", "ddddddd", "newEdited");
-      for (const header of [log, mail()])
+      for (const header of [log, mail()]) {
         for (const order of [
           [added, connected],
           [connected, added],
@@ -344,6 +348,7 @@ describe("patchFileOwners", () => {
             "a.ts": "a.ts newEdited",
           });
         }
+      }
     });
 
     test("two branches, which both start from the same version", () => {
@@ -358,7 +363,7 @@ describe("patchFileOwners", () => {
         files.slice(2),
         files.slice(0, 2),
       ]);
-      expect(patchFileOwners(files).get("z.ts")).toBe(files[1]!);
+      expect(patchFileOwners(files).get("z.ts")).toBe(files[1]);
     });
   });
 
@@ -368,10 +373,10 @@ describe("patchFileOwners", () => {
     const round = (text: string) =>
       names.map((name) => edit(name, text)).join("");
     // One file renamed over and over, then changed as often: each change speaks for all its names.
-    const renames = Array.from({ length: 3_000 }, (_, i) =>
+    const renames = Array.from({ length: 3000 }, (_, i) =>
       move("rename", `n${i}.ts`, `n${i + 1}.ts`)
     ).join(mail());
-    const edits = Array.from({ length: 3_000 }, (_, i) =>
+    const edits = Array.from({ length: 3000 }, (_, i) =>
       edit("n3000.ts", `v${i}`)
     ).join("");
     const files = parseDiffToFiles(
@@ -380,12 +385,12 @@ describe("patchFileOwners", () => {
     const start = performance.now();
     const owners = patchFileOwners(files);
     const elapsed = performance.now() - start;
-    expect(owners.size).toBe(count + 3_001);
-    expect(owners.get("n0.ts")).toBe(files.at(-1)!);
-    expect(owners.get("n2999.ts")).toBe(files.at(-1)!);
-    expect(owners.get("f7.ts")).toBe(files[count + 7]!);
+    expect(owners.size).toBe(count + 3001);
+    expect(owners.get("n0.ts")).toBe(files.at(-1));
+    expect(owners.get("n2999.ts")).toBe(files.at(-1));
+    expect(owners.get("f7.ts")).toBe(files[count + 7]);
     // Going through every owner for each change takes many seconds.
-    expect(elapsed).toBeLessThan(1_500);
+    expect(elapsed).toBeLessThan(1500);
   });
 
   test("a symlink that becomes a file is one diff, and the file has the name", () => {
@@ -396,7 +401,7 @@ describe("patchFileOwners", () => {
         move("copy", "a.ts", "c.ts")
     );
     expect(splitPatchDiffs(files)).toHaveLength(1);
-    expect(patchFileOwners(files).get("b.ts")).toBe(files[2]!);
+    expect(patchFileOwners(files).get("b.ts")).toBe(files[2]);
   });
 
   test("a commit message is not read as a file's header", () => {

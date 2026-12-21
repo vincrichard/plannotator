@@ -48,7 +48,9 @@ let dataDir: string;
 let savedNotice: string | undefined;
 
 beforeEach(() => {
-  for (const key of KEYS) saved[key] = process.env[key];
+  for (const key of KEYS) {
+    saved[key] = process.env[key];
+  }
   savedNotice = cliNoticeVersion();
   dataDir = mkdtempSync(join(tmpdir(), "plannotator-update-advert-"));
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
@@ -65,8 +67,11 @@ beforeEach(() => {
 afterEach(() => {
   setCliNoticeVersionForTests(savedNotice);
   for (const key of KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key];
+    }
   }
   rmSync(dataDir, { recursive: true, force: true });
 });
@@ -250,7 +255,7 @@ async function rawPost(
   body = "{}"
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const { connect } = await import("node:net");
-  return new Promise((resolve, reject) => {
+  return await new Promise((resolve, reject) => {
     const socket = connect(port, "127.0.0.1", () => {
       socket.write(
         `POST /api/update HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`
@@ -274,7 +279,7 @@ describe("POST /api/update answers only this computer, and only for a session no
     setCliNoticeVersionForTests("0.28.10");
     process.env.PLANNOTATOR_REMOTE = "1";
     process.env.PLANNOTATOR_PORT = String(
-      30000 + Math.floor(Math.random() * 20000)
+      30_000 + Math.floor(Math.random() * 20_000)
     );
     const server = await startReviewServer({
       rawPatch: PATCH,
@@ -283,7 +288,7 @@ describe("POST /api/update answers only this computer, and only for a session no
       origin: "claude-code",
     });
     try {
-      const port = server.port;
+      const { port } = server;
       const lan = await rawPost(port, `192.168.1.50:${port}`);
       expect([lan.status, lan.body.code]).toEqual([403, "forbidden_host"]);
       const local = await rawPost(port, `localhost:${port}`);

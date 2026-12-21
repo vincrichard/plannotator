@@ -46,7 +46,9 @@ interface OracleFrontMatter {
 
 /** Take the leading JSON object as the first `}`-terminated prefix that parses. */
 function oracleSplit(content: string): { frontMatter: unknown; body: string } {
-  if (!content.startsWith("{")) return { frontMatter: null, body: content };
+  if (!content.startsWith("{")) {
+    return { frontMatter: null, body: content };
+  }
   for (
     let i = content.indexOf("}");
     i !== -1;
@@ -90,7 +92,9 @@ function oracleIsTodoClosed(status: string): boolean {
 
 function oracleSortTodos(todos: OracleFrontMatter[]): OracleFrontMatter[] {
   const rank = (todo: OracleFrontMatter): number => {
-    if (oracleIsTodoClosed(todo.status)) return 2;
+    if (oracleIsTodoClosed(todo.status)) {
+      return 2;
+    }
     return todo.assigned_to_session ? 0 : 1;
   };
   return [...todos].sort(
@@ -105,8 +109,10 @@ async function readViaOracle(todosDir: string): Promise<OracleFrontMatter[]> {
   const entries = await fs.readdir(todosDir);
   const todos: OracleFrontMatter[] = [];
   for (const entry of entries) {
-    if (!entry.endsWith(".md")) continue;
-    const content = await fs.readFile(path.join(todosDir, entry), "utf8");
+    if (!entry.endsWith(".md")) {
+      continue;
+    }
+    const content = await fs.readFile(path.join(todosDir, entry), "utf-8");
     todos.push(oracleParse(content, entry.slice(0, -3)));
   }
   return todos;
@@ -135,8 +141,11 @@ let originalTodoProviderEnv: string | undefined;
 
 /** Restore an env var to its pre-test value instead of deleting ambient state. */
 function restoreEnv(name: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[name];
-  else process.env[name] = value;
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
 }
 
 beforeEach(async () => {
@@ -174,8 +183,9 @@ describe("pi-todos provider", () => {
       entry.endsWith(".md")
     );
     expect(filenames).toHaveLength(3);
-    for (const filename of filenames)
+    for (const filename of filenames) {
       expect(filename).toMatch(/^[a-f0-9]{8}\.md$/);
+    }
     expect(new Set(filenames).size).toBe(3);
 
     const todos = await readViaOracle(todosDir);
@@ -231,8 +241,9 @@ describe("pi-todos provider", () => {
 
     const todos = await readViaOracle(todosDir);
     expect(todos).toHaveLength(3);
-    for (const todo of todos)
+    for (const todo of todos) {
       expect(oracleIsTodoClosed(todo.status)).toBe(true);
+    }
   });
 
   test("reflects DONE markers as closed and clears the session assignment", async () => {
@@ -321,7 +332,7 @@ describe("pi-todos provider", () => {
     await fs.writeFile(
       lockPath,
       JSON.stringify({ id: target.id, pid: 1 }),
-      "utf8"
+      "utf-8"
     );
 
     await provider.sync(checklist(2), PLAN_ID);
@@ -358,8 +369,9 @@ describe("pi-todos provider", () => {
     // unlinking work a user might still want to read.
     const todos = await readViaOracle(todosDir);
     expect(todos).toHaveLength(3);
-    for (const todo of todos)
+    for (const todo of todos) {
       expect(oracleIsTodoClosed(todo.status)).toBe(true);
+    }
   });
 });
 

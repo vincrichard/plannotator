@@ -17,8 +17,8 @@
  * - Same trust model as ~/.plannotator/config.json
  */
 
-import { readFileSync, statSync } from "fs";
-import { join } from "path";
+import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 
 import { getPlannotatorDataDir } from "./data-dir";
 
@@ -53,7 +53,9 @@ export function getImprovementHookExpectedPath(
   hookName: ImprovementHookName
 ): string | null {
   const entry = KNOWN_HOOKS[hookName];
-  if (!entry) return null;
+  if (!entry) {
+    return null;
+  }
   return join(hooksBaseDir(), entry.path);
 }
 
@@ -80,11 +82,14 @@ function tryReadHookFile(
 ): ImprovementHookResult | null {
   try {
     const stat = statSync(filePath);
-    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_FILE_SIZE)
+    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_FILE_SIZE) {
       return null;
+    }
 
     const content = readFileSync(filePath, "utf-8").trim();
-    if (!content) return null;
+    if (!content) {
+      return null;
+    }
 
     return { content, hookName, filePath };
   } catch {
@@ -104,7 +109,9 @@ export function readImprovementHook(
   hookName: ImprovementHookName
 ): ImprovementHookResult | null {
   const entry = KNOWN_HOOKS[hookName];
-  if (!entry) return null;
+  if (!entry) {
+    return null;
+  }
 
   const newPath = join(hooksBaseDir(), entry.path);
 

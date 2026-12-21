@@ -149,13 +149,13 @@ export function extractTags(markdown: string): string[] {
 
   // 1. Extract from first H1 title
   // Matches: "# Title" or "# Implementation Plan: Title" or "# Plan: Title"
-  const h1Match = markdown.match(
-    /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im
+  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
+    markdown
   );
   if (h1Match) {
     const titleWords = h1Match[1]
       .toLowerCase()
-      .replace(/[^\w\s-]/g, " ") // Remove special chars except hyphens
+      .replaceAll(/[^\w\s-]/g, " ") // Remove special chars except hyphens
       .split(/\s+/)
       .filter((word) => word.length > 2 && !stopWords.has(word));
 
@@ -183,7 +183,7 @@ export function extractTags(markdown: string): string[] {
   }
 
   // Return max 6 tags
-  return Array.from(tags).slice(0, 6);
+  return [...tags].slice(0, 6);
 }
 
 /**
@@ -215,7 +215,7 @@ export function generateFilename(): string {
     .toISOString()
     .slice(0, 16) // "2026-01-02T14:30"
     .replace("T", "-") // "2026-01-02-14:30"
-    .replace(/:/g, ""); // "2026-01-02-1430"
+    .replaceAll(":", ""); // "2026-01-02-1430"
 
   return `${timestamp}.md`;
 }

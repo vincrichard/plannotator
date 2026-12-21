@@ -17,29 +17,31 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import * as useExternalAnnotationsModule from "./use-external-annotations";
 import type { ExternalAnnotationTransport } from "./use-external-annotations";
 
 // Capture real function references at import time.
-const setExternalAnnotationTransport =
-  useExternalAnnotationsModule.setExternalAnnotationTransport;
-const resetExternalAnnotationTransport =
-  useExternalAnnotationsModule.resetExternalAnnotationTransport;
-const useExternalAnnotations =
-  useExternalAnnotationsModule.useExternalAnnotations;
+const { setExternalAnnotationTransport } = useExternalAnnotationsModule;
+const { resetExternalAnnotationTransport } = useExternalAnnotationsModule;
+const { useExternalAnnotations } = useExternalAnnotationsModule;
 
 const hasDom = typeof document !== "undefined";
 
 afterEach(() => {
   resetExternalAnnotationTransport();
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
-type TestAnnotation = { id: string; source?: string };
+interface TestAnnotation {
+  id: string;
+  source?: string;
+}
 
 type HookResult = ReturnType<typeof useExternalAnnotations<TestAnnotation>>;
 
@@ -59,7 +61,7 @@ async function mountHook(enabled = true): Promise<{
   unmount: () => Promise<void>;
 }> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
   let root: Root;
   await act(async () => {
@@ -126,7 +128,7 @@ describe("ExternalAnnotationTransport seam", () => {
       const session = await mountHook();
 
       await act(async () => {
-        session.result.current!.deleteExternalAnnotation("annotation-id-1");
+        session.result.current.deleteExternalAnnotation("annotation-id-1");
       });
 
       expect(removeIds).toContain("annotation-id-1");
@@ -194,7 +196,7 @@ describe("session-closed event", () => {
         update: async () => {},
         clear: async () => {},
       });
-      const closed: Array<{ unsent: number; by: string | undefined }> = [];
+      const closed: { unsent: number; by: string | undefined }[] = [];
       const resultRef: { current: HookResult | null } = { current: null };
       function ClosingHarness() {
         resultRef.current = useExternalAnnotations<TestAnnotation>({
@@ -205,7 +207,7 @@ describe("session-closed event", () => {
         return null;
       }
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       let root: Root;
       await act(async () => {
         root = createRoot(host);

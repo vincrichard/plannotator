@@ -4,9 +4,8 @@ import {
   closePendingTab,
   openPendingTab,
   settlePendingTab,
-  type PendingTabWindow,
-  type TabOpener,
 } from "./pending-external-tab";
+import type { PendingTabWindow, TabOpener } from "./pending-external-tab";
 
 function fakeTab(): PendingTabWindow & { closeCalls: number } {
   const tab = {
@@ -24,9 +23,8 @@ function fakeTab(): PendingTabWindow & { closeCalls: number } {
 }
 
 function recordingOpener(result: () => PendingTabWindow | null) {
-  const calls: Array<
-    [string | undefined, string | undefined, string | undefined]
-  > = [];
+  const calls: [string | undefined, string | undefined, string | undefined][] =
+    [];
   const opener: TabOpener = {
     open(url, target, features) {
       calls.push([url, target, features]);

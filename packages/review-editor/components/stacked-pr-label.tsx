@@ -25,15 +25,25 @@ interface StackedPRLabelProps {
 }
 
 function nodeLabel(node: PRStackNode): string {
-  if (node.isDefaultBranch) return node.branch;
-  if (node.number != null && node.title) return `#${node.number} ${node.title}`;
-  if (node.number != null) return `#${node.number}`;
+  if (node.isDefaultBranch) {
+    return node.branch;
+  }
+  if (node.number != null && node.title) {
+    return `#${node.number} ${node.title}`;
+  }
+  if (node.number != null) {
+    return `#${node.number}`;
+  }
   return node.branch;
 }
 
 function shortNodeLabel(node: PRStackNode): string {
-  if (node.isDefaultBranch) return node.branch;
-  if (node.number != null) return `#${node.number}`;
+  if (node.isDefaultBranch) {
+    return node.branch;
+  }
+  if (node.number != null) {
+    return `#${node.number}`;
+  }
   return node.branch;
 }
 
@@ -43,8 +53,12 @@ type NodeAction =
   | { kind: "navigate"; url: string };
 
 function classifyNode(node: PRStackNode): NodeAction {
-  if (node.isCurrent) return { kind: "current" };
-  if (node.isDefaultBranch) return { kind: "full-stack" };
+  if (node.isCurrent) {
+    return { kind: "current" };
+  }
+  if (node.isDefaultBranch) {
+    return { kind: "full-stack" };
+  }
   return { kind: "navigate", url: node.url ?? "" };
 }
 
@@ -77,7 +91,9 @@ export function StackedPRLabel({
     (stackTree && stackTree.nodes.filter((n) => !n.isDefaultBranch).length > 1)
   );
 
-  if (!hasStack) return null;
+  if (!hasStack) {
+    return null;
+  }
 
   const tree =
     stackTree ??
@@ -128,45 +144,57 @@ export function StackedPRLabel({
   }
 
   function isNodeDisabled(node: PRStackNode): boolean {
-    if (isMergedNode(node)) return true;
+    if (isMergedNode(node)) {
+      return true;
+    }
     const action = classifyNode(node);
-    if (action.kind === "current") return true;
-    if (action.kind === "full-stack")
+    if (action.kind === "current") {
+      return true;
+    }
+    if (action.kind === "full-stack") {
       return !fullStackOption?.enabled || isSwitchingScope;
-    if (action.kind === "navigate")
+    }
+    if (action.kind === "navigate") {
       return !action.url || isSwitchingScope || !onNavigatePR;
+    }
     return false;
   }
 
   function nodeTooltip(node: PRStackNode): string | undefined {
     const action = classifyNode(node);
     switch (action.kind) {
-      case "current":
+      case "current": {
         return undefined;
-      case "full-stack":
+      }
+      case "full-stack": {
         return fullStackOption?.enabled
           ? "Switch to full-stack diff"
           : "Full-stack diff requires local checkout";
-      case "navigate":
+      }
+      case "navigate": {
         return action.url ? `Review ${shortNodeLabel(node)}` : undefined;
+      }
     }
   }
 
   function handleNodeClick(node: PRStackNode) {
     const action = classifyNode(node);
     switch (action.kind) {
-      case "current":
+      case "current": {
         setOpen(false);
         return;
-      case "full-stack":
+      }
+      case "full-stack": {
         handleSelect("full-stack");
         return;
-      case "navigate":
+      }
+      case "navigate": {
         if (action.url && onNavigatePR) {
           onNavigatePR(action.url);
           setOpen(false);
         }
         return;
+      }
     }
   }
 
@@ -283,7 +311,9 @@ export function StackedPRLabel({
                         data-pn-touch-target
                         type="button"
                         disabled={disabled}
-                        onClick={() => handleNodeClick(node)}
+                        onClick={() => {
+                          handleNodeClick(node);
+                        }}
                         title={tooltip}
                         className={`-mx-0.5 ml-1.5 flex min-w-0 items-center gap-1.5 rounded px-1 text-xs leading-6 transition-colors ${
                           node.isCurrent
@@ -350,7 +380,9 @@ export function StackedPRLabel({
                       data-pn-touch-target
                       type="button"
                       disabled={!layerOption.enabled || isSwitchingScope}
-                      onClick={() => handleSelect("layer")}
+                      onClick={() => {
+                        handleSelect("layer");
+                      }}
                       className={`flex w-full items-start gap-2 rounded px-2 py-1.5 text-left transition-colors ${
                         scope === "layer"
                           ? "bg-muted text-foreground"
@@ -379,11 +411,13 @@ export function StackedPRLabel({
                       data-pn-touch-target
                       type="button"
                       disabled={!fullStackOption.enabled || isSwitchingScope}
-                      onClick={() => handleSelect("full-stack")}
+                      onClick={() => {
+                        handleSelect("full-stack");
+                      }}
                       title={
-                        !fullStackOption.enabled
-                          ? "Requires local checkout"
-                          : undefined
+                        fullStackOption.enabled
+                          ? undefined
+                          : "Requires local checkout"
                       }
                       className={`flex w-full items-start gap-2 rounded px-2 py-1.5 text-left transition-colors ${
                         scope === "full-stack"

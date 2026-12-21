@@ -32,7 +32,9 @@ beforeAll(() => {
 });
 afterAll(() => {
   removeStubbedHtml(stubs);
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
+  for (const root of roots) {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 async function waitFor<T>(
@@ -42,8 +44,12 @@ async function waitFor<T>(
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error("timed out");
+    if (value) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error("timed out");
+    }
     await Bun.sleep(25);
   }
 }
@@ -84,7 +90,7 @@ function start(plan: string) {
   const port = async () => {
     const line = await waitFor(() =>
       existsSync(files.ready)
-        ? readFileSync(files.ready, "utf8").split("\n")[0]
+        ? readFileSync(files.ready, "utf-8").split("\n")[0]
         : null
     );
     return (JSON.parse(line) as { port: number }).port;
@@ -103,7 +109,7 @@ describe("claude-mod-plan", () => {
     );
     const ack = await waitFor(() =>
       existsSync(`${files.revision}.ack`)
-        ? readFileSync(`${files.revision}.ack`, "utf8")
+        ? readFileSync(`${files.revision}.ack`, "utf-8")
         : null
     );
     expect(JSON.parse(ack)).toMatchObject({
@@ -127,7 +133,7 @@ describe("claude-mod-plan", () => {
     expect(approve.status).toBe(200);
     expect(await proc.exited).toBe(0);
 
-    const record = JSON.parse(readFileSync(files.result, "utf8"));
+    const record = JSON.parse(readFileSync(files.result, "utf-8"));
     expect(record).toMatchObject({
       v: 1,
       surface: "plan",
@@ -152,7 +158,7 @@ describe("claude-mod-plan", () => {
     expect(deny.status).toBe(200);
     expect(await proc.exited).toBe(0);
 
-    const record = JSON.parse(readFileSync(files.result, "utf8"));
+    const record = JSON.parse(readFileSync(files.result, "utf-8"));
     expect(record.decision).toBe("answered");
     expect(record.message).toContain("Which? → A");
     expect(record.message).not.toContain("YOUR PLAN WAS NOT APPROVED");

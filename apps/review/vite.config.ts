@@ -1,8 +1,9 @@
-import path from "path";
+import path from "node:path";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
+import type { Plugin } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
 import { katexWoff2Only } from "../../build/katex-woff2-only";
@@ -14,12 +15,18 @@ function demoFileContentPlugin(): Plugin {
     name: "demo-file-content",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        if (!req.url?.startsWith("/api/file-content")) return next();
+        if (!req.url?.startsWith("/api/file-content")) {
+          next();
+          return;
+        }
         const filePath = new URL(req.url, "http://localhost").searchParams.get(
           "path"
         );
         const entry = filePath ? DEMO_FILE_CONTENTS[filePath] : undefined;
-        if (!entry) return next();
+        if (!entry) {
+          next();
+          return;
+        }
         res.setHeader("Content-Type", "application/json");
         res.end(
           JSON.stringify({
@@ -85,8 +92,8 @@ export default defineConfig({
   },
   build: {
     target: "esnext",
-    assetsInlineLimit: 100000000,
-    chunkSizeWarningLimit: 100000000,
+    assetsInlineLimit: 100_000_000,
+    chunkSizeWarningLimit: 100_000_000,
     cssCodeSplit: false,
     rollupOptions: {
       output: {

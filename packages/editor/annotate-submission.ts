@@ -13,9 +13,11 @@ import {
   exportLinkedDocAnnotations,
   exportMessageAnnotations,
   parseMarkdownToBlocks,
-  type LinkedDocAnnotationEntry,
-  type LinkedDocExportHeading,
-  type MessageAnnotationEntry,
+} from "@plannotator/ui/utils/parser";
+import type {
+  LinkedDocAnnotationEntry,
+  LinkedDocExportHeading,
+  MessageAnnotationEntry,
 } from "@plannotator/ui/utils/parser";
 
 import { composeFeedbackWithEditSections } from "./direct-edits";
@@ -105,9 +107,7 @@ export function buildCompleteAnnotateFeedback(
       annotationsText += `\n\n${exportEditorAnnotations(input.editorAnnotations)}`;
     }
   } else {
-    const hasLinkedAnnotations = Array.from(
-      input.linkedDocuments.values()
-    ).some(
+    const hasLinkedAnnotations = [...input.linkedDocuments.values()].some(
       (entry) =>
         entry.annotations.length > 0 || entry.globalAttachments.length > 0
     );

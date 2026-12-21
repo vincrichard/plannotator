@@ -30,8 +30,8 @@ import {
   stubBuiltHtml,
   waitFor,
   worldEnv,
-  type InboxWorld,
 } from "../../../tests/helpers/inbox-world";
+import type { InboxWorld } from "../../../tests/helpers/inbox-world";
 
 type Json = Record<string, any>;
 
@@ -74,7 +74,7 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
   let log = "";
 
   const mappings = (): Record<string, string> =>
-    existsSync(state) ? JSON.parse(readFileSync(state, "utf8")) : {};
+    existsSync(state) ? JSON.parse(readFileSync(state, "utf-8")) : {};
   const run = (args: string[], env: Record<string, string> = {}) => {
     const result = Bun.spawnSync(
       [join(w.bin, "plannotator"), "inbox", ...args],
@@ -97,13 +97,17 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
   ) => {
     const { port } = registry(w);
     const target = mappings()[String(port)];
-    if (!target) throw new Error("no mapping");
+    if (!target) {
+      throw new Error("no mapping");
+    }
     const headers: Record<string, string> = {
       Host: `${MAGIC}:${port}`,
-      ...(init.headers ?? {}),
+      ...init.headers,
     };
     const login = init.login === undefined ? OWNER : init.login;
-    if (login !== null) headers["Tailscale-User-Login"] = login;
+    if (login !== null) {
+      headers["Tailscale-User-Login"] = login;
+    }
     return fetch(`${target}${path}`, {
       method: init.method ?? "GET",
       headers,
@@ -116,12 +120,14 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
   ];
   const stop = async (signal: "SIGTERM" | "route") => {
     const entry = registry(w);
-    if (signal === "SIGTERM") await signalInbox(w, "SIGTERM");
-    else
+    if (signal === "SIGTERM") {
+      await signalInbox(w, "SIGTERM");
+    } else {
       await fetch(`http://127.0.0.1:${entry.port}/api/inbox/control/stop`, {
         method: "POST",
         headers: { Authorization: `Bearer ${entry.token}` },
       });
+    }
     await waitFor("the Inbox to exit", () => !isPidAlive(entry.pid));
   };
 
@@ -143,7 +149,9 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
   });
 
   afterAll(async () => {
-    if (w) await destroyInboxWorld(w);
+    if (w) {
+      await destroyInboxWorld(w);
+    }
     removeStubbedHtml(stubs);
   });
 
@@ -157,10 +165,10 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
       `Over your tailnet: https://${MAGIC}:${entry.port}/`
     );
 
-    const target = mappings()[String(entry.port)]!;
+    const target = mappings()[String(entry.port)];
     expect(target).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     expect(target).not.toBe(`http://127.0.0.1:${entry.port}`);
-    expect(readFileSync(log, "utf8")).not.toContain("funnel");
+    expect(readFileSync(log, "utf-8")).not.toContain("funnel");
 
     expect((await throughServe("/api/inbox/threads")).status).toBe(200);
     expect(
@@ -230,7 +238,7 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
     const config = join(w.dataDir, "config.json");
     expect(
       existsSync(config)
-        ? JSON.parse(readFileSync(config, "utf8")).inboxTailscale
+        ? JSON.parse(readFileSync(config, "utf-8")).inboxTailscale
         : undefined
     ).toBeUndefined();
 
@@ -268,7 +276,7 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
       (await fetch(`http://127.0.0.1:${entry.port}/api/inbox/health`)).status
     ).toBe(200);
     expect(
-      JSON.parse(readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf8"))
+      JSON.parse(readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf-8"))
         .tailscale.error
     ).toContain("not found on PATH");
     await stop("SIGTERM");

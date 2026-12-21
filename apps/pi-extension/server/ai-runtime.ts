@@ -160,8 +160,9 @@ export async function createPiAIRuntime(
     // their discovered model lists (`?activate=<id>` reports them under
     // `catalogProviders`).
     const catalogRegistry = bridgeProvider ? new ai.ProviderRegistry() : null;
-    if (bridgeProvider)
+    if (bridgeProvider) {
       registry.register(bridgeProvider, ai.SESSION_BRIDGE_PROVIDER_NAME);
+    }
     await registerSdkProviders(catalogRegistry ?? registry);
 
     return {
@@ -199,7 +200,9 @@ export async function handlePiAIRequest(
   url: URL,
   runtime: PiAIRuntime | null
 ): Promise<boolean> {
-  if (!url.pathname.startsWith("/api/ai/")) return false;
+  if (!url.pathname.startsWith("/api/ai/")) {
+    return false;
+  }
   const handler = runtime?.endpoints[url.pathname];
 
   if (handler) {
@@ -219,16 +222,18 @@ export async function handlePiAIRequest(
         // unpipes and leaves the turn running; destroying the Node stream
         // cancels the web stream under it.
         res.on("close", () => {
-          if (!body.destroyed) body.destroy();
+          if (!body.destroyed) {
+            body.destroy();
+          }
         });
         body.pipe(res);
       } else {
         res.end();
       }
-    } catch (err) {
+    } catch (error) {
       json(
         res,
-        { error: err instanceof Error ? err.message : "AI endpoint error" },
+        { error: error instanceof Error ? error.message : "AI endpoint error" },
         500
       );
     }

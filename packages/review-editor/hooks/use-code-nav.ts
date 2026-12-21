@@ -30,8 +30,8 @@ const empty: Navigation = { entries: [], index: -1 };
 
 function append(history: Navigation, visit: Visit): Navigation {
   const current = history.entries[history.index];
-  const a = current?.target,
-    b = visit.target;
+  const a = current?.target;
+  const b = visit.target;
   if (
     current?.result === visit.result &&
     current?.symbol === visit.symbol &&
@@ -97,9 +97,13 @@ export function useCodeNav(snapshotId?: string) {
         body: JSON.stringify(request),
         signal: controller.signal,
       });
-      if (!res.ok) throw new Error("Failed");
+      if (!res.ok) {
+        throw new Error("Failed");
+      }
       const result: CodeNavResponse = await res.json();
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
       const first = result.definitions[0] ?? result.references[0];
       setHistory((previous) =>
         append(previous, {
@@ -108,8 +112,10 @@ export function useCodeNav(snapshotId?: string) {
           symbol: request.symbol,
         })
       );
-    } catch (err) {
-      if (controller.signal.aborted) return;
+    } catch {
+      if (controller.signal.aborted) {
+        return;
+      }
       setHistory((previous) =>
         append(previous, { target: null, result: null, symbol: request.symbol })
       );

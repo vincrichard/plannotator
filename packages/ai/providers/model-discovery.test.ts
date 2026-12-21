@@ -97,7 +97,9 @@ describe("tool version capture during discovery", () => {
     chmodSync(path, 0o755);
     return {
       path,
-      cleanup: () => rmSync(dir, { recursive: true, force: true }),
+      cleanup: () => {
+        rmSync(dir, { recursive: true, force: true });
+      },
     };
   };
 
@@ -231,7 +233,7 @@ describe("Claude model discovery", () => {
     test(`${relPath} defers Claude model discovery`, () => {
       const src = readFileSync(
         resolve(import.meta.dir, "../../..", relPath),
-        "utf8"
+        "utf-8"
       );
       const start = src.indexOf('"claude-agent-sdk"');
       const end = src.indexOf("Claude SDK not available", start);
@@ -266,9 +268,13 @@ describe("createDeferredModelDiscovery", () => {
     return { provider, finish, calls: () => calls };
   };
   const settledWithin = async (p: Promise<void>, ms = 50) =>
-    Promise.race([
+    await Promise.race([
       p.then(() => true),
-      new Promise<boolean>((r) => setTimeout(() => r(false), ms)),
+      new Promise<boolean>((r) =>
+        setTimeout(() => {
+          r(false);
+        }, ms)
+      ),
     ]);
 
   test("a non-blocking provider's session starts without waiting, while discovery runs in the background", async () => {

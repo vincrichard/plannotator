@@ -30,4 +30,4 @@ export function isModKeyHeld(event: {
   return isMac ? event.metaKey : event.ctrlKey;
 }
 export const isWindows =
-  typeof navigator !== "undefined" && /^Win/.test(navigator.platform);
+  typeof navigator !== "undefined" && navigator.platform.startsWith("Win");

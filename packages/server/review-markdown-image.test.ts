@@ -28,7 +28,9 @@ const tempDirs: string[] = [];
 const savedEnv: Record<string, string | undefined> = {};
 
 function saveEnv(key: string) {
-  if (!(key in savedEnv)) savedEnv[key] = process.env[key];
+  if (!(key in savedEnv)) {
+    savedEnv[key] = process.env[key];
+  }
 }
 
 function makeTempDir(prefix: string): string {
@@ -41,19 +43,26 @@ async function reservePiPort() {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   saveEnv("PLANNOTATOR_PORT");
   process.env.PLANNOTATOR_PORT = String(port);
 }
 
 function git(cwd: string, args: string[]): string {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0)
+  if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
+  }
   return result.stdout;
 }
 
@@ -67,7 +76,9 @@ function png(width: number, height: number, seed: number): Uint8Array {
   const view = new DataView(out.buffer);
   view.setUint32(16, width);
   view.setUint32(20, height);
-  for (let i = 33; i < 33 + 64; i++) out[i] = (i * 37 + seed) & 0xff;
+  for (let i = 33; i < 33 + 64; i++) {
+    out[i] = (i * 37 + seed) & 0xff;
+  }
   return out;
 }
 
@@ -133,12 +144,16 @@ function buildRepo(): Fixture {
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
     delete savedEnv[key];
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 for (const [runtime, startServer] of [
@@ -151,7 +166,9 @@ for (const [runtime, startServer] of [
       process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
         "plannotator-review-md-image-data-"
       );
-      if (runtime === "Pi") await reservePiPort();
+      if (runtime === "Pi") {
+        await reservePiPort();
+      }
       const gitContext = await getVcsContext(fixture.repo, "git");
       const diff = await runVcsDiff("uncommitted", "main", fixture.repo);
       const server = await startServer({
@@ -269,7 +286,9 @@ for (const [runtime, startServer] of [
       process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
         "plannotator-review-md-image-data-"
       );
-      if (runtime === "Pi") await reservePiPort();
+      if (runtime === "Pi") {
+        await reservePiPort();
+      }
       const server = await startServer({
         rawPatch:
           "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-![x](x.png)\n+![y](x.png)\n",

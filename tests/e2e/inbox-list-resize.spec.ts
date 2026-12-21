@@ -22,14 +22,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  chromium,
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { chromium, expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   DEMO_MESSAGES,
@@ -69,7 +63,7 @@ let world: World;
 
 function registry(): { pid: number } {
   return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf8")
+    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
   );
 }
 
@@ -84,7 +78,7 @@ async function cookie(page: Page, name: string): Promise<string | undefined> {
 }
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForTimeout(150);
@@ -101,8 +95,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     `build the binary first: ${builtBinary}`
   ).toBe(true);
   mkdirSync(proofDir, { recursive: true });
-  for (const file of readdirSync(proofDir))
+  for (const file of readdirSync(proofDir)) {
     rmSync(join(proofDir, file), { recursive: true, force: true });
+  }
   const root = inboxScratch("plannotator-inbox-list-resize-e2e-");
   const dataDir = join(root, "data");
   const home = join(root, "home");
@@ -117,7 +112,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   expect(env.PLANNOTATOR_DATA_DIR.startsWith(root)).toBe(true);
   const started = spawnSync(builtBinary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -167,14 +162,18 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   world = { root, dataDir, url, agent, guideThread, context, page, errors };
 });
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await world.agent.close().catch(() => {});
     await world.context.close();
   } finally {
@@ -196,7 +195,9 @@ test("the full list has no edge; an open thread narrows it to 380px with the edg
       const sep = document.querySelector(
         '[role="separator"][aria-label="List width"]'
       );
-      if (!sep || w.firstMax !== undefined) return;
+      if (!sep || w.firstMax !== undefined) {
+        return;
+      }
       w.firstMax = sep.getAttribute("aria-valuemax");
       observer.disconnect();
     });
@@ -252,18 +253,22 @@ test("a drag widens it; the rows switch to the wide shape once, as it crosses 90
   // Every frame of the drag: the list's width and which row shape is drawn.
   const sampling = page.evaluate(
     () =>
-      new Promise<Array<[number, boolean]>>((done) => {
-        const out: Array<[number, boolean]> = [];
+      new Promise<[number, boolean][]>((done) => {
+        const out: [number, boolean][] = [];
         const t0 = performance.now();
         const tick = () => {
           const el = document.querySelector(".ib-listcol");
-          if (el)
+          if (el) {
             out.push([
               el.getBoundingClientRect().width,
               el.querySelector(".ib-lbody .ib-row") !== null,
             ]);
-          if (performance.now() - t0 < 2500) requestAnimationFrame(tick);
-          else done(out);
+          }
+          if (performance.now() - t0 < 2500) {
+            requestAnimationFrame(tick);
+          } else {
+            done(out);
+          }
         };
         requestAnimationFrame(tick);
       })
@@ -274,12 +279,15 @@ test("a drag widens it; the rows switch to the wide shape once, as it crosses 90
   await page.mouse.up();
   const samples = await sampling;
   const flips = samples.filter(
-    (s, i) => i > 0 && s[1] !== samples[i - 1]![1]
+    (s, i) => i > 0 && s[1] !== samples[i - 1][1]
   ).length;
   expect(flips).toBe(1);
   // Two-line rows the whole way below the boundary (one frame of lag at the crossing is allowed).
-  for (const [w, wide] of samples)
-    if (w < WIDE_ROWS - 20) expect(wide).toBe(false);
+  for (const [w, wide] of samples) {
+    if (w < WIDE_ROWS - 20) {
+      expect(wide).toBe(false);
+    }
+  }
   expect(samples.at(-1)).toEqual([target, true]);
 
   await expect(edge(page)).toHaveAttribute("aria-valuenow", String(target));
@@ -327,7 +335,9 @@ test("the width survives a reload; the keyboard resizes it within the range", as
   await expect(page.locator(".ib-lbody .ib-nrow").first()).toBeVisible();
   await page.keyboard.press("End");
   await expect(edge(page)).toHaveAttribute("aria-valuenow", String(max));
-  await edge(page).evaluate((el) => (el as HTMLElement).blur());
+  await edge(page).evaluate((el) => {
+    (el as HTMLElement).blur();
+  });
 });
 
 test("a narrower window draws it clamped, keeping the thread pane its 480px", async () => {
@@ -405,8 +415,9 @@ test("with a classic scrollbar on the list, the whole scrollbar stays the listâ€
         x,
         y,
       ] as const);
-    for (let x = bar.right - bar.width; x < bar.right; x += 1)
+    for (let x = bar.right - bar.width; x < bar.right; x += 1) {
       expect(await at(x), `x=${x}`).toBe("ib-lbody");
+    }
     // Just past the line, over the thread pane's side, the edge takes the pointer.
     expect(await at(bar.right + 5)).toBe("ib-handle-hit");
   } finally {
@@ -431,7 +442,9 @@ test("a guided review card fits a 480px thread pane", async () => {
   expect(fit.right).toBeLessThanOrEqual(fit.parentRight + 0.5);
   expect(fit.right).toBeLessThanOrEqual(fit.paneRight);
   await shot("guide-card-480");
-  await edge(page).evaluate((el) => (el as HTMLElement).blur());
+  await edge(page).evaluate((el) => {
+    (el as HTMLElement).blur();
+  });
 });
 
 test("closing the thread gives the list its full width back; a phone gets no edge", async () => {

@@ -72,7 +72,10 @@ export function takenOverFallback(
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    if (signal.aborted) return resolve();
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
     const timer = setTimeout(done, ms);
     function done() {
       clearTimeout(timer);
@@ -119,7 +122,9 @@ export async function runPullSessionBridgeClient(
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
   const post = async (events: BridgeHostEvent[]): Promise<void> => {
-    if (events.length === 0) return;
+    if (events.length === 0) {
+      return;
+    }
     try {
       const res = await doFetch(`${base}${SESSION_BRIDGE_EVENT_PATH}`, {
         method: "POST",
@@ -130,7 +135,9 @@ export async function runPullSessionBridgeClient(
         // The server no longer runs a question we are answering (the reviewer
         // stopped it before we confirmed it): stop ours.
         for (const event of events) {
-          if ("askId" in event) stopAsk(event.askId);
+          if ("askId" in event) {
+            stopAsk(event.askId);
+          }
         }
       }
       await res.body?.cancel().catch(() => {});
@@ -142,7 +149,9 @@ export async function runPullSessionBridgeClient(
   };
 
   const flushOutbox = (): Promise<void> => {
-    if (flushTimer) clearTimeout(flushTimer);
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+    }
     flushTimer = null;
     const batch = outbox;
     outbox = [];
@@ -162,24 +171,32 @@ export async function runPullSessionBridgeClient(
     } else {
       outbox.push(event.type === "delta" ? { ...event } : event);
     }
-    if (immediate) void flushOutbox();
-    else if (!flushTimer)
+    if (immediate) {
+      void flushOutbox();
+    } else if (!flushTimer) {
       flushTimer = setTimeout(() => void flushOutbox(), deltaFlushMs);
+    }
   };
 
   const stopAsk = (askId: string) => {
     const ask = asks.get(askId);
-    if (ask && !ask.finished) ask.controller.abort();
+    if (ask && !ask.finished) {
+      ask.controller.abort();
+    }
   };
 
   const runAsk = (command: Extract<BridgeCommand, { type: "ask" }>) => {
-    if (asks.has(command.askId)) return;
+    if (asks.has(command.askId)) {
+      return;
+    }
     const controller = new AbortController();
     const ask: HostAsk = { controller, finished: false, text: "" };
     asks.set(command.askId, ask);
     emit({ type: "started", askId: command.askId });
     const finish = (event: BridgeHostEvent) => {
-      if (ask.finished) return;
+      if (ask.finished) {
+        return;
+      }
       ask.finished = true;
       emit(event);
     };
@@ -188,19 +205,25 @@ export async function runPullSessionBridgeClient(
         { askId: command.askId, text: command.text, mode: command.mode },
         {
           delta: (text) => {
-            if (ask.finished || !text) return;
+            if (ask.finished || !text) {
+              return;
+            }
             ask.text += text;
             emit({ type: "delta", askId: command.askId, text }, false);
           },
           tool: (name) => {
-            if (!ask.finished && name)
+            if (!ask.finished && name) {
               emit({ type: "tool", askId: command.askId, name });
+            }
           },
-          done: (answer) =>
-            finish({ type: "done", askId: command.askId, answer }),
+          done: (answer) => {
+            finish({ type: "done", askId: command.askId, answer });
+          },
           error: (code: SessionBridgeErrorCode, message?: string) => {
             if (code === "taken_over" && !serverTakesTakenOver) {
-              if (ask.finished) return;
+              if (ask.finished) {
+                return;
+              }
               const fallback = takenOverFallback(ask.text, message);
               emit(
                 { type: "delta", askId: command.askId, text: fallback.delta },
@@ -234,7 +257,9 @@ export async function runPullSessionBridgeClient(
   };
 
   const runInterrupt = async (interruptId: string) => {
-    if (interrupts.has(interruptId)) return;
+    if (interrupts.has(interruptId)) {
+      return;
+    }
     interrupts.add(interruptId);
     if (!bridge.interrupt) {
       emit({
@@ -260,9 +285,10 @@ export async function runPullSessionBridgeClient(
 
   const handleCommand = (command: BridgeCommand) => {
     switch (command.type) {
-      case "ask":
+      case "ask": {
         runAsk(command);
         break;
+      }
       case "cancel": {
         const ask = asks.get(command.askId);
         if (!ask) {
@@ -276,9 +302,10 @@ export async function runPullSessionBridgeClient(
         }
         break;
       }
-      case "interrupt":
+      case "interrupt": {
         void runInterrupt(command.interruptId);
         break;
+      }
     }
   };
 
@@ -287,7 +314,9 @@ export async function runPullSessionBridgeClient(
   let lastStatus = readStatus(bridge);
   const statusTimer = setInterval(() => {
     const status = readStatus(bridge);
-    if (status === lastStatus) return;
+    if (status === lastStatus) {
+      return;
+    }
     lastStatus = status;
     emit({ type: "status", status });
   }, options.statusIntervalMs ?? 500);
@@ -311,7 +340,9 @@ export async function runPullSessionBridgeClient(
           signal,
         });
       } catch (error) {
-        if (signal.aborted) break;
+        if (signal.aborted) {
+          break;
+        }
         failures += 1;
         if (failures >= maxFailures) {
           log(
@@ -319,7 +350,7 @@ export async function runPullSessionBridgeClient(
           );
           break;
         }
-        await sleep(Math.min(4_000, 500 * 2 ** (failures - 1)), signal);
+        await sleep(Math.min(4000, 500 * 2 ** (failures - 1)), signal);
         continue;
       }
       if (
@@ -331,15 +362,18 @@ export async function runPullSessionBridgeClient(
       ) {
         // Wrong token, not loopback, an older binary with no bridge, or AI disabled.
         await res.body?.cancel().catch(() => {});
-        if (res.status !== 404 && res.status !== 503)
+        if (res.status !== 404 && res.status !== 503) {
           log(`[Plannotator] Session bridge refused (HTTP ${res.status}).`);
+        }
         break;
       }
       if (!res.ok) {
         await res.body?.cancel().catch(() => {});
         failures += 1;
-        if (failures >= maxFailures) break;
-        await sleep(Math.min(4_000, 500 * 2 ** (failures - 1)), signal);
+        if (failures >= maxFailures) {
+          break;
+        }
+        await sleep(Math.min(4000, 500 * 2 ** (failures - 1)), signal);
         continue;
       }
       failures = 0;
@@ -360,10 +394,13 @@ export async function runPullSessionBridgeClient(
           command &&
           typeof command === "object" &&
           typeof command.type === "string"
-        )
+        ) {
           handleCommand(command);
+        }
       }
-      if (body.closing) stopped = true;
+      if (body.closing) {
+        stopped = true;
+      }
     }
   } finally {
     clearInterval(statusTimer);

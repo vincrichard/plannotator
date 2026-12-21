@@ -21,7 +21,8 @@ import { join } from "node:path";
 
 import type { TailscaleRunner } from "@plannotator/shared/tailscale";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { takeDownInboxTailscale } from "./inbox-tailscale";
 
 type Json = Record<string, any>;
@@ -34,19 +35,30 @@ const servers: InboxServer[] = [];
 const restoreEnv: (() => void)[] = [];
 
 afterEach(() => {
-  for (const server of servers.splice(0)) server.stop();
-  for (const restore of restoreEnv.splice(0)) restore();
-  for (const root of roots.splice(0))
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const restore of restoreEnv.splice(0)) {
+    restore();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function setEnv(name: string, value: string | undefined): void {
   const previous = process.env[name];
-  if (value === undefined) delete process.env[name];
-  else process.env[name] = value;
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
   restoreEnv.push(() => {
-    if (previous === undefined) delete process.env[name];
-    else process.env[name] = previous;
+    if (previous === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = previous;
+    }
   });
 }
 
@@ -73,7 +85,9 @@ function fakeTailscale(options: { tagged?: boolean } = {}) {
     const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
     const fail = { status: 1, stdout: "", stderr: "Tailscale is stopped." };
     if (args[0] === "status") {
-      if (down.status) return fail;
+      if (down.status) {
+        return fail;
+      }
       return ok(
         JSON.stringify({
           Self: {
@@ -92,8 +106,12 @@ function fakeTailscale(options: { tagged?: boolean } = {}) {
       );
     }
     if (args[1] === "status") {
-      if (down.status) return fail;
-      if (serve.size === 0) return ok("{}");
+      if (down.status) {
+        return fail;
+      }
+      if (serve.size === 0) {
+        return ok("{}");
+      }
       const TCP = Object.fromEntries(
         [...serve.keys()].map((p) => [String(p), { HTTPS: true }])
       );
@@ -110,7 +128,9 @@ function fakeTailscale(options: { tagged?: boolean } = {}) {
       serve.delete(httpsPort);
       return ok();
     }
-    if (down.serve) return fail;
+    if (down.serve) {
+      return fail;
+    }
     serve.set(httpsPort, args.at(-1)!);
     return ok(
       `Available within your tailnet:\n\nhttps://${MAGIC}:${httpsPort}/\n|-- proxy ${args.at(-1)}\n`
@@ -136,7 +156,7 @@ async function start(
 }
 
 const registryOf = (dataDir: string) =>
-  JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8"));
+  JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"));
 
 /** A request as `tailscale serve` hands it to the listener its mapping points at. */
 function throughServe(
@@ -151,13 +171,17 @@ function throughServe(
   } = {}
 ) {
   const listener = inbox.tailscale.listenerPort();
-  if (listener === null) throw new Error("not published");
+  if (listener === null) {
+    throw new Error("not published");
+  }
   const headers: Record<string, string> = {
     Host: init.host ?? `${MAGIC}:${inbox.port}`,
-    ...(init.headers ?? {}),
+    ...init.headers,
   };
   const login = init.login === undefined ? OWNER : init.login;
-  if (login !== null) headers["Tailscale-User-Login"] = login;
+  if (login !== null) {
+    headers["Tailscale-User-Login"] = login;
+  }
   return fetch(`http://127.0.0.1:${listener}${path}`, {
     method: init.method ?? "GET",
     headers,
@@ -495,7 +519,9 @@ describe("Inbox over your tailnet", () => {
       });
       expect(ok.status).toBe(200);
       answer = (await ok.json()) as Json;
-      if (!answer.indexing) break;
+      if (!answer.indexing) {
+        break;
+      }
     }
     expect(
       (answer.groups as { threads: { id: string }[] }).threads.map((t) => t.id)
@@ -601,7 +627,7 @@ describe("Inbox over your tailnet", () => {
       url: `https://${MAGIC}:${inbox.port}/`,
     });
     expect(
-      JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"))
+      JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8"))
         .inboxTailscale
     ).toBe(true);
     const listener = inbox.tailscale.listenerPort()!;
@@ -627,13 +653,13 @@ describe("Inbox over your tailnet", () => {
     ]);
     expect(ts.serve.has(inbox.port)).toBe(true);
     expect(
-      JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"))
+      JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8"))
         .inboxTailscale
     ).toBe(true);
     ts.down.status = false;
 
     // A clean stop: the mapping goes, the switch stays on, the next start (same port) publishes again.
-    const port = inbox.port;
+    const { port } = inbox;
     inbox.stop();
     servers.splice(servers.indexOf(inbox), 1);
     expect(ts.serve.size).toBe(0);
@@ -684,7 +710,7 @@ describe("Inbox over your tailnet", () => {
     });
     expect(flagged.tailscale.runOnly()).toBe(true);
     expect(
-      JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"))
+      JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8"))
         .inboxTailscale
     ).toBeUndefined();
     flagged.stop();
@@ -757,7 +783,7 @@ describe("Inbox over your tailnet", () => {
     const dataDir = world();
     const ts = fakeTailscale();
     const probe = await start(dataDir, ts.run);
-    const port = probe.port;
+    const { port } = probe;
     probe.stop();
     servers.splice(0);
     ts.serve.set(port, "http://127.0.0.1:3000");
@@ -824,7 +850,7 @@ describe("Inbox over your tailnet", () => {
     const dataDir = world({ inboxTailscale: true });
     const ts = fakeTailscale();
     const crashed = await start(dataDir, ts.run);
-    const port = crashed.port;
+    const { port } = crashed;
     const deadTarget = ts.serve.get(port)!;
     const deadRegistry = registryOf(dataDir);
     crashed.stop();
@@ -876,7 +902,7 @@ describe("Inbox over your tailnet", () => {
     const dataDir = world({ inboxTailscale: true });
     const ts = fakeTailscale();
     const crashed = await start(dataDir, ts.run);
-    const port = crashed.port;
+    const { port } = crashed;
     const deadTarget = ts.serve.get(port)!;
     const deadRegistry = registryOf(dataDir);
     crashed.stop();
@@ -926,16 +952,21 @@ describe("Inbox over your tailnet", () => {
     const atServe: (number | undefined)[] = [];
     const order: string[] = [];
     const run: TailscaleRunner = (args, timeout) => {
-      if (args.includes("--bg"))
+      if (args.includes("--bg")) {
         atServe.push(
-          JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8"))
-            .tailscale?.proxy_port
+          JSON.parse(
+            readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8")
+          ).tailscale?.proxy_port
         );
-      if (args[0] === "serve" && args.includes("off"))
+      }
+      if (args[0] === "serve" && args.includes("off")) {
         order.push(
           `off ${ts.serve.get(Number(/--https=(\d+)/.exec(args.join(" "))![1]))}`
         );
-      if (args.includes("--bg")) order.push(`bg ${args.at(-1)}`);
+      }
+      if (args.includes("--bg")) {
+        order.push(`bg ${args.at(-1)}`);
+      }
       return ts.run(args, timeout);
     };
     const first = await start(dataDir, run);
@@ -1069,7 +1100,7 @@ describe("Inbox over your tailnet", () => {
     );
     expect(await codeOf(response)).toEqual([409, "tailscale_env_decides"]);
     const config = JSON.parse(
-      readFileSync(join(dataDir, "config.json"), "utf8")
+      readFileSync(join(dataDir, "config.json"), "utf-8")
     );
     expect(config.inboxNotifications).toBeUndefined();
     expect(config.inboxTool).toBeUndefined();
@@ -1087,7 +1118,7 @@ describe("Inbox over your tailnet", () => {
     );
     expect(bad.status).toBe(422);
     expect(
-      JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"))
+      JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8"))
         .inboxTailscale
     ).toBeUndefined();
   });
@@ -1200,7 +1231,7 @@ describe("the update control never answers through the tailnet", () => {
     }
     expect(launches).toEqual([]);
     const config = JSON.parse(
-      readFileSync(join(dataDir, "config.json"), "utf8")
+      readFileSync(join(dataDir, "config.json"), "utf-8")
     );
     expect(config.autoUpdate).toBeUndefined();
     expect(config.updateCheck).toBeUndefined();
@@ -1244,7 +1275,7 @@ describe("the update control never answers through the tailnet", () => {
     expect(remote.status).toBe(200);
     expect(((await remote.json()) as Json).show).toBe(false);
     expect(
-      JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8")).inboxSound
+      JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8")).inboxSound
     ).toEqual({ dialogDueFor: "0.28.10" });
     const local = await fetch(
       `http://127.0.0.1:${inbox.port}/api/inbox/sound/dialog`,

@@ -23,10 +23,10 @@ export default {
     const store = new D1WaitlistStore(env.WAITLIST_DB);
 
     // Cloudflare populates request.cf with the geo + connection info.
-    const cf = (request as unknown as { cf?: IncomingRequestCfProperties }).cf;
+    const { cf } = request as unknown as { cf?: IncomingRequestCfProperties };
     const ip = request.headers.get("CF-Connecting-IP");
 
-    return handleRequest(
+    return await handleRequest(
       request,
       store,
       cors,

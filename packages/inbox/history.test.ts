@@ -9,7 +9,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { backLanded, backTo, pushScreen, type HistoryLike } from "./history";
+import { backLanded, backTo, pushScreen } from "./history";
+import type { HistoryLike } from "./history";
 
 /** A history whose Back lands only when `land()` is called, as a browser's traversal does a task later. */
 function fakeHistory(): HistoryLike & {
@@ -24,7 +25,7 @@ function fakeHistory(): HistoryLike & {
     backs: 0,
     queued: 0,
     get state() {
-      return h.entries[h.index]!.state;
+      return h.entries[h.index].state;
     },
     pushState(state: unknown, _title: string, url?: string | URL | null) {
       h.entries.splice(h.index + 1);
@@ -41,7 +42,7 @@ function fakeHistory(): HistoryLike & {
       backLanded();
     },
   };
-  return h as never;
+  return h;
 }
 
 describe("the history stack", () => {
@@ -52,7 +53,7 @@ describe("the history stack", () => {
     expect(backTo("", h)).toBe(true);
     h.land();
     expect(h.index).toBe(0);
-    expect(h.entries[h.index]!.url).toBe("/");
+    expect(h.entries[h.index].url).toBe("/");
   });
 
   test("a file goes back to its thread, then the thread to the list", () => {

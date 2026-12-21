@@ -11,7 +11,8 @@ import {
   REVIEW_PANEL_TYPES,
 } from "../dock/review-panel-types";
 import { useReviewEditorShortcuts } from "../shortcuts";
-import { useCodeNav, type CodeNavRequest } from "./use-code-nav";
+import { useCodeNav } from "./use-code-nav";
+import type { CodeNavRequest } from "./use-code-nav";
 
 interface Options {
   dockApi: DockviewApi | null;
@@ -39,15 +40,18 @@ export function useReferencePanel({
 
   const showReferences = useCallback(
     (symbol: string | null, annotationId?: string) => {
-      if (!dockApi) return;
+      if (!dockApi) {
+        return;
+      }
       onShowReferences();
       const existing = dockApi.getPanel(REVIEW_CODE_NAV_PANEL_ID);
       if (existing) {
         existing.api.updateParameters({ annotationId });
-        if (!annotationId)
+        if (!annotationId) {
           existing.api.setTitle(
             symbol ? `References: ${symbol}` : "References"
           );
+        }
         existing.api.setActive();
       } else {
         dockApi.addPanel({
@@ -116,7 +120,9 @@ export function useReferencePanel({
       direction === -1 &&
       (codeNav.backReturnsToSource || codeNav.isAtSource)
     ) {
-      if (panel && origin.current) origin.current.width = panel.api.width;
+      if (panel && origin.current) {
+        origin.current.width = panel.api.width;
+      }
       panel?.api.close();
       dockApi?.getPanel(origin.current?.panelId ?? "")?.api.setActive();
     } else {
@@ -130,13 +136,17 @@ export function useReferencePanel({
       referenceBack: {
         when: canNavigateReferences,
         handle: () => {
-          if (codeNav.canGoBack || codeNav.isAtSource) navigateReferences(-1);
+          if (codeNav.canGoBack || codeNav.isAtSource) {
+            navigateReferences(-1);
+          }
         },
       },
       referenceForward: {
         when: canNavigateReferences,
         handle: () => {
-          if (codeNav.canGoForward) navigateReferences(1);
+          if (codeNav.canGoForward) {
+            navigateReferences(1);
+          }
         },
       },
       closeTab: {

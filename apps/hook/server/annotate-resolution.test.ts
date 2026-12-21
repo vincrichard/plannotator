@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { resolveAnnotateTarget } from "./annotate-resolution";
 
@@ -94,7 +94,9 @@ describe("resolveAnnotateTarget", () => {
 
     const folder = await resolve("notebooks", configured);
     expect(folder.ok).toBe(true);
-    if (folder.ok) expect(folder.annotateMode).toBe("annotate-folder");
+    if (folder.ok) {
+      expect(folder.annotateMode).toBe("annotate-folder");
+    }
   });
 
   test("without configuration the same file is an unsupported type and its folder is empty", async () => {
@@ -107,7 +109,9 @@ describe("resolveAnnotateTarget", () => {
 
     const folder = await resolve("notebooks");
     expect(folder.ok).toBe(false);
-    if (!folder.ok) expect(folder.message).toContain("No annotatable files");
+    if (!folder.ok) {
+      expect(folder.message).toContain("No annotatable files");
+    }
   });
 
   test("only the missing-target terminal reports notFound", async () => {

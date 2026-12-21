@@ -3,10 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { parseDiffToFiles } from "@plannotator/core/diff-files";
-import {
-  analyzeGuideCoverage,
-  type GuideCoverage,
-} from "@plannotator/core/guide-blocks";
+import { analyzeGuideCoverage } from "@plannotator/core/guide-blocks";
+import type { GuideCoverage } from "@plannotator/core/guide-blocks";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "@plannotator/shared/guide";
 import type {
@@ -22,16 +20,16 @@ import {
   buildGuideUserMessage,
   sanitizeGuideSections,
   validateGuideOutput,
-  type GuideChangedFile,
 } from "@plannotator/shared/guide-prompt";
+import type { GuideChangedFile } from "@plannotator/shared/guide-prompt";
 
 import type { WorkspaceReviewPromptContext } from "../agent-review-message";
 import {
   claudeJobIsolationArgs,
   claudeJobToolArgs,
   findClaudeStructuredOutput,
-  type ClaudeJobCommandOptions,
 } from "../claude-review";
+import type { ClaudeJobCommandOptions } from "../claude-review";
 import {
   loadConfig,
   resolveClaudeSandbox,
@@ -46,19 +44,20 @@ import {
   reduceMarkerStream,
   extractLastMarkerBlock,
   buildMarkerCommand,
-  type MarkerEngine,
-  type MarkerEngineId,
 } from "../marker-review";
-import { getPRPlatformCapabilities, type PRMetadata } from "../pr";
-import { createReadOnlyFork, type ForkParent } from "../read-only-fork";
+import type { MarkerEngine, MarkerEngineId } from "../marker-review";
+import { getPRPlatformCapabilities } from "../pr";
+import type { PRMetadata } from "../pr";
+import { createReadOnlyFork } from "../read-only-fork";
+import type { ForkParent } from "../read-only-fork";
 import type { DiffType } from "../vcs";
 import {
   applyGuideBlockUpdates,
   captureGuideContext,
   hydrateGuideContext,
   guideBlockRepairPrompt,
-  type GuideContextSnapshot,
 } from "./guide-block-authoring";
+import type { GuideContextSnapshot } from "./guide-block-authoring";
 import { loadGuidePrompt } from "./prompt-files";
 
 export type { CodeGuideOutput, GuideDiffRef, GuideSection };
@@ -92,7 +91,9 @@ export const GUIDE_EMPTY_OUTPUT_ERROR =
 export function composeGuideMethodology(extraInstructions?: string): string {
   const methodology = loadGuidePrompt("guided-review", GUIDE_REVIEW_PROMPT);
   const trimmed = extraInstructions?.trim();
-  if (!trimmed) return methodology;
+  if (!trimmed) {
+    return methodology;
+  }
   const bounded =
     trimmed.length > GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS
       ? trimmed.slice(0, GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS)
@@ -102,7 +103,7 @@ export function composeGuideMethodology(extraInstructions?: string): string {
   // (extractMarkerNonce). A pasted example tag in the instructions would
   // hijack recovery and fail an otherwise-valid marker run, so tag-shaped
   // sequences are defanged before composition.
-  const defanged = bounded.replace(
+  const defanged = bounded.replaceAll(
     /<\/?plannotator-review-json:pn[0-9a-f]{12}>/g,
     "[marker tag removed]"
   );
@@ -250,13 +251,9 @@ export function composeGuideMarkerPrompt(
   nonce: string,
   extraInstructions?: string
 ): string {
-  return (
-    composeGuideMethodology(extraInstructions) +
-    "\n\n" +
-    buildGuideMarkerOutputContract(nonce) +
-    "\n\n---\n\n" +
-    userMessage
-  );
+  return `${composeGuideMethodology(
+    extraInstructions
+  )}\n\n${buildGuideMarkerOutputContract(nonce)}\n\n---\n\n${userMessage}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -290,15 +287,9 @@ export function composeGuideMarkerRepairPrompt(
   payload: string,
   nonce: string
 ): string {
-  return (
-    buildGuideRepairFraming() +
-    "\n\n" +
-    GUIDE_SCHEMA_JSON +
-    "\n\n" +
-    buildGuideMarkerOutputContract(nonce) +
-    "\n\n---\n\n" +
-    payload
-  );
+  return `${buildGuideRepairFraming()}\n\n${
+    GUIDE_SCHEMA_JSON
+  }\n\n${buildGuideMarkerOutputContract(nonce)}\n\n---\n\n${payload}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -331,13 +322,20 @@ function closeUnbalancedGuideBrackets(text: string): string {
       inString = !inString;
       continue;
     }
-    if (inString) continue;
-    if (ch === "{") stack.push("}");
-    else if (ch === "[") stack.push("]");
-    else if ((ch === "}" || ch === "]") && stack[stack.length - 1] === ch)
+    if (inString) {
+      continue;
+    }
+    if (ch === "{") {
+      stack.push("}");
+    } else if (ch === "[") {
+      stack.push("]");
+    } else if ((ch === "}" || ch === "]") && stack[stack.length - 1] === ch) {
       stack.pop();
+    }
   }
-  if (stack.length === 0 && !inString) return text;
+  if (stack.length === 0 && !inString) {
+    return text;
+  }
   // Output truncated mid-string is the single most common truncation shape —
   // terminate the dangling literal before appending the bracket closers, or
   // everything we append lands inside the string and the parse still fails.
@@ -357,8 +355,12 @@ function stripTrailingCommasOutsideStrings(text: string): string {
     if (!inString && ch === ",") {
       // Look ahead past whitespace: a `}`/`]` next makes this comma trailing.
       let j = i + 1;
-      while (j < text.length && /\s/.test(text[j])) j++;
-      if (text[j] === "}" || text[j] === "]") continue; // drop the comma
+      while (j < text.length && /\s/.test(text[j])) {
+        j++;
+      }
+      if (text[j] === "}" || text[j] === "]") {
+        continue;
+      } // drop the comma
     }
     out += ch;
     if (escaped) {
@@ -369,7 +371,9 @@ function stripTrailingCommasOutsideStrings(text: string): string {
       escaped = true;
       continue;
     }
-    if (ch === '"') inString = !inString;
+    if (ch === '"') {
+      inString = !inString;
+    }
   }
   return out;
 }
@@ -387,7 +391,9 @@ function stripTrailingCommasOutsideStrings(text: string): string {
  * one right before the closer it just appended).
  */
 export function repairGuideJsonText(text: string): CodeGuideOutput | null {
-  if (!text) return null;
+  if (!text) {
+    return null;
+  }
 
   const attempts: string[] = [];
   let current = text.trim();
@@ -441,7 +447,7 @@ export function repairGuideJsonText(text: string): CodeGuideOutput | null {
     try {
       const parsed = JSON.parse(attempt);
       if (parsed && typeof parsed === "object") {
-        const sections = (parsed as Record<string, unknown>).sections;
+        const { sections } = parsed as Record<string, unknown>;
         if (Array.isArray(sections) && sections.length > 0) {
           return parsed as CodeGuideOutput;
         }
@@ -470,18 +476,26 @@ export function parseGuideMarkerOutput(
   engine: MarkerEngine,
   nonce: string
 ): CodeGuideOutput | null {
-  if (!stdout || !stdout.trim()) return null;
-  if (!nonce) return null; // no expected nonce → cannot trust any block
+  if (!stdout || !stdout.trim()) {
+    return null;
+  }
+  if (!nonce) {
+    return null;
+  } // no expected nonce → cannot trust any block
 
   const { canonicalText } = reduceMarkerStream(stdout, engine);
-  if (!canonicalText) return null;
+  if (!canonicalText) {
+    return null;
+  }
 
   const block = extractLastMarkerBlock(
     canonicalText,
     markerOpen(nonce),
     markerClose(nonce)
   );
-  if (block === null) return null;
+  if (block === null) {
+    return null;
+  }
 
   let parsed: unknown;
   try {
@@ -556,7 +570,9 @@ async function readGuideOutputFile(outputPath: string): Promise<string | null> {
  *  onJobComplete's codex branch (which needs the raw text separately, for
  *  failed-payload capture). */
 function parseGuideOutputText(text: string): CodeGuideOutput | null {
-  if (!text.trim()) return null;
+  if (!text.trim()) {
+    return null;
+  }
   try {
     const parsed = JSON.parse(text);
     // A guide with no sections isn't a guide — treat as invalid so the UI
@@ -578,7 +594,9 @@ export async function parseGuideFileOutput(
   outputPath: string
 ): Promise<CodeGuideOutput | null> {
   const text = await readGuideOutputFile(outputPath);
-  if (text === null) return null;
+  if (text === null) {
+    return null;
+  }
   return parseGuideOutputText(text);
 }
 
@@ -743,7 +761,9 @@ function stashFailedPayload(
   candidate: string | undefined
 ): void {
   try {
-    if (!candidate) return;
+    if (!candidate) {
+      return;
+    }
     map.set(
       jobId,
       candidate.length > MAX_FAILED_PAYLOAD_CHARS
@@ -773,7 +793,9 @@ function extractMarkerFailedPayload(
         markerOpen(nonce),
         markerClose(nonce)
       );
-      if (block !== null) return block;
+      if (block !== null) {
+        return block;
+      }
     }
   }
   return stdout;
@@ -788,11 +810,15 @@ function extractMarkerFailedPayload(
 function findLastClaudeResultWithOutput(
   stdout: string
 ): Record<string, unknown> | null {
-  if (!stdout.trim()) return null;
+  if (!stdout.trim()) {
+    return null;
+  }
   const lines = stdout.trim().split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i].trim();
-    if (!line) continue;
+    if (!line) {
+      continue;
+    }
     try {
       const event = JSON.parse(line);
       if (
@@ -850,13 +876,16 @@ export function createGuideSession(): GuideSession {
       revision: (drafts.get(jobId)?.revision ?? 0) + 1,
       coverage,
     };
-    if (commit) drafts.set(jobId, draft);
+    if (commit) {
+      drafts.set(jobId, draft);
+    }
     return draft;
   }
   function rememberContext(prompt: string, snapshot?: GuideContextSnapshot) {
     contexts.set(prompt, snapshot);
-    while (contexts.size > MAX_LAUNCH_REVIEWS)
+    while (contexts.size > MAX_LAUNCH_REVIEWS) {
       contexts.delete(contexts.keys().next().value!);
+    }
   }
 
   return {
@@ -870,21 +899,25 @@ export function createGuideSession(): GuideSession {
     },
     updateBlocks(jobId, revision, updates) {
       const current = drafts.get(jobId);
-      if (!current)
+      if (!current) {
         return { error: "Focused guide draft not found", status: 404 };
-      if (current.revision !== revision)
+      }
+      if (current.revision !== revision) {
         return {
           error:
             "Guide changed; fetch its current coverage and revision before updating blocks",
           status: 409,
         };
+      }
       try {
         const output = applyGuideBlockUpdates(current.guide, updates);
         const result = validateGuideOutput(
           output,
           launchChangedFiles.get(jobId) ?? []
         );
-        if ("error" in result) return { error: result.error, status: 400 };
+        if ("error" in result) {
+          return { error: result.error, status: 400 };
+        }
         const draft = validateFocused(
           jobId,
           result.guide,
@@ -892,21 +925,23 @@ export function createGuideSession(): GuideSession {
           jobContexts.get(jobId),
           false
         );
-        if (guideResults.has(jobId) && !draft.coverage.complete)
+        if (guideResults.has(jobId) && !draft.coverage.complete) {
           return {
-            error:
-              "Update would make the guide incomplete: " +
-              draft.coverage.issues.map((issue) => issue.message).join("; "),
+            error: `Update would make the guide incomplete: ${draft.coverage.issues
+              .map((issue) => issue.message)
+              .join("; ")}`,
             status: 422,
           };
+        }
         drafts.set(jobId, draft);
         const reviewed = [...(guideReviewed.get(jobId) ?? [])];
         current.guide.sections.forEach((section, index) => {
           if (
             JSON.stringify(section) !==
             JSON.stringify(draft.guide.sections[index])
-          )
+          ) {
             reviewed[index] = false;
+          }
         });
         guideReviewed.set(jobId, reviewed);
         if (draft.coverage.complete) {
@@ -952,20 +987,17 @@ export function createGuideSession(): GuideSession {
         // The launch snapshot remains authoritative even when the inherited conversation is older.
         const prompt = repair
           ? buildGuideRepairPrompt(repair.payload)
-          : composeGuideMethodology(
+          : `${composeGuideMethodology(
               typeof config?.instructions === "string"
                 ? config.instructions
                 : undefined
-            ) +
-            "\n\n---\n\n" +
-            buildGuideUserMessage(
+            )}\n\n---\n\n${buildGuideUserMessage(
               patch,
               "static-patch",
               { ...options, hasLocalAccess: false },
               prMetadata ? { ...prMetadata, inlineDiff: true } : undefined,
               changedFiles
-            ) +
-            contextTag;
+            )}${contextTag}`;
         rememberContext(prompt, contextSnapshot);
         return {
           command: [],
@@ -980,14 +1012,13 @@ export function createGuideSession(): GuideSession {
             const agent = createReadOnlyFork(
               { ...parent, cwd },
               {
-                instructions:
-                  "Generate a Plannotator guided review in a fork of the original conversation. Use inherited context to explain intent, but describe only the supplied review snapshot. Do not implement changes, modify files, submit feedback, or contact external services. Only your final answer is published. Return only JSON without Markdown fences. Initial guide schema:\n" +
-                  GUIDE_SCHEMA_JSON +
-                  "\nWhen asked to repair specific blocks, return only the requested updates object instead.",
+                instructions: `Generate a Plannotator guided review in a fork of the original conversation. Use inherited context to explain intent, but describe only the supplied review snapshot. Do not implement changes, modify files, submit feedback, or contact external services. Only your final answer is published. Return only JSON without Markdown fences. Initial guide schema:\n${
+                  GUIDE_SCHEMA_JSON
+                }\nWhen asked to repair specific blocks, return only the requested updates object instead.`,
               }
             );
             try {
-              let text = (await agent.answer(prompt, signal)).text;
+              let { text } = await agent.answer(prompt, signal);
               let output = parseGuideOutputText(text);
               for (let attempt = 0; output?.focused && attempt < 2; attempt++) {
                 const result = validateGuideOutput(
@@ -995,13 +1026,17 @@ export function createGuideSession(): GuideSession {
                   changedFiles?.map((file) => file.path) ??
                     parseDiffToFiles(patch).map((file) => file.path)
                 );
-                if ("error" in result) break;
+                if ("error" in result) {
+                  break;
+                }
                 output = hydrateGuideContext(result.guide, contextSnapshot);
                 const coverage = analyzeGuideCoverage(
                   output,
                   parseDiffToFiles(patch)
                 );
-                if (coverage.complete) break;
+                if (coverage.complete) {
+                  break;
+                }
                 try {
                   const reply = (
                     await agent.answer(
@@ -1017,7 +1052,7 @@ export function createGuideSession(): GuideSession {
                   );
                   output = applyGuideBlockUpdates(output, updates.updates);
                   text = JSON.stringify(output);
-                } catch (error) {
+                } catch {
                   signal.throwIfAborted();
                   break;
                 }
@@ -1183,11 +1218,9 @@ export function createGuideSession(): GuideSession {
         };
       }
 
-      const prompt =
-        composeGuideMethodology(extraInstructions) +
-        "\n\n---\n\n" +
-        userMessage +
-        contextTag;
+      const prompt = `${composeGuideMethodology(extraInstructions)}\n\n---\n\n${
+        userMessage
+      }${contextTag}`;
       rememberContext(prompt, contextSnapshot);
 
       if (engine === "codex") {
@@ -1237,7 +1270,9 @@ export function createGuideSession(): GuideSession {
       // manual repair (submitManualOutput) reuses this exact set instead of
       // whatever patch happens to be on screen at repair time.
       const generatedHere = contexts.has(job.prompt ?? "");
-      if (generatedHere) focusedJobs.add(job.id);
+      if (generatedHere) {
+        focusedJobs.add(job.id);
+      }
       launchChangedFiles.set(job.id, changedFiles);
       jobContexts.set(job.id, contexts.get(job.prompt ?? ""));
       contexts.delete(job.prompt ?? "");
@@ -1248,7 +1283,9 @@ export function createGuideSession(): GuideSession {
         launchReviews.set(job.id, launchReview);
         while (launchReviews.size > MAX_LAUNCH_REVIEWS) {
           const oldest = launchReviews.keys().next().value;
-          if (oldest === undefined) break;
+          if (oldest === undefined) {
+            break;
+          }
           launchReviews.delete(oldest);
           jobContexts.delete(oldest);
           drafts.delete(oldest);
@@ -1298,7 +1335,7 @@ export function createGuideSession(): GuideSession {
         }
       } else if (job.engine === "codex" && meta.outputPath) {
         const rawText = await readGuideOutputFile(meta.outputPath);
-        output = rawText !== null ? parseGuideOutputText(rawText) : null;
+        output = rawText === null ? null : parseGuideOutputText(rawText);
         rawCandidate = rawText ?? undefined;
       } else if (meta.stdout) {
         output = parseGuideStreamOutput(meta.stdout);
@@ -1348,9 +1385,9 @@ export function createGuideSession(): GuideSession {
           );
           return {
             summary: null,
-            error:
-              "Guide incomplete: " +
-              draft.coverage.issues.map((issue) => issue.message).join("; "),
+            error: `Guide incomplete: ${draft.coverage.issues
+              .map((issue) => issue.message)
+              .join("; ")}`,
           };
         }
         result.guide = draft.guide;
@@ -1364,15 +1401,17 @@ export function createGuideSession(): GuideSession {
       );
       const summary: GuideSessionJobSummary = {
         correctness: "Guide Generated",
-        explanation: `${result.guide.sections.length} section${result.guide.sections.length !== 1 ? "s" : ""}, ${totalFiles} file${totalFiles !== 1 ? "s" : ""} placed`,
-        confidence: 1.0,
+        explanation: `${result.guide.sections.length} section${result.guide.sections.length === 1 ? "" : "s"}, ${totalFiles} file${totalFiles === 1 ? "" : "s"} placed`,
+        confidence: 1,
       };
       return { summary };
     },
 
     getGuide(jobId) {
       const guide = guideResults.get(jobId);
-      if (!guide) return null;
+      if (!guide) {
+        return null;
+      }
       return { ...guide, reviewed: guideReviewed.get(jobId) ?? [] };
     },
 
@@ -1425,7 +1464,9 @@ export function createGuideSession(): GuideSession {
       const changedFiles =
         launchChangedFiles.get(jobId) ?? fallbackChangedFiles;
       const result = validateGuideOutput(parsed, changedFiles);
-      if ("error" in result) return { error: result.error };
+      if ("error" in result) {
+        return { error: result.error };
+      }
 
       if (
         (focusedJobs.has(jobId) || drafts.has(jobId)) &&
@@ -1446,11 +1487,13 @@ export function createGuideSession(): GuideSession {
           false
         );
         if (!draft.coverage.complete) {
-          if (!guideResults.has(jobId)) drafts.set(jobId, draft);
+          if (!guideResults.has(jobId)) {
+            drafts.set(jobId, draft);
+          }
           return {
-            error:
-              "Guide incomplete: " +
-              draft.coverage.issues.map((issue) => issue.message).join("; "),
+            error: `Guide incomplete: ${draft.coverage.issues
+              .map((issue) => issue.message)
+              .join("; ")}`,
           };
         }
         drafts.set(jobId, draft);
@@ -1459,8 +1502,9 @@ export function createGuideSession(): GuideSession {
           if (
             JSON.stringify(section) !==
             JSON.stringify(draft.guide.sections[index])
-          )
+          ) {
             reviewed[index] = false;
+          }
         });
         guideReviewed.set(jobId, reviewed);
         result.guide = draft.guide;

@@ -20,9 +20,13 @@
  * 2130706433) to dotted-decimal before a hostname reaches this check. */
 export function isLoopbackHostname(hostname: string): boolean {
   const host = hostname.toLowerCase();
-  if (host === "localhost" || host === "::1" || host === "[::1]") return true;
+  if (host === "localhost" || host === "::1" || host === "[::1]") {
+    return true;
+  }
   const octets = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!octets) return false;
+  if (!octets) {
+    return false;
+  }
   return (
     Number(octets[1]) <= 255 &&
     Number(octets[2]) <= 255 &&
@@ -44,24 +48,33 @@ export function isLoopbackHostHeader(
     typeof port !== "number" ||
     !Number.isInteger(port) ||
     port <= 0
-  )
+  ) {
     return false;
+  }
   const value = hostHeader.trim();
   let hostname: string;
   let portText: string;
   if (value.startsWith("[")) {
     const close = value.indexOf("]");
-    if (close < 0) return false;
+    if (close === -1) {
+      return false;
+    }
     hostname = value.slice(0, close + 1);
     const rest = value.slice(close + 1);
-    if (!rest.startsWith(":")) return false;
+    if (!rest.startsWith(":")) {
+      return false;
+    }
     portText = rest.slice(1);
   } else {
     const colon = value.lastIndexOf(":");
-    if (colon < 0 || value.indexOf(":") !== colon) return false;
+    if (colon === -1 || value.indexOf(":") !== colon) {
+      return false;
+    }
     hostname = value.slice(0, colon);
     portText = value.slice(colon + 1);
   }
-  if (!/^\d{1,5}$/.test(portText) || Number(portText) !== port) return false;
+  if (!/^\d{1,5}$/.test(portText) || Number(portText) !== port) {
+    return false;
+  }
   return isLoopbackHostname(hostname);
 }

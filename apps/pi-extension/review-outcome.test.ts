@@ -35,7 +35,9 @@ const PATCH =
   "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n";
 
 function sandbox(): void {
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    saved[key] = process.env[key];
+  }
   process.env.PLANNOTATOR_AI = "disabled";
   process.env.PLANNOTATOR_REMOTE = "0";
   process.env.PLANNOTATOR_BROWSER = "/usr/bin/true";
@@ -47,11 +49,15 @@ function sandbox(): void {
 
 afterEach(() => {
   for (const key of ENV_KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key]!;
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key]!;
+    }
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 async function decide(body: Record<string, unknown>) {

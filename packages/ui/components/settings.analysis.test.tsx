@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { Settings } from "./settings";
 
@@ -10,11 +11,17 @@ let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe("Settings Analysis tab", () => {
@@ -22,10 +29,10 @@ describe("Settings Analysis tab", () => {
     "shows both independent analysis layer toggles",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
-        root!.render(
+        root.render(
           <Settings
             taterMode={false}
             onTaterModeChange={() => {}}
@@ -35,12 +42,14 @@ describe("Settings Analysis tab", () => {
         );
       });
 
-      const analysisTab = Array.from(
-        document.querySelectorAll<HTMLButtonElement>("button")
-      ).find((button) => button.textContent?.trim() === "Analysis");
-      await act(async () => analysisTab?.click());
+      const analysisTab = [
+        ...document.querySelectorAll<HTMLButtonElement>("button"),
+      ].find((button) => button.textContent?.trim() === "Analysis");
+      await act(async () => {
+        analysisTab?.click();
+      });
 
-      const switches = Array.from(document.querySelectorAll('[role="switch"]'));
+      const switches = [...document.querySelectorAll('[role="switch"]')];
       expect(switches.length).toBeGreaterThanOrEqual(2);
       // Deliberate label locks: these two layer names are maintainer-frozen.
       expect(document.body.textContent).toContain("Semantic changes");

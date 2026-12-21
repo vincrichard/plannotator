@@ -68,7 +68,9 @@ export function ImageAttachmentView({
   const onFitChangeRef = useRef(onFitChange);
   onFitChangeRef.current = onFitChange;
   useEffect(() => {
-    if (reportedFit.current === fit) return;
+    if (reportedFit.current === fit) {
+      return;
+    }
     reportedFit.current = fit;
     onFitChangeRef.current?.(fit);
   }, [fit]);
@@ -87,7 +89,9 @@ export function ImageAttachmentView({
   // Another version of the same file: fitted again.
   const shownVersion = useRef(version);
   useEffect(() => {
-    if (shownVersion.current === version) return;
+    if (shownVersion.current === version) {
+      return;
+    }
     shownVersion.current = version;
     setFit("fit");
     setNatural(null);
@@ -104,18 +108,20 @@ export function ImageAttachmentView({
   const [fitsStage, setFitsStage] = useState(false);
   useLayoutEffect(() => {
     const stage = stageRef.current;
-    if (!stage) return;
+    if (!stage) {
+      return;
+    }
     const measure = () => {
       const style = getComputedStyle(stage);
       const room = {
         width:
           stage.clientWidth -
-          parseFloat(style.paddingLeft) -
-          parseFloat(style.paddingRight),
+          Number.parseFloat(style.paddingLeft) -
+          Number.parseFloat(style.paddingRight),
         height:
           stage.clientHeight -
-          parseFloat(style.paddingTop) -
-          parseFloat(style.paddingBottom),
+          Number.parseFloat(style.paddingTop) -
+          Number.parseFloat(style.paddingBottom),
       };
       setFitsStage(
         natural !== null &&
@@ -146,16 +152,20 @@ export function ImageAttachmentView({
     : undefined;
   const selectedMarkup = selected?.images?.[0] ?? null;
   const [showOriginal, setShowOriginal] = useState(false);
-  useEffect(() => setShowOriginal(false), [selectedId]);
+  useEffect(() => {
+    setShowOriginal(false);
+  }, [selectedId]);
   const showingMarkup = selectedMarkup !== null && !showOriginal;
-  const stageSrc = showingMarkup ? getImageSrc(selectedMarkup!.path) : src;
+  const stageSrc = showingMarkup ? getImageSrc(selectedMarkup.path) : src;
 
   const tall = natural !== null && natural.height > natural.width * 2;
   const canZoom = natural !== null;
 
   const submit = async () => {
     const words = text.trim();
-    if ((!words && !markup) || saving) return;
+    if ((!words && !markup) || saving) {
+      return;
+    }
     setSaving(true);
     const ok = await onSave(
       imageCommentAnnotation({
@@ -199,11 +209,14 @@ export function ImageAttachmentView({
                 const start = swipeStart.current;
                 swipeStart.current = null;
                 const touch = event.changedTouches[0];
-                if (!start || !touch) return;
+                if (!start || !touch) {
+                  return;
+                }
                 const dx = touch.clientX - start.x;
                 const dy = touch.clientY - start.y;
-                if (Math.abs(dx) > 60 && Math.abs(dy) < 40)
-                  onSwipe!(dx < 0 ? 1 : -1);
+                if (Math.abs(dx) > 60 && Math.abs(dy) < 40) {
+                  onSwipe(dx < 0 ? 1 : -1);
+                }
               }
             : undefined
         }
@@ -215,7 +228,9 @@ export function ImageAttachmentView({
             <button
               type="button"
               className="ib-vlink"
-              onClick={() => setShowOriginal(true)}
+              onClick={() => {
+                setShowOriginal(true);
+              }}
             >
               Show the image
             </button>
@@ -228,7 +243,9 @@ export function ImageAttachmentView({
           <button
             type="button"
             className="ib-btn ib-ghost ib-sm"
-            onClick={() => setFit((v) => (v === "fit" ? "actual" : "fit"))}
+            onClick={() => {
+              setFit((v) => (v === "fit" ? "actual" : "fit"));
+            }}
             disabled={!canZoom}
             aria-pressed={fit === "actual"}
             title={
@@ -261,7 +278,9 @@ export function ImageAttachmentView({
             draggable={false}
             decoding="async"
             onLoad={(event) => {
-              if (showingMarkup) return;
+              if (showingMarkup) {
+                return;
+              }
               const img = event.currentTarget;
               setNatural({
                 width: img.naturalWidth,
@@ -269,7 +288,9 @@ export function ImageAttachmentView({
               });
             }}
             onError={() => {
-              if (!showingMarkup) setFailed(true);
+              if (!showingMarkup) {
+                setFailed(true);
+              }
             }}
             onClick={() =>
               canZoom && setFit((v) => (v === "fit" ? "actual" : "fit"))
@@ -287,7 +308,9 @@ export function ImageAttachmentView({
               <img src={getImageSrc(markup.path)} alt="Your marked-up copy" />
               <button
                 type="button"
-                onClick={() => setMarkup(null)}
+                onClick={() => {
+                  setMarkup(null);
+                }}
                 aria-label="Remove the marked-up copy"
               >
                 <Icon name="x" size={10} />
@@ -303,7 +326,9 @@ export function ImageAttachmentView({
               markup ? "What should change?" : "Comment on this image…"
             }
             aria-label={`Comment on ${attachment.name}`}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              setText(event.target.value);
+            }}
             onKeyDown={(event) => {
               if (
                 event.key === "Enter" &&
@@ -319,7 +344,9 @@ export function ImageAttachmentView({
           <button
             type="button"
             className="ib-btn"
-            onClick={() => setAnnotating(true)}
+            onClick={() => {
+              setAnnotating(true);
+            }}
             disabled={failed}
             title="Draw on the image (pen, arrow, circle)"
             data-markup-open=""
@@ -347,17 +374,19 @@ export function ImageAttachmentView({
         }}
         onAccept={async (blob, hasDrawings) => {
           // Nothing drawn: nothing to keep; the comment box stays as it was.
-          if (!hasDrawings) return;
+          if (!hasDrawings) {
+            return;
+          }
           try {
             const kept = await inboxApi.uploadMarkup(blob);
             setMarkup({
               path: kept.path,
               name: `${stem(attachment.name)}, marked up`,
             });
-          } catch (cause) {
+          } catch (error) {
             onError(
-              cause instanceof InboxApiError
-                ? cause.message
+              error instanceof InboxApiError
+                ? error.message
                 : "The drawing was not kept."
             );
           }

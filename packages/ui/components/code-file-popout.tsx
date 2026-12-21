@@ -2,7 +2,8 @@ import type {
   SelectedLineRange as PierreSelectedLineRange,
   LineEventBaseProps,
 } from "@pierre/diffs";
-import { File, type LineAnnotation } from "@pierre/diffs/react";
+import { File } from "@pierre/diffs/react";
+import type { LineAnnotation } from "@pierre/diffs/react";
 import React, {
   useState,
   useEffect,
@@ -89,7 +90,9 @@ function buildPierreCSS(
   bg: string,
   fg: string
 ): string {
-  if (!bg || !fg) return "";
+  if (!bg || !fg) {
+    return "";
+  }
   return `
     :host {
       color-scheme: ${mode};
@@ -124,7 +127,9 @@ function lineLabel(start: number, end: number): string {
 
 function getLineNumberFromSelectionNode(node: Node | null): number | null {
   let current: Node | null = node;
-  if (current?.nodeType === Node.TEXT_NODE) current = current.parentNode;
+  if (current?.nodeType === Node.TEXT_NODE) {
+    current = current.parentNode;
+  }
 
   while (current) {
     if (current instanceof HTMLElement) {
@@ -164,7 +169,9 @@ const CodeInlineAnnotation: React.FC<{
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (!isEditing) setEditText(annotation.text ?? "");
+    if (!isEditing) {
+      setEditText(annotation.text ?? "");
+    }
   }, [annotation.text, isEditing]);
 
   useEffect(() => {
@@ -182,7 +189,9 @@ const CodeInlineAnnotation: React.FC<{
   return (
     <div
       data-code-annotation-id={annotation.id}
-      onClick={() => onSelect?.(annotation.id)}
+      onClick={() => {
+        onSelect?.(annotation.id);
+      }}
       className={`group mx-3 my-2 cursor-pointer rounded-lg border px-3 py-2 text-xs shadow-sm transition-colors ${
         isSelected
           ? "border-primary/50"
@@ -263,8 +272,12 @@ const CodeInlineAnnotation: React.FC<{
           <textarea
             ref={textareaRef}
             value={editText}
-            onChange={(e) => setEditText(e.target.value)}
-            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              setEditText(e.target.value);
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+            }}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
                 e.preventDefault();
@@ -378,7 +391,7 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
   const mode = resolvedMode ?? "dark";
   const colors = getThemeColors();
   const [pierreTheme, setPierreTheme] = useState(() => ({
-    type: mode as "dark" | "light",
+    type: mode,
     css: buildPierreCSS(mode, colors.bg, colors.fg),
   }));
   const [pendingComment, setPendingComment] = useState<PendingComment | null>(
@@ -410,14 +423,16 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
   );
 
   // TODO: add token-level annotation support (charStart/charEnd) — for now only line-scope
-  const lineAnnotations = useMemo((): LineAnnotation<CodeAnnotation>[] => {
-    return annotations
-      .filter((ann) => (ann.scope ?? "line") === "line")
-      .map((ann) => ({
-        lineNumber: ann.lineEnd,
-        metadata: ann,
-      }));
-  }, [annotations]);
+  const lineAnnotations = useMemo(
+    (): LineAnnotation<CodeAnnotation>[] =>
+      annotations
+        .filter((ann) => (ann.scope ?? "line") === "line")
+        .map((ann) => ({
+          lineNumber: ann.lineEnd,
+          metadata: ann,
+        })),
+    [annotations]
+  );
 
   const selectedLines = useMemo((): PierreSelectedLineRange | null => {
     if (pendingComment) {
@@ -438,13 +453,17 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
     lineAnnotations.length === 0 ? prerenderedHTML : undefined;
 
   useEffect(() => {
-    if (!selectedAnnotationId || !fileAreaRef.current) return;
+    if (!selectedAnnotationId || !fileAreaRef.current) {
+      return;
+    }
     const timer = setTimeout(() => {
       fileAreaRef.current
         ?.querySelector(`[data-code-annotation-id="${selectedAnnotationId}"]`)
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
     }, 100);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [selectedAnnotationId, filepath]);
 
   const openCommentForRange = useCallback(
@@ -471,15 +490,21 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
   );
 
   const openCommentForBrowserSelection = useCallback(() => {
-    if (!onAddAnnotation) return;
+    if (!onAddAnnotation) {
+      return;
+    }
 
     const selection = getPierreSelection(fileAreaRef.current);
     const selectedText = selection?.toString();
-    if (!selection || selection.isCollapsed || !selectedText?.trim()) return;
+    if (!selection || selection.isCollapsed || !selectedText?.trim()) {
+      return;
+    }
 
     const anchorLine = getLineNumberFromSelectionNode(selection.anchorNode);
     const focusLine = getLineNumberFromSelectionNode(selection.focusNode);
-    if (anchorLine == null || focusLine == null) return;
+    if (anchorLine == null || focusLine == null) {
+      return;
+    }
 
     openCommentForRange(
       { start: anchorLine, end: focusLine },
@@ -494,7 +519,9 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
 
   const renderAnnotation = useCallback(
     (annotation: LineAnnotation<CodeAnnotation>) => {
-      if (!annotation.metadata) return null;
+      if (!annotation.metadata) {
+        return null;
+      }
       return (
         <CodeInlineAnnotation
           annotation={annotation.metadata}
@@ -514,39 +541,43 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
   );
 
   const renderGutterUtility = useCallback(
-    (getHoveredLine: () => { lineNumber: number } | undefined) => {
-      return (
-        <button
-          type="button"
-          style={gutterButtonStyle}
-          title="Add code comment"
-          onMouseEnter={(e) => {
-            e.currentTarget.style.filter = "brightness(1.2)";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.filter = "";
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            const line = getHoveredLine();
-            if (!line) return;
-            openCommentForRange(
-              { start: line.lineNumber, end: line.lineNumber },
-              e.currentTarget
-            );
-          }}
-        >
-          +
-        </button>
-      );
-    },
+    (getHoveredLine: () => { lineNumber: number } | undefined) => (
+      <button
+        type="button"
+        style={gutterButtonStyle}
+        title="Add code comment"
+        onMouseEnter={(e) => {
+          e.currentTarget.style.filter = "brightness(1.2)";
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.filter = "";
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          const line = getHoveredLine();
+          if (!line) {
+            return;
+          }
+          openCommentForRange(
+            { start: line.lineNumber, end: line.lineNumber },
+            e.currentTarget
+          );
+        }}
+      >
+        +
+      </button>
+    ),
     [openCommentForRange]
   );
 
   const handleLineSelectionEnd = useCallback(
     (range: PierreSelectedLineRange | null) => {
-      if (!onAddAnnotation) return;
-      if (!range) return;
+      if (!onAddAnnotation) {
+        return;
+      }
+      if (!range) {
+        return;
+      }
       if (range.start !== range.end) {
         suppressLineClickUntilRef.current = Date.now() + 300;
       }
@@ -561,8 +592,12 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
 
   const handleLineClick = useCallback(
     (props: LineEventBaseProps & { event: PointerEvent }) => {
-      if (!onAddAnnotation) return;
-      if (Date.now() < suppressLineClickUntilRef.current) return;
+      if (!onAddAnnotation) {
+        return;
+      }
+      if (Date.now() < suppressLineClickUntilRef.current) {
+        return;
+      }
       openCommentForRange(
         { start: props.lineNumber, end: props.lineNumber },
         undefined,
@@ -637,7 +672,9 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
             });
             setPendingComment(null);
           }}
-          onClose={() => setPendingComment(null)}
+          onClose={() => {
+            setPendingComment(null);
+          }}
         />
       )}
     </>
@@ -669,7 +706,9 @@ export const CodeFilePopout: React.FC<CodeFilePopoutProps> = ({
   const handleCopy = async () => {
     if (await copyTextToClipboard(contents)) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setTimeout(() => {
+        setCopied(false);
+      }, 1500);
     } else {
       console.error("Failed to copy");
     }

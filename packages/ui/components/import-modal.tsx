@@ -24,10 +24,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [result, setResult] = useState<ImportResult | null>(null);
   const autoCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   const handleImport = async () => {
-    if (!url.trim()) return;
+    if (!url.trim()) {
+      return;
+    }
     setLoading(true);
     setResult(null);
     const res = await onImport(url.trim());
@@ -64,7 +68,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     <div className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
       <div
         className="bg-card border-border flex w-full max-w-lg flex-col rounded-xl border shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+        }}
       >
         {/* Header */}
         <div className="border-border border-b p-4">
@@ -100,7 +106,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             <input
               type="text"
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              onChange={(e) => {
+                setUrl(e.target.value);
+              }}
               onKeyDown={handleKeyDown}
               placeholder={`${shareBaseUrl || "https://share.plannotator.ai"}/#...`}
               className="bg-muted focus:ring-accent/50 w-full rounded-lg px-3 py-2 font-mono text-xs focus:ring-2 focus:outline-none"
@@ -128,7 +136,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               {result.success && result.count > 0 && (
                 <span>
                   Imported {result.count} annotation
-                  {result.count !== 1 ? "s" : ""} from "{result.planTitle}"
+                  {result.count === 1 ? "" : "s"} from "{result.planTitle}"
                 </span>
               )}
               {result.success && result.count === 0 && (

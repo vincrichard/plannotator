@@ -76,7 +76,7 @@ console.log(JSON.stringify({ decision: "annotated", feedback: "done" }));
           )
         );
         expect(
-          readFileSync(captured, "utf8")
+          readFileSync(captured, "utf-8")
             .trim()
             .split("\n")
             .map((line) => JSON.parse(line))
@@ -94,8 +94,11 @@ console.log(JSON.stringify({ decision: "annotated", feedback: "done" }));
           PLANNOTATOR_DISCUSSION_PROVIDER: before.provider,
           PLANNOTATOR_DISCUSSION_SESSION_ID: before.id,
         })) {
-          if (value === undefined) delete process.env[name];
-          else process.env[name] = value;
+          if (value === undefined) {
+            delete process.env[name];
+          } else {
+            process.env[name] = value;
+          }
         }
         rmSync(root, { recursive: true, force: true });
       }
@@ -212,8 +215,11 @@ process.exit(1);
         expect(existsSync(opened)).toBe(false);
         expect(toasts()).toContain("does not exist");
       } finally {
-        if (previous === undefined) delete process.env.PLANNOTATOR_BIN;
-        else process.env.PLANNOTATOR_BIN = previous;
+        if (previous === undefined) {
+          delete process.env.PLANNOTATOR_BIN;
+        } else {
+          process.env.PLANNOTATOR_BIN = previous;
+        }
         rmSync(root, { recursive: true, force: true });
       }
     },
@@ -266,7 +272,7 @@ process.exit(1);
           cwd: root,
           rawArgs: "spec.md mock.html",
         });
-        expect(JSON.parse(readFileSync(argvFile, "utf8"))).toEqual([
+        expect(JSON.parse(readFileSync(argvFile, "utf-8"))).toEqual([
           "annotate",
           path.join(root, "spec.md"),
           path.join(root, "mock.html"),
@@ -291,8 +297,11 @@ process.exit(1);
           client.app.log.mock.calls.map(([entry]) => entry.message).join("\n")
         ).toContain("update Plannotator to open several files at once");
       } finally {
-        if (previous === undefined) delete process.env.PLANNOTATOR_BIN;
-        else process.env.PLANNOTATOR_BIN = previous;
+        if (previous === undefined) {
+          delete process.env.PLANNOTATOR_BIN;
+        } else {
+          process.env.PLANNOTATOR_BIN = previous;
+        }
         rmSync(root, { recursive: true, force: true });
       }
     },

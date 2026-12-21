@@ -22,7 +22,7 @@ export async function GET(context: APIContext) {
     .filter((post) => !post.data.draft)
     .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
 
-  return rss({
+  return await rss({
     title: "Plannotator Blog",
     description: "News and updates from Plannotator",
     site: context.site!,

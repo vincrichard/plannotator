@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   AutoViewedTracker,
   createViewedSyncBatcher,
-  type ViewedSyncBatcher,
 } from "../utils/auto-viewed";
+import type { ViewedSyncBatcher } from "../utils/auto-viewed";
 
 /**
  * Binds the pure auto-mark-viewed core to the review app.
@@ -84,8 +84,9 @@ export function useAutoViewed({
   dwellMs,
 }: UseAutoViewedOptions): UseAutoViewedResult {
   const trackerRef = useRef<AutoViewedTracker | null>(null);
-  if (trackerRef.current === null)
+  if (trackerRef.current === null) {
     trackerRef.current = new AutoViewedTracker({ enabled, dwellMs });
+  }
   const tracker = trackerRef.current;
 
   // Everything the mark path needs, read through refs so the callbacks handed
@@ -127,33 +128,50 @@ export function useAutoViewed({
 
   const applyMark = useCallback((filePath: string) => {
     onMarkRef.current([filePath]);
-    if (syncRef.current) batcherRef.current?.add([filePath]);
+    if (syncRef.current) {
+      batcherRef.current?.add([filePath]);
+    }
     onAutoViewRef.current?.();
   }, []);
 
   const attemptMark = useCallback(
     (filePath: string) => {
-      if (suspendedRef.current) return;
-      if (viewedRef.current.has(filePath)) return;
+      if (suspendedRef.current) {
+        return;
+      }
+      if (viewedRef.current.has(filePath)) {
+        return;
+      }
       const outcome = tracker.filePassed(filePath, Date.now());
       if (outcome === "marked") {
         clearRetry();
         applyMark(filePath);
         return;
       }
-      if (outcome !== "dwell") return;
+      if (outcome !== "dwell") {
+        return;
+      }
       // Only worth retrying while the file is STILL the one being read — dwell
       // accrues nowhere else, so a file already left behind can never mature.
-      if (tracker.getReadingFile() !== filePath) return;
+      if (tracker.getReadingFile() !== filePath) {
+        return;
+      }
       clearRetry();
       const remaining = tracker.remainingDwell(filePath);
       retryRef.current = setTimeout(() => {
         retryRef.current = null;
-        if (suspendedRef.current) return;
-        if (viewedRef.current.has(filePath)) return;
-        if (tracker.getReadingFile() !== filePath) return;
-        if (tracker.filePassed(filePath, Date.now()) === "marked")
+        if (suspendedRef.current) {
+          return;
+        }
+        if (viewedRef.current.has(filePath)) {
+          return;
+        }
+        if (tracker.getReadingFile() !== filePath) {
+          return;
+        }
+        if (tracker.filePassed(filePath, Date.now()) === "marked") {
           applyMark(filePath);
+        }
       }, remaining + 16);
     },
     [applyMark, clearRetry, tracker]
@@ -193,7 +211,9 @@ export function useAutoViewed({
     tracker.readingFileChanged(reading, Date.now(), {
       countable: !suspended && !readingCollapsedRef.current,
     });
-    if (suspended) clearRetry();
+    if (suspended) {
+      clearRetry();
+    }
   }, [suspended, tracker, clearRetry]);
 
   // The App owns the suppression set (it rides the draft); mirror it in.
@@ -214,14 +234,17 @@ export function useAutoViewed({
   useEffect(() => {
     const previous = previousSingleFileRef.current;
     previousSingleFileRef.current = singleFileReadingFile;
-    if (previous === singleFileReadingFile) return;
+    if (previous === singleFileReadingFile) {
+      return;
+    }
     if (previous !== null) {
       tracker.readingFileChanged(singleFileReadingFile, Date.now(), {
         countable: !suspendedRef.current,
       });
       if (!suspendedRef.current && !viewedRef.current.has(previous)) {
-        if (tracker.fileNavigatedAway(previous, Date.now()) === "marked")
+        if (tracker.fileNavigatedAway(previous, Date.now()) === "marked") {
           applyMark(previous);
+        }
       }
       return;
     }

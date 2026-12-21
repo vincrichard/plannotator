@@ -63,7 +63,9 @@ export function draftAnnotationsToSend(
   sessionId: string,
   current: string | undefined
 ): string | undefined {
-  if (current === undefined) return undefined;
+  if (current === undefined) {
+    return undefined;
+  }
   const seen = delivered?.sessionId === sessionId ? delivered.text : "";
   return current === seen ? undefined : current;
 }
@@ -108,8 +110,9 @@ function selectionLinesLabel(
     typeof lineStart !== "number" ||
     !Number.isInteger(lineStart) ||
     lineStart < 1
-  )
+  ) {
     return null;
+  }
   const end =
     typeof lineEnd === "number" &&
     Number.isInteger(lineEnd) &&
@@ -381,7 +384,9 @@ export function useAIChat({
   // into a session_busy error. Best-effort (never rejects).
   const postServerAbort = useCallback((): Promise<unknown> => {
     const sessionId = sessionIdRef.current; // capture the session being aborted now
-    if (!sessionId) return Promise.resolve();
+    if (!sessionId) {
+      return Promise.resolve();
+    }
     return safeAbort(sessionId);
   }, []);
 
@@ -472,16 +477,19 @@ export function useAIChat({
           type?: unknown;
           code?: unknown;
         }) => {
-          if (drafts === undefined) return;
+          if (drafts === undefined) {
+            return;
+          }
           const received =
             DELIVERED_MESSAGE_TYPES.has(String(msg.type)) ||
             (msg.type === "error" &&
               msg.code === SESSION_ASK_ERROR_CODES.takenOver);
-          if (received)
+          if (received) {
             deliveredDraftsRef.current = {
               sessionId: BRIDGE_DRAFTS_KEY,
               text: drafts,
             };
+          }
         };
         const res = await aiTransport.query(
           {
@@ -509,16 +517,22 @@ export function useAIChat({
 
         while (true) {
           const { done, value } = await reader.read();
-          if (done) break;
+          if (done) {
+            break;
+          }
           buffer += decoder.decode(value, { stream: true });
 
           const lines = buffer.split("\n");
           buffer = lines.pop()!;
 
           for (const line of lines) {
-            if (!line.startsWith("data: ")) continue;
+            if (!line.startsWith("data: ")) {
+              continue;
+            }
             const data = line.slice(6);
-            if (data === "[DONE]") continue;
+            if (data === "[DONE]") {
+              continue;
+            }
 
             try {
               const msg = JSON.parse(data);
@@ -626,7 +640,9 @@ export function useAIChat({
               } else if (msg.type === "result") {
                 updateMessages((prev) =>
                   prev.map((m) => {
-                    if (m.question.id !== questionId) return m;
+                    if (m.question.id !== questionId) {
+                      return m;
+                    }
                     const resultText = msg.result ?? "";
                     return {
                       ...m,
@@ -660,8 +676,8 @@ export function useAIChat({
               : m
           )
         );
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
+      } catch (error_) {
+        if (error_ instanceof Error && error_.name === "AbortError") {
           updateMessages((prev) =>
             prev.map((m) =>
               m.question.id === questionId
@@ -679,7 +695,8 @@ export function useAIChat({
           return;
         }
 
-        const message = err instanceof Error ? err.message : String(err);
+        const message =
+          error_ instanceof Error ? error_.message : String(error_);
         setError(message);
         updateMessages((prev) =>
           prev.map((m) =>
@@ -719,7 +736,9 @@ export function useAIChat({
   const retry = useCallback(
     (questionId: string, options: AIRetryOptions = {}) => {
       const original = paramsByQuestionRef.current.get(questionId);
-      if (!original) return;
+      if (!original) {
+        return;
+      }
       paramsByQuestionRef.current.delete(questionId);
       updateMessages((prev) =>
         prev.filter((m) => m.question.id !== questionId)
@@ -755,7 +774,9 @@ export function useAIChat({
 
   const respondToPermission = useCallback(
     (requestId: string, allow: boolean) => {
-      if (!sessionIdRef.current) return;
+      if (!sessionIdRef.current) {
+        return;
+      }
 
       updatePermissions((prev) =>
         prev.map((p) =>
@@ -802,15 +823,16 @@ export function useAIChat({
     setError(null);
   }, [postServerAbort, threadTitle]);
 
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       sessionEpochRef.current += 1;
       createRequestRef.current += 1;
       if (abortRef.current) {
         abortRef.current.abort();
       }
-    };
-  }, []);
+    },
+    []
+  );
 
   return {
     thread,

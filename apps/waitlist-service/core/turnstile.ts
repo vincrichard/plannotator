@@ -39,7 +39,9 @@ export async function verifyTurnstile(
   const body = new FormData();
   body.append("secret", secret);
   body.append("response", token);
-  if (remoteIp) body.append("remoteip", remoteIp);
+  if (remoteIp) {
+    body.append("remoteip", remoteIp);
+  }
 
   try {
     const res = await fetch(SITEVERIFY_URL, {
@@ -57,7 +59,7 @@ export async function verifyTurnstile(
       success: !!data.success,
       errorCodes: data["error-codes"] ?? [],
     };
-  } catch (e) {
+  } catch {
     return {
       success: false,
       errorCodes: ["network-error"],

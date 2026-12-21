@@ -20,7 +20,9 @@ export type PiAgentToolHost = "pi" | "oh-my-pi";
 
 /** The host that built `api`, read from the ExtensionAPI object itself. */
 export function detectPiHost(api: unknown): PiAgentToolHost {
-  if (typeof api !== "object" || api === null) return "pi";
+  if (typeof api !== "object" || api === null) {
+    return "pi";
+  }
   const candidate = api as { arktype?: unknown; pi?: unknown };
   const hasArktype =
     typeof candidate.arktype === "function" ||

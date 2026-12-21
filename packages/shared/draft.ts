@@ -8,7 +8,7 @@
  * Runtime-agnostic: uses only node:fs, node:path, node:os, node:crypto.
  */
 
-import { createHash } from "crypto";
+import { createHash } from "node:crypto";
 import {
   mkdirSync,
   writeFileSync,
@@ -16,8 +16,8 @@ import {
   renameSync,
   unlinkSync,
   existsSync,
-} from "fs";
-import { join } from "path";
+} from "node:fs";
+import { join } from "node:path";
 
 import { getPlannotatorDataDir } from "./data-dir";
 
@@ -55,7 +55,9 @@ function readGeneration(value: unknown): number | null {
 function readTombstoneGeneration(key: string): number | null {
   const filePath = tombstonePath(key);
   try {
-    if (!existsSync(filePath)) return null;
+    if (!existsSync(filePath)) {
+      return null;
+    }
     const parsed = JSON.parse(readFileSync(filePath, "utf-8"));
     return readGeneration(
       (parsed as { draftGeneration?: unknown }).draftGeneration
@@ -78,7 +80,9 @@ export function getDraftTombstoneGeneration(key: string): number | null {
 function readStoredDraftGeneration(key: string): number | null {
   const filePath = draftPath(key);
   try {
-    if (!existsSync(filePath)) return null;
+    if (!existsSync(filePath)) {
+      return null;
+    }
     const parsed = JSON.parse(readFileSync(filePath, "utf-8"));
     return readGeneration(
       (parsed as { draftGeneration?: unknown }).draftGeneration
@@ -104,7 +108,9 @@ function writeTombstoneGeneration(key: string, draftGeneration: number): void {
 function clearTombstone(key: string): void {
   const filePath = tombstonePath(key);
   try {
-    if (existsSync(filePath)) unlinkSync(filePath);
+    if (existsSync(filePath)) {
+      unlinkSync(filePath);
+    }
   } catch {
     // Ignore cleanup failures.
   }
@@ -153,7 +159,9 @@ export function saveDraft(key: string, data: object): boolean {
 export function loadDraft(key: string): object | null {
   const filePath = draftPath(key);
   try {
-    if (!existsSync(filePath)) return null;
+    if (!existsSync(filePath)) {
+      return null;
+    }
     const draft = JSON.parse(readFileSync(filePath, "utf-8"));
     const draftGeneration = readGeneration(
       (draft as { draftGeneration?: unknown }).draftGeneration
@@ -181,12 +189,19 @@ export function deleteDraft(key: string, draftGeneration?: number): void {
     const generation = readGeneration(draftGeneration);
     if (generation !== null) {
       const knownGeneration = getDraftGeneration(key);
-      if (knownGeneration !== null && generation < knownGeneration) return;
+      if (knownGeneration !== null && generation < knownGeneration) {
+        return;
+      }
     }
 
-    if (existsSync(filePath)) unlinkSync(filePath);
-    if (generation !== null) writeTombstoneGeneration(key, generation);
-    else clearTombstone(key);
+    if (existsSync(filePath)) {
+      unlinkSync(filePath);
+    }
+    if (generation === null) {
+      clearTombstone(key);
+    } else {
+      writeTombstoneGeneration(key, generation);
+    }
   } catch {
     // Ignore delete failures
   }

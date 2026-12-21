@@ -7,12 +7,16 @@ export default function GitHubStars() {
     fetch("https://api.github.com/repos/backnotprop/plannotator")
       .then((r) => r.json())
       .then((data) => {
-        if (data.stargazers_count) setStars(data.stargazers_count);
+        if (data.stargazers_count) {
+          setStars(data.stargazers_count);
+        }
       })
       .catch(() => {});
   }, []);
 
-  if (stars === null) return <span>Star on GitHub</span>;
+  if (stars === null) {
+    return <span>Star on GitHub</span>;
+  }
 
   return (
     <span className="inline-flex items-center gap-1">

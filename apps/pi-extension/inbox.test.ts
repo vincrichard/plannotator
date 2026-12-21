@@ -41,14 +41,16 @@ import {
   thread,
   waitFor,
   worldEnv,
-  type InboxWorld,
 } from "../../tests/helpers/inbox-world.ts";
+import type { InboxWorld } from "../../tests/helpers/inbox-world.ts";
 import {
   messageText,
   startScriptedModel,
-  type ScriptedModel,
-  type ScriptedRequest,
-  type ScriptedTurn,
+} from "../../tests/helpers/scripted-model.ts";
+import type {
+  ScriptedModel,
+  ScriptedRequest,
+  ScriptedTurn,
 } from "../../tests/helpers/scripted-model.ts";
 import { INBOX_INSTALL_TEXT } from "./generated/inbox/agent-link.ts";
 import {
@@ -67,9 +69,11 @@ import {
  */
 function lastMessage(request: ScriptedRequest): { role: string; text: string } {
   for (let i = request.messages.length - 1; i >= 0; i--) {
-    const message = request.messages[i]!;
+    const message = request.messages[i];
     const text = messageText(message.content);
-    if (text.includes(INBOX_REMINDER_TEXT)) continue;
+    if (text.includes(INBOX_REMINDER_TEXT)) {
+      continue;
+    }
     return { role: message.role, text };
   }
   return { role: "", text: "" };
@@ -95,11 +99,11 @@ const piRuns =
 const piCli = join(piPackage, "dist", "cli.js");
 const extension = join(import.meta.dir, "index.ts");
 
-type RpcEvent = {
+interface RpcEvent {
   type: string;
   message?: { role?: string; content?: unknown; stopReason?: string };
   [key: string]: unknown;
-};
+}
 interface RpcClientLike {
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -130,9 +134,15 @@ afterAll(() => {
   removeStubbedHtml(stubs);
 });
 afterEach(async () => {
-  for (const pi of pis.splice(0)) await pi.stop().catch(() => undefined);
-  for (const model of models.splice(0)) model.stop();
-  for (const w of worlds.splice(0)) await destroyInboxWorld(w);
+  for (const pi of pis.splice(0)) {
+    await pi.stop().catch(() => {});
+  }
+  for (const model of models.splice(0)) {
+    model.stop();
+  }
+  for (const w of worlds.splice(0)) {
+    await destroyInboxWorld(w);
+  }
 });
 
 function world(name: string): InboxWorld {
@@ -190,7 +200,7 @@ async function openPi(
               name: "Scripted",
               reasoning: false,
               contextWindow: 200_000,
-              maxTokens: 8_192,
+              maxTokens: 8192,
             },
           ],
         },
@@ -275,9 +285,13 @@ function askingScript(
 ) {
   return (request: ScriptedRequest): ScriptedTurn => {
     const own = extra(request);
-    if (own) return own;
+    if (own) {
+      return own;
+    }
     const last = lastMessage(request);
-    if (last.role === "tool") return { text: "Done." };
+    if (last.role === "tool") {
+      return { text: "Done." };
+    }
     if (last.text.includes("Ask the person")) {
       return {
         toolCall: {
@@ -310,7 +324,9 @@ function sentFrom(m: ScriptedModel): { message_id: string; thread_id: string } {
   const result = m.requests
     .map((request) => lastMessage(request))
     .find((last) => last.role === "tool" && last.text.includes('"message_id"'));
-  if (!result) throw new Error("no send_message result reached the model");
+  if (!result) {
+    throw new Error("no send_message result reached the model");
+  }
   return JSON.parse(result.text.slice(result.text.indexOf("{")));
 }
 
@@ -371,21 +387,22 @@ describe.skipIf(!piRuns)(
       const text = await listed.text();
       const offered = (
         JSON.parse(
-          text.includes("data:")
-            ? text.split("data:")[1]!.split("\n")[0]!
-            : text
+          text.includes("data:") ? text.split("data:")[1].split("\n")[0] : text
         ) as { result: { tools: { name: string }[] } }
       ).result.tools.map((t) => t.name);
       const actions = (
         tool.parameters as { properties: { action: { enum: string[] } } }
       ).properties.action.enum;
       expect(actions.length).toBeGreaterThan(0);
-      for (const action of actions) expect(offered).toContain(action);
+      for (const action of actions) {
+        expect(offered).toContain(action);
+      }
       const properties = Object.keys(
         (tool.parameters as { properties: object }).properties
       );
-      for (const filled of ["agent_session", "agent_host", "agent_name"])
+      for (const filled of ["agent_session", "agent_host", "agent_name"]) {
         expect(properties).not.toContain(filled);
+      }
       // The one filled argument the agent may set, optionally.
       expect(properties).toContain("project_path");
       expect((tool.parameters as { required?: string[] }).required).toEqual([
@@ -416,7 +433,7 @@ describe.skipIf(!piRuns)(
       const from = m.requests.length;
       await ask(on, "first");
       await ask(on, "second");
-      const [first, second] = [m.requests[from]!, m.requests.at(-1)!];
+      const [first, second] = [m.requests[from], m.requests.at(-1)!];
       expect(first.tools).toContain("plannotator_inbox");
       expect(carrying(first)).toHaveLength(1);
       expect(carrying(second)).toHaveLength(1);
@@ -469,7 +486,9 @@ describe.skipIf(!piRuns)(
           const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/.exec(
             last.text.split("\n", 1)[0] ?? ""
           );
-          if (last.role !== "user" || !wake) return null;
+          if (last.role !== "user" || !wake) {
+            return null;
+          }
           return {
             toolCall: {
               name: "plannotator_inbox",
@@ -552,7 +571,7 @@ describe.skipIf(!piRuns)(
       w.proof(
         `the wake's answer (send_message with reply_to ${replyId}) landed in thread ${asked.thread_id}: Replied`
       );
-      await Bun.sleep(3_000);
+      await Bun.sleep(3000);
       expect(wakes(pi)).toHaveLength(1);
     }, 120_000);
 
@@ -568,13 +587,15 @@ describe.skipIf(!piRuns)(
           if (
             last.role === "user" &&
             last.text === "Refactor the webhook handler."
-          )
+          ) {
             return { text: "Refactoring.", hold: personTurn.promise };
+          }
           if (
             last.role === "user" &&
             last.text.startsWith("Plannotator Inbox: ")
-          )
+          ) {
             return { text: "Reading your reply.", hold: wakeTurn.promise };
+          }
           return null;
         })
       );
@@ -588,7 +609,7 @@ describe.skipIf(!piRuns)(
         asked.message_id,
         "Fail the job and alert."
       );
-      await Bun.sleep(4_000);
+      await Bun.sleep(4000);
       expect(wakes(pi)).toEqual([]);
       w.proof(
         "the person's turn runs (model held): the reply waits in the extension, 0 wakes after 4 s"
@@ -602,11 +623,11 @@ describe.skipIf(!piRuns)(
         )
       );
       await pi.client.steer("Actually, hold off on that.");
-      await Bun.sleep(1_000);
+      await Bun.sleep(1000);
       const beforeRelease = pi.events.length;
       wakeTurn.release();
       await settled(pi, beforeRelease);
-      await Bun.sleep(3_000);
+      await Bun.sleep(3000);
       expect(wakes(pi)).toHaveLength(1);
       const aborted = pi.events.filter(
         (event) =>
@@ -651,7 +672,7 @@ describe.skipIf(!piRuns)(
         "a wake in either process",
         () => wakes(first).length + wakes(second).length > 0
       );
-      await Bun.sleep(5_000);
+      await Bun.sleep(5000);
       expect(wakes(first).length + wakes(second).length).toBe(1);
       expect(readdirSync(join(w.dataDir, "inbox", "claims"))).toEqual([
         replyId,
@@ -676,8 +697,9 @@ describe.skipIf(!piRuns)(
           if (
             last.role === "user" &&
             last.text === "Refactor the webhook handler."
-          )
+          ) {
             return { text: "Refactoring.", hold: personTurn.promise };
+          }
           return null;
         })
       );
@@ -701,7 +723,7 @@ describe.skipIf(!piRuns)(
         asked.message_id,
         "Retry with the same key."
       );
-      await Bun.sleep(8_000);
+      await Bun.sleep(8000);
       expect(wakes(a)).toEqual([]);
       expect(wakes(b)).toEqual([]);
       w.proof(
@@ -710,7 +732,7 @@ describe.skipIf(!piRuns)(
       personTurn.release();
       await settled(b, bFrom);
       await waitFor("the wake in B", () => wakes(b)[0]);
-      await Bun.sleep(5_000);
+      await Bun.sleep(5000);
       expect(wakes(a)).toEqual([]);
       expect(wakes(b)).toHaveLength(1);
       expect(readdirSync(join(w.dataDir, "inbox", "claims"))).toEqual([
@@ -748,9 +770,9 @@ describe.skipIf(!piRuns)(
         "Fail the job and alert."
       );
       await waitFor("the second wake in A", () => wakes(a)[0]);
-      await Bun.sleep(5_000);
+      await Bun.sleep(5000);
       expect(wakes(a)).toHaveLength(1);
-      expect(wakes(a)[0]!.split("\n", 1)[0]).toEndWith(`(${secondReply})`);
+      expect(wakes(a)[0].split("\n", 1)[0]).toEndWith(`(${secondReply})`);
       expect(wakes(b)).toHaveLength(1);
       w.proof(
         `the person asked again in A: the second reply (${secondReply}) was delivered in A, once (wakes A 1, B still 1)`
@@ -814,7 +836,7 @@ describe.skipIf(!piRuns)(
         expect(wake.split("\n", 1)[0]).toBe(
           `Plannotator Inbox: ${SUBJECT} (${replyId})`
         );
-        await Bun.sleep(3_000);
+        await Bun.sleep(3000);
         expect(wakes(pi)).toHaveLength(1);
         expect(pi.events.some((event) => event.type === "agent_settled")).toBe(
           false

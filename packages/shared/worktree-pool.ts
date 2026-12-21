@@ -11,7 +11,8 @@
 
 import { join } from "node:path";
 
-import { getPRHeadFetchSpec, getPRNumber, type PRMetadata } from "./pr-types";
+import { getPRHeadFetchSpec, getPRNumber } from "./pr-types";
+import type { PRMetadata } from "./pr-types";
 import type { ReviewGitRuntime } from "./review-core";
 import {
   createWorktree,
@@ -59,8 +60,12 @@ export function resolvePoolCwd(
   prUrl: string
 ): PoolCwdResolution {
   const entry = pool.get(prUrl);
-  if (entry?.ready) return { kind: "ready", path: entry.path };
-  if (entry) return { kind: "pending" };
+  if (entry?.ready) {
+    return { kind: "ready", path: entry.path };
+  }
+  if (entry) {
+    return { kind: "pending" };
+  }
   return { kind: "absent" };
 }
 
@@ -76,7 +81,9 @@ export function createWorktreePool(
   // its own fetch and `git worktree add`. Serialize all creations through
   // this chain.
   let creationChain: Promise<unknown> = Promise.resolve();
-  if (initial) pool.set(initial.prUrl, initial);
+  if (initial) {
+    pool.set(initial.prUrl, initial);
+  }
 
   // Seeded background warmup: the initial entry starts ready:false while the
   // caller builds its checkout (fetch/clone) off the request path. ensure()
@@ -90,9 +97,9 @@ export function createWorktreePool(
         pool.set(initial.prUrl, entry);
         return entry;
       },
-      (err) => {
+      (error) => {
         pending.delete(initial.prUrl);
-        throw err;
+        throw error;
       }
     );
     pending.set(initial.prUrl, tracked);
@@ -114,10 +121,14 @@ export function createWorktreePool(
 
     async ensure(runtime, metadata) {
       const existing = pool.get(metadata.url);
-      if (existing?.ready) return existing;
+      if (existing?.ready) {
+        return existing;
+      }
 
       const inflight = pending.get(metadata.url);
-      if (inflight) return inflight;
+      if (inflight) {
+        return await inflight;
+      }
 
       if (!config.isSameRepo) {
         throw new Error(

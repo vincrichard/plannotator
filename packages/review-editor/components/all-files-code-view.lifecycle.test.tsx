@@ -9,19 +9,20 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { DiffFile } from "../types";
 
 let codeViewMounts = 0;
 let codeViewUnmounts = 0;
-let scrollTargets: Array<Record<string, unknown>> = [];
+let scrollTargets: Record<string, unknown>[] = [];
 let lastCodeViewProps: Record<string, unknown> | null = null;
 let lastToolbarProps: Record<string, unknown> | null = null;
-let toolbarSelections: Array<SelectedLineRange | null> = [];
+let toolbarSelections: (SelectedLineRange | null)[] = [];
 let workerPoolReady = true;
 /** The items the mocked viewer has on screen, by top offset. */
-let renderedItems: Array<{ id: string; top: number }> = [];
+let renderedItems: { id: string; top: number }[] = [];
 
 // Captured BEFORE the mocks below replace the specifiers, so this file can put
 // the real modules back when it is done. `mock.module` is process global and
@@ -73,49 +74,52 @@ mock.module("@pierre/diffs", () => ({
 }));
 
 mock.module("@pierre/diffs/react", () => ({
-  CodeView: React.forwardRef(function MockCodeView(
-    props: {
-      initialItems?: Array<{ id: string }>;
-      className?: string;
-      containerRef?: React.Ref<HTMLDivElement>;
-    },
-    ref: React.ForwardedRef<unknown>
-  ) {
-    const itemsRef = useRef(
-      new Map((props.initialItems ?? []).map((item) => [item.id, item]))
-    );
-    lastCodeViewProps = props as unknown as Record<string, unknown>;
-    useEffect(() => {
-      codeViewMounts += 1;
-      return () => {
-        codeViewUnmounts += 1;
-      };
-    }, []);
-    useImperativeHandle(ref, () => ({
-      addItems: () => {},
-      getItem: (id: string) => itemsRef.current.get(id),
-      updateItem: (item: { id: string }) => {
-        itemsRef.current.set(item.id, item);
-        return true;
+  CodeView: React.forwardRef(
+    (
+      props: {
+        initialItems?: { id: string }[];
+        className?: string;
+        containerRef?: React.Ref<HTMLDivElement>;
       },
-      updateItemId: () => true,
-      scrollTo: (target: Record<string, unknown>) => scrollTargets.push(target),
-      setSelectedLines: () => {},
-      getSelectedLines: () => null,
-      clearSelectedLines: () => {},
-      getInstance: () => ({
-        getRenderedItems: () => renderedItems,
-        getScrollTop: () => 0,
-        getScrollHeight: () => (renderedItems.length ? 1_000 : 0),
-        getHeight: () => 0,
-        getTopForItem: (id: string) =>
-          renderedItems.find((item) => item.id === id)?.top ?? 0,
+      ref: React.ForwardedRef<unknown>
+    ) => {
+      const itemsRef = useRef(
+        new Map((props.initialItems ?? []).map((item) => [item.id, item]))
+      );
+      lastCodeViewProps = props as unknown as Record<string, unknown>;
+      useEffect(() => {
+        codeViewMounts += 1;
+        return () => {
+          codeViewUnmounts += 1;
+        };
+      }, []);
+      useImperativeHandle(ref, () => ({
+        addItems: () => {},
+        getItem: (id: string) => itemsRef.current.get(id),
+        updateItem: (item: { id: string }) => {
+          itemsRef.current.set(item.id, item);
+          return true;
+        },
+        updateItemId: () => true,
         scrollTo: (target: Record<string, unknown>) =>
           scrollTargets.push(target),
-      }),
-    }));
-    return <div ref={props.containerRef} className={props.className} />;
-  }),
+        setSelectedLines: () => {},
+        getSelectedLines: () => null,
+        clearSelectedLines: () => {},
+        getInstance: () => ({
+          getRenderedItems: () => renderedItems,
+          getScrollTop: () => 0,
+          getScrollHeight: () => (renderedItems.length ? 1000 : 0),
+          getHeight: () => 0,
+          getTopForItem: (id: string) =>
+            renderedItems.find((item) => item.id === id)?.top ?? 0,
+          scrollTo: (target: Record<string, unknown>) =>
+            scrollTargets.push(target),
+        }),
+      }));
+      return <div ref={props.containerRef} className={props.className} />;
+    }
+  ),
   // AllFilesCodeView imports EditProvider alongside CodeView/useStableCallback.
   // mock.module replaces the whole specifier, so every value export the
   // component reads must be present here or the import throws at load time.
@@ -135,7 +139,7 @@ mock.module("@pierre/diffs/react", () => ({
 }));
 
 mock.module("./toolbar-host", () => ({
-  ToolbarHost: React.forwardRef(function MockToolbarHost(_props, ref) {
+  ToolbarHost: React.forwardRef((_props, ref) => {
     lastToolbarProps = _props;
     useImperativeHandle(ref, () => ({
       handleLineSelectionEnd: (range: SelectedLineRange | null) => {
@@ -271,9 +275,9 @@ describe("AllFilesCodeView guide mount state", () => {
       expect(codeViewMounts).toBe(0);
       workerPoolReady = true;
       await render({ files, annotations });
-      const items = lastCodeViewProps?.initialItems as Array<{
-        annotations: Array<{ metadata: { annotationId: string } }>;
-      }>;
+      const items = lastCodeViewProps?.initialItems as {
+        annotations: { metadata: { annotationId: string } }[];
+      }[];
       expect(
         items[0].annotations.map(
           (annotation) => annotation.metadata.annotationId
@@ -380,7 +384,7 @@ describe("AllFilesCodeView compact-touch line selection", () => {
       ) => void;
     };
     const item = (
-      lastCodeViewProps?.initialItems as Array<{ id: string; type: "diff" }>
+      lastCodeViewProps?.initialItems as { id: string; type: "diff" }[]
     )[0];
     return { options, item };
   }
@@ -388,7 +392,7 @@ describe("AllFilesCodeView compact-touch line selection", () => {
   test.skipIf(!hasDom)(
     "preserves a dragged range, then opens the composer from the gutter action",
     async () => {
-      const observedSelections: Array<SelectedLineRange | null> = [];
+      const observedSelections: (SelectedLineRange | null)[] = [];
       const range: SelectedLineRange = { start: 4, end: 8, side: "additions" };
       await mount(true, (selection) => observedSelections.push(selection));
       const { options, item } = getSelectionCallbacks();
@@ -416,7 +420,7 @@ describe("AllFilesCodeView compact-touch line selection", () => {
   test.skipIf(!hasDom)(
     "anchors unchanged repository context to current source for selection, mobile capture and the discussion composer",
     async () => {
-      const observedSelections: Array<SelectedLineRange | null> = [];
+      const observedSelections: (SelectedLineRange | null)[] = [];
       const oldRange: SelectedLineRange = {
         start: 42,
         end: 44,
@@ -440,7 +444,9 @@ describe("AllFilesCodeView compact-touch line selection", () => {
       const selected = lastCodeViewProps?.onSelectedLinesChange as (
         value: unknown
       ) => void;
-      await act(async () => selected({ id: item.id, range: oldRange }));
+      await act(async () => {
+        selected({ id: item.id, range: oldRange });
+      });
       expect(observedSelections.at(-1)).toEqual(expectedRange);
       await act(async () => options.onLineSelectionEnd?.(oldRange, { item }));
       expect(lastCodeViewProps?.selectedLines).toEqual({
@@ -499,8 +505,8 @@ describe("AllFilesCodeView excerpt actions", () => {
         additions: 0,
         deletions: 0,
       };
-      const asks: unknown[][] = [],
-        comments: unknown[][] = [];
+      const asks: unknown[][] = [];
+      const comments: unknown[][] = [];
       await render({
         files: [contextFile],
         sourceSide: "new",
@@ -513,7 +519,7 @@ describe("AllFilesCodeView excerpt actions", () => {
         },
       });
       const item = (
-        lastCodeViewProps?.initialItems as Array<{ id: string; type: "diff" }>
+        lastCodeViewProps?.initialItems as { id: string; type: "diff" }[]
       )[0];
       await act(async () => {
         (
@@ -563,8 +569,8 @@ describe("AllFilesCodeView with one file changed by two commits", () => {
         ...file,
         patch: file.patch.replace("+new", `+scale = ${scale}`),
       }));
-      const asks: unknown[][] = [],
-        comments: unknown[][] = [];
+      const asks: unknown[][] = [];
+      const comments: unknown[][] = [];
       function Harness() {
         const [pendingSelection, setPendingSelection] =
           useState<
@@ -588,10 +594,10 @@ describe("AllFilesCodeView with one file changed by two commits", () => {
         root!.render(<Harness />);
         await new Promise((resolve) => setTimeout(resolve, 25));
       });
-      const items = lastCodeViewProps?.initialItems as Array<{
+      const items = lastCodeViewProps?.initialItems as {
         id: string;
         type: "diff";
-      }>;
+      }[];
       const range: SelectedLineRange = { start: 1, end: 1, side: "additions" };
       // The second, then the first at the very same lines: only the item tells them apart.
       for (const [index, asked] of [
@@ -674,10 +680,10 @@ describe("AllFilesCodeView in a patch of several commits", () => {
         );
         await new Promise((resolve) => setTimeout(resolve, 25));
       });
-      const items = lastCodeViewProps?.initialItems as Array<{
+      const items = lastCodeViewProps?.initialItems as {
         id: string;
         annotations: { metadata: { annotationId: string } }[];
-      }>;
+      }[];
       expect(
         items.map((item) =>
           item.annotations.map(({ metadata }) => metadata.annotationId)
@@ -691,8 +697,9 @@ describe("AllFilesCodeView in a patch of several commits", () => {
       );
       expect(scrollTargets.at(-1)?.id).toBe(items[1]!.id);
       expect(parsedPatches.length).toBeGreaterThan(0);
-      for (const patch of parsedPatches)
+      for (const patch of parsedPatches) {
         expect(patch).not.toContain("Subject: next");
+      }
     }
   );
 
@@ -734,10 +741,10 @@ describe("AllFilesCodeView in a patch of several commits", () => {
         );
         await new Promise((resolve) => setTimeout(resolve, 25));
       });
-      const items = lastCodeViewProps?.initialItems as Array<{
+      const items = lastCodeViewProps?.initialItems as {
         id: string;
         type: "diff";
-      }>;
+      }[];
       const header = lastCodeViewProps?.renderCustomHeader as (
         item: (typeof items)[number]
       ) => React.ReactNode;
@@ -745,11 +752,15 @@ describe("AllFilesCodeView in a patch of several commits", () => {
         const slot = document.createElement("div");
         document.body.appendChild(slot);
         const slotRoot = createRoot(slot);
-        await act(async () => slotRoot.render(header(items[index]!)));
+        await act(async () => {
+          slotRoot.render(header(items[index]!));
+        });
         const found = ["first", "second", "both"].filter((id) =>
           slot.textContent!.includes(`note ${id}`)
         );
-        await act(async () => slotRoot.unmount());
+        await act(async () => {
+          slotRoot.unmount();
+        });
         slot.remove();
         return found;
       };
@@ -772,10 +783,10 @@ describe("AllFilesCodeView in a patch of several commits", () => {
       patch: file.patch.replace("+new", `+scale = ${scale}`),
     }));
     await render({ files, fileOrder: "list", onAddFileCommentForFile });
-    const items = lastCodeViewProps?.initialItems as Array<{
+    const items = lastCodeViewProps?.initialItems as {
       id: string;
       type: "diff";
-    }>;
+    }[];
     const header = lastCodeViewProps?.renderCustomHeader as (
       item: (typeof items)[number]
     ) => React.ReactNode;
@@ -784,14 +795,21 @@ describe("AllFilesCodeView in a patch of several commits", () => {
       document.body.appendChild(slot);
       const slotRoot = createRoot(slot);
       return {
-        mount: () => act(async () => slotRoot.render(header(item))),
+        mount: () =>
+          act(async () => {
+            slotRoot.render(header(item));
+          }),
         unmount: async () => {
-          await act(async () => slotRoot.unmount());
+          await act(async () => {
+            slotRoot.unmount();
+          });
           slot.remove();
         },
       };
     });
-    for (const slot of slots) await slot.mount();
+    for (const slot of slots) {
+      await slot.mount();
+    }
     const scrollTo = (tops: number[]) =>
       act(async () => {
         renderedItems = items.map(({ id }, index) => ({
@@ -846,7 +864,9 @@ describe("AllFilesCodeView in a patch of several commits", () => {
       await pressC();
       await submit("second diff");
       expect(added).toEqual([[file.path, "second diff", 1]]);
-      for (const slot of slots) await slot.unmount();
+      for (const slot of slots) {
+        await slot.unmount();
+      }
     }
   );
 
@@ -876,7 +896,9 @@ describe("AllFilesCodeView in a patch of several commits", () => {
       await pressC();
       expect(box().value).toBe("about the second commit");
       await submit("sent");
-      for (const slot of slots) await slot.unmount();
+      for (const slot of slots) {
+        await slot.unmount();
+      }
     }
   );
 
@@ -884,7 +906,7 @@ describe("AllFilesCodeView in a patch of several commits", () => {
     "tells the line comment box which diff of the file it is on",
     async () => {
       const { slots } = await mountTwice(() => {});
-      const items = lastCodeViewProps?.initialItems as Array<{ id: string }>;
+      const items = lastCodeViewProps?.initialItems as { id: string }[];
       for (const index of [1, 0]) {
         await act(async () => {
           (
@@ -901,7 +923,9 @@ describe("AllFilesCodeView in a patch of several commits", () => {
         });
         expect(lastToolbarProps?.fileOccurrence).toBe(index);
       }
-      for (const slot of slots) await slot.unmount();
+      for (const slot of slots) {
+        await slot.unmount();
+      }
     }
   );
 
@@ -909,7 +933,7 @@ describe("AllFilesCodeView in a patch of several commits", () => {
     "dragging over the code of one diff comments on that diff, not another one of its file",
     async () => {
       const { slots } = await mountTwice(() => {});
-      const items = lastCodeViewProps?.initialItems as Array<{ id: string }>;
+      const items = lastCodeViewProps?.initialItems as { id: string }[];
       const { onPostRender } = lastCodeViewProps?.options as {
         onPostRender: (...args: unknown[]) => void;
       };
@@ -952,7 +976,9 @@ describe("AllFilesCodeView in a patch of several commits", () => {
         container.remove();
       }
       expect(toolbarSelections).toHaveLength(2);
-      for (const slot of slots) await slot.unmount();
+      for (const slot of slots) {
+        await slot.unmount();
+      }
     }
   );
 
@@ -986,7 +1012,9 @@ describe("AllFilesCodeView readOnly (portable guide host)", () => {
     overrides: Partial<React.ComponentProps<typeof AllFilesCodeView>>
   ) {
     // A second mount inside one test replaces the previous tree instead of leaking it.
-    if (root) await act(async () => root?.unmount());
+    if (root) {
+      await act(async () => root?.unmount());
+    }
     host?.remove();
     host = document.createElement("div");
     host.style.height = "400px";
@@ -1084,7 +1112,9 @@ describe("AllFilesCodeView readOnly (portable guide host)", () => {
       const originalAdd = window.addEventListener;
       const keydownAdds: number[] = [];
       window.addEventListener = ((type: string, ...rest: unknown[]) => {
-        if (type === "keydown") keydownAdds.push(1);
+        if (type === "keydown") {
+          keydownAdds.push(1);
+        }
         return (originalAdd as unknown as (...a: unknown[]) => unknown).call(
           window,
           type,

@@ -43,10 +43,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
-import {
-  parseFeedbackIndex,
-  type FeedbackRecord,
-} from "@plannotator/shared/feedback-archive";
+import { parseFeedbackIndex } from "@plannotator/shared/feedback-archive";
+import type { FeedbackRecord } from "@plannotator/shared/feedback-archive";
 
 import { startAnnotateServer } from "./annotate";
 import { startPlannotatorServer } from "./index";
@@ -117,7 +115,9 @@ function sidecarBody(dataDir: string, record: FeedbackRecord): string {
 }
 
 beforeEach(() => {
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    saved[key] = process.env[key];
+  }
   delete process.env.PLANNOTATOR_PORT;
   process.env.PLANNOTATOR_REMOTE = "0";
   process.env.PLANNOTATOR_AI = "disabled";
@@ -128,11 +128,15 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const key of ENV_KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key]!;
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key]!;
+    }
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 afterAll(() => {
@@ -155,14 +159,14 @@ describe("code review submissions are archived", () => {
       ? Partial<T>
       : never = {}
   ) {
-    return startReviewServer({
+    return await startReviewServer({
       rawPatch:
         "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n",
       gitRef: "HEAD",
       htmlContent: MINIMAL_HTML,
       origin: "claude-code",
       ...options,
-    } as Parameters<typeof startReviewServer>[0]);
+    });
   }
 
   test("feedback submit appends one parseable record with a sidecar, then deletes the draft", async () => {
@@ -515,15 +519,16 @@ describe("annotate submissions are archived", () => {
 });
 
 describe("plan decisions are archived", () => {
-  const createdSlugs: Array<{ project: string; slug: string }> = [];
+  const createdSlugs: { project: string; slug: string }[] = [];
 
   afterAll(() => {
     // Plan version history is written by storage.ts, whose data dir is fixed
     // at import time — remove only the unique slug dirs these tests created.
     for (const { project, slug } of createdSlugs) {
       const versionPath = getPlanVersionPath(project, slug, 1);
-      if (versionPath)
+      if (versionPath) {
         rmSync(join(versionPath, ".."), { recursive: true, force: true });
+      }
     }
   });
 

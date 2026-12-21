@@ -118,7 +118,9 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
     // The menu is a direct child of the composer's `relative` wrapper — the
     // same box the `bottom-full` / `top-full` CSS anchors to.
     const anchor = menuEl?.parentElement;
-    if (!menuEl || !listEl || !anchor) return;
+    if (!menuEl || !listEl || !anchor) {
+      return;
+    }
     const rect = anchor.getBoundingClientRect();
     // Non-list height the menu carries (border). This must stay constant
     // while the pointer moves — hover-dependent chrome is what caused the
@@ -159,7 +161,9 @@ export const SkillReferenceMenu: React.FC<SkillReferenceMenuProps> = ({
   }, [measure]);
 
   useEffect(() => {
-    if (activeIndex === null) return;
+    if (activeIndex === null) {
+      return;
+    }
     const list = listRef.current;
     const row = list?.children[activeIndex] as HTMLElement | undefined;
     row?.scrollIntoView({ block: "nearest" });
@@ -259,7 +263,9 @@ interface HumanOnlySkillNoticeProps {
 export const HumanOnlySkillNotice: React.FC<HumanOnlySkillNoticeProps> = ({
   skills,
 }) => {
-  if (skills.length === 0) return null;
+  if (skills.length === 0) {
+    return null;
+  }
   const names = skills.map((s) => s.name).join(", ");
   return (
     <details data-skill-human-only-notice="true" className="group mt-1 px-1">

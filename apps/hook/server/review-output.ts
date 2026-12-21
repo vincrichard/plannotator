@@ -33,7 +33,9 @@ export function reviewFeedbackWantsSuffix(result: {
   annotations: readonly unknown[];
   platform?: boolean;
 }): boolean {
-  if (result.platform === true) return false;
+  if (result.platform === true) {
+    return false;
+  }
   return result.annotations.length > 0 || result.feedback.trim() !== "";
 }
 

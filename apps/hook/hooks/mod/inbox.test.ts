@@ -67,12 +67,15 @@ afterAll(() => {
   removeStubbedHtml(stubs);
 });
 afterEach(async () => {
-  for (const session of sessions.splice(0)) session.quit();
+  for (const session of sessions.splice(0)) {
+    session.quit();
+  }
   for (const root of roots.splice(0)) {
     // Only an Inbox proven to be the one this world started (tests/helpers/inbox-process.ts).
     const entry = inboxEntryOf(join(root, "home", ".plannotator"));
-    if (entry)
+    if (entry) {
       await stopProvenInboxes([{ entry, root }], { signal: "SIGKILL" });
+    }
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -144,7 +147,9 @@ function world(name: string): World {
       PLANNOTATOR_BROWSER: browser,
     },
     proof: (line) => {
-      if (proofFile) appendFileSync(proofFile, `${line}\n`);
+      if (proofFile) {
+        appendFileSync(proofFile, `${line}\n`);
+      }
     },
   };
 }
@@ -155,8 +160,9 @@ function startInbox(w: World): { pid: number; port: number; url: string } {
     [join(w.root, "bin", "plannotator"), "inbox", "--background"],
     { env: w.env, cwd: w.root }
   );
-  if (run.exitCode !== 0)
+  if (run.exitCode !== 0) {
     throw new Error(`inbox --background failed: ${run.stderr.toString()}`);
+  }
   return registry(w);
 }
 
@@ -167,7 +173,7 @@ function registry(w: World): {
   token: string;
 } {
   return JSON.parse(
-    readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf8")
+    readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf-8")
   );
 }
 
@@ -196,8 +202,12 @@ async function waitFor<T>(
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    if (value) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${what}`);
+    }
     await Bun.sleep(100);
   }
 }
@@ -242,7 +252,9 @@ async function send(
     { action: "send_message", body },
     w.project
   );
-  if ("deny" in answer) throw new Error(answer.deny);
+  if ("deny" in answer) {
+    throw new Error(answer.deny);
+  }
   w.proof(
     `> plannotator_inbox send_message (session ${session.sessionId})\n${answer.text}\n`
   );
@@ -278,9 +290,9 @@ async function personSends(
     }
   );
   expect(response.status).toBe(200);
-  const reply = (
-    (await response.json()) as { reply: { id: string; body: string } }
-  ).reply;
+  const { reply } = (await response.json()) as {
+    reply: { id: string; body: string };
+  };
   w.proof(
     `> the person presses Send in the Inbox window on ${messageId}\n${reply.body}\n`
   );
@@ -307,7 +319,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       ...INBOX_TOOL_ACTIONS,
     ]);
     expect(silent.mod.inbox).not.toBeNull();
-    await Bun.sleep(2_500);
+    await Bun.sleep(2500);
     expect(silent.host.fetches).toEqual([]);
     expect(
       existsSync(join(w.dataDir, "claude-code-mod", "session-silent", "inbox"))
@@ -364,15 +376,16 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     expect(actions).toEqual(names!);
     // The filled arguments never reach the agent's schema, except an optional project_path; the question guide rides `body`.
     const properties = Object.keys(spec.inputSchema.properties as object);
-    for (const filled of ["agent_session", "agent_host", "agent_name"])
+    for (const filled of ["agent_session", "agent_host", "agent_name"]) {
       expect(properties).not.toContain(filled);
+    }
     expect(properties).toContain("project_path");
     expect(spec.inputSchema.required).toEqual(["action"]);
     expect(
       (spec.inputSchema.properties as { body: { description: string } }).body
         .description
     ).toContain(":::question");
-    expect(spec.description.length).toBeLessThan(2_048);
+    expect(spec.description.length).toBeLessThan(2048);
     w.proof(
       `registry present, Inbox running: plannotator_inbox actions = ${JSON.stringify(actions)}\n\n${spec.description}`
     );
@@ -425,9 +438,9 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     const turn = await waitFor("the wake turn", () =>
       session.turns.find((t) => t.text.includes(replyId))
     );
-    await Bun.sleep(3_000);
+    await Bun.sleep(3000);
     expect(session.host.submits).toHaveLength(1);
-    const text = session.host.submits[0]!;
+    const text = session.host.submits[0];
     const lines = text.split("\n");
     expect(lines[0]).toBe(
       `Plannotator Inbox: What should the worker do on a Stripe 409? (${replyId})`
@@ -491,7 +504,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     w.proof(
       "thread shows: Replied (the asking session wrote after the delivered reply)"
     );
-    await Bun.sleep(2_500);
+    await Bun.sleep(2500);
     expect(session.host.submits).toHaveLength(1);
   }, 90_000);
 
@@ -507,11 +520,11 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       asked.message_id,
       "Fail the job and alert."
     );
-    await Bun.sleep(3_500);
+    await Bun.sleep(3500);
     expect(session.host.submits).toEqual([]);
     // Typed into the person's own running turn: still theirs, still waiting.
     await session.type("Also rename the file.");
-    await Bun.sleep(1_500);
+    await Bun.sleep(1500);
     expect(session.host.submits).toEqual([]);
     w.proof(
       "the person's turn runs: the reply waits in the mod (0 submits after 5 s)"
@@ -519,7 +532,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     session.endTurn();
     // At idle the person types again before the grace passed: that turn goes first.
     await session.type("One more thing: add a test.");
-    await Bun.sleep(2_500);
+    await Bun.sleep(2500);
     expect(session.host.submits).toEqual([]);
     w.proof("the person typed at idle: their turn goes first (0 submits)");
 
@@ -530,9 +543,9 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     );
     // The person types into the reply's own turn: the rest of the turn is theirs.
     await session.type("Actually, hold off on that.");
-    await Bun.sleep(2_500);
+    await Bun.sleep(2500);
     session.endTurn();
-    await Bun.sleep(2_500);
+    await Bun.sleep(2500);
     expect(session.host.submits).toHaveLength(1);
     expect(session.host.aborted).toEqual([]);
     const delivered = (await thread(w, asked.thread_id)).messages.find(
@@ -555,7 +568,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     );
     session.clear("session-after-clear");
     const oldReply = await personSends(w, before.message_id, "release/2.4");
-    await Bun.sleep(4_000);
+    await Bun.sleep(4000);
     expect(session.host.submits).toEqual([]);
     w.proof(
       `after /clear: the reply ${oldReply} to session-before-clear is not delivered into session-after-clear`
@@ -608,7 +621,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       "one delivery",
       () => first.host.submits.length + second.host.submits.length >= 1
     );
-    await Bun.sleep(4_000);
+    await Bun.sleep(4000);
     expect(first.host.submits.length + second.host.submits.length).toBe(1);
     // The tool call in `first` made it the person's process.
     expect(first.host.submits).toHaveLength(1);
@@ -620,7 +633,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     await second.type("Continue from here.");
     second.endTurn();
     const next = await send(second, w, "And the 410 case?");
-    await Bun.sleep(6_000);
+    await Bun.sleep(6000);
     const nextReply = await personSends(
       w,
       next.message_id,
@@ -630,7 +643,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       "the second delivery",
       () => first.host.submits.length + second.host.submits.length >= 2
     );
-    await Bun.sleep(4_000);
+    await Bun.sleep(4000);
     expect(first.host.submits).toHaveLength(1);
     expect(second.host.submits).toHaveLength(1);
     expect(second.host.submits[0]).toContain(`(${nextReply})`);
@@ -647,7 +660,9 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       { action: "send_message", body: QUESTION, thread: "refund-webhooks" },
       w.project
     );
-    if ("deny" in asked) throw new Error(asked.deny);
+    if ("deny" in asked) {
+      throw new Error(asked.deny);
+    }
     const sent = JSON.parse(asked.text.slice(asked.text.indexOf("{"))) as {
       message_id: string;
       thread_id: string;
@@ -661,10 +676,10 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       "Retry with the same key."
     );
     await waitFor("the wake turn", () => session.host.submits.length === 1);
-    const wake = session.host.submits[0]!;
+    const wake = session.host.submits[0];
     // What the fixed line tells the agent to do, read from the turn as the agent reads it.
     const header = /^Plannotator Inbox: .* \((msg_[0-9A-Z]+)\)$/.exec(
-      wake.split("\n")[0]!
+      wake.split("\n")[0]
     );
     expect(header?.[1]).toBe(replyId);
     expect(wake.split("\n")[1]).toContain(
@@ -678,7 +693,9 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       },
       w.project
     );
-    if ("deny" in answer) throw new Error(answer.deny);
+    if ("deny" in answer) {
+      throw new Error(answer.deny);
+    }
     const answered = JSON.parse(
       answer.text.slice(answer.text.indexOf("{"))
     ) as { thread_id: string; new_thread: boolean };
@@ -698,7 +715,9 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       { action: "send_message", body: "An answer without reply_to." },
       w.project
     );
-    if ("deny" in loose) throw new Error(loose.deny);
+    if ("deny" in loose) {
+      throw new Error(loose.deny);
+    }
     expect(
       (
         JSON.parse(loose.text.slice(loose.text.indexOf("{"))) as {
@@ -756,7 +775,9 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       },
       notes
     );
-    if ("deny" in named) throw new Error(named.deny);
+    if ("deny" in named) {
+      throw new Error(named.deny);
+    }
     const sent = JSON.parse(named.text.slice(named.text.indexOf("{"))) as {
       thread_id: string;
       attachments: { kind: string }[];
@@ -767,7 +788,9 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       { action: "send_message", body: "From the notes folder." },
       notes
     );
-    if ("deny" in plain) throw new Error(plain.deny);
+    if ("deny" in plain) {
+      throw new Error(plain.deny);
+    }
     expect(
       (
         await thread(
@@ -840,7 +863,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       expect(session.inboxTools?.map((tool) => tool.name)).toEqual([
         "send_message",
       ]);
-      expect(took).toBeLessThan(INBOX_DISCOVER_TIMEOUT_MS + 2_000);
+      expect(took).toBeLessThan(INBOX_DISCOVER_TIMEOUT_MS + 2000);
       w.proof(
         `registry names a port that accepts and never answers: session start took ${took} ms and kept the remembered list`
       );
@@ -921,11 +944,9 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     await Bun.sleep(500);
     const response = await post("session-other", words, "nm-1");
     expect(response.status).toBe(200);
-    const message = (
-      (await response.json()) as {
-        message: { id: string; to: unknown; reply_to: unknown };
-      }
-    ).message;
+    const { message } = (await response.json()) as {
+      message: { id: string; to: unknown; reply_to: unknown };
+    };
     expect(message).toMatchObject({
       reply_to: null,
       to: { host: "claude-code", session: "session-other" },
@@ -941,7 +962,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     const turn = await waitFor("the New message turn", () =>
       other.turns.find((t) => t.text.includes(message.id))
     );
-    await Bun.sleep(3_000);
+    await Bun.sleep(3000);
     expect(other.host.submits).toEqual([
       inboxWakeText({
         type: "message",
@@ -950,12 +971,12 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
         body: words,
       }),
     ]);
-    const lines = other.host.submits[0]!.split("\n");
+    const lines = other.host.submits[0].split("\n");
     expect(lines[0]).toBe(
       `Plannotator Inbox: Run finished. The export now streams rows to the file. (${message.id})`
     );
     expect(lines[1]).toBe(INBOX_MESSAGE_INSTRUCTION);
-    expect(other.host.submits[0]!.endsWith(`\n\n${words}`)).toBe(true);
+    expect(other.host.submits[0].endsWith(`\n\n${words}`)).toBe(true);
     expect(writer.host.submits).toEqual([]);
     const waited = await writerWait;
     expect("text" in waited && waited.text).toContain('"status": "waiting"');
@@ -989,7 +1010,9 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       },
       w.project
     );
-    if ("deny" in answer) throw new Error(answer.deny);
+    if ("deny" in answer) {
+      throw new Error(answer.deny);
+    }
     expect((await thread(w, asked.thread_id)).messages.at(-1)).toMatchObject({
       body: "Added the header row.",
       author: { kind: "agent", session: "session-other" },
@@ -1066,9 +1089,9 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
       }
     );
     expect(response.status).toBe(200);
-    const reply = (
-      (await response.json()) as { reply: { id: string; body: string } }
-    ).reply;
+    const { reply } = (await response.json()) as {
+      reply: { id: string; body: string };
+    };
     w.proof(
       `> the person picks session-taker at Send (session-asker has ended)\n${reply.body}\n`
     );
@@ -1076,7 +1099,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     const turn = await waitFor("the redirected reply turn", () =>
       taker.turns.find((t) => t.text.includes(reply.id))
     );
-    await Bun.sleep(3_000);
+    await Bun.sleep(3000);
     expect(taker.host.submits).toEqual([
       inboxWakeText({
         id: reply.id,
@@ -1085,7 +1108,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
         redirected_from: "Claude Code",
       }),
     ]);
-    const lines = taker.host.submits[0]!.split("\n");
+    const lines = taker.host.submits[0].split("\n");
     expect(lines[1]).toBe(INBOX_WAKE_INSTRUCTION);
     expect(lines[2]).toBe(inboxRedirectedLine("Claude Code", reply.id));
     expect(asker.host.submits).toEqual([]);

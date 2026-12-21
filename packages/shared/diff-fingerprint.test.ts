@@ -12,8 +12,8 @@ import { join, resolve as resolvePath } from "node:path";
 import {
   getGitDiffFingerprint,
   MAX_REVIEW_FILE_CONTENT_BYTES,
-  type ReviewGitRuntime,
 } from "./review-core";
+import type { ReviewGitRuntime } from "./review-core";
 
 // Real-git runtime against a throwaway repo — fingerprints are only meaningful
 // against actual VCS behavior, so no mocks.
@@ -71,8 +71,9 @@ let repo: string;
 
 async function git(...args: string[]): Promise<void> {
   const result = await runtime.runGit(args, { cwd: repo });
-  if (result.exitCode !== 0)
+  if (result.exitCode !== 0) {
     throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
+  }
 }
 
 beforeAll(async () => {
@@ -94,7 +95,7 @@ describe("getGitDiffFingerprint", () => {
     const a = await getGitDiffFingerprint(runtime, "uncommitted", "main", repo);
     const b = await getGitDiffFingerprint(runtime, "uncommitted", "main", repo);
     expect(a).not.toBeNull();
-    expect(a).toBe(b!);
+    expect(a).toBe(b);
   });
 
   test("uncommitted: changes when a tracked file is edited — and again on a second edit", async () => {
@@ -156,8 +157,10 @@ describe("getGitDiffFingerprint", () => {
     const guardedRuntime: ReviewGitRuntime = {
       ...runtime,
       async readTextFile(requestedPath) {
-        if (requestedPath === path) largeFileReads++;
-        return runtime.readTextFile(requestedPath);
+        if (requestedPath === path) {
+          largeFileReads++;
+        }
+        return await runtime.readTextFile(requestedPath);
       },
     };
 
@@ -244,7 +247,7 @@ describe("getGitDiffFingerprint", () => {
       "main",
       repo
     );
-    expect(duringEdit).toBe(before!);
+    expect(duringEdit).toBe(before);
     await git("add", "-A");
     await git("commit", "-m", "another");
     const afterCommit = await getGitDiffFingerprint(
@@ -289,7 +292,7 @@ describe("getGitDiffFingerprint", () => {
       "main",
       repo
     );
-    expect(unstagedOnly).toBe(before!);
+    expect(unstagedOnly).toBe(before);
     await git("add", "a.txt");
     const staged = await getGitDiffFingerprint(runtime, "staged", "main", repo);
     expect(staged).not.toBe(before!);
@@ -298,7 +301,7 @@ describe("getGitDiffFingerprint", () => {
   test("unknown diff type returns null (treated as always-fresh)", async () => {
     const result = await getGitDiffFingerprint(
       runtime,
-      "p4-default" as never,
+      "p4-default",
       "main",
       repo
     );

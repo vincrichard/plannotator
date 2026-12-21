@@ -1,4 +1,4 @@
-import path from "path";
+import path from "node:path";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -46,8 +46,8 @@ export default defineConfig({
   },
   build: {
     target: "esnext",
-    assetsInlineLimit: 100000000,
-    chunkSizeWarningLimit: 100000000,
+    assetsInlineLimit: 100_000_000,
+    chunkSizeWarningLimit: 100_000_000,
     cssCodeSplit: false,
     rollupOptions: {
       output: {

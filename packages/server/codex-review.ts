@@ -18,10 +18,8 @@ import { dirname, join } from "node:path";
 
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { classifyFindingPlacement } from "@plannotator/shared/external-annotation";
-import {
-  composeReviewPrompt,
-  type ResolvedReviewProfile,
-} from "@plannotator/shared/review-profiles";
+import { composeReviewPrompt } from "@plannotator/shared/review-profiles";
+import type { ResolvedReviewProfile } from "@plannotator/shared/review-profiles";
 
 import { toRelativePath } from "./path-utils";
 
@@ -32,16 +30,18 @@ import { toRelativePath } from "./path-utils";
 const DEBUG_ENABLED = !!process.env.PLANNOTATOR_DEBUG;
 
 async function debugLog(label: string, data?: unknown): Promise<void> {
-  if (!DEBUG_ENABLED) return;
+  if (!DEBUG_ENABLED) {
+    return;
+  }
   try {
     // Resolved per call: PLANNOTATOR_DATA_DIR may change after import.
     const dataDir = getPlannotatorDataDir();
     await mkdir(dataDir, { recursive: true });
     const timestamp = new Date().toISOString();
     const line =
-      data !== undefined
-        ? `[${timestamp}] ${label}: ${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`
-        : `[${timestamp}] ${label}\n`;
+      data === undefined
+        ? `[${timestamp}] ${label}\n`
+        : `[${timestamp}] ${label}: ${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`;
     await appendFile(join(dataDir, "codex-review-debug.log"), line);
   } catch {
     /* never fail the main flow */
@@ -341,10 +341,10 @@ export async function parseCodexOutput(
     });
 
     return parsed as CodexReviewOutput;
-  } catch (err) {
+  } catch (error) {
     await debugLog(
       "PARSE_OUTPUT_ERROR",
-      err instanceof Error ? err.message : String(err)
+      error instanceof Error ? error.message : String(error)
     );
     // Clean up on error too
     try {

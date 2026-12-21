@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import type { GuideStore, StoredGuideMeta } from "../core/storage";
 import { MemoryGuideStore } from "./memory";
-import { R2GuideStore, type R2GuideBucket } from "./r2";
+import { R2GuideStore } from "./r2";
+import type { R2GuideBucket } from "./r2";
 
 /** Minimal R2 stand-in: string objects keyed by name. */
 class FakeBucket implements R2GuideBucket {
@@ -16,8 +17,9 @@ class FakeBucket implements R2GuideBucket {
     return body === undefined ? null : { text: async () => body };
   }
   async delete(keys: string | string[]) {
-    for (const key of Array.isArray(keys) ? keys : [keys])
+    for (const key of Array.isArray(keys) ? keys : [keys]) {
       this.objects.delete(key);
+    }
   }
 }
 
@@ -67,7 +69,9 @@ describe.each(harnesses)("$name GuideStore", ({ make }) => {
     expect(await store.get("id-1")).not.toBeNull();
     now = Date.parse("2026-08-15T13:00:00.001Z");
     expect(await store.get("id-1")).toBeNull();
-    if (objects) expect(objects.size).toBe(0);
+    if (objects) {
+      expect(objects.size).toBe(0);
+    }
     now = Date.parse("2026-08-15T12:30:00.000Z");
     // Gone for good, not merely hidden while expired.
     expect(await store.get("id-1")).toBeNull();

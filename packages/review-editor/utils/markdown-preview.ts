@@ -26,7 +26,9 @@ export function isMarkdownPreviewPath(
   extra: readonly string[] = getExtraMarkdownExtensions()
 ): boolean {
   const trimmed = path.trim();
-  if (BUILTIN_MARKDOWN_PREVIEW_RE.test(trimmed)) return true;
+  if (BUILTIN_MARKDOWN_PREVIEW_RE.test(trimmed)) {
+    return true;
+  }
   const lower = trimmed.toLowerCase();
   return extra.some((ext) => lower.endsWith(ext));
 }
@@ -72,24 +74,33 @@ export function resolveReviewRelativePath(
   target: string
 ): string | null {
   let raw = target.trim().replace(/[?#].*$/, "");
-  if (raw === "") return null;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^[a-z]:[\\/]/i.test(raw))
+  if (raw === "") {
     return null;
-  if (raw.startsWith("//")) return null;
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^[a-z]:[\\/]/i.test(raw)) {
+    return null;
+  }
+  if (raw.startsWith("//")) {
+    return null;
+  }
   try {
     raw = decodeURIComponent(raw);
   } catch {
     // Keep the raw text when it is not valid percent-encoding.
   }
-  raw = raw.replace(/\\/g, "/");
+  raw = raw.replaceAll("\\", "/");
   const fromRoot = raw.startsWith("/");
   const segments = fromRoot
     ? []
     : dirnameOf(fromFile).split("/").filter(Boolean);
   for (const segment of raw.split("/")) {
-    if (segment === "" || segment === ".") continue;
+    if (segment === "" || segment === ".") {
+      continue;
+    }
     if (segment === "..") {
-      if (segments.length === 0) return null;
+      if (segments.length === 0) {
+        return null;
+      }
       segments.pop();
       continue;
     }
@@ -119,7 +130,9 @@ export function markdownPreviewImageUrl(options: {
     side: options.side,
     src: options.src,
   });
-  if (options.snapshot) params.set("snapshot", options.snapshot);
+  if (options.snapshot) {
+    params.set("snapshot", options.snapshot);
+  }
   return `${MARKDOWN_PREVIEW_IMAGE_ENDPOINT}?${params}`;
 }
 
@@ -134,7 +147,7 @@ export function markdownPreviewImageUrl(options: {
  */
 export function isRemoteImageSource(src: string): boolean {
   const normalized = src
-    .replace(/[\t\n\r]/g, "")
+    .replaceAll(/[\t\n\r]/g, "")
     .replace(/^[\u0000-\u0020]+/, "");
   return /^https?:/i.test(normalized) || /^[\\/]{2}/.test(normalized);
 }
@@ -190,10 +203,12 @@ export function markdownViewsFor(file: {
   status?: DiffFileStatus;
   patch?: string;
 }): readonly MarkdownFileView[] {
-  if (file.status === "added" || file.status === "deleted")
+  if (file.status === "added" || file.status === "deleted") {
     return SINGLE_SIDE_VIEWS;
-  if (file.status === "renamed" && !/^@@ /m.test(file.patch ?? ""))
+  }
+  if (file.status === "renamed" && !/^@@ /m.test(file.patch ?? "")) {
     return SINGLE_SIDE_VIEWS;
+  }
   return MARKDOWN_FILE_VIEWS;
 }
 
@@ -202,7 +217,9 @@ export function resolveMarkdownView(
   wanted: MarkdownFileView,
   views: readonly MarkdownFileView[]
 ): MarkdownFileView {
-  if (views.includes(wanted)) return wanted;
+  if (views.includes(wanted)) {
+    return wanted;
+  }
   return wanted === "changes" && views.includes("read") ? "read" : "source";
 }
 
@@ -237,11 +254,13 @@ export function patchAgreesWithContent(
   while (i < patchLines.length) {
     const header = HUNK_RE.exec(patchLines[i]);
     i += 1;
-    if (!header) continue;
+    if (!header) {
+      continue;
+    }
     let oldLine = Number(header[1]);
     let newLine = Number(header[3]);
-    let oldLeft = header[2] != null ? Number(header[2]) : 1;
-    let newLeft = header[4] != null ? Number(header[4]) : 1;
+    let oldLeft = header[2] == null ? 1 : Number(header[2]);
+    let newLeft = header[4] == null ? 1 : Number(header[4]);
     while (i < patchLines.length && (oldLeft > 0 || newLeft > 0)) {
       const line = patchLines[i];
       const tag = line === "" ? " " : line[0];
@@ -258,18 +277,23 @@ export function patchAgreesWithContent(
         if (
           expected === undefined ||
           squashWhitespace(expected) !== squashWhitespace(text)
-        )
+        ) {
           return false;
+        }
         oldLine += 1;
         newLine += 1;
         oldLeft -= 1;
         newLeft -= 1;
       } else if (tag === "-") {
-        if (side === "old" && lines[oldLine - 1] !== text) return false;
+        if (side === "old" && lines[oldLine - 1] !== text) {
+          return false;
+        }
         oldLine += 1;
         oldLeft -= 1;
       } else if (tag === "+") {
-        if (side === "new" && lines[newLine - 1] !== text) return false;
+        if (side === "new" && lines[newLine - 1] !== text) {
+          return false;
+        }
         newLine += 1;
         newLeft -= 1;
       } else {
@@ -286,11 +310,13 @@ function stripCarriageReturn(text: string): string {
 }
 
 function squashWhitespace(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  return text.replaceAll(/\s+/g, " ").trim();
 }
 
 function countContentLines(content: string): number {
-  if (content.length === 0) return 0;
+  if (content.length === 0) {
+    return 0;
+  }
   const segments = content.split("\n").length;
   // A trailing newline does not start an extra line (git semantics).
   return content.endsWith("\n") ? segments - 1 : segments;
@@ -302,10 +328,12 @@ function hunkTotals(patch: string): { old: number; new: number } | null {
   let saw = false;
   for (const line of patch.split("\n")) {
     const header = HUNK_RE.exec(line);
-    if (!header) continue;
+    if (!header) {
+      continue;
+    }
     saw = true;
-    oldTotal += header[2] != null ? Number(header[2]) : 1;
-    newTotal += header[4] != null ? Number(header[4]) : 1;
+    oldTotal += header[2] == null ? 1 : Number(header[2]);
+    newTotal += header[4] == null ? 1 : Number(header[4]);
   }
   return saw ? { old: oldTotal, new: newTotal } : null;
 }
@@ -331,14 +359,20 @@ export function markdownPreviewDocument(
 ): MarkdownPreviewDocument {
   const side = status === "deleted" ? "old" : "new";
   const content = side === "old" ? oldContent : newContent;
-  if (content == null) return { kind: "missing" };
-  if (!patchAgreesWithContent(patch, content, side)) return { kind: "stale" };
+  if (content == null) {
+    return { kind: "missing" };
+  }
+  if (!patchAgreesWithContent(patch, content, side)) {
+    return { kind: "stale" };
+  }
   const totals = hunkTotals(patch);
   if (totals) {
-    if (status === "added" && countContentLines(content) !== totals.new)
+    if (status === "added" && countContentLines(content) !== totals.new) {
       return { kind: "stale" };
-    if (status === "deleted" && countContentLines(content) !== totals.old)
+    }
+    if (status === "deleted" && countContentLines(content) !== totals.old) {
       return { kind: "stale" };
+    }
     if (
       oldContent != null &&
       newContent != null &&
@@ -368,12 +402,20 @@ export function markdownPreviewSides(
   status: DiffFileStatus | undefined
 ): MarkdownPreviewSides {
   const shown = markdownPreviewDocument(patch, oldContent, newContent, status);
-  if (shown.kind !== "ready") return shown;
-  if (status === "added") return { kind: "ready", old: null, new: newContent };
-  if (status === "deleted")
+  if (shown.kind !== "ready") {
+    return shown;
+  }
+  if (status === "added") {
+    return { kind: "ready", old: null, new: newContent };
+  }
+  if (status === "deleted") {
     return { kind: "ready", old: oldContent, new: null };
-  if (oldContent == null) return { kind: "missing" };
-  if (!patchAgreesWithContent(patch, oldContent, "old"))
+  }
+  if (oldContent == null) {
+    return { kind: "missing" };
+  }
+  if (!patchAgreesWithContent(patch, oldContent, "old")) {
     return { kind: "stale" };
+  }
   return { kind: "ready", old: oldContent, new: newContent };
 }

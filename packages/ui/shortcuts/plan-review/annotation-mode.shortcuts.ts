@@ -1,9 +1,6 @@
 import { defineShortcutScope } from "../core";
-import {
-  useShortcutScope,
-  type ShortcutHandlers,
-  type UseShortcutScopeOptions,
-} from "../runtime";
+import { useShortcutScope } from "../runtime";
+import type { ShortcutHandlers, UseShortcutScopeOptions } from "../runtime";
 
 // Shift+digit rather than mnemonic letters: bare letters are swallowed by
 // type-to-comment, bare digits by the label picker, Mod+digit by the browser's
@@ -66,7 +63,9 @@ export function acquireTypeToCommentCapture(): () => void {
   typeToCommentCaptures += 1;
   let released = false;
   return () => {
-    if (released) return;
+    if (released) {
+      return;
+    }
     released = true;
     typeToCommentCaptures -= 1;
   };
@@ -82,11 +81,13 @@ export function useAnnotationModeShortcuts(
   options: AnnotationModeOptions
 ): void {
   const guarded: ShortcutHandlers<AnnotationModeScope> = {};
-  for (const actionId of Object.keys(options.handlers) as Array<
-    keyof typeof options.handlers
-  >) {
+  for (const actionId of Object.keys(
+    options.handlers
+  ) as (keyof typeof options.handlers)[]) {
     const handler = options.handlers[actionId];
-    if (!handler) continue;
+    if (!handler) {
+      continue;
+    }
     const config =
       typeof handler === "function" ? { handle: handler } : handler;
     guarded[actionId] = {

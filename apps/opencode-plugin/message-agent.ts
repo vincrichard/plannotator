@@ -28,8 +28,10 @@ export interface AnnotateMessageSelection {
 
 /** The `agent` a host message records, when it is a non-empty string. */
 export function readMessageAgent(info: unknown): string | undefined {
-  if (!info || typeof info !== "object") return undefined;
-  const agent = (info as { agent?: unknown }).agent;
+  if (!info || typeof info !== "object") {
+    return undefined;
+  }
+  const { agent } = info as { agent?: unknown };
   return typeof agent === "string" && agent.trim() ? agent.trim() : undefined;
 }
 
@@ -50,12 +52,18 @@ export function resolveAnnotatedMessageAgent(
     const selected = messages.find(
       (message) => message.messageId === selection.selectedMessageId
     );
-    if (selected) return selected.agent;
+    if (selected) {
+      return selected.agent;
+    }
   }
 
-  if (messages.length === 0) return undefined;
+  if (messages.length === 0) {
+    return undefined;
+  }
   const first = messages[0].agent;
-  if (!first) return undefined;
+  if (!first) {
+    return undefined;
+  }
   return messages.every((message) => message.agent === first)
     ? first
     : undefined;
@@ -69,13 +77,19 @@ export function resolveAnnotatedMessageAgent(
 export function readLastUserAgent(
   messages: readonly unknown[] | undefined
 ): string | undefined {
-  if (!messages) return undefined;
+  if (!messages) {
+    return undefined;
+  }
   for (let i = messages.length - 1; i >= 0; i--) {
     const info = (messages[i] as { info?: { role?: unknown } } | undefined)
       ?.info;
-    if (info?.role !== "user") continue;
+    if (info?.role !== "user") {
+      continue;
+    }
     const agent = readMessageAgent(info);
-    if (agent) return agent;
+    if (agent) {
+      return agent;
+    }
   }
   return undefined;
 }
@@ -83,7 +97,7 @@ export function readLastUserAgent(
 interface AgentListingClient {
   app?: {
     agents?: (input?: unknown) => Promise<{
-      data?: Array<{ name?: string; mode?: string; hidden?: boolean }>;
+      data?: { name?: string; mode?: string; hidden?: boolean }[];
     }>;
     log?: (entry: { level: "info" | "error"; message: string }) => unknown;
   };
@@ -106,14 +120,17 @@ export async function resolveAddressableAgent(input: {
   directory?: string;
 }): Promise<string | undefined> {
   const agent = input.agent?.trim();
-  if (!agent) return undefined;
+  if (!agent) {
+    return undefined;
+  }
   try {
     const response = await input.client.app?.agents?.({
       query: { directory: input.directory },
     });
     const match = (response?.data ?? []).find((entry) => entry?.name === agent);
-    if (match && match.hidden !== true && match.mode !== "subagent")
+    if (match && match.hidden !== true && match.mode !== "subagent") {
       return agent;
+    }
   } catch {
     // Fall through: omit rather than risk a rejected prompt.
   }

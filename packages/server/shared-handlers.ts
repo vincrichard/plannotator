@@ -37,7 +37,9 @@ import {
 } from "./review-skill-loader";
 
 function normalizeDraftGeneration(value: unknown): number | undefined {
-  if (typeof value !== "number") return undefined;
+  if (typeof value !== "number") {
+    return undefined;
+  }
   return Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
@@ -46,13 +48,17 @@ export function readDraftGenerationFromUrl(req: Request): number | undefined {
   const raw =
     url.searchParams.get("generation") ??
     url.searchParams.get("draftGeneration");
-  if (raw === null) return undefined;
+  if (raw === null) {
+    return undefined;
+  }
   const value = Number(raw);
   return normalizeDraftGeneration(value);
 }
 
 export function readDraftGenerationFromBody(body: unknown): number | undefined {
-  if (!body || typeof body !== "object") return undefined;
+  if (!body || typeof body !== "object") {
+    return undefined;
+  }
   return normalizeDraftGeneration(
     (body as { draftGeneration?: unknown }).draftGeneration
   );
@@ -67,7 +73,7 @@ export async function handleImage(req: Request): Promise<Response> {
   }
   const validation = validateImagePath(imagePath);
   if (!validation.valid) {
-    return new Response(validation.error!, { status: 403 });
+    return new Response(validation.error, { status: 403 });
   }
   try {
     const file = Bun.file(validation.resolved);
@@ -77,7 +83,7 @@ export async function handleImage(req: Request): Promise<Response> {
     // If not found and a base directory is provided, try resolving relative to it
     const base = url.searchParams.get("base");
     if (base && !imagePath.startsWith("/")) {
-      const { resolve: resolvePath } = await import("path");
+      const { resolve: resolvePath } = await import("node:path");
       const fromBase = resolvePath(base, imagePath);
       const baseValidation = validateImagePath(fromBase);
       if (baseValidation.valid) {
@@ -111,8 +117,8 @@ export async function handleUpload(req: Request): Promise<Response> {
 
     await Bun.write(tempPath, file);
     return Response.json({ path: tempPath, originalName: file.name });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Upload failed";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Upload failed";
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -121,12 +127,12 @@ export async function handleUpload(req: Request): Promise<Response> {
 export interface OpencodeClient {
   app: {
     agents: (options?: object) => Promise<{
-      data?: Array<{
+      data?: {
         name: string;
         description?: string;
         mode: string;
         hidden?: boolean;
-      }>;
+      }[];
     }>;
   };
 }
@@ -160,8 +166,9 @@ export async function handleDraftSave(
     const body = await req.json();
     saveDraft(contentKey, body);
     return Response.json({ ok: true });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to save draft";
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to save draft";
     console.error(`[draft] save failed: ${message}`);
     return Response.json({ error: message }, { status: 500 });
   }
@@ -175,7 +182,7 @@ export function handleDraftLoad(contentKey: string): Response {
     return Response.json(
       {
         found: false,
-        ...(draftGeneration !== null ? { draftGeneration } : {}),
+        ...(draftGeneration === null ? {} : { draftGeneration }),
       },
       { status: 404 }
     );
@@ -197,9 +204,9 @@ export function handleDraftDelete(contentKey: string, req?: Request): Response {
 export function handleReferenceSkills(): Response {
   try {
     return Response.json({ skills: listReferenceSkills() });
-  } catch (err) {
+  } catch (error) {
     console.error(
-      `[plannotator] Skill catalog failed: ${err instanceof Error ? err.message : String(err)}`
+      `[plannotator] Skill catalog failed: ${error instanceof Error ? error.message : String(error)}`
     );
     return Response.json({ skills: [] });
   }
@@ -219,9 +226,9 @@ export function handleReferenceSkillContent(req: Request): Response {
       return Response.json({ error: "Skill not found" }, { status: 404 });
     }
     return Response.json({ skill });
-  } catch (err) {
+  } catch (error) {
     console.error(
-      `[plannotator] Skill content failed: ${err instanceof Error ? err.message : String(err)}`
+      `[plannotator] Skill content failed: ${error instanceof Error ? error.message : String(error)}`
     );
     return Response.json({ error: "Skill content failed" }, { status: 500 });
   }
@@ -299,7 +306,7 @@ export function writeServerReadyMetadata(
   metadata: ServerReadyMetadata
 ): void {
   mkdirSync(dirname(readyFile), { recursive: true });
-  appendFileSync(readyFile, `${JSON.stringify(metadata)}\n`, "utf8");
+  appendFileSync(readyFile, `${JSON.stringify(metadata)}\n`, "utf-8");
 }
 
 export function isCodexDesktopHost(
@@ -325,7 +332,9 @@ export async function handleServerReady(
         ...(serverReadyTarget !== undefined && { target: serverReadyTarget }),
       });
     } catch (error) {
-      if (options.readyFile) throw error;
+      if (options.readyFile) {
+        throw error;
+      }
       // Best effort: host plugins use this side channel to open the browser.
     }
   }
@@ -357,7 +366,9 @@ export async function handleServerReady(
   const skipBrowserOpen =
     options.skipBrowserOpen ??
     process.env.PLANNOTATOR_SKIP_BROWSER_OPEN === "1";
-  if (skipBrowserOpen) return;
+  if (skipBrowserOpen) {
+    return;
+  }
 
   const opened = await (options.openBrowser ?? openBrowserImpl)(url, {
     isRemote,
@@ -419,8 +430,8 @@ export async function handleSaveNotes(req: Request): Promise<Response> {
         console.error(`[${name}] Save failed: ${result.error}`);
       }
     }
-  } catch (err) {
-    console.error(`[Save Notes] Error:`, err);
+  } catch (error) {
+    console.error(`[Save Notes] Error:`, error);
     return Response.json({ error: "Save failed" }, { status: 500 });
   }
 

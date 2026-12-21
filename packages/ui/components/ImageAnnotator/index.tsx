@@ -8,8 +8,8 @@ import {
   recordStroke,
   redoStroke,
   undoStroke,
-  type StrokeHistoryState,
 } from "./stroke-history";
+import type { StrokeHistoryState } from "./stroke-history";
 import { Toolbar } from "./toolbar";
 import type { Point } from "./types";
 import { renderStroke } from "./utils";
@@ -62,7 +62,9 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
 
   const handleStrokeMove = useCallback((point: Point) => {
     setState((s) => {
-      if (!s.currentStroke) return s;
+      if (!s.currentStroke) {
+        return s;
+      }
       return {
         ...s,
         currentStroke: {
@@ -99,7 +101,9 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
   }, []);
 
   const handleAccept = async () => {
-    if (saving) return;
+    if (saving) {
+      return;
+    }
     setSaving(true);
 
     try {
@@ -124,7 +128,9 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
       // Composite image + drawings
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("Canvas 2D context is unavailable");
+      if (!ctx) {
+        throw new Error("Canvas 2D context is unavailable");
+      }
 
       canvas.width = img.naturalWidth;
       canvas.height = img.naturalHeight;
@@ -147,8 +153,8 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
         }
         onClose();
       }, "image/png");
-    } catch (err) {
-      console.error("Failed to save annotated image:", err);
+    } catch (error) {
+      console.error("Failed to save annotated image:", error);
       onClose();
     } finally {
       setSaving(false);
@@ -162,15 +168,21 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
     handlers: {
       penTool: {
         when: (event) => isOpen && !saving && !keyboardTargetIsInput(event),
-        handle: () => setState((current) => ({ ...current, tool: "pen" })),
+        handle: () => {
+          setState((current) => ({ ...current, tool: "pen" }));
+        },
       },
       arrowTool: {
         when: (event) => isOpen && !saving && !keyboardTargetIsInput(event),
-        handle: () => setState((current) => ({ ...current, tool: "arrow" })),
+        handle: () => {
+          setState((current) => ({ ...current, tool: "arrow" }));
+        },
       },
       circleTool: {
         when: (event) => isOpen && !saving && !keyboardTargetIsInput(event),
-        handle: () => setState((current) => ({ ...current, tool: "circle" })),
+        handle: () => {
+          setState((current) => ({ ...current, tool: "circle" }));
+        },
       },
       undo: {
         when: (event) =>
@@ -203,7 +215,9 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return (
     <div
@@ -215,7 +229,9 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
       <div
         data-pn-image-annotator-stage
         className="relative flex max-w-full flex-col items-center gap-3"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+        }}
       >
         {/* Toolbar - above image */}
         <Toolbar
@@ -224,11 +240,15 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
           strokeSize={state.strokeSize}
           canUndo={state.strokes.length > 0}
           canRedo={state.futureStrokes.length > 0}
-          onToolChange={(tool) => setState((s) => ({ ...s, tool }))}
-          onColorChange={(color) => setState((s) => ({ ...s, color }))}
-          onStrokeSizeChange={(strokeSize) =>
-            setState((s) => ({ ...s, strokeSize }))
-          }
+          onToolChange={(tool) => {
+            setState((s) => ({ ...s, tool }));
+          }}
+          onColorChange={(color) => {
+            setState((s) => ({ ...s, color }));
+          }}
+          onStrokeSizeChange={(strokeSize) => {
+            setState((s) => ({ ...s, strokeSize }));
+          }}
           onUndo={handleUndo}
           onRedo={handleRedo}
           onClear={handleClear}
@@ -257,7 +277,9 @@ export const ImageAnnotator: React.FC<ImageAnnotatorProps> = ({
               ref={nameInputRef}
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   e.preventDefault();

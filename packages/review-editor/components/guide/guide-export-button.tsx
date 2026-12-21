@@ -1,11 +1,10 @@
 import { Download, Link2 } from "lucide-react";
 import React, { useEffect, useState } from "react";
 
-import {
-  GuideShareDialog,
-  formatShareBytes,
-  type GuideShareCreated,
-  type GuideShareExisting,
+import { GuideShareDialog, formatShareBytes } from "./guide-share-dialog";
+import type {
+  GuideShareCreated,
+  GuideShareExisting,
 } from "./guide-share-dialog";
 
 interface GuideExportButtonProps {
@@ -26,27 +25,34 @@ interface ShareInfo {
 }
 
 function parseExportInfo(input: unknown): ExportInfo | null {
-  if (typeof input !== "object" || input === null) return null;
+  if (typeof input !== "object" || input === null) {
+    return null;
+  }
   const r = input as Record<string, unknown>;
   if (
     typeof r.bytes !== "number" ||
     !Number.isFinite(r.bytes) ||
     typeof r.filename !== "string"
-  )
+  ) {
     return null;
+  }
   return { bytes: r.bytes, filename: r.filename };
 }
 
 function parseShareInfo(input: unknown): ShareInfo | null {
-  if (typeof input !== "object" || input === null) return null;
-  const r = input as Record<string, unknown>;
-  if (typeof r.enabled !== "boolean" || typeof r.serviceUrl !== "string")
+  if (typeof input !== "object" || input === null) {
     return null;
+  }
+  const r = input as Record<string, unknown>;
+  if (typeof r.enabled !== "boolean" || typeof r.serviceUrl !== "string") {
+    return null;
+  }
   let existing: GuideShareExisting | null = null;
   if (typeof r.existing === "object" && r.existing !== null) {
     const e = r.existing as Record<string, unknown>;
-    if (typeof e.url === "string" && typeof e.createdAt === "string")
+    if (typeof e.url === "string" && typeof e.createdAt === "string") {
       existing = { url: e.url, createdAt: e.createdAt };
+    }
   }
   return { enabled: r.enabled, serviceUrl: r.serviceUrl, existing };
 }
@@ -94,27 +100,37 @@ export const GuideExportButton: React.FC<GuideExportButtonProps> = ({
     fetch(`/api/guide/${encoded}/export-info`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         setInfo(parseExportInfo(data));
       })
       .catch(() => {
-        if (!cancelled) setInfo(null);
+        if (!cancelled) {
+          setInfo(null);
+        }
       });
     fetch(`/api/guide/${encoded}/share-info`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         setShare(parseShareInfo(data));
       })
       .catch(() => {
-        if (!cancelled) setShare(null);
+        if (!cancelled) {
+          setShare(null);
+        }
       });
     return () => {
       cancelled = true;
     };
   }, [encoded]);
 
-  if (!info) return null;
+  if (!info) {
+    return null;
+  }
 
   const shareEnabled = share !== null && share.enabled;
   const hasLink = shareEnabled && (share.existing !== null || created !== null);
@@ -137,7 +153,9 @@ export const GuideExportButton: React.FC<GuideExportButtonProps> = ({
       {shareEnabled && (
         <button
           type="button"
-          onClick={() => setShareOpen(true)}
+          onClick={() => {
+            setShareOpen(true);
+          }}
           className={HEADER_CONTROL_CLASS}
           title={
             hasLink
@@ -153,7 +171,9 @@ export const GuideExportButton: React.FC<GuideExportButtonProps> = ({
       {shareEnabled && (
         <GuideShareDialog
           isOpen={shareOpen}
-          onClose={() => setShareOpen(false)}
+          onClose={() => {
+            setShareOpen(false);
+          }}
           jobId={jobId}
           bytes={info.bytes}
           serviceUrl={share.serviceUrl}
@@ -163,7 +183,9 @@ export const GuideExportButton: React.FC<GuideExportButtonProps> = ({
             setCreated(next);
             // Only a link the server recorded can be removed from here; an
             // `existing` entry otherwise would offer a Remove that 404s.
-            if (!next.recorded) return;
+            if (!next.recorded) {
+              return;
+            }
             setShare((prev) =>
               prev
                 ? {

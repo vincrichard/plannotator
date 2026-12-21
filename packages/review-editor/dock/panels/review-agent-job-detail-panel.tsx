@@ -1,10 +1,7 @@
 import { isTerminalStatus } from "@plannotator/shared/agent-jobs";
 import { jobMatchesReviewContext } from "@plannotator/ui/hooks/use-agent-jobs";
-import {
-  SEVERITY_STYLES,
-  type AgentJobInfo,
-  type CodeAnnotation,
-} from "@plannotator/ui/types";
+import { SEVERITY_STYLES } from "@plannotator/ui/types";
+import type { AgentJobInfo, CodeAnnotation } from "@plannotator/ui/types";
 import type { IDockviewPanelProps } from "dockview-react";
 import React, { useMemo, useState, useEffect, useCallback } from "react";
 
@@ -61,8 +58,8 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
     const i = promptText.indexOf(sep);
     return {
       fullCommand: full,
-      userMessage: i !== -1 ? promptText.substring(i + sep.length) : promptText,
-      systemPrompt: i !== -1 ? promptText.substring(0, i) : "",
+      userMessage: i === -1 ? promptText : promptText.substring(i + sep.length),
+      systemPrompt: i === -1 ? "" : promptText.substring(0, i),
     };
   }, [job]);
 
@@ -71,7 +68,9 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
   >(new Map());
 
   useEffect(() => {
-    if (!job) return;
+    if (!job) {
+      return;
+    }
     const currentIds = new Set(
       state.externalAnnotations
         .filter((a) => a.source === job.source)
@@ -80,15 +79,18 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
     setAnnotationSnapshot((prev) => {
       const next = new Map(prev);
       for (const ann of state.externalAnnotations) {
-        if (ann.source !== job.source) continue;
+        if (ann.source !== job.source) {
+          continue;
+        }
         next.set(ann.id, {
-          annotation: ann as CodeAnnotation,
+          annotation: ann,
           dismissed: false,
         });
       }
       for (const [id, entry] of next) {
-        if (!entry.dismissed && !currentIds.has(id))
+        if (!entry.dismissed && !currentIds.has(id)) {
           next.set(id, { ...entry, dismissed: true });
+        }
       }
       return next;
     });
@@ -96,12 +98,16 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
 
   const displayAnnotations = useMemo(
     () =>
-      Array.from(annotationSnapshot.values()).sort((a, b) => {
-        if (a.dismissed !== b.dismissed) return a.dismissed ? 1 : -1;
+      [...annotationSnapshot.values()].sort((a, b) => {
+        if (a.dismissed !== b.dismissed) {
+          return a.dismissed ? 1 : -1;
+        }
         // Sort by severity (important first), then file path, then line
         const sa = SEVERITY_ORDER[a.annotation.severity ?? ""] ?? 3;
         const sb = SEVERITY_ORDER[b.annotation.severity ?? ""] ?? 3;
-        if (sa !== sb) return sa - sb;
+        if (sa !== sb) {
+          return sa - sb;
+        }
         return (
           a.annotation.filePath.localeCompare(b.annotation.filePath) ||
           a.annotation.lineStart - b.annotation.lineStart
@@ -123,7 +129,9 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
   const handleAnnotationClick = useCallback(
     (ann: CodeAnnotation) => {
       // General comments belong to no file — nothing to open in the diff.
-      if (ann.filePath) state.openDiffFile(ann.filePath);
+      if (ann.filePath) {
+        state.openDiffFile(ann.filePath);
+      }
       // Navigate (select + scroll): clicking a finding should jump the diff to it,
       // not merely toggle its highlight.
       state.onNavigateToAnnotation(ann.id);
@@ -137,7 +145,9 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
   // analyzed. Falls back to current UI state only if the job predates the
   // snapshotting (older jobs without diffContext).
   const copyAllText = useMemo(() => {
-    if (activeAnnotations.length === 0) return "";
+    if (activeAnnotations.length === 0) {
+      return "";
+    }
     const jobMatchesCurrent =
       !job?.prUrl || job.prUrl === state.prMetadata?.url;
     return exportReviewFeedback(
@@ -257,7 +267,9 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
         {!isTour && !isGuide && (
           <TabButton
             active={activeTab === "findings"}
-            onClick={() => setActiveTab("findings")}
+            onClick={() => {
+              setActiveTab("findings");
+            }}
           >
             Findings
             {activeAnnotations.length > 0 && ` (${activeAnnotations.length})`}
@@ -266,14 +278,18 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
         {(isTour || isGuide) && (
           <TabButton
             active={activeTab === "findings"}
-            onClick={() => setActiveTab("findings")}
+            onClick={() => {
+              setActiveTab("findings");
+            }}
           >
             Status
           </TabButton>
         )}
         <TabButton
           active={activeTab === "logs"}
-          onClick={() => setActiveTab("logs")}
+          onClick={() => {
+            setActiveTab("logs");
+          }}
         >
           Logs
           {!terminal && (
@@ -317,7 +333,7 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground text-[10px]">
                       {activeAnnotations.length} finding
-                      {activeAnnotations.length !== 1 ? "s" : ""}
+                      {activeAnnotations.length === 1 ? "" : "s"}
                       {dismissedCount > 0 && ` · ${dismissedCount} dismissed`}
                     </span>
                     {copyAllText && (
@@ -471,7 +487,9 @@ function TourStatusCard({
           </p>
         </div>
         <button
-          onClick={() => state.openTourPanel(jobId)}
+          onClick={() => {
+            state.openTourPanel(jobId);
+          }}
           className="bg-primary text-primary-foreground hover:bg-primary/90 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium transition-colors active:scale-[0.98]"
         >
           Open Tour
@@ -727,7 +745,9 @@ function Disclosure({
     <div className={nested ? "" : "mt-2 pt-4"}>
       <div className="flex items-center justify-between">
         <button
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            setOpen(!open);
+          }}
           className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-[10px] transition-colors duration-150"
         >
           <svg
@@ -800,7 +820,7 @@ function AnnotationRow({
             ) : (
               <span className="text-muted-foreground flex-shrink-0">
                 L{ann.lineStart}
-                {ann.lineEnd !== ann.lineStart ? `–${ann.lineEnd}` : ""}
+                {ann.lineEnd === ann.lineStart ? "" : `–${ann.lineEnd}`}
               </span>
             )}
           </>
@@ -818,7 +838,9 @@ function AnnotationRow({
         {!dismissed && copyText && (
           <span
             className="ml-auto opacity-0 transition-opacity group-hover/finding:opacity-100"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+            }}
           >
             <CopyButton text={copyText} variant="inline" />
           </span>
@@ -855,14 +877,20 @@ function EmptyState({ terminal }: { terminal: boolean }) {
 function ElapsedTime({ startedAt }: { startedAt: number }) {
   const [, setTick] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => setTick((t) => t + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      setTick((t) => t + 1);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
   }, []);
   return <>{formatDuration(Date.now() - startedAt)}</>;
 }
 
 function formatDuration(ms: number): string {
   const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
+  if (s < 60) {
+    return `${s}s`;
+  }
   return `${Math.floor(s / 60)}m ${s % 60}s`;
 }

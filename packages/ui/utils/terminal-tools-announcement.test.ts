@@ -1,16 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import {
-  resetStorageBackend,
-  setStorageBackend,
-  type StorageBackend,
-} from "./storage";
+import { resetStorageBackend, setStorageBackend } from "./storage";
+import type { StorageBackend } from "./storage";
 import {
   markTerminalToolsAnnouncementSeen,
   needsTerminalToolsAnnouncement,
   terminalToolsAnnouncementCanShow,
-  type TerminalToolsAnnouncementGateState,
 } from "./terminal-tools-announcement";
+import type { TerminalToolsAnnouncementGateState } from "./terminal-tools-announcement";
 
 const memory = new Map<string, string>();
 const memoryBackend: StorageBackend = {

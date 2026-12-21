@@ -15,9 +15,12 @@ import { MessagesIcon } from "../icons/messages-icon";
 import { OverlayScrollArea } from "../overlay-scroll-area";
 import { ReviewAgentsIcon } from "../review-agents-icon";
 import { TableOfContents } from "../table-of-contents";
-import { ArchiveBrowser, type ArchivedPlan } from "./archive-browser";
-import { FileBrowser, type FileEditStatus } from "./file-browser";
-import { MessagesBrowser, type PickerMessage } from "./messages-browser";
+import { ArchiveBrowser } from "./archive-browser";
+import type { ArchivedPlan } from "./archive-browser";
+import { FileBrowser } from "./file-browser";
+import type { FileEditStatus } from "./file-browser";
+import { MessagesBrowser } from "./messages-browser";
+import type { PickerMessage } from "./messages-browser";
 import { VersionBrowser } from "./version-browser";
 
 interface SidebarContainerProps {
@@ -135,24 +138,32 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
-    if (compact) closeButtonRef.current?.focus({ preventScroll: true });
+    if (compact) {
+      closeButtonRef.current?.focus({ preventScroll: true });
+    }
   }, [compact]);
 
   const handleCompactKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (!compact) return;
+    if (!compact) {
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       onClose();
       return;
     }
-    if (event.key !== "Tab") return;
-    const focusable = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>(
+    if (event.key !== "Tab") {
+      return;
+    }
+    const focusable = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>(
         'button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
-      )
-    );
-    if (focusable.length === 0) return;
+      ),
+    ];
+    if (focusable.length === 0) {
+      return;
+    }
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (event.shiftKey && document.activeElement === first) {
@@ -244,7 +255,9 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
         {showContentsTab && (
           <TabButton
             active={activeTab === "toc"}
-            onClick={() => onTabChange("toc")}
+            onClick={() => {
+              onTabChange("toc");
+            }}
             icon={
               <svg
                 className="h-3 w-3"
@@ -267,7 +280,9 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
         {showVersionsTab && (
           <TabButton
             active={activeTab === "versions"}
-            onClick={() => onTabChange("versions")}
+            onClick={() => {
+              onTabChange("versions");
+            }}
             icon={
               <svg
                 className="h-3 w-3"
@@ -290,7 +305,9 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
         {showMessagesTab && (
           <TabButton
             active={activeTab === "messages"}
-            onClick={() => onTabChange("messages")}
+            onClick={() => {
+              onTabChange("messages");
+            }}
             icon={<MessagesIcon className="h-3 w-3" />}
             label="Messages"
             badge={
@@ -303,7 +320,9 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
         {showFilesTab && (
           <TabButton
             active={activeTab === "files"}
-            onClick={() => onTabChange("files")}
+            onClick={() => {
+              onTabChange("files");
+            }}
             icon={
               <svg
                 className="h-3 w-3"
@@ -327,7 +346,9 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
         {showArchiveTab && (
           <TabButton
             active={activeTab === "archive"}
-            onClick={() => onTabChange("archive")}
+            onClick={() => {
+              onTabChange("archive");
+            }}
             icon={
               <svg
                 className="h-3 w-3"

@@ -17,15 +17,11 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import {
-  INBOX_AGENT_LABELS,
-  type InboxNoteAgentId,
-} from "@plannotator/core/inbox-types";
+import { INBOX_AGENT_LABELS } from "@plannotator/core/inbox-types";
+import type { InboxNoteAgentId } from "@plannotator/core/inbox-types";
 
-import {
-  createFakeAgents,
-  type FakeAgents,
-} from "../../tests/helpers/fake-agents";
+import { createFakeAgents } from "../../tests/helpers/fake-agents";
+import type { FakeAgents } from "../../tests/helpers/fake-agents";
 import {
   addInboxNote,
   INBOX_NOTE_BLOCK,
@@ -38,10 +34,8 @@ import {
   readInboxAgentNotes,
   removeInboxNote,
 } from "./inbox-agent-notes";
-import {
-  createAgentEnvironmentFor,
-  type AgentEnvironment,
-} from "./inbox-agents";
+import { createAgentEnvironmentFor } from "./inbox-agents";
+import type { AgentEnvironment } from "./inbox-agents";
 
 let fake: FakeAgents;
 let dataDir: string;
@@ -57,14 +51,16 @@ beforeEach(() => {
     env: fake.env,
   });
 });
-afterEach(() => fake.remove());
+afterEach(() => {
+  fake.remove();
+});
 
 const file = (...parts: string[]) => join(fake.home, ...parts);
 const write = (path: string, text: string) => {
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, text);
 };
-const read = (path: string) => readFileSync(path, "utf8");
+const read = (path: string) => readFileSync(path, "utf-8");
 
 test("the block: markers on their own lines around the note", () => {
   expect(
@@ -169,7 +165,7 @@ describe("the marked section", () => {
     write(path, "# Rules\r\nBe brief.\r\n");
     addInboxNote("codex", dataDir, e);
     const text = read(path);
-    expect(text.replace(/\r\n/g, "").includes("\n")).toBe(false);
+    expect(text.replaceAll("\r\n", "").includes("\n")).toBe(false);
     expect(removeInboxNote("codex", dataDir, e)).toMatchObject({
       ok: true,
       action: "removed",
@@ -282,8 +278,9 @@ describe("the marked section", () => {
       addInboxNote("codex", dataDir, e);
       rmSync(join(dataDir, "inbox", "agent-notes.json"), { force: true });
       for (const item of planInboxNoteRemoval(dataDir, e, INBOX_AGENT_LABELS)
-        .items)
+        .items) {
         expect(item.apply()).toMatchObject({ ok: true });
+      }
       expect(JSON.stringify(read(agents))).toBe(JSON.stringify(before));
     }
   });
@@ -426,7 +423,9 @@ test("uninstall: every recorded note, plus a file with our markers whose record 
     "Note for Gemini CLI (~/.gemini/GEMINI.md, created by Plannotator: file removed if empty)",
     "Note for Pi (~/.pi/agent/CLAUDE.md, marked section only)",
   ]);
-  for (const item of items) expect(item.apply().ok).toBe(true);
+  for (const item of items) {
+    expect(item.apply().ok).toBe(true);
+  }
   expect(read(file(".codex", "AGENTS.md"))).toBe("Mine.\n");
   expect(existsSync(file(".gemini", "GEMINI.md"))).toBe(false);
   expect(read(file(".pi", "agent", "CLAUDE.md"))).toBe("Pi rules\n");
@@ -461,7 +460,7 @@ describe("review follow-ups", () => {
     const after = read(path);
     expect(after.startsWith(before)).toBe(true);
     expect(after.slice(before.length)).toBe(
-      `\r\n${INBOX_NOTE_BLOCK.replace(/\n/g, "\r\n")}\r\n`
+      `\r\n${INBOX_NOTE_BLOCK.replaceAll("\n", "\r\n")}\r\n`
     );
     const mtime = statSync(path).mtimeMs;
     Bun.sleepSync(20);
@@ -544,7 +543,7 @@ describe("review follow-ups", () => {
     expect(plan.items.map((item) => item.describe)).toEqual([
       "Note for Claude Code (~/.claude/rules/plannotator-inbox.md, created by Plannotator: file removed if empty)",
     ]);
-    plan.items[0]!.apply();
+    plan.items[0].apply();
     expect(existsSync(file(".claude", "rules", "plannotator-inbox.md"))).toBe(
       false
     );

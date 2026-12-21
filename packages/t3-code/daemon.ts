@@ -32,7 +32,7 @@ const registrySchema = z.object({
   endpoint: z.string(),
   thread: z.string(),
   pid: z.number().int().positive(),
-  port: z.number().int().min(1).max(65535),
+  port: z.number().int().min(1).max(65_535),
   token: z.string().min(32),
 });
 type Registry = z.infer<typeof registrySchema>;
@@ -68,7 +68,7 @@ function readRegistry(
       JSON.parse(
         readFileSync(
           join(daemonDirectory(options, thread), "daemon.json"),
-          "utf8"
+          "utf-8"
         )
       ) as unknown
     );
@@ -95,13 +95,16 @@ async function request(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(path === "/review" ? 65_000 : 2000),
   });
-  if (!response.ok)
+  if (!response.ok) {
     throw new Error(`T3 companion refused ${path} (${response.status}).`);
-  return response.json();
+  }
+  return await response.json();
 }
 
 async function healthy(registry: Registry | undefined): Promise<boolean> {
-  if (!registry || !alive(registry.pid)) return false;
+  if (!registry || !alive(registry.pid)) {
+    return false;
+  }
   try {
     const result = (await request(registry, "/health")) as Registry;
     return (
@@ -129,7 +132,7 @@ export async function callDaemon(
   thread: string,
   input: unknown
 ): Promise<ToolAnswer> {
-  new T3Thread({ call: async () => undefined }, thread);
+  new T3Thread({ call: async () => {} }, thread);
   try {
     return (await request(
       await ensureDaemon(options, thread),
@@ -138,7 +141,9 @@ export async function callDaemon(
     )) as ToolAnswer;
   } catch (error) {
     // An idle worker exits on its own; one that did so a moment ago is started again.
-    if (!notListening(error)) throw error;
+    if (!notListening(error)) {
+      throw error;
+    }
     return (await request(
       await ensureDaemon(options, thread),
       "/review",
@@ -169,7 +174,7 @@ async function ensureDaemon(
       } catch {
         try {
           const owner = JSON.parse(
-            readFileSync(join(lock, "owner.json"), "utf8")
+            readFileSync(join(lock, "owner.json"), "utf-8")
           ) as { pid: number; at: number };
           if (!alive(owner.pid)) {
             rmSync(lock, { recursive: true });
@@ -179,7 +184,9 @@ async function ensureDaemon(
           /* The other starter may still be writing its owner. */
         }
         registry = readRegistry(options, thread);
-        if (await healthy(registry)) break;
+        if (await healthy(registry)) {
+          break;
+        }
         await pause(100);
       }
     }
@@ -192,10 +199,10 @@ async function ensureDaemon(
             const [executable, ...prefix] = options.workerCommand;
             const cliOverride =
               options.command.length === 1
-                ? ["--plannotator", options.command[0]!]
+                ? ["--plannotator", options.command[0]]
                 : [];
             const child = spawn(
-              executable!,
+              executable,
               [
                 ...prefix,
                 "serve",
@@ -215,15 +222,18 @@ async function ensureDaemon(
             });
             child.unref();
             while (Date.now() < deadline) {
-              if (failure || child.exitCode !== null)
+              if (failure || child.exitCode !== null) {
                 throw (
                   failure ??
                   new Error(
                     `T3 companion failed to start. See ${join(directory, "daemon.log")}`
                   )
                 );
+              }
               registry = readRegistry(options, thread);
-              if (await healthy(registry)) break;
+              if (await healthy(registry)) {
+                break;
+              }
               await pause(100);
             }
           } finally {
@@ -234,10 +244,11 @@ async function ensureDaemon(
         rmSync(lock, { recursive: true, force: true });
       }
     }
-    if (!(await healthy(registry)))
+    if (!(await healthy(registry))) {
       throw new Error(
         `T3 companion did not start. See ${join(directory, "daemon.log")}`
       );
+    }
   }
   return registry!;
 }
@@ -260,7 +271,9 @@ export async function daemonStatus(
   stop = false
 ): Promise<unknown> {
   const registry = readRegistry(options, thread);
-  if (!(await healthy(registry))) return { running: false };
+  if (!(await healthy(registry))) {
+    return { running: false };
+  }
   try {
     return await request(
       registry!,
@@ -269,7 +282,9 @@ export async function daemonStatus(
     );
   } catch (error) {
     // It exited (idle, or a stop) between the two requests.
-    if (notListening(error)) return { running: false };
+    if (notListening(error)) {
+      return { running: false };
+    }
     throw error;
   }
 }
@@ -285,21 +300,25 @@ export async function serveDaemon(
     mkdirSync(lock, { mode: 0o700 });
   } catch {
     const existing = readRegistry(options, threadId);
-    if (await healthy(existing)) return;
-    if (existing && alive(existing.pid))
+    if (await healthy(existing)) {
+      return;
+    }
+    if (existing && alive(existing.pid)) {
       throw new Error(
         "A T3 companion is still starting or unresponsive. Check its log before restarting."
       );
+    }
     rmSync(lock, { recursive: true });
     mkdirSync(lock, { mode: 0o700 });
   }
   let cleanup: (() => void) | undefined;
   try {
     const credentials = new T3Credentials(options.dataDir, options.endpoint);
-    if (!credentials.token())
+    if (!credentials.token()) {
       throw new Error(
         "Run plannotator t3 login before opening a connected review."
       );
+    }
     const client = await T3Client.connect(options.endpoint, credentials.token);
     const thread = new T3Thread(client, threadId);
     const snapshot = await thread.read({ limit: 1 });
@@ -348,10 +367,13 @@ export async function serveDaemon(
           !authenticated ||
           request.headers.has("origin") ||
           url.host !== `127.0.0.1:${server.port}`
-        )
+        ) {
           return new Response("Forbidden", { status: 403 });
+        }
         // A status check is not use: only a review request keeps the worker.
-        if (url.pathname !== "/review") return handle(request, url);
+        if (url.pathname !== "/review") {
+          return await handle(request, url);
+        }
         lastActivity = Date.now();
         busyRequests++;
         try {
@@ -363,7 +385,7 @@ export async function serveDaemon(
       },
     });
     const handle = async (request: Request, url: URL): Promise<Response> => {
-      if (url.pathname === "/health" && request.method === "GET")
+      if (url.pathname === "/health" && request.method === "GET") {
         return Response.json({
           running: true,
           endpoint: options.endpoint.href,
@@ -371,6 +393,7 @@ export async function serveDaemon(
           pid: process.pid,
           status: bridge.status(),
         });
+      }
       if (url.pathname === "/stop" && request.method === "POST") {
         setTimeout(() => {
           cleanup?.();
@@ -382,8 +405,9 @@ export async function serveDaemon(
             "Reviews remain open and can be recovered when a CLI command reconnects.",
         });
       }
-      if (url.pathname !== "/review" || request.method !== "POST")
+      if (url.pathname !== "/review" || request.method !== "POST") {
         return new Response("Not found", { status: 404 });
+      }
       try {
         const input: unknown = await request.json();
         const current = await thread.read({ limit: 1 });
@@ -391,10 +415,11 @@ export async function serveDaemon(
           current.thread.archived ||
           current.thread.projectId !== snapshot.thread.projectId ||
           (current.thread.worktreePath ?? project.workspaceRoot) !== cwd
-        )
+        ) {
           throw new Error(
             "This T3 thread was archived or changed worktrees. Restart its companion."
           );
+        }
         const answer = { text: await reviews.call(input), isError: false };
         return Response.json(answer);
       } catch (error) {

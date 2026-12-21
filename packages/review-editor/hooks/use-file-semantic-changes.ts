@@ -19,7 +19,7 @@ import { isOrphanChange } from "../dock/panels/semantic-diff-shared";
 let cacheKey: string | null = null;
 let cachePromise: Promise<SemanticDiffResponse> | null = null;
 
-const RETRY_DELAYS_MS = [5_000, 15_000, 30_000];
+const RETRY_DELAYS_MS = [5000, 15_000, 30_000];
 // After the in-flight retries are exhausted, the failure stays memoized for
 // this long before a fresh attempt is allowed. Badges mount/unmount on every
 // scroll in the virtualized all-files view — clearing the cache immediately
@@ -29,12 +29,16 @@ const FAILURE_RETRY_COOLDOWN_MS = 60_000;
 
 async function fetchSemanticDiff(): Promise<SemanticDiffResponse> {
   const res = await fetch("/api/semantic-diff");
-  if (!res.ok) throw new Error("Semantic diff failed");
-  return res.json() as Promise<SemanticDiffResponse>;
+  if (!res.ok) {
+    throw new Error("Semantic diff failed");
+  }
+  return await (res.json() as Promise<SemanticDiffResponse>);
 }
 
 function loadSemanticDiff(rawPatch: string): Promise<SemanticDiffResponse> {
-  if (cacheKey === rawPatch && cachePromise) return cachePromise;
+  if (cacheKey === rawPatch && cachePromise) {
+    return cachePromise;
+  }
   cacheKey = rawPatch;
 
   const attempt = async (): Promise<SemanticDiffResponse> => {
@@ -50,10 +54,13 @@ function loadSemanticDiff(rawPatch: string): Promise<SemanticDiffResponse> {
         };
       }
       // 'unavailable' means sem isn't installed — retrying won't change that.
-      if (result.status !== "error" || i >= RETRY_DELAYS_MS.length)
+      if (result.status !== "error" || i >= RETRY_DELAYS_MS.length) {
         return result;
+      }
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[i]));
-      if (cacheKey !== rawPatch) return result; // patch changed mid-retry; let the new fetch win
+      if (cacheKey !== rawPatch) {
+        return result;
+      } // patch changed mid-retry; let the new fetch win
     }
   };
 
@@ -116,7 +123,9 @@ export function useFileSemanticChanges(
     setState((prev) => (prev.loading ? prev : { ...prev, loading: true }));
 
     loadSemanticDiff(rawPatch).then((data) => {
-      if (cancelled) return;
+      if (cancelled) {
+        return;
+      }
       if (data.status !== "ok") {
         setState(EMPTY);
         return;

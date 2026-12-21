@@ -5,10 +5,12 @@ import { dirname, isAbsolute, relative } from "node:path";
 import {
   createExactFileWatchListener,
   createFileBrowserWatchRegistry,
-  type FileBrowserChangeEvent,
-  type FileBrowserWatchRegistry,
-  type FileBrowserWatchTarget,
-  type WatchEntryHandle,
+} from "../generated/file-browser-watch-core.ts";
+import type {
+  FileBrowserChangeEvent,
+  FileBrowserWatchRegistry,
+  FileBrowserWatchTarget,
+  WatchEntryHandle,
 } from "../generated/file-browser-watch-core.ts";
 import { isFileBrowserExcludedPath } from "../generated/reference-common.ts";
 import { resolveUserPath } from "../generated/resolve-file.ts";
@@ -53,15 +55,19 @@ export const __fileBrowserWatchTestHooks = {
     overrides: Parameters<
       FileBrowserWatchRegistry<ServerResponse>["configureForTests"]
     >[0]
-  ) => registry.configureForTests(overrides),
+  ) => {
+    registry.configureForTests(overrides);
+  },
 };
 
 export function isFileBrowserWatchIgnoredPath(
   path: string,
   root: string
 ): boolean {
-  const rel = relative(root, path).replace(/\\/g, "/");
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return false;
+  const rel = relative(root, path).replaceAll("\\", "/");
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+    return false;
+  }
   return isFileBrowserExcludedPath(rel);
 }
 
@@ -74,9 +80,13 @@ function isValidDirectory(dirPath: string): boolean {
 }
 
 function isValidFileTarget(filePath: string): boolean {
-  if (!filePath) return false;
+  if (!filePath) {
+    return false;
+  }
   try {
-    if (existsSync(filePath)) return !statSync(filePath).isDirectory();
+    if (existsSync(filePath)) {
+      return !statSync(filePath).isDirectory();
+    }
     return isValidDirectory(dirname(filePath));
   } catch {
     return false;
@@ -88,8 +98,9 @@ export function handleFileBrowserStreamRequest(
   res: ServerResponse,
   url: URL
 ): boolean {
-  if (url.pathname !== "/api/reference/files/stream" || req.method !== "GET")
+  if (url.pathname !== "/api/reference/files/stream" || req.method !== "GET") {
     return false;
+  }
 
   const rawDirPaths = url.searchParams.getAll("dirPath");
   const rawFilePaths = url.searchParams.getAll("filePath");
@@ -141,10 +152,10 @@ export function handleFileBrowserStreamRequest(
     }
   }
 
-  const subscriptions: Array<{
+  const subscriptions: {
     handle: WatchEntryHandle;
     clientDirPath: string;
-  }> = [...targets.values()].map((target) => ({
+  }[] = [...targets.values()].map((target) => ({
     handle: registry.ensure(target),
     clientDirPath: target.clientDirPath,
   }));
@@ -170,14 +181,18 @@ export function handleFileBrowserStreamRequest(
     try {
       res.write(": heartbeat\n\n");
     } catch {
-      for (const { handle } of subscriptions) registry.release(handle, res);
+      for (const { handle } of subscriptions) {
+        registry.release(handle, res);
+      }
       clearInterval(heartbeat);
     }
   }, HEARTBEAT_MS);
 
   res.on("close", () => {
     clearInterval(heartbeat);
-    for (const { handle } of subscriptions) registry.release(handle, res);
+    for (const { handle } of subscriptions) {
+      registry.release(handle, res);
+    }
   });
   return true;
 }

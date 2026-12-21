@@ -15,7 +15,8 @@
  * bytes are a token and which token wins when two sources claim the same
  * ones.
  */
-import { mentionToken, type MentionPerson } from "./mentions";
+import { mentionToken } from "./mentions";
+import type { MentionPerson } from "./mentions";
 import type { SkillReferenceToken } from "./skill-references";
 
 /** One highlighted span of the composer's text, half-open `[start, end)`. */
@@ -77,7 +78,9 @@ export function mentionTokenRanges(
     const token = mentionToken(person);
     // A person whose label sanitizes to nothing would make every bare `@` a
     // chip; and a token already claimed belongs to the person listed first.
-    if (token.length <= 1 || claimed.has(token)) continue;
+    if (token.length <= 1 || claimed.has(token)) {
+      continue;
+    }
     claimed.add(token);
     let from = text.indexOf(token);
     while (from !== -1) {
@@ -121,14 +124,16 @@ export function mergeTokenRanges(
   const candidates: { range: ComposerTokenRange; priority: number }[] = [];
   groups.forEach((group, priority) => {
     for (const range of group) {
-      if (!Number.isInteger(range.start) || !Number.isInteger(range.end))
+      if (!Number.isInteger(range.start) || !Number.isInteger(range.end)) {
         continue;
+      }
       if (
         range.start < 0 ||
         range.end > text.length ||
         range.end <= range.start
-      )
+      ) {
         continue;
+      }
       candidates.push({ range, priority });
     }
   });
@@ -141,7 +146,9 @@ export function mergeTokenRanges(
   const merged: ComposerTokenRange[] = [];
   let pos = 0;
   for (const { range } of candidates) {
-    if (range.start < pos) continue;
+    if (range.start < pos) {
+      continue;
+    }
     merged.push(range);
     pos = range.end;
   }

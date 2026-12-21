@@ -25,10 +25,16 @@ export function isSameOriginOrNoOrigin(
   requestHost: string,
   fetchSite?: string | string[] | null
 ): boolean {
-  if (!originHeader) return true;
-  if (originHeader.trim() === "null") return false;
+  if (!originHeader) {
+    return true;
+  }
+  if (originHeader.trim() === "null") {
+    return false;
+  }
   const site = Array.isArray(fetchSite) ? fetchSite[0] : fetchSite;
-  if (site?.trim().toLowerCase() === "same-origin") return true;
+  if (site?.trim().toLowerCase() === "same-origin") {
+    return true;
+  }
   try {
     return new URL(originHeader).host === requestHost;
   } catch {

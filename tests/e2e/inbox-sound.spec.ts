@@ -36,13 +36,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -114,7 +109,7 @@ function stubPage(): void {
       notified.push({ title, silent: options.silent === true });
     }
   }
-  window.Notification = RecordedNotification as typeof Notification;
+  window.Notification = RecordedNotification;
   const front = { visible: true, focused: true };
   window.__front = front;
   Object.defineProperty(Document.prototype, "visibilityState", {
@@ -154,7 +149,7 @@ function compileReleaseBinary(): string {
       "--outfile",
       out,
     ],
-    { cwd: repo, encoding: "utf8", timeout: 180_000 }
+    { cwd: repo, encoding: "utf-8", timeout: 180_000 }
   );
   expect(built.status, built.stderr).toBe(0);
   return out;
@@ -170,11 +165,12 @@ async function newWorld(
   mkdirSync(dataDir, { recursive: true });
   mkdirSync(home);
   // An Inbox that ran before on an older version: this run is an update.
-  if (options.updatedFrom)
+  if (options.updatedFrom) {
     writeFileSync(
       join(dataDir, "update-state.json"),
       JSON.stringify({ inboxVersion: options.updatedFrom })
     );
+  }
   const env = {
     PATH: `${trapDir}:${process.env.PATH ?? ""}`,
     HOME: home,
@@ -186,7 +182,7 @@ async function newWorld(
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -228,7 +224,7 @@ async function agent(
 
 function config(world: World): { inboxSound?: Record<string, unknown> } {
   const path = join(world.dataDir, "config.json");
-  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf-8")) : {};
 }
 
 const rings = (page: Page) =>
@@ -391,7 +387,9 @@ test("a burst of three questions rings once", async () => {
     project_path: fresh.project,
     body: question("And cap the retries?"),
   });
-  for (const sent of [a, b, c]) await settled(page, sent.thread_id);
+  for (const sent of [a, b, c]) {
+    await settled(page, sent.thread_id);
+  }
   await page.waitForTimeout(800);
   expect(await rings(page)).toBe(before + 1);
 });
@@ -399,7 +397,7 @@ test("a burst of three questions rings once", async () => {
 test("with the tab visible and focused nothing rings", async () => {
   await setFront(page, true, true);
   const before = await rings(page);
-  const sent = await fresh.agents[0]!.send({
+  const sent = await fresh.agents[0].send({
     project_path: fresh.project,
     body: question("Keep the old retry window?"),
   });
@@ -410,13 +408,13 @@ test("with the tab visible and focused nothing rings", async () => {
 test("a plain message rings nothing; the next question in that burst-free moment does", async () => {
   await awayAgain(page);
   const before = await rings(page);
-  const plain = await fresh.agents[0]!.send({
+  const plain = await fresh.agents[0].send({
     project_path: fresh.project,
     body: "The migration finished. Nothing needed from you.",
   });
   await settled(page, plain.thread_id);
   expect(await rings(page)).toBe(before);
-  const asked = await fresh.agents[0]!.send({
+  const asked = await fresh.agents[0].send({
     project_path: fresh.project,
     body: question("Delete the backup now?"),
   });
@@ -435,7 +433,7 @@ test("two Inbox tabs ring once between them; any tab in front keeps both quiet",
   await setFront(page, false, false);
   await setFront(second, false, false);
   const before = (await rings(page)) + (await rings(second));
-  const sent = await fresh.agents[1]!.send({
+  const sent = await fresh.agents[1].send({
     project_path: fresh.project,
     body: question("Pause the nightly import?"),
   });
@@ -448,7 +446,7 @@ test("two Inbox tabs ring once between them; any tab in front keeps both quiet",
   await setFront(second, true, true);
   await page.waitForTimeout(300);
   const quiet = (await rings(page)) + (await rings(second));
-  const more = await fresh.agents[1]!.send({
+  const more = await fresh.agents[1].send({
     project_path: fresh.project,
     body: question("Then resume it at noon?"),
   });
@@ -466,9 +464,9 @@ test("Settings: the row, Play always plays, and the switch off silences the next
   await expect(row).toContainText("Play a sound");
   await expect(row).toContainText("When an agent asks you");
   await expect(row.getByRole("slider", { name: "Volume" })).toHaveValue("60");
-  await page
-    .locator(".ib-spage")
-    .evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await page.locator(".ib-spage").evaluate((el) => {
+    el.scrollTo(0, el.scrollHeight);
+  });
   await shot(page, "settings-sound-row");
 
   const before = await rings(page);
@@ -484,7 +482,7 @@ test("Settings: the row, Play always plays, and the switch off silences the next
 
   await awayAgain(page);
   const off = await rings(page);
-  const sent = await fresh.agents[2]!.send({
+  const sent = await fresh.agents[2].send({
     project_path: fresh.project,
     body: question("Archive last year’s invoices?"),
   });
@@ -517,10 +515,11 @@ test("after an update the dialog shows once: in one of two tabs opened together,
     body: question("Which currency rounding should invoices use?"),
   });
   const [a, b] = await Promise.all([openPage(updated), openPage(updated)]);
-  for (const p of [a, b])
+  for (const p of [a, b]) {
     await expect(
       p.locator(`[data-thread-id="${sent.thread_id}"]`)
     ).toBeVisible();
+  }
   const dialogs = () =>
     Promise.all(
       [a, b].map((p) => p.locator('dialog[data-dialog="sound-intro"]').count())

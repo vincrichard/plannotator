@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useAnnotationModeShortcuts } from "../shortcuts/plan-review/annotation-mode.shortcuts";
 import { AnnotationToolbar } from "./annotation-toolbar";
@@ -23,22 +24,36 @@ let host: HTMLElement | null = null;
 let anchor: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
   anchor?.remove();
   anchor = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 function ModeShortcutHost({ onMode }: { onMode: (mode: string) => void }) {
   useAnnotationModeShortcuts({
     handlers: {
-      selectMarkupMode: () => onMode("selection"),
-      selectCommentMode: () => onMode("comment"),
-      selectRedlineMode: () => onMode("redline"),
-      selectQuickLabelMode: () => onMode("quickLabel"),
+      selectMarkupMode: () => {
+        onMode("selection");
+      },
+      selectCommentMode: () => {
+        onMode("comment");
+      },
+      selectRedlineMode: () => {
+        onMode("redline");
+      },
+      selectQuickLabelMode: () => {
+        onMode("quickLabel");
+      },
     },
   });
   return null;
@@ -58,7 +73,7 @@ function pressShiftDigit(digit: number, key: string): KeyboardEvent {
 
 async function mount(ui: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(ui);
@@ -77,10 +92,10 @@ describe.if(hasDom)("annotation-mode shortcuts vs type-to-comment", () => {
 
   test('with the toolbar open, typing "!" starts a comment and does NOT switch mode', async () => {
     const modes: string[] = [];
-    const commentChars: Array<string | undefined> = [];
+    const commentChars: (string | undefined)[] = [];
     anchor = document.createElement("p");
     anchor.textContent = "annotated paragraph";
-    document.body.appendChild(anchor);
+    document.body.append(anchor);
     await mount(
       <>
         <ModeShortcutHost onMode={(m) => modes.push(m)} />
@@ -107,7 +122,7 @@ describe.if(hasDom)("annotation-mode shortcuts vs type-to-comment", () => {
     const modes: string[] = [];
     anchor = document.createElement("p");
     anchor.textContent = "annotated paragraph";
-    document.body.appendChild(anchor);
+    document.body.append(anchor);
     const withToolbar = (
       <>
         <ModeShortcutHost onMode={(m) => modes.push(m)} />

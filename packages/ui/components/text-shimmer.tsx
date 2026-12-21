@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
-import React, { useMemo, type JSX } from "react";
+import React, { useMemo } from "react";
+import type { JSX } from "react";
 
 export interface TextShimmerProps {
   children: string;
@@ -21,9 +22,10 @@ function TextShimmerComponent({
     Component as keyof JSX.IntrinsicElements
   );
 
-  const dynamicSpread = useMemo(() => {
-    return children.length * spread;
-  }, [children, spread]);
+  const dynamicSpread = useMemo(
+    () => children.length * spread,
+    [children, spread]
+  );
 
   return (
     <MotionComponent

@@ -22,10 +22,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { AnnotationRestoreReport } from "../../hooks/use-annotation-highlighter";
-import { AnnotationType, type Annotation } from "../../types";
+import { AnnotationType } from "../../types";
+import type { Annotation } from "../../types";
 import { parseMarkdownToBlocks } from "../../utils/parser";
 
 const hasDom = typeof document !== "undefined";
@@ -67,7 +69,9 @@ afterEach(async () => {
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 async function mountViewer(
@@ -75,7 +79,7 @@ async function mountViewer(
   reports: AnnotationRestoreReport[] = []
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const ref = React.createRef<ViewerHandle>();
   await act(async () => {
     root = createRoot(host!);
@@ -102,7 +106,9 @@ const quoteBlockId = (markdown: string): string => {
   const block = parseMarkdownToBlocks(markdown).find(
     (b) => b.type === "blockquote"
   );
-  if (!block) throw new Error("no quote block");
+  if (!block) {
+    throw new Error("no quote block");
+  }
   return block.id;
 };
 
@@ -125,7 +131,7 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
     expect(quote.textContent).not.toContain("```");
     expect(pre[0]!.querySelector("a")).toBeNull();
 
-    const paragraphs = Array.from(quote.querySelectorAll(":scope > p")).map(
+    const paragraphs = [...quote.querySelectorAll(":scope > p")].map(
       (p) => p.textContent
     );
     expect(paragraphs).toEqual([
@@ -138,10 +144,7 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
     const md = "> first line\n> wraps here\n>\n> second paragraph";
     const { host } = await mountViewer(md);
     const quote = host.querySelector("blockquote")!;
-    expect(Array.from(quote.children).map((c) => c.tagName)).toEqual([
-      "P",
-      "P",
-    ]);
+    expect([...quote.children].map((c) => c.tagName)).toEqual(["P", "P"]);
     expect(quote.children[0]!.textContent).toContain("first line");
     expect(quote.children[1]!.textContent).toBe("second paragraph");
   });
@@ -150,9 +153,9 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
     const md = "> Steps:\n>\n> - install\n> - restart\n>\n> > nested note";
     const { host } = await mountViewer(md);
     const outer = host.querySelectorAll("[data-block-id]");
-    expect(
-      Array.from(outer).filter((el) => el.tagName === "BLOCKQUOTE")
-    ).toHaveLength(1);
+    expect([...outer].filter((el) => el.tagName === "BLOCKQUOTE")).toHaveLength(
+      1
+    );
     const quote = host.querySelector("blockquote[data-block-id]")!;
     expect(quote.querySelectorAll("blockquote")).toHaveLength(1);
     expect(quote.querySelector("blockquote")!.textContent).toBe("nested note");
@@ -191,7 +194,7 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
     expect(report.unanchored).toEqual([]);
     expect(report.moved).toBeUndefined();
     const quote = host.querySelector("blockquote")!;
-    const marks = Array.from(quote.querySelectorAll<HTMLElement>("mark"));
+    const marks = [...quote.querySelectorAll<HTMLElement>("mark")];
     const text = (id: string) =>
       marks
         .filter((m) => m.dataset.bindId === id)
@@ -217,7 +220,7 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
 describe.skipIf(!hasDom)("issue refs, nesting depth and display math", () => {
   async function mountWithRepo(markdown: string) {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     await act(async () => {
       root = createRoot(host!);
       root.render(
@@ -243,7 +246,7 @@ describe.skipIf(!hasDom)("issue refs, nesting depth and display math", () => {
       "#123 fixed at top level\n\n> #456 fixed in a quote"
     );
     expect(el.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull();
-    const hrefs = Array.from(el.querySelectorAll("a")).map((a) =>
+    const hrefs = [...el.querySelectorAll("a")].map((a) =>
       a.getAttribute("href")
     );
     expect(hrefs).toContain("https://github.com/acme/app/issues/123");
@@ -278,7 +281,7 @@ describe.skipIf(!hasDom)("BlockquoteBlock in a question card context", () => {
   test("the context renders the quote as one quote with a code block, without block ids", async () => {
     const markdown = ["Before the quote.", "", QUOTE].join("\n");
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     await act(async () => {
       root = createRoot(host!);
       root.render(<QuestionContext id="ctx" markdown={markdown} />);

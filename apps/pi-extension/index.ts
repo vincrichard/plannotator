@@ -51,18 +51,18 @@ import {
   isCtxAlive,
   isCurrentPiSessionDifferentFrom,
   notifyCurrentPiSession,
-  type PiSessionIdentity,
   registerCurrentPiSession,
   sendUserMessageToCurrentPiSession,
   withCurrentPiSessionFallbackHeader,
 } from "./current-pi-session.ts";
+import type { PiSessionIdentity } from "./current-pi-session.ts";
 import type { AnnotateBundleFile } from "./generated/annotate-bundle.ts";
 import {
-  type ChecklistItem,
   markCompletedSteps,
   parseChecklist,
   renderCompletedChecklist,
 } from "./generated/checklist.ts";
+import type { ChecklistItem } from "./generated/checklist.ts";
 import {
   loadConfig,
   resolveAgentTool,
@@ -81,8 +81,8 @@ import {
   plannotatorDecisionSubject,
   plannotatorToolArgs,
   plannotatorToolOpenedText,
-  type PlannotatorTarget,
 } from "./generated/plannotator-tool.ts";
+import type { PlannotatorTarget } from "./generated/plannotator-tool.ts";
 import { setupPiInbox } from "./inbox.ts";
 import { detectPiHost, setPiHost } from "./pi-host.ts";
 import { createPiSessionBridgeHub } from "./pi-session-bridge.ts";
@@ -100,9 +100,9 @@ import {
   startMarkdownAnnotationSession,
   startPlanReviewBrowserSession,
   PLANNOTATOR_PLAN_APPROVED_CHANNEL,
-  type PlannotatorPlanApprovedEvent,
   registerPlannotatorEventListeners,
 } from "./plannotator-events.ts";
+import type { PlannotatorPlanApprovedEvent } from "./plannotator-events.ts";
 import {
   agentClosedNotice,
   annotateSubject,
@@ -113,19 +113,16 @@ import {
   lastMessageUserSubject,
   planSubject,
   reviewSubject,
-  type PiOpenReview,
-  type PiReviewKind,
 } from "./plannotator-tool-host.ts";
+import type { PiOpenReview, PiReviewKind } from "./plannotator-tool-host.ts";
 import { classifyReviewOutcome } from "./review-outcome.ts";
 import {
   getServerPorts,
   isRemoteSession,
   isUrlHostOverridden,
 } from "./server/network.ts";
-import {
-  resolveTodoProvider,
-  type TodoProvider,
-} from "./todo-providers/index.ts";
+import { resolveTodoProvider } from "./todo-providers/index.ts";
+import type { TodoProvider } from "./todo-providers/index.ts";
 import {
   applyPhaseTools,
   isPlanWritePathAllowed,
@@ -133,9 +130,9 @@ import {
   PLAN_MARK_DONE_TOOL,
   PLAN_SUBMIT_TOOL,
   releasePhaseTools,
-  type Phase,
   stripPlanningOnlyTools,
 } from "./tool-scope.ts";
+import type { Phase } from "./tool-scope.ts";
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -199,12 +196,12 @@ async function loadAnnotateCommandModules() {
   };
 }
 
-type SavedPhaseState = {
+interface SavedPhaseState {
   model?: { provider: string; id: string };
   thinkingLevel: ThinkingLevel;
-};
+}
 
-type PersistedPlannotatorState = {
+interface PersistedPlannotatorState {
   phase: Phase;
   lastSubmittedPath?: string;
   savedState?: SavedPhaseState;
@@ -219,7 +216,7 @@ type PersistedPlannotatorState = {
    * session that never entered plan mode still injects nothing (#1269).
    */
   idleNoticePending?: boolean;
-};
+}
 
 /**
  * One-shot countermand delivered on the first prompt after a planning or
@@ -238,7 +235,9 @@ function getPlanReviewAvailabilityWarning(options: {
   hasPlanHtml: boolean;
 }): string | null {
   const { hasUI, hasPlanHtml } = options;
-  if (hasUI && hasPlanHtml) return null;
+  if (hasUI && hasPlanHtml) {
+    return null;
+  }
   if (!hasUI && !hasPlanHtml) {
     return "Plannotator: interactive plan review is unavailable in this session (no UI support and missing built assets). Plans will auto-approve on exit_plan_mode.";
   }
@@ -256,10 +255,12 @@ function safeNotify(
 ): void {
   try {
     ctx.ui.notify(message, type);
-  } catch (err) {
-    if (notifyCurrentPiSession(message, type, origin)) return;
+  } catch (error) {
+    if (notifyCurrentPiSession(message, type, origin)) {
+      return;
+    }
     console.error(
-      `Plannotator notification failed: ${err instanceof Error ? err.message : String(err)}`
+      `Plannotator notification failed: ${error instanceof Error ? error.message : String(error)}`
     );
   }
 }
@@ -270,8 +271,9 @@ function safeNotify(
  * after-turn notify inside openBrowserForServer fires too late to render.
  */
 function sessionOpenedMessage(label: string, url: string): string {
-  if (!isRemoteSession())
+  if (!isRemoteSession()) {
     return `${label}. You can keep chatting while it runs.`;
+  }
   // With an advertised-URL host override the link is directly reachable
   // (e.g. over a tailnet), so the port-forwarding advice would be wrong.
   return isUrlHostOverridden()
@@ -304,7 +306,9 @@ function reportBackgroundError(
 
 function excerptText(text: string, maxChars = 1000): string {
   const trimmed = text.trim();
-  if (trimmed.length <= maxChars) return trimmed;
+  if (trimmed.length <= maxChars) {
+    return trimmed;
+  }
   return `${trimmed.slice(0, maxChars).trimEnd()}...`;
 }
 
@@ -332,7 +336,9 @@ function shouldAnchorLastMessageFeedback(
   entryId: string,
   origin: PiSessionIdentity
 ): boolean {
-  if (isCurrentPiSessionDifferentFrom(origin)) return true;
+  if (isCurrentPiSessionDifferentFrom(origin)) {
+    return true;
+  }
   try {
     return hasSessionMovedPastEntry(ctx, entryId);
   } catch {
@@ -361,7 +367,9 @@ function trySendUserMessageToDifferentCurrentSession(
     options,
     origin
   );
-  if (result.ok) return true;
+  if (result.ok) {
+    return true;
+  }
   if (result.reason === "send-failed") {
     reportCurrentSessionSendFailure(errorMessage, result.error, origin);
     return true;
@@ -383,13 +391,14 @@ function sendUserMessageWithCurrentSessionFallback(
       errorMessage,
       origin
     )
-  )
+  ) {
     return;
+  }
 
   try {
     pi.sendUserMessage(content, options);
     return;
-  } catch (err) {
+  } catch (error) {
     if (
       trySendUserMessageToDifferentCurrentSession(
         content,
@@ -397,9 +406,10 @@ function sendUserMessageWithCurrentSessionFallback(
         errorMessage,
         origin
       )
-    )
+    ) {
       return;
-    throw err;
+    }
+    throw error;
   }
 }
 
@@ -471,7 +481,7 @@ function sameChecklistSteps(
 ): boolean {
   return (
     a.length === b.length &&
-    a.every((item, index) => item.text === b[index]!.text)
+    a.every((item, index) => item.text === b[index].text)
   );
 }
 
@@ -533,15 +543,21 @@ export default function plannotator(
    */
   const openReviews = getProcessPiReviewRegistry();
   let phase: Phase = "idle";
-  void registerPlannotatorEventListeners(pi, {
+  registerPlannotatorEventListeners(pi, {
     handlePlanMode: async (mode, ctx) => {
-      if (mode === "status") return { phase };
+      if (mode === "status") {
+        return { phase };
+      }
       if (mode === "enter") {
-        if (phase === "idle") await enterPlanning(ctx);
+        if (phase === "idle") {
+          await enterPlanning(ctx);
+        }
         return { phase };
       }
       if (mode === "exit") {
-        if (phase !== "idle") await exitToIdle(ctx);
+        if (phase !== "idle") {
+          await exitToIdle(ctx);
+        }
         return { phase };
       }
       await togglePlanMode(ctx);
@@ -602,16 +618,19 @@ export default function plannotator(
    */
   let agentToolActivationSettled = false;
   function settleAgentToolActivation(ctx: ExtensionContext): void {
-    if (!agentToolEnabled || agentToolActivationSettled) return;
+    if (!agentToolEnabled || agentToolActivationSettled) {
+      return;
+    }
     agentToolActivationSettled = true;
     const active = pi.getActiveTools();
     const isActive = active.includes(PLANNOTATOR_TOOL_NAME);
-    if (ctx.hasUI && !isActive)
+    if (ctx.hasUI && !isActive) {
       pi.setActiveTools([...active, PLANNOTATOR_TOOL_NAME]);
-    else if (!ctx.hasUI && isActive)
+    } else if (!ctx.hasUI && isActive) {
       pi.setActiveTools(
         active.filter((tool) => tool !== PLANNOTATOR_TOOL_NAME)
       );
+    }
   }
 
   // The plannotator knowledge skill is offered here rather than through a
@@ -707,8 +726,12 @@ export default function plannotator(
    * (closing todos it used to own) instead of leaving them orphaned.
    */
   async function syncTodoProvider(ctx: ExtensionContext): Promise<void> {
-    if (todoProviderDisabled) return;
-    if (phase !== "executing" || !lastSubmittedPath) return;
+    if (todoProviderDisabled) {
+      return;
+    }
+    if (phase !== "executing" || !lastSubmittedPath) {
+      return;
+    }
     if (!todoProvider) {
       todoProvider = resolveTodoProvider(loadConfig(), {
         cwd: ctx.cwd,
@@ -746,14 +769,17 @@ export default function plannotator(
       if (
         approvedPlanContent !== null &&
         !sameChecklistSteps(parseChecklist(content), checklistItems)
-      )
+      ) {
         return;
+      }
       // One-turn ordinal-desync window: checklistItems were parsed at turn
       // start, so an agent that edits the plan's checkboxes mid-turn can land
       // a step number on a neighboring box until the next turn re-parses from
       // disk. Bounded by upgrade-only writes plus that per-turn re-parse.
       const updated = renderCompletedChecklist(content, checklistItems);
-      if (updated !== content) writeFileSync(fullPath, updated, "utf-8");
+      if (updated !== content) {
+        writeFileSync(fullPath, updated, "utf-8");
+      }
     } catch {
       // Progress persistence must not stop plan execution.
     }
@@ -763,13 +789,18 @@ export default function plannotator(
     step: number,
     ctx: ExtensionContext
   ): Promise<boolean> {
-    if (phase !== "executing") return false;
+    if (phase !== "executing") {
+      return false;
+    }
     const item = checklistItems.find((candidate) => candidate.step === step);
-    if (!item) return false;
+    if (!item) {
+      return false;
+    }
 
     item.completed = true;
-    if (lastSubmittedPath)
+    if (lastSubmittedPath) {
       persistCompletedChecklist(resolve(ctx.cwd, lastSubmittedPath));
+    }
     updateStatus(ctx);
     updateWidget(ctx);
     await syncTodoProvider(ctx);
@@ -821,7 +852,9 @@ export default function plannotator(
   }
 
   async function restoreSavedState(ctx: ExtensionContext): Promise<void> {
-    if (!savedState) return;
+    if (!savedState) {
+      return;
+    }
 
     if (savedState.model) {
       await applyModelRef(savedState.model, ctx, "restore");
@@ -833,7 +866,9 @@ export default function plannotator(
     const activeTools = pi.getActiveTools();
     const nextTools = releasePhaseTools(activeTools, phaseAddedTools);
     phaseAddedTools = [];
-    if (nextTools.length !== activeTools.length) pi.setActiveTools(nextTools);
+    if (nextTools.length !== activeTools.length) {
+      pi.setActiveTools(nextTools);
+    }
   }
 
   /**
@@ -890,7 +925,7 @@ export default function plannotator(
       // of the `ThinkingLevel` union of the pinned Pi floor (#1304). Pi clamps
       // a level the running model does not support, so handing it one this
       // build's types have not heard of yet is safe.
-      pi.setThinkingLevel(profile.thinking as ThinkingLevel);
+      pi.setThinkingLevel(profile.thinking);
     }
 
     updateStatus(ctx);
@@ -931,24 +966,28 @@ export default function plannotator(
    */
   function stopPendingPlanReview(): void {
     const review = pendingPlanReview;
-    if (!review) return;
+    if (!review) {
+      return;
+    }
     pendingPlanReview = null;
     review.settled = true;
-    if (review.tracked) openReviews.remove(review.tracked);
+    if (review.tracked) {
+      openReviews.remove(review.tracked);
+    }
     try {
       // The open tab learns it was closed (draft kept) instead of offering
       // a decision nothing could deliver.
       review.session.closeKeepingDraft?.();
-    } catch (err) {
+    } catch (error) {
       console.error(
-        `Plannotator: failed to tell the plan review tab it closed: ${err instanceof Error ? err.message : String(err)}`
+        `Plannotator: failed to tell the plan review tab it closed: ${error instanceof Error ? error.message : String(error)}`
       );
     }
     try {
       review.session.stop();
-    } catch (err) {
+    } catch (error) {
       console.error(
-        `Plannotator: failed to close the plan review: ${err instanceof Error ? err.message : String(err)}`
+        `Plannotator: failed to close the plan review: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   }
@@ -1110,13 +1149,13 @@ export default function plannotator(
             return;
           }
           await deliver(result, review);
-        } catch (err) {
-          reportBackgroundError(ctx, errors.send, err, origin);
+        } catch (error) {
+          reportBackgroundError(ctx, errors.send, error, origin);
         }
       })
-      .catch((err) => {
+      .catch((error) => {
         openReviews.remove(review);
-        reportBackgroundError(ctx, errors.session, err, origin);
+        reportBackgroundError(ctx, errors.session, error, origin);
       });
     return review;
   }
@@ -1154,7 +1193,9 @@ export default function plannotator(
       }
       const reviewTarget = resolveReviewTarget(reviewArgs, ctx.cwd);
       const ignoredNotice = formatIgnoredReviewWords(reviewTarget);
-      if (ignoredNotice) ctx.ui.notify(`Plannotator: ${ignoredNotice}`, "info");
+      if (ignoredNotice) {
+        ctx.ui.notify(`Plannotator: ${ignoredNotice}`, "info");
+      }
       const session = await startCodeReview(ctx, {
         sessionBridge: sessionBridgeFor(ctx, origin),
         cwd: reviewTarget.directory,
@@ -1214,11 +1255,12 @@ export default function plannotator(
             );
             tracked.target = result.target;
           }
-          if (result.feedback)
+          if (result.feedback) {
             result.feedback = withReviewDirectory(
               result.feedback,
               result.reviewDirectory
             );
+          }
           const outcome = classifyReviewOutcome(result);
           if (outcome.kind === "closed") {
             safeNotify(ctx, "Code review session closed.", "info", origin);
@@ -1281,10 +1323,10 @@ export default function plannotator(
         }
       );
       return { ok: true, review };
-    } catch (err) {
+    } catch (error) {
       return {
         ok: false,
-        error: `Failed to start code review UI: ${getStartupErrorMessage(err)}`,
+        error: `Failed to start code review UI: ${getStartupErrorMessage(error)}`,
       };
     }
   }
@@ -1373,7 +1415,9 @@ export default function plannotator(
       const checked = resolveAnnotateBundleFiles(paths, {
         convertHtml: renderMarkdownFlag,
       });
-      if (!checked.ok) return checked.message;
+      if (!checked.ok) {
+        return checked.message;
+      }
       bundleFiles = checked.files;
       return null;
     };
@@ -1385,11 +1429,12 @@ export default function plannotator(
         probeToken,
         bundleProbes
       );
-      if (selection.kind === "missing")
+      if (selection.kind === "missing") {
         return {
           ok: false,
           error: buildMissingAnnotateFilesMessage(selection.missing),
         };
+      }
       if (selection.kind !== "bundle") {
         return {
           ok: false,
@@ -1397,7 +1442,9 @@ export default function plannotator(
         };
       }
       const problem = openBundle(selection.files.map((file) => file.value));
-      if (problem) return { ok: false, error: problem };
+      if (problem) {
+        return { ok: false, error: problem };
+      }
     } else if (
       options.tolerant !== false &&
       !annotateInputNamesExistingTarget(rawFilePath, ctx.cwd)
@@ -1415,7 +1462,9 @@ export default function plannotator(
         };
       } else if (selection.kind === "bundle") {
         const problem = openBundle(selection.files.map((file) => file.value));
-        if (problem) return { ok: false, error: problem };
+        if (problem) {
+          return { ok: false, error: problem };
+        }
       } else if (selection.kind === "single") {
         filePath = selection.candidate.value;
         rawFilePath = selection.candidate.value;
@@ -1558,10 +1607,10 @@ export default function plannotator(
           const result = await urlToMarkdown(filePath, { useJina });
           markdown = result.markdown;
           sourceConverted = isConvertedSource(result.source);
-        } catch (err) {
+        } catch (error) {
           return {
             ok: false,
-            error: `Failed to fetch URL: ${err instanceof Error ? err.message : String(err)}`,
+            error: `Failed to fetch URL: ${error instanceof Error ? error.message : String(error)}`,
           };
         }
         absolutePath = filePath;
@@ -1752,10 +1801,10 @@ export default function plannotator(
         }
       );
       return { ok: true, review };
-    } catch (err) {
+    } catch (error) {
       return {
         ok: false,
-        error: `Failed to start annotation UI: ${getStartupErrorMessage(err)}`,
+        error: `Failed to start annotation UI: ${getStartupErrorMessage(error)}`,
       };
     }
   }
@@ -1778,7 +1827,7 @@ export default function plannotator(
 
     // From the tool: the assistant message calling it is already saved and
     // is the newest; it is not the answer the user wants to annotate.
-    const skipToolCallId = options.skipToolCallId;
+    const { skipToolCallId } = options;
     const skip = skipToolCallId
       ? (entry: { message?: unknown }) =>
           isAssistantEntryForToolCall(entry, skipToolCallId)
@@ -1888,10 +1937,10 @@ export default function plannotator(
         }
       );
       return { ok: true, review };
-    } catch (err) {
+    } catch (error) {
       return {
         ok: false,
-        error: `Failed to start annotation UI: ${getStartupErrorMessage(err)}`,
+        error: `Failed to start annotation UI: ${getStartupErrorMessage(error)}`,
       };
     }
   }
@@ -1901,7 +1950,9 @@ export default function plannotator(
       "Open interactive code review for current changes, a directory, or a PR URL; pass --git or --gitbutler to force that provider, --base <ref> / --diff-type <type> to pin the session's opening diff",
     handler: async (args, ctx) => {
       const launched = await launchCodeReview(ctx, args ?? "");
-      if (!launched.ok) ctx.ui.notify(launched.error, "error");
+      if (!launched.ok) {
+        ctx.ui.notify(launched.error, "error");
+      }
     },
   });
 
@@ -1918,7 +1969,9 @@ export default function plannotator(
       // sessions, so --app / --static are recognized here.
       const parsed = parseAnnotateArgs(args ?? "", { liveFlags: true });
       const launched = await launchAnnotate(ctx, parsed);
-      if (!launched.ok) ctx.ui.notify(launched.error, "error");
+      if (!launched.ok) {
+        ctx.ui.notify(launched.error, "error");
+      }
     },
   });
 
@@ -1930,7 +1983,9 @@ export default function plannotator(
         await import("./generated/annotate-args.ts");
       const { gate } = parseAnnotateArgs(args ?? "");
       const launched = await launchLastMessage(ctx, gate);
-      if (!launched.ok) ctx.ui.notify(launched.error, "error");
+      if (!launched.ok) {
+        ctx.ui.notify(launched.error, "error");
+      }
     },
   });
 
@@ -1950,7 +2005,7 @@ export default function plannotator(
   // activates it once, and only when the session has an interactive UI,
   // since a print/JSON run cannot receive the decision later.
 
-  if (agentToolEnabled)
+  if (agentToolEnabled) {
     pi.registerTool({
       name: PLANNOTATOR_TOOL_NAME,
       label: "Plannotator",
@@ -1973,6 +2028,7 @@ export default function plannotator(
         };
       },
     });
+  }
 
   /**
    * One `plannotator` tool call. Throws (an error result for the model) for a
@@ -1989,32 +2045,39 @@ export default function plannotator(
     terminate?: boolean;
   }> {
     const parsed = parsePlannotatorToolInput(params);
-    if (!parsed.ok) throw new Error(parsed.error);
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
     const call = parsed.input;
     const owner = ownerOf(ctx);
     switch (call.action) {
-      case "list":
+      case "list": {
         return {
           text: openReviews.listText(owner),
           details: { action: "list" },
         };
+      }
       case "close": {
         const closed = openReviews.close(owner, call.session as string);
-        if (!closed.ok) throw new Error(closed.text);
+        if (!closed.ok) {
+          throw new Error(closed.text);
+        }
         return { text: closed.text, details: { action: "close" } };
       }
       case "annotate":
       case "review":
-      case "last":
+      case "last": {
         break;
+      }
     }
     if (!ctx.hasUI) {
       throw new Error(
         "Plannotator did not open: this Pi session has no interactive UI (print or JSON mode), so nothing could deliver the reviewer's decision later. Ask the user to run it from an interactive Pi session."
       );
     }
-    if (signal?.aborted)
+    if (signal?.aborted) {
       throw new Error("Plannotator did not open: the call was cancelled.");
+    }
     // One fixed port (remote mode, or a single PLANNOTATOR_PORT): a second
     // server would silently stop the open review to take its port. Refuse
     // and name the open one instead.
@@ -2022,7 +2085,9 @@ export default function plannotator(
     if (ports.length === 1 && ports[0] !== 0) {
       const open = openReviews.openAll();
       const busy = open.find((review) => review.owner === owner) ?? open[0];
-      if (busy) throw new Error(fixedPortBusyText(busy, busy.owner === owner));
+      if (busy) {
+        throw new Error(fixedPortBusyText(busy, busy.owner === owner));
+      }
     }
 
     const gate = call.gate === true;
@@ -2036,7 +2101,7 @@ export default function plannotator(
     } else {
       // A list of files is ONE review of all of them (a bundle), in order.
       const targets = Array.isArray(call.target) ? call.target : undefined;
-      const target = targets ? targets[0]! : (call.target as string);
+      const target = targets ? targets[0] : (call.target as string);
       const { stripAtPrefix } = await import("./generated/at-reference.ts");
       launched = await launchAnnotate(
         ctx,
@@ -2054,8 +2119,9 @@ export default function plannotator(
         { deliverApproval: gate, tolerant: false }
       );
     }
-    if (!launched.ok)
+    if (!launched.ok) {
       throw new Error(`Plannotator did not open: ${launched.error}`);
+    }
     const { review } = launched;
     return {
       text: plannotatorToolOpenedText(
@@ -2226,12 +2292,12 @@ export default function plannotator(
       let planContent: string;
       try {
         planContent = readFileSync(fullPath, "utf-8");
-      } catch (err) {
+      } catch (error) {
         return {
           content: [
             {
               type: "text",
-              text: `Error: failed to read ${inputPath}: ${err instanceof Error ? err.message : String(err)}`,
+              text: `Error: failed to read ${inputPath}: ${error instanceof Error ? error.message : String(error)}`,
             },
           ],
           details: { approved: false },
@@ -2298,17 +2364,18 @@ export default function plannotator(
         let updateFailed = false;
         try {
           revision = open.session.updatePlan(planContent);
-        } catch (err) {
+        } catch (error) {
           updateFailed = true;
           console.error(
-            `Plannotator: could not update the open plan review: ${err instanceof Error ? err.message : String(err)}`
+            `Plannotator: could not update the open plan review: ${error instanceof Error ? error.message : String(error)}`
           );
         }
         if (revision) {
           open.filePath = inputPath;
           open.planContent = planContent;
-          if (open.tracked && !revision.unchanged)
+          if (open.tracked && !revision.unchanged) {
             open.tracked.subject = planSubject(revision.version);
+          }
           if (revision.unchanged) {
             return {
               content: [
@@ -2371,8 +2438,8 @@ export default function plannotator(
           sessionBridge: sessionBridgeFor(ctx, origin),
           planRevisions: true,
         });
-      } catch (err) {
-        const message = `Failed to start plan review UI: ${getStartupErrorMessage(err)}`;
+      } catch (error) {
+        const message = `Failed to start plan review UI: ${getStartupErrorMessage(error)}`;
         ctx.ui.notify(message, "error");
         return {
           content: [{ type: "text", text: message }],
@@ -2414,8 +2481,9 @@ export default function plannotator(
         settled: false,
       };
       // A previous review that is somehow still tracked loses to the new one.
-      if (pendingPlanReview && pendingPlanReview !== review)
+      if (pendingPlanReview && pendingPlanReview !== review) {
         stopPendingPlanReview();
+      }
       pendingPlanReview = review;
       // The history version the server saved this plan as: pushing the SAME
       // text is a no-op that reports it (updatePlan's unchanged branch).
@@ -2438,20 +2506,32 @@ export default function plannotator(
       void session
         .waitForDecision()
         .then(async (result) => {
-          if (review.tracked) openReviews.remove(review.tracked);
-          if (review.settled) return;
+          if (review.tracked) {
+            openReviews.remove(review.tracked);
+          }
+          if (review.settled) {
+            return;
+          }
           review.settled = true;
-          if (pendingPlanReview === review) pendingPlanReview = null;
+          if (pendingPlanReview === review) {
+            pendingPlanReview = null;
+          }
           await deliverPlanDecision(ctx, review, result);
         })
-        .catch((err: unknown) => {
-          if (review.tracked) openReviews.remove(review.tracked);
+        .catch((error: unknown) => {
+          if (review.tracked) {
+            openReviews.remove(review.tracked);
+          }
           const wasSettled = review.settled;
           review.settled = true;
-          if (pendingPlanReview === review) pendingPlanReview = null;
+          if (pendingPlanReview === review) {
+            pendingPlanReview = null;
+          }
           // Stopped on purpose (plan mode left, session replaced): silent.
-          if (wasSettled) return;
-          if (isBrowserSessionStoppedError(err)) {
+          if (wasSettled) {
+            return;
+          }
+          if (isBrowserSessionStoppedError(error)) {
             safeNotify(
               ctx,
               "Plan review session was closed before a decision. Ask the agent to resubmit the plan to reopen it.",
@@ -2463,7 +2543,7 @@ export default function plannotator(
           reportBackgroundError(
             ctx,
             "Plannotator plan review failed",
-            err,
+            error,
             origin
           );
         });
@@ -2501,7 +2581,9 @@ export default function plannotator(
   ): Promise<void> {
     // The decision belongs to this session's planning phase. A replaced or
     // torn-down session, or one that left plan mode, gets nothing.
-    if (!sessionAlive || !isCtxAlive(ctx) || phase !== "planning") return;
+    if (!sessionAlive || !isCtxAlive(ctx) || phase !== "planning") {
+      return;
+    }
     const inputPath = review.filePath;
     // The text the reviewer decided on: the server names it, the open
     // review's own copy is the fallback (the same text after any push).
@@ -2510,11 +2592,11 @@ export default function plannotator(
     const send = (text: string) => {
       try {
         pi.sendUserMessage(text, { deliverAs: "followUp" });
-      } catch (err) {
+      } catch (error) {
         reportBackgroundError(
           ctx,
           "Plannotator could not deliver the plan decision",
-          err
+          error
         );
       }
     };
@@ -2604,11 +2686,17 @@ export default function plannotator(
 
   // Gate writes during planning — only markdown files inside cwd.
   pi.on("tool_call", async (event, ctx) => {
-    if (phase !== "planning") return;
-    if (event.toolName !== "write" && event.toolName !== "edit") return;
+    if (phase !== "planning") {
+      return;
+    }
+    if (event.toolName !== "write" && event.toolName !== "edit") {
+      return;
+    }
 
     const inputPath = event.input.path as string;
-    if (isPlannotatorSubmitDevicePath(inputPath)) return;
+    if (isPlannotatorSubmitDevicePath(inputPath)) {
+      return;
+    }
     if (!isPlanWritePathAllowed(inputPath, ctx.cwd)) {
       const verb = event.toolName === "write" ? "writes" : "edits";
       return {
@@ -2634,7 +2722,9 @@ export default function plannotator(
       // Cache-wise the notice is free unconditionally — a pure
       // conversation-suffix append on a prefix nothing else perturbs.
       // Fresh idle sessions never arm the latch and inject nothing.
-      if (phase !== "idle" || !idleNoticePending) return;
+      if (phase !== "idle" || !idleNoticePending) {
+        return;
+      }
       idleNoticePending = false;
       persistState();
       return {
@@ -2693,7 +2783,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
       // Same phase, later prompt: the framing already sits in conversation
       // history, so inject nothing beyond the small todo snapshot during
       // execution.
-      if (!todoStatus) return;
+      if (!todoStatus) {
+        return;
+      }
       return {
         message: {
           customType: "plannotator-context",
@@ -2709,7 +2801,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
     if (!profile?.instructions) {
       // Framing explicitly disabled (instructions null/empty): deliver only
       // the todo snapshot during execution, nothing during planning.
-      if (!todoStatus) return;
+      if (!todoStatus) {
+        return;
+      }
       return {
         message: {
           customType: "plannotator-context",
@@ -2732,10 +2826,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
     );
     if (rendered.unknownVariables.length > 0) {
       ctx.ui.notify(
-        "Plannotator: unknown template variables in " +
-          phase +
-          " instructions: " +
-          rendered.unknownVariables.join(", "),
+        `Plannotator: unknown template variables in ${
+          phase
+        } instructions: ${rendered.unknownVariables.join(", ")}`,
         "warning"
       );
     }
@@ -2748,13 +2841,15 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
         pfmEnabled,
         improvementHookContent: hook?.content ?? null,
       });
-      if (improveContext) content += "\n\n---\n\n" + improveContext;
+      if (improveContext) {
+        content += `\n\n---\n\n${improveContext}`;
+      }
     }
     // Instructions render an entry-time todo snapshot when they reference
     // ${todoList}; otherwise append the snapshot so the first executing
     // prompt still carries the checklist.
     if (todoStatus && !profile.instructions.includes("${todoList}")) {
-      content += "\n\n" + todoStatus;
+      content += `\n\n${todoStatus}`;
     }
 
     return {
@@ -2784,13 +2879,18 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
 
   // Track execution progress
   pi.on("turn_end", async (event, ctx) => {
-    if (phase !== "executing" || checklistItems.length === 0) return;
+    if (phase !== "executing" || checklistItems.length === 0) {
+      return;
+    }
 
     const text = getAssistantMessageText(event.message);
-    if (!text) return;
+    if (!text) {
+      return;
+    }
     if (markCompletedSteps(text, checklistItems) > 0) {
-      if (lastSubmittedPath)
+      if (lastSubmittedPath) {
         persistCompletedChecklist(resolve(ctx.cwd, lastSubmittedPath));
+      }
       updateStatus(ctx);
       updateWidget(ctx);
       await syncTodoProvider(ctx);
@@ -2814,20 +2914,24 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
         // that approved this plan. A replacement session is a different
         // conversation with no approved plan in it, so nudging it to "continue"
         // would be wrong even though `pi` there is perfectly live.
-        if (!sessionAlive || !isCtxAlive(ctx)) return;
+        if (!sessionAlive || !isCtxAlive(ctx)) {
+          return;
+        }
         try {
           if (!ctx.isIdle()) {
             attempts += 1;
-            if (attempts <= 200) setTimeout(continueWhenIdle, 50);
+            if (attempts <= 200) {
+              setTimeout(continueWhenIdle, 50);
+            }
             return;
           }
           pi.sendUserMessage("Continue with the approved plan.");
-        } catch (err) {
+        } catch (error) {
           // Lost the race between the liveness probe and the call, or the host
           // failed the send for some other reason. Report, never rethrow.
           if (isCtxAlive(ctx)) {
             console.error(
-              `Plannotator: could not continue the approved plan: ${err instanceof Error ? err.message : String(err)}`
+              `Plannotator: could not continue the approved plan: ${error instanceof Error ? error.message : String(error)}`
             );
           }
         }
@@ -2836,7 +2940,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
       return;
     }
 
-    if (phase !== "executing" || checklistItems.length === 0) return;
+    if (phase !== "executing" || checklistItems.length === 0) {
+      return;
+    }
 
     if (checklistItems.every((t) => t.completed)) {
       const completedList = checklistItems
@@ -2932,7 +3038,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
           const fileItems = parseChecklist(readFileSync(fullPath, "utf-8"));
           if (sameChecklistSteps(fileItems, checklistItems)) {
             fileItems.forEach((item, index) => {
-              if (item.completed) checklistItems[index]!.completed = true;
+              if (item.completed) {
+                checklistItems[index].completed = true;
+              }
             });
           }
         } catch {
@@ -2950,9 +3058,13 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
         }
         for (let i = executeIndex + 1; i < entries.length; i++) {
           const entry = entries[i];
-          if (entry.type !== "message" || !("message" in entry)) continue;
+          if (entry.type !== "message" || !("message" in entry)) {
+            continue;
+          }
           const text = getAssistantMessageText(entry.message);
-          if (text) markCompletedSteps(text, checklistItems);
+          if (text) {
+            markCompletedSteps(text, checklistItems);
+          }
           const message = entry.message as {
             role?: string;
             toolName?: string;
@@ -2966,7 +3078,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
             const item = checklistItems.find(
               (candidate) => candidate.step === message.details?.step
             );
-            if (item) item.completed = true;
+            if (item) {
+              item.completed = true;
+            }
           }
         }
         persistCompletedChecklist(fullPath);
@@ -2990,7 +3104,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
             const entry = entries[i];
             if (entry.type === "message" && "message" in entry) {
               const text = getAssistantMessageText(entry.message);
-              if (text) markCompletedSteps(text, checklistItems);
+              if (text) {
+                markCompletedSteps(text, checklistItems);
+              }
             }
           }
           persistCompletedChecklist(fullPath);
@@ -3026,7 +3142,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
     }
 
     // A branch whose path is not planning has no plan waiting on review.
-    if (phase !== "planning") stopPendingPlanReview();
+    if (phase !== "planning") {
+      stopPendingPlanReview();
+    }
 
     if (phase === "idle") {
       releaseAddedPhaseTools();
@@ -3036,7 +3154,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
       }
       const activeTools = pi.getActiveTools();
       const idleTools = stripPlanningOnlyTools(activeTools);
-      if (idleTools.length !== activeTools.length) pi.setActiveTools(idleTools);
+      if (idleTools.length !== activeTools.length) {
+        pi.setActiveTools(idleTools);
+      }
     } else if (phase === "planning" || phase === "executing") {
       // A /tree navigation that stays in the same phase must not undo a
       // model or thinking level the user picked during that phase (#1722):
@@ -3099,7 +3219,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
   // compaction already invalidated the cached prefix, so appending a fresh
   // copy costs nothing while removing the survivor would cost the cache.
   pi.on("session_compact", async () => {
-    if (phase !== "planning" && phase !== "executing") return;
+    if (phase !== "planning" && phase !== "executing") {
+      return;
+    }
     framingDelivered = false;
     persistState();
   });

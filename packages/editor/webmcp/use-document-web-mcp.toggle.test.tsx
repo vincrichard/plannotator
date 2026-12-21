@@ -35,7 +35,8 @@ import type {
   ModelContextToolDescriptor,
 } from "@plannotator/ui/webmcp";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const hookModule = hasDom ? await import("./use-document-web-mcp") : null;
@@ -211,7 +212,7 @@ async function mount(props: HarnessProps): Promise<FakeContext> {
     value: ctx,
   });
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(<Harness {...props} />);
@@ -250,18 +251,21 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  if (root)
+  if (root) {
     await act(async () => {
       root!.unmount();
     });
+  }
   host?.remove();
   root = null;
   host = null;
   setWebMcpToolsEnabled(true);
   resetStorageBackend();
-  if (originalDescriptor)
+  if (originalDescriptor) {
     Object.defineProperty(document, "modelContext", originalDescriptor);
-  else delete (document as unknown as Record<string, unknown>).modelContext;
+  } else {
+    delete (document as unknown as Record<string, unknown>).modelContext;
+  }
 });
 
 describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
@@ -313,7 +317,7 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
   });
 
   test("reveal { annotationId, path } navigates, waits for the commit, then selects the comment", async () => {
-    const selected: Array<string | null> = [];
+    const selected: (string | null)[] = [];
     const ctx = await mount({
       folder: true,
       onSelect: (id) => selected.push(id),
@@ -355,7 +359,7 @@ describe.skipIf(!hasDom)("useDocumentWebMcp", () => {
     const added = await call(ctx, "add_comments", {
       comments: [{ text: "agent note" }],
     });
-    const id = added.data.results[0].annotation.id;
+    const { id } = added.data.results[0].annotation;
     const removed = await call(ctx, "remove_comments", { ids: [id] });
     expect(removed.data.results[0].ok).toBe(true);
     expect(removed.nudges.map((n: { code: string }) => n.code)).not.toContain(

@@ -30,7 +30,9 @@ function generateId(): string {
     for (const b of bytes) {
       if (b < limit) {
         id.push(chars[b % chars.length]);
-        if (id.length === 8) break;
+        if (id.length === 8) {
+          break;
+        }
       }
     }
   }
@@ -71,7 +73,7 @@ export async function getPaste(
   id: string,
   store: PasteStore
 ): Promise<string | null> {
-  return store.get(id);
+  return await store.get(id);
 }
 
 export class PasteError extends Error {
@@ -112,11 +114,11 @@ export async function handleRequest(
     try {
       const result = await createPaste(body.data as string, store, options);
       return Response.json(result, { status: 201, headers: cors });
-    } catch (e) {
-      if (e instanceof PasteError) {
+    } catch (error) {
+      if (error instanceof PasteError) {
         return Response.json(
-          { error: e.message },
-          { status: e.status, headers: cors }
+          { error: error.message },
+          { status: error.status, headers: cors }
         );
       }
       return Response.json(
@@ -126,7 +128,7 @@ export async function handleRequest(
     }
   }
 
-  const match = url.pathname.match(ID_PATTERN);
+  const match = ID_PATTERN.exec(url.pathname);
   if (match && request.method === "GET") {
     const data = await getPaste(match[1], store);
     if (!data) {

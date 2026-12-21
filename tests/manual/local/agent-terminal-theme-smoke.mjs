@@ -24,15 +24,19 @@ class CdpClient {
       if (message.id && this.pending.has(message.id)) {
         const pending = this.pending.get(message.id);
         this.pending.delete(message.id);
-        if (message.error)
+        if (message.error) {
           pending.reject(new Error(JSON.stringify(message.error)));
-        else pending.resolve(message.result);
+        } else {
+          pending.resolve(message.result);
+        }
         return;
       }
       if (message.method) {
         const waiters = this.events.get(message.method) ?? [];
         this.events.set(message.method, []);
-        for (const resolve of waiters) resolve(message.params);
+        for (const resolve of waiters) {
+          resolve(message.params);
+        }
       }
     });
   }
@@ -45,12 +49,11 @@ class CdpClient {
     });
   }
 
-  waitEvent(method, timeoutMs = 10000) {
+  waitEvent(method, timeoutMs = 10_000) {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error(`Timed out waiting for ${method}`)),
-        timeoutMs
-      );
+      const timer = setTimeout(() => {
+        reject(new Error(`Timed out waiting for ${method}`));
+      }, timeoutMs);
       const waiters = this.events.get(method) ?? [];
       waiters.push((params) => {
         clearTimeout(timer);
@@ -127,8 +130,9 @@ try {
   });
   const targets = await fetchJson(`http://127.0.0.1:${port}/json/list`);
   const target = targets.find((item) => item.id === targetId);
-  if (!target?.webSocketDebuggerUrl)
+  if (!target?.webSocketDebuggerUrl) {
     throw new Error("Could not find Chrome target websocket.");
+  }
 
   page = new CdpClient(target.webSocketDebuggerUrl);
   await page.connect();
@@ -272,7 +276,9 @@ async function waitForSnapshot(page) {
       };
     })()`
     );
-    if (snapshot) return snapshot;
+    if (snapshot) {
+      return snapshot;
+    }
     await delay(300);
   }
   return null;
@@ -301,8 +307,12 @@ async function stopAgent(page) {
 }
 
 function expectedMode(mode, modeSupport) {
-  if (modeSupport === "dark-only") return "dark";
-  if (modeSupport === "light-only") return "light";
+  if (modeSupport === "dark-only") {
+    return "dark";
+  }
+  if (modeSupport === "light-only") {
+    return "light";
+  }
   return mode;
 }
 
@@ -336,13 +346,17 @@ function printResults({ url, requestedMode, results }) {
 }
 
 async function navigate(page, targetUrl) {
-  const loaded = page.waitEvent("Page.loadEventFired", 15000).catch(() => null);
+  const loaded = page
+    .waitEvent("Page.loadEventFired", 15_000)
+    .catch(() => null);
   await page.send("Page.navigate", { url: targetUrl });
   await loaded;
 }
 
 async function reload(page) {
-  const loaded = page.waitEvent("Page.loadEventFired", 15000).catch(() => null);
+  const loaded = page
+    .waitEvent("Page.loadEventFired", 15_000)
+    .catch(() => null);
   await page.send("Page.reload", { ignoreCache: true });
   await loaded;
 }
@@ -362,12 +376,15 @@ async function evaluate(page, expression) {
 function parseArgs(argv) {
   const parsed = {};
   for (const arg of argv) {
-    if (arg === "--all") parsed.all = true;
-    else if (arg.startsWith("--url=")) parsed.url = arg.slice("--url=".length);
-    else if (arg.startsWith("--mode="))
+    if (arg === "--all") {
+      parsed.all = true;
+    } else if (arg.startsWith("--url=")) {
+      parsed.url = arg.slice("--url=".length);
+    } else if (arg.startsWith("--mode=")) {
       parsed.mode = arg.slice("--mode=".length);
-    else if (arg.startsWith("--themes="))
+    } else if (arg.startsWith("--themes=")) {
       parsed.themes = arg.slice("--themes=".length).split(",");
+    }
   }
   if (parsed.mode && parsed.mode !== "dark" && parsed.mode !== "light") {
     throw new Error("--mode must be dark or light");
@@ -376,7 +393,7 @@ function parseArgs(argv) {
 }
 
 function readThemeRegistry(filePath) {
-  const source = fs.readFileSync(filePath, "utf8");
+  const source = fs.readFileSync(filePath, "utf-8");
   const themes = [];
   const pattern = /id: '([^']+)'[\s\S]*?modeSupport: '([^']+)'/g;
   for (const match of source.matchAll(pattern)) {
@@ -386,7 +403,9 @@ function readThemeRegistry(filePath) {
 }
 
 function findChrome() {
-  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  if (process.env.CHROME_PATH) {
+    return process.env.CHROME_PATH;
+  }
   const candidates = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -403,8 +422,11 @@ function getFreePort() {
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
       server.close(() => {
-        if (typeof address === "object" && address?.port) resolve(address.port);
-        else reject(new Error("Could not allocate a port"));
+        if (typeof address === "object" && address?.port) {
+          resolve(address.port);
+        } else {
+          reject(new Error("Could not allocate a port"));
+        }
       });
     });
     server.on("error", reject);
@@ -413,9 +435,10 @@ function getFreePort() {
 
 async function fetchJson(url) {
   const response = await fetch(url);
-  if (!response.ok)
+  if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}: ${url}`);
-  return response.json();
+  }
+  return await response.json();
 }
 
 async function waitForJson(url) {
@@ -436,10 +459,13 @@ function delay(ms) {
 }
 
 function parseRgb(value) {
-  const match = String(value).match(
-    /rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/i
-  );
-  if (!match) return [0, 0, 0];
+  const match =
+    /rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/i.exec(
+      String(value)
+    );
+  if (!match) {
+    return [0, 0, 0];
+  }
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 

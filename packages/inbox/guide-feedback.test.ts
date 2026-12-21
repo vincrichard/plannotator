@@ -113,15 +113,15 @@ describe("guided-review comments as feedback", () => {
 
   test("each guided review gets its own section under the heading, after the attached files", () => {
     const text = guideFeedback([
-      record(comments[0]!),
-      record(comments[2]!, "Second guide", "msg_2"),
+      record(comments[0]),
+      record(comments[2], "Second guide", "msg_2"),
     ]);
     expect(text.match(/^# Feedback on the guided review$/gm)).toHaveLength(2);
     expect(text).toContain('"Token refresh"');
     expect(text).toContain('"Second guide"');
 
     const files: InboxAnnotationRecord = {
-      ...record(comments[0]!),
+      ...record(comments[0]),
       id: "file-ann",
       attachment_id: "att_1",
       path: "/p/notes.md",
@@ -139,7 +139,7 @@ describe("guided-review comments as feedback", () => {
     };
     delete files.guide;
     const both = attachmentFeedback(
-      [files, record(comments[0]!)],
+      [files, record(comments[0])],
       [
         {
           id: "att_1",
@@ -172,8 +172,8 @@ describe("guided-review comments as feedback", () => {
   });
 
   test("the reply's list names a comment's lines and quotes its first line", () => {
-    expect(recordTag(record(comments[1]!))).toBe("lines 3-5");
-    expect(recordQuote(record(comments[1]!))).toBe("a …");
-    expect(recordQuote(record(comments[0]!))).toBe("if (expired) refresh();");
+    expect(recordTag(record(comments[1]))).toBe("lines 3-5");
+    expect(recordQuote(record(comments[1]))).toBe("a …");
+    expect(recordQuote(record(comments[0]))).toBe("if (expired) refresh();");
   });
 });

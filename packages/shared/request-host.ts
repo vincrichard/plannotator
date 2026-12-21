@@ -74,7 +74,9 @@ export function parseAllowedHosts(
   let any = false;
   for (const raw of (value ?? "").split(",")) {
     const entry = raw.trim().toLowerCase();
-    if (!entry) continue;
+    if (!entry) {
+      continue;
+    }
     if (entry === "*") {
       any = true;
       continue;
@@ -84,7 +86,9 @@ export function parseAllowedHosts(
     const normalized = entry.startsWith(".")
       ? normalizeHostname(entry.slice(1))
       : hostnameFromHostHeader(entry);
-    if (!normalized) continue;
+    if (!normalized) {
+      continue;
+    }
     names.push(entry.startsWith(".") ? `.${normalized}` : normalized);
   }
   return { any, names };
@@ -93,10 +97,18 @@ export function parseAllowedHosts(
 /** Lower-case, drop a trailing dot and IPv6 brackets; null when not a plausible hostname. */
 function normalizeHostname(value: string): string | null {
   let host = value.trim().toLowerCase();
-  if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
-  if (host.endsWith(".")) host = host.slice(0, -1);
-  if (!host) return null;
-  if (host.includes(":")) return /^[0-9a-f:.]+$/.test(host) ? host : null;
+  if (host.startsWith("[") && host.endsWith("]")) {
+    host = host.slice(1, -1);
+  }
+  if (host.endsWith(".")) {
+    host = host.slice(0, -1);
+  }
+  if (!host) {
+    return null;
+  }
+  if (host.includes(":")) {
+    return /^[0-9a-f:.]+$/.test(host) ? host : null;
+  }
   return /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(host) ? host : null;
 }
 
@@ -107,45 +119,61 @@ function normalizeHostname(value: string): string | null {
 export function hostnameFromHostHeader(
   header: string | null | undefined
 ): string | null | undefined {
-  if (header === null || header === undefined) return undefined;
+  if (header === null || header === undefined) {
+    return undefined;
+  }
   const value = header.trim();
-  if (!value) return undefined;
+  if (!value) {
+    return undefined;
+  }
   let hostPart: string;
   let portPart: string | undefined;
   if (value.startsWith("[")) {
     const close = value.indexOf("]");
-    if (close < 0) return null;
+    if (close === -1) {
+      return null;
+    }
     hostPart = value.slice(0, close + 1);
     const rest = value.slice(close + 1);
     if (rest) {
-      if (!rest.startsWith(":")) return null;
+      if (!rest.startsWith(":")) {
+        return null;
+      }
       portPart = rest.slice(1);
     }
   } else {
     const colon = value.indexOf(":");
-    if (colon >= 0) {
-      if (value.indexOf(":", colon + 1) >= 0) return null;
+    if (colon === -1) {
+      hostPart = value;
+    } else {
+      if (value.includes(":", colon + 1)) {
+        return null;
+      }
       hostPart = value.slice(0, colon);
       portPart = value.slice(colon + 1);
-    } else {
-      hostPart = value;
     }
   }
   if (
     portPart !== undefined &&
-    (!/^\d{1,5}$/.test(portPart) || Number(portPart) > 65535)
-  )
+    (!/^\d{1,5}$/.test(portPart) || Number(portPart) > 65_535)
+  ) {
     return null;
-  if (hostPart.startsWith("[") !== hostPart.endsWith("]")) return null;
-  if (hostPart.startsWith("[") && !hostPart.slice(1, -1).includes(":"))
+  }
+  if (hostPart.startsWith("[") !== hostPart.endsWith("]")) {
     return null;
+  }
+  if (hostPart.startsWith("[") && !hostPart.slice(1, -1).includes(":")) {
+    return null;
+  }
   return normalizeHostname(hostPart);
 }
 
 /** True for an IPv4 dotted-quad or an IPv6 literal (as returned by hostnameFromHostHeader). */
 export function isIpLiteralHostname(hostname: string): boolean {
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
-  if (v4) return v4.slice(1).every((octet) => Number(octet) <= 255);
+  if (v4) {
+    return v4.slice(1).every((octet) => Number(octet) <= 255);
+  }
   return hostname.includes(":") && /^[0-9a-f:.]+$/.test(hostname);
 }
 
@@ -173,25 +201,37 @@ export function forwardedPortHostPatterns(
   proxyUri: string | null | undefined
 ): PortHostPattern[] {
   const value = (proxyUri ?? "").trim();
-  if (!value) return [];
+  if (!value) {
+    return [];
+  }
   const match = /^https?:\/\/([^/?#@]+)/i.exec(value);
-  if (!match) return [];
+  if (!match) {
+    return [];
+  }
   const authority = match[1];
   const at = authority.indexOf(PORT_PLACEHOLDER);
-  if (at < 0 || authority.indexOf(PORT_PLACEHOLDER, at + 1) >= 0) return [];
+  if (at === -1 || authority.includes(PORT_PLACEHOLDER, at + 1)) {
+    return [];
+  }
   // Validate with a sample port in the placeholder's place, then split.
   const sample = hostnameFromHostHeader(
     authority.replace(PORT_PLACEHOLDER, "1")
   );
-  if (!sample || sample.includes(":")) return [];
+  if (!sample || sample.includes(":")) {
+    return [];
+  }
   const host = authority.toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
   const placeholderAt = host.indexOf(PORT_PLACEHOLDER);
-  if (placeholderAt < 0) return [];
+  if (placeholderAt === -1) {
+    return [];
+  }
   const prefix = host.slice(0, placeholderAt);
   const suffix = host.slice(placeholderAt + PORT_PLACEHOLDER.length);
   // A bare `{{port}}` host, or one with no dot outside the port, would match
   // short local names; require a real domain around it.
-  if (!suffix.includes(".") && !prefix.includes(".")) return [];
+  if (!suffix.includes(".") && !prefix.includes(".")) {
+    return [];
+  }
   return [{ prefix, suffix }];
 }
 
@@ -202,8 +242,9 @@ function matchesPortHostPattern(
   if (
     !hostname.startsWith(pattern.prefix) ||
     !hostname.endsWith(pattern.suffix)
-  )
+  ) {
     return false;
+  }
   const middle = hostname.slice(
     pattern.prefix.length,
     hostname.length - pattern.suffix.length
@@ -224,21 +265,37 @@ export function isAllowedRequestHost(
   hostHeader: string | null | undefined,
   policy: RequestHostPolicy
 ): boolean {
-  if (policy.allowed?.any) return true;
+  if (policy.allowed?.any) {
+    return true;
+  }
   const hostname = hostnameFromHostHeader(hostHeader);
-  if (hostname === undefined) return true;
-  if (hostname === null) return false;
-  if (isLoopbackName(hostname)) return true;
-  if (policy.remote && isIpLiteralHostname(hostname)) return true;
+  if (hostname === undefined) {
+    return true;
+  }
+  if (hostname === null) {
+    return false;
+  }
+  if (isLoopbackName(hostname)) {
+    return true;
+  }
+  if (policy.remote && isIpLiteralHostname(hostname)) {
+    return true;
+  }
   for (const extra of policy.extraHosts ?? []) {
     const normalized = normalizeHostname(extra);
-    if (normalized && normalized === hostname) return true;
+    if (normalized && normalized === hostname) {
+      return true;
+    }
   }
   for (const pattern of policy.portHostPatterns ?? []) {
-    if (matchesPortHostPattern(hostname, pattern)) return true;
+    if (matchesPortHostPattern(hostname, pattern)) {
+      return true;
+    }
   }
   for (const entry of policy.allowed?.names ?? []) {
-    if (matchesName(hostname, entry)) return true;
+    if (matchesName(hostname, entry)) {
+      return true;
+    }
   }
   return false;
 }
@@ -267,10 +324,16 @@ export function machineHostnames(
   hostname: string | null | undefined
 ): string[] {
   const full = normalizeHostname(hostname ?? "");
-  if (!full || full.includes(":") || isIpLiteralHostname(full)) return [];
+  if (!full || full.includes(":") || isIpLiteralHostname(full)) {
+    return [];
+  }
   const short = full.split(".")[0];
   const names = [full];
-  if (short && short !== full) names.push(short);
-  if (short && !names.includes(`${short}.local`)) names.push(`${short}.local`);
+  if (short && short !== full) {
+    names.push(short);
+  }
+  if (short && !names.includes(`${short}.local`)) {
+    names.push(`${short}.local`);
+  }
   return names;
 }

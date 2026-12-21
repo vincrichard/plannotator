@@ -36,10 +36,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { getPlannotatorDataDir } from "../generated/data-dir.ts";
-import {
-  parseFeedbackIndex,
-  type FeedbackRecord,
-} from "../generated/feedback-archive.ts";
+import { parseFeedbackIndex } from "../generated/feedback-archive.ts";
+import type { FeedbackRecord } from "../generated/feedback-archive.ts";
 import { getPlanVersionPath } from "../generated/storage.ts";
 import { detectProjectName } from "./project.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
@@ -103,7 +101,9 @@ function sidecarBody(dataDir: string, record: FeedbackRecord): string {
 }
 
 beforeEach(() => {
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    saved[key] = process.env[key];
+  }
   delete process.env.PLANNOTATOR_PORT;
   process.env.PLANNOTATOR_REMOTE = "0";
   process.env.PLANNOTATOR_AI = "disabled";
@@ -113,11 +113,15 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const key of ENV_KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key]!;
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key]!;
+    }
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 afterAll(() => {
@@ -383,13 +387,14 @@ describe("pi feedback archive: annotate", () => {
 });
 
 describe("pi feedback archive: plan", () => {
-  const createdSlugs: Array<{ project: string; slug: string }> = [];
+  const createdSlugs: { project: string; slug: string }[] = [];
 
   afterAll(() => {
     for (const { project, slug } of createdSlugs) {
       const versionPath = getPlanVersionPath(project, slug, 1);
-      if (versionPath)
+      if (versionPath) {
         rmSync(join(versionPath, ".."), { recursive: true, force: true });
+      }
     }
   });
 

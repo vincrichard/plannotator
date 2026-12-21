@@ -8,10 +8,12 @@ import {
   embedPicker,
   embedSlashItem,
   planEmbedInsert,
-  type EmbedKind,
-  type EmbedPickerConfig,
-  type EmbedTarget,
-  type EmbedInsertPlan,
+} from "./markdown-editor";
+import type {
+  EmbedKind,
+  EmbedPickerConfig,
+  EmbedTarget,
+  EmbedInsertPlan,
 } from "./markdown-editor";
 
 describe("MarkdownEditor module: embed picker re-exports", () => {

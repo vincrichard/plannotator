@@ -28,10 +28,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { attachmentFeedback } from "../attachments";
 import { listenToShell, postToShell } from "./bridge";
-import {
-  SurfaceDocument,
-  type SurfaceDocumentHandle,
-} from "./surface-document";
+import { SurfaceDocument } from "./surface-document";
+import type { SurfaceDocumentHandle } from "./surface-document";
 import { SurfaceGuide } from "./surface-guide";
 
 declare const __APP_VERSION__: string;
@@ -67,8 +65,10 @@ function upsert(
   record: InboxAnnotationRecord
 ): InboxAnnotationRecord[] {
   const at = records.findIndex((r) => r.id === record.id);
-  if (at < 0) return [...records, record];
-  const next = records.slice();
+  if (at === -1) {
+    return [...records, record];
+  }
+  const next = [...records];
   next[at] = record;
   return next;
 }
@@ -85,10 +85,12 @@ function Surface() {
   const receive = useCallback(
     (message: SurfaceShellMessage) => {
       switch (message.type) {
-        case "comment_selection":
-          if (!documentRef.current?.takeSelection())
+        case "comment_selection": {
+          if (!documentRef.current?.takeSelection()) {
             postToShell({ type: "selection", quote: null, draft: null });
+          }
           break;
+        }
         case "export_feedback": {
           const texts = new Map(
             message.texts.map((t) => [
@@ -108,30 +110,36 @@ function Surface() {
           });
           break;
         }
-        case "open_attachment":
+        case "open_attachment": {
           seq.current += 1;
           setRecords(message.annotations);
           setInteract(false);
           setOpen({ kind: "attachment", message, seq: seq.current });
           break;
-        case "open_guide":
+        }
+        case "open_guide": {
           seq.current += 1;
           setSection(null);
           setOpen({ kind: "guide", message, seq: seq.current });
           break;
-        case "open_section":
+        }
+        case "open_section": {
           setSection(message.section);
           break;
-        case "set_wrap":
+        }
+        case "set_wrap": {
           configStore.set("diffOverflow", message.wrap ? "wrap" : "scroll");
           break;
-        case "set_mode":
+        }
+        case "set_mode": {
           setInteract(message.mode === "interact");
           break;
-        case "step_pin":
+        }
+        case "step_pin": {
           documentRef.current?.stepPin(message.direction);
           break;
-        case "set_appearance":
+        }
+        case "set_appearance": {
           setMode(message.theme);
           document.documentElement.style.setProperty(
             "--sf-text-scale",
@@ -146,14 +154,17 @@ function Surface() {
             `${message.text_scale * 112}%`
           );
           break;
-        case "commit_annotation":
+        }
+        case "commit_annotation": {
           setRecords((current) => upsert(current, message.annotation));
           documentRef.current?.commit(message.annotation);
           break;
-        case "remove_annotation":
+        }
+        case "remove_annotation": {
           setRecords((current) => current.filter((r) => r.id !== message.id));
           documentRef.current?.remove(message.id);
           break;
+        }
       }
     },
     [setMode]
@@ -171,16 +182,26 @@ function Surface() {
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       // A person's tap only: a scripted click on the document is not one.
-      if (!event.isTrusted) return;
+      if (!event.isTrusted) {
+        return;
+      }
       const link = (event.target as Element | null)?.closest?.("a[href]");
-      if (!link || event.defaultPrevented) return;
+      if (!link || event.defaultPrevented) {
+        return;
+      }
       const href = link.getAttribute("href") ?? "";
-      if (href.startsWith("#")) return;
+      if (href.startsWith("#")) {
+        return;
+      }
       event.preventDefault();
-      if (/^(https?|mailto):/i.test(href)) postToShell({ type: "link", href });
+      if (/^(https?|mailto):/i.test(href)) {
+        postToShell({ type: "link", href });
+      }
     };
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+    };
   }, []);
 
   if (open?.kind === "attachment") {

@@ -34,8 +34,8 @@ import {
   runTailscale,
   serveStatusProxy,
   TAILSCALE_SERVE_TIMEOUT_MS,
-  type TailscaleRunner,
 } from "@plannotator/shared/tailscale";
+import type { TailscaleRunner } from "@plannotator/shared/tailscale";
 
 import {
   allowServedHostname,
@@ -51,7 +51,9 @@ function runServeOff(port: number, run: TailscaleRunner): boolean {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const result = run(buildServeOffArgs(port), TAILSCALE_SERVE_TIMEOUT_MS);
-      if (!result.error && result.status === 0) return true;
+      if (!result.error && result.status === 0) {
+        return true;
+      }
     } catch {
       // Fall through to the retry / warning.
     }
@@ -176,7 +178,9 @@ export function enableTailscaleServe(
   if (!url) {
     // The mapping may exist even though we could not read a URL for our
     // port; take our own port back down rather than leak it.
-    if (!runServeOff(httpsPort, run)) warnLeakedMapping(httpsPort);
+    if (!runServeOff(httpsPort, run)) {
+      warnLeakedMapping(httpsPort);
+    }
     throw new TailscaleServeError(
       "no_url",
       `--tailscale: could not find an https:// URL for port ${httpsPort} in \`tailscale serve\` output.`
@@ -186,7 +190,9 @@ export function enableTailscaleServe(
   // door, the window's owner-only listener), which check the tailnet name
   // themselves, so the window port's Host allowlist never learns it. The
   // Inbox takes its mapping down itself and installs its own exit handling.
-  if (options.persist) return { url };
+  if (options.persist) {
+    return { url };
+  }
   // tailscale serve forwards the browser's Host (the MagicDNS name) to the
   // loopback backend, so the server's Host allowlist must know the name.
   allowServedHostname(new URL(url).hostname);
@@ -228,13 +234,20 @@ export function takeDownOwnServeMapping(
   httpsPort: number,
   targets: readonly string[]
 ): "removed" | "none" | "failed" {
-  if (targets.length === 0) return "none";
-  const status = run(["serve", "status", "--json"], TAILSCALE_SERVE_TIMEOUT_MS);
-  if (status.error || status.status !== 0) return "failed";
-  const existing = serveStatusProxy(status.stdout, httpsPort);
-  if (existing.state === "malformed") return "failed";
-  if (existing.state !== "mapped" || !targets.includes(existing.proxy))
+  if (targets.length === 0) {
     return "none";
+  }
+  const status = run(["serve", "status", "--json"], TAILSCALE_SERVE_TIMEOUT_MS);
+  if (status.error || status.status !== 0) {
+    return "failed";
+  }
+  const existing = serveStatusProxy(status.stdout, httpsPort);
+  if (existing.state === "malformed") {
+    return "failed";
+  }
+  if (existing.state !== "mapped" || !targets.includes(existing.proxy)) {
+    return "none";
+  }
   return runServeOff(httpsPort, run) ? "removed" : "failed";
 }
 
@@ -248,7 +261,9 @@ export function disableTailscaleServe(
   port: number,
   run: TailscaleRunner = runTailscale
 ): void {
-  if (!activePorts.has(port)) return;
+  if (!activePorts.has(port)) {
+    return;
+  }
   if (runServeOff(port, run)) {
     activePorts.delete(port);
   } else {

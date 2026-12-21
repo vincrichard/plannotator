@@ -13,14 +13,10 @@ import type {
   PostRenderPhase,
   SelectedLineRange,
   VirtualFileMetrics,
+  DiffTokenEventBaseProps,
 } from "@pierre/diffs";
-import type { DiffTokenEventBaseProps } from "@pierre/diffs";
-import {
-  CodeView,
-  EditProvider,
-  type CodeViewHandle,
-  useStableCallback,
-} from "@pierre/diffs/react";
+import { CodeView, EditProvider, useStableCallback } from "@pierre/diffs/react";
+import type { CodeViewHandle } from "@pierre/diffs/react";
 import {
   isContentlessBinaryPatch,
   isImagePreviewCandidate,
@@ -77,10 +73,8 @@ import {
 import { hashString } from "../utils/hash-string";
 import { MAX_HIGHLIGHT_LINES } from "../utils/highlight-worker";
 import { decorateLargeDiffTokens } from "../utils/large-diff-tokens";
-import {
-  resolveLineSelectionBehavior,
-  type LineSelectionSource,
-} from "../utils/line-selection-behavior";
+import { resolveLineSelectionBehavior } from "../utils/line-selection-behavior";
+import type { LineSelectionSource } from "../utils/line-selection-behavior";
 import { patchAgreesWithContent } from "../utils/markdown-preview";
 import type { MarkdownFileView } from "../utils/markdown-preview";
 import {
@@ -110,7 +104,8 @@ import { GeneratedFileNotice } from "./generated-file-notice";
 import { InlineAIMarker } from "./inline-ai-marker";
 import { InlineAnnotation } from "./inline-annotation";
 import { OversizedFileNotice } from "./oversized-file-notice";
-import { ToolbarHost, type ToolbarHostHandle } from "./toolbar-host";
+import { ToolbarHost } from "./toolbar-host";
+import type { ToolbarHostHandle } from "./toolbar-host";
 
 /**
  * AllFilesCodeView (migration phases P1 + P2 + P3 + P4)
@@ -541,7 +536,7 @@ export function projectFileAIMarkers(
       lineNumber: question.lineEnd!,
       metadata: {
         annotationId: question.id,
-        type: "comment" as CodeAnnotationType,
+        type: "comment",
         kind: "ai-marker" as const,
         questionId: question.id,
         promptPreview:
@@ -618,7 +613,9 @@ function buildItemIdentity(
 
   for (const index of visualOrder) {
     const file = files[index];
-    if (!file) continue;
+    if (!file) {
+      continue;
+    }
     // getSingularPatch throws when a patch doesn't parse to exactly one file.
     // The legacy per-file surface isolated such failures to one FileDiff; here
     // one bad patch must not take down the whole all-files surface — skip the
@@ -626,10 +623,10 @@ function buildItemIdentity(
     let fileDiff: FileDiffMetadata;
     try {
       fileDiff = getSingularPatch(displayPatch(file.patch));
-    } catch (err) {
+    } catch (error) {
       console.warn(
         `AllFilesCodeView: skipping unparseable patch for ${file.path}`,
-        err
+        error
       );
       continue;
     }
@@ -672,8 +669,11 @@ function buildItemIdentity(
       filePathToItemId.set(file.path, id);
     }
     const twins = filePathToItemIds.get(file.path);
-    if (twins) twins.push(id);
-    else filePathToItemIds.set(file.path, [id]);
+    if (twins) {
+      twins.push(id);
+    } else {
+      filePathToItemIds.set(file.path, [id]);
+    }
     itemIdToFilePath.set(id, file.path);
     itemIdToFile.set(id, file);
   }
@@ -716,9 +716,9 @@ function markdownPreviewFileDiff(full: FileDiffMetadata): FileDiffMetadata {
 const SCROLLED_PAST_EPSILON_PX = 8;
 
 /** The one VirtualizedFileDiff method the image-header sizing needs. */
-type HeaderMetricsTarget = {
+interface HeaderMetricsTarget {
   setMetrics(metrics?: Partial<VirtualFileMetrics>, force?: boolean): void;
-};
+}
 const isHeaderMetricsTarget = (value: unknown): value is HeaderMetricsTarget =>
   typeof value === "object" &&
   value !== null &&
@@ -873,7 +873,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const leadingElRef = useRef<HTMLDivElement | null>(null);
   const attachLeadingEl = useCallback((el: HTMLDivElement | null) => {
     leadingElRef.current = el;
-    if (el) setLeadingHeight(el.offsetHeight);
+    if (el) {
+      setLeadingHeight(el.offsetHeight);
+    }
   }, []);
   useEffect(() => {
     const el = leadingElRef.current;
@@ -881,11 +883,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       setLeadingHeight(0);
       return;
     }
-    const observer = new ResizeObserver(() =>
-      setLeadingHeight(el.offsetHeight)
-    );
+    const observer = new ResizeObserver(() => {
+      setLeadingHeight(el.offsetHeight);
+    });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [scrollEl, leadingContent]);
 
   const toolbarHostRef = useRef<ToolbarHostHandle>(null);
@@ -954,7 +958,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // (committed → staged → unstaged → untracked). Scrolling this surface then
   // always tracks the visible left-panel list one-to-one.
   const visualOrder = useMemo(() => {
-    if (fileOrder === "list") return files.map((_, index) => index);
+    if (fileOrder === "list") {
+      return files.map((_, index) => index);
+    }
     const tree = buildFileTree(files);
     return getVisualFileOrder(tree);
   }, [files, fileOrder]);
@@ -1057,10 +1063,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // guides.show) the set is empty and nothing below runs.
   const imagePreviewItemIds = useMemo(() => {
     const ids = new Set<string>();
-    if (!renderImagePreview) return ids;
+    if (!renderImagePreview) {
+      return ids;
+    }
     for (const [id, file] of itemIdToFile) {
-      if (isImagePreviewCandidate(file.patch, file.path, file.oldPath))
+      if (isImagePreviewCandidate(file.patch, file.path, file.oldPath)) {
         ids.add(id);
+      }
     }
     return ids;
   }, [itemIdToFile, renderImagePreview]);
@@ -1072,9 +1081,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const isPreviewable = markdownPreview?.isPreviewable;
   const previewItemIds = useMemo(() => {
     const ids = new Set<string>();
-    if (!previewedPaths || !isPreviewable) return ids;
+    if (!previewedPaths || !isPreviewable) {
+      return ids;
+    }
     for (const [id, file] of itemIdToFile) {
-      if (previewedPaths.has(file.path) && isPreviewable(file)) ids.add(id);
+      if (previewedPaths.has(file.path) && isPreviewable(file)) {
+        ids.add(id);
+      }
     }
     return ids;
   }, [itemIdToFile, previewedPaths, isPreviewable]);
@@ -1139,7 +1152,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     fullDiffsRef.current = new Map();
     previewAppliedRef.current = new Set();
     for (const item of identity.items) {
-      if (item.type !== "diff" || !previewItemIds.has(item.id)) continue;
+      if (item.type !== "diff" || !previewItemIds.has(item.id)) {
+        continue;
+      }
       fullDiffsRef.current.set(item.id, item.fileDiff);
       item.fileDiff = markdownPreviewFileDiff(item.fileDiff);
       previewAppliedRef.current.add(item.id);
@@ -1162,13 +1177,20 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // matches. Matches are file-keyed (filePath); resolve to itemId via the bridge.
   const matchesByItemId = useMemo(() => {
     const map = new Map<string, ReviewSearchMatch[]>();
-    if (searchMatches.length === 0) return map;
+    if (searchMatches.length === 0) {
+      return map;
+    }
     for (const match of searchMatches) {
       const itemId = filePathToItemId.get(match.filePath);
-      if (itemId == null) continue;
+      if (itemId == null) {
+        continue;
+      }
       const group = map.get(itemId);
-      if (group) group.push(match);
-      else map.set(itemId, [match]);
+      if (group) {
+        group.push(match);
+      } else {
+        map.set(itemId, [match]);
+      }
     }
     return map;
   }, [searchMatches, filePathToItemId]);
@@ -1239,7 +1261,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       decorations?: ConventionalDecoration[],
       tokenMeta?: TokenAnnotationMeta
     ) => {
-      if (!activeFile) return;
+      if (!activeFile) {
+        return;
+      }
       onAddAnnotationForFile(
         activeFile.path,
         type,
@@ -1260,10 +1284,14 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // Ask AI + AI history routed by THIS surface's active file (the file the
   // toolbar selection lives in) — never by the single-file panel's focus index.
   const handleAskAIForActiveFile = useMemo(() => {
-    if (!onAskAIForFile) return undefined;
+    if (!onAskAIForFile) {
+      return;
+    }
     return (question: string) => {
       const file = activeFileRef.current;
-      if (!file) return;
+      if (!file) {
+        return;
+      }
       return onAskAIForFile(
         file.path,
         question,
@@ -1293,7 +1321,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // closure.
   const handleEditAnnotation = useStableCallback((id: string) => {
     const ann = annotationsRef.current.find((a) => a.id === id);
-    if (!ann) return;
+    if (!ann) {
+      return;
+    }
     toolbarHostRef.current?.startEdit(ann);
   });
 
@@ -1307,11 +1337,15 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       if (
         !isFileScopedAnnotation(a) ||
         !annotationMatchesPrScope(a, prUrl, prDiffScope)
-      )
+      ) {
         continue;
+      }
       const arr = map.get(a.filePath);
-      if (arr) arr.push(a);
-      else map.set(a.filePath, [a]);
+      if (arr) {
+        arr.push(a);
+      } else {
+        map.set(a.filePath, [a]);
+      }
     }
     return map;
   }, [annotations, prUrl, prDiffScope]);
@@ -1328,8 +1362,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         | LineAnnotation<DiffAnnotationMetadata>,
       item: CodeViewItem<DiffAnnotationMetadata>
     ) => {
-      if (!("side" in annotation) || item.type !== "diff") return null;
-      if (!annotation.metadata) return null;
+      if (!("side" in annotation) || item.type !== "diff") {
+        return null;
+      }
+      if (!annotation.metadata) {
+        return null;
+      }
       if (annotation.metadata.kind === "ai-marker") {
         return (
           <InlineAIMarker
@@ -1417,7 +1455,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     // dedup guard ignores them and isStale() blocks their writes — so this
     // sweep is pure cleanup.
     for (const [itemId, entry] of augmentRef.current) {
-      if (entry.generation === fileSetKey) continue;
+      if (entry.generation === fileSetKey) {
+        continue;
+      }
       entry.controller.abort();
       augmentRef.current.delete(itemId);
     }
@@ -1430,10 +1470,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
 
   // Reset the global collapse toggle when the file set changes — items re-seed
   // with the current default on CodeView remount.
-  useEffect(
-    () => setAllCollapsed(seedCollapsed === true),
-    [identity.items, seedCollapsed]
-  );
+  useEffect(() => {
+    setAllCollapsed(seedCollapsed === true);
+  }, [identity.items, seedCollapsed]);
 
   // Re-derive the collapse-all mirror from live item state after any
   // per-file toggle. Matters most for commit diffs (seeded all-collapsed):
@@ -1441,7 +1480,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // and clicking it re-collapsed the file the user just opened.
   const syncAllCollapsedMirror = useStableCallback(() => {
     const handle = viewerRef.current;
-    if (handle == null) return;
+    if (handle == null) {
+      return;
+    }
     const anyExpanded = identity.items.some(
       ({ id }) => handle.getItem(id)?.collapsed !== true
     );
@@ -1451,7 +1492,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const reportFileCollapsed = useStableCallback(
     (itemId: string, collapsed: boolean) => {
       const filePath = itemIdToFilePath.get(itemId);
-      if (!filePath) return;
+      if (!filePath) {
+        return;
+      }
       onFileCollapsedChange?.(filePath, collapsed);
       // Generated files (#1317): let the owner track explicit expansion so it
       // survives remounts. Every collapse mutation funnels through here —
@@ -1459,8 +1502,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // strip, and the navigation-driven expansions (guide outline, search
       // match, sidebar comment) — so the owner's set always mirrors the live
       // item state.
-      if (generatedFiles?.has(filePath))
+      if (generatedFiles?.has(filePath)) {
         onGeneratedFileCollapsedChange?.(filePath, collapsed);
+      }
     }
   );
 
@@ -1468,12 +1512,16 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     const handle = viewerRef.current;
     const viewer = handle?.getInstance();
     const item = handle?.getItem(itemId);
-    if (handle == null || viewer == null || item == null) return;
+    if (handle == null || viewer == null || item == null) {
+      return;
+    }
 
     // Collapsing a file that is mid-edit ends its session first (Pierre would
     // otherwise end it implicitly; routing through finishIfEditing keeps the
     // suggestion capture + pristine restore on our one code path).
-    if (item.collapsed !== true) editSession.finishIfEditing(itemId);
+    if (item.collapsed !== true) {
+      editSession.finishIfEditing(itemId);
+    }
 
     // If the item top is above scrollTop, re-anchor after the update so the
     // collapsing file stays in view (it would otherwise shift the content
@@ -1481,7 +1529,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     const itemTop = viewer.getTopForItem(itemId);
     item.collapsed = item.collapsed !== true;
     item.version = (item.version ?? 0) + 1;
-    if (!handle.updateItem(item)) return;
+    if (!handle.updateItem(item)) {
+      return;
+    }
     syncAllCollapsedMirror();
     reportFileCollapsed(itemId, item.collapsed === true);
 
@@ -1495,7 +1545,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const collapseItem = useStableCallback((itemId: string) => {
     const handle = viewerRef.current;
     const item = handle?.getItem(itemId);
-    if (handle == null || item == null || item.collapsed === true) return;
+    if (handle == null || item == null || item.collapsed === true) {
+      return;
+    }
     editSession.finishIfEditing(itemId);
     item.collapsed = true;
     item.version = (item.version ?? 0) + 1;
@@ -1504,20 +1556,28 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     reportFileCollapsed(itemId, true);
   });
 
-  const isItemCollapsed = useCallback((itemId: string): boolean => {
-    return viewerRef.current?.getItem(itemId)?.collapsed === true;
-  }, []);
+  const isItemCollapsed = useCallback(
+    (itemId: string): boolean =>
+      viewerRef.current?.getItem(itemId)?.collapsed === true,
+    []
+  );
 
   // Collapse or expand every file at once — driven by the floating bottom-left
   // toggle. Pins scroll to the first file when collapsing so the view doesn't
   // jump into empty space.
   const setAllItemsCollapsed = useStableCallback((collapsed: boolean) => {
     const handle = viewerRef.current;
-    if (handle == null) return;
+    if (handle == null) {
+      return;
+    }
     for (const { id } of identity.items) {
       const item = handle.getItem(id);
-      if (item == null || (item.collapsed === true) === collapsed) continue;
-      if (collapsed) editSession.finishIfEditing(id);
+      if (item == null || (item.collapsed === true) === collapsed) {
+        continue;
+      }
+      if (collapsed) {
+        editSession.finishIfEditing(id);
+      }
       item.collapsed = collapsed;
       item.version = (item.version ?? 0) + 1;
       handle.updateItem(item);
@@ -1525,16 +1585,19 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     }
     if (collapsed) {
       const first = identity.items[0]?.id;
-      if (first)
+      if (first) {
         handle
           .getInstance()
           ?.scrollTo({ type: "item", id: first, align: "start" });
+      }
     }
   });
 
   const handleToggleAllCollapsed = useStableCallback(() => {
     const handle = viewerRef.current;
-    if (handle == null) return;
+    if (handle == null) {
+      return;
+    }
     // If anything is open, collapse all; otherwise expand all. Computed from
     // live item state so it stays correct after manual per-file toggles.
     const anyExpanded = identity.items.some(
@@ -1567,7 +1630,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const refreshItem = useCallback((itemId: string) => {
     const handle = viewerRef.current;
     const item = handle?.getItem(itemId);
-    if (handle == null || item == null) return;
+    if (handle == null || item == null) {
+      return;
+    }
     item.version = (item.version ?? 0) + 1;
     handle.updateItem(item);
   }, []);
@@ -1606,7 +1671,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const syncHeaderMetrics = useCallback(
     (itemId: string) => {
       const instance = headerMetricsInstancesRef.current.get(itemId);
-      if (instance == null) return;
+      if (instance == null) {
+        return;
+      }
       const base = itemMetricsRef.current;
       const baseHeight =
         base.diffHeaderHeight ??
@@ -1621,8 +1688,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         applied
           ? applied.height === height && applied.base === base
           : height === baseHeight
-      )
+      ) {
         return;
+      }
       // Same shape as CodeView's own per-item metrics (its defaults first),
       // with only the header height replaced.
       instance.setMetrics({
@@ -1646,20 +1714,28 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const getHeaderMeasureRef = useCallback(
     (itemId: string) => {
       let callback = headerMeasureRefs.current.get(itemId);
-      if (callback) return callback;
+      if (callback) {
+        return callback;
+      }
       callback = (el: HTMLElement | null) => {
         headerObserversRef.current.get(itemId)?.disconnect();
         headerObserversRef.current.delete(itemId);
-        if (el == null || typeof ResizeObserver === "undefined") return;
+        if (el == null || typeof ResizeObserver === "undefined") {
+          return;
+        }
         const report = () => {
           const height = Math.ceil(el.getBoundingClientRect().height);
           // 0 means hidden (an inactive dock panel), not a real size: keep
           // the last measurement instead of collapsing the card.
-          if (height <= 0) return;
+          if (height <= 0) {
+            return;
+          }
           const baseHeight = itemMetricsRef.current.diffHeaderHeight ?? 0;
-          if (height === baseHeight)
+          if (height === baseHeight) {
             measuredHeaderHeightsRef.current.delete(itemId);
-          else measuredHeaderHeightsRef.current.set(itemId, height);
+          } else {
+            measuredHeaderHeightsRef.current.set(itemId, height);
+          }
           syncHeaderMetrics(itemId);
         };
         const observer = new ResizeObserver(report);
@@ -1676,7 +1752,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   useEffect(() => {
     const observers = headerObserversRef.current;
     return () => {
-      for (const observer of observers.values()) observer.disconnect();
+      for (const observer of observers.values()) {
+        observer.disconnect();
+      }
       observers.clear();
     };
   }, []);
@@ -1786,7 +1864,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     }
     const applies = [...pendingAugmentAppliesRef.current.values()];
     pendingAugmentAppliesRef.current.clear();
-    for (const apply of applies) apply();
+    for (const apply of applies) {
+      apply();
+    }
   }, []);
 
   const queueAugmentApply = useCallback(
@@ -1804,8 +1884,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
 
   useEffect(
     () => () => {
-      if (augmentFlushTimerRef.current != null)
+      if (augmentFlushTimerRef.current != null) {
         clearTimeout(augmentFlushTimerRef.current);
+      }
     },
     []
   );
@@ -1834,14 +1915,18 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // and fetch fresh for the new diff's content.
       const existing = augmentState.get(itemId);
       if (existing) {
-        if (existing.generation === generation) return;
+        if (existing.generation === generation) {
+          return;
+        }
         existing.controller.abort();
       }
 
       // Resolve the file by item id (NOT path) so duplicate display paths each
       // augment with their own DiffFile content.
       const file = itemIdToFileRef.current.get(itemId);
-      if (file == null) return;
+      if (file == null) {
+        return;
+      }
 
       const controller = new AbortController();
 
@@ -1872,11 +1957,17 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // resolves the prefix back to the owning repo (same contract LazyFileDiff /
       // DiffViewer rely on).
       const params = new URLSearchParams({ path: file.path });
-      if (file.oldPath) params.set("oldPath", file.oldPath);
+      if (file.oldPath) {
+        params.set("oldPath", file.oldPath);
+      }
       const base = reviewBaseRef.current;
-      if (base) params.set("base", base);
+      if (base) {
+        params.set("base", base);
+      }
       const snapshot = reviewSnapshotIdRef.current;
-      if (snapshot) params.set("snapshot", snapshot);
+      if (snapshot) {
+        params.set("snapshot", snapshot);
+      }
 
       const focused = focusedContextRef.current;
       const expansionPatch = focused.patch ?? displayPatch(file.patch);
@@ -1889,7 +1980,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
               newContent: string | null;
             } | null
           ) => {
-            if (isStale()) return;
+            if (isStale()) {
+              return;
+            }
             if (!data || (data.oldContent == null && data.newContent == null)) {
               // No content available (e.g. demo mode / binary): mark done so we do
               // not retry on every subsequent render. The raw-patch context still
@@ -1924,14 +2017,16 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
               focused.patch &&
               file.status === "added" &&
               data.oldContent == null
-            )
+            ) {
               data.oldContent = "";
+            }
             if (
               focused.patch &&
               file.status === "deleted" &&
               data.newContent == null
-            )
+            ) {
               data.newContent = "";
+            }
 
             // Stale-content guard: the file may have changed on disk since this
             // diff was captured (an agent editing/committing mid-review is normal
@@ -1975,16 +2070,16 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             let excerpt: FileDiffMetadata | undefined;
             try {
               const oldFile =
-                data.oldContent != null
-                  ? {
+                data.oldContent == null
+                  ? undefined
+                  : {
                       name: file.oldPath || file.path,
                       contents: data.oldContent,
-                    }
-                  : undefined;
+                    };
               const newFile =
-                data.newContent != null
-                  ? { name: file.path, contents: data.newContent }
-                  : undefined;
+                data.newContent == null
+                  ? undefined
+                  : { name: file.path, contents: data.newContent };
               const result = processFile(expansionPatch, { oldFile, newFile });
               if (!result || result.isPartial) {
                 augmentState.set(itemId, {
@@ -2000,8 +2095,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
                 focused.patch &&
                 file.status !== "added" &&
                 file.status !== "deleted"
-              )
+              ) {
                 excerpt = excerptWithSource(file.patch, oldFile, newFile);
+              }
             } catch {
               augmentState.set(itemId, {
                 status: "error",
@@ -2011,7 +2107,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
               return;
             }
 
-            if (isStale()) return;
+            if (isStale()) {
+              return;
+            }
 
             // Defer the item mutation to scroll-idle (see queueAugmentApply) —
             // landing it mid-gesture chops scrolling and can kill momentum via
@@ -2019,7 +2117,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             // at apply time: the queue can hold entries across aborts and diff
             // switches.
             queueAugmentApply(itemId, () => {
-              if (isStale()) return;
+              if (isStale()) {
+                return;
+              }
               const liveHandle = viewerRef.current;
               const item = liveHandle?.getItem(itemId);
               // The item may have been torn down between fetch start and apply;
@@ -2090,7 +2190,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             });
           }
         )
-        .catch((err) => {
+        .catch((error) => {
           if (isStale()) {
             // Aborted (unmount / diff switch) or superseded: drop the entry only
             // if it is still ours — a newer generation may already own this id.
@@ -2100,7 +2200,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             return;
           }
           augmentState.set(itemId, { status: "error", controller, generation });
-          void err;
+          error;
         });
     },
     [queueAugmentApply]
@@ -2149,7 +2249,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       phase: PostRenderPhase,
       context: CodeViewItem<DiffAnnotationMetadata>
     ) => {
-      if (context.type !== "diff") return;
+      if (context.type !== "diff") {
+        return;
+      }
       if (phase === "unmount") {
         clearItemSearchHighlights(node);
         nodeToItemIdRef.current.delete(node);
@@ -2186,9 +2288,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             )
           );
         });
-      } else decorateMethodContext(node, _instance, sourceSide === "new");
+      } else {
+        decorateMethodContext(node, _instance, sourceSide === "new");
+      }
       const itemId = context.id;
-      requestAnimationFrame(() => applyItemHighlights(node, itemId));
+      requestAnimationFrame(() => {
+        applyItemHighlights(node, itemId);
+      });
     }
   );
 
@@ -2203,28 +2309,38 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     requestAnimationFrame(() => {
       const root = scrollRef.current;
       const selection = getDiffSelection(root);
-      if (!selection || selection.isCollapsed || !selection.toString().trim())
+      if (!selection || selection.isCollapsed || !selection.toString().trim()) {
         return;
+      }
       const anchorLine = getLineNumberFromNode(selection.anchorNode);
       const focusLine = getLineNumberFromNode(selection.focusNode);
-      if (anchorLine == null || focusLine == null) return;
+      if (anchorLine == null || focusLine == null) {
+        return;
+      }
       // Single-line drags keep native copy behavior (same rule as DiffViewer).
       if (
         anchorLine === focusLine &&
         getSideFromNode(selection.anchorNode) ===
           getSideFromNode(selection.focusNode)
-      )
+      ) {
         return;
+      }
       const rootNode = selection.anchorNode?.getRootNode();
       const host = rootNode instanceof ShadowRoot ? rootNode.host : null;
       const itemId =
         host instanceof HTMLElement
           ? nodeToItemIdRef.current.get(host)
           : undefined;
-      if (itemId == null) return;
+      if (itemId == null) {
+        return;
+      }
       // Text drags inside an active editor are the editor's own selection.
-      if (itemId === editSession.editingItemIdRef.current) return;
-      if (!itemIdToFile.has(itemId)) return;
+      if (itemId === editSession.editingItemIdRef.current) {
+        return;
+      }
+      if (!itemIdToFile.has(itemId)) {
+        return;
+      }
       routeSelectionToToolbar(
         {
           start: anchorLine,
@@ -2242,10 +2358,16 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // element scrollRef points at, dropping any previously-attached listener.
   useEffect(() => {
     const root = scrollRef.current;
-    if (!root) return;
-    const handler = () => handleContentTextSelection();
+    if (!root) {
+      return;
+    }
+    const handler = () => {
+      handleContentTextSelection();
+    };
     root.addEventListener("mouseup", handler, true);
-    return () => root.removeEventListener("mouseup", handler, true);
+    return () => {
+      root.removeEventListener("mouseup", handler, true);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileSetKey]);
 
@@ -2253,7 +2375,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   useEffect(() => {
     const augmentState = augmentRef.current;
     return () => {
-      for (const { controller } of augmentState.values()) controller.abort();
+      for (const { controller } of augmentState.values()) {
+        controller.abort();
+      }
       augmentState.clear();
     };
   }, []);
@@ -2266,16 +2390,24 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // rAF defers one frame so any pending CodeView render settles first.
   useEffect(() => {
     const handle = viewerRef.current;
-    if (handle == null) return;
+    if (handle == null) {
+      return;
+    }
     const raf = requestAnimationFrame(() => {
       const viewer = viewerRef.current?.getInstance();
-      if (viewer == null) return;
+      if (viewer == null) {
+        return;
+      }
       for (const rendered of viewer.getRenderedItems()) {
-        if (rendered.type !== "diff" || rendered.element == null) continue;
+        if (rendered.type !== "diff" || rendered.element == null) {
+          continue;
+        }
         applyItemHighlights(rendered.element, rendered.id);
       }
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+    };
   }, [searchQuery, matchesByItemId, applyItemHighlights]);
 
   // O(1) active-match swap when stepping between matches: recolor just the
@@ -2283,7 +2415,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // of rebuilding every item's marks. Mirrors DiffViewer's swap effect.
   useEffect(() => {
     const container = scrollRef.current;
-    if (container == null) return;
+    if (container == null) {
+      return;
+    }
     swapActiveSearchHighlight(container, activeSearchMatchId);
   }, [activeSearchMatchId]);
 
@@ -2303,22 +2437,32 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // while previewed) and republish only that item.
   useEffect(() => {
     const handle = viewerRef.current;
-    if (handle == null) return;
+    if (handle == null) {
+      return;
+    }
     const applied = previewAppliedRef.current;
     for (const { id } of identity.items) {
       const want = previewItemIds.has(id);
-      if (want === applied.has(id)) continue;
+      if (want === applied.has(id)) {
+        continue;
+      }
       const item = handle.getItem(id);
-      if (item == null || item.type !== "diff") continue;
+      if (item == null || item.type !== "diff") {
+        continue;
+      }
       if (want) {
         // Never swap the document out from under an edit session.
-        if (id === editSession.editingItemIdRef.current) continue;
+        if (id === editSession.editingItemIdRef.current) {
+          continue;
+        }
         fullDiffsRef.current.set(id, item.fileDiff);
         item.fileDiff = markdownPreviewFileDiff(item.fileDiff);
         applied.add(id);
       } else {
         const full = fullDiffsRef.current.get(id);
-        if (full) item.fileDiff = full;
+        if (full) {
+          item.fileDiff = full;
+        }
         fullDiffsRef.current.delete(id);
         applied.delete(id);
         // The header slot is back to the fixed FileHeader height.
@@ -2326,7 +2470,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       }
       item.version = (item.version ?? 0) + 1;
       handle.updateItem(item);
-      if (!want) syncHeaderMetrics(id);
+      if (!want) {
+        syncHeaderMetrics(id);
+      }
     }
     // editingItemId: a swap held back for the editing file runs once it ends.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2337,25 +2483,33 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // The file in an edit session always shows its diff (the swap never takes
   // it out from under the editor), so a hit there scrolls, whatever its view.
   const activeMatchItemId =
-    activeSearchMatch != null
-      ? (filePathToItemId.get(activeSearchMatch.filePath) ?? "")
-      : "";
+    activeSearchMatch == null
+      ? ""
+      : (filePathToItemId.get(activeSearchMatch.filePath) ?? "");
   const activeMatchPreviewed =
     activeSearchMatch != null &&
     previewItemIds.has(activeMatchItemId) &&
     activeMatchItemId !== editSession.editingItemId;
 
   useEffect(() => {
-    if (!isActive) return;
-    if (activeSearchMatch == null) return;
+    if (!isActive) {
+      return;
+    }
+    if (activeSearchMatch == null) {
+      return;
+    }
     const itemId = filePathToItemId.get(activeSearchMatch.filePath);
-    if (itemId == null) return;
+    if (itemId == null) {
+      return;
+    }
     if (activeMatchPreviewed) {
       markdownPreviewRef.current?.show(activeSearchMatch.filePath, "source");
       return;
     }
     const handle = viewerRef.current;
-    if (handle == null) return;
+    if (handle == null) {
+      return;
+    }
 
     const item = handle.getItem(itemId);
     if (item != null && item.collapsed === true) {
@@ -2371,10 +2525,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     // search index, so the additions side resolves the correct row).
     const side: "additions" | "deletions" =
       activeSearchMatch.side === "deletion" ? "deletions" : "additions";
-    const lineNumber = activeSearchMatch.lineNumber;
+    const { lineNumber } = activeSearchMatch;
     const raf = requestAnimationFrame(() => {
       const viewer = viewerRef.current;
-      if (viewer == null) return;
+      if (viewer == null) {
+        return;
+      }
       viewer.scrollTo({
         type: "line",
         id: itemId,
@@ -2383,7 +2539,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         align: "center",
       });
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+    };
   }, [
     activeSearchMatch,
     filePathToItemId,
@@ -2407,7 +2565,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     ) => {
       const handle = viewerRef.current;
       const item = handle?.getItem(itemId);
-      if (handle == null || item == null || item.type !== "diff") return;
+      if (handle == null || item == null || item.type !== "diff") {
+        return;
+      }
       item.annotations = projectFileAnnotations(
         item.fileDiff,
         allAnnotations,
@@ -2430,16 +2590,24 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     const handle = viewerRef.current;
     const prev = prevAnnotationsRef.current;
     // Retain incoming annotations until the worker-pool gate mounts CodeView.
-    if (handle == null) return;
+    if (handle == null) {
+      return;
+    }
     prevAnnotationsRef.current = annotations;
-    if (prev === annotations) return;
+    if (prev === annotations) {
+      return;
+    }
 
     const signatures = (list: CodeAnnotation[]) => {
       const map = new Map<string, string>();
       for (const a of list) {
         const scope = a.scope ?? "line";
-        if (scope !== "line" && scope !== "file") continue;
-        if (!annotationMatchesPrScope(a, prUrl, prDiffScope)) continue;
+        if (scope !== "line" && scope !== "file") {
+          continue;
+        }
+        if (!annotationMatchesPrScope(a, prUrl, prDiffScope)) {
+          continue;
+        }
         // File comments carry different render-affecting fields than line notes
         // (no line/side/suggestion; they DO surface source + profile badges).
         const sig =
@@ -2482,10 +2650,14 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     const prevSig = signatures(prev);
     const changedPaths = new Set<string>();
     nextSig.forEach((sig, path) => {
-      if (prevSig.get(path) !== sig) changedPaths.add(path);
+      if (prevSig.get(path) !== sig) {
+        changedPaths.add(path);
+      }
     });
     prevSig.forEach((_sig, path) => {
-      if (!nextSig.has(path)) changedPaths.add(path);
+      if (!nextSig.has(path)) {
+        changedPaths.add(path);
+      }
     });
 
     for (const path of changedPaths) {
@@ -2511,13 +2683,19 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     const prev = prevAIMessagesRef.current;
     // If the worker-pool gate still hides CodeView, retain the old snapshot.
     // The workerPoolReady dependency replays this sync once the handle exists.
-    if (handle == null) return;
+    if (handle == null) {
+      return;
+    }
     prevAIMessagesRef.current = aiMessages;
-    if (prev === aiMessages) return;
+    if (prev === aiMessages) {
+      return;
+    }
 
     const changedPaths = new Set<string>();
     for (const { question } of [...prev, ...aiMessages]) {
-      if (question.filePath) changedPaths.add(question.filePath);
+      if (question.filePath) {
+        changedPaths.add(question.filePath);
+      }
     }
     for (const path of changedPaths) {
       for (const itemId of filePathToItemIds.get(path) ?? []) {
@@ -2543,10 +2721,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // the viewed state. Un-viewing performs no collapse, so it would otherwise
       // skip the version bump and leave the (now stale) Viewed badge on screen —
       // force a header refresh so the Viewed button reverts both ways.
-      if (!wasViewed) {
-        collapseItem(itemId);
-      } else {
+      if (wasViewed) {
         refreshItem(itemId);
+      } else {
+        collapseItem(itemId);
       }
     }
   );
@@ -2592,12 +2770,18 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       next: Set<string> | undefined,
       prev: Set<string> | undefined
     ) => {
-      if (next === prev) return;
+      if (next === prev) {
+        return;
+      }
       next?.forEach((p) => {
-        if (!prev?.has(p)) changedPaths.add(p);
+        if (!prev?.has(p)) {
+          changedPaths.add(p);
+        }
       });
       prev?.forEach((p) => {
-        if (!next?.has(p)) changedPaths.add(p);
+        if (!next?.has(p)) {
+          changedPaths.add(p);
+        }
       });
     };
 
@@ -2609,14 +2793,22 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     // stagingFile / stageError are single-file scalars: the file that just
     // started/stopped staging (or whose error appeared/cleared) needs a refresh.
     if (stagingFile !== prevStagingRef.current) {
-      if (stagingFile) changedPaths.add(stagingFile);
-      if (prevStagingRef.current) changedPaths.add(prevStagingRef.current);
+      if (stagingFile) {
+        changedPaths.add(stagingFile);
+      }
+      if (prevStagingRef.current) {
+        changedPaths.add(prevStagingRef.current);
+      }
     }
     if (stageError !== prevStageErrorRef.current) {
       // stageError is shown on the file currently/last staging, so refresh that
       // file in both the appear and clear directions.
-      if (stagingFile) changedPaths.add(stagingFile);
-      if (prevStagingRef.current) changedPaths.add(prevStagingRef.current);
+      if (stagingFile) {
+        changedPaths.add(stagingFile);
+      }
+      if (prevStagingRef.current) {
+        changedPaths.add(prevStagingRef.current);
+      }
     }
 
     prevViewedRef.current = viewedFiles;
@@ -2651,9 +2843,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       prevShowStageRef.current !== showStageControls;
     prevShowViewedRef.current = showViewedControls;
     prevShowStageRef.current = showStageControls;
-    if (!changed || viewerRef.current == null) return;
+    if (!changed || viewerRef.current == null) {
+      return;
+    }
     for (const itemIds of filePathToItemIds.values()) {
-      for (const itemId of itemIds) refreshItem(itemId);
+      for (const itemId of itemIds) {
+        refreshItem(itemId);
+      }
     }
   }, [showViewedControls, showStageControls, filePathToItemIds, refreshItem]);
 
@@ -2661,11 +2857,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
 
   const handleSelectedLinesChange = useStableCallback(
     (selection: CodeViewLineSelection | null) => {
-      if (selection)
+      if (selection) {
         selection = {
           ...selection,
           range: normalizeSourceRange(selection.range),
         };
+      }
       setSelectedLines(selection);
       onLineSelection(selection ? selection.range : null);
     }
@@ -2694,11 +2891,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // effect so the two can't diverge.
   const lineSelectionForAnnotation = useStableCallback(
     (ann: CodeAnnotation | null | undefined): CodeViewLineSelection | null => {
-      if (!ann || isFileScopedAnnotation(ann)) return null;
+      if (!ann || isFileScopedAnnotation(ann)) {
+        return null;
+      }
       const itemId = itemIdForAnnotation(ann);
-      return itemId != null
-        ? { id: itemId, range: lineRangeForAnnotation(ann) }
-        : null;
+      return itemId == null
+        ? null
+        : { id: itemId, range: lineRangeForAnnotation(ann) };
     }
   );
   // Mirror so the effect below can restore the selected comment's highlight when
@@ -2717,7 +2916,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       setSelectedLines(lineSelectionForAnnotation(ann));
       return;
     }
-    const current = selectedLinesRef.current;
+    const { current } = selectedLinesRef;
     if (
       current != null &&
       current.range.start === pendingSelection.start &&
@@ -2727,8 +2926,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // Selection originated inside CodeView — already on the right item.
       return;
     }
-    if (activeItemId != null)
+    if (activeItemId != null) {
       setSelectedLines({ id: activeItemId, range: pendingSelection });
+    }
   }, [activeItemId, pendingSelection]);
 
   const handleLineSelectionInteraction = useStableCallback(
@@ -2737,12 +2937,18 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       range: SelectedLineRange | null,
       item: CodeViewItem<DiffAnnotationMetadata>
     ) => {
-      if (range == null || item.type !== "diff") return;
+      if (range == null || item.type !== "diff") {
+        return;
+      }
       range = normalizeSourceRange(range);
       // The file being edited owns its pointer interactions — opening the
       // annotation toolbar over an active editor would fight its focus.
-      if (item.id === editSession.editingItemIdRef.current) return;
-      if (!itemIdToFile.has(item.id)) return;
+      if (item.id === editSession.editingItemIdRef.current) {
+        return;
+      }
+      if (!itemIdToFile.has(item.id)) {
+        return;
+      }
       if (
         resolveLineSelectionBehavior({
           source,
@@ -2784,12 +2990,18 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       event: MouseEvent,
       item: CodeViewItem<DiffAnnotationMetadata>
     ) => {
-      if (!onCodeNavRequest || item.type !== "diff") return;
+      if (!onCodeNavRequest || item.type !== "diff") {
+        return;
+      }
       // Alt is an unadvertised alias for the same References-panel path; the
       // meta/ctrl branch itself is unchanged.
-      if (!(event.metaKey || event.ctrlKey || event.altKey)) return;
+      if (!(event.metaKey || event.ctrlKey || event.altKey)) {
+        return;
+      }
       const filePath = itemIdToFilePath.get(item.id);
-      if (filePath == null) return;
+      if (filePath == null) {
+        return;
+      }
       onCodeNavRequest(
         buildCodeNavRequest(
           sourceSide === "new" ? { ...props, side: "additions" } : props,
@@ -2808,7 +3020,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       if (onCodeNavRequest && (event.metaKey || event.ctrlKey)) {
         props.tokenElement.classList.add("pn-token-nav");
       }
-      if (!onTokenHoverEnter || item.type !== "diff") return;
+      if (!onTokenHoverEnter || item.type !== "diff") {
+        return;
+      }
       // The hovered-token treatment (underline + pointer cursor), the same one
       // DiffViewer paints and the one the announcement dialog's try-it shows.
       // This view is the DEFAULT review surface, so leaving it out meant the
@@ -2819,7 +3033,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // File identity comes from the owning item, exactly as handleTokenClick
       // resolves it — never from an active-file side channel.
       const filePath = itemIdToFilePath.get(item.id);
-      if (filePath == null) return;
+      if (filePath == null) {
+        return;
+      }
       onTokenHoverEnter(
         sourceSide === "new" ? { ...props, side: "additions" } : props,
         filePath
@@ -2839,9 +3055,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
 
   const reportVisibleFile = useStableCallback(() => {
     const viewer = viewerRef.current?.getInstance();
-    if (viewer == null) return;
+    if (viewer == null) {
+      return;
+    }
     const rendered = viewer.getRenderedItems();
-    if (rendered.length === 0) return;
+    if (rendered.length === 0) {
+      return;
+    }
     const scrollTop = viewer.getScrollTop();
     const isCollapsed = (itemId: string) =>
       viewerRef.current?.getItem(itemId)?.collapsed === true;
@@ -2851,8 +3071,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     let bestId = rendered[0].id;
     for (const renderedItem of rendered) {
       const top = viewer.getTopForItem(renderedItem.id);
-      if (top == null) continue;
-      if (top <= scrollTop + 50) bestId = renderedItem.id;
+      if (top == null) {
+        continue;
+      }
+      if (top <= scrollTop + 50) {
+        bestId = renderedItem.id;
+      }
     }
     // At-bottom override (legacy parity): a short final file pinned at the
     // container bottom never gets its top above scrollTop+threshold, so the
@@ -2936,7 +3160,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     lastScrollTsRef.current = Date.now();
     hasScrolledRef.current = true;
     onScrollPositionChange?.(position);
-    if (scrollReportRafRef.current != null) return;
+    if (scrollReportRafRef.current != null) {
+      return;
+    }
     scrollReportRafRef.current = requestAnimationFrame(() => {
       scrollReportRafRef.current = null;
       reportVisibleFile();
@@ -2945,8 +3171,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
 
   useEffect(
     () => () => {
-      if (scrollReportRafRef.current != null)
+      if (scrollReportRafRef.current != null) {
         cancelAnimationFrame(scrollReportRafRef.current);
+      }
     },
     []
   );
@@ -2957,8 +3184,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // Re-runs on `fileSetKey` because a diff switch remounts CodeView, so the
   // new diff's first file must be re-reported as the active file.
   useEffect(() => {
-    const raf = requestAnimationFrame(() => reportVisibleFile());
-    return () => cancelAnimationFrame(raf);
+    const raf = requestAnimationFrame(() => {
+      reportVisibleFile();
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+    };
   }, [reportVisibleFile, fileSetKey]);
 
   // Outer Guide file shells survive while this CodeView is evicted. Restore
@@ -2966,8 +3197,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // renders may expose a newer live ref value, but must not snap active scrolling.
   const hasRestoredInitialScrollRef = useRef(false);
   useEffect(() => {
-    if (hasRestoredInitialScrollRef.current || initialScrollPosition <= 0)
+    if (hasRestoredInitialScrollRef.current || initialScrollPosition <= 0) {
       return;
+    }
     hasRestoredInitialScrollRef.current = true;
     const raf = requestAnimationFrame(() => {
       viewerRef.current?.scrollTo({
@@ -2975,14 +3207,18 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         position: initialScrollPosition,
       });
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+    };
   }, [fileSetKey, initialScrollPosition]);
 
   // --- [/]/z/v/a/c/x navigation + header actions driven by CodeView ----------
 
   const scrollToItem = useCallback((itemId: string) => {
     const viewer = viewerRef.current;
-    if (viewer == null) return;
+    if (viewer == null) {
+      return;
+    }
     viewer.scrollTo({ type: "item", id: itemId, align: "start" });
   }, []);
 
@@ -2992,13 +3228,19 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // rAF waits for CodeView's initial seed/remount to publish the imperative
   // handle; token semantics allow the same file to be requested repeatedly.
   useEffect(() => {
-    if (!fileScrollTarget) return;
+    if (!fileScrollTarget) {
+      return;
+    }
     const itemId = filePathToItemId.get(fileScrollTarget.filePath);
-    if (itemId == null) return;
+    if (itemId == null) {
+      return;
+    }
     const raf = requestAnimationFrame(() => {
       const handle = viewerRef.current;
       const item = handle?.getItem(itemId);
-      if (handle == null || item == null) return;
+      if (handle == null || item == null) {
+        return;
+      }
       if (item.collapsed === true) {
         item.collapsed = false;
         item.version = (item.version ?? 0) + 1;
@@ -3008,7 +3250,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       }
       handle.scrollTo({ type: "item", id: itemId, align: "start" });
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+    };
   }, [
     fileScrollTarget?.filePath,
     fileScrollTarget?.token,
@@ -3040,19 +3284,25 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     // newly-selected file: renderAnnotation only re-runs on updateItem, so a bare
     // selection-state change wouldn't otherwise reach the portal'd cards.
     const filesToRefresh = new Set<string>();
-    if (prevSelectedFileRef.current)
+    if (prevSelectedFileRef.current) {
       filesToRefresh.add(prevSelectedFileRef.current);
-    if (newFile) filesToRefresh.add(newFile);
+    }
+    if (newFile) {
+      filesToRefresh.add(newFile);
+    }
     prevSelectedFileRef.current = newFile;
     for (const path of filesToRefresh) {
-      for (const itemId of filePathToItemIds.get(path) ?? [])
+      for (const itemId of filePathToItemIds.get(path) ?? []) {
         refreshItem(itemId);
+      }
     }
 
     // An active compose (toolbar open) owns selectedLines — clicking/deselecting a
     // comment must not clobber the in-progress range highlight. Mirrors
     // single-file DiffViewer's `pendingSelection ?? selectedAnnotationRange`.
-    if (pendingSelectionRef.current != null) return;
+    if (pendingSelectionRef.current != null) {
+      return;
+    }
 
     // Replay the selected line comment's range as the controlled highlight (the
     // same state a drag paints); file-scoped / deselection clears it.
@@ -3066,15 +3316,23 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // selection. rAF defers the scroll a frame so the expand's layout has settled.
   const handledScrollTargetRef = useRef<AnnotationScrollTarget | null>(null);
   useEffect(() => {
-    if (!scrollTargetAnnotation) return;
-    if (handledScrollTargetRef.current === scrollTargetAnnotation) return;
+    if (!scrollTargetAnnotation) {
+      return;
+    }
+    if (handledScrollTargetRef.current === scrollTargetAnnotation) {
+      return;
+    }
     const ann = annotationsRef.current.find(
       (a) => a.id === scrollTargetAnnotation.id
     );
-    if (!ann) return;
+    if (!ann) {
+      return;
+    }
     const itemId = itemIdForAnnotation(ann);
     const handle = viewerRef.current;
-    if (itemId == null || handle == null) return;
+    if (itemId == null || handle == null) {
+      return;
+    }
     // A comment made in a Markdown preview lives in the preview; a line
     // comment lives in the source diff. Switch first; this runs again once
     // the item swapped.
@@ -3106,16 +3364,25 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     const range = lineRangeForAnnotation(ann);
     const raf = requestAnimationFrame(() => {
       const viewer = viewerRef.current;
-      if (viewer == null) return;
-      if (isFile) viewer.scrollTo({ type: "item", id: itemId, align: "start" });
-      else viewer.scrollTo({ type: "range", id: itemId, range });
+      if (viewer == null) {
+        return;
+      }
+      if (isFile) {
+        viewer.scrollTo({ type: "item", id: itemId, align: "start" });
+      } else {
+        viewer.scrollTo({ type: "range", id: itemId, range });
+      }
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollTargetAnnotation, filePathToItemId, previewItemIds]);
 
   useEffect(() => {
-    if (!isActive || readOnly || commentOnly) return;
+    if (!isActive || readOnly || commentOnly) {
+      return;
+    }
     const handler = (e: KeyboardEvent) => {
       // composedPath()[0] pierces shadow DOM: window-level e.target retargets
       // to the shadow HOST (e.g. <diffs-container>), which would hide a
@@ -3127,10 +3394,15 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
           el.tagName === "TEXTAREA" ||
           el.tagName === "SELECT" ||
           el.isContentEditable)
-      )
+      ) {
         return;
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if (orderedItemIds.length === 0) return;
+      }
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+        return;
+      }
+      if (orderedItemIds.length === 0) {
+        return;
+      }
 
       // The item the user is currently reading (active-file tracking).
       const currentId = visibleItemIdRef.current;
@@ -3151,7 +3423,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       // just collapsed), falling back to the nearest one after it.
       if (e.key === "z") {
         const collapsedIds = orderedItemIds.filter((id) => isItemCollapsed(id));
-        if (collapsedIds.length === 0) return;
+        if (collapsedIds.length === 0) {
+          return;
+        }
         e.preventDefault();
         const currentIdx = currentId ? orderedItemIds.indexOf(currentId) : -1;
         const target =
@@ -3176,12 +3450,13 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       ) {
         e.preventDefault();
         const btn = fileCommentButtonRefs.current.get(currentId);
-        if (btn?.isConnected)
+        if (btn?.isConnected) {
           setFileCommentAnchor({
             el: btn,
             filePath: currentPath,
             fileOccurrence: occurrenceOfItem(currentId),
           });
+        }
         return;
       }
 
@@ -3204,7 +3479,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         return;
       }
 
-      if (e.key !== "[" && e.key !== "]") return;
+      if (e.key !== "[" && e.key !== "]") {
+        return;
+      }
       e.preventDefault();
 
       const currentIdx = currentId ? orderedItemIds.indexOf(currentId) : -1;
@@ -3221,7 +3498,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       scrollToItem(orderedItemIds[targetIdx]);
     };
     window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    return () => {
+      window.removeEventListener("keydown", handler);
+    };
   }, [
     isActive,
     readOnly,
@@ -3241,9 +3520,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // --- Markdown view: the editing file, and the file a view key acts on ------
 
   const editingFilePath =
-    editSession.editingItemId != null
-      ? (itemIdToFilePath.get(editSession.editingItemId) ?? null)
-      : null;
+    editSession.editingItemId == null
+      ? null
+      : (itemIdToFilePath.get(editSession.editingItemId) ?? null);
   const onEditingFileChange = markdownPreview?.onEditingFileChange;
   useEffect(() => {
     onEditingFileChange?.(editingFilePath);
@@ -3255,13 +3534,17 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   const resolveViewTarget = useStableCallback((): string | null => {
     const viewer = viewerRef.current?.getInstance();
     const isPreviewable = markdownPreviewRef.current?.isPreviewable;
-    if (viewer == null || !isPreviewable) return null;
+    if (viewer == null || !isPreviewable) {
+      return null;
+    }
     // Only files in the viewport count (rendered items include overscan), so
     // P never switches a file the person cannot see.
     const container = viewer.getContainerElement();
     const view = container?.getBoundingClientRect();
     const rendered = viewer.getRenderedItems().filter((item) => {
-      if (!view) return true;
+      if (!view) {
+        return true;
+      }
       const rect = item.element.getBoundingClientRect();
       return rect.bottom > view.top + 1 && rect.top < view.bottom - 1;
     });
@@ -3273,7 +3556,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     const active = document.activeElement;
     if (active && active !== document.body) {
       const holder = rendered.find((item) => item.element.contains(active));
-      if (holder) return markdownPathOf(holder.id);
+      if (holder) {
+        return markdownPathOf(holder.id);
+      }
     }
     // 2. The file under the pointer.
     const pointer = pointerRef.current;
@@ -3282,34 +3567,48 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
         const rect = item.element.getBoundingClientRect();
         return pointer.y >= rect.top && pointer.y < rect.bottom;
       });
-      if (under) return markdownPathOf(under.id);
+      if (under) {
+        return markdownPathOf(under.id);
+      }
     }
     // 3. The top-most Markdown file in the viewport.
     for (const item of rendered) {
       const path = markdownPathOf(item.id);
-      if (path) return path;
+      if (path) {
+        return path;
+      }
     }
     return null;
   });
   const registerViewTarget = markdownPreview?.registerViewTarget;
   useEffect(() => {
-    if (!registerViewTarget) return;
+    if (!registerViewTarget) {
+      return;
+    }
     registerViewTarget(resolveViewTarget);
-    return () => registerViewTarget(null);
+    return () => {
+      registerViewTarget(null);
+    };
   }, [registerViewTarget, resolveViewTarget]);
 
   // --- Custom header render slot (the full Plannotator FileHeader) -----------
 
   const renderCustomHeader = useStableCallback(
     (item: CodeViewItem<DiffAnnotationMetadata>) => {
-      if (item.type !== "diff") return null;
+      if (item.type !== "diff") {
+        return null;
+      }
       const filePath = itemIdToFilePath.get(item.id);
-      if (filePath == null) return null;
+      if (filePath == null) {
+        return null;
+      }
       // Resolve by item id (NOT files.find by path): duplicate display paths each
       // have their own DiffFile, and a path lookup would render the FIRST file's
       // stats on every duplicate's header.
       const file = itemIdToFile.get(item.id);
-      if (file == null) return null;
+      if (file == null) {
+        return null;
+      }
 
       const collapsed = item.collapsed === true;
       const previewControl = markdownPreview;
@@ -3328,7 +3627,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       const isOversizedStub = isOversizedReviewStubPatch(patch);
       const isBinaryNotice =
         !isOversizedStub && isContentlessBinaryPatch(patch);
-      const remeasure = () => refreshItem(item.id);
+      const remeasure = () => {
+        refreshItem(item.id);
+      };
       const imagePreview =
         !collapsed &&
         renderImagePreview &&
@@ -3375,7 +3676,11 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             status={file.status}
             oldPath={file.oldPath}
             onEditFile={
-              editEnabled ? () => editSession.startEdit(item.id) : undefined
+              editEnabled
+                ? () => {
+                    editSession.startEdit(item.id);
+                  }
+                : undefined
             }
             isEditing={isEditingThis}
             editDisabledReason={editDisabledReason}
@@ -3383,30 +3688,39 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             isGenerated={generatedFiles?.has(filePath) === true}
             renderMarkdownView={
               previewable
-                ? (fit) => previewControl!.renderViewControl({ file, ...fit })
+                ? (fit) => previewControl.renderViewControl({ file, ...fit })
                 : undefined
             }
             onToggleViewed={
               onToggleViewed
-                ? () => handleToggleViewedAndCollapse(filePath, item.id)
+                ? () => {
+                    handleToggleViewedAndCollapse(filePath, item.id);
+                  }
                 : undefined
             }
             showViewedControl={showViewedControls}
             isStaged={stagedFiles?.has(filePath)}
             isStaging={stagingFile === filePath}
-            onStage={onStage ? () => onStage(filePath) : undefined}
+            onStage={
+              onStage
+                ? () => {
+                    onStage(filePath);
+                  }
+                : undefined
+            }
             canStage={canStagePath ? canStagePath(filePath) : canStageFiles}
             showStageControl={showStageControls}
             stageError={stagingFile === filePath ? stageError : null}
             onFileComment={
               onAddFileCommentForFile
-                ? (anchorEl) =>
+                ? (anchorEl) => {
                     handleFileComment(
                       item.id,
                       filePath,
                       anchorEl,
                       fileOccurrence
-                    )
+                    );
+                  }
                 : undefined
             }
             // Eager registration so the `c` shortcut can anchor the popover for a
@@ -3416,8 +3730,11 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             fileCommentButtonRef={
               onAddFileCommentForFile
                 ? (el) => {
-                    if (el) fileCommentButtonRefs.current.set(item.id, el);
-                    else fileCommentButtonRefs.current.delete(item.id);
+                    if (el) {
+                      fileCommentButtonRefs.current.set(item.id, el);
+                    } else {
+                      fileCommentButtonRefs.current.delete(item.id);
+                    }
                   }
                 : undefined
             }
@@ -3447,7 +3764,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
                 </svg>
               </button>
             }
-            onCollapseToggle={() => toggleItemCollapsed(item.id)}
+            onCollapseToggle={() => {
+              toggleItemCollapsed(item.id);
+            }}
           />
           {/* A collapsed generated file must read as an intentional fold, never
             a failed render: an explicit placeholder strip with the counts,
@@ -3456,8 +3775,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             <GeneratedFileNotice
               additions={file.additions}
               deletions={file.deletions}
-              onExpand={() => toggleItemCollapsed(item.id)}
-              onHeightChange={() => refreshItem(item.id)}
+              onExpand={() => {
+                toggleItemCollapsed(item.id);
+              }}
+              onHeightChange={() => {
+                refreshItem(item.id);
+              }}
             />
           )}
           {/* A hunkless image chunk previews its Before/After images (#1598)
@@ -3467,13 +3790,21 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             Pierre renders nothing below the header. Explain why rather than
             leaving a bare header that reads as a broken diff. */}
           {!collapsed && !imagePreview && isOversizedStub && (
-            <OversizedFileNotice onHeightChange={() => refreshItem(item.id)} />
+            <OversizedFileNotice
+              onHeightChange={() => {
+                refreshItem(item.id);
+              }}
+            />
           )}
           {/* The general fallback under that specific case: any OTHER hunkless
             binary chunk draws nothing either. Gated on the marker so a
             marker-carrying stub is explained exactly once, by the line above. */}
           {!collapsed && !imagePreview && isBinaryNotice && (
-            <BinaryFileNotice onHeightChange={() => refreshItem(item.id)} />
+            <BinaryFileNotice
+              onHeightChange={() => {
+                refreshItem(item.id);
+              }}
+            />
           )}
           {/* EXPERIMENTAL edit-session HUD: session controls + state in a slim
             strip below the header, above the file content. Appears/disappears
@@ -3499,13 +3830,15 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
               // Re-measure the item when a comment expands/collapses/edits — the
               // custom-header height isn't auto-observed, so without this the
               // content below would overlap until an unrelated refresh.
-              onHeightChange={() => refreshItem(item.id)}
+              onHeightChange={() => {
+                refreshItem(item.id);
+              }}
             />
           )}
           {/* The rendered Markdown, in place of the (hunkless) diff rows. */}
           {!collapsed &&
             previewed &&
-            previewControl!.render({ file, onHeightChange: remeasure })}
+            previewControl.render({ file, onHeightChange: remeasure })}
           {/* This file's own horizontal scrollbar (#1048), riding the sticky
             header so it stays reachable anywhere in a long diff. Absolutely
             positioned on the header's bottom edge so it costs no layout
@@ -3532,8 +3865,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // (fontPx * 1.5) or virtualization/scroll estimates drift. With no custom
   // size, Pierre's default lineHeight estimate is correct — leave it unset.
   const customLineHeight = useMemo(() => {
-    if (!fontSize) return undefined;
-    const px = parseFloat(fontSize);
+    if (!fontSize) {
+      return;
+    }
+    const px = Number.parseFloat(fontSize);
     return Number.isFinite(px) && px > 0 ? Math.round(px * 1.5) : undefined;
   }, [fontSize]);
 
@@ -3647,16 +3982,21 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // items outside the window too, once CodeView has run its reset.
   const lastItemMetricsRef = useRef(itemMetrics);
   useEffect(() => {
-    if (lastItemMetricsRef.current === itemMetrics) return;
+    if (lastItemMetricsRef.current === itemMetrics) {
+      return;
+    }
     lastItemMetricsRef.current = itemMetrics;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         appliedHeaderMetricsRef.current = new WeakMap();
-        for (const itemId of headerMetricsInstancesRef.current.keys())
+        for (const itemId of headerMetricsInstancesRef.current.keys()) {
           syncHeaderMetrics(itemId);
+        }
       });
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   }, [itemMetrics, syncHeaderMetrics]);
 
   // After all hooks: hold the surface until the worker pool can take the
@@ -3782,7 +4122,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             );
             setFileCommentAnchor(null);
           }}
-          onClose={() => setFileCommentAnchor(null)}
+          onClose={() => {
+            setFileCommentAnchor(null);
+          }}
         />
       )}
 
@@ -3796,7 +4138,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
           key={`edit-selection:${selectionAnnotationRequest.filePath}:${selectionAnnotationRequest.lineStart}-${selectionAnnotationRequest.lineEnd}`}
           anchorRect={selectionAnnotationRequest.anchorRect}
           contextText={selectionAnnotationRequest.selectedText
-            .replace(/\s+/g, " ")
+            .replaceAll(/\s+/g, " ")
             .trim()}
           isGlobal={false}
           allowImages={false}
@@ -3814,7 +4156,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
             editSession.collapseSelection();
             setSelectionAnnotationRequest(null);
           }}
-          onClose={() => setSelectionAnnotationRequest(null)}
+          onClose={() => {
+            setSelectionAnnotationRequest(null);
+          }}
         />
       )}
     </div>

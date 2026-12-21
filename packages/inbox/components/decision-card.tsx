@@ -75,7 +75,9 @@ export function DecisionCard({
 
   // The statement takes focus once the card is placed (it is hidden until then).
   useLayoutEffect(() => {
-    if (!place || focused.current) return;
+    if (!place || focused.current) {
+      return;
+    }
     focused.current = true;
     statement.current?.focus();
   }, [place]);
@@ -83,11 +85,15 @@ export function DecisionCard({
   useLayoutEffect(() => {
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (card.current?.contains(target) || anchor.contains(target)) return;
+      if (card.current?.contains(target) || anchor.contains(target)) {
+        return;
+      }
       onCancel();
     };
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+    };
   }, [anchor, onCancel]);
 
   const submit = async () => {
@@ -108,9 +114,9 @@ export function DecisionCard({
           ? null
           : { text: keptText, reason: keptReason }
       );
-    } catch (cause) {
+    } catch (error_) {
       setError(
-        cause instanceof Error ? cause.message : "The decision was not kept."
+        error_ instanceof Error ? error_.message : "The decision was not kept."
       );
       setSaving(false);
     }
@@ -158,7 +164,9 @@ export function DecisionCard({
           className="ib-ta"
           value={text}
           rows={2}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+          }}
         />
         <label htmlFor={`${id}-reason`}>
           Why <span>(optional)</span>
@@ -168,7 +176,9 @@ export function DecisionCard({
           className="ib-ta"
           value={reason}
           rows={2}
-          onChange={(event) => setReason(event.target.value)}
+          onChange={(event) => {
+            setReason(event.target.value);
+          }}
         />
         <div className="ib-in" data-decision-card-where="">
           <Icon name="folder" size={14} />

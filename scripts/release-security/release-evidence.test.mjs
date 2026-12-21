@@ -103,7 +103,7 @@ test("finalizes required release metadata and sentinel assertions", async () => 
     syftVersion: "1.51.0",
   });
   assert.equal(result.components, SBOM_SENTINELS.length);
-  const output = JSON.parse(await readFile(fixture.cyclonedxPath, "utf8"));
+  const output = JSON.parse(await readFile(fixture.cyclonedxPath, "utf-8"));
   assert.equal(output.metadata.component.name, "plannotator-release");
   assert.equal(
     output.metadata.component.properties.find(
@@ -115,7 +115,9 @@ test("finalizes required release metadata and sentinel assertions", async () => 
 
 test("rejects empty and sentinel-incomplete SBOMs", async () => {
   const empty = await sbomFixture();
-  const emptyDocument = JSON.parse(await readFile(empty.cyclonedxPath, "utf8"));
+  const emptyDocument = JSON.parse(
+    await readFile(empty.cyclonedxPath, "utf-8")
+  );
   emptyDocument.components = [];
   await writeFile(empty.cyclonedxPath, JSON.stringify(emptyDocument));
   await assert.rejects(
@@ -131,7 +133,7 @@ test("rejects empty and sentinel-incomplete SBOMs", async () => {
 
   const incomplete = await sbomFixture();
   const incompleteDocument = JSON.parse(
-    await readFile(incomplete.cyclonedxPath, "utf8")
+    await readFile(incomplete.cyclonedxPath, "utf-8")
   );
   incompleteDocument.components.pop();
   await writeFile(incomplete.cyclonedxPath, JSON.stringify(incompleteDocument));

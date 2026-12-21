@@ -17,7 +17,8 @@ import type {
   InboxListSection,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { PHONE_QUERY } from "./phone";
 
@@ -86,13 +87,15 @@ const SECTIONS: InboxListSection[] = [
 
 // A ResizeObserver that reports what a browser would for the list: its border
 // box (the inline width) and a content box 1px narrower (its right border).
-const observed: Array<{ el: Element; callback: ResizeObserverCallback }> = [];
+const observed: { el: Element; callback: ResizeObserverCallback }[] = [];
 const savedObserver = hasDom ? globalThis.ResizeObserver : undefined;
 function reportListWidth() {
   for (const { el, callback } of observed) {
-    if (!el.classList.contains("ib-listcol")) continue;
+    if (!el.classList.contains("ib-listcol")) {
+      continue;
+    }
     const width =
-      parseFloat((el as HTMLElement).style.width) || LIST_COLUMN_MIN;
+      Number.parseFloat((el as HTMLElement).style.width) || LIST_COLUMN_MIN;
     callback(
       [
         {
@@ -114,7 +117,9 @@ const clientWidthOf = hasDom
   : undefined;
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   stored.clear();
   setStorageBackend({
     getItem: (key) => stored.get(key) ?? null,
@@ -138,14 +143,19 @@ beforeEach(() => {
     }
     unobserve() {}
     disconnect() {
-      for (let i = observed.length - 1; i >= 0; i--)
-        if (observed[i]!.callback === this.callback) observed.splice(i, 1);
+      for (let i = observed.length - 1; i >= 0; i--) {
+        if (observed[i].callback === this.callback) {
+          observed.splice(i, 1);
+        }
+      }
     }
-  } as unknown as typeof ResizeObserver;
+  };
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -159,8 +169,9 @@ afterEach(() => {
   });
   resetStorageBackend();
   delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
-  if (clientWidthOf)
+  if (clientWidthOf) {
     Object.defineProperty(Element.prototype, "clientWidth", clientWidthOf);
+  }
 });
 
 function render(narrow: boolean): HTMLElement {
@@ -168,7 +179,7 @@ function render(narrow: boolean): HTMLElement {
   host.className = "pn-inbox";
   document.body.append(host);
   root = createRoot(host);
-  const draw = () =>
+  const draw = () => {
     root!.render(
       <SidebarProvider>
         <main className="ib-main">
@@ -186,6 +197,7 @@ function render(narrow: boolean): HTMLElement {
         </main>
       </SidebarProvider>
     );
+  };
   act(draw);
   return host;
 }
@@ -242,8 +254,9 @@ describe.if(hasDom)("the list column beside an open thread", () => {
   test("the wide rows start at a 900px border box (the content box is 899 there)", () => {
     const el = render(true);
     const sep = separator(el);
-    for (let i = 0; LIST_COLUMN_MIN + 10 * i < WIDE_ROWS_MIN_LIST_WIDTH; i++)
+    for (let i = 0; LIST_COLUMN_MIN + 10 * i < WIDE_ROWS_MIN_LIST_WIDTH; i++) {
       press(sep, "ArrowRight");
+    }
     expect(column(el).style.width).toBe(`${WIDE_ROWS_MIN_LIST_WIDTH}px`);
     act(reportListWidth);
     expect(el.querySelectorAll(".ib-nrow").length).toBe(0);
@@ -298,8 +311,9 @@ describe.if(hasDom)("the list column beside an open thread", () => {
       let i = 0;
       LIST_COLUMN_MIN + 10 * i < WIDE_ROWS_MIN_LIST_WIDTH - 10;
       i++
-    )
+    ) {
       press(sep, "ArrowRight");
+    }
     act(reportListWidth);
     expect(Number(sep.getAttribute("aria-valuenow"))).toBe(
       WIDE_ROWS_MIN_LIST_WIDTH - 10
@@ -336,7 +350,7 @@ describe.if(hasDom)("the list column beside an open thread", () => {
     });
     // A phone is a media query (phone.ts); happy-dom does not evaluate it against innerWidth, so it answers here.
     const savedMatchMedia = window.matchMedia;
-    window.matchMedia = ((query: string) => ({
+    window.matchMedia = (query: string) => ({
       matches: query === PHONE_QUERY,
       media: query,
       onchange: null,
@@ -345,7 +359,7 @@ describe.if(hasDom)("the list column beside an open thread", () => {
       addListener() {},
       removeListener() {},
       dispatchEvent: () => false,
-    })) as typeof window.matchMedia;
+    });
     try {
       const phone = render(true);
       expect(phone.querySelector('[role="separator"]')).toBeNull();

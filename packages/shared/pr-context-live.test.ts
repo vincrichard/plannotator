@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  createPRContextLiveCache,
-  type PRContextStreamEvent,
-} from "./pr-context-live";
+import { createPRContextLiveCache } from "./pr-context-live";
+import type { PRContextStreamEvent } from "./pr-context-live";
 import type { PRContext, PRRef } from "./pr-types";
 
 const REF: PRRef = {
@@ -16,17 +14,17 @@ const REF: PRRef = {
 
 const URL = "https://github.com/owner/repo/pull/7";
 
-type Deferred<T> = {
+interface Deferred<T> {
   readonly promise: Promise<T>;
   readonly resolve: (value: T) => void;
   readonly reject: (cause: unknown) => void;
-};
+}
 
-type ScheduledTimer = {
+interface ScheduledTimer {
   readonly callback: () => void;
   readonly delayMs: number;
   cleared: boolean;
-};
+}
 
 function deferred<T>(): Deferred<T> {
   let resolve: (value: T) => void = () => {};
@@ -65,7 +63,9 @@ function makeTimerHarness() {
       return timer;
     },
     clearTimer(timer: unknown): void {
-      if (isScheduledTimer(timer)) timer.cleared = true;
+      if (isScheduledTimer(timer)) {
+        timer.cleared = true;
+      }
     },
   };
 }
@@ -84,7 +84,9 @@ function isScheduledTimer(value: unknown): value is ScheduledTimer {
 }
 
 async function flushAsync(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  for (let i = 0; i < 5; i += 1) {
+    await Promise.resolve();
+  }
 }
 
 describe("PRContextLiveCache", () => {
@@ -190,7 +192,9 @@ describe("PRContextLiveCache", () => {
 
     const unsubscribe = cache.watch(URL, REF, (event) => {
       events.push(event.type);
-      if (event.type === "updated") throw new Error("closed");
+      if (event.type === "updated") {
+        throw new Error("closed");
+      }
     });
     await flushAsync();
 
@@ -210,7 +214,9 @@ describe("PRContextLiveCache", () => {
       fetchContext(ref) {
         calls.push(ref);
         const next = results.shift();
-        if (!next) throw new Error("unexpected fetch");
+        if (!next) {
+          throw new Error("unexpected fetch");
+        }
         return Promise.resolve(next);
       },
       refreshIntervalMs: 100,
@@ -251,7 +257,9 @@ describe("PRContextLiveCache", () => {
     const cache = createPRContextLiveCache({
       fetchContext(ref) {
         calls.push(ref);
-        if (calls.length === 1) return first.promise;
+        if (calls.length === 1) {
+          return first.promise;
+        }
         return Promise.resolve(secondContext);
       },
     });
@@ -284,11 +292,13 @@ describe("PRContextLiveCache", () => {
     const cache = createPRContextLiveCache({
       fetchContext(ref) {
         calls.push(ref);
-        if (calls.length === 1) return Promise.resolve(makeContext("ready"));
+        if (calls.length === 1) {
+          return Promise.resolve(makeContext("ready"));
+        }
         return Promise.reject(new Error("provider rate limited"));
       },
       refreshIntervalMs: 100,
-      failureCooldownMs: 1_000,
+      failureCooldownMs: 1000,
       now: () => now,
       setTimer: timers.setTimer,
       clearTimer: timers.clearTimer,
@@ -309,10 +319,10 @@ describe("PRContextLiveCache", () => {
     expect(timers.timers[0]?.cleared).toBe(true);
     const activeTimers = timers.timers.filter((timer) => !timer.cleared);
     expect(activeTimers).toHaveLength(1);
-    expect(activeTimers[0]?.delayMs).toBe(1_000);
+    expect(activeTimers[0]?.delayMs).toBe(1000);
     expect(events.find((event) => event.type === "error")).toMatchObject({
       type: "error",
-      retryAt: 1_010,
+      retryAt: 1010,
     });
 
     unsubscribe();
@@ -327,11 +337,13 @@ describe("PRContextLiveCache", () => {
     const cache = createPRContextLiveCache({
       fetchContext(ref) {
         calls.push(ref);
-        if (calls.length === 1) return Promise.resolve(firstContext);
+        if (calls.length === 1) {
+          return Promise.resolve(firstContext);
+        }
         return Promise.reject(new Error("provider rate limited"));
       },
       refreshIntervalMs: 100,
-      failureCooldownMs: 1_000,
+      failureCooldownMs: 1000,
       now: () => now,
       setTimer: timers.setTimer,
       clearTimer: timers.clearTimer,
@@ -349,7 +361,7 @@ describe("PRContextLiveCache", () => {
       type: "error",
       error: "provider rate limited",
       stale: true,
-      retryAt: 1_100,
+      retryAt: 1100,
     });
 
     await expect(cache.getContext(URL, REF)).resolves.toBe(firstContext);

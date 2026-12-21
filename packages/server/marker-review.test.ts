@@ -17,17 +17,19 @@ import {
   transformMarkerFindings,
   validateMarkerReviewOutput,
   composeMarkerReviewPrompt,
-  type MarkerEngine,
-  type MarkerFinding,
-  type MarkerReviewOutput,
+} from "./marker-review";
+import type {
+  MarkerEngine,
+  MarkerFinding,
+  MarkerReviewOutput,
 } from "./marker-review";
 
-const cursor = MARKER_ENGINES.cursor;
-const opencode = MARKER_ENGINES.opencode;
-const pi = MARKER_ENGINES.pi;
+const { cursor } = MARKER_ENGINES;
+const { opencode } = MARKER_ENGINES;
+const { pi } = MARKER_ENGINES;
 const piInsufficientCreditsStdout = readFileSync(
-  new URL("./fixtures/pi-insufficient-credits.ndjson", import.meta.url),
-  "utf8"
+  new URL("fixtures/pi-insufficient-credits.ndjson", import.meta.url),
+  "utf-8"
 );
 
 // A fixed, valid nonce (pn + 12 hex) for deterministic tests.
@@ -40,7 +42,7 @@ const CLOSE = markerClose(NONCE);
 // ---------------------------------------------------------------------------
 
 function ndjson(obj: unknown): string {
-  return JSON.stringify(obj) + "\n";
+  return `${JSON.stringify(obj)}\n`;
 }
 
 /** Cursor: a real partial-output assistant delta (timestamp_ms, no model_call_id). */
@@ -77,7 +79,9 @@ function markerBlock(payload: unknown): string {
 function chunkify(s: string, parts: number): string[] {
   const size = Math.ceil(s.length / parts);
   const out: string[] = [];
-  for (let i = 0; i < s.length; i += size) out.push(s.slice(i, i + size));
+  for (let i = 0; i < s.length; i += size) {
+    out.push(s.slice(i, i + size));
+  }
   return out;
 }
 
@@ -358,7 +362,7 @@ describe("reduceMarkerStream: copilot", () => {
   test("full pipeline: marker block inside assistant.message content parses", () => {
     const stdout = ndjson({
       type: "assistant.message",
-      data: { content: "Commentary first.\n" + markerBlock(validReview) },
+      data: { content: `Commentary first.\n${markerBlock(validReview)}` },
     });
     const out = parseMarkerStreamOutput(stdout, MARKER_ENGINES.copilot, NONCE);
     expect(out?.findings).toHaveLength(1);
@@ -386,11 +390,9 @@ describe("reduceMarkerStream: cursor", () => {
   });
 
   test("filters duplicate flushes (model_call_id present), skips malformed", () => {
-    const stdout =
-      cursorDelta("real ") +
-      cursorDuplicate("DUP") +
-      "not json\n" +
-      cursorDelta("text");
+    const stdout = `${
+      cursorDelta("real ") + cursorDuplicate("DUP")
+    }not json\n${cursorDelta("text")}`;
     const { canonicalText, recordCount } = reduceMarkerStream(stdout, cursor);
     expect(canonicalText).toBe("real text");
     expect(canonicalText).not.toContain("DUP");
@@ -419,7 +421,7 @@ describe("reduceMarkerStream: opencode", () => {
   });
 
   test("survives chunk-joined buffer and malformed lines", () => {
-    const stdout = opencodeText("a") + "not json\n" + opencodeText("b");
+    const stdout = `${opencodeText("a")}not json\n${opencodeText("b")}`;
     expect(reduceMarkerStream(stdout, opencode).canonicalText).toBe("ab");
   });
 });
@@ -494,15 +496,15 @@ describe("parseMarkerStreamOutput: last block wins, chunk-safe", () => {
       },
     };
     const stdout =
-      cursorDelta("Draft:\n" + markerBlock(stale) + "\n") +
-      cursorDelta("Final:\n" + markerBlock(validReview));
+      cursorDelta(`Draft:\n${markerBlock(stale)}\n`) +
+      cursorDelta(`Final:\n${markerBlock(validReview)}`);
     const out = parseMarkerStreamOutput(stdout, cursor, NONCE);
     expect(out!.summary.correctness).toBe("Issues Found");
     expect(out!.findings).toHaveLength(1);
   });
 
   test("opencode: a single block split across text parts + raw chunks parses", () => {
-    const full = "Commentary first.\n" + markerBlock(validReview);
+    const full = `Commentary first.\n${markerBlock(validReview)}`;
     const half = Math.floor(full.length / 2);
     const stdout =
       opencodeText(full.slice(0, half)) + opencodeText(full.slice(half));
@@ -561,10 +563,7 @@ describe("parseMarkerStreamOutput: failure modes → null", () => {
     // Model emitted a draft block, then started a replacement that got cut off.
     // We must NOT silently return the earlier block.
     const stdout = cursorDelta(
-      "Draft:\n" +
-        markerBlock(validReview) +
-        "\nFinal:\n" +
-        `${OPEN}\n{"findings":[`
+      `Draft:\n${markerBlock(validReview)}\nFinal:\n${OPEN}\n{"findings":[`
     );
     expect(parseMarkerStreamOutput(stdout, cursor, NONCE)).toBeNull();
   });
@@ -577,9 +576,9 @@ describe("parseMarkerStreamOutput: failure modes → null", () => {
     const bareClose = "</plannotator-review-json>";
     const stdout = cursorDelta(
       `Findings are extracted from a ${bareOpen} marker block; see ${bareClose}.\n` +
-        "Here is my review.\n" +
-        markerBlock(validReview) +
-        "\nTo run the full panel, switch to Agent mode."
+        `Here is my review.\n${markerBlock(
+          validReview
+        )}\nTo run the full panel, switch to Agent mode.`
     );
     const out = parseMarkerStreamOutput(stdout, cursor, NONCE);
     expect(out!.summary.correctness).toBe("Issues Found");

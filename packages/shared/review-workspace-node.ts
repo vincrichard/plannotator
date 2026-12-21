@@ -1,10 +1,5 @@
-import {
-  existsSync,
-  readdirSync,
-  realpathSync,
-  statSync,
-  type Dirent,
-} from "node:fs";
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { basename, relative, resolve } from "node:path";
 
 import {
@@ -56,11 +51,13 @@ export interface WorkspacePatchAggregate {
 }
 
 export function normalizeWorkspacePath(path: string): string {
-  return path.replace(/\\/g, "/").replace(/^\/+/, "");
+  return path.replaceAll("\\", "/").replace(/^\/+/, "");
 }
 
 function prefixRepoPath(label: string, filePath: string): string {
-  if (filePath === "/dev/null") return filePath;
+  if (filePath === "/dev/null") {
+    return filePath;
+  }
   const normalizedFilePath = normalizeWorkspacePath(filePath);
   return `${normalizeWorkspacePath(label)}/${normalizedFilePath}`;
 }
@@ -68,17 +65,23 @@ function prefixRepoPath(label: string, filePath: string): string {
 function rewritePatchLine(line: string, label: string): string {
   if (line.startsWith("--- ")) {
     const parsed = parsePatchPathToken(line.slice(4), "a");
-    if (parsed === "/dev/null") return line;
-    if (parsed)
+    if (parsed === "/dev/null") {
+      return line;
+    }
+    if (parsed) {
       return `--- ${formatPatchPathToken("a", prefixRepoPath(label, parsed))}`;
+    }
     return line;
   }
 
   if (line.startsWith("+++ ")) {
     const parsed = parsePatchPathToken(line.slice(4), "b");
-    if (parsed === "/dev/null") return line;
-    if (parsed)
+    if (parsed === "/dev/null") {
+      return line;
+    }
+    if (parsed) {
       return `+++ ${formatPatchPathToken("b", prefixRepoPath(label, parsed))}`;
+    }
     return line;
   }
 
@@ -86,22 +89,30 @@ function rewritePatchLine(line: string, label: string): string {
     const parsed = parseDiffMetadataPathToken(
       line.slice("rename from ".length)
     );
-    if (parsed === "/dev/null") return line;
+    if (parsed === "/dev/null") {
+      return line;
+    }
     return `rename from ${formatDiffMetadataPathToken(prefixRepoPath(label, parsed))}`;
   }
   if (line.startsWith("rename to ")) {
     const parsed = parseDiffMetadataPathToken(line.slice("rename to ".length));
-    if (parsed === "/dev/null") return line;
+    if (parsed === "/dev/null") {
+      return line;
+    }
     return `rename to ${formatDiffMetadataPathToken(prefixRepoPath(label, parsed))}`;
   }
   if (line.startsWith("copy from ")) {
     const parsed = parseDiffMetadataPathToken(line.slice("copy from ".length));
-    if (parsed === "/dev/null") return line;
+    if (parsed === "/dev/null") {
+      return line;
+    }
     return `copy from ${formatDiffMetadataPathToken(prefixRepoPath(label, parsed))}`;
   }
   if (line.startsWith("copy to ")) {
     const parsed = parseDiffMetadataPathToken(line.slice("copy to ".length));
-    if (parsed === "/dev/null") return line;
+    if (parsed === "/dev/null") {
+      return line;
+    }
     return `copy to ${formatDiffMetadataPathToken(prefixRepoPath(label, parsed))}`;
   }
 
@@ -135,7 +146,9 @@ export function prefixWorkspacePatchPaths(
   rawPatch: string,
   label: string
 ): string {
-  if (!rawPatch.trim()) return rawPatch;
+  if (!rawPatch.trim()) {
+    return rawPatch;
+  }
   if (!rawPatch.includes("diff --git ")) {
     return rawPatch
       .split("\n")
@@ -167,7 +180,9 @@ export function resolveWorkspaceFilePath<T extends WorkspacePathEntry>(
     const prefix = `${label}/`;
     if (normalizedPath.startsWith(prefix)) {
       const repoRelativePath = normalizedPath.slice(prefix.length);
-      if (!repoRelativePath) return null;
+      if (!repoRelativePath) {
+        return null;
+      }
       return {
         repo,
         repoRelativePath,
@@ -184,7 +199,9 @@ function hasVcsMarker(dirPath: string): boolean {
 
 function resolveDirectoryRealPath(path: string): string | null {
   try {
-    if (!statSync(path).isDirectory()) return null;
+    if (!statSync(path).isDirectory()) {
+      return null;
+    }
     return realpathSync(path);
   } catch {
     return null;
@@ -192,8 +209,12 @@ function resolveDirectoryRealPath(path: string): string | null {
 }
 
 function compareDirentsByName(a: Dirent, b: Dirent): number {
-  if (a.name < b.name) return -1;
-  if (a.name > b.name) return 1;
+  if (a.name < b.name) {
+    return -1;
+  }
+  if (a.name > b.name) {
+    return 1;
+  }
   return 0;
 }
 
@@ -208,9 +229,13 @@ function collectWorkspaceRepos(
   state: WorkspaceScanState,
   results: string[]
 ): void {
-  if (state.visitedRealPaths.size >= state.limit) return;
+  if (state.visitedRealPaths.size >= state.limit) {
+    return;
+  }
   const realPath = resolveDirectoryRealPath(current);
-  if (!realPath || state.visitedRealPaths.has(realPath)) return;
+  if (!realPath || state.visitedRealPaths.has(realPath)) {
+    return;
+  }
   state.visitedRealPaths.add(realPath);
 
   let entries: Dirent[];
@@ -228,9 +253,15 @@ function collectWorkspaceRepos(
   }
 
   for (const entry of entries) {
-    if (state.visitedRealPaths.size >= state.limit) return;
-    if (SKIP_DIRS.has(entry.name)) continue;
-    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+    if (state.visitedRealPaths.size >= state.limit) {
+      return;
+    }
+    if (SKIP_DIRS.has(entry.name)) {
+      continue;
+    }
+    if (!entry.isDirectory() && !entry.isSymbolicLink()) {
+      continue;
+    }
     collectWorkspaceRepos(root, resolve(current, entry.name), state, results);
   }
 }

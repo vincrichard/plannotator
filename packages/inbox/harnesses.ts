@@ -81,7 +81,7 @@ const SERVER = "plannotator-inbox";
 export function shellWord(word: string): string {
   return /^[A-Za-z0-9_\-./:=@%+,~]+$/.test(word)
     ? word
-    : `'${word.replace(/'/g, `'\\''`)}'`;
+    : `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
 export function shellLine(words: readonly string[]): string {
@@ -105,7 +105,9 @@ function mcpServersSnippet(ctx: ConnectContext): string {
 function base64(text: string): string {
   const bytes = new TextEncoder().encode(text);
   let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
   return btoa(binary);
 }
 
@@ -141,16 +143,19 @@ export function hostMcpSnippet(
   ctx: ConnectContext
 ): string {
   const cmd = shellLine(ctx.command);
-  if (host === "claude-code")
+  if (host === "claude-code") {
     return `claude mcp add --scope user ${SERVER} -- ${cmd}`;
-  if (host === "pi") return `pi mcp add ${SERVER} -- ${cmd}`;
+  }
+  if (host === "pi") {
+    return `pi mcp add ${SERVER} -- ${cmd}`;
+  }
   return `opencode.json: "mcp": { "${SERVER}": { "type": "local", "command": ${JSON.stringify([...ctx.command])}, "enabled": true } }`;
 }
 
 export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
   const cmd = shellLine(ctx.command);
   switch (id) {
-    case "claude-code":
+    case "claude-code": {
       return {
         artefacts: [{ kind: "code", text: hostMcpSnippet("claude-code", ctx) }],
         note: "Not needed with Plannotator's Claude Code plugin, whose mod already writes here.",
@@ -162,7 +167,8 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
           },
         },
       };
-    case "claude-app":
+    }
+    case "claude-app": {
       return {
         artefacts: [
           {
@@ -176,7 +182,8 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
         ],
         note: "Merge it into mcpServers in Claude > Settings > Developer > Edit Config, then quit and reopen Claude. claude.ai connectors cannot reach this computer.",
       };
-    case "codex":
+    }
+    case "codex": {
       return {
         artefacts: [
           { kind: "code", text: `codex mcp add ${SERVER} -- ${cmd}` },
@@ -187,7 +194,8 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
             "in the Codex app: Settings > MCP servers > Add server > STDIO then Restart",
         },
       };
-    case "cursor":
+    }
+    case "cursor": {
       return {
         artefacts: [
           {
@@ -206,7 +214,8 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
           },
         },
       };
-    case "vscode":
+    }
+    case "vscode": {
       return {
         artefacts: [
           {
@@ -224,7 +233,8 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
           },
         },
       };
-    case "windsurf":
+    }
+    case "windsurf": {
       return {
         artefacts: [
           { kind: "code", text: `devin mcp add -s user ${SERVER} -- ${cmd}` },
@@ -239,14 +249,16 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
           },
         },
       };
-    case "gemini":
+    }
+    case "gemini": {
       return {
         artefacts: [
           { kind: "code", text: `gemini mcp add -s user ${SERVER} ${cmd}` },
         ],
         note: "Adds it to Gemini CLI in every project.",
       };
-    case "goose":
+    }
+    case "goose": {
       return {
         artefacts: [
           { kind: "link", label: "Add to Goose", href: gooseInstallLink(ctx) },
@@ -258,12 +270,14 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
           body: { kind: "code", text: cmd },
         },
       };
-    case "amp":
+    }
+    case "amp": {
       return {
         artefacts: [{ kind: "code", text: `amp mcp add ${SERVER} -- ${cmd}` }],
         note: "Run it in a terminal.",
       };
-    case "cline":
+    }
+    case "cline": {
       return {
         artefacts: [
           { kind: "code", text: `cline mcp add ${SERVER} --yes -- ${cmd}` },
@@ -275,12 +289,14 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
           body: { kind: "code", text: mcpServersSnippet(ctx) },
         },
       };
-    case "pi":
+    }
+    case "pi": {
       return {
         artefacts: [{ kind: "code", text: hostMcpSnippet("pi", ctx) }],
         note: "Then run /reload in a running Pi session.",
       };
-    case "opencode":
+    }
+    case "opencode": {
       return {
         artefacts: [
           {
@@ -300,7 +316,8 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
         ],
         note: "Use the project's opencode.json or ~/.config/opencode/opencode.json.",
       };
-    case "zed":
+    }
+    case "zed": {
       return {
         artefacts: [
           {
@@ -316,7 +333,8 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
           summary: "in Zed: Settings > AI > MCP Servers > Add Server",
         },
       };
-    case "kiro":
+    }
+    case "kiro": {
       return {
         artefacts: [
           {
@@ -327,12 +345,14 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
         ],
         note: "Kiro picks it up without a restart.",
       };
-    case "jetbrains":
+    }
+    case "jetbrains": {
       return {
         artefacts: [{ kind: "code", text: mcpServersSnippet(ctx) }],
         note: "Paste it in Settings | Tools | AI Assistant | Model Context Protocol (MCP) > Add.",
       };
-    case "other":
+    }
+    case "other": {
       return {
         artefacts: [
           { kind: "code", label: "Command (stdio)", text: cmd },
@@ -344,5 +364,6 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
         ],
         note: "Prefer the command: the port can change when the Inbox restarts.",
       };
+    }
   }
 }

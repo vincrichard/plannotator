@@ -20,7 +20,7 @@ export interface TrackedAnnotation {
   originalText?: string;
   source?: string;
   inReplyTo?: string;
-  images?: ReadonlyArray<{ path: string }>;
+  images?: readonly { path: string }[];
 }
 
 export interface ChangeEntry {
@@ -97,13 +97,16 @@ export class AnnotationChangeTracker {
 
   /** Accepts a `cursor` string (`w:47`) or a bare number; anything else is null. */
   static parseSince(value: unknown): number | null {
-    if (typeof value === "number" && Number.isFinite(value) && value >= 0)
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
       return Math.floor(value);
+    }
     if (typeof value === "string") {
       const digits = value.startsWith(CURSOR_PREFIX)
         ? value.slice(CURSOR_PREFIX.length)
         : value;
-      if (/^\d+$/.test(digits)) return Number(digits);
+      if (/^\d+$/.test(digits)) {
+        return Number(digits);
+      }
     }
     return null;
   }
@@ -121,8 +124,9 @@ export class AnnotationChangeTracker {
   claimOwn(annotation: TrackedAnnotation): void {
     this.ownHashes.set(annotation.id, hashAnnotation(annotation));
     const entry = this.entries.get(annotation.id);
-    if (entry && entry.hash === this.ownHashes.get(annotation.id))
+    if (entry && entry.hash === this.ownHashes.get(annotation.id)) {
       this.ownSeqs.set(annotation.id, entry.seq);
+    }
   }
 
   /**
@@ -134,7 +138,7 @@ export class AnnotationChangeTracker {
   }
 
   /** One O(n) pass over the current list; assigns seqs and tombstones. */
-  observe(list: ReadonlyArray<TrackedAnnotation>): ObserveDelta {
+  observe(list: readonly TrackedAnnotation[]): ObserveDelta {
     const delta: ObserveDelta = { added: [], changed: [], removed: [] };
     const seen = new Set<string>();
     let touched = false;
@@ -151,13 +155,19 @@ export class AnnotationChangeTracker {
       touched = true;
       this.entries.set(annotation.id, { seq, hash, agent });
       this.tombstones.delete(annotation.id);
-      if (existing) delta.changed.push(annotation.id);
-      else delta.added.push(annotation.id);
-      if (this.ownHashes.get(annotation.id) === hash)
+      if (existing) {
+        delta.changed.push(annotation.id);
+      } else {
+        delta.added.push(annotation.id);
+      }
+      if (this.ownHashes.get(annotation.id) === hash) {
         this.ownSeqs.set(annotation.id, seq);
+      }
     }
     for (const [id, entry] of this.entries) {
-      if (seen.has(id)) continue;
+      if (seen.has(id)) {
+        continue;
+      }
       this.entries.delete(id);
       const seq = ++this.counter;
       touched = true;
@@ -171,8 +181,12 @@ export class AnnotationChangeTracker {
     }
     this.pruneTombstones();
     // A re-added id is a fresh record: forget any agent-removal claim on it.
-    for (const id of seen) this.agentRemoved.delete(id);
-    if (touched) this.lastActivity = this.now();
+    for (const id of seen) {
+      this.agentRemoved.delete(id);
+    }
+    if (touched) {
+      this.lastActivity = this.now();
+    }
     return delta;
   }
 
@@ -182,7 +196,9 @@ export class AnnotationChangeTracker {
   private pruneTombstones(): void {
     while (this.tombstones.size > MAX_TOMBSTONES) {
       const oldest = this.tombstones.keys().next().value;
-      if (oldest === undefined) break;
+      if (oldest === undefined) {
+        break;
+      }
       this.tombstones.delete(oldest);
       this.ownHashes.delete(oldest);
       this.ownSeqs.delete(oldest);
@@ -197,14 +213,20 @@ export class AnnotationChangeTracker {
   /** Whether `id` changed after `since` in a way the agent did not author. */
   isNew(id: string, since: number = this.mark): boolean {
     const entry = this.entries.get(id);
-    if (!entry || entry.seq <= since) return false;
+    if (!entry || entry.seq <= since) {
+      return false;
+    }
     return this.ownSeqs.get(id) !== entry.seq;
   }
 
   /** Ids added or edited after `since`, excluding states the agent wrote. */
   newSince(since: number = this.mark): string[] {
     const ids: string[] = [];
-    for (const [id] of this.entries) if (this.isNew(id, since)) ids.push(id);
+    for (const [id] of this.entries) {
+      if (this.isNew(id, since)) {
+        ids.push(id);
+      }
+    }
     return ids;
   }
 
@@ -212,8 +234,9 @@ export class AnnotationChangeTracker {
   removedSince(since: number = this.mark): Tombstone[] {
     const removed: Tombstone[] = [];
     for (const tombstone of this.tombstones.values()) {
-      if (tombstone.seq > since && !this.agentRemoved.has(tombstone.id))
+      if (tombstone.seq > since && !this.agentRemoved.has(tombstone.id)) {
         removed.push(tombstone);
+      }
     }
     return removed;
   }

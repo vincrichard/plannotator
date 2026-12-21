@@ -46,7 +46,11 @@ export function resolveAtReference(
   exists: (candidate: string) => boolean
 ): string | null {
   const stripped = stripAtPrefix(input);
-  if (exists(stripped)) return stripped;
-  if (stripped !== input && exists(input)) return input;
+  if (exists(stripped)) {
+    return stripped;
+  }
+  if (stripped !== input && exists(input)) {
+    return input;
+  }
   return null;
 }

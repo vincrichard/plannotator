@@ -4,8 +4,8 @@ import {
   PLANNOTATOR_OUTCOME_REVIEW_POSTED,
   plannotatorDecisionHeading,
   plannotatorDecisionSubject,
-  type PlannotatorTarget,
 } from "@plannotator/shared/plannotator-tool";
+import type { PlannotatorTarget } from "@plannotator/shared/plannotator-tool";
 import * as z from "zod";
 
 /** The CLI's host result record (apps/hook/server/host-result.ts), the fields T3 reads. */
@@ -69,8 +69,9 @@ function outcomeOf(record: T3HostResult, surface: string): string {
     typeof count === "number" && count > 0
       ? ` · ${plural(count, "comment", "comments")}`
       : "";
-  if (record.decision === "approved")
+  if (record.decision === "approved") {
     return record.noop ? "Approved" : `Approved with notes${comments}`;
+  }
   return surface === "review"
     ? `Changes requested${comments}`
     : `Feedback${comments}`;

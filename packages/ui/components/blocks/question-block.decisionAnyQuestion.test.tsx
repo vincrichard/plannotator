@@ -19,13 +19,11 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import {
-  indexQuestionBlocks,
-  type IndexedQuestion,
-} from "@plannotator/core/question-block";
-import React, { useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { indexQuestionBlocks } from "@plannotator/core/question-block";
+import type { IndexedQuestion } from "@plannotator/core/question-block";
+import React, { useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { parseMarkdownToBlocks } from "../../utils/parser";
 import { BlockRenderer } from "../block-renderer";
@@ -101,8 +99,8 @@ function Host({
   opened,
   withOpener = true,
 }: {
-  toggles: Array<[string, boolean]>;
-  opened?: Array<[string, HTMLElement]>;
+  toggles: [string, boolean][];
+  opened?: [string, HTMLElement][];
   withOpener?: boolean;
 }) {
   const [state, setState] = useState<Record<string, boolean>>({});
@@ -127,28 +125,31 @@ function Host({
   );
 }
 
-const roots: Array<{ root: Root; host: HTMLDivElement }> = [];
+const roots: { root: Root; host: HTMLDivElement }[] = [];
 
 async function mount(node: React.ReactElement) {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const root = createRoot(host);
   roots.push({ root, host });
-  await act(async () => root.render(node));
+  await act(async () => {
+    root.render(node);
+  });
   return host;
 }
 
 afterEach(async () => {
   for (const { root, host } of roots.splice(0)) {
-    await act(async () => root.unmount());
+    await act(async () => {
+      root.unmount();
+    });
     host.remove();
   }
 });
 
-const cards = (el: HTMLElement) =>
-  Array.from(
-    el.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]")
-  );
+const cards = (el: HTMLElement) => [
+  ...el.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]"),
+];
 const toggle = (card: HTMLElement) =>
   card.querySelector<HTMLButtonElement>(
     "button[data-question-decision-toggle]"
@@ -170,9 +171,9 @@ async function click(el: Element) {
 
 /** Focusable controls in document (tab) order; none of these set tabindex. */
 const tabbables = (el: HTMLElement) =>
-  Array.from(
-    el.querySelectorAll<HTMLElement>("button, input, textarea, a[href]")
-  ).filter(
+  [
+    ...el.querySelectorAll<HTMLElement>("button, input, textarea, a[href]"),
+  ].filter(
     (n) =>
       !(n as HTMLButtonElement).disabled && n.getAttribute("tabindex") !== "-1"
   );
@@ -240,11 +241,11 @@ describe("decision recording on a question without a decision line", () => {
   test.skipIf(!hasDom)(
     "the toggle reports key and next state; on shows the row, off hides it",
     async () => {
-      const toggles: Array<[string, boolean]> = [];
+      const toggles: [string, boolean][] = [];
       const el = await mount(<Host toggles={toggles} withOpener={false} />);
       const plain = cards(el)[0];
-      const key = plain.dataset.questionKey!;
-      const button = toggle(plain)!;
+      const key = plain.dataset.questionKey;
+      const button = toggle(plain);
       expect(button !== null).toBe(true);
       expect(button.getAttribute("aria-pressed")).toBe("false");
       expect(button.style.outlineStyle).toBe("dotted");
@@ -254,14 +255,14 @@ describe("decision recording on a question without a decision line", () => {
       await click(button);
       expect(toggles).toEqual([[key, true]]);
       const on = cards(el)[0];
-      expect(toggle(on)!.getAttribute("aria-pressed")).toBe("true");
-      expect(toggle(on)!.getAttribute("style") === null).toBe(true);
+      expect(toggle(on).getAttribute("aria-pressed")).toBe("true");
+      expect(toggle(on).getAttribute("style") === null).toBe(true);
       expect(decisionRow(on)?.textContent).toContain(
         "Answering this records a decision"
       );
       expect(on.dataset.questionDecisionRecording).toBe("on");
 
-      await click(toggle(on)!);
+      await click(toggle(on));
       expect(toggles[1]).toEqual([key, false]);
       expect(decisionRow(cards(el)[0]) === null).toBe(true);
     }
@@ -293,18 +294,18 @@ describe("the separate opener for the host decision card", () => {
   test.skipIf(!hasDom)(
     "the diamond switches and the words open the card with their own element",
     async () => {
-      const toggles: Array<[string, boolean]> = [];
-      const opened: Array<[string, HTMLElement]> = [];
+      const toggles: [string, boolean][] = [];
+      const opened: [string, HTMLElement][] = [];
       const el = await mount(<Host toggles={toggles} opened={opened} />);
       const flagged = cards(el)[1];
-      const key = flagged.dataset.questionKey!;
-      const sw = toggle(flagged)!;
-      const words = opener(flagged)!;
+      const key = flagged.dataset.questionKey;
+      const sw = toggle(flagged);
+      const words = opener(flagged);
       expect(sw !== null && words !== null).toBe(true);
       // Siblings in one tag, never one inside the other.
       expect(sw.contains(words) || words.contains(sw)).toBe(false);
       expect(sw.parentElement === words.parentElement).toBe(true);
-      expect(sw.parentElement!.hasAttribute("data-question-decision-tag")).toBe(
+      expect(sw.parentElement.hasAttribute("data-question-decision-tag")).toBe(
         true
       );
       expect(sw.getAttribute("aria-pressed")).toBe("true");
@@ -325,14 +326,14 @@ describe("the separate opener for the host decision card", () => {
       // Off: the whole tag draws off, and the words still open the card (the
       // host decides what an off question's card does).
       const off = cards(el)[1];
-      expect(toggle(off)!.parentElement!.style.outlineStyle).toBe("dotted");
+      expect(toggle(off).parentElement.style.outlineStyle).toBe("dotted");
       expect(off.dataset.questionDecisionRecording).toBe("off");
       // The fade is in the color (a color-mix(), which happy-dom drops, so it is
       // checked in Chromium), never `opacity` on the tag: that would also fade
       // the focus ring its switch and words draw.
-      expect(toggle(off)!.parentElement!.style.opacity).toBe("");
+      expect(toggle(off).parentElement.style.opacity).toBe("");
       expect(decisionRow(off) === null).toBe(true);
-      await click(opener(off)!);
+      await click(opener(off));
       expect(opened.length).toBe(2);
     }
   );
@@ -343,11 +344,11 @@ describe("the separate opener for the host decision card", () => {
       const el = await mount(<Host toggles={[]} opened={[]} />);
       const plain = cards(el)[0];
       const order = tabbables(plain);
-      const sw = order.indexOf(toggle(plain)!);
-      const words = order.indexOf(opener(plain)!);
-      expect(sw >= 0 && words >= 0).toBe(true);
+      const sw = order.indexOf(toggle(plain));
+      const words = order.indexOf(opener(plain));
+      expect(sw !== -1 && words !== -1).toBe(true);
       expect(words).toBe(sw + 1);
-      for (const target of [toggle(plain)!, opener(plain)!]) {
+      for (const target of [toggle(plain), opener(plain)]) {
         expect(target.tagName).toBe("BUTTON");
         expect(target.type).toBe("button");
         expect(target.className).toContain("focus-visible:ring-2");
@@ -360,7 +361,7 @@ describe("the separate opener for the host decision card", () => {
   test.skipIf(!hasDom)(
     "without a toggle handler the diamond is not a control; the words still open",
     async () => {
-      const opened: Array<[string, HTMLElement]> = [];
+      const opened: [string, HTMLElement][] = [];
       const el = await mount(
         <Cards
           extra={{
@@ -372,7 +373,7 @@ describe("the separate opener for the host decision card", () => {
       );
       const plain = cards(el)[0];
       expect(toggle(plain) === null).toBe(true);
-      await click(opener(plain)!);
+      await click(opener(plain));
       expect(opened.length).toBe(1);
     }
   );
@@ -380,14 +381,14 @@ describe("the separate opener for the host decision card", () => {
   test.skipIf(!hasDom)(
     "without onOpenDecision the whole tag is the toggle, as in 0.52.0",
     async () => {
-      const toggles: Array<[string, boolean]> = [];
+      const toggles: [string, boolean][] = [];
       const el = await mount(<Host toggles={toggles} withOpener={false} />);
       const flagged = cards(el)[1];
       expect(opener(flagged) === null).toBe(true);
       expect(
         flagged.querySelector("[data-question-decision-tag]") === null
       ).toBe(true);
-      expect(toggle(flagged)!.textContent).toBe("Records a decision");
+      expect(toggle(flagged).textContent).toBe("Records a decision");
     }
   );
 });
@@ -410,7 +411,7 @@ describe("read-only and no-prop cards", () => {
     expect(cards(el)[0].querySelector("button") === null).toBe(true);
 
     // Viewer drops both handlers under readOnly even with an answer handler.
-    const Viewer = viewerModule!.Viewer;
+    const { Viewer } = viewerModule;
     const blocks = parseMarkdownToBlocks(DOC);
     const v = await mount(
       <Viewer
@@ -442,7 +443,7 @@ describe("read-only and no-prop cards", () => {
   test.skipIf(!hasDom)(
     "Viewer threads the opener and per-question state to the cards",
     async () => {
-      const Viewer = viewerModule!.Viewer;
+      const { Viewer } = viewerModule;
       const opened: string[] = [];
       const blocks = parseMarkdownToBlocks(DOC);
       const el = await mount(
@@ -468,8 +469,8 @@ describe("read-only and no-prop cards", () => {
       );
       const plain = cards(el)[0];
       expect(plain.dataset.questionDecisionRecording).toBe("off");
-      await click(opener(plain)!);
-      expect(opened).toEqual([plain.dataset.questionKey!]);
+      await click(opener(plain));
+      expect(opened).toEqual([plain.dataset.questionKey]);
     }
   );
 
@@ -478,7 +479,7 @@ describe("read-only and no-prop cards", () => {
     async () => {
       // useId differs between roots; everything else must match.
       const html = (el: HTMLElement) =>
-        el.innerHTML.replace(
+        el.innerHTML.replaceAll(
           /(q-(?:prompt|context|suggest|note)-|question-)[A-Za-z0-9_«»]+/g,
           "$1#"
         );

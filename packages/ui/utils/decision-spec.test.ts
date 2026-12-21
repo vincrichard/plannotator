@@ -1,19 +1,16 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-  buildDecisionSpec,
-  type DecisionSpec,
-  type DecisionSpecInput,
-} from "./decision-spec";
+import { buildDecisionSpec } from "./decision-spec";
+import type { DecisionSpec, DecisionSpecInput } from "./decision-spec";
 
 /** Every input combination the spec can receive, for the invariant sweeps. */
 function allInputs(): DecisionSpecInput[] {
   const inputs: DecisionSpecInput[] = [];
-  for (const app of ["annotate", "review"] as const)
-    for (const gate of [false, true])
-      for (const hasFeedback of [false, true])
-        for (const approvalNotesSupported of [false, true])
-          for (const count of [0, 1, 3])
+  for (const app of ["annotate", "review"] as const) {
+    for (const gate of [false, true]) {
+      for (const hasFeedback of [false, true]) {
+        for (const approvalNotesSupported of [false, true]) {
+          for (const count of [0, 1, 3]) {
             inputs.push({
               app,
               gate,
@@ -21,6 +18,11 @@ function allInputs(): DecisionSpecInput[] {
               hasFeedback,
               approvalNotesSupported,
             });
+          }
+        }
+      }
+    }
+  }
   return inputs;
 }
 
@@ -230,7 +232,9 @@ describe("buildDecisionSpec invariants", () => {
   // capability advert, no approve-carrying item exists in the approval flows.
   it("approvalNotesSupported: false ⇒ no approve-carrying item anywhere", () => {
     for (const input of allInputs()) {
-      if (input.approvalNotesSupported) continue;
+      if (input.approvalNotesSupported) {
+        continue;
+      }
       const ids = itemIds(buildDecisionSpec(input));
       expect(ids).not.toContain("approve-with-notes");
       expect(ids).not.toContain("note-with-approval");
@@ -243,7 +247,9 @@ describe("buildDecisionSpec invariants", () => {
   // non-gate 'note-with-approval' arm in annotate-decision.ts dead code.
   it("non-gate annotate never emits an approve-carrying item", () => {
     for (const input of allInputs()) {
-      if (input.app !== "annotate" || input.gate) continue;
+      if (input.app !== "annotate" || input.gate) {
+        continue;
+      }
       const ids = itemIds(buildDecisionSpec(input));
       expect(ids).not.toContain("note-with-approval");
       expect(ids).not.toContain("approve-with-notes");
@@ -294,7 +300,9 @@ describe("buildDecisionSpec invariants", () => {
           item.confirm?.confirmText,
         ]),
       ];
-      for (const value of strings) expect(value ?? "").not.toContain("—");
+      for (const value of strings) {
+        expect(value ?? "").not.toContain("—");
+      }
     }
   });
 
@@ -341,7 +349,7 @@ describe("buildDecisionSpec invariants", () => {
     ]);
     const approveWithNotes = zeroGate.items.find(
       (item) => item.id === "approve-with-notes"
-    )!;
+    );
     expect(approveWithNotes.subtitle).not.toContain("0");
     // Without the capability the cell keeps no approve-carrying item.
     const zeroGateNoCap = buildDecisionSpec({
@@ -364,9 +372,9 @@ describe("buildDecisionSpec invariants", () => {
     expect(three.primary.label).toBe("Send Feedback");
     const discard = three.items.find(
       (item) => item.id === "discard-and-finish"
-    )!;
+    );
     expect(discard.label).toContain("3");
-    expect(discard.confirm!.title).toContain("3");
+    expect(discard.confirm.title).toContain("3");
 
     const one = buildDecisionSpec({
       app: "annotate",
@@ -377,7 +385,7 @@ describe("buildDecisionSpec invariants", () => {
     });
     const discardOne = one.items.find(
       (item) => item.id === "discard-and-finish"
-    )!;
+    );
     // The singular form is the data here, not the sentence around it.
     expect(discardOne.label).toContain("1 annotation…");
   });

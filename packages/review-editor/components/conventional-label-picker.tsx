@@ -92,10 +92,14 @@ export const CONVENTIONAL_LABELS: LabelDef[] = [
 
 /** Resolve which labels to show based on user config (null = all defaults; empty array = user cleared all) */
 export function getEnabledLabels(configJson: string | null): LabelDef[] {
-  if (!configJson) return CONVENTIONAL_LABELS;
+  if (!configJson) {
+    return CONVENTIONAL_LABELS;
+  }
   try {
-    const parsed = JSON.parse(configJson) as Array<Record<string, unknown>>;
-    if (!Array.isArray(parsed)) return CONVENTIONAL_LABELS;
+    const parsed = JSON.parse(configJson) as Record<string, unknown>[];
+    if (!Array.isArray(parsed)) {
+      return CONVENTIONAL_LABELS;
+    }
     return parsed.map((cfg) => {
       const builtIn = CONVENTIONAL_LABELS.find((l) => l.label === cfg.label);
       return {
@@ -171,7 +175,9 @@ export const ConventionalLabelPicker: React.FC<
               key={`${idx}-${def.label}`}
               type="button"
               className={`cc-tag cc-tone-${def.tone}${isActive ? " active" : ""}`}
-              onClick={() => handleLabelClick(def.label)}
+              onClick={() => {
+                handleLabelClick(def.label);
+              }}
               title={def.hint}
             >
               {def.display}

@@ -2,7 +2,10 @@ import { describe, it, expect } from "bun:test";
 
 import { renderMarkdownProse } from "./render-markdown-prose";
 
-type El = { type: unknown; props: { children?: unknown } };
+interface El {
+  type: unknown;
+  props: { children?: unknown };
+}
 
 const isElement = (node: unknown): node is El =>
   typeof node === "object" &&
@@ -13,11 +16,18 @@ const isElement = (node: unknown): node is El =>
 /** Flattens a React node tree (as returned by renderMarkdownProse, never
  *  actually mounted) down to its plain text content. */
 function textOf(node: unknown): string {
-  if (node === null || node === undefined || typeof node === "boolean")
+  if (node === null || node === undefined || typeof node === "boolean") {
     return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(textOf).join("");
-  if (isElement(node)) return textOf(node.props.children);
+  }
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(textOf).join("");
+  }
+  if (isElement(node)) {
+    return textOf(node.props.children);
+  }
   return "";
 }
 

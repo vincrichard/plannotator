@@ -32,8 +32,8 @@ import {
   INBOX_ANNOTATION_CURRENT,
   isInboxTextKind,
   readInboxAttachmentKind,
-  type InboxAttachment,
 } from "@plannotator/core/inbox-types";
+import type { InboxAttachment } from "@plannotator/core/inbox-types";
 import {
   checkServerSession,
   INBOX_SERVER_SESSION_MISMATCH_ERROR,
@@ -85,8 +85,9 @@ export function contentDisposition(
   name: string
 ): string {
   const ascii =
-    name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_") || "file";
-  const encoded = encodeURIComponent(name).replace(
+    name.replaceAll(/[^\u0020-\u007E]/g, "_").replaceAll(/["\\]/g, "_") ||
+    "file";
+  const encoded = encodeURIComponent(name).replaceAll(
     /['()*]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
   );
@@ -98,7 +99,9 @@ function handleStream(handle: FileHandle): ReadableStream<Uint8Array> {
   let position = 0;
   let closed = false;
   const close = () => {
-    if (closed) return;
+    if (closed) {
+      return;
+    }
     closed = true;
     void handle.close().catch(() => {});
   };
@@ -169,8 +172,12 @@ type Version = "current" | "sent";
 
 function versionOf(url: URL): Version {
   const value = url.searchParams.get("version");
-  if (value === null || value === "" || value === "current") return "current";
-  if (value === "sent") return "sent";
+  if (value === null || value === "" || value === "current") {
+    return "current";
+  }
+  if (value === "sent") {
+    return "sent";
+  }
   throw new InboxError("validation_error", 'version: "current" or "sent".', {
     field: "version",
   });
@@ -183,7 +190,9 @@ async function readVersion(
   version: Version
 ): Promise<Buffer> {
   const read = await readInboxAttachmentText(store.dir, attachment, version);
-  if (!read.ok) throw new InboxError(read.code, read.message);
+  if (!read.ok) {
+    throw new InboxError(read.code, read.message);
+  }
   return read.bytes;
 }
 
@@ -200,18 +209,20 @@ export function createInboxAttachmentRoutes(
     req: Request
   ): Promise<Record<string, unknown> | Response> => {
     const body = await context.readBody(req);
-    if (checkServerSession(body, serverSession) === "mismatch")
+    if (checkServerSession(body, serverSession) === "mismatch") {
       return json(
         serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
         409
       );
+    }
     return body;
   };
 
   const attachmentOf = (id: string) => {
     const hit = store.attachment(id);
-    if (!hit)
+    if (!hit) {
       throw new InboxError("attachment_not_found", `No attachment ${id}.`);
+    }
     return hit;
   };
 
@@ -223,16 +234,23 @@ export function createInboxAttachmentRoutes(
     const path = url.pathname;
 
     const assets = await htmlAssets.handle(req, url);
-    if (assets) return assets;
+    if (assets) {
+      return assets;
+    }
 
     const threadAttachments =
       /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/attachments$/.exec(path);
     if (threadAttachments) {
-      if (req.method !== "GET") return json({ error: "Use GET." }, 405);
-      if (crossSite(req)) return json(CROSS_SITE_BODY, 403);
-      const threadId = threadAttachments[1]!;
-      if (!store.thread(threadId))
+      if (req.method !== "GET") {
+        return json({ error: "Use GET." }, 405);
+      }
+      if (crossSite(req)) {
+        return json(CROSS_SITE_BODY, 403);
+      }
+      const threadId = threadAttachments[1];
+      if (!store.thread(threadId)) {
         throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+      }
       return json({
         serverSession,
         // A changed large file is judged by its stat here and hashed when it is opened.
@@ -251,13 +269,19 @@ export function createInboxAttachmentRoutes(
       path
     );
     if (view) {
-      if (req.method !== "GET") return json({ error: "Use GET." }, 405);
-      if (crossSite(req)) return json(CROSS_SITE_BODY, 403);
-      const { attachment, message } = attachmentOf(view[1]!);
-      if (!isInboxTextKind(attachment.kind)) throw notText(attachment);
+      if (req.method !== "GET") {
+        return json({ error: "Use GET." }, 405);
+      }
+      if (crossSite(req)) {
+        return json(CROSS_SITE_BODY, 403);
+      }
+      const { attachment, message } = attachmentOf(view[1]);
+      if (!isInboxTextKind(attachment.kind)) {
+        throw notText(attachment);
+      }
       const version = versionOf(url);
       const text = (await readVersion(store, attachment, version)).toString(
-        "utf8"
+        "utf-8"
       );
       return json({
         serverSession,
@@ -277,12 +301,17 @@ export function createInboxAttachmentRoutes(
 
     const raw = /^\/api\/inbox\/attachments\/(att_[A-Za-z0-9]+)$/.exec(path);
     if (raw) {
-      if (req.method !== "GET" && req.method !== "HEAD")
+      if (req.method !== "GET" && req.method !== "HEAD") {
         return json({ error: "Use GET." }, 405);
-      if (crossSite(req)) return json(CROSS_SITE_BODY, 403);
-      const { attachment } = attachmentOf(raw[1]!);
+      }
+      if (crossSite(req)) {
+        return json(CROSS_SITE_BODY, 403);
+      }
+      const { attachment } = attachmentOf(raw[1]);
       // A binary kind is never streamed as text: it has the image and download routes.
-      if (!isInboxTextKind(attachment.kind)) throw notText(attachment);
+      if (!isInboxTextKind(attachment.kind)) {
+        throw notText(attachment);
+      }
       const bytes = await readVersion(store, attachment, versionOf(url));
       return new Response(
         req.method === "HEAD" ? null : new Uint8Array(bytes),
@@ -307,17 +336,21 @@ export function createInboxAttachmentRoutes(
         path
       );
     if (bytesRoute) {
-      if (req.method !== "GET" && req.method !== "HEAD")
+      if (req.method !== "GET" && req.method !== "HEAD") {
         return json({ error: "Use GET." }, 405);
-      if (crossSite(req)) return json(CROSS_SITE_BODY, 403);
-      const { attachment } = attachmentOf(bytesRoute[1]!);
+      }
+      if (crossSite(req)) {
+        return json(CROSS_SITE_BODY, 403);
+      }
+      const { attachment } = attachmentOf(bytesRoute[1]);
       const route = bytesRoute[2] as "image" | "download";
       const kind = readInboxAttachmentKind(attachment.kind);
-      if (route === "image" && kind !== "image")
+      if (route === "image" && kind !== "image") {
         throw new InboxError(
           "attachment_not_image",
           `${attachment.name} is not an image; download it instead.`
         );
+      }
       // The image route's ETag is the hash; a download needs none, so a large file is not read twice.
       const opened = await openInboxAttachmentVersion(
         store.dir,
@@ -325,7 +358,9 @@ export function createInboxAttachmentRoutes(
         versionOf(url),
         { hash: route === "image" ? "always" : "none" }
       );
-      if (!opened.ok) throw new InboxError(opened.code, opened.message);
+      if (!opened.ok) {
+        throw new InboxError(opened.code, opened.message);
+      }
       let contentType: string;
       const extra: Record<string, string> = {};
       if (route === "image") {
@@ -385,7 +420,9 @@ export function createInboxAttachmentRoutes(
 
     // The person's marked-up images (a comment drawn on an image attachment).
     if (path === "/api/inbox/markups") {
-      if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+      if (req.method !== "POST") {
+        return json({ error: "Use POST." }, 405);
+      }
       // The body is the image itself, so the stale-tab guard rides the query.
       const session = url.searchParams.get("serverSession");
       if (
@@ -411,15 +448,19 @@ export function createInboxAttachmentRoutes(
     const markupFile =
       /^\/api\/inbox\/markups\/([0-9a-f]{64}\.(?:png|jpg|webp))$/.exec(path);
     if (markupFile) {
-      if (req.method !== "GET" && req.method !== "HEAD")
+      if (req.method !== "GET" && req.method !== "HEAD") {
         return json({ error: "Use GET." }, 405);
-      if (crossSite(req)) return json(CROSS_SITE_BODY, 403);
-      const markup = readInboxMarkup(store.dir, markupFile[1]!);
-      if (!markup)
+      }
+      if (crossSite(req)) {
+        return json(CROSS_SITE_BODY, 403);
+      }
+      const markup = readInboxMarkup(store.dir, markupFile[1]);
+      if (!markup) {
         return json(
           { error: "No such markup.", code: "markup_not_found" },
           404
         );
+      }
       return new Response(
         req.method === "HEAD" ? null : new Uint8Array(markup.bytes),
         {
@@ -435,9 +476,13 @@ export function createInboxAttachmentRoutes(
     }
 
     if (path === "/api/inbox/annotations") {
-      if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+      if (req.method !== "POST") {
+        return json({ error: "Use POST." }, 405);
+      }
       const body = await guardedBody(req);
-      if (body instanceof Response) return body;
+      if (body instanceof Response) {
+        return body;
+      }
       const record = store.saveAnnotation({
         attachment_id:
           typeof body.attachment_id === "string" ? body.attachment_id : "",
@@ -455,12 +500,16 @@ export function createInboxAttachmentRoutes(
         path
       );
     if (guideAnnotation) {
-      if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+      if (req.method !== "POST") {
+        return json({ error: "Use POST." }, 405);
+      }
       const body = await guardedBody(req);
-      if (body instanceof Response) return body;
+      if (body instanceof Response) {
+        return body;
+      }
       return json({
         annotation: store.saveGuideAnnotation(
-          guideAnnotation[1]!,
+          guideAnnotation[1],
           body.annotation
         ),
       });
@@ -469,29 +518,41 @@ export function createInboxAttachmentRoutes(
     const remove =
       /^\/api\/inbox\/annotations\/([A-Za-z0-9_.:-]+)\/remove$/.exec(path);
     if (remove) {
-      if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+      if (req.method !== "POST") {
+        return json({ error: "Use POST." }, 405);
+      }
       const body = await guardedBody(req);
-      if (body instanceof Response) return body;
-      return json({ annotation: store.removeAnnotation(remove[1]!) });
+      if (body instanceof Response) {
+        return body;
+      }
+      return json({ annotation: store.removeAnnotation(remove[1]) });
     }
 
     const deleteThread =
       /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/delete$/.exec(path);
     if (deleteThread) {
-      if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+      if (req.method !== "POST") {
+        return json({ error: "Use POST." }, 405);
+      }
       const body = await guardedBody(req);
-      if (body instanceof Response) return body;
-      store.deleteThread(deleteThread[1]!);
+      if (body instanceof Response) {
+        return body;
+      }
+      store.deleteThread(deleteThread[1]);
       return json({ ok: true, store: store.diskUsage() });
     }
 
     const deleteProject =
       /^\/api\/inbox\/projects\/(prj_[A-Za-z0-9]+)\/delete$/.exec(path);
     if (deleteProject) {
-      if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+      if (req.method !== "POST") {
+        return json({ error: "Use POST." }, 405);
+      }
       const body = await guardedBody(req);
-      if (body instanceof Response) return body;
-      store.deleteProject(deleteProject[1]!);
+      if (body instanceof Response) {
+        return body;
+      }
+      store.deleteProject(deleteProject[1]);
       return json({ ok: true, store: store.diskUsage() });
     }
 

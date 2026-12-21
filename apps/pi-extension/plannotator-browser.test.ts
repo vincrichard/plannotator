@@ -25,8 +25,11 @@ import {
 
 afterAll(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
   }
 });
 
@@ -73,13 +76,21 @@ describe("browser URL notification", () => {
 
       expect(notifications).toEqual(["[Plannotator] http://localhost:4321"]);
     } finally {
-      if (previousRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-      else process.env.PLANNOTATOR_REMOTE = previousRemote;
-      if (previousPlannotatorBrowser === undefined)
+      if (previousRemote === undefined) {
+        delete process.env.PLANNOTATOR_REMOTE;
+      } else {
+        process.env.PLANNOTATOR_REMOTE = previousRemote;
+      }
+      if (previousPlannotatorBrowser === undefined) {
         delete process.env.PLANNOTATOR_BROWSER;
-      else process.env.PLANNOTATOR_BROWSER = previousPlannotatorBrowser;
-      if (previousBrowser === undefined) delete process.env.BROWSER;
-      else process.env.BROWSER = previousBrowser;
+      } else {
+        process.env.PLANNOTATOR_BROWSER = previousPlannotatorBrowser;
+      }
+      if (previousBrowser === undefined) {
+        delete process.env.BROWSER;
+      } else {
+        process.env.BROWSER = previousBrowser;
+      }
     }
   });
 });
@@ -184,7 +195,9 @@ describe("browser session cleanup", () => {
     // Every prior test stopped its sessions, so the registry must be empty;
     // a leaked entry here would make the no-op claim vacuous.
     expect(getActiveBrowserSessionCount()).toBe(0);
-    expect(() => stopAllBrowserDecisionSessions()).not.toThrow();
+    expect(() => {
+      stopAllBrowserDecisionSessions();
+    }).not.toThrow();
     expect(getActiveBrowserSessionCount()).toBe(0);
   });
 

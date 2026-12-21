@@ -13,15 +13,19 @@ export const COMPACT_TOUCH_LAYOUT_MEDIA_QUERY = `(max-width: ${COMPACT_TOUCH_LAY
 
 export function useIsMobile(breakpoint = 768): boolean {
   const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth < breakpoint : false
+    typeof window === "undefined" ? false : window.innerWidth < breakpoint
   );
 
   useEffect(() => {
     const mql = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
-    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    const onChange = (e: MediaQueryListEvent) => {
+      setIsMobile(e.matches);
+    };
     mql.addEventListener("change", onChange);
     setIsMobile(mql.matches);
-    return () => mql.removeEventListener("change", onChange);
+    return () => {
+      mql.removeEventListener("change", onChange);
+    };
   }, [breakpoint]);
 
   return isMobile;
@@ -47,7 +51,9 @@ export function useCompactTouchLayout(): boolean {
 
     mediaQuery.addEventListener("change", onChange);
     setIsCompactTouchLayout(mediaQuery.matches);
-    return () => mediaQuery.removeEventListener("change", onChange);
+    return () => {
+      mediaQuery.removeEventListener("change", onChange);
+    };
   }, []);
 
   return isCompactTouchLayout;

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 
 import {
   addScrollViewportListener,
@@ -10,8 +11,10 @@ import type { VimHudCommand } from "../utils/vim-hud";
 import {
   createRangeBetweenTextPositions,
   resolveTextPosition,
-  type VimRestorableState,
-  type VimSelectionState,
+} from "../utils/vim-navigation";
+import type {
+  VimRestorableState,
+  VimSelectionState,
 } from "../utils/vim-navigation";
 import { getVimReticleLabel } from "../utils/vim-reticle";
 
@@ -38,7 +41,9 @@ export interface VimTargetReticleProps {
 }
 
 function effectiveState(state: VimSelectionState): VimRestorableState | null {
-  if (state.phase === "inactive") return null;
+  if (state.phase === "inactive") {
+    return null;
+  }
   return state.phase === "action" ? state.returnTo : state;
 }
 
@@ -46,7 +51,7 @@ function getRangeRect(range: Range): DOMRect | null {
   let rects: DOMRect[] = [];
   if (typeof range.getClientRects === "function") {
     try {
-      rects = Array.from(range.getClientRects());
+      rects = [...range.getClientRects()];
     } catch {
       rects = [];
     }
@@ -55,7 +60,9 @@ function getRangeRect(range: Range): DOMRect | null {
     (rect) => rect.width > 0 || rect.height > 0
   );
   if (visibleRects.length === 0) {
-    if (typeof range.getBoundingClientRect !== "function") return null;
+    if (typeof range.getBoundingClientRect !== "function") {
+      return null;
+    }
     try {
       return range.getBoundingClientRect();
     } catch {
@@ -72,7 +79,9 @@ function getRangeRect(range: Range): DOMRect | null {
 
 function getNativeSelectionRect(container: HTMLElement): DOMRect | null {
   const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0) return null;
+  if (!selection || selection.rangeCount === 0) {
+    return null;
+  }
   const range = selection.getRangeAt(0);
   if (
     !container.contains(range.startContainer) ||
@@ -106,12 +115,16 @@ function getTargetRect(
   }
 
   const point = resolveTextPosition(container, state.cursor);
-  if (!point) return null;
+  if (!point) {
+    return null;
+  }
   const range = document.createRange();
   range.setStart(point.node, point.offset);
   range.collapse(true);
   const rect = getRangeRect(range);
-  if (!rect) return null;
+  if (!rect) {
+    return null;
+  }
 
   const parent = point.node.parentElement;
   const lineHeight = parent
@@ -223,7 +236,9 @@ export function VimTargetReticle({
         ? null
         : new ResizeObserver(scheduleUpdate);
     resizeObserver?.observe(container);
-    if (target?.element) resizeObserver?.observe(target.element);
+    if (target?.element) {
+      resizeObserver?.observe(target.element);
+    }
     return () => {
       cancelAnimationFrame(rafRef.current);
       window.removeEventListener("resize", scheduleUpdate);
@@ -232,7 +247,9 @@ export function VimTargetReticle({
     };
   }, [containerRef, restoredState, scrollViewport, target]);
 
-  if (!position || !restoredState) return null;
+  if (!position || !restoredState) {
+    return null;
+  }
 
   const label = getVimReticleLabel(restoredState, target, command);
   const cornerRight = Math.max(0, position.width - CORNER_SIZE);

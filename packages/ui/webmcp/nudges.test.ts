@@ -7,7 +7,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { AnnotationChangeTracker, BROWSER_AGENT_SOURCE } from "./changes";
-import { MAX_NUDGE_IDS, buildNudges, type NudgeSnapshot } from "./nudges";
+import { MAX_NUDGE_IDS, buildNudges } from "./nudges";
+import type { NudgeSnapshot } from "./nudges";
 import type { NudgeCode } from "./toolset";
 
 const toolName = (bare: string) => `plannotator.${bare}`;
@@ -210,7 +211,7 @@ describe("buildNudges", () => {
     expect(
       codes(
         buildNudges(
-          quiet({ otherDocuments: [{ ...docs[0]!, newSinceLastRead: 0 }] }),
+          quiet({ otherDocuments: [{ ...docs[0], newSinceLastRead: 0 }] }),
           new AnnotationChangeTracker(),
           toolName
         )
@@ -220,13 +221,13 @@ describe("buildNudges", () => {
 
   test("truncated carries the continuation call with the original section args", () => {
     const nudges = buildNudges(
-      quiet({ truncated: { nextOffset: 16000, args: { section: "goal" } } }),
+      quiet({ truncated: { nextOffset: 16_000, args: { section: "goal" } } }),
       new AnnotationChangeTracker(),
       toolName
     );
     expect(nudges[0]?.action).toEqual({
       tool: "plannotator.read_document",
-      args: { section: "goal", offset: 16000 },
+      args: { section: "goal", offset: 16_000 },
     });
   });
 

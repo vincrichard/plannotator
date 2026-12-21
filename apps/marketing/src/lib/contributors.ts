@@ -1,7 +1,11 @@
 // Fetches contributors, issue authors, and discussion participants from GitHub.
 // Caches the result in-process so it only fetches once per build / dev session.
 
-type Person = { login: string; avatarUrl: string; url: string };
+interface Person {
+  login: string;
+  avatarUrl: string;
+  url: string;
+}
 
 export interface Contributors {
   authors: Person[];
@@ -16,7 +20,7 @@ const NOREPLY_LOGIN_RE = /^([^@]+)@users\.noreply\.github\.com$/;
 
 async function fetchJSON(url: string, headers: Record<string, string>) {
   const res = await fetch(url, { headers });
-  return res.ok ? res.json() : null;
+  return res.ok ? await res.json() : null;
 }
 
 async function fetchGraphQL(token: string, query: string) {
@@ -28,18 +32,22 @@ async function fetchGraphQL(token: string, query: string) {
     },
     body: JSON.stringify({ query }),
   });
-  return res.ok ? res.json() : null;
+  return res.ok ? await res.json() : null;
 }
 
 export async function getContributors(): Promise<Contributors> {
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
 
   const authors = new Map<string, Person>();
   const headers: Record<string, string> = {
     Accept: "application/vnd.github.v3+json",
   };
   const token = import.meta.env.GITHUB_TOKEN || process.env.GITHUB_TOKEN;
-  if (token) headers["Authorization"] = `bearer ${token}`;
+  if (token) {
+    headers.Authorization = `bearer ${token}`;
+  }
 
   // REST /contributors covers the full commit history.
   try {
@@ -89,7 +97,9 @@ export async function getContributors(): Promise<Contributors> {
         );
         const history =
           json?.data?.repository?.defaultBranchRef?.target?.history;
-        if (!history) break;
+        if (!history) {
+          break;
+        }
         for (const node of history.nodes || []) {
           const message: string = node?.message || "";
           for (const match of message.matchAll(COAUTHOR_RE)) {
@@ -155,11 +165,15 @@ export async function getContributors(): Promise<Contributors> {
       const repo = json?.data?.repository;
       for (const node of repo?.issues?.nodes || []) {
         const u = node?.author;
-        if (u?.login && !authors.has(u.login)) community.set(u.login, u);
+        if (u?.login && !authors.has(u.login)) {
+          community.set(u.login, u);
+        }
       }
       for (const node of repo?.discussions?.nodes || []) {
         const u = node?.author;
-        if (u?.login && !authors.has(u.login)) community.set(u.login, u);
+        if (u?.login && !authors.has(u.login)) {
+          community.set(u.login, u);
+        }
       }
     } catch {}
   }

@@ -25,16 +25,20 @@ interface MessagesBrowserProps {
 const PREVIEW_MAX_CHARS = 140;
 
 function previewText(text: string): string {
-  const normalized = text.replace(/\s+/g, " ").trim();
+  const normalized = text.replaceAll(/\s+/g, " ").trim();
   return normalized.length > PREVIEW_MAX_CHARS
-    ? normalized.slice(0, PREVIEW_MAX_CHARS).trimEnd() + "…"
+    ? `${normalized.slice(0, PREVIEW_MAX_CHARS).trimEnd()}…`
     : normalized;
 }
 
 function formatTimestamp(ts?: string): string | null {
-  if (!ts) return null;
+  if (!ts) {
+    return null;
+  }
   const d = new Date(ts);
-  if (Number.isNaN(d.getTime())) return null;
+  if (Number.isNaN(d.getTime())) {
+    return null;
+  }
   return d.toLocaleString([], {
     hour: "2-digit",
     minute: "2-digit",
@@ -71,7 +75,9 @@ export const MessagesBrowser: React.FC<MessagesBrowserProps> = ({
           return (
             <button
               key={msg.messageId}
-              onClick={() => onSelect(msg.messageId)}
+              onClick={() => {
+                onSelect(msg.messageId);
+              }}
               className={`flex w-full items-start gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors ${
                 isSelected
                   ? "bg-primary/10 text-primary border-primary/30 border"

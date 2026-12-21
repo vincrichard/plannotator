@@ -39,7 +39,9 @@ function testFiles(dir: string, out: string[] = []): string[] {
     return out;
   }
   for (const entry of entries) {
-    if (SKIP_DIRS.has(entry)) continue;
+    if (SKIP_DIRS.has(entry)) {
+      continue;
+    }
     const full = join(dir, entry);
     let stats;
     try {
@@ -47,8 +49,11 @@ function testFiles(dir: string, out: string[] = []): string[] {
     } catch {
       continue;
     }
-    if (stats.isDirectory()) testFiles(full, out);
-    else if (/\.test\.tsx?$/.test(entry)) out.push(relative(repoRoot, full));
+    if (stats.isDirectory()) {
+      testFiles(full, out);
+    } else if (/\.test\.tsx?$/.test(entry)) {
+      out.push(relative(repoRoot, full));
+    }
   }
   return out;
 }
@@ -60,20 +65,24 @@ function testFiles(dir: string, out: string[] = []): string[] {
  * too — that comment is the author saying the file needs the flag.
  */
 function isDomGated(source: string): boolean {
-  if (/\b(describe|test|it)\.(if|skipIf)\(!?hasDom\)/.test(source)) return true;
-  return /DOM_TESTS/.test(source);
+  if (/\b(describe|test|it)\.(if|skipIf)\(!?hasDom\)/.test(source)) {
+    return true;
+  }
+  return source.includes("DOM_TESTS");
 }
 
 describe("DOM test allowlist", () => {
   test("every DOM-gated test file is named in a DOM_TESTS step of the CI workflow", () => {
-    const workflow = readFileSync(join(repoRoot, WORKFLOW), "utf8");
+    const workflow = readFileSync(join(repoRoot, WORKFLOW), "utf-8");
     const listed = new Set(workflow.match(/[\w./-]+\.test\.tsx?/g) ?? []);
 
     const gated = SEARCH_ROOTS.flatMap((root) =>
       testFiles(join(repoRoot, root))
     )
       .filter((file) => file !== SELF)
-      .filter((file) => isDomGated(readFileSync(join(repoRoot, file), "utf8")));
+      .filter((file) =>
+        isDomGated(readFileSync(join(repoRoot, file), "utf-8"))
+      );
 
     // Sanity: a matcher that silently stopped matching would make this test
     // pass forever. The repo has well over a hundred DOM-gated files.

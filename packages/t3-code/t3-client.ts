@@ -97,12 +97,16 @@ export interface T3Rpc {
  * longer knows the MCP session (404). Safe to retry once on a fresh session.
  */
 function isSessionRefusal(error: unknown): boolean {
-  if (error instanceof UnauthorizedError) return true;
+  if (error instanceof UnauthorizedError) {
+    return true;
+  }
   const status =
     (error as { status?: unknown; data?: { status?: unknown } } | null)
       ?.status ??
     (error as { data?: { status?: unknown } } | null)?.data?.status;
-  if (status === 401 || status === 404) return true;
+  if (status === 401 || status === 404) {
+    return true;
+  }
   const message = error instanceof Error ? error.message : "";
   return /\b401\b|unauthorized|session not found/i.test(message);
 }
@@ -153,7 +157,9 @@ export class T3Client implements T3Rpc {
         { signal, timeout: 60_000 }
       );
     } catch (error) {
-      if (signal?.aborted || !isSessionRefusal(error)) throw error;
+      if (signal?.aborted || !isSessionRefusal(error)) {
+        throw error;
+      }
       // After a new login the old MCP session may be refused; open a new one.
       const previous = this.client;
       this.client = await openClient(this.url, this.token);
@@ -167,9 +173,12 @@ export class T3Client implements T3Rpc {
       .filter((block) => block.type === "text")
       .map((block) => block.text)
       .join("\n");
-    if (result.isError)
-      throw new Error(`T3 ${name}: ${text || "request refused"}`);
-    if (result.structuredContent) return result.structuredContent;
+    if (result.isError) {
+      throw new TypeError(`T3 ${name}: ${text || "request refused"}`);
+    }
+    if (result.structuredContent) {
+      return result.structuredContent;
+    }
     try {
       return JSON.parse(text) as unknown;
     } catch {
@@ -187,8 +196,9 @@ export class T3Thread {
     readonly rpc: T3Rpc,
     readonly id: string
   ) {
-    if (!id.trim() || id.length > 256 || /[\s\u0000-\u001f]/.test(id))
+    if (!id.trim() || id.length > 256 || /[\s\u0000-\u001F]/.test(id)) {
       throw new Error("An explicit T3 thread ID is required.");
+    }
   }
 
   async read(
@@ -209,10 +219,11 @@ export class T3Thread {
         signal
       )
     );
-    if (result.thread.threadId !== this.id)
+    if (result.thread.threadId !== this.id) {
       throw new Error(
         "T3 returned a different thread; the connection was refused."
       );
+    }
     return result;
   }
 
@@ -221,8 +232,9 @@ export class T3Thread {
     requestId: string,
     signal?: AbortSignal
   ): Promise<T3SentMessage> {
-    if (!text.trim() || text.length > 120_000)
+    if (!text.trim() || text.length > 120_000) {
       throw new Error("T3 messages must contain 1–120,000 characters.");
+    }
     const result = sentMessage.parse(
       await this.rpc.call(
         "t3_thread_send",
@@ -239,8 +251,9 @@ export class T3Thread {
       result.threadId !== this.id ||
       result.delivery === "steered" ||
       result.delivery === "restarted"
-    )
+    ) {
       throw new Error("T3 did not queue the message into the selected thread.");
+    }
     return result;
   }
 
@@ -258,8 +271,9 @@ export class T3Thread {
           signal
         )
       );
-    if (result.threadId !== this.id || result.runId !== runId)
+    if (result.threadId !== this.id || result.runId !== runId) {
       throw new Error("T3 returned a different question run.");
+    }
     return result.status;
   }
 
@@ -273,12 +287,14 @@ export class T3Thread {
     );
     const result = { ...page, items: [...page.items] };
     for (let count = 0; page.hasMore; count++) {
-      if (count >= 100 || page.nextPosition === null)
+      if (count >= 100 || page.nextPosition === null) {
         throw new Error("T3 timeline pagination did not settle.");
+      }
       const cursor = page.nextPosition;
       page = await this.read({ afterPosition: cursor }, signal);
-      if (page.hasMore && page.nextPosition === cursor)
+      if (page.hasMore && page.nextPosition === cursor) {
         throw new Error("T3 timeline cursor did not advance.");
+      }
       result.items.push(...page.items);
     }
     return result;
@@ -288,8 +304,9 @@ export class T3Thread {
     let text = item.text ?? "";
     let current = item;
     while (current.textTruncated) {
-      if (current.nextTextOffset == null || text.length > 2_000_000)
+      if (current.nextTextOffset == null || text.length > 2_000_000) {
         throw new Error("T3 answer exceeds the supported read limit.");
+      }
       const offset = current.nextTextOffset;
       const page = await this.read(
         { itemId: item.itemId, textOffset: offset },
@@ -300,8 +317,9 @@ export class T3Thread {
         !next ||
         (next.textTruncated &&
           (next.nextTextOffset == null || next.nextTextOffset <= offset))
-      )
+      ) {
         throw new Error("T3 truncated answer cursor did not advance.");
+      }
       text += next.text ?? "";
       current = next;
     }
@@ -319,7 +337,10 @@ export const T3_TERMINAL = new Set([
 
 export function pause(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason);
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
     const timer = setTimeout(done, ms);
     function done() {
       signal?.removeEventListener("abort", abort);

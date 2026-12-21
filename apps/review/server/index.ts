@@ -24,6 +24,7 @@ import { $ } from "bun";
 // Embed the built HTML at compile time
 // @ts-ignore - Bun import attribute for text
 import indexHtml from "../dist/index.html" with { type: "text" };
+
 const htmlContent = indexHtml as unknown as string;
 
 // Parse CLI arguments
@@ -49,8 +50,8 @@ let rawPatch = "";
 try {
   const result = await $`${diffCommand}`.quiet();
   rawPatch = result.text();
-} catch (err) {
-  console.error("Failed to get git diff:", err);
+} catch (error) {
+  console.error("Failed to get git diff:", error);
   process.exit(1);
 }
 

@@ -5,10 +5,15 @@
  * Self-hosted instances are supported via the --hostname flag.
  */
 
-import { mkdirSync, writeFileSync } from "fs";
-import { join } from "path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { getPlannotatorDataDir } from "./data-dir";
+import {
+  decodeBase64Bytes,
+  encodeApiFilePath,
+  isNotFoundCommandFailure,
+} from "./pr-types";
 import type {
   PRRuntime,
   PRMetadata,
@@ -18,12 +23,7 @@ import type {
   PRReviewAction,
   PRReviewSubmissionResult,
   CommandResult,
-} from "./pr-types";
-import {
-  decodeBase64Bytes,
-  encodeApiFilePath,
-  isNotFoundCommandFailure,
-  type PRFileBytesResult,
+  PRFileBytesResult,
 } from "./pr-types";
 
 // GitLab-specific MRRef shape (used internally)
@@ -121,7 +121,7 @@ export async function checkGlAuth(
   const result = await runtime.runCommand("glab", args);
   if (result.exitCode !== 0) {
     const stderr = result.stderr.trim();
-    const hostHint = host !== "gitlab.com" ? ` --hostname ${host}` : "";
+    const hostHint = host === "gitlab.com" ? "" : ` --hostname ${host}`;
     throw new Error(
       `GitLab CLI not authenticated. Run \`glab auth login${hostHint}\` first.\n${stderr}`
     );
@@ -159,8 +159,12 @@ export async function getGlUser(
  * reliable withheld signal — empty adds/deletes/renames stay exempt.
  */
 function entryMissingContent(d: GitLabDiffEntry): boolean {
-  if (d.diff.trim() !== "") return false;
-  if (d.too_large || d.collapsed) return true;
+  if (d.diff.trim() !== "") {
+    return false;
+  }
+  if (d.too_large || d.collapsed) {
+    return true;
+  }
   // == null catches both absent (old GitLab) and explicit null (GitLab emits
   // null for unknown on sibling fields like generated_file) — either way the
   // flags are inconclusive and the heuristic must decide.
@@ -308,8 +312,12 @@ export async function fetchGlMR(
  * Conservative on purpose — better to miss a bot than hide a real person.
  */
 function isGitlabBot(user: any): boolean {
-  if (!user) return false;
-  if (user.bot === true) return true;
+  if (!user) {
+    return false;
+  }
+  if (user.bot === true) {
+    return true;
+  }
   const name = String(user.username ?? "").toLowerCase();
   return (
     /^(project|group)_\d+_bot/.test(name) ||
@@ -366,7 +374,9 @@ export async function fetchGlMRContext(
   // resolve against our local server, not the GitLab host, so make it absolute.
   const resolveAvatar = (v: unknown): string | undefined => {
     const s = str(v);
-    if (!s) return undefined;
+    if (!s) {
+      return undefined;
+    }
     return s.startsWith("/") ? `https://${ref.host}${s}` : s;
   };
 
@@ -397,7 +407,9 @@ export async function fetchGlMRContext(
     (typeof mr.title === "string" && /^(Draft:|WIP:)/i.test(mr.title));
 
   const labels = arr(mr.labels).map((l: any) => {
-    if (typeof l === "string") return { name: l, color: "" };
+    if (typeof l === "string") {
+      return { name: l, color: "" };
+    }
     return { name: str(l?.name), color: str(l?.color) };
   });
 
@@ -447,8 +459,9 @@ export async function fetchGlMRContext(
           if (
             !isRecord(rawDiscussion) ||
             rawDiscussion.individual_note === true
-          )
+          ) {
             continue;
+          }
           const rawDiscussionNotes = Array.isArray(rawDiscussion.notes)
             ? rawDiscussion.notes.filter(isRecord)
             : [];
@@ -461,8 +474,9 @@ export async function fetchGlMRContext(
           const resolvableNotes = visibleNotes.filter(
             (note) => note.resolvable === true
           );
-          if (positionNote === undefined && resolvableNotes.length === 0)
+          if (positionNote === undefined && resolvableNotes.length === 0) {
             continue;
+          }
 
           const position =
             positionNote && isRecord(positionNote.position)
@@ -484,7 +498,9 @@ export async function fetchGlMRContext(
             : null;
           const comments = visibleNotes.map((note) => {
             const id = stringValue(note.id);
-            if (id !== "") discussionNoteIds.add(id);
+            if (id !== "") {
+              discussionNoteIds.add(id);
+            }
             const author = isRecord(note.author) ? note.author : null;
             const avatarUrl = resolveAvatar(author?.avatar_url);
             const fallbackUrl = `${str(mr.web_url)}#note_${id}`;
@@ -498,7 +514,9 @@ export async function fetchGlMRContext(
               url: str(note.web_url) || fallbackUrl,
             };
           });
-          if (comments.length === 0) continue;
+          if (comments.length === 0) {
+            continue;
+          }
 
           reviewThreads.push({
             id: stringValue(rawDiscussion.id),
@@ -513,7 +531,7 @@ export async function fetchGlMRContext(
             line: newLine ?? oldLine,
             startLine: startNewLine ?? startOldLine,
             diffSide:
-              newLine !== null ? "RIGHT" : oldLine !== null ? "LEFT" : null,
+              newLine === null ? (oldLine === null ? null : "LEFT") : "RIGHT",
             comments,
           });
         }
@@ -529,9 +547,13 @@ export async function fetchGlMRContext(
     try {
       const rawNotes = parsePaginatedArray<unknown>(notesResult.stdout);
       for (const rawNote of rawNotes) {
-        if (!isRecord(rawNote)) continue;
+        if (!isRecord(rawNote)) {
+          continue;
+        }
         const id = stringValue(rawNote.id);
-        if (rawNote.system === true || discussionNoteIds.has(id)) continue;
+        if (rawNote.system === true || discussionNoteIds.has(id)) {
+          continue;
+        }
         const author = isRecord(rawNote.author) ? rawNote.author : null;
         const avatarUrl = resolveAvatar(author?.avatar_url);
         notes.push({
@@ -564,7 +586,9 @@ export async function fetchGlMRContext(
 
       for (const a of approvedBy) {
         const user = (a as any)?.user;
-        if (!user) continue;
+        if (!user) {
+          continue;
+        }
         const avatarUrl = resolveAvatar(user.avatar_url);
         reviews.push({
           id: String(user.id ?? ""),
@@ -699,7 +723,9 @@ export async function fetchGlFileContent(
     )
   );
 
-  if (result.exitCode !== 0) return null;
+  if (result.exitCode !== 0) {
+    return null;
+  }
 
   // GitLab returns raw file content (no base64 encoding)
   return result.stdout;
@@ -728,7 +754,9 @@ export async function fetchGlFileBytes(
     )
   );
   if (result.exitCode !== 0) {
-    if (isNotFoundCommandFailure(result.stderr)) return { kind: "missing" };
+    if (isNotFoundCommandFailure(result.stderr)) {
+      return { kind: "missing" };
+    }
     throw new Error(
       `GitLab files API failed: ${result.stderr.trim() || `exit ${result.exitCode}`}`
     );
@@ -739,10 +767,15 @@ export async function fetchGlFileBytes(
     content?: string;
     blob_id?: string;
   };
-  if (typeof body.size !== "number") return { kind: "missing" };
-  if (body.size > maxBytes) return { kind: "too-large", size: body.size };
-  if (body.encoding !== "base64" || typeof body.content !== "string")
+  if (typeof body.size !== "number") {
     return { kind: "missing" };
+  }
+  if (body.size > maxBytes) {
+    return { kind: "too-large", size: body.size };
+  }
+  if (body.encoding !== "base64" || typeof body.content !== "string") {
+    return { kind: "missing" };
+  }
   const etag = body.blob_id ? `"${body.blob_id}"` : undefined;
   return {
     kind: "ok",
@@ -876,14 +909,20 @@ export async function submitGlMRReview(
             const startEntry: Record<string, unknown> = {
               type: startIsOld ? "old" : "new",
             };
-            if (startIsOld) startEntry.old_line = comment.start_line;
-            else startEntry.new_line = comment.start_line;
+            if (startIsOld) {
+              startEntry.old_line = comment.start_line;
+            } else {
+              startEntry.new_line = comment.start_line;
+            }
 
             const endEntry: Record<string, unknown> = {
               type: isOldSide ? "old" : "new",
             };
-            if (isOldSide) endEntry.old_line = comment.line;
-            else endEntry.new_line = comment.line;
+            if (isOldSide) {
+              endEntry.old_line = comment.line;
+            } else {
+              endEntry.new_line = comment.line;
+            }
 
             position.line_range = { start: startEntry, end: endEntry };
           }
@@ -935,7 +974,7 @@ export async function submitGlMRReview(
       try {
         const dir = join(getPlannotatorDataDir(), "failed-comments");
         mkdirSync(dir, { recursive: true });
-        const slug = `${ref.host}-${ref.projectPath.replace(/\//g, "_")}-mr${ref.iid}-${Date.now()}`;
+        const slug = `${ref.host}-${ref.projectPath.replaceAll("/", "_")}-mr${ref.iid}-${Date.now()}`;
         savedTo = join(dir, `${slug}.json`);
         writeFileSync(
           savedTo,
@@ -945,9 +984,9 @@ export async function submitGlMRReview(
             2
           )
         );
-      } catch (writeErr) {
+      } catch (error) {
         console.error(
-          `[plannotator] Failed to persist unposted comments: ${writeErr instanceof Error ? writeErr.message : String(writeErr)}`
+          `[plannotator] Failed to persist unposted comments: ${error instanceof Error ? error.message : String(error)}`
         );
       }
       recoveryFile = savedTo ?? undefined;
@@ -988,15 +1027,15 @@ export async function submitGlMRReview(
         ]),
         "{}"
       );
-      if (approveResult.exitCode !== 0) {
+      if (approveResult.exitCode === 0) {
+        approval = "succeeded";
+      } else {
         const msg =
           approveResult.stderr.trim() ||
           approveResult.stdout.trim() ||
           `exit code ${approveResult.exitCode}`;
         approval = "failed";
         approvalError = `Failed to approve MR: ${msg}`;
-      } else {
-        approval = "succeeded";
       }
     } catch (error) {
       approval = "failed";

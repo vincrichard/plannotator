@@ -1,11 +1,5 @@
-import React, {
-  useState,
-  useMemo,
-  useRef,
-  useCallback,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import React, { useState, useMemo, useRef, useCallback } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { Popover, PopoverTrigger, PopoverContent } from "./popover";
 
@@ -73,7 +67,9 @@ export function SearchableSelect<T extends { id: string }>({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       const len = filtered.length;
-      if (len === 0) return;
+      if (len === 0) {
+        return;
+      }
 
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -152,7 +148,9 @@ export function SearchableSelect<T extends { id: string }>({
                   onSelect(item);
                   handleOpenChange(false);
                 }}
-                onMouseEnter={() => setFocusedIndex(i)}
+                onMouseEnter={() => {
+                  setFocusedIndex(i);
+                }}
                 className={`w-full px-3 py-1.5 text-left text-xs transition-colors ${
                   focusedIndex === i ? "bg-muted/50" : "hover:bg-muted/40"
                 }`}

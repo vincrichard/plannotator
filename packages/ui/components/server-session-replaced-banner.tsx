@@ -12,7 +12,9 @@ export const ServerSessionReplacedBanner: React.FC<{
   onReload?: () => void;
 }> = ({ onReload }) => {
   const replaced = useServerSessionReplaced();
-  if (!replaced) return null;
+  if (!replaced) {
+    return null;
+  }
   return (
     <div
       role="alert"
@@ -25,7 +27,12 @@ export const ServerSessionReplacedBanner: React.FC<{
       </span>
       <button
         type="button"
-        onClick={onReload ?? (() => window.location.reload())}
+        onClick={
+          onReload ??
+          (() => {
+            window.location.reload();
+          })
+        }
         className="border-destructive-foreground/40 hover:bg-destructive-foreground/10 rounded border px-2 py-0.5 font-medium"
       >
         Reload

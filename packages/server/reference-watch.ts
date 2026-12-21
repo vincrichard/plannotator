@@ -1,13 +1,15 @@
-import { existsSync, statSync } from "fs";
-import { dirname, isAbsolute, relative } from "path";
+import { existsSync, statSync } from "node:fs";
+import { dirname, isAbsolute, relative } from "node:path";
 
 import {
   createExactFileWatchListener,
   createFileBrowserWatchRegistry,
-  type FileBrowserChangeEvent,
-  type FileBrowserWatchRegistry,
-  type FileBrowserWatchTarget,
-  type WatchEntryHandle,
+} from "@plannotator/shared/file-browser-watch-core";
+import type {
+  FileBrowserChangeEvent,
+  FileBrowserWatchRegistry,
+  FileBrowserWatchTarget,
+  WatchEntryHandle,
 } from "@plannotator/shared/file-browser-watch-core";
 import { isFileBrowserExcludedPath } from "@plannotator/shared/reference-common";
 import { resolveUserPath } from "@plannotator/shared/resolve-file";
@@ -52,15 +54,19 @@ export const __fileBrowserWatchTestHooks = {
     overrides: Parameters<
       FileBrowserWatchRegistry<ReadableStreamDefaultController>["configureForTests"]
     >[0]
-  ) => registry.configureForTests(overrides),
+  ) => {
+    registry.configureForTests(overrides);
+  },
 };
 
 export function isFileBrowserWatchIgnoredPath(
   path: string,
   root: string
 ): boolean {
-  const rel = relative(root, path).replace(/\\/g, "/");
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return false;
+  const rel = relative(root, path).replaceAll("\\", "/");
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+    return false;
+  }
   return isFileBrowserExcludedPath(rel);
 }
 
@@ -73,9 +79,13 @@ function isValidDirectory(dirPath: string): boolean {
 }
 
 function isValidFileTarget(filePath: string): boolean {
-  if (!filePath) return false;
+  if (!filePath) {
+    return false;
+  }
   try {
-    if (existsSync(filePath)) return !statSync(filePath).isDirectory();
+    if (existsSync(filePath)) {
+      return !statSync(filePath).isDirectory();
+    }
     return isValidDirectory(dirname(filePath));
   } catch {
     return false;
@@ -141,10 +151,10 @@ export function handleFileBrowserFilesStream(
   }
 
   options?.disableIdleTimeout?.();
-  const subscriptions: Array<{
+  const subscriptions: {
     handle: WatchEntryHandle;
     clientDirPath: string;
-  }> = [...targets.values()].map((target) => ({
+  }[] = [...targets.values()].map((target) => ({
     handle: registry.ensure(target),
     clientDirPath: target.clientDirPath,
   }));
@@ -169,17 +179,23 @@ export function handleFileBrowserFilesStream(
         try {
           controller.enqueue(encoder.encode(": heartbeat\n\n"));
         } catch {
-          for (const { handle } of subscriptions)
+          for (const { handle } of subscriptions) {
             registry.release(handle, controller);
-          if (heartbeatTimer) clearInterval(heartbeatTimer);
+          }
+          if (heartbeatTimer) {
+            clearInterval(heartbeatTimer);
+          }
         }
       }, HEARTBEAT_MS);
     },
     cancel() {
-      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+      }
       if (controllerRef) {
-        for (const { handle } of subscriptions)
+        for (const { handle } of subscriptions) {
           registry.release(handle, controllerRef);
+        }
       }
     },
   });

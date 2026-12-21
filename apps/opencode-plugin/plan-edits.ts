@@ -44,7 +44,7 @@ export function applyEdits(
 
   for (const edit of sorted) {
     const start = edit.start - 1 + offset;
-    const end = edit.end != null ? edit.end + offset : lines.length;
+    const end = edit.end == null ? lines.length : edit.end + offset;
 
     const newLines = edit.content ? edit.content.split("\n") : [];
     const removedCount = end - start;
@@ -90,7 +90,9 @@ export function validateEdits(
   for (let i = 1; i < sorted.length; i++) {
     const prev = sorted[i - 1];
     const curr = sorted[i];
-    if (prev.start > lineCount) continue;
+    if (prev.start > lineCount) {
+      continue;
+    }
     const prevEnd = prev.end ?? lineCount;
     if (curr.start <= prevEnd) {
       return `edits overlap: [${prev.start},${prevEnd}] and [${curr.start},${curr.end ?? "end"}]`;

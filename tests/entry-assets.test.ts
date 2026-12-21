@@ -5,11 +5,12 @@ import { resolve } from "node:path";
 import { normalizeSource } from "./helpers/source-text";
 
 const root = resolve(import.meta.dir, "..");
-const read = (path: string) => readFileSync(resolve(root, path), "utf8");
+const read = (path: string) => readFileSync(resolve(root, path), "utf-8");
 
 /** Asserts that `path` contains `code`, whatever its quotes and line breaks. */
-const expectCode = (path: string, code: string) =>
+const expectCode = (path: string, code: string) => {
   expect(normalizeSource(read(path))).toContain(normalizeSource(code));
+};
 
 describe("review entry assets", () => {
   test.each([
@@ -228,8 +229,8 @@ describe("review entry assets", () => {
   test("the surface forbids every connection and loads nothing from outside", () => {
     const html = read("apps/inbox/surface.html");
     const csp =
-      html.match(
-        /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/
+      /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(
+        html
       )?.[1] ?? "";
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("connect-src 'none'");
@@ -348,9 +349,11 @@ describe("review entry assets", () => {
     "plannotator-math-eager",
     "uniqueUsernameGenerator",
   ];
-  const markerExpectations: Array<
-    [bundle: string, present: string[], absent: string[]]
-  > = [
+  const markerExpectations: [
+    bundle: string,
+    present: string[],
+    absent: string[],
+  ][] = [
     [
       "apps/hook/dist/index.html",
       [
@@ -372,7 +375,7 @@ describe("review entry assets", () => {
     test.skipIf(!existsSync(resolve(root, path)))(
       `${path} carries the eager registration and renderer markers`,
       () => {
-        const html = readFileSync(resolve(root, path), "utf8");
+        const html = readFileSync(resolve(root, path), "utf-8");
         // Asserted per marker on a boolean so a failure never prints the 20MB bundle.
         const missing = present.filter((marker) => !html.includes(marker));
         const unexpected = absent.filter((marker) => html.includes(marker));
@@ -399,7 +402,7 @@ describe("review entry assets", () => {
     test.skipIf(!existsSync(resolve(root, path)))(
       `${path} inlines the HTML viewer bridge exactly once`,
       () => {
-        const html = readFileSync(resolve(root, path), "utf8");
+        const html = readFileSync(resolve(root, path), "utf-8");
         const literalCount =
           html.split("__plannotatorBridgeInternals").length - 1;
         expect({ path, literalCount }).toEqual({ path, literalCount: 1 });
@@ -448,7 +451,7 @@ describe("review entry assets", () => {
       () => {
         // Asserted on a boolean, not the string: these bundles are ~20MB and a
         // `toContain` failure would print all of it.
-        const inlinedWasm = readFileSync(resolve(root, path), "utf8").includes(
+        const inlinedWasm = readFileSync(resolve(root, path), "utf-8").includes(
           "AGFzbQ"
         );
         expect({ path, inlinedWasm }).toEqual({ path, inlinedWasm: false });

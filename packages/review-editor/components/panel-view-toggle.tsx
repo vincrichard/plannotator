@@ -20,7 +20,9 @@ export const PanelViewToggle: React.FC<{
 }> = ({ view, onSelect, showSections = true, showCommits = false }) => {
   const segment = (key: ReviewPanelView, label: string, title: string) => (
     <button
-      onClick={() => onSelect(key)}
+      onClick={() => {
+        onSelect(key);
+      }}
       className={`min-w-0 flex-1 truncate rounded-sm px-1 py-0.5 text-center text-xs leading-none whitespace-nowrap transition-colors ${
         view === key
           ? "bg-background text-foreground font-medium shadow-sm"

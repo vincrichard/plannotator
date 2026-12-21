@@ -15,20 +15,21 @@
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act, useCallback, useImperativeHandle, useRef } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { DiffFile } from "../types";
 
 let lastCodeViewProps: Record<string, unknown> | null = null;
 // What the stand-in CodeView reports as on screen, and the edit session's file.
-let renderedItems: Array<{ id: string; element: HTMLElement }> = [];
+let renderedItems: { id: string; element: HTMLElement }[] = [];
 let viewport: HTMLElement | undefined;
 let fakeEditingItemId: string | null = null;
 const scrolls: string[] = [];
-const updatedItems: Array<{
+const updatedItems: {
   id: string;
   fileDiff: { hunks: unknown[]; cacheKey?: string };
-}> = [];
+}[] = [];
 
 const realPierreDiffs = { ...(await import("@pierre/diffs")) };
 const realPierreDiffsReact = { ...(await import("@pierre/diffs/react")) };
@@ -65,48 +66,50 @@ mock.module("@pierre/diffs", () => ({
 }));
 
 mock.module("@pierre/diffs/react", () => ({
-  CodeView: React.forwardRef(function MockCodeView(
-    props: {
-      initialItems?: Array<{ id: string }>;
-      className?: string;
-      containerRef?: React.Ref<HTMLDivElement>;
-    },
-    ref: React.ForwardedRef<unknown>
-  ) {
-    const itemsRef = useRef(
-      new Map((props.initialItems ?? []).map((item) => [item.id, item]))
-    );
-    lastCodeViewProps = props as unknown as Record<string, unknown>;
-    useImperativeHandle(ref, () => ({
-      addItems: () => {},
-      getItem: (id: string) => itemsRef.current.get(id),
-      updateItem: (item: {
-        id: string;
-        fileDiff: { hunks: unknown[]; cacheKey?: string };
-      }) => {
-        updatedItems.push({ id: item.id, fileDiff: item.fileDiff });
-        itemsRef.current.set(item.id, item);
-        return true;
+  CodeView: React.forwardRef(
+    (
+      props: {
+        initialItems?: { id: string }[];
+        className?: string;
+        containerRef?: React.Ref<HTMLDivElement>;
       },
-      updateItemId: () => true,
-      scrollTo: (target: { id?: string }) => {
-        scrolls.push(target.id ?? "");
-      },
-      setSelectedLines: () => {},
-      getSelectedLines: () => null,
-      clearSelectedLines: () => {},
-      getInstance: () => ({
-        getRenderedItems: () => renderedItems,
-        getContainerElement: () => viewport,
-        getScrollTop: () => 0,
-        getScrollHeight: () => 0,
-        getHeight: () => 0,
-        getTopForItem: () => 0,
-        scrollTo: () => {},
-      }),
-    }));
-    return <div ref={props.containerRef} className={props.className} />;
-  }),
+      ref: React.ForwardedRef<unknown>
+    ) => {
+      const itemsRef = useRef(
+        new Map((props.initialItems ?? []).map((item) => [item.id, item]))
+      );
+      lastCodeViewProps = props as unknown as Record<string, unknown>;
+      useImperativeHandle(ref, () => ({
+        addItems: () => {},
+        getItem: (id: string) => itemsRef.current.get(id),
+        updateItem: (item: {
+          id: string;
+          fileDiff: { hunks: unknown[]; cacheKey?: string };
+        }) => {
+          updatedItems.push({ id: item.id, fileDiff: item.fileDiff });
+          itemsRef.current.set(item.id, item);
+          return true;
+        },
+        updateItemId: () => true,
+        scrollTo: (target: { id?: string }) => {
+          scrolls.push(target.id ?? "");
+        },
+        setSelectedLines: () => {},
+        getSelectedLines: () => null,
+        clearSelectedLines: () => {},
+        getInstance: () => ({
+          getRenderedItems: () => renderedItems,
+          getContainerElement: () => viewport,
+          getScrollTop: () => 0,
+          getScrollHeight: () => 0,
+          getHeight: () => 0,
+          getTopForItem: () => 0,
+          scrollTo: () => {},
+        }),
+      }));
+      return <div ref={props.containerRef} className={props.className} />;
+    }
+  ),
   EditProvider: ({ children }: { children?: React.ReactNode }) => (
     <>{children}</>
   ),
@@ -123,7 +126,7 @@ mock.module("@pierre/diffs/react", () => ({
 }));
 
 mock.module("./toolbar-host", () => ({
-  ToolbarHost: React.forwardRef(function MockToolbarHost(_props, ref) {
+  ToolbarHost: React.forwardRef((_props, ref) => {
     useImperativeHandle(ref, () => ({
       handleLineSelectionEnd: () => {},
       openLineAnnotation: () => {},
@@ -144,7 +147,7 @@ mock.module("../edit/use-edit-session", () => ({
         editUnavailableRef: { current: new Map() },
         dirtyStore: { subscribe: () => () => {}, getSnapshot: () => 0 },
         createEditor: undefined,
-      } as Record<string | symbol, unknown>,
+      },
       {
         get: (target, key) => (key in target ? target[key] : () => {}),
       }
@@ -173,11 +176,11 @@ const codeFile: DiffFile = {
 };
 
 type Props = Partial<React.ComponentProps<typeof AllFilesCodeView>>;
-type SeededItem = {
+interface SeededItem {
   id: string;
   collapsed?: boolean;
   fileDiff: { hunks: unknown[]; cacheKey?: string };
-};
+}
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -206,7 +209,7 @@ function viewProps(
 
 async function render(overrides: Props = {}) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(<AllFilesCodeView {...viewProps(overrides)} />);
@@ -233,7 +236,7 @@ async function mountHeader(id: string) {
   ) => React.ReactNode;
   if (!headerHost) {
     headerHost = document.createElement("div");
-    document.body.appendChild(headerHost);
+    document.body.append(headerHost);
     headerRoot = createRoot(headerHost);
   }
   await act(async () => {
@@ -242,7 +245,7 @@ async function mountHeader(id: string) {
   return headerHost;
 }
 
-function preview(paths: string[], calls: Array<[string, string]>) {
+function preview(paths: string[], calls: [string, string][]) {
   return {
     previewedPaths: new Set(paths),
     isPreviewable: (file: DiffFile) => file.path.endsWith(".md"),
@@ -266,8 +269,12 @@ function preview(paths: string[], calls: Array<[string, string]>) {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
-  if (headerRoot) await act(async () => headerRoot?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
+  if (headerRoot) {
+    await act(async () => headerRoot?.unmount());
+  }
   host?.remove();
   headerHost?.remove();
   root = headerRoot = null;
@@ -287,7 +294,7 @@ afterAll(() => {
 
 describe.if(hasDom)("Markdown previews in the all-files view", () => {
   test("a previewed Markdown file shows its card instead of diff rows; code files are untouched", async () => {
-    const calls: Array<[string, string]> = [];
+    const calls: [string, string][] = [];
     await render({ markdownPreview: preview([mdFile.path], calls) });
 
     expect(seededItem(mdFile.path).fileDiff.hunks).toEqual([]);
@@ -309,7 +316,7 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
   });
 
   test("Source swaps the real diff back in place, and a rendered view swaps it out again", async () => {
-    const calls: Array<[string, string]> = [];
+    const calls: [string, string][] = [];
     await render({ markdownPreview: preview([], calls) });
     expect(seededItem(mdFile.path).fileDiff.hunks.length).toBe(1);
 
@@ -324,7 +331,7 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
   });
 
   test("a search hit in a previewed file sends it back to Source", async () => {
-    const calls: Array<[string, string]> = [];
+    const calls: [string, string][] = [];
     const match = {
       id: "m1",
       filePath: mdFile.path,
@@ -344,7 +351,7 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
   });
 
   test("tells the host which file the edit session holds, so its view is locked", async () => {
-    const editing: Array<string | null> = [];
+    const editing: (string | null)[] = [];
     fakeEditingItemId = mdFile.path;
     await render({
       markdownPreview: {
@@ -372,7 +379,7 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
   });
 
   test("the file in an edit session keeps its diff; the swap held back runs once the edit ends, and search scrolls there", async () => {
-    const calls: Array<[string, string]> = [];
+    const calls: [string, string][] = [];
     // Stable files: only the edit session changes between the renders below.
     const editProps = {
       files: [mdFile, codeFile],
@@ -443,7 +450,7 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
         y: top,
         toJSON: () => ({}),
       });
-      document.body.appendChild(el);
+      document.body.append(el);
       return el;
     };
     viewport = box(0, 600);
@@ -486,7 +493,7 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
         y: top,
         toJSON: () => ({}),
       });
-      document.body.appendChild(el);
+      document.body.append(el);
       return el;
     };
     viewport = box(0, 600);

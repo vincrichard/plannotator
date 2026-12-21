@@ -31,7 +31,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { InboxApp } = (
@@ -44,20 +45,20 @@ const SERVER_SCRIPT = resolve(
   "../../tests/helpers/inbox-dom-server.ts"
 );
 
-type Files = {
+interface Files {
   thread: string;
   first: string;
   middle: string;
   last: string;
   ids: Record<string, string>;
-};
-type World = {
+}
+interface World {
   project: string;
   waiting: string;
   filed: string;
   attachment: string;
   files: Files;
-};
+}
 
 let child: ReturnType<typeof Bun.spawn> | null = null;
 let port = 0;
@@ -90,16 +91,18 @@ function loopback(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () =>
+        res.on("end", () => {
           done({
             status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf8"),
-          })
-        );
+            text: Buffer.concat(chunks).toString("utf-8"),
+          });
+        });
       }
     );
     req.on("error", fail);
-    if (body) req.write(body);
+    if (body) {
+      req.write(body);
+    }
     req.end();
   });
 }
@@ -107,7 +110,9 @@ function loopback(
 const TESTS = 6;
 
 beforeAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   dir = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-hatts-dom-"))
   );
@@ -140,7 +145,9 @@ beforeAll(async () => {
   let line = "";
   while (!line.includes("\n")) {
     const { value, done } = await reader.read();
-    if (done) throw new Error("the Inbox did not start");
+    if (done) {
+      throw new Error("the Inbox did not start");
+    }
     line += new TextDecoder().decode(value);
   }
   reader.releaseLock();
@@ -150,16 +157,22 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   child?.kill();
   await child?.exited;
   child = null;
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) {
+    rmSync(dir, { recursive: true, force: true });
+  }
   dir = null;
 });
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   ids = worlds.shift()!;
   savedFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -182,7 +195,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -202,7 +217,9 @@ async function settle(ms = 40) {
 /** Act until `check` holds (the window's reads go to another process), or fail after 5 s. */
 async function until(check: () => boolean, what: string) {
   for (let i = 0; i < 100; i++) {
-    if (check()) return;
+    if (check()) {
+      return;
+    }
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
@@ -213,7 +230,7 @@ async function until(check: () => boolean, what: string) {
 async function renderApp(hash: string) {
   window.location.hash = hash;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(<InboxApp />);
@@ -229,13 +246,14 @@ const countOf = (el: ParentNode, messageId: string) =>
 const bandOf = (el: ParentNode, messageId: string) =>
   el.querySelector<HTMLElement>(`[data-header-band="${messageId}"]`);
 const words = (node: Element | null | undefined) =>
-  node?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-const press = (key: string, target: EventTarget) =>
+  node?.textContent?.replaceAll(/\s+/g, " ").trim() ?? "";
+const press = (key: string, target: EventTarget) => {
   act(() => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
     );
   });
+};
 
 /** The first message open (a later visit folds what was already looked at), its attachments' states read (the changed count needs them). */
 async function firstOpen(el: HTMLElement) {
@@ -245,10 +263,11 @@ async function firstOpen(el: HTMLElement) {
     "the thread"
   );
   const first = article(el, ids.files.first);
-  if (first.hasAttribute("data-folded"))
-    act(() =>
-      first.querySelector<HTMLButtonElement>("[data-fold-head]")!.click()
-    );
+  if (first.hasAttribute("data-folded")) {
+    act(() => {
+      first.querySelector<HTMLButtonElement>("[data-fold-head]")!.click();
+    });
+  }
   await until(
     () => words(countOf(el, ids.files.first)).includes("1 changed"),
     "the changed count"
@@ -268,7 +287,7 @@ test.skipIf(!hasDom)(
     const first = countOf(el, ids.files.first)!;
     // The quiet count, beside "to you": 3 attachments · 1 changed (plan.html was edited after it was sent).
     expect(first.closest(".ib-to")?.textContent).toContain("to you");
-    expect(words(first).replace(/\s*·\s*/g, " · ")).toBe(
+    expect(words(first).replaceAll(/\s*·\s*/g, " · ")).toBe(
       "3 attachments · 1 changed"
     );
     expect(first.getAttribute("aria-label")).toBe("3 attachments, 1 changed");
@@ -322,7 +341,9 @@ test.skipIf(!hasDom)(
   async () => {
     const el = await openThread();
     const count = countOf(el, ids.files.first)!;
-    act(() => count.click());
+    act(() => {
+      count.click();
+    });
     const band = bandOf(el, ids.files.first)!;
     expect(count.getAttribute("aria-expanded")).toBe("true");
     expect(band.hidden).toBe(false);
@@ -365,14 +386,20 @@ test.skipIf(!hasDom)(
     expect(window.location.hash).toContain(`thread=${ids.files.thread}`);
 
     // Escape on the count itself closes it too; a click closes it again as well.
-    act(() => count.click());
+    act(() => {
+      count.click();
+    });
     expect(band.hidden).toBe(false);
     press("Escape", count);
     expect(band.hidden).toBe(true);
     await settle();
     expect(window.location.hash).toContain(`thread=${ids.files.thread}`);
-    act(() => count.click());
-    act(() => count.click());
+    act(() => {
+      count.click();
+    });
+    act(() => {
+      count.click();
+    });
     expect(count.getAttribute("aria-expanded")).toBe("false");
     // Closed, Escape is the window's again: the thread closes.
     press("Escape", count);
@@ -387,13 +414,15 @@ test.skipIf(!hasDom)(
   "a file opened from the header opens beside the thread exactly as its tile at the foot does",
   async () => {
     const el = await openThread();
-    const specId = ids.files.ids["spec.md"]!;
-    act(() => countOf(el, ids.files.first)!.click());
-    act(() =>
+    const specId = ids.files.ids["spec.md"];
+    act(() => {
+      countOf(el, ids.files.first)!.click();
+    });
+    act(() => {
       bandOf(el, ids.files.first)!
         .querySelector<HTMLButtonElement>(`[data-attachment-id="${specId}"]`)!
-        .click()
-    );
+        .click();
+    });
     await until(
       () => el.querySelector(`[data-attachment-pane="${specId}"]`) !== null,
       "the file beside the thread"
@@ -425,13 +454,13 @@ test.skipIf(!hasDom)(
     act(() => root?.unmount());
     host?.remove();
     const again = await openThread();
-    act(() =>
+    act(() => {
       article(again, ids.files.first)
         .querySelector<HTMLButtonElement>(
           `.ib-attachments:not(.ib-hatts-tiles) [data-attachment-id="${specId}"]`
         )!
-        .click()
-    );
+        .click();
+    });
     await until(
       () => again.querySelector(`[data-attachment-pane="${specId}"]`) !== null,
       "the file from the foot"
@@ -445,7 +474,9 @@ test.skipIf(!hasDom)(
   async () => {
     const el = await openThread();
     const count = countOf(el, ids.files.first)!;
-    act(() => count.click());
+    act(() => {
+      count.click();
+    });
     expect(bandOf(el, ids.files.first)!.hidden).toBe(false);
     // The fold button lies under the sender; the count is not inside it (no button in a button).
     const head = article(el, ids.files.first).querySelector<HTMLButtonElement>(
@@ -453,7 +484,9 @@ test.skipIf(!hasDom)(
     )!;
     expect(head.contains(count)).toBe(false);
     expect(head.getAttribute("aria-label")).toContain("Fold this message");
-    act(() => head.click());
+    act(() => {
+      head.click();
+    });
     await settle();
     expect(article(el, ids.files.first).hasAttribute("data-folded")).toBe(true);
     expect(countOf(el, ids.files.first)).toBeNull();
@@ -461,11 +494,11 @@ test.skipIf(!hasDom)(
     expect(
       words(article(el, ids.files.first).querySelector("[data-fold-head]"))
     ).toContain("3");
-    act(() =>
+    act(() => {
       article(el, ids.files.first)
         .querySelector<HTMLButtonElement>("[data-fold-head]")!
-        .click()
-    );
+        .click();
+    });
     await settle();
     expect(countOf(el, ids.files.first)!.getAttribute("aria-expanded")).toBe(
       "false"
@@ -478,7 +511,9 @@ test.skipIf(!hasDom)(
   "nothing is remembered: after another thread, the band starts closed again",
   async () => {
     const el = await openThread();
-    act(() => countOf(el, ids.files.first)!.click());
+    act(() => {
+      countOf(el, ids.files.first)!.click();
+    });
     expect(bandOf(el, ids.files.first)!.hidden).toBe(false);
     // Another thread in the same window, then back (the thread pane stays mounted across threads).
     act(() => {

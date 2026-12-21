@@ -77,11 +77,16 @@ describe("pi annotate agent terminal capability", () => {
       bridge.dispose();
     } finally {
       httpServer.close();
-      if (previousRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-      else process.env.PLANNOTATOR_REMOTE = previousRemote;
-      if (previousAgentRemote === undefined)
+      if (previousRemote === undefined) {
+        delete process.env.PLANNOTATOR_REMOTE;
+      } else {
+        process.env.PLANNOTATOR_REMOTE = previousRemote;
+      }
+      if (previousAgentRemote === undefined) {
         delete process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE;
-      else process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE = previousAgentRemote;
+      } else {
+        process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE = previousAgentRemote;
+      }
     }
   });
 
@@ -158,9 +163,11 @@ function websocketRoundTrip(url: string, payload: unknown): Promise<string> {
     const timer = setTimeout(() => {
       ws.close();
       reject(new Error("Timed out waiting for WebSocket response"));
-    }, 5_000);
+    }, 5000);
 
-    ws.onopen = () => ws.send(JSON.stringify(payload));
+    ws.onopen = () => {
+      ws.send(JSON.stringify(payload));
+    };
     ws.onmessage = (event) => {
       clearTimeout(timer);
       ws.close();

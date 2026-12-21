@@ -468,7 +468,9 @@ function buildPlatformSpec(
 export function buildDecisionSpec(input: DecisionSpecInput): DecisionSpec {
   // PR6 (§3.4): the platform destination maps onto the same spec shape with
   // no composer items; presence of the arm selects it outright.
-  if (input.platform) return buildPlatformSpec(input, input.platform);
+  if (input.platform) {
+    return buildPlatformSpec(input, input.platform);
+  }
   // Review's primary positive decision IS approval, gate flag or not.
   const approvalFlow = input.app === "review" || input.gate;
   return input.hasFeedback

@@ -11,18 +11,20 @@ import {
   takePullSessionBridgeConfig,
   SESSION_BRIDGE_EVENT_PATH,
   SESSION_BRIDGE_POLL_PATH,
-  type PullSessionBridgeOptions,
 } from "./session-bridge-pull.ts";
+import type { PullSessionBridgeOptions } from "./session-bridge-pull.ts";
 import {
   SESSION_ASK_HEADER,
   SESSION_ASK_TRANSIENT_NOTE,
   SESSION_BRIDGE_ERROR,
   SESSION_BRIDGE_PROVIDER_NAME,
   SessionBridgeProvider,
-  type SessionBridge,
-  type SessionBridgeAskRequest,
-  type SessionBridgeSink,
-  type SessionBridgeStatus,
+} from "./session-bridge.ts";
+import type {
+  SessionBridge,
+  SessionBridgeAskRequest,
+  SessionBridgeSink,
+  SessionBridgeStatus,
 } from "./session-bridge.ts";
 import { SessionManager } from "./session-manager.ts";
 import type { AIContext, AIMessage } from "./types.ts";
@@ -78,7 +80,9 @@ async function waitFor(
 ): Promise<void> {
   const start = Date.now();
   while (!predicate()) {
-    if (Date.now() - start > timeoutMs) throw new Error("timed out waiting");
+    if (Date.now() - start > timeoutMs) {
+      throw new Error("timed out waiting");
+    }
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
 }
@@ -86,14 +90,18 @@ async function waitFor(
 function collect(iterable: AsyncIterable<AIMessage>) {
   const messages: AIMessage[] = [];
   const done = (async () => {
-    for await (const message of iterable) messages.push(message);
+    for await (const message of iterable) {
+      messages.push(message);
+    }
   })();
   return { messages, done };
 }
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
+  for (const cleanup of cleanups.splice(0)) {
+    cleanup();
+  }
 });
 
 /**
@@ -109,8 +117,8 @@ function setup(
     token: TOKEN,
     host: "opencode",
     modes: host.bridge.modes,
-    connectTimeoutMs: 2_000,
-    goneAfterMs: 2_000,
+    connectTimeoutMs: 2000,
+    goneAfterMs: 2000,
     resendAfterMs: 50,
     ...options,
   });
@@ -146,7 +154,9 @@ function setup(
   ) => {
     const path = new URL(String(url)).pathname;
     const res = await call(path, init ?? {});
-    if (!wire.olderServer || path !== SESSION_BRIDGE_POLL_PATH) return res;
+    if (!wire.olderServer || path !== SESSION_BRIDGE_POLL_PATH) {
+      return res;
+    }
     // A server from before the `features` advert.
     const { features: _features, ...rest } = (await res.json()) as Record<
       string,
@@ -177,7 +187,9 @@ function setup(
     host,
     call,
     startHost,
-    stopHost: () => controller.abort(),
+    stopHost: () => {
+      controller.abort();
+    },
   };
 }
 
@@ -498,13 +510,13 @@ describe("pull session bridge", () => {
     const auth = { authorization: `Bearer ${TOKEN}` };
     const first = call(
       SESSION_BRIDGE_POLL_PATH,
-      { method: "POST", body: JSON.stringify({ waitMs: 5_000 }) },
+      { method: "POST", body: JSON.stringify({ waitMs: 5000 }) },
       auth
     );
     await new Promise((resolve) => setTimeout(resolve, 10));
     const second = call(
       SESSION_BRIDGE_POLL_PATH,
-      { method: "POST", body: JSON.stringify({ waitMs: 5_000 }) },
+      { method: "POST", body: JSON.stringify({ waitMs: 5000 }) },
       auth
     );
     expect(await (await first).json()).toEqual({

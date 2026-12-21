@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { DiffFile } from "../types";
 import { useCodeNavPreview } from "./use-code-nav-preview";
@@ -31,7 +32,7 @@ async function render(
 ) {
   if (!host) {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
@@ -47,11 +48,17 @@ async function render(
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root!.unmount();
+    });
+  }
   root = undefined;
   host?.remove();
   host = undefined;
-  if (originalFetch) globalThis.fetch = originalFetch;
+  if (originalFetch) {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 describe.if(typeof document !== "undefined")(
@@ -71,7 +78,9 @@ describe.if(typeof document !== "undefined")(
       expect(preview.file).toBeNull();
       expect(preview.error).toContain("stale");
       stale = false;
-      await act(async () => preview.retry());
+      await act(async () => {
+        preview.retry();
+      });
       expect(preview.error).toBeNull();
       expect(preview.file?.patch).toContain("\n same\n");
     });
@@ -97,7 +106,7 @@ describe.if(typeof document !== "undefined")(
       let calls = 0;
       globalThis.fetch = (async () =>
         ++calls === 1
-          ? new Promise<Response>((resolve) => {
+          ? await new Promise<Response>((resolve) => {
               finishOld = resolve;
             })
           : Response.json({
@@ -105,10 +114,14 @@ describe.if(typeof document !== "undefined")(
               newContent: "current\n",
             })) as typeof fetch;
       await render("current.ts", "one");
-      await act(async () => preview.retry());
-      await act(async () =>
-        finishOld(Response.json({ oldContent: "late\n", newContent: "late\n" }))
-      );
+      await act(async () => {
+        preview.retry();
+      });
+      await act(async () => {
+        finishOld(
+          Response.json({ oldContent: "late\n", newContent: "late\n" })
+        );
+      });
       expect(preview.file?.path).toBe("current.ts");
       expect(preview.file?.patch).toContain("\n current\n");
     });

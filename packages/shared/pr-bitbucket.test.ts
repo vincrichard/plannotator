@@ -8,10 +8,10 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  startFakeBitbucket,
-  type FakeBitbucket,
-  type FakeBitbucketOptions,
+import { startFakeBitbucket } from "../../tests/test-fixtures/bitbucket/fake-bitbucket";
+import type {
+  FakeBitbucket,
+  FakeBitbucketOptions,
 } from "../../tests/test-fixtures/bitbucket/fake-bitbucket";
 import { resolveBitbucketApiUrl, resolveBitbucketCredentials } from "./config";
 import {
@@ -68,8 +68,11 @@ afterEach(() => {
   fake?.stop();
   fake = undefined;
   for (const k of ENV_KEYS) {
-    if (savedEnv[k] === undefined) delete process.env[k];
-    else process.env[k] = savedEnv[k];
+    if (savedEnv[k] === undefined) {
+      delete process.env[k];
+    } else {
+      process.env[k] = savedEnv[k];
+    }
   }
   rmSync(dataDir, { recursive: true, force: true });
 });
@@ -81,8 +84,11 @@ function useFake(
   fake = startFakeBitbucket({ email: EMAIL, token: TOKEN, ...options });
   process.env.PLANNOTATOR_BITBUCKET_API_URL = fake.apiUrl;
   process.env.PLANNOTATOR_BITBUCKET_TOKEN = creds.token ?? TOKEN;
-  if (creds.email === null) delete process.env.PLANNOTATOR_BITBUCKET_EMAIL;
-  else process.env.PLANNOTATOR_BITBUCKET_EMAIL = creds.email ?? EMAIL;
+  if (creds.email === null) {
+    delete process.env.PLANNOTATOR_BITBUCKET_EMAIL;
+  } else {
+    process.env.PLANNOTATOR_BITBUCKET_EMAIL = creds.email ?? EMAIL;
+  }
   return fake;
 }
 
@@ -142,9 +148,9 @@ describe("auth errors", () => {
   test("a missing token names the env vars and scopes, and nothing is requested", async () => {
     const f = useFake();
     delete process.env.PLANNOTATOR_BITBUCKET_TOKEN;
-    const err = await checkBbAuth(runtime).catch((e: Error) => e);
+    const err = await checkBbAuth(runtime).catch((error: Error) => error);
     expect(err).toBeInstanceOf(Error);
-    const message = (err as Error).message;
+    const { message } = err as Error;
     expect(message).toContain("PLANNOTATOR_BITBUCKET_TOKEN");
     expect(message).toContain("PLANNOTATOR_BITBUCKET_EMAIL");
     expect(message).toContain("write:pullrequest:bitbucket");
@@ -153,8 +159,8 @@ describe("auth errors", () => {
 
   test("a rejected token is an actionable error that never echoes the token", async () => {
     useFake({}, { token: "wrong-token-value-abc" });
-    const err = await checkBbAuth(runtime).catch((e: Error) => e);
-    const message = (err as Error).message;
+    const err = await checkBbAuth(runtime).catch((error: Error) => error);
+    const { message } = err as Error;
     expect(message).toContain("HTTP 401");
     expect(message).toContain("PLANNOTATOR_BITBUCKET_EMAIL");
     expect(message).not.toContain("wrong-token-value-abc");
@@ -165,15 +171,15 @@ describe("auth errors", () => {
     process.env.PLANNOTATOR_BITBUCKET_TOKEN = TOKEN;
     const limited: PRRuntime = {
       ...runtime,
-      fetch: (async () =>
+      fetch: async () =>
         new Response("", {
           status: 429,
           headers: { "retry-after": "42" },
-        })) as unknown as typeof fetch,
+        }),
     };
-    const message = (
-      (await checkBbAuth(limited).catch((e: Error) => e)) as Error
-    ).message;
+    const { message } = (await checkBbAuth(limited).catch(
+      (error: Error) => error
+    )) as Error;
     expect(message).toContain("HTTP 429");
     expect(message).toContain("42s");
   });
@@ -274,8 +280,9 @@ describe("file content", () => {
 
     const png = await fetchBbFileBytes(runtime, REF, HEAD, "dot.png", 1024);
     expect(png.kind).toBe("ok");
-    if (png.kind === "ok")
-      expect(Array.from(png.bytes.slice(1, 4))).toEqual([0x50, 0x4e, 0x47]); // "PNG"
+    if (png.kind === "ok") {
+      expect([...png.bytes.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+    } // "PNG"
     expect(await fetchBbFileBytes(runtime, REF, HEAD, "dot.png", 10)).toEqual({
       kind: "too-large",
       size: 70,
@@ -403,7 +410,9 @@ describe("submitBbPRReview", () => {
       inline
     );
     expect(result.status).toBe("partial");
-    if (result.status !== "partial") return;
+    if (result.status !== "partial") {
+      return;
+    }
     expect(result.postedFileCommentCount).toBe(2);
     expect(result.reviewBodyPosted).toBe(true);
     expect(result.approval).toBe("succeeded");
@@ -445,8 +454,9 @@ describe("submitBbPRReview", () => {
         body: "Overall: please add tests.",
       },
     });
-    if (result.status === "partial")
+    if (result.status === "partial") {
       expect(result.reviewBodyError).toContain("400");
+    }
   });
 
   test("a general comment failing with nothing else posted throws (replay is safe)", async () => {

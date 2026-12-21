@@ -23,13 +23,8 @@ import {
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   FIXTURE_V1_LOCAL,
@@ -79,12 +74,12 @@ let world: World;
 
 function registry(): { pid: number; port: number } {
   return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf8")
+    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
   );
 }
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
@@ -113,7 +108,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -126,7 +121,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   world = {
     root,
@@ -151,7 +148,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all([
       world.pi.close().catch(() => {}),
       world.claude.close().catch(() => {}),
@@ -253,7 +252,7 @@ test("the AUTHORED guide plus patch and a shipped snapshot land as rows with the
 
 test("the thread shows the guide at the foot of its message, and Open renders sections, files and the diff", async () => {
   const { page } = world;
-  const guide = world.snapshot.guide;
+  const { guide } = world.snapshot;
   await page.locator(`[data-thread-id="${world.snapshot.thread_id}"]`).click();
   const pane = page.locator("section.ib-pane");
   await expect(
@@ -288,10 +287,11 @@ test("the thread shows the guide at the foot of its message, and Open renders se
   await expect(
     viewer.getByText("Harden the refresh path and bump the package version.")
   ).toBeVisible();
-  for (const section of FIXTURE_V1_LOCAL.guide.sections)
+  for (const section of FIXTURE_V1_LOCAL.guide.sections) {
     await expect(
       viewer.getByText(section.title, { exact: true })
     ).toBeVisible();
+  }
   // The snapshot's own reviewed state holds: its first section came reviewed, so it is folded.
   await expect(
     viewer.getByText(
@@ -346,7 +346,7 @@ test("a reviewed tick is kept with the thread, across a restart on another port;
   try {
     const restarted = spawnSync(binary, ["inbox", "--background"], {
       env: world.env,
-      encoding: "utf8",
+      encoding: "utf-8",
       timeout: 60_000,
     });
     rememberInboxOf(world.dataDir);
@@ -835,7 +835,9 @@ test("a long thread name plus the Guided review mark never pushes a row out of s
         // list itself: a row element is replaced when its shape changes.
         const listWidth = () =>
           page.locator(".ib-lbody").evaluate((el) => el.clientWidth);
-        if (width < 768) await expect.poll(listWidth).toBe(width);
+        if (width < 768) {
+          await expect.poll(listWidth).toBe(width);
+        }
         await expect
           .poll(async () => {
             const before = await listWidth();
@@ -898,11 +900,12 @@ test("a long thread name plus the Guided review mark never pushes a row out of s
           measured.keyWidth === 0 || measured.keyWidth >= 24,
           `the thread chip is squeezed to its border (${measured.keyWidth}px) ${where}`
         ).toBe(true);
-        if (name.length === 120 && measured.keyWidth > 0)
+        if (name.length === 120 && measured.keyWidth > 0) {
           expect(
             measured.keyTruncated,
             `the thread chip keeps its ellipsis ${where}`
           ).toBe(true);
+        }
       }
     }
   }

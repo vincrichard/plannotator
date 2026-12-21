@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, statSync } from "fs";
-import { resolve } from "path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { preloadFile } from "@pierre/diffs/ssr";
 /**
@@ -562,8 +562,8 @@ const PLAN_V2 = USE_DIFF_DEMO ? PLAN_V2_DIFF_TEST : PLAN_V2_DEFAULT;
 
 const now = Date.now();
 const versions = [
-  { version: 1, timestamp: new Date(now - 3600_000 * 4).toISOString() },
-  { version: 2, timestamp: new Date(now - 3600_000 * 2).toISOString() },
+  { version: 1, timestamp: new Date(now - 3_600_000 * 4).toISOString() },
+  { version: 2, timestamp: new Date(now - 3_600_000 * 2).toISOString() },
   { version: 3, timestamp: new Date(now - 60_000).toISOString() },
 ];
 
@@ -635,9 +635,12 @@ export function devMockApi(): Plugin {
               const { saveConfig } = await import("@plannotator/shared/config");
               const parsed = JSON.parse(body);
               const toSave: Record<string, unknown> = {};
-              if (parsed.pfmReminder !== undefined)
+              if (parsed.pfmReminder !== undefined) {
                 toSave.pfmReminder = parsed.pfmReminder;
-              if (Object.keys(toSave).length > 0) saveConfig(toSave as any);
+              }
+              if (Object.keys(toSave).length > 0) {
+                saveConfig(toSave);
+              }
               res.setHeader("Content-Type", "application/json");
               res.end(JSON.stringify({ ok: true }));
             } catch {

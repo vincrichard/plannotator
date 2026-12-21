@@ -12,7 +12,7 @@ import type { SessionInfo } from "@plannotator/server/sessions";
 function ageText(startedAt: string, now: number): string {
   const minutes = Math.max(
     0,
-    Math.round((now - new Date(startedAt).getTime()) / 60000)
+    Math.round((now - new Date(startedAt).getTime()) / 60_000)
   );
   return minutes < 60
     ? `${minutes}m`

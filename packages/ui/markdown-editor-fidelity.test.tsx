@@ -22,12 +22,9 @@ import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  AtomicCodeMirrorEditor,
-  type AtomicCodeMirrorEditorHandle,
-} from "@plannotator/atomic-editor";
-import React from "react";
-import { act } from "react";
+import { AtomicCodeMirrorEditor } from "@plannotator/atomic-editor";
+import type { AtomicCodeMirrorEditorHandle } from "@plannotator/atomic-editor";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
@@ -115,7 +112,7 @@ async function mountAndRead(markdown: string): Promise<string> {
   const host = document.createElement("div");
   host.style.width = "600px";
   host.style.height = "400px";
-  document.body.appendChild(host);
+  document.body.append(host);
   const handleRef: { current: AtomicCodeMirrorEditorHandle | null } = {
     current: null,
   };
@@ -138,7 +135,9 @@ async function mountAndRead(markdown: string): Promise<string> {
 
 /** Deterministic sample: stable hash over the path, take the N smallest. */
 function sampleCorpus(): string[] {
-  if (!existsSync(CORPUS_DIR)) return [];
+  if (!existsSync(CORPUS_DIR)) {
+    return [];
+  }
   const files: string[] = [];
   const walk = (dir: string) => {
     let entries: string[];
@@ -151,13 +150,15 @@ function sampleCorpus(): string[] {
       const full = join(dir, entry);
       try {
         const st = statSync(full);
-        if (st.isDirectory()) walk(full);
-        else if (
+        if (st.isDirectory()) {
+          walk(full);
+        } else if (
           entry.endsWith(".md") &&
           st.size > 0 &&
           st.size <= MAX_FILE_BYTES
-        )
+        ) {
           files.push(full);
+        }
       } catch {
         /* unreadable entry — skip */
       }
@@ -166,10 +167,10 @@ function sampleCorpus(): string[] {
   walk(CORPUS_DIR);
 
   const hash = (s: string): number => {
-    let h = 2166136261;
+    let h = 2_166_136_261;
     for (let i = 0; i < s.length; i++) {
       h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619);
+      h = Math.imul(h, 16_777_619);
     }
     return h >>> 0;
   };
@@ -201,7 +202,7 @@ describe("markdown edit mode fidelity", () => {
       let tested = 0;
       let skippedCrlf = 0;
       for (const file of sample) {
-        const content = readFileSync(file, "utf8");
+        const content = readFileSync(file, "utf-8");
         // CM6's Text model joins lines with \n; CRLF input cannot round-trip.
         // The corpus is verified \r-free today — guard rather than fail noisily.
         if (content.includes("\r")) {
@@ -210,7 +211,9 @@ describe("markdown edit mode fidelity", () => {
         }
         const out = await mountAndRead(content);
         tested++;
-        if (out !== content) failures.push(file);
+        if (out !== content) {
+          failures.push(file);
+        }
       }
 
       console.log(

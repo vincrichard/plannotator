@@ -59,7 +59,9 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   const handleCopyMarkdown = async () => {
     if (await copyTextToClipboard(markdown)) {
       setCopiedMd(true);
-      setTimeout(() => setCopiedMd(false), 1500);
+      setTimeout(() => {
+        setCopiedMd(false);
+      }, 1500);
     } else {
       console.error("Failed to copy");
     }
@@ -68,13 +70,17 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   const handleCopyCsv = async () => {
     if (await copyTextToClipboard(buildCsv(markdown))) {
       setCopiedCsv(true);
-      setTimeout(() => setCopiedCsv(false), 1500);
+      setTimeout(() => {
+        setCopiedCsv(false);
+      }, 1500);
     } else {
       console.error("Failed to copy");
     }
   };
 
-  if (!position) return null;
+  if (!position) {
+    return null;
+  }
 
   const style: React.CSSProperties = {
     top: position.top,
@@ -89,7 +95,9 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
       ref={toolbarRef}
       className="bg-popover border-border fixed z-[100] rounded-md border shadow-md"
       style={style}
-      onMouseDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => {
+        e.stopPropagation();
+      }}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >

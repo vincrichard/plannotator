@@ -16,7 +16,7 @@ describe("feedback-templates", () => {
    */
   test("plan deny is identical across integrations (modulo tool name)", () => {
     const normalize = (s: string) =>
-      s.replace(
+      s.replaceAll(
         /ExitPlanMode|submit_plan|exit_plan_mode|plannotator_submit_plan/g,
         "TOOL"
       );

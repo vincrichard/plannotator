@@ -6,7 +6,7 @@
  * typed: `QUESTIONS.md` can name two different files.
  */
 
-import path from "path";
+import path from "node:path";
 
 /** Review: the PR URL, the patch file (absolute), or the reviewed directory (absolute). Undefined for a patch on stdin. */
 export function reviewDecisionTarget(input: {
@@ -15,7 +15,9 @@ export function reviewDecisionTarget(input: {
   cwd: string;
   invocationCwd: string;
 }): string | undefined {
-  if (input.prUrl) return input.prUrl;
+  if (input.prUrl) {
+    return input.prUrl;
+  }
   if (input.patchFile !== undefined) {
     return input.patchFile === "-"
       ? undefined
@@ -30,8 +32,9 @@ export function annotateDecisionTarget(input: {
   folderPath?: string;
   absolutePath?: string;
 }): string | string[] | undefined {
-  if (input.bundlePaths && input.bundlePaths.length > 0)
+  if (input.bundlePaths && input.bundlePaths.length > 0) {
     return [...input.bundlePaths];
+  }
   return input.folderPath || input.absolutePath || undefined;
 }
 
@@ -39,8 +42,12 @@ export function annotateDecisionTarget(input: {
 export function targetText(
   target: string | readonly string[] | undefined
 ): string | undefined {
-  if (target === undefined) return undefined;
-  if (typeof target === "string") return target || undefined;
+  if (target === undefined) {
+    return undefined;
+  }
+  if (typeof target === "string") {
+    return target || undefined;
+  }
   return target.length > 0 ? target.join(", ") : undefined;
 }
 

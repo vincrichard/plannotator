@@ -1,4 +1,4 @@
-import * as http from "http";
+import * as http from "node:http";
 
 /**
  * Lightweight HTTP server on localhost for receiving URLs from the router script.

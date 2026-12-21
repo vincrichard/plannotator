@@ -17,10 +17,12 @@ const environment = createTestEnvironment(
   "plannotator-opencode-cli-cancel-"
 );
 const fixturePath = fileURLToPath(
-  new URL("./fixtures/test-plan-cli.ts", import.meta.url)
+  new URL("fixtures/test-plan-cli.ts", import.meta.url)
 );
 
-afterEach(() => environment.restore());
+afterEach(() => {
+  environment.restore();
+});
 
 async function prepareCliEnvironment(): Promise<number> {
   environment.reset();
@@ -45,8 +47,10 @@ function readyClient(): {
     client: {
       app: {
         log: (entry) => {
-          const url = entry.message.match(/http:\/\/localhost:\d+/)?.[0];
-          if (url) resolveReady(url);
+          const url = /http:\/\/localhost:\d+/.exec(entry.message)?.[0];
+          if (url) {
+            resolveReady(url);
+          }
         },
       },
     },
@@ -63,14 +67,15 @@ async function waitWithTimeout<T>(
     return await Promise.race([
       promise,
       new Promise<T>((_resolve, reject) => {
-        timeoutId = setTimeout(
-          () => reject(new Error("Timed out waiting for CLI fixture")),
-          timeoutMs
-        );
+        timeoutId = setTimeout(() => {
+          reject(new Error("Timed out waiting for CLI fixture"));
+        }, timeoutMs);
       }),
     ]);
   } finally {
-    if (timeoutId !== undefined) clearTimeout(timeoutId);
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
   }
 }
 

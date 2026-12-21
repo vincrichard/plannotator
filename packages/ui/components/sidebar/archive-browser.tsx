@@ -18,15 +18,25 @@ interface ArchiveBrowserProps {
 }
 
 function relativeTime(dateStr: string): string {
-  if (!dateStr) return "";
+  if (!dateStr) {
+    return "";
+  }
   const now = Date.now();
-  const then = new Date(dateStr + "T12:00:00").getTime();
+  const then = new Date(`${dateStr}T12:00:00`).getTime();
   const diff = now - then;
 
-  if (diff < 86_400_000) return "today";
-  if (diff < 172_800_000) return "yesterday";
-  if (diff < 604_800_000) return `${Math.floor(diff / 86_400_000)}d ago`;
-  if (diff < 2_592_000_000) return `${Math.floor(diff / 604_800_000)}w ago`;
+  if (diff < 86_400_000) {
+    return "today";
+  }
+  if (diff < 172_800_000) {
+    return "yesterday";
+  }
+  if (diff < 604_800_000) {
+    return `${Math.floor(diff / 86_400_000)}d ago`;
+  }
+  if (diff < 2_592_000_000) {
+    return `${Math.floor(diff / 604_800_000)}w ago`;
+  }
   return dateStr;
 }
 
@@ -68,7 +78,9 @@ export const ArchiveBrowser: React.FC<ArchiveBrowserProps> = ({
                 </div>
               )}
               <button
-                onClick={() => onSelect(plan.filename)}
+                onClick={() => {
+                  onSelect(plan.filename);
+                }}
                 className={`w-full rounded px-2 py-1.5 text-left text-xs transition-colors ${
                   isSelected
                     ? "bg-primary/10 text-primary border-primary/30 border"

@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CodeGuideData } from "@plannotator/core/guide";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { GuideView } from "./guide-view";
 import {
@@ -11,7 +12,8 @@ import {
   GuideViewportProvider,
   useGuideFileWindow,
 } from "./guide-viewport-manager";
-import { GuideHostProvider, type GuideHostValue } from "./host";
+import { GuideHostProvider } from "./host";
+import type { GuideHostValue } from "./host";
 import type { DiffFile } from "./types";
 
 const hasDom = typeof document !== "undefined";
@@ -56,12 +58,10 @@ function makeFile(path: string): DiffFile {
   };
 }
 
-function makeHost(files: DiffFile[]): GuideHostValue<Record<string, unknown>> {
+function makeHost(files: DiffFile[]): GuideHostValue {
   return {
     files,
-    DiffRenderer: FakeDiffRenderer as unknown as GuideHostValue<
-      Record<string, unknown>
-    >["DiffRenderer"],
+    DiffRenderer: FakeDiffRenderer,
     getDiffRendererProps: () => ({}),
     revealFile: null,
     activeSearchMatch: null,
@@ -99,7 +99,9 @@ afterEach(async () => {
     configurable: true,
     value: originalObserver,
   });
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 async function render(node: React.ReactNode) {
@@ -108,7 +110,7 @@ async function render(node: React.ReactNode) {
     value: SilentIntersectionObserver,
   });
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(node);
@@ -163,7 +165,9 @@ describe("GuideViewportProvider eager mode", () => {
           pinned
         );
         React.useEffect(() => {
-          if (pinned) requestMount();
+          if (pinned) {
+            requestMount();
+          }
         }, [pinned, requestMount]);
         return (
           <div ref={register} data-shell={id}>

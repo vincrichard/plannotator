@@ -23,10 +23,10 @@
  */
 import { compress } from "@plannotator/shared/compress";
 import { encrypt } from "@plannotator/shared/crypto";
-import {
-  GUIDE_SHARE_KEY_PARAM,
-  type GuideSnapshot,
-  type GuideViewerAssets,
+import { GUIDE_SHARE_KEY_PARAM } from "@plannotator/shared/guide-format";
+import type {
+  GuideSnapshot,
+  GuideViewerAssets,
 } from "@plannotator/shared/guide-format";
 
 export type GuideShareMode = "encrypted" | "plain";
@@ -67,7 +67,9 @@ export class GuideShareError extends Error {
   constructor(message: string, status?: number) {
     super(message);
     this.name = "GuideShareError";
-    if (status !== undefined) this.status = status;
+    if (status !== undefined) {
+      this.status = status;
+    }
   }
 }
 
@@ -79,8 +81,9 @@ async function describeHttpError(
   let body: Record<string, unknown> = {};
   try {
     const parsed: unknown = await res.json();
-    if (parsed && typeof parsed === "object")
+    if (parsed && typeof parsed === "object") {
       body = parsed as Record<string, unknown>;
+    }
   } catch {
     // Not JSON (a proxy page, an empty body): fall through to the status text.
   }
@@ -128,13 +131,13 @@ async function callService(
       signal:
         init.signal ?? AbortSignal.timeout(GUIDE_SHARE_REQUEST_TIMEOUT_MS),
     });
-  } catch (e) {
+  } catch (error) {
     const reason =
-      e instanceof Error
-        ? e.name === "TimeoutError"
+      error instanceof Error
+        ? error.name === "TimeoutError"
           ? `no response within ${GUIDE_SHARE_REQUEST_TIMEOUT_MS / 1000}s`
-          : e.message
-        : String(e);
+          : error.message
+        : String(error);
     throw new GuideShareError(
       `Guide share service unreachable at ${serviceUrl}: ${reason}`
     );
@@ -176,7 +179,7 @@ export async function shareGuide(
     mode: opts.mode,
     data,
     viewer: opts.viewer,
-    ...(opts.ttlSeconds !== undefined ? { ttlSeconds: opts.ttlSeconds } : {}),
+    ...(opts.ttlSeconds === undefined ? {} : { ttlSeconds: opts.ttlSeconds }),
   };
   const res = await callService(
     doFetch,
@@ -189,8 +192,9 @@ export async function shareGuide(
     },
     "share"
   );
-  if (res.status !== 201 && res.status !== 200)
+  if (res.status !== 201 && res.status !== 200) {
     throw await describeHttpError(res, "share");
+  }
   let created: Record<string, unknown>;
   try {
     created = (await res.json()) as Record<string, unknown>;
@@ -248,17 +252,21 @@ export async function unshareGuide(
     { method: "DELETE", headers: { Authorization: `Bearer ${deleteToken}` } },
     "remove"
   );
-  if (res.status === 204 || res.status === 200) return;
-  if (res.status === 404)
+  if (res.status === 204 || res.status === 200) {
+    return;
+  }
+  if (res.status === 404) {
     throw new GuideShareError(
       "No shared guide with that id (already removed or expired)",
       404
     );
-  if (res.status === 401)
+  }
+  if (res.status === 401) {
     throw new GuideShareError(
       "The share service rejected the delete token",
       401
     );
+  }
   throw await describeHttpError(res, "remove");
 }
 
@@ -275,15 +283,19 @@ export async function unshareBeforeDelete(
     | undefined,
   doFetch?: typeof fetch
 ): Promise<void> {
-  if (!share) return;
+  if (!share) {
+    return;
+  }
   try {
     await unshareGuide(share.id, share.deleteToken, {
       serviceUrl: share.serviceUrl,
       fetch: doFetch,
     });
-  } catch (e) {
-    if (e instanceof GuideShareError && e.status === 404) return;
-    const reason = e instanceof Error ? e.message : String(e);
+  } catch (error) {
+    if (error instanceof GuideShareError && error.status === 404) {
+      return;
+    }
+    const reason = error instanceof Error ? error.message : String(error);
     console.error(
       `[guide] Could not remove the share link ${share.url} (${reason}). Remove it with: plannotator guide unshare ${share.id} --token ${share.deleteToken}`
     );

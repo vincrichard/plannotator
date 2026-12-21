@@ -6,18 +6,18 @@
 
 import { shouldStripFrontmatter } from "@plannotator/core/annotatable";
 import { cutText } from "@plannotator/core/inbox-questions";
-import {
-  readInboxAttachmentKind,
-  type InboxAnnotationRecord,
-  type InboxAttachmentKind,
-  type InboxAttachmentState,
+import { readInboxAttachmentKind } from "@plannotator/core/inbox-types";
+import type {
+  InboxAnnotationRecord,
+  InboxAttachmentKind,
+  InboxAttachmentState,
 } from "@plannotator/core/inbox-types";
-import {
-  AnnotationType,
-  type Annotation,
-  type Block,
-  type CodeAnnotation,
-  type ImageAttachment,
+import { AnnotationType } from "@plannotator/ui/types";
+import type {
+  Annotation,
+  Block,
+  CodeAnnotation,
+  ImageAttachment,
 } from "@plannotator/ui/types";
 import {
   diagramDocumentBlocks,
@@ -32,11 +32,20 @@ export function attachmentBlocks(
   name: string
 ): Block[] {
   const kind = readInboxAttachmentKind(kindValue);
-  if (kind === "html" || kind === "image" || kind === "pdf" || kind === "file")
+  if (
+    kind === "html" ||
+    kind === "image" ||
+    kind === "pdf" ||
+    kind === "file"
+  ) {
     return [];
-  if (kind === "mermaid" || kind === "graphviz")
+  }
+  if (kind === "mermaid" || kind === "graphviz") {
     return diagramDocumentBlocks(text, kind);
-  if (kind === "code") return codeDocumentBlocks(text, name);
+  }
+  if (kind === "code") {
+    return codeDocumentBlocks(text, name);
+  }
   return parseMarkdownToBlocks(
     text,
     shouldStripFrontmatter(name) ? undefined : { frontmatter: false }
@@ -73,9 +82,13 @@ export function inboxViewKind(
   name: string
 ): InboxAttachmentKind {
   const kind = readInboxAttachmentKind(kindValue);
-  if (kind !== "text") return kind;
+  if (kind !== "text") {
+    return kind;
+  }
   const lower = name.toLowerCase();
-  if (lower.endsWith(".env.example")) return "code";
+  if (lower.endsWith(".env.example")) {
+    return "code";
+  }
   const ext = /\.([a-z0-9]+)$/.exec(lower)?.[1];
   return ext !== undefined && CODE_VIEW_TEXT_EXTENSIONS.has(ext)
     ? "code"
@@ -104,7 +117,9 @@ const CODE_EXTENSION_LANGUAGES: Record<string, string> = {
 /** The highlighting language for a code file's name, or undefined (plain text). */
 export function codeLanguageOf(name: string): string | undefined {
   const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1]?.toLowerCase();
-  if (!ext) return CODE_NAME_LANGUAGES[name.toLowerCase()];
+  if (!ext) {
+    return CODE_NAME_LANGUAGES[name.toLowerCase()];
+  }
   return CODE_EXTENSION_LANGUAGES[ext] ?? ext;
 }
 
@@ -124,8 +139,12 @@ export function hasLineLongerThan(text: string, max: number): boolean {
   let start = 0;
   while (start <= text.length) {
     let end = text.indexOf("\n", start);
-    if (end === -1) end = text.length;
-    if (end - start > max) return true;
+    if (end === -1) {
+      end = text.length;
+    }
+    if (end - start > max) {
+      return true;
+    }
     start = end + 1;
   }
   return false;
@@ -159,10 +178,11 @@ export function annotationOf(record: InboxAnnotationRecord): Annotation {
 /** The small tag beside a file in the chip's list: the element a pin is on ("button"), or the diagram part ("node B"). */
 export function annotationTag(annotation: Annotation): string | null {
   const diagram = annotation.diagramAnchor;
-  if (diagram)
+  if (diagram) {
     return diagram.kind === "diagram"
       ? "diagram"
       : `${diagram.kind}${"id" in diagram && diagram.id ? ` ${diagram.id}` : ""}`;
+  }
   const tag = annotation.elementContext?.tag ?? annotation.htmlAnchor?.tagName;
   return tag ? tag.toLowerCase() : null;
 }
@@ -181,8 +201,9 @@ export function attachmentLabel(
   if (
     attachment.path.startsWith(`${root}/`) ||
     attachment.path.startsWith(`${root}\\`)
-  )
+  ) {
     return attachment.path.slice(root.length + 1);
+  }
   return attachment.path || attachment.name;
 }
 
@@ -252,12 +273,12 @@ export const CODE_EXCERPT_MAX_CHARS = 4096;
 
 /** A short hash of code lines (FNV-1a, 64 bits as two 32-bit halves with different seeds), to tell whether long lines still read the same. */
 export function codeHash(text: string): string {
-  let a = 0x811c9dc5;
-  let b = 0x01000193 ^ 0x9e3779b9;
+  let a = 0x81_1c_9d_c5;
+  let b = 0x01_00_01_93 ^ 0x9e_37_79_b9;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 0x01000193);
-    b = Math.imul(b ^ c, 0x01000193) ^ (b >>> 15);
+    a = Math.imul(a ^ c, 0x01_00_01_93);
+    b = Math.imul(b ^ c, 0x01_00_01_93) ^ (b >>> 15);
   }
   return `${(a >>> 0).toString(16).padStart(8, "0")}${(b >>> 0).toString(16).padStart(8, "0")}`;
 }
@@ -267,8 +288,9 @@ export function codeRangeMatches(
   range: InboxCodeRange,
   lines: string
 ): boolean {
-  if (range.hash !== undefined)
+  if (range.hash !== undefined) {
     return lines.length === range.length && codeHash(lines) === range.hash;
+  }
   return lines === range.code;
 }
 
@@ -283,8 +305,9 @@ export function codeRangeOf(annotation: Annotation): InboxCodeRange | null {
     !Number.isInteger(range.lineEnd) ||
     range.lineStart < 1 ||
     range.lineEnd < range.lineStart
-  )
+  ) {
     return null;
+  }
   return range;
 }
 
@@ -334,7 +357,9 @@ export function codeAnnotationOf(
   filePath: string
 ): CodeAnnotation | null {
   const range = codeRangeOf(annotation);
-  if (!range) return null;
+  if (!range) {
+    return null;
+  }
   return {
     id: annotation.id,
     type: "comment",
@@ -347,7 +372,7 @@ export function codeAnnotationOf(
     originalCode: range.code,
     createdAt: annotation.createdA,
     ...(annotation.author ? { author: annotation.author } : {}),
-  } as CodeAnnotation;
+  };
 }
 
 /** One block per code comment's lines, so the export labels each "(line 12)" / "(lines 12–14)". */
@@ -355,7 +380,9 @@ export function codeCommentBlocks(annotations: readonly Annotation[]): Block[] {
   const blocks: Block[] = [];
   for (const annotation of annotations) {
     const range = codeRangeOf(annotation);
-    if (!range || blocks.some((b) => b.id === annotation.blockId)) continue;
+    if (!range || blocks.some((b) => b.id === annotation.blockId)) {
+      continue;
+    }
     blocks.push({
       id: annotation.blockId,
       type: "paragraph",
@@ -405,15 +432,18 @@ function lineRangeLabel(start: number, end: number): string {
 
 /** The small tag beside a row in the chip's list: the element, diagram part, or a guided-review comment's lines. */
 export function recordTag(record: InboxAnnotationRecord): string | null {
-  if (record.guide)
+  if (record.guide) {
     return lineRangeLabel(record.guide.line_start, record.guide.line_end);
+  }
   return annotationTag(annotationOf(record));
 }
 
 /** The quoted text a row shows: a guided-review comment's first commented line, else the annotation's quote. */
 export function recordQuote(record: InboxAnnotationRecord): string {
   const comment = guideCommentOf(record);
-  if (!comment) return annotationQuote(annotationOf(record));
+  if (!comment) {
+    return annotationQuote(annotationOf(record));
+  }
   const lines = (comment.selectedText ?? comment.originalCode ?? "").split(
     "\n"
   );
@@ -435,20 +465,26 @@ function guideCommentEntry(comment: CodeAnnotation, heading: string): string {
       ? `Line ${comment.lineStart}`
       : `Lines ${comment.lineStart}-${comment.lineEnd}`;
   const token = comment.tokenText
-    ? ` — \`\`${comment.tokenText.replace(/`/g, "\\`")}\`\`${comment.charStart != null ? ` (chars ${comment.charStart}-${comment.charEnd})` : ""}`
+    ? ` — \`\`${comment.tokenText.replaceAll("`", "\\`")}\`\`${comment.charStart == null ? "" : ` (chars ${comment.charStart}-${comment.charEnd})`}`
     : "";
   const prefix = comment.conventionalLabel
     ? `**${comment.conventionalLabel}${comment.decorations?.length ? ` (${comment.decorations.join(", ")})` : ""}:** `
     : "";
   let output = `${heading} ${range} (${comment.side})${token}\n`;
-  if (comment.text) output += `${prefix}${comment.text}\n`;
-  else if (prefix) output += `${prefix.trimEnd()}\n`;
-  if (comment.selectedText)
+  if (comment.text) {
+    output += `${prefix}${comment.text}\n`;
+  } else if (prefix) {
+    output += `${prefix.trimEnd()}\n`;
+  }
+  if (comment.selectedText) {
     output += `\n**Highlighted text:**\n\`\`\`\n${comment.selectedText}\n\`\`\`\n`;
-  if ((comment.suggestedCode || comment.text) && comment.originalCode)
+  }
+  if ((comment.suggestedCode || comment.text) && comment.originalCode) {
     output += `\n**Replaces:**\n\`\`\`\n${comment.originalCode}\n\`\`\`\n`;
-  if (comment.suggestedCode)
+  }
+  if (comment.suggestedCode) {
     output += `\n**Suggested code:**\n\`\`\`\n${comment.suggestedCode}\n\`\`\`\n`;
+  }
   return `${output}\n`;
 }
 
@@ -457,16 +493,18 @@ export function guideCommentSections(
   comments: readonly CodeAnnotation[]
 ): string {
   const byFile = new Map<string, CodeAnnotation[]>();
-  for (const comment of comments)
+  for (const comment of comments) {
     byFile.set(comment.filePath, [
       ...(byFile.get(comment.filePath) ?? []),
       comment,
     ]);
+  }
   let output = "";
   for (const [file, list] of byFile) {
     output += `## ${file}\n\n`;
-    for (const comment of [...list].sort((a, b) => a.lineStart - b.lineStart))
+    for (const comment of [...list].sort((a, b) => a.lineStart - b.lineStart)) {
       output += guideCommentEntry(comment, "###");
+    }
   }
   return output;
 }
@@ -486,7 +524,9 @@ export function guideFeedback(
   >();
   for (const record of records) {
     const comment = guideCommentOf(record);
-    if (!comment || !record.guide) continue;
+    if (!comment || !record.guide) {
+      continue;
+    }
     const entry = byMessage.get(record.message_id) ?? {
       title: record.guide.title,
       comments: [],
@@ -520,18 +560,24 @@ export function attachmentFeedback(
   texts: ReadonlyMap<string, string>,
   projectRoot: string
 ): string {
-  if (records.length === 0) return "";
+  if (records.length === 0) {
+    return "";
+  }
   const groups = new Map<
     string,
     { annotations: Annotation[]; markdown?: string; blocks: Block[] }
   >();
   for (const record of records) {
     // Comments on a guided review's diff go in their own section, after the files'.
-    if (record.guide) continue;
+    if (record.guide) {
+      continue;
+    }
     const attachment =
       attachments.find((a) => a.id === record.attachment_id) ??
       attachments.find((a) => a.path === record.path);
-    if (!attachment) continue;
+    if (!attachment) {
+      continue;
+    }
     const sent = record.version !== "current";
     const label = `${attachmentLabel(attachment, projectRoot)}${sent ? " (the version you sent)" : ""}`;
     let group = groups.get(label);
@@ -550,7 +596,9 @@ export function attachmentFeedback(
   }
   for (const group of groups.values()) {
     const code = codeCommentBlocks(group.annotations);
-    if (code.length > 0) group.blocks = [...group.blocks, ...code];
+    if (code.length > 0) {
+      group.blocks = [...group.blocks, ...code];
+    }
   }
   const entries = new Map(
     [...groups].map(([label, group]) => [

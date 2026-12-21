@@ -21,10 +21,11 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -75,7 +76,7 @@ const V2 = "# Rollout plan\n\nRevised sentinel bravo.\n";
 const server = {
   revision: 0 as number | undefined,
   plan: V1,
-  decisions: [] as Array<{ endpoint: string; body: Record<string, unknown> }>,
+  decisions: [] as { endpoint: string; body: Record<string, unknown> }[],
   revisionPolls: 0,
 };
 
@@ -98,18 +99,23 @@ function planPayload() {
 function makeFetch(): typeof fetch {
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/"))
+    if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/plan") return Response.json(planPayload());
+    if (url.pathname === "/api/plan") {
+      return Response.json(planPayload());
+    }
     if (url.pathname === "/api/plan/revision") {
       server.revisionPolls += 1;
       return Response.json({ revision: server.revision, decided: false });
     }
-    if (url.pathname === "/api/ai/capabilities")
+    if (url.pathname === "/api/ai/capabilities") {
       return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft")
+    }
+    if (url.pathname === "/api/draft") {
       return Response.json({ error: "Not found" }, { status: 404 });
+    }
     if (url.pathname === "/api/approve" || url.pathname === "/api/deny") {
       const body = JSON.parse(String(init?.body ?? "{}")) as Record<
         string,
@@ -142,15 +148,21 @@ async function settle(): Promise<void> {
 }
 
 async function waitUntil(check: () => boolean, attempts = 40): Promise<void> {
-  for (let i = 0; i < attempts && !check(); i += 1) await settle();
-  if (!check()) throw new Error("condition not reached");
+  for (let i = 0; i < attempts && !check(); i += 1) {
+    await settle();
+  }
+  if (!check()) {
+    throw new Error("condition not reached");
+  }
 }
 
 /** Real-time wait for the 2s revision poll (settle() alone runs no timers). */
 async function waitFor(check: () => boolean, timeoutMs: number): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
-    if (Date.now() > deadline) throw new Error("condition not reached");
+    if (Date.now() > deadline) {
+      throw new Error("condition not reached");
+    }
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
@@ -158,9 +170,7 @@ async function waitFor(check: () => boolean, timeoutMs: number): Promise<void> {
 }
 
 function approveButton(): HTMLButtonElement | undefined {
-  return Array.from(
-    document.querySelectorAll<HTMLButtonElement>("button")
-  ).find(
+  return [...document.querySelectorAll<HTMLButtonElement>("button")].find(
     // The header button renders a compact "OK" label beside "Approve".
     (button) => button.textContent?.trim().endsWith("Approve") ?? false
   );
@@ -173,19 +183,21 @@ async function mountPlan(): Promise<void> {
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
   globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
   });
   await waitUntil(
     () =>
-      !!approveButton() && document.body.textContent!.includes("sentinel alpha")
+      !!approveButton() && document.body.textContent.includes("sentinel alpha")
   );
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -197,7 +209,9 @@ afterEach(async () => {
   server.revisionPolls = 0;
   memory.clear();
   resetStorageBackend();
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 afterAll(() => {
@@ -212,10 +226,10 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
     server.revision = 1;
     server.plan = V2;
 
-    await act(async () => approveButton()!.click());
-    await waitUntil(() =>
-      document.body.textContent!.includes("sentinel bravo")
-    );
+    await act(async () => {
+      approveButton()!.click();
+    });
+    await waitUntil(() => document.body.textContent.includes("sentinel bravo"));
 
     expect(server.decisions[0]).toMatchObject({
       endpoint: "/api/approve",
@@ -225,7 +239,9 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
     const retry = approveButton();
     expect(retry).toBeDefined();
 
-    await act(async () => retry!.click());
+    await act(async () => {
+      retry!.click();
+    });
     await waitUntil(() => server.decisions.length === 2);
     expect(server.decisions[1]).toMatchObject({
       endpoint: "/api/approve",
@@ -239,7 +255,9 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
       'button[title="Add global comment"]'
     );
     expect(globalButton).not.toBeNull();
-    await act(async () => globalButton!.click());
+    await act(async () => {
+      globalButton!.click();
+    });
     await waitUntil(
       () => !!document.querySelector('[data-comment-popover="true"] textarea')
     );
@@ -260,7 +278,7 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
     server.plan = V2;
     const pollsBefore = server.revisionPolls;
     await waitFor(() => server.revisionPolls > pollsBefore, 4000);
-    await waitFor(() => false, 600).catch(() => undefined);
+    await waitFor(() => false, 600).catch(() => {});
 
     // Held: v1 still on screen, the composer and its text intact.
     expect(document.body.textContent).toContain("sentinel alpha");
@@ -272,15 +290,17 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
     ).toBe("Half-written sentinel charlie");
 
     // Finishing the comment closes the composer; the revision then loads.
-    const add = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
+    const add = [
+      ...document.querySelectorAll<HTMLButtonElement>(
         '[data-comment-popover="true"] button'
-      )
-    ).find((button) => button.textContent?.trim() === "Add");
+      ),
+    ].find((button) => button.textContent?.trim() === "Add");
     expect(add).toBeDefined();
-    await act(async () => add!.click());
+    await act(async () => {
+      add!.click();
+    });
     await waitFor(
-      () => document.body.textContent!.includes("sentinel bravo"),
+      () => document.body.textContent.includes("sentinel bravo"),
       4000
     );
     expect(document.querySelector('[data-comment-popover="true"]')).toBeNull();
@@ -288,16 +308,18 @@ describe.if(hasDom)("plan revisions pushed into an open review", () => {
     expect(document.body.textContent).toContain(
       "Half-written sentinel charlie"
     );
-  }, 15000);
+  }, 15_000);
 
   test("a server that never revises gets the legacy body and no polling", async () => {
     server.revision = undefined;
     await mountPlan();
 
-    await act(async () => approveButton()!.click());
+    await act(async () => {
+      approveButton()!.click();
+    });
     await waitUntil(() => server.decisions.length === 1);
 
-    expect("planRevision" in server.decisions[0]!.body).toBe(false);
+    expect("planRevision" in server.decisions[0].body).toBe(false);
     expect(server.revisionPolls).toBe(0);
   });
 });

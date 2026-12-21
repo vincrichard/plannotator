@@ -17,22 +17,25 @@ function fail(message) {
 }
 
 function requireObject(value, label) {
-  if (!value || typeof value !== "object" || Array.isArray(value))
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     fail(`${label} must be an object`);
+  }
   return value;
 }
 
 function requireString(value, label) {
-  if (typeof value !== "string" || value.trim() === "")
+  if (typeof value !== "string" || value.trim() === "") {
     fail(`${label} must be a non-empty string`);
+  }
   return value;
 }
 
 function parseTimestamp(value, label) {
   requireString(value, label);
   const milliseconds = Date.parse(value);
-  if (!Number.isFinite(milliseconds))
+  if (!Number.isFinite(milliseconds)) {
     fail(`${label} must be an ISO-8601 timestamp`);
+  }
   return milliseconds;
 }
 
@@ -41,7 +44,9 @@ function parseDate(value, label) {
     fail(`${label} must be an ISO date (YYYY-MM-DD)`);
   }
   const milliseconds = Date.parse(`${value}T00:00:00Z`);
-  if (!Number.isFinite(milliseconds)) fail(`${label} is not a valid date`);
+  if (!Number.isFinite(milliseconds)) {
+    fail(`${label} is not a valid date`);
+  }
   return milliseconds;
 }
 
@@ -68,7 +73,9 @@ export function validateDatabaseEvidence({
   now = new Date(),
 }) {
   requireObject(status, "database status");
-  if (status.valid !== true) fail("Grype database status is not valid");
+  if (status.valid !== true) {
+    fail("Grype database status is not valid");
+  }
   const schema = requireString(status.schemaVersion, "database schemaVersion");
   if (!new RegExp(`^v${SUPPORTED_DATABASE_SCHEMA}\\.`).test(schema)) {
     fail(
@@ -79,21 +86,24 @@ export function validateDatabaseEvidence({
   const builtMilliseconds = parseTimestamp(status.built, "database built time");
   const nowMilliseconds = now.getTime();
   const ageHours = (nowMilliseconds - builtMilliseconds) / 3_600_000;
-  if (ageHours < -1)
+  if (ageHours < -1) {
     fail("Grype database build time is unreasonably far in the future");
+  }
   if (ageHours > MAX_DATABASE_AGE_HOURS) {
     fail(
       `Grype database is stale (${ageHours.toFixed(1)}h old; maximum ${MAX_DATABASE_AGE_HOURS}h)`
     );
   }
 
-  if (!Array.isArray(listing) || listing.length === 0)
+  if (!Array.isArray(listing) || listing.length === 0) {
     fail("Grype database listing is missing or empty");
+  }
   const active = listing.filter((entry) => entry?.status === "active");
-  if (active.length !== 1)
+  if (active.length !== 1) {
     fail(
       `Expected exactly one active Grype database listing, found ${active.length}`
     );
+  }
   const activeEntry = requireObject(active[0], "active database listing");
   if (
     activeEntry.schemaVersion !== schema ||
@@ -105,8 +115,9 @@ export function validateDatabaseEvidence({
   }
 
   const sourceChecksum = databaseChecksumFromUrl(status.from);
-  if (activeEntry.checksum !== sourceChecksum)
+  if (activeEntry.checksum !== sourceChecksum) {
     fail("Grype database source and listing checksums do not match");
+  }
 
   requireObject(check, "database update check");
   const current = requireObject(
@@ -137,8 +148,9 @@ export function validateDatabaseEvidence({
 
 function validateApplicability(value) {
   const applicability = requireObject(value, "applicability evidence");
-  if (applicability.schemaVersion !== 1)
+  if (applicability.schemaVersion !== 1) {
     fail("Unsupported applicability evidence schemaVersion");
+  }
   for (const field of ["runtimePackageNames", "developmentOnlyPackageNames"]) {
     if (
       !Array.isArray(applicability[field]) ||
@@ -150,8 +162,9 @@ function validateApplicability(value) {
   const runtime = new Set(applicability.runtimePackageNames);
   const development = new Set(applicability.developmentOnlyPackageNames);
   for (const name of runtime) {
-    if (development.has(name))
+    if (development.has(name)) {
       fail(`Package is both runtime and development-only: ${name}`);
+    }
   }
   return { applicability, runtime, development };
 }
@@ -167,25 +180,32 @@ function findingIdentity(match) {
   const version = requireString(artifact.version, `artifact version for ${id}`);
   const purl = requireString(artifact.purl, `artifact purl for ${id}`);
   const severity = requireString(vulnerability.severity, `severity for ${id}`);
-  if (!Array.isArray(vulnerability.fix?.versions))
+  if (!Array.isArray(vulnerability.fix?.versions)) {
     fail(`fix versions for ${id} must be an array`);
-  if (!Array.isArray(vulnerability.knownExploited ?? []))
+  }
+  if (!Array.isArray(vulnerability.knownExploited ?? [])) {
     fail(`knownExploited for ${id} must be an array`);
-  if (!Array.isArray(match.relatedVulnerabilities ?? []))
+  }
+  if (!Array.isArray(match.relatedVulnerabilities ?? [])) {
     fail(`relatedVulnerabilities for ${id} must be an array`);
+  }
   return { artifact, vulnerability, id, name, version, purl, severity };
 }
 
 function validateOpenVex(document, now) {
-  if (document === null || document === undefined) return [];
+  if (document === null || document === undefined) {
+    return [];
+  }
   const vex = requireObject(document, "OpenVEX document");
-  if (vex["@context"] !== OPENVEX_CONTEXT)
+  if (vex["@context"] !== OPENVEX_CONTEXT) {
     fail(`OpenVEX @context must be ${OPENVEX_CONTEXT}`);
+  }
   requireString(vex["@id"], "OpenVEX @id");
   requireString(vex.author, "OpenVEX author");
   parseTimestamp(vex.timestamp, "OpenVEX timestamp");
-  if (!Number.isInteger(vex.version) || vex.version < 1)
+  if (!Number.isInteger(vex.version) || vex.version < 1) {
     fail("OpenVEX version must be a positive integer");
+  }
   if (!Array.isArray(vex.statements) || vex.statements.length === 0) {
     fail("An OpenVEX exception document must contain at least one statement");
   }
@@ -201,8 +221,9 @@ function validateOpenVex(document, now) {
       vulnerability.name,
       `${label} vulnerability name`
     );
-    if (vulnerability["@id"] !== undefined)
+    if (vulnerability["@id"] !== undefined) {
       requireString(vulnerability["@id"], `${label} vulnerability @id`);
+    }
     if (!Array.isArray(statement.products) || statement.products.length !== 1) {
       fail(
         `${label} must name exactly one product; broad exceptions are forbidden`
@@ -210,10 +231,12 @@ function validateOpenVex(document, now) {
     }
     const product = requireObject(statement.products[0], `${label} product`);
     const productId = requireString(product["@id"], `${label} product @id`);
-    if (!productId.startsWith("pkg:"))
+    if (!productId.startsWith("pkg:")) {
       fail(`${label} product must be an exact package URL`);
-    if (statement.status !== "not_affected")
+    }
+    if (statement.status !== "not_affected") {
       fail(`${label} status must be not_affected`);
+    }
     if (!VALID_JUSTIFICATIONS.has(statement.justification)) {
       fail(
         `${label} justification is missing or is not an OpenVEX not_affected justification`
@@ -235,23 +258,31 @@ function validateOpenVex(document, now) {
       }
       metadata.set(match[1], match[2]);
     }
-    if (metadata.size !== 3)
+    if (metadata.size !== 3) {
       fail(
         `${label} status_notes is missing owner, evidence, or expires metadata`
       );
+    }
     const owner = requireString(metadata.get("owner"), `${label} owner`);
     const evidence = requireString(
       metadata.get("evidence"),
       `${label} evidence`
     );
     const evidenceUrl = new URL(evidence);
-    if (evidenceUrl.protocol !== "https:")
+    if (evidenceUrl.protocol !== "https:") {
       fail(`${label} evidence must be an HTTPS URL`);
+    }
     const expiresText = metadata.get("expires");
     const expires = parseDate(expiresText, `${label} expires`);
-    if (created > now.getTime()) fail(`${label} created date is in the future`);
-    if (expires < now.getTime()) fail(`${label} expired on ${expiresText}`);
-    if (expires <= created) fail(`${label} expires must be after created`);
+    if (created > now.getTime()) {
+      fail(`${label} created date is in the future`);
+    }
+    if (expires < now.getTime()) {
+      fail(`${label} expired on ${expiresText}`);
+    }
+    if (expires <= created) {
+      fail(`${label} expires must be after created`);
+    }
 
     return {
       vulnerabilityId,
@@ -267,16 +298,22 @@ function validateOpenVex(document, now) {
 function aliasesFor(match) {
   const aliases = new Set([match.vulnerability.id]);
   for (const related of match.relatedVulnerabilities ?? []) {
-    if (typeof related?.id === "string") aliases.add(related.id);
+    if (typeof related?.id === "string") {
+      aliases.add(related.id);
+    }
   }
   for (const exploited of match.vulnerability.knownExploited ?? []) {
-    if (typeof exploited?.cve === "string") aliases.add(exploited.cve);
+    if (typeof exploited?.cve === "string") {
+      aliases.add(exploited.cve);
+    }
   }
   return aliases;
 }
 
 function isKev(match) {
-  if ((match.vulnerability.knownExploited ?? []).length > 0) return true;
+  if ((match.vulnerability.knownExploited ?? []).length > 0) {
+    return true;
+  }
   return (match.relatedVulnerabilities ?? []).some(
     (related) => (related?.knownExploited ?? []).length > 0
   );
@@ -354,12 +391,15 @@ export function evaluatePolicy({
       identity.vulnerability.fix.state === "fixed" &&
       identity.vulnerability.fix.versions.length > 0;
     const exception = exceptionFor(match, exceptions);
-    if (exception) matchedExceptions.add(exception);
+    if (exception) {
+      matchedExceptions.add(exception);
+    }
 
     const blockReasons = [];
     const conservativelyApplicable = applicabilityClass !== "development-only";
-    if (conservativelyApplicable && kev)
+    if (conservativelyApplicable && kev) {
       blockReasons.push("applicable-cisa-kev");
+    }
     if (
       conservativelyApplicable &&
       identity.severity === "Critical" &&
@@ -481,17 +521,20 @@ function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 2) {
     const key = argv[index];
     const value = argv[index + 1];
-    if (!key?.startsWith("--") || !value)
+    if (!key?.startsWith("--") || !value) {
       fail(`Expected --name value arguments, received: ${argv.join(" ")}`);
+    }
     values.set(key.slice(2), value);
   }
   return values;
 }
 
 async function readJson(filePath, label) {
-  if (!filePath) fail(`Missing ${label} path`);
+  if (!filePath) {
+    fail(`Missing ${label} path`);
+  }
   try {
-    return JSON.parse(await readFile(filePath, "utf8"));
+    return JSON.parse(await readFile(filePath, "utf-8"));
   } catch (error) {
     fail(`${label} is missing or malformed: ${error.message}`);
   }
@@ -512,13 +555,16 @@ async function main() {
     vex: vexPath ? await readJson(vexPath, "OpenVEX exceptions") : null,
     grypeVersion: args.get("grype-version"),
   });
-  if (!args.get("output") || !args.get("summary"))
+  if (!args.get("output") || !args.get("summary")) {
     fail("Missing --output or --summary path");
+  }
   await writeFile(args.get("output"), `${JSON.stringify(result, null, 2)}\n`);
   const summary = formatSummary(result);
   await writeFile(args.get("summary"), summary);
   console.log(summary);
-  if (result.decision !== "accept") process.exitCode = 1;
+  if (result.decision !== "accept") {
+    process.exitCode = 1;
+  }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

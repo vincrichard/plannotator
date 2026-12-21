@@ -33,7 +33,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { isInboxHealth, type InboxHealth } from "@plannotator/core/inbox-types";
+import { isInboxHealth } from "@plannotator/core/inbox-types";
+import type { InboxHealth } from "@plannotator/core/inbox-types";
 
 import { inboxDir } from "./schema";
 
@@ -91,7 +92,9 @@ export function createInboxToken(): string {
 }
 
 function isEntry(value: unknown): value is InboxRegistryEntry {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
   const v = value as Record<string, unknown>;
   return (
     v.v === 1 &&
@@ -101,7 +104,7 @@ function isEntry(value: unknown): value is InboxRegistryEntry {
     typeof v.port === "number" &&
     Number.isInteger(v.port) &&
     v.port > 0 &&
-    v.port < 65536 &&
+    v.port < 65_536 &&
     typeof v.url === "string" &&
     typeof v.version === "string" &&
     typeof v.token === "string" &&
@@ -114,7 +117,7 @@ function isEntry(value: unknown): value is InboxRegistryEntry {
 /** The registry entry, or null when there is none or it does not parse. */
 export function readInboxRegistry(dataDir: string): InboxRegistryEntry | null {
   try {
-    const value = JSON.parse(readFileSync(inboxRegistryPath(dataDir), "utf8"));
+    const value = JSON.parse(readFileSync(inboxRegistryPath(dataDir), "utf-8"));
     return isEntry(value) ? value : null;
   } catch {
     return null;
@@ -161,7 +164,9 @@ export function updateOwnInboxRegistry(
   change: (entry: InboxRegistryEntry) => void
 ): boolean {
   const current = readInboxRegistry(dataDir);
-  if (current?.serverSession !== serverSession) return false;
+  if (current?.serverSession !== serverSession) {
+    return false;
+  }
   const entry = { ...current };
   change(entry);
   writeInboxRegistry(dataDir, entry);
@@ -204,11 +209,12 @@ export function probeInboxData(
   const path = inboxRegistryPath(dataDir);
   let text: string;
   try {
-    text = readFileSync(path, "utf8");
+    text = readFileSync(path, "utf-8");
   } catch (error) {
     const code = errnoOf(error);
-    if (!isMissing(code))
+    if (!isMissing(code)) {
       return { state: "unknown", detail: `${path}: ${code ?? String(error)}` };
+    }
     let folderGone = false;
     try {
       statSync(dir);
@@ -226,13 +232,15 @@ export function probeInboxData(
   } catch {
     return { state: "unknown", detail: `${path} does not parse` };
   }
-  if (!isEntry(value))
+  if (!isEntry(value)) {
     return { state: "unknown", detail: `${path} is not an Inbox entry` };
-  if (value.serverSession !== serverSession)
+  }
+  if (value.serverSession !== serverSession) {
     return {
       state: "gone",
       reason: `another Inbox (pid ${value.pid}) owns ${dir} now`,
     };
+  }
   return { state: "ok" };
 }
 
@@ -261,7 +269,9 @@ async function probeInboxHealth(
     const response = await fetch(`http://127.0.0.1:${port}/api/inbox/health`, {
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response.ok) return { kind: "none" };
+    if (!response.ok) {
+      return { kind: "none" };
+    }
     const body: unknown = await response.json();
     return isInboxHealth(body)
       ? { kind: "health", health: body }
@@ -305,15 +315,19 @@ export async function inboxStatus(
   timeoutMs = 2000
 ): Promise<InboxStatus> {
   const entry = readInboxRegistry(dataDir);
-  if (!entry) return { state: "missing" };
+  if (!entry) {
+    return { state: "missing" };
+  }
   const probe = await probeInboxHealth(entry.port, timeoutMs);
   if (probe.kind === "health") {
-    if (probe.health.serverSession === entry.serverSession)
+    if (probe.health.serverSession === entry.serverSession) {
       return { state: "running", entry, health: probe.health };
+    }
     return { state: "stopped", entry, reason: "other_session" };
   }
-  if (!isPidAlive(entry.pid))
+  if (!isPidAlive(entry.pid)) {
     return { state: "stopped", entry, reason: "dead_pid" };
+  }
   // A live pid whose port takes the connection but never answers is a busy or
   // paused Inbox; a live pid with nothing listening is a reused pid.
   return probe.kind === "timeout"
@@ -333,12 +347,17 @@ export function acquireInboxStartLock(dataDir: string): (() => void) | null {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       mkdirSync(lock);
-      return () => rmSync(lock, { recursive: true, force: true });
+      return () => {
+        rmSync(lock, { recursive: true, force: true });
+      };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw error;
+      }
       try {
-        if (Date.now() - statSync(lock).mtimeMs <= INBOX_START_LOCK_STALE_MS)
+        if (Date.now() - statSync(lock).mtimeMs <= INBOX_START_LOCK_STALE_MS) {
           return null;
+        }
         rmSync(lock, { recursive: true, force: true });
       } catch {
         // Gone in between: try again.
@@ -357,8 +376,12 @@ export async function waitForInbox<T>(
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();
-    if (value !== null) return value;
-    if (Date.now() >= deadline) return null;
+    if (value !== null) {
+      return value;
+    }
+    if (Date.now() >= deadline) {
+      return null;
+    }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
 }
@@ -386,10 +409,14 @@ export async function stopInbox(
       const next = await inboxStatus(dataDir, 1000);
       return next.state === "busy" ? null : next;
     }, timeoutMs);
-    if (!answered) return { state: "still_running", pid: busy.entry.pid };
+    if (!answered) {
+      return { state: "still_running", pid: busy.entry.pid };
+    }
     status = answered;
   }
-  if (status.state !== "running") return { state: "not_running" };
+  if (status.state !== "running") {
+    return { state: "not_running" };
+  }
   const { entry } = status;
   try {
     await fetch(`http://127.0.0.1:${entry.port}/api/inbox/control/stop`, {
@@ -404,7 +431,9 @@ export async function stopInbox(
     async () => (isPidAlive(entry.pid) ? null : true),
     timeoutMs
   );
-  if (exited) return { state: "stopped", pid: entry.pid };
+  if (exited) {
+    return { state: "stopped", pid: entry.pid };
+  }
   const health = await fetchInboxHealth(entry.port);
   if (
     health &&
@@ -420,7 +449,9 @@ export async function stopInbox(
       async () => (isPidAlive(entry.pid) ? null : true),
       timeoutMs
     );
-    if (killed) return { state: "stopped", pid: entry.pid };
+    if (killed) {
+      return { state: "stopped", pid: entry.pid };
+    }
   }
   return { state: "still_running", pid: entry.pid };
 }

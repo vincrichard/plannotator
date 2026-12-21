@@ -10,7 +10,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   __resetServerSessionForTests,
@@ -28,7 +29,7 @@ let host: HTMLElement | null = null;
 
 async function mount(onReload: () => void) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<ServerSessionReplacedBanner onReload={onReload} />);
@@ -44,12 +45,18 @@ function conflict(code: string): Response {
 
 describe("ServerSessionReplacedBanner", () => {
   afterEach(async () => {
-    if (root) await act(async () => root?.unmount());
+    if (root) {
+      await act(async () => {
+        root?.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
     __resetServerSessionForTests();
-    if (hasDom) document.body.replaceChildren();
+    if (hasDom) {
+      document.body.replaceChildren();
+    }
   });
 
   test.skipIf(!hasDom)(
@@ -73,10 +80,12 @@ describe("ServerSessionReplacedBanner", () => {
       expect(banner?.getAttribute("role")).toBe("alert");
       expect(banner?.textContent).toContain("This review was replaced");
 
-      const reload = Array.from(banner?.querySelectorAll("button") ?? []).find(
+      const reload = [...(banner?.querySelectorAll("button") ?? [])].find(
         (b) => b.textContent?.trim() === "Reload"
       );
-      await act(async () => reload?.click());
+      await act(async () => {
+        reload?.click();
+      });
       expect(reloads).toBe(1);
     }
   );

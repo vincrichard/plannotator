@@ -18,11 +18,11 @@ import * as storageModule from "./storage";
 // Capture real function references at import time (before configure.test.ts's
 // mock.module() runs and replaces setStorageBackend/resetStorageBackend exports
 // with no-op spies).
-const setStorageBackend = storageModule.setStorageBackend;
-const resetStorageBackend = storageModule.resetStorageBackend;
-const getItem = storageModule.getItem;
-const setItem = storageModule.setItem;
-const removeItem = storageModule.removeItem;
+const { setStorageBackend } = storageModule;
+const { resetStorageBackend } = storageModule;
+const { getItem } = storageModule;
+const { setItem } = storageModule;
+const { removeItem } = storageModule;
 
 afterEach(() => {
   resetStorageBackend();
@@ -48,7 +48,7 @@ describe("StorageBackend seam", () => {
   });
 
   it("routes setItem through the installed fake backend (not document.cookie)", () => {
-    const written: Array<{ key: string; value: string }> = [];
+    const written: { key: string; value: string }[] = [];
     const read = new Map<string, string>();
     const fake = {
       getItem: (key: string) => read.get(key) ?? null,

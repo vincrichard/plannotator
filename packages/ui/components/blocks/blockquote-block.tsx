@@ -155,7 +155,7 @@ const QuoteBody: React.FC<
           </div>
         );
       }
-      const block = group.block;
+      const { block } = group;
       if (block.type === "paragraph") {
         // The prose quote's paragraph, so text reads the same with or
         // without a fence beside it.

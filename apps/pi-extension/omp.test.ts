@@ -43,14 +43,18 @@ const ANSWER = "The doc says 42.";
 
 const stubbed: string[] = [];
 afterAll(() => {
-  for (const path of stubbed) rmSync(path, { force: true });
+  for (const path of stubbed) {
+    rmSync(path, { force: true });
+  }
 });
 
 /** The extension refuses to open without its built HTML; a stub is enough for the API proof. */
 function stubHtml(): void {
   for (const name of ["plannotator.html", "review-editor.html"]) {
     const path = join(extensionDir, name);
-    if (existsSync(path)) continue;
+    if (existsSync(path)) {
+      continue;
+    }
     writeFileSync(path, "<!doctype html><title>test</title>");
     stubbed.push(path);
   }
@@ -64,7 +68,9 @@ async function waitFor<T>(
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const value = check();
-    if (value) return value;
+    if (value) {
+      return value;
+    }
     await Bun.sleep(100);
   }
   throw new Error(`timed out waiting for ${what}`);
@@ -143,7 +149,7 @@ describe.skipIf(!ompBin || process.platform === "win32")(
         ],
         { cwd: project, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" }
       );
-      const events: Array<Record<string, any>> = [];
+      const events: Record<string, any>[] = [];
       void (async () => {
         let buffered = "";
         for await (const chunk of omp.stdout) {
@@ -176,11 +182,15 @@ describe.skipIf(!ompBin || process.platform === "win32")(
         });
         const url = await waitFor("the review URL in a notification", () => {
           for (const event of events) {
-            if (event.type !== "extension_ui_request") continue;
+            if (event.type !== "extension_ui_request") {
+              continue;
+            }
             const match = /http:\/\/(?:localhost|127\.0\.0\.1):\d+/.exec(
               JSON.stringify(event)
             );
-            if (match) return match[0];
+            if (match) {
+              return match[0];
+            }
           }
           return null;
         });
@@ -261,7 +271,7 @@ describe.skipIf(!ompBin || process.platform === "win32")(
         });
       } finally {
         omp.stdin.end();
-        await Promise.race([omp.exited, Bun.sleep(5_000)]);
+        await Promise.race([omp.exited, Bun.sleep(5000)]);
         omp.kill(9);
         model.stop();
         rmSync(root, { recursive: true, force: true });

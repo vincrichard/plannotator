@@ -25,7 +25,9 @@ export function createAnnotateDecisionSettler<TDecision>(
   let settled = false;
   return {
     settle(decision) {
-      if (settled) return false;
+      if (settled) {
+        return false;
+      }
       settled = true;
       resolve(decision);
       return true;
@@ -50,9 +52,13 @@ export function createAnnotateDecisionSettler<TDecision>(
  * annotations is never "nothing", whatever it claims.
  */
 export function isNothingToSendFeedbackBody(body: unknown): boolean {
-  if (!body || typeof body !== "object") return false;
+  if (!body || typeof body !== "object") {
+    return false;
+  }
   const b = body as Record<string, unknown>;
-  if (b.nothingToSend !== true) return false;
+  if (b.nothingToSend !== true) {
+    return false;
+  }
   const empty = (value: unknown) =>
     value === undefined || (Array.isArray(value) && value.length === 0);
   return empty(b.annotations) && empty(b.codeAnnotations);

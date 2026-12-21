@@ -1,6 +1,7 @@
 import { QUESTION_ANSWER_ANNOTATION_PREFIX } from "@plannotator/core/question-block";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 
 /** Ids of checkbox-toggle annotations: keyed by their list item's block,
  *  quoting raw markdown, and never a text highlight. */

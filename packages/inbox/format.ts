@@ -43,7 +43,9 @@ function dayOf(date: Date, now: Date): string {
 /** "10:42 AM" today, "Oct 3" before, "Sep 2, 2025" in another year. */
 export function shortTime(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
   return sameDay(date, now) ? TIME.format(date) : dayOf(date, now);
 }
 
@@ -54,7 +56,9 @@ export function shortTime(iso: string, now: Date = new Date()): string {
  */
 export function whenTime(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
   return sameDay(date, now)
     ? TIME.format(date)
     : `${dayOf(date, now)}, ${TIME.format(date)}`;
@@ -74,12 +78,18 @@ export function formatCount(n: number): string {
 /** "today", "yesterday", else "Oct 3": a day in a sentence ("Asked by Claude Code, today"). */
 export function dayWords(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
   const start = (d: Date) =>
     new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((start(now) - start(date)) / 86_400_000);
-  if (days === 0) return "today";
-  if (days === 1) return "yesterday";
+  if (days === 0) {
+    return "today";
+  }
+  if (days === 1) {
+    return "yesterday";
+  }
   return dayOf(date, now);
 }
 
@@ -109,7 +119,9 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 
 /** "412.6 MB", "3.1 KB", "512 B". */
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
   const units = ["KB", "MB", "GB", "TB"];
   let value = bytes / 1024;
   let unit = 0;
@@ -125,10 +137,15 @@ export function tildePath(
   path: string,
   home: string | null | undefined
 ): string {
-  if (!home) return path;
+  if (!home) {
+    return path;
+  }
   const trimmed = home.replace(/[\\/]+$/, "");
-  if (path === trimmed) return "~";
-  if (path.startsWith(`${trimmed}/`) || path.startsWith(`${trimmed}\\`))
+  if (path === trimmed) {
+    return "~";
+  }
+  if (path.startsWith(`${trimmed}/`) || path.startsWith(`${trimmed}\\`)) {
     return `~${path.slice(trimmed.length)}`;
+  }
   return path;
 }

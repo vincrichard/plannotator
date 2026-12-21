@@ -31,4 +31,4 @@ const proxy = await startLiveAppProxyNode({
   bridgeJs: process.env.LIVE_PROXY_BRIDGE ?? "// bridge",
 });
 
-process.stdout.write(JSON.stringify({ port: proxy.port }) + "\n");
+process.stdout.write(`${JSON.stringify({ port: proxy.port })}\n`);

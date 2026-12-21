@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   countUnsentDraftComments,
   handleHostControlRequest,
-  type HostControlRoute,
 } from "./host-control";
+import type { HostControlRoute } from "./host-control";
 
 const TOKEN = "k".repeat(40);
 
@@ -57,9 +57,7 @@ describe("host control guards", () => {
     expect(ask({ host: "localhost:4321" })?.status).toBe(200);
     expect(ask({ host: "evil.example:4321" })?.status).toBe(403);
     expect(ask({ host: "127.0.0.1:9999" })?.status).toBe(403);
-    expect(ask({}, route({ getServerPort: () => undefined }))?.status).toBe(
-      403
-    );
+    expect(ask({}, route({ getServerPort: () => {} }))?.status).toBe(403);
   });
 
   test("no Origin, the right bearer token, and nothing without a token configured", () => {

@@ -7,14 +7,16 @@ const navigationModule = hasDom ? await import("./vim-navigation") : null;
 const targetingModule = hasDom ? await import("./block-targeting") : null;
 
 function navigation() {
-  if (!navigationModule)
+  if (!navigationModule) {
     throw new Error("DOM test environment is not registered");
+  }
   return navigationModule;
 }
 
 function targeting() {
-  if (!targetingModule)
+  if (!targetingModule) {
     throw new Error("DOM test environment is not registered");
+  }
   return targetingModule;
 }
 
@@ -30,13 +32,15 @@ function createDocumentFixture(): HTMLElement {
     '<div data-block-id="code"><pre><code class="pn-code">const answer = 42;</code></pre></div>',
     '<p data-block-id="outro">Charlie delta</p>',
   ].join("");
-  document.body.appendChild(container);
+  document.body.append(container);
   return container;
 }
 
 function targetByKey(targets: readonly SemanticTarget[], key: string) {
   const target = targets.find((candidate) => candidate.key === key);
-  if (!target) throw new Error(`Missing Pinpoint target ${key}`);
+  if (!target) {
+    throw new Error(`Missing Pinpoint target ${key}`);
+  }
   return target;
 }
 
@@ -61,7 +65,9 @@ describe.if(hasDom)("Vim text navigation", () => {
     const intro = container.querySelector<HTMLElement>(
       '[data-block-id="intro"]'
     );
-    if (!intro) throw new Error("Missing intro block");
+    if (!intro) {
+      throw new Error("Missing intro block");
+    }
     intro.innerHTML = [
       '<span class="select-none">1.</span>',
       "<div>Alpha <mark>bravo</mark> 👩🏽‍💻.</div>",
@@ -88,7 +94,9 @@ describe.if(hasDom)("Vim text navigation", () => {
     const intro = container.querySelector<HTMLElement>(
       '[data-block-id="intro"] > div'
     );
-    if (!intro) throw new Error("Missing intro content");
+    if (!intro) {
+      throw new Error("Missing intro content");
+    }
 
     expect(
       serializeTextPosition(container, intro, intro.childNodes.length)
@@ -154,7 +162,7 @@ describe.if(hasDom)("canonical semantic target graph", () => {
   test("enumerates semantic targets without list markers or toolbar text", () => {
     const { buildSemanticTargetGraph } = targeting();
     const container = createDocumentFixture();
-    const targets = buildSemanticTargetGraph(container).targets;
+    const { targets } = buildSemanticTargetGraph(container);
 
     expect(targetByKey(targets, "intro:block").element.textContent).toContain(
       "Alpha"
@@ -174,7 +182,7 @@ describe.if(hasDom)("canonical semantic target graph", () => {
     const { buildSemanticTargetGraph, moveSemanticTarget } = targeting();
     const container = createDocumentFixture();
     const graph = buildSemanticTargetGraph(container);
-    const targets = graph.targets;
+    const { targets } = graph;
     const intro = targetByKey(targets, "intro:block");
     const inline = moveSemanticTarget(graph, intro, "child");
     expect(inline.key).toBe("intro:inline:0");
@@ -207,7 +215,7 @@ describe.if(hasDom)("canonical semantic target graph", () => {
     const { buildSemanticTargetGraph, moveSemanticTarget } = targeting();
     const container = createDocumentFixture();
     const graph = buildSemanticTargetGraph(container);
-    const targets = graph.targets;
+    const { targets } = graph;
     const intro = targetByKey(targets, "intro:block");
 
     expect(moveSemanticTarget(graph, intro, "next-block").key).toBe(
@@ -237,7 +245,9 @@ describe.if(hasDom)("canonical semantic target graph", () => {
     const intro = container.querySelector<HTMLElement>(
       '[data-block-id="intro"]'
     );
-    if (!strong || !intro) throw new Error("Missing semantic fixture nodes");
+    if (!strong || !intro) {
+      throw new Error("Missing semantic fixture nodes");
+    }
 
     const inlineTarget = resolveSemanticTargetAtPoint(graph, strong);
     expect(inlineTarget?.key).toBe("intro:inline:0");
@@ -254,7 +264,9 @@ describe.if(hasDom)("canonical semantic target graph", () => {
     const intro = container.querySelector<HTMLElement>(
       '[data-block-id="intro"] > div'
     );
-    if (!intro) throw new Error("Missing intro content");
+    if (!intro) {
+      throw new Error("Missing intro content");
+    }
     intro.innerHTML = "<strong>outer <em>inner</em></strong><code>next</code>";
 
     const graph = buildSemanticTargetGraph(container);
@@ -276,7 +288,9 @@ describe.if(hasDom)("canonical semantic target graph", () => {
     const graph = buildSemanticTargetGraph(container);
     const cell = targetByKey(graph.targets, "matrix:cell:1:1");
     const bounds = getTextElementBounds(container, cell.element);
-    if (!bounds) throw new Error("Missing table-cell text bounds");
+    if (!bounds) {
+      throw new Error("Missing table-cell text bounds");
+    }
 
     expect(
       createRangeBetweenTextPositions(

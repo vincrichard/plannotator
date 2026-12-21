@@ -1,22 +1,24 @@
-import {
-  INBOX_AGENT_LABELS,
-  type InboxAgentId,
-  type InboxAgentRow,
-  type InboxAgentsModel,
+import { INBOX_AGENT_LABELS } from "@plannotator/core/inbox-types";
+import type {
+  InboxAgentId,
+  InboxAgentRow,
+  InboxAgentsModel,
 } from "@plannotator/core/inbox-types";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
+import type { ReactNode } from "react";
 
 import { inboxApi } from "../api";
-import { HARNESSES, type ConnectContext } from "../harnesses";
+import { HARNESSES } from "../harnesses";
+import type { ConnectContext } from "../harnesses";
 import { HostMark, Icon } from "../icons";
 import { ConnectPicker } from "./connect-picker";
 
-type Change = {
+interface Change {
   reach?: boolean;
   tool?: boolean;
   reminder?: boolean;
   note?: boolean;
-};
+}
 
 function Switch({
   on,
@@ -48,9 +50,12 @@ function Switch({
 
 /** How an agent reaches the Inbox, beside its name. */
 function viaOf(row: InboxAgentRow): string {
-  if (row.reach.kind === "tool")
+  if (row.reach.kind === "tool") {
     return row.id === "pi" ? "Plannotator's extension" : "Plannotator's plugin";
-  if (row.reach.kind === "mcp") return "MCP server";
+  }
+  if (row.reach.kind === "mcp") {
+    return "MCP server";
+  }
   return "connected by hand";
 }
 
@@ -59,20 +64,27 @@ function stateOf(row: InboxAgentRow): {
   tone: "on" | "off" | "bad";
 } {
   switch (row.reach.state) {
-    case "connected":
+    case "connected": {
       return { text: "Connected", tone: "on" };
-    case "removed":
+    }
+    case "removed": {
       return { text: "Removed outside Plannotator", tone: "bad" };
-    case "foreign":
+    }
+    case "foreign": {
       return { text: "Has its own entry", tone: "bad" };
-    case "unreadable":
+    }
+    case "unreadable": {
       return { text: "Can't read its config", tone: "bad" };
-    case "manual":
+    }
+    case "manual": {
       return { text: "Connect by hand", tone: "off" };
-    case "not_connected":
+    }
+    case "not_connected": {
       return { text: "Not connected", tone: "off" };
-    default:
+    }
+    default: {
       return { text: "Off", tone: "off" };
+    }
   }
 }
 
@@ -132,7 +144,7 @@ function AgentGroup({
     ? stateOf(row)
     : { text: "Not found on this computer", tone: "off" as const };
   const next = `${row.label}'s next session`;
-  const reach = row.reach;
+  const { reach } = row;
   const reachValue =
     reach.kind === "tool" ? (
       <>
@@ -173,7 +185,7 @@ function AgentGroup({
     (reach.kind === "tool" || reach.kind === "mcp") &&
     reach.state !== "foreign" &&
     reach.state !== "unreadable";
-  const note = row.note;
+  const { note } = row;
   const noteOn = note?.state === "added" || note?.state === "edited";
   const noteState = note
     ? note.state === "added" || note.state === "edited"
@@ -230,7 +242,9 @@ function AgentGroup({
                 label={`Reaches the Inbox: ${row.label}`}
                 disabled={reach.locked}
                 busy={busy}
-                onClick={() => onChange({ reach: !reach.on })}
+                onClick={() => {
+                  onChange({ reach: !reach.on });
+                }}
               />
             </>
           ) : null
@@ -255,7 +269,9 @@ function AgentGroup({
                 label={`The Inbox tool: ${row.label}`}
                 disabled={row.tool.locked}
                 busy={busy}
-                onClick={() => onChange({ tool: !row.tool!.on })}
+                onClick={() => {
+                  onChange({ tool: !row.tool!.on });
+                }}
               />
             </>
           }
@@ -279,7 +295,9 @@ function AgentGroup({
                 label={`Reminder at session start: ${row.label}`}
                 disabled={row.reminder.locked || row.reminder.needs_tool}
                 busy={busy}
-                onClick={() => onChange({ reminder: !row.reminder!.on })}
+                onClick={() => {
+                  onChange({ reminder: !row.reminder!.on });
+                }}
               />
             </>
           }
@@ -298,7 +316,9 @@ function AgentGroup({
                   className="ib-lnk"
                   aria-expanded={show}
                   aria-controls={`${id}-note`}
-                  onClick={() => setShow((open) => !open)}
+                  onClick={() => {
+                    setShow((open) => !open);
+                  }}
                 >
                   {show ? "Hide" : "Show"}
                 </button>
@@ -316,7 +336,9 @@ function AgentGroup({
                     on={noteOn}
                     label={`Note in its instructions: ${row.label}`}
                     busy={busy}
-                    onClick={() => onChange({ note: !noteOn })}
+                    onClick={() => {
+                      onChange({ note: !noteOn });
+                    }}
                   />
                 </>
               ) : null
@@ -371,14 +393,17 @@ export function AgentsSettings({
   const undetected = model.agents.filter((row) => !row.detected && !row.tool);
 
   const change = async (agent: InboxAgentId, input: Change) => {
-    if (busy.has(agent)) return;
+    if (busy.has(agent)) {
+      return;
+    }
     setError(null);
     setBusy((current) => new Set([...current, agent]));
     try {
       const next = await inboxApi.saveAgent(agent, input);
       onModel(next);
-      if (next.error) setError(next.error);
-      else
+      if (next.error) {
+        setError(next.error);
+      } else {
         setPending(
           (current) =>
             new Set([
@@ -386,8 +411,9 @@ export function AgentsSettings({
               ...Object.keys(input).map((key) => `${agent}:${key}`),
             ])
         );
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      }
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : String(error_));
     } finally {
       setBusy((current) => {
         const next = new Set(current);
@@ -456,7 +482,9 @@ export function AgentsSettings({
           className="ib-amore"
           aria-expanded={more}
           aria-controls="ib-aundet"
-          onClick={() => setMore((open) => !open)}
+          onClick={() => {
+            setMore((open) => !open);
+          }}
         >
           <Icon name="chevR" />
           Not found on this computer

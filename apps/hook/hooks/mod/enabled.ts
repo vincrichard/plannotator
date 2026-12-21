@@ -19,9 +19,12 @@ export function parseClaudeModEnv(
   value: string | undefined
 ): boolean | undefined {
   const v = value?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
     return false;
+  }
   return undefined;
 }
 
@@ -33,7 +36,9 @@ export function parseClaudeModEnv(
 export function parseClaudeModConfig(
   configText: string | null | undefined
 ): boolean {
-  if (!configText) return true;
+  if (!configText) {
+    return true;
+  }
   let value: unknown;
   try {
     value = (JSON.parse(configText) as Record<string, unknown> | null)
@@ -41,11 +46,17 @@ export function parseClaudeModConfig(
   } catch {
     return true;
   }
-  if (typeof value === "boolean") return value;
+  if (typeof value === "boolean") {
+    return value;
+  }
   if (typeof value === "string") {
     const v = value.trim().toLowerCase();
-    if (v === "true" || v === "1") return true;
-    if (v === "false" || v === "0") return false;
+    if (v === "true" || v === "1") {
+      return true;
+    }
+    if (v === "false" || v === "0") {
+      return false;
+    }
   }
   return true;
 }
@@ -81,8 +92,12 @@ export function resolveAgentToolEnabled(
   configText: string | null | undefined
 ): boolean {
   const fromEnv = parseClaudeModEnv(envValue);
-  if (fromEnv !== undefined) return fromEnv;
-  if (!configText) return AGENT_TOOL_DEFAULT;
+  if (fromEnv !== undefined) {
+    return fromEnv;
+  }
+  if (!configText) {
+    return AGENT_TOOL_DEFAULT;
+  }
   let value: unknown;
   try {
     value = (JSON.parse(configText) as Record<string, unknown> | null)
@@ -90,11 +105,17 @@ export function resolveAgentToolEnabled(
   } catch {
     return AGENT_TOOL_DEFAULT;
   }
-  if (typeof value === "boolean") return value;
+  if (typeof value === "boolean") {
+    return value;
+  }
   if (typeof value === "string") {
     const v = value.trim().toLowerCase();
-    if (v === "true" || v === "1") return true;
-    if (v === "false" || v === "0") return false;
+    if (v === "true" || v === "1") {
+      return true;
+    }
+    if (v === "false" || v === "0") {
+      return false;
+    }
   }
   return AGENT_TOOL_DEFAULT;
 }
@@ -125,8 +146,12 @@ export function resolveInboxToolEnabled(
   configText: string | null | undefined
 ): boolean {
   const fromEnv = parseClaudeModEnv(envValue);
-  if (fromEnv !== undefined) return fromEnv;
-  if (!configText) return INBOX_TOOL_DEFAULT;
+  if (fromEnv !== undefined) {
+    return fromEnv;
+  }
+  if (!configText) {
+    return INBOX_TOOL_DEFAULT;
+  }
   let value: unknown;
   try {
     value = (JSON.parse(configText) as Record<string, unknown> | null)
@@ -134,13 +159,20 @@ export function resolveInboxToolEnabled(
   } catch {
     return INBOX_TOOL_DEFAULT;
   }
-  if (value && typeof value === "object" && !Array.isArray(value))
+  if (value && typeof value === "object" && !Array.isArray(value)) {
     value = (value as Record<string, unknown>)["claude-code"];
-  if (typeof value === "boolean") return value;
+  }
+  if (typeof value === "boolean") {
+    return value;
+  }
   if (typeof value === "string") {
     const v = value.trim().toLowerCase();
-    if (v === "true" || v === "1") return true;
-    if (v === "false" || v === "0") return false;
+    if (v === "true" || v === "1") {
+      return true;
+    }
+    if (v === "false" || v === "0") {
+      return false;
+    }
   }
   return INBOX_TOOL_DEFAULT;
 }
@@ -162,8 +194,12 @@ export function resolveInboxReminderEnabled(
   inboxToolEnv: string | undefined,
   configText: string | null | undefined
 ): boolean {
-  if (!resolveInboxToolEnabled(inboxToolEnv, configText)) return false;
-  if (!configText) return true;
+  if (!resolveInboxToolEnabled(inboxToolEnv, configText)) {
+    return false;
+  }
+  if (!configText) {
+    return true;
+  }
   let value: unknown;
   try {
     value = (JSON.parse(configText) as Record<string, unknown> | null)
@@ -171,13 +207,20 @@ export function resolveInboxReminderEnabled(
   } catch {
     return true;
   }
-  if (value && typeof value === "object" && !Array.isArray(value))
+  if (value && typeof value === "object" && !Array.isArray(value)) {
     value = (value as Record<string, unknown>)["claude-code"];
-  if (typeof value === "boolean") return value;
+  }
+  if (typeof value === "boolean") {
+    return value;
+  }
   if (typeof value === "string") {
     const v = value.trim().toLowerCase();
-    if (v === "true" || v === "1") return true;
-    if (v === "false" || v === "0") return false;
+    if (v === "true" || v === "1") {
+      return true;
+    }
+    if (v === "false" || v === "0") {
+      return false;
+    }
   }
   return true;
 }

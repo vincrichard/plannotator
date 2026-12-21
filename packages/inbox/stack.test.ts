@@ -25,8 +25,9 @@ const SIDEBAR = 232;
 const NONE = { thread: false, file: false, decision: false };
 
 test("a wide window never stacks: the list beside the thread, the file beside the thread", () => {
-  for (const width of [1280, 1440, 1920])
+  for (const width of [1280, 1440, 1920]) {
     expect(stackFor(width - SIDEBAR, width)).toEqual(NONE);
+  }
 });
 
 test("an iPad on its side (1080) keeps the list beside a 468 px thread, as iPad Mail does", () => {
@@ -80,10 +81,11 @@ test("the edges: stacking starts exactly where a pane would get less than its mi
 
 test("the widths are the ones inbox.css draws the columns at", () => {
   const css = normalizeSource(
-    readFileSync(join(import.meta.dir, "inbox.css"), "utf8")
+    readFileSync(join(import.meta.dir, "inbox.css"), "utf-8")
   );
-  const expectRule = (rule: string) =>
+  const expectRule = (rule: string) => {
     expect(css).toContain(normalizeSource(rule));
+  };
   expectRule(
     `.ib-listcol.ib-resizable { position: relative; min-width: ${LIST_MIN_WIDTH}px; max-width: calc(100% - ${THREAD_MIN_WIDTH}px); }`
   );

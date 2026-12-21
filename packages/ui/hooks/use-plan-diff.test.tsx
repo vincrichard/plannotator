@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  usePlanDiff,
-  type PlanDiffFetchers,
-  type UsePlanDiffReturn,
-  type VersionInfo,
+import { usePlanDiff } from "./use-plan-diff";
+import type {
+  PlanDiffFetchers,
+  UsePlanDiffReturn,
+  VersionInfo,
 } from "./use-plan-diff";
 
 // usePlanDiff had no test coverage before this feature. These cover the
@@ -54,13 +54,13 @@ async function mountHolder(props: HarnessProps): Promise<{
   update: (p: HarnessProps) => Promise<void>;
 }> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   let latest: UsePlanDiffReturn | null = null;
 
   const render = async (p: HarnessProps) => {
     await act(async () => {
-      root!.render(
+      root.render(
         <HarnessHolder
           {...p}
           onLatest={(v) => {
@@ -75,7 +75,9 @@ async function mountHolder(props: HarnessProps): Promise<{
 
   return {
     current: () => {
-      if (!latest) throw new Error("hook was not mounted");
+      if (!latest) {
+        throw new Error("hook was not mounted");
+      }
       return latest;
     },
     update: render,
@@ -85,7 +87,7 @@ async function mountHolder(props: HarnessProps): Promise<{
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
   }
   root = null;
@@ -374,7 +376,7 @@ describe("usePlanDiff — baseline survives a live-reload-style text update", ()
       expect(session.current().diffBasePlan).toBe("# Doc\n\nprevious text\n");
       // But the diff itself recomputed against the new current text.
       expect(session.current().diffBlocks).not.toBeNull();
-      const blocks = session.current().diffBlocks!;
+      const blocks = session.current().diffBlocks;
       const hasReloadedText = blocks.some((b) =>
         (b.content ?? "").includes("reloaded text from disk")
       );

@@ -15,8 +15,8 @@ import { isGuideLineRange } from "./guide-blocks";
 import {
   buildWorkspacePromptContextLines,
   getLocalDiffInstruction,
-  type WorkspaceReviewPromptContext,
 } from "./review-prompt";
+import type { WorkspaceReviewPromptContext } from "./review-prompt";
 
 /** The PR fields buildGuideUserMessage reads. Structural, so the server's
  *  full `PRMetadata` (GitHub or GitLab) is accepted as-is. */
@@ -185,7 +185,9 @@ export interface GuideChangedFile {
 }
 
 function buildChangedFilesBlock(changedFiles?: GuideChangedFile[]): string[] {
-  if (!changedFiles || changedFiles.length === 0) return [];
+  if (!changedFiles || changedFiles.length === 0) {
+    return [];
+  }
   return [
     "",
     "Changed files (cover all added/deleted lines in this exact set; diff block paths must match verbatim, context blocks may quote other repository files):",
@@ -306,7 +308,9 @@ function buildWorkspaceGuideUserMessage(
  * section with nothing of value (no title, no overview, no diffs).
  */
 export function sanitizeGuideSection(raw: unknown): GuideSection | null {
-  if (!raw || typeof raw !== "object") return null;
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
   const s = raw as Record<string, unknown>;
   const title = typeof s.title === "string" ? s.title : "";
   const overview = typeof s.overview === "string" ? s.overview : "";
@@ -346,8 +350,9 @@ export function sanitizeGuideSection(raw: unknown): GuideSection | null {
     title.trim().length === 0 &&
     overview.trim().length === 0 &&
     diffs.length === 0
-  )
+  ) {
     return null;
+  }
   // Every surviving section gets a non-empty title: a diffs-only section
   // (blank title AND overview) used to render as a blank chapter with a
   // "Guide Generated" job around it — no parse failure, so no recovery flow.
@@ -362,11 +367,15 @@ export function sanitizeGuideSection(raw: unknown): GuideSection | null {
  *  validation, so a malformed section from either engine never reaches an
  *  unchecked `.length` / `.trim()` call. */
 export function sanitizeGuideSections(raw: unknown): GuideSection[] {
-  if (!Array.isArray(raw)) return [];
+  if (!Array.isArray(raw)) {
+    return [];
+  }
   const out: GuideSection[] = [];
   for (const item of raw) {
     const sanitized = sanitizeGuideSection(item);
-    if (sanitized) out.push(sanitized);
+    if (sanitized) {
+      out.push(sanitized);
+    }
   }
   return out;
 }
@@ -403,12 +412,16 @@ export function validateGuideOutput(
     output.focused === true ||
     (Array.isArray(output.sections) &&
       output.sections.some((value: unknown) => {
-        if (!value || typeof value !== "object") return false;
+        if (!value || typeof value !== "object") {
+          return false;
+        }
         const section = value as Record<string, unknown>;
         return (
           Array.isArray(section.diffs) &&
           section.diffs.some((value: unknown) => {
-            if (!value || typeof value !== "object") return false;
+            if (!value || typeof value !== "object") {
+              return false;
+            }
             const ref = value as Record<string, unknown>;
             return (
               ref.id !== undefined ||
@@ -420,45 +433,54 @@ export function validateGuideOutput(
         );
       }));
   if (focused) {
-    if (!Array.isArray(output.sections))
+    if (!Array.isArray(output.sections)) {
       return { error: GUIDE_NO_SECTIONS_ERROR };
+    }
     for (const section of output.sections) {
       if (
         !section ||
         typeof section !== "object" ||
         !Array.isArray(section.diffs)
-      )
+      ) {
         return { error: "Focused sections require a diffs array." };
+      }
       for (const ref of section.diffs) {
         if (
           !ref ||
           typeof ref !== "object" ||
           typeof ref.file !== "string" ||
           !ref.file.trim()
-        )
+        ) {
           return {
             error: "Each focused block requires a repository file path.",
           };
-        if (typeof ref.id !== "string" || !ref.id.trim())
+        }
+        if (typeof ref.id !== "string" || !ref.id.trim()) {
           return { error: `Block in ${ref.file} needs a stable non-empty id.` };
+        }
         if (
           ref.kind !== undefined &&
           ref.kind !== "diff" &&
           ref.kind !== "context"
-        )
+        ) {
           return { error: `Invalid block kind in ${ref.file}.` };
+        }
         for (const key of ["oldRange", "newRange"]) {
-          if (ref[key] !== undefined && !isGuideLineRange(ref[key]))
+          if (ref[key] !== undefined && !isGuideLineRange(ref[key])) {
             return {
               error: `${ref.file}: invalid ${key}; use inclusive positive start/end lines.`,
             };
+          }
         }
-        if (ref.kind === "context" && (!ref.newRange || ref.oldRange))
+        if (ref.kind === "context" && (!ref.newRange || ref.oldRange)) {
           return { error: `Context block ${ref.id} requires newRange only.` };
+        }
       }
     }
     const sections = sanitizeGuideSections(output.sections);
-    if (!sections.length) return { error: GUIDE_NO_SECTIONS_ERROR };
+    if (!sections.length) {
+      return { error: GUIDE_NO_SECTIONS_ERROR };
+    }
     return {
       guide: {
         focused: true,
@@ -490,7 +512,9 @@ export function validateGuideOutput(
         outsideChangeset.add(ref.file);
         continue;
       }
-      if (placed.has(ref.file)) continue; // duplicate — first placement wins
+      if (placed.has(ref.file)) {
+        continue;
+      } // duplicate — first placement wins
       placed.add(ref.file);
       diffs.push(ref);
     }
@@ -537,7 +561,9 @@ export function validateGuideOutput(
   );
   const unplacedSet = new Set<string>(modelUnplaced);
   for (const file of changedFiles) {
-    if (!placed.has(file)) unplacedSet.add(file);
+    if (!placed.has(file)) {
+      unplacedSet.add(file);
+    }
   }
   const unplacedFiles = [...unplacedSet];
 

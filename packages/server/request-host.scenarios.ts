@@ -80,8 +80,9 @@ export function defineRequestHostScenarios(
     process.env.PLANNOTATOR_BROWSER = "/usr/bin/true";
     process.env.PLANNOTATOR_AI = "disabled";
     process.env.PLANNOTATOR_REMOTE = options.remote ? "1" : "0";
-    if (options.allowedHosts !== undefined)
+    if (options.allowedHosts !== undefined) {
       process.env.PLANNOTATOR_ALLOWED_HOSTS = options.allowedHosts;
+    }
     if (options.remote) {
       // Remote mode would otherwise bind the fixed 19432.
       const { start: port, servers } = await occupyConsecutivePorts(1);
@@ -92,7 +93,9 @@ export function defineRequestHostScenarios(
     writeFileSync(docPath, "# Notes\n\nsecret body\n");
   }
 
-  afterEach(() => environment.restore());
+  afterEach(() => {
+    environment.restore();
+  });
 
   const portOf = (server: HostScenarioServer) => new URL(server.url).port;
   const get = (server: HostScenarioServer, path: string, host: string) =>
@@ -112,7 +115,7 @@ export function defineRequestHostScenarios(
           ]) {
             const page = await get(server, "/", host);
             expect([host, page.status]).toEqual([host, 200]);
-            expect(page.body.toString("utf8")).toContain("host-scenario-app");
+            expect(page.body.toString("utf-8")).toContain("host-scenario-app");
             const read = await get(server, FIRST_READ[kind], host);
             expect([host, read.status]).toEqual([host, 200]);
             const externals = await get(
@@ -130,12 +133,13 @@ export function defineRequestHostScenarios(
             "/api/external-annotations",
             "/api/draft",
           ];
-          if (kind !== "review")
+          if (kind !== "review") {
             refusedReads.push(`/api/doc?path=${encodeURIComponent(docPath)}`);
+          }
           for (const path of refusedReads) {
             const res = await get(server, path, evil);
             expect([path, res.status]).toEqual([path, 403]);
-            const body = res.body.toString("utf8");
+            const body = res.body.toString("utf-8");
             expect(body).toContain("PLANNOTATOR_ALLOWED_HOSTS");
             expect(body).not.toContain("secret body");
             expect(body).not.toContain("host-scenario-app");
@@ -196,10 +200,11 @@ export function defineRequestHostScenarios(
             (await get(server, "/", `review-box.example:${port}`)).status
           ).toBe(200);
           const [machine] = machineHostnames(hostname());
-          if (machine)
+          if (machine) {
             expect((await get(server, "/", `${machine}:${port}`)).status).toBe(
               200
             );
+          }
           expect(
             (await get(server, FIRST_READ[kind], `192.168.1.20:${port}`)).status
           ).toBe(200);
@@ -304,7 +309,9 @@ function rawRequestWithBody(
       },
       (res) => {
         res.resume();
-        res.on("end", () => resolve({ status: res.statusCode ?? 0 }));
+        res.on("end", () => {
+          resolve({ status: res.statusCode ?? 0 });
+        });
       }
     );
     req.on("error", reject);
@@ -329,9 +336,9 @@ function rawRequest(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
-        res.on("end", () =>
-          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) })
-        );
+        res.on("end", () => {
+          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) });
+        });
         res.on("error", reject);
       }
     );

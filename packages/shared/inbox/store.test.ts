@@ -37,14 +37,14 @@ import { parseInboxQuestionBlocks } from "@plannotator/core/inbox-questions";
 import {
   INBOX_SECTIONS,
   inboxThreadNameKey,
-  type InboxListRow,
-  type InboxListSection,
-  type InboxSectionId,
 } from "@plannotator/core/inbox-types";
-import {
-  questionKey,
-  type QuestionAnswer,
-} from "@plannotator/core/question-block";
+import type {
+  InboxListRow,
+  InboxListSection,
+  InboxSectionId,
+} from "@plannotator/core/inbox-types";
+import { questionKey } from "@plannotator/core/question-block";
+import type { QuestionAnswer } from "@plannotator/core/question-block";
 import fc from "fast-check";
 
 // The sidebar's counts and the decisions the Send route records, from the code that computes them.
@@ -59,8 +59,9 @@ import { InboxStore } from "./store";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function dataDir(): string {
@@ -93,15 +94,17 @@ function storeFiles(dir: string): string[] {
   } catch {
     return out;
   }
-  for (const key of keys)
-    for (const name of readdirSync(join(projects, key)))
+  for (const key of keys) {
+    for (const name of readdirSync(join(projects, key))) {
       out.push(join(projects, key, name));
+    }
+  }
   return out;
 }
 
 function allLines(dir: string) {
   return storeFiles(dir).flatMap((file) =>
-    readFileSync(file, "utf8")
+    readFileSync(file, "utf-8")
       .split("\n")
       .map((line) => parseInboxLine(line))
       .filter((line) => line !== null)
@@ -112,7 +115,7 @@ function allLines(dir: string) {
 
 const promptArb = fc
   .stringMatching(/^[A-Za-z][A-Za-z ?,]{2,40}$/)
-  .map((s) => s.trim() + "?");
+  .map((s) => `${s.trim()}?`);
 const labelArb = fc
   .stringMatching(/^[A-Za-z][A-Za-z ]{1,20}$/)
   .map((s) => s.trim());
@@ -264,12 +267,16 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
           body: op.body,
           idempotency_key: op.key,
         });
-        if (result.replayed) return "replayed";
+        if (result.replayed) {
+          return "replayed";
+        }
         messageIds.push(result.message.id);
         return "ok";
       }
       case "reply": {
-        if (!target) return "noop";
+        if (!target) {
+          return "noop";
+        }
         const message = store.message(target)!;
         const result = store.sendMessage({
           project_id: message.project_id,
@@ -281,11 +288,15 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
         return "ok";
       }
       case "pick": {
-        if (!target) return "noop";
+        if (!target) {
+          return "noop";
+        }
         const questions = store.questionsOf(target);
         const question =
           questions[(op.question ?? 0) % Math.max(1, questions.length)];
-        if (!question) return "noop";
+        if (!question) {
+          return "noop";
+        }
         const answer: QuestionAnswer =
           question.kind === "text"
             ? {
@@ -302,7 +313,7 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
                 kind: question.kind,
                 prompt: question.prompt,
                 selected: [
-                  question.choices[op.choice % question.choices.length]!.label,
+                  question.choices[op.choice % question.choices.length].label,
                 ],
               };
         store.savePicks(target, [
@@ -311,7 +322,9 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
         return "ok";
       }
       case "personSend": {
-        if (!target) return "noop";
+        if (!target) {
+          return "noop";
+        }
         const picked = store
           .questionsOf(target)
           .filter((q) => q.state === "picked");
@@ -321,17 +334,23 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
           questions: picked.map((q) => ({ key: q.key, revision: q.revision })),
           skip_unanswered: op.skip === true,
         });
-        if (result.replayed) return "replayed";
+        if (result.replayed) {
+          return "replayed";
+        }
         recordDecisionsForReply(store, result.reply.id);
         return "ok";
       }
       case "resolve": {
-        if (!target) return "noop";
+        if (!target) {
+          return "noop";
+        }
         store.resolveThread(target, op.resolved);
         return "ok";
       }
       case "supersede": {
-        if (!target) return "noop";
+        if (!target) {
+          return "noop";
+        }
         const message = store.message(target)!;
         const first = store.questionsOf(target)[0];
         const result = store.sendMessage({
@@ -345,7 +364,9 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
         return "ok";
       }
       case "seen": {
-        if (!target) return "noop";
+        if (!target) {
+          return "noop";
+        }
         const through =
           op.through === undefined
             ? undefined
@@ -358,21 +379,32 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
         );
         return "ok";
       }
-      case "read":
-        if (!target) return "noop";
+      case "read": {
+        if (!target) {
+          return "noop";
+        }
         store.markRead(threadOf(target), op.read);
         return "ok";
-      case "agentRead":
-        if (!target) return "noop";
+      }
+      case "agentRead": {
+        if (!target) {
+          return "noop";
+        }
         store.markAgentChecked(threadOf(target));
         return "ok";
-      case "tell":
-        if (!target) return "noop";
+      }
+      case "tell": {
+        if (!target) {
+          return "noop";
+        }
         store.tellSetAside(threadOf(target), 0);
         return "ok";
+      }
     }
   } catch (error) {
-    if (!(error instanceof InboxError)) throw error;
+    if (!(error instanceof InboxError)) {
+      throw error;
+    }
     return `refused:${error.code}`;
   }
 }
@@ -384,7 +416,9 @@ describe("InboxStore invariants", () => {
         const dir = dataDir();
         const store = InboxStore.open(dir);
         const ids: string[] = [];
-        for (const op of ops) run(store, op, ids);
+        for (const op of ops) {
+          run(store, op, ids);
+        }
         const reopened = InboxStore.open(dir);
         expect(view(reopened)).toEqual(view(store));
         expect(reopened.cursor()).toBe(store.cursor());
@@ -402,9 +436,12 @@ describe("InboxStore invariants", () => {
         const written: number[] = [];
         store.subscribe((line) => written.push(line.seq));
         const ids: string[] = [];
-        for (const op of ops) run(store, op, ids);
-        for (let i = 1; i < written.length; i++)
-          expect(written[i]).toBe(written[i - 1]! + 1);
+        for (const op of ops) {
+          run(store, op, ids);
+        }
+        for (let i = 1; i < written.length; i++) {
+          expect(written[i]).toBe(written[i - 1] + 1);
+        }
         const onDisk = allLines(dir)
           .map((l) => l.seq)
           .sort((a, b) => a - b);
@@ -434,13 +471,17 @@ describe("InboxStore invariants", () => {
           const dir = dataDir();
           const store = InboxStore.open(dir);
           const ids: string[] = [];
-          for (const op of ops) run(store, op, ids);
+          for (const op of ops) {
+            run(store, op, ids);
+          }
           const jsonl = storeFiles(dir).filter(
             (f) => f.endsWith(".jsonl") && statSync(f).size > 0
           );
-          if (jsonl.length === 0) return;
-          const file = jsonl[0]!;
-          const text = readFileSync(file, "utf8");
+          if (jsonl.length === 0) {
+            return;
+          }
+          const file = jsonl[0];
+          const text = readFileSync(file, "utf-8");
           const lastStart = text.lastIndexOf("\n", text.length - 2) + 1;
           const lastLength = text.length - 1 - lastStart;
           const tornLine = parseInboxLine(text.slice(lastStart))!;
@@ -481,7 +522,7 @@ describe("InboxStore invariants", () => {
                 l.record.message_id === written.message.id
             )
           ).toBe(true);
-          expect(readFileSync(file, "utf8").endsWith("\n")).toBe(true);
+          expect(readFileSync(file, "utf-8").endsWith("\n")).toBe(true);
         }
       ),
       { numRuns: 60 }
@@ -574,7 +615,7 @@ describe("InboxStore invariants", () => {
         author,
         body: ":::question\nShip it?\n\n- [ ] Yes\n- [ ] No\n:::",
       });
-      const q = store.questionsOf(sent.message.id)[0]!;
+      const q = store.questionsOf(sent.message.id)[0];
       store.savePicks(sent.message.id, [
         {
           key: q.key,
@@ -610,7 +651,7 @@ describe("InboxStore invariants", () => {
         chmodSync(messagesFile, 0o600);
       }
       // Live and after a restart: picked, not "sent" with nothing sent.
-      expect(store.questionsOf(sent.message.id)[0]!.state).toBe("picked");
+      expect(store.questionsOf(sent.message.id)[0].state).toBe("picked");
       const reopened = InboxStore.open(dir);
       expect(reopened.questionsOf(sent.message.id)[0]).toMatchObject({
         state: "picked",
@@ -644,8 +685,11 @@ describe("InboxStore invariants", () => {
       const root = `/work/${i}/api`;
       const short = createHash("sha256").update(root).digest("hex").slice(0, 6);
       const other = seen.get(short);
-      if (other) pair = [other, root];
-      else seen.set(short, root);
+      if (other) {
+        pair = [other, root];
+      } else {
+        seen.set(short, root);
+      }
     }
     const a = store.ensureProject({ name: "api", root: pair[0] });
     const b = store.ensureProject({ name: "api", root: pair[1] });
@@ -752,10 +796,14 @@ describe("InboxStore invariants", () => {
                 thread: op.thread,
                 idempotency_key: op.key,
               });
-              if (!r.replayed) ids.push(r.message.id);
+              if (!r.replayed) {
+                ids.push(r.message.id);
+              }
             } else if (op.op === "reply") {
               const target = pick(op.target);
-              if (!target) continue;
+              if (!target) {
+                continue;
+              }
               const r = store.sendMessage({
                 project_id: store.message(target)!.project_id,
                 author: {
@@ -771,20 +819,27 @@ describe("InboxStore invariants", () => {
               ids.push(r.message.id);
             } else if (op.op === "resolve") {
               const target = pick(op.target);
-              if (target) store.resolveThread(target, op.resolved);
+              if (target) {
+                store.resolveThread(target, op.resolved);
+              }
             } else if (op.op === "seen") {
               const target = pick(op.target);
-              if (target) store.markSeen(store.message(target)!.thread_id);
+              if (target) {
+                store.markSeen(store.message(target)!.thread_id);
+              }
             } else {
               const target = pick(op.target);
-              if (target)
+              if (target) {
                 store.sendReply(target, {
                   words: "ok",
                   idempotency_key: op.key,
                 });
+              }
             }
           } catch (error) {
-            if (!(error instanceof InboxError)) throw error;
+            if (!(error instanceof InboxError)) {
+              throw error;
+            }
           }
         }
 
@@ -798,11 +853,14 @@ describe("InboxStore invariants", () => {
         const byName = new Map<string, string[]>();
         const nameKey = inboxThreadNameKey;
         for (const line of lines) {
-          if (line.kind !== "message") continue;
+          if (line.kind !== "message") {
+            continue;
+          }
           const m = line.record;
           if (threadOf.has(m.id)) {
-            if (m.id === m.thread_id)
+            if (m.id === m.thread_id) {
               resolved.set(m.id, m.resolved_at !== null);
+            }
             continue;
           }
           let expected: string;
@@ -813,13 +871,13 @@ describe("InboxStore invariants", () => {
           } else {
             const name = m.thread_name ?? null;
             const candidate =
-              name !== null
-                ? (byName.get(`${m.project_id}\0${nameKey(name)}`) ?? [])
-                    .filter((root) => !resolved.get(root))
-                    .at(-1)
-                : m.author.session
+              name === null
+                ? m.author.session
                   ? bySession.get(`${m.project_id}\0${m.author.session}`)
-                  : undefined;
+                  : undefined
+                : (byName.get(`${m.project_id}\0${nameKey(name)}`) ?? [])
+                    .filter((root) => !resolved.get(root))
+                    .at(-1);
             expected = candidate && !resolved.get(candidate) ? candidate : m.id;
           }
           expect(m.thread_id).toBe(expected);
@@ -829,8 +887,9 @@ describe("InboxStore invariants", () => {
             if (m.thread_name != null) {
               const key = `${m.project_id}\0${nameKey(m.thread_name)}`;
               byName.set(key, [...(byName.get(key) ?? []), m.id]);
-            } else if (m.author.kind === "agent" && m.author.session)
+            } else if (m.author.kind === "agent" && m.author.session) {
               bySession.set(`${m.project_id}\0${m.author.session}`, m.id);
+            }
           }
         }
 
@@ -906,7 +965,7 @@ describe("InboxStore invariants", () => {
     expect(
       parseInboxQuestionBlocks(
         ":::question\nWhich way should the worker go on a Stripe 409?\n\n- [ ] A\n- [ ] B\n:::"
-      )[0]!.key
+      )[0].key
     ).toBe(
       questionKey("single", "Which way should the worker go on a Stripe 409?")
     );
@@ -1203,14 +1262,22 @@ class ThreadStateModel {
 
   /** A question's state ignoring the archive (Mark read and Send read questions this way). */
   private recordState(q: ModelQuestion): QState {
-    if (q.superseded) return "superseded";
-    if (q.setAside) return "closed";
-    if (q.answer === null) return "open";
+    if (q.superseded) {
+      return "superseded";
+    }
+    if (q.setAside) {
+      return "closed";
+    }
+    if (q.answer === null) {
+      return "open";
+    }
     return q.sent ? "sent" : "picked";
   }
 
   state(t: ModelThread, m: ModelMessage, q: ModelQuestion): QState {
-    if (!q.superseded && this.closedByArchive(t, m)) return "closed";
+    if (!q.superseded && this.closedByArchive(t, m)) {
+      return "closed";
+    }
     return this.recordState(q);
   }
 
@@ -1222,8 +1289,12 @@ class ThreadStateModel {
     for (const m of t.messages) {
       for (const q of m.questions) {
         const s = this.state(t, m, q);
-        if (s === "picked") picked += 1;
-        if (s !== "open") continue;
+        if (s === "picked") {
+          picked += 1;
+        }
+        if (s !== "open") {
+          continue;
+        }
         open += 1;
         stopped ||= q.stopped;
         holds ||= q.holds;
@@ -1238,9 +1309,11 @@ class ThreadStateModel {
    */
   private lookTick(t: ModelThread): number {
     let look = t.seen;
-    for (const m of t.messages)
-      if (m.author === "person" && m.note === null)
+    for (const m of t.messages) {
+      if (m.author === "person" && m.note === null) {
         look = Math.max(look, m.tick);
+      }
+    }
     return look;
   }
 
@@ -1281,8 +1354,12 @@ class ThreadStateModel {
 
   /** Mark read still stands: no message after it but its own set-aside notes, and (archived) made after the archive line. */
   readHolds(t: ModelThread): boolean {
-    if (t.read === null) return false;
-    if (t.resolved && t.read < t.archive) return false;
+    if (t.read === null) {
+      return false;
+    }
+    if (t.resolved && t.read < t.archive) {
+      return false;
+    }
     return t.messages.every(
       (m) =>
         m.tick < t.read! || (m.author === "person" && m.note === "set_aside")
@@ -1290,7 +1367,9 @@ class ThreadStateModel {
   }
 
   back(t: ModelThread): boolean {
-    if (!this.agentAfter(t)) return false;
+    if (!this.agentAfter(t)) {
+      return false;
+    }
     const look = this.lookTick(t);
     const c = this.counts(t);
     return (
@@ -1310,16 +1389,27 @@ class ThreadStateModel {
 
   /** The section, strongest reason first (the doc's table "Sections"). */
   section(t: ModelThread): InboxSectionId {
-    if (this.archived(t)) return "quiet";
-    if (this.readHolds(t)) return "quiet";
+    if (this.archived(t)) {
+      return "quiet";
+    }
+    if (this.readHolds(t)) {
+      return "quiet";
+    }
     const c = this.counts(t);
-    if (c.open > 0)
+    if (c.open > 0) {
       return c.stopped ? "stopped" : c.holds ? "holding" : "waiting";
-    if (c.picked > 0) return "new";
+    }
+    if (c.picked > 0) {
+      return "new";
+    }
     // The person's reply is the last message, the Inbox's notes read past.
     const last = [...t.messages].reverse().find((m) => m.note === null)!;
-    if (last.author === "person" && t.checked < last.tick) return "sent";
-    if (this.unseen(t) > 0) return "new";
+    if (last.author === "person" && t.checked < last.tick) {
+      return "sent";
+    }
+    if (this.unseen(t) > 0) {
+      return "new";
+    }
     return "quiet";
   }
 
@@ -1329,8 +1419,9 @@ class ThreadStateModel {
       for (const m of t.messages) {
         for (const q of m.questions) {
           const s = this.state(t, m, q);
-          if (q.decision && !q.decided && (s === "open" || s === "picked"))
+          if (q.decision && !q.decided && (s === "open" || s === "picked")) {
             n += 1;
+          }
         }
       }
     }
@@ -1345,10 +1436,11 @@ class ThreadStateModel {
 
   private take(): string {
     const id = this.created[this.used];
-    if (id === undefined)
+    if (id === undefined) {
       throw new Error(
         "the model expected the store to write a message it did not write"
       );
+    }
     this.used += 1;
     return id;
   }
@@ -1438,10 +1530,11 @@ class ThreadStateModel {
       const key = op.key?.trim() || null;
       if (key !== null) {
         const body = this.keyed.get(`${project}\0${key}`);
-        if (body !== undefined)
+        if (body !== undefined) {
           return body === op.body
             ? "replayed"
             : "refused:idempotency_key_reused";
+        }
       }
       const session = op.session === undefined ? "ses_x" : op.session;
       const route = session ? `${project}\0${session}` : null;
@@ -1449,7 +1542,7 @@ class ThreadStateModel {
       let thread = joined ? this.threads.get(joined) : undefined;
       if (!thread || thread.resolved) {
         // Resolved means done: the next message starts a new thread.
-        const id = this.created[this.used]!;
+        const id = this.created[this.used];
         thread = {
           id,
           messages: [],
@@ -1462,47 +1555,70 @@ class ThreadStateModel {
           told: new Set(),
         };
         this.threads.set(id, thread);
-        if (route) this.sessionRoots.set(route, id);
+        if (route) {
+          this.sessionRoots.set(route, id);
+        }
       }
       this.addAgent(thread, tick, store);
-      if (key !== null) this.keyed.set(`${project}\0${key}`, op.body);
+      if (key !== null) {
+        this.keyed.set(`${project}\0${key}`, op.body);
+      }
       return "ok";
     }
-    if (!target) return "noop";
+    if (!target) {
+      return "noop";
+    }
     const { thread, message } = this.byMessage.get(target)!;
     switch (op.op) {
-      case "reply":
+      case "reply": {
         this.addAgent(thread, tick, store);
         return "ok";
+      }
       case "supersede": {
-        if (message.author !== "agent") return "refused:invalid_supersedes";
+        if (message.author !== "agent") {
+          return "refused:invalid_supersedes";
+        }
         const first = message.questions[0];
         const named = op.whole || !first ? message.questions : [first];
         const open = named.filter((q) => {
           const s = this.state(thread, message, q);
           return s === "open" || s === "picked";
         });
-        if (open.length === 0) return "refused:invalid_supersedes";
+        if (open.length === 0) {
+          return "refused:invalid_supersedes";
+        }
         this.addAgent(thread, tick, store);
-        for (const q of open) q.superseded = true;
+        for (const q of open) {
+          q.superseded = true;
+        }
         return "ok";
       }
       case "pick": {
-        if (message.questions.length === 0) return "noop";
+        if (message.questions.length === 0) {
+          return "noop";
+        }
         const q =
-          message.questions[(op.question ?? 0) % message.questions.length]!;
-        if (this.closedByArchive(thread, message))
+          message.questions[(op.question ?? 0) % message.questions.length];
+        if (this.closedByArchive(thread, message)) {
           return "refused:thread_resolved";
-        if (q.superseded) return "refused:question_superseded";
-        if (q.setAside) return "refused:question_set_aside";
+        }
+        if (q.superseded) {
+          return "refused:question_superseded";
+        }
+        if (q.setAside) {
+          return "refused:question_set_aside";
+        }
         q.answer = "pick";
         q.sent = false;
         return "ok";
       }
       case "personSend": {
-        if (message.replyKeys.has(op.key)) return "replayed";
-        if (this.closedByArchive(thread, message))
+        if (message.replyKeys.has(op.key)) {
+          return "replayed";
+        }
+        if (this.closedByArchive(thread, message)) {
           return "refused:thread_resolved";
+        }
         const picks = message.questions.filter(
           (q) => this.recordState(q) === "picked"
         );
@@ -1521,7 +1637,9 @@ class ThreadStateModel {
         for (const q of picks) {
           q.sent = true;
           // The Send route records a decision for a sent pick whose question records one.
-          if (q.decision) q.decided = true;
+          if (q.decision) {
+            q.decided = true;
+          }
         }
         for (const q of skips) {
           q.answer = "skip";
@@ -1531,8 +1649,10 @@ class ThreadStateModel {
         this.addPerson(thread, tick, null);
         return "ok";
       }
-      case "resolve":
-        if (thread.resolved === op.resolved) return "ok";
+      case "resolve": {
+        if (thread.resolved === op.resolved) {
+          return "ok";
+        }
         if (op.resolved) {
           thread.resolved = true;
           thread.archive = tick;
@@ -1546,6 +1666,7 @@ class ThreadStateModel {
           thread.archive = 0;
         }
         return "ok";
+      }
       case "seen": {
         // A look covers every agent message so far, or, capped (`through_seq`),
         // those written at or before the message it names (any thread's: a seq
@@ -1555,15 +1676,20 @@ class ThreadStateModel {
             ? Number.POSITIVE_INFINITY
             : this.tickOfAgent(op.through);
         let latestAgent = 0;
-        for (const m of thread.messages)
-          if (m.author === "agent" && m.tick <= cap)
+        for (const m of thread.messages) {
+          if (m.author === "agent" && m.tick <= cap) {
             latestAgent = Math.max(latestAgent, m.tick);
-        if (latestAgent > this.lookTick(thread)) thread.seen = latestAgent;
+          }
+        }
+        if (latestAgent > this.lookTick(thread)) {
+          thread.seen = latestAgent;
+        }
         return "ok";
       }
       case "read": {
-        if (thread.resolved && !this.agentAfter(thread))
+        if (thread.resolved && !this.agentAfter(thread)) {
           return "refused:thread_resolved";
+        }
         const live = thread.messages.filter(
           (m) => m.author === "agent" && !this.closedByArchive(thread, m)
         );
@@ -1576,9 +1702,11 @@ class ThreadStateModel {
             });
           if (!this.readHolds(thread) || waiting.length > 0) {
             let latestAgent = 0;
-            for (const m of thread.messages)
-              if (m.author === "agent")
+            for (const m of thread.messages) {
+              if (m.author === "agent") {
                 latestAgent = Math.max(latestAgent, m.tick);
+              }
+            }
             thread.seenBeforeRead = thread.seen;
             thread.read = tick;
             thread.seen = Math.max(thread.seen, latestAgent);
@@ -1596,19 +1724,25 @@ class ThreadStateModel {
         const own = (q: ModelQuestion) =>
           q.setAside !== null && q.setAside.by === ownRead;
         const closed = live.flatMap((m) => m.questions).filter(own);
-        if (ownRead === null && closed.length === 0) return "ok";
+        if (ownRead === null && closed.length === 0) {
+          return "ok";
+        }
         if (ownRead !== null) {
-          if (this.readHolds(thread) && thread.seenBeforeRead !== undefined)
+          if (this.readHolds(thread) && thread.seenBeforeRead !== undefined) {
             thread.seen = thread.seenBeforeRead;
+          }
           thread.read = null;
           thread.seenBeforeRead = undefined;
         }
         const reopened = new Map<ModelMessage, ModelQuestion[]>();
         for (const m of live) {
           for (const q of m.questions) {
-            if (!own(q)) continue;
-            if (thread.told.has(q.id) && !q.superseded)
+            if (!own(q)) {
+              continue;
+            }
+            if (thread.told.has(q.id) && !q.superseded) {
               reopened.set(m, [...(reopened.get(m) ?? []), q]);
+            }
             q.answer = q.setAside.answer;
             q.sent = q.setAside.sent;
             q.setAside = null;
@@ -1616,31 +1750,46 @@ class ThreadStateModel {
         }
         for (const m of thread.messages) {
           const qs = reopened.get(m);
-          if (!qs) continue;
+          if (!qs) {
+            continue;
+          }
           this.addPerson(thread, tick, "reopened");
-          for (const q of qs) thread.told.delete(q.id);
+          for (const q of qs) {
+            thread.told.delete(q.id);
+          }
         }
         return "ok";
       }
       case "agentRead": {
         let latestPerson = 0;
-        for (const m of thread.messages)
-          if (m.author === "person")
+        for (const m of thread.messages) {
+          if (m.author === "person") {
             latestPerson = Math.max(latestPerson, m.tick);
-        if (latestPerson > thread.checked) thread.checked = latestPerson;
+          }
+        }
+        if (latestPerson > thread.checked) {
+          thread.checked = latestPerson;
+        }
         return "ok";
       }
-      case "tell":
+      case "tell": {
         for (const m of thread.messages) {
-          if (m.author !== "agent" || this.closedByArchive(thread, m)) continue;
+          if (m.author !== "agent" || this.closedByArchive(thread, m)) {
+            continue;
+          }
           const qs = m.questions.filter(
             (q) => q.setAside && !q.superseded && !thread.told.has(q.id)
           );
-          if (qs.length === 0) continue;
+          if (qs.length === 0) {
+            continue;
+          }
           this.addPerson(thread, tick, "set_aside");
-          for (const q of qs) thread.told.add(q.id);
+          for (const q of qs) {
+            thread.told.add(q.id);
+          }
         }
         return "ok";
+      }
     }
   }
 }
@@ -1735,11 +1884,15 @@ function checkThreadState(world: StateWorld): void {
     const ids = placedIds(sections);
     expect(new Set(ids).size).toBe(ids.length);
     for (const section of sections) {
-      for (const row of section.threads) expect(row.section).toBe(section.id);
+      for (const row of section.threads) {
+        expect(row.section).toBe(section.id);
+      }
       for (let i = 1; i < section.threads.length; i++) {
-        const a = section.threads[i - 1]!;
-        const b = section.threads[i]!;
-        if (a.last_at === b.last_at) world.ties.sections += 1;
+        const a = section.threads[i - 1];
+        const b = section.threads[i];
+        if (a.last_at === b.last_at) {
+          world.ties.sections += 1;
+        }
         expect(
           a.last_at > b.last_at ||
             (a.last_at === b.last_at && a.thread_id < b.thread_id)
@@ -1752,9 +1905,11 @@ function checkThreadState(world: StateWorld): void {
   const archivedIds = views.archived.map((r) => r.thread_id);
   expect([...placedIds(views.exclude), ...archivedIds].sort()).toEqual(all);
   for (let i = 1; i < views.archived.length; i++) {
-    const a = views.archived[i - 1]!;
-    const b = views.archived[i]!;
-    if (a.resolved_at === b.resolved_at) world.ties.archived += 1;
+    const a = views.archived[i - 1];
+    const b = views.archived[i];
+    if (a.resolved_at === b.resolved_at) {
+      world.ties.archived += 1;
+    }
     expect(
       a.resolved_at! > b.resolved_at! ||
         (a.resolved_at === b.resolved_at && a.thread_id < b.thread_id)
@@ -1805,10 +1960,13 @@ function checkThreadState(world: StateWorld): void {
       t.messages.some((m) =>
         store.questionsOf(m.id).some((q) => q.state === "open")
       )
-    )
+    ) {
       expect(SHW).toContain(row.section);
+    }
     // An archived thread never counts.
-    if (inboxRowArchived(row)) expect(row.unread).toBe(false);
+    if (inboxRowArchived(row)) {
+      expect(row.unread).toBe(false);
+    }
   }
   // Counts. The first two follow from the sections by construction (the
   // sidebar counts the rows in Stopped, Holding and Waiting; `unread` is
@@ -1852,7 +2010,9 @@ interface StepResult {
  */
 function stateStep(world: StateWorld, op: Op, sameTick = false): StepResult {
   const tick = ++world.tick;
-  if (!sameTick || tick === 1) world.clock.now += STATE_STEP_MS;
+  if (!sameTick || tick === 1) {
+    world.clock.now += STATE_STEP_MS;
+  }
   world.timeOf.set(tick, world.clock.now);
   const target = targetOf(op, world.ids);
   const thread = target ? world.model.threadOf(target) : undefined;
@@ -1869,8 +2029,9 @@ function stateStep(world: StateWorld, op: Op, sameTick = false): StepResult {
     if (
       line.kind === "message" &&
       world.store.messageCursor(line.id) === line.seq
-    )
+    ) {
       created.push(line.id);
+    }
   });
   let outcome: Outcome;
   try {
@@ -1883,9 +2044,11 @@ function stateStep(world: StateWorld, op: Op, sameTick = false): StepResult {
   );
   checkThreadState(world);
 
-  const lastRead = world.lastRead;
+  const { lastRead } = world;
   world.lastRead = null;
-  if (outcome !== "ok" || !thread) return { outcome, target, created };
+  if (outcome !== "ok" || !thread) {
+    return { outcome, target, created };
+  }
   const row = world.store.listRow(thread.id)!;
   const inList = () =>
     placedIds(listViews(world.store.listRows()).exclude).includes(thread.id);
@@ -1923,15 +2086,17 @@ function stateStep(world: StateWorld, op: Op, sameTick = false): StepResult {
     expect(root.person_read_at ?? null).toBeNull();
     expect(row.read_at ?? null).toBeNull();
     for (const m of thread.messages) {
-      if (m.author !== "agent" || world.model.closedByArchive(thread, m))
+      if (m.author !== "agent" || world.model.closedByArchive(thread, m)) {
         continue;
+      }
       expect(
         world.store.questionsOf(m.id).map((q) => q.set_aside_at !== null)
       ).toEqual(m.questions.map((q) => q.setAside !== null));
     }
     // Mark read then Undo, back to back, gives the thread back exactly as it was.
-    if (lastRead?.threadId === thread.id)
+    if (lastRead?.threadId === thread.id) {
       expect(readSnapshot(world, thread.id)).toEqual(lastRead.before);
+    }
   }
   if (op.op === "resolve" && !op.resolved && readAfterArchive) {
     // Unarchive clears a read made while archived, in the same root line.
@@ -1958,12 +2123,14 @@ describe("the thread-state model", () => {
         }),
         (steps) => {
           const world = stateWorld();
-          for (const [op, roll] of steps) stateStep(world, op, roll === 0);
+          for (const [op, roll] of steps) {
+            stateStep(world, op, roll === 0);
+          }
           ties.sections += world.ties.sections;
           ties.archived += world.ties.archived;
         }
       ),
-      { numRuns: 300, seed: 20261012 }
+      { numRuns: 300, seed: 20_261_012 }
     );
     // The sections' tie-break on the thread id was exercised, not only defined.
     expect(ties.sections).toBeGreaterThan(0);
@@ -1976,10 +2143,14 @@ describe("the thread-state model", () => {
         fc.array(stateOpArb, { minLength: 10, maxLength: 30, size: "max" }),
         (ops) => {
           const world = stateWorld();
-          for (const op of ops) stateStep(world, op);
+          for (const op of ops) {
+            stateStep(world, op);
+          }
           let first = true;
           for (const threadId of [...world.model.threads.keys()]) {
-            if (world.store.message(threadId)!.resolved_at !== null) continue;
+            if (world.store.message(threadId)!.resolved_at !== null) {
+              continue;
+            }
             stateStep(
               world,
               {
@@ -1994,7 +2165,7 @@ describe("the thread-state model", () => {
           ties += world.ties.archived;
         }
       ),
-      { numRuns: 60, seed: 20261015 }
+      { numRuns: 60, seed: 20_261_015 }
     );
     expect(ties).toBeGreaterThan(0);
   });
@@ -2005,16 +2176,19 @@ describe("the thread-state model", () => {
         fc.array(stateOpArb, { minLength: 10, maxLength: 30, size: "max" }),
         (ops) => {
           const world = stateWorld();
-          for (const op of ops) stateStep(world, op);
+          for (const op of ops) {
+            stateStep(world, op);
+          }
           for (const threadId of [...world.model.threads.keys()]) {
             const target = rootIndex(world, threadId);
             const read = stateStep(world, { op: "read", target, read: true });
-            if (read.outcome === "ok")
+            if (read.outcome === "ok") {
               stateStep(world, { op: "read", target, read: false });
+            }
           }
         }
       ),
-      { numRuns: 100, seed: 20261013 }
+      { numRuns: 100, seed: 20_261_013 }
     );
   });
 
@@ -2024,9 +2198,13 @@ describe("the thread-state model", () => {
         fc.array(stateOpArb, { minLength: 10, maxLength: 30, size: "max" }),
         (ops) => {
           const world = stateWorld();
-          for (const op of ops) stateStep(world, op);
+          for (const op of ops) {
+            stateStep(world, op);
+          }
           for (const threadId of [...world.model.threads.keys()]) {
-            if (world.store.message(threadId)!.resolved_at !== null) continue;
+            if (world.store.message(threadId)!.resolved_at !== null) {
+              continue;
+            }
             const before = {
               thread: world.store.windowThread(threadId),
               row: world.store.listRow(threadId),
@@ -2043,12 +2221,14 @@ describe("the thread-state model", () => {
           }
         }
       ),
-      { numRuns: 100, seed: 20261014 }
+      { numRuns: 100, seed: 20_261_014 }
     );
   });
 
   test("every hand-written edge runs clean through the model", () => {
-    for (const trace of HAND_TRACES) runTrace(trace.events);
+    for (const trace of HAND_TRACES) {
+      runTrace(trace.events);
+    }
   });
 });
 
@@ -2108,7 +2288,9 @@ class TraceLabels {
 
   name(id: string, store: InboxStore): string {
     const known = this.toLabel.get(id);
-    if (known) return known;
+    if (known) {
+      return known;
+    }
     const label = `m${++this.messages}`;
     this.toLabel.set(id, label);
     this.toId.set(label, id);
@@ -2130,7 +2312,9 @@ class TraceLabels {
 
   id(label: string): string {
     const id = this.toId.get(label);
-    if (!id) throw new Error(`the trace names ${label} before it exists`);
+    if (!id) {
+      throw new Error(`the trace names ${label} before it exists`);
+    }
     return id;
   }
 }
@@ -2144,14 +2328,18 @@ function traceOp(
 ): Op {
   const at = (label: string) => {
     const i = world.ids.indexOf(labels.id(label));
-    if (i < 0) throw new Error(`${label} is not an agent message`);
+    if (i === -1) {
+      throw new Error(`${label} is not an agent message`);
+    }
     return i;
   };
   switch (event.type) {
     case "agent_message": {
       if (event.reply_to === null) {
         const root = /^repo(\d)$/.exec(event.project);
-        if (!root) throw new Error(`project ${event.project}: repo0 or repo1`);
+        if (!root) {
+          throw new Error(`project ${event.project}: repo0 or repo1`);
+        }
         return {
           op: "send",
           root: Number(root[1]),
@@ -2160,9 +2348,10 @@ function traceOp(
           session: event.session ?? null,
         };
       }
-      if (!event.supersedes)
+      if (!event.supersedes) {
         return { op: "reply", target: at(event.reply_to), body: event.body };
-      const ref = event.supersedes[0]!;
+      }
+      const ref = event.supersedes[0];
       const first = world.store.questionsOf(labels.id(event.reply_to))[0];
       if (
         event.supersedes.length !== 1 ||
@@ -2183,16 +2372,19 @@ function traceOp(
       const questions = world.store.questionsOf(labels.id(event.message));
       const question = questions.findIndex((q) => q.key === event.key);
       const q = questions[question];
-      if (!q) throw new Error(`${event.message} has no question ${event.key}`);
+      if (!q) {
+        throw new Error(`${event.message} has no question ${event.key}`);
+      }
       const choice =
         q.kind === "text"
           ? 0
           : q.choices.findIndex((c) => c.label === event.choice);
-      if (choice < 0)
+      if (choice < 0) {
         throw new Error(`${event.key} has no choice ${event.choice}`);
+      }
       return { op: "pick", target: at(event.message), question, choice };
     }
-    case "send":
+    case "send": {
       return {
         op: "personSend",
         target: at(event.message),
@@ -2200,22 +2392,30 @@ function traceOp(
         words: event.words,
         skip: event.skip_unanswered,
       };
-    case "seen":
+    }
+    case "seen": {
       return event.through === undefined
         ? { op: "seen", target: at(event.thread) }
         : { op: "seen", target: at(event.thread), through: at(event.through) };
-    case "mark_read":
+    }
+    case "mark_read": {
       return { op: "read", target: at(event.thread), read: true };
-    case "unread":
+    }
+    case "unread": {
       return { op: "read", target: at(event.thread), read: false };
-    case "archive":
+    }
+    case "archive": {
       return { op: "resolve", target: at(event.thread), resolved: true };
-    case "unarchive":
+    }
+    case "unarchive": {
       return { op: "resolve", target: at(event.thread), resolved: false };
-    case "agent_read":
+    }
+    case "agent_read": {
       return { op: "agentRead", target: at(event.thread) };
-    case "set_aside_note":
+    }
+    case "set_aside_note": {
       return { op: "tell", target: at(event.thread) };
+    }
   }
 }
 
@@ -2225,7 +2425,7 @@ function traceEventOf(
   world: StateWorld,
   labels: TraceLabels
 ): TraceEvent | null {
-  if (op.op === "send")
+  if (op.op === "send") {
     return {
       type: "agent_message",
       project: `repo${op.root}`,
@@ -2233,19 +2433,23 @@ function traceEventOf(
       reply_to: null,
       body: op.body,
     };
+  }
   const target = targetOf(op, world.ids);
-  if (!target) return null;
+  if (!target) {
+    return null;
+  }
   const message = world.store.message(target)!;
   const thread = labels.threadLabel(message.thread_id);
   const project = world.store.project(message.project_id)!.name;
   switch (op.op) {
-    case "reply":
+    case "reply": {
       return {
         type: "agent_message",
         project,
         reply_to: labels.label(target),
         body: op.body,
       };
+    }
     case "supersede": {
       const first = world.store.questionsOf(target)[0];
       const ref =
@@ -2263,7 +2467,9 @@ function traceEventOf(
     case "pick": {
       const questions = world.store.questionsOf(target);
       const q = questions[(op.question ?? 0) % Math.max(1, questions.length)];
-      if (!q) return null;
+      if (!q) {
+        return null;
+      }
       return q.kind === "text"
         ? {
             type: "pick",
@@ -2275,32 +2481,38 @@ function traceEventOf(
             type: "pick",
             message: labels.label(target),
             key: q.key,
-            choice: q.choices[op.choice % q.choices.length]!.label,
+            choice: q.choices[op.choice % q.choices.length].label,
           };
     }
-    case "personSend":
+    case "personSend": {
       return {
         type: "send",
         message: labels.label(target),
         words: op.words,
         skip_unanswered: op.skip === true,
       };
-    case "seen":
+    }
+    case "seen": {
       return op.through === undefined
         ? { type: "seen", thread }
         : {
             type: "seen",
             thread,
-            through: labels.label(world.ids[op.through % world.ids.length]!),
+            through: labels.label(world.ids[op.through % world.ids.length]),
           };
-    case "read":
+    }
+    case "read": {
       return { type: op.read ? "mark_read" : "unread", thread };
-    case "resolve":
+    }
+    case "resolve": {
       return { type: op.resolved ? "archive" : "unarchive", thread };
-    case "agentRead":
+    }
+    case "agentRead": {
       return { type: "agent_read", thread };
-    case "tell":
+    }
+    case "tell": {
       return { type: "set_aside_note", thread };
+    }
   }
 }
 
@@ -2332,7 +2544,7 @@ function traceExpect(world: StateWorld, labels: TraceLabels) {
     },
     threads: Object.fromEntries(
       byLabel.map((row) => {
-        const messages = store.thread(row.thread_id)!.messages;
+        const { messages } = store.thread(row.thread_id)!;
         return [
           labels.threadLabel(row.thread_id),
           {
@@ -2369,7 +2581,7 @@ function runTrace(events: readonly TraceEvent[]) {
     const names = result.created.map((id) => labels.name(id, world.store));
     const landsIn =
       event.type === "agent_message" && result.outcome === "ok"
-        ? labels.threadLabel(world.store.message(result.created[0]!)!.thread_id)
+        ? labels.threadLabel(world.store.message(result.created[0])!.thread_id)
         : undefined;
     return {
       event,
@@ -2403,11 +2615,15 @@ function generatedEvents(seed: number): TraceEvent[] {
   const world = stateWorld();
   const labels = new TraceLabels();
   const kept: TraceEvent[] = [];
-  for (const op of [first, ...ops!]) {
+  for (const op of [first, ...ops]) {
     const event = traceEventOf(op, world, labels);
     const { outcome, created } = stateStep(world, op);
-    for (const id of created) labels.name(id, world.store);
-    if (event && outcome === "ok") kept.push(event);
+    for (const id of created) {
+      labels.name(id, world.store);
+    }
+    if (event && outcome === "ok") {
+      kept.push(event);
+    }
   }
   return kept;
 }
@@ -2710,9 +2926,13 @@ const TRACE_DIR = join(import.meta.dir, "fixtures", "thread-state", "v1");
 /** The events of a generated trace already on disk (its data), or null when the file is missing. */
 function generatedEventsOnDisk(name: string): TraceEvent[] | null {
   const file = join(TRACE_DIR, `${name}.json`);
-  if (!existsSync(file)) return null;
+  if (!existsSync(file)) {
+    return null;
+  }
   return (
-    JSON.parse(readFileSync(file, "utf8")) as { steps: { event: TraceEvent }[] }
+    JSON.parse(readFileSync(file, "utf-8")) as {
+      steps: { event: TraceEvent }[];
+    }
   ).steps.map((step) => step.event);
 }
 
@@ -2775,24 +2995,28 @@ describe("thread-state trace fixtures (fixtures/thread-state/v1)", () => {
     const files = buildTraceFiles(mode === "resample");
     if (mode === "write" || mode === "resample") {
       mkdirSync(TRACE_DIR, { recursive: true });
-      for (const name of readdirSync(TRACE_DIR))
-        if (name.endsWith(".json") && !files.has(name))
+      for (const name of readdirSync(TRACE_DIR)) {
+        if (name.endsWith(".json") && !files.has(name)) {
           rmSync(join(TRACE_DIR, name));
-      for (const [name, body] of files)
+        }
+      }
+      for (const [name, body] of files) {
         writeFileSync(
           join(TRACE_DIR, name),
           `${JSON.stringify(body, null, 2)}\n`
         );
+      }
     }
     expect(existsSync(TRACE_DIR)).toBe(true);
     const onDisk = readdirSync(TRACE_DIR)
       .filter((name) => name.endsWith(".json"))
       .sort();
     expect(onDisk).toEqual([...files.keys()].sort());
-    for (const [name, body] of files)
-      expect(JSON.parse(readFileSync(join(TRACE_DIR, name), "utf8"))).toEqual(
+    for (const [name, body] of files) {
+      expect(JSON.parse(readFileSync(join(TRACE_DIR, name), "utf-8"))).toEqual(
         body
       );
+    }
   });
 });
 
@@ -2824,7 +3048,7 @@ function knownStore() {
       ...(reply_to ? { reply_to } : {}),
     }).message;
   const pick = (messageId: string, label: string) => {
-    const q = store.questionsOf(messageId)[0]!;
+    const q = store.questionsOf(messageId)[0];
     store.savePicks(messageId, [
       {
         key: q.key,
@@ -2967,11 +3191,12 @@ describe("the thread-state model: fixed violations", () => {
           (m) => (m.set_aside?.length ?? 0) > 0 || (m.reopened?.length ?? 0) > 0
         );
       expect(notes.length).toBeGreaterThan(0);
-      for (const note of notes)
+      for (const note of notes) {
         expect(note).toMatchObject({
           author: { kind: "person" },
           reply_to: expect.any(String),
         });
+      }
     });
   }
 
@@ -3051,7 +3276,7 @@ describe("the thread-state model: fixed violations", () => {
     store.markRead(m1.id, true);
     store.markRead(m1.id, false);
     expect(store.listRow(m1.id)!.section).toBe("new");
-    expect(store.questionsOf(m1.id)[0]!.state).toBe("closed");
+    expect(store.questionsOf(m1.id)[0].state).toBe("closed");
   });
 
   test("C: each Mark read's Undo reopens its own questions, and a reopened note names only those", () => {
@@ -3062,14 +3287,14 @@ describe("the thread-state model: fixed violations", () => {
     const m2 = say(STATE_BODIES.stop, m1.id);
     store.markRead(m1.id, true);
     store.tellSetAside(m1.id, 0);
-    const q1 = store.questionsOf(m1.id)[0]!;
-    const q2 = store.questionsOf(m2.id)[0]!;
+    const q1 = store.questionsOf(m1.id)[0];
+    const q2 = store.questionsOf(m2.id)[0];
     expect([q1.state, q2.state]).toEqual(["closed", "closed"]);
     const before = store.thread(m1.id)!.messages.length;
     store.markRead(m1.id, false);
     expect([
-      store.questionsOf(m1.id)[0]!.state,
-      store.questionsOf(m2.id)[0]!.state,
+      store.questionsOf(m1.id)[0].state,
+      store.questionsOf(m2.id)[0].state,
     ]).toEqual(["closed", "open"]);
     const added = store.thread(m1.id)!.messages.slice(before);
     expect(
@@ -3080,7 +3305,7 @@ describe("the thread-state model: fixed violations", () => {
     const cursor = store.cursor();
     store.markRead(m1.id, false);
     expect(store.cursor()).toBe(cursor);
-    expect(store.questionsOf(m1.id)[0]!.state).toBe("closed");
+    expect(store.questionsOf(m1.id)[0].state).toBe("closed");
   });
 
   test("C: a set-aside record older than read_seq is matched to its Mark read by time", () => {
@@ -3091,25 +3316,28 @@ describe("the thread-state model: fixed violations", () => {
     const m3 = say(STATE_BODIES.ask, m1.id);
     store.markRead(m1.id, true);
     // Rewrite the store's lines as an Inbox before the field wrote them: no read_seq.
-    const dir = store.dir;
+    const { dir } = store;
     for (const project of readdirSync(join(dir, "projects"))) {
       const file = join(dir, "projects", project, "questions.jsonl");
-      const lines = readFileSync(file, "utf8")
+      const lines = readFileSync(file, "utf-8")
         .split("\n")
         .filter(Boolean)
         .map((raw) => JSON.parse(raw));
-      for (const line of lines)
-        if (line.record.set_aside) delete line.record.set_aside.read_seq;
+      for (const line of lines) {
+        if (line.record.set_aside) {
+          delete line.record.set_aside.read_seq;
+        }
+      }
       writeFileSync(
         file,
-        lines.map((l) => JSON.stringify(l)).join("\n") + "\n"
+        `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`
       );
     }
     const old = InboxStore.open(dir.replace(/\/inbox$/, ""));
     old.markRead(m1.id, false);
     expect([
-      old.questionsOf(m1.id)[0]!.state,
-      old.questionsOf(m3.id)[0]!.state,
+      old.questionsOf(m1.id)[0].state,
+      old.questionsOf(m3.id)[0].state,
     ]).toEqual(["closed", "open"]);
   });
 });
@@ -3132,7 +3360,11 @@ describe("the thread-state model: the Archived column", () => {
     const { store, say, pick } = knownStore();
     const m1 = say(STATE_BODIES.ask);
     store.resolveThread(m1.id, true);
-    expect(refused(() => pick(m1.id, "Yes"))).toBe("thread_resolved");
+    expect(
+      refused(() => {
+        pick(m1.id, "Yes");
+      })
+    ).toBe("thread_resolved");
     expect(
       refused(() =>
         store.sendReply(m1.id, { words: "ok", idempotency_key: "k1" })
@@ -3180,14 +3412,18 @@ describe("the thread-state model: the Archived column", () => {
     store.resolveThread(m1.id, true);
     const m2 = say(STATE_BODIES.ask, m1.id);
     pick(m2.id, "Yes");
-    const q = store.questionsOf(m2.id)[0]!;
+    const q = store.questionsOf(m2.id)[0];
     store.sendReply(m2.id, {
       idempotency_key: "k1",
       questions: [{ key: q.key, revision: q.revision }],
     });
     store.markAgentChecked(m1.id);
     expect(inboxRowArchived(store.listRow(m1.id)!)).toBe(true);
-    expect(refused(() => pick(m2.id, "No"))).toBeNull();
+    expect(
+      refused(() => {
+        pick(m2.id, "No");
+      })
+    ).toBeNull();
     expect(store.listRow(m1.id)).toMatchObject({
       section: "new",
       back_from_archive: true,

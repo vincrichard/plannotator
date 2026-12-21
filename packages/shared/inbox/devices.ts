@@ -73,18 +73,21 @@ export class JsonLines<T> {
   read(): T[] {
     let text: string;
     try {
-      text = readFileSync(this.path, "utf8");
+      text = readFileSync(this.path, "utf-8");
     } catch {
       return [];
     }
     this.torn = text.length > 0 && !text.endsWith("\n");
     const out: T[] = [];
     for (const raw of text.split("\n")) {
-      if (!raw.trim()) continue;
+      if (!raw.trim()) {
+        continue;
+      }
       try {
         const value = JSON.parse(raw);
-        if (value && typeof value === "object" && !Array.isArray(value))
+        if (value && typeof value === "object" && !Array.isArray(value)) {
           out.push(value as T);
+        }
       } catch {
         // A torn line: skipped.
       }
@@ -114,7 +117,9 @@ interface DeviceLine {
 }
 
 function isDevice(value: unknown): value is InboxDevice {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
   const d = value as Record<string, unknown>;
   return (
     typeof d.id === "string" &&
@@ -139,8 +144,13 @@ export class InboxDevices {
     this.lines = new JsonLines(join(dir, INBOX_DEVICES_FILE));
     this.secretsDir = join(dir, INBOX_DEVICE_SECRETS_DIR);
     for (const line of this.lines.read()) {
-      if (line.v !== 1 || !isDevice(line.record) || line.record.id !== line.id)
+      if (
+        line.v !== 1 ||
+        !isDevice(line.record) ||
+        line.record.id !== line.id
+      ) {
         continue;
+      }
       // Fields are only added: a line from before `carriage` existed reads as on.
       this.remember({
         ...line.record,
@@ -220,16 +230,20 @@ export class InboxDevices {
   /** Revoke a device and delete its secret. Revoking twice changes nothing. */
   revoke(id: string, at: string): InboxDevice | null {
     const device = this.devices.get(id);
-    if (!device) return null;
+    if (!device) {
+      return null;
+    }
     rmSync(join(this.secretsDir, id), { force: true });
-    if (device.revoked_at !== null) return device;
+    if (device.revoked_at !== null) {
+      return device;
+    }
     return this.write({ ...device, revoked_at: at }, at);
   }
 
   /** The device's pairing secret (base64url), for its relay keys; null once revoked. */
   secret(id: string): string | null {
     try {
-      return readFileSync(join(this.secretsDir, id), "utf8").trim() || null;
+      return readFileSync(join(this.secretsDir, id), "utf-8").trim() || null;
     } catch {
       return null;
     }
@@ -238,17 +252,23 @@ export class InboxDevices {
   /** The phone's relay switch, as the relay reports it (contract section 4). A line only when it changes. */
   setCarriage(id: string, on: boolean, at: string): void {
     const device = this.devices.get(id);
-    if (device && device.carriage !== on)
+    if (device && device.carriage !== on) {
       this.write({ ...device, carriage: on }, at);
+    }
   }
 
   /** A request from this device: in memory always, on disk when the UTC day changed. */
   touch(id: string, at: string): void {
     const device = this.devices.get(id);
-    if (!device) return;
+    if (!device) {
+      return;
+    }
     const dayChanged = device.last_seen_at.slice(0, 10) !== at.slice(0, 10);
     const next = { ...device, last_seen_at: at };
-    if (dayChanged) this.write(next, at);
-    else this.devices.set(id, next);
+    if (dayChanged) {
+      this.write(next, at);
+    } else {
+      this.devices.set(id, next);
+    }
   }
 }

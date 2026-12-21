@@ -5,12 +5,14 @@ import { join } from "node:path";
 
 import { T3Credentials, T3OAuthProvider, loginT3 } from "./auth";
 import { T3Delivery } from "./delivery";
-import { T3Client, T3Thread, type T3Rpc } from "./t3-client";
+import { T3Client, T3Thread } from "./t3-client";
+import type { T3Rpc } from "./t3-client";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 function credentials(
   url = new URL("http://127.0.0.1:3773/mcp")
@@ -149,16 +151,18 @@ describe("T3 OAuth and durable sends", () => {
       hostname: "127.0.0.1",
       port: 0,
       async fetch(request) {
-        if (request.method !== "POST")
+        if (request.method !== "POST") {
           return new Response(null, {
             status: request.method === "DELETE" ? 200 : 405,
           });
+        }
         const token = (request.headers.get("authorization") ?? "").replace(
           /^Bearer /,
           ""
         );
-        if (token !== accepted)
+        if (token !== accepted) {
           return new Response("Unauthorized", { status: 401 });
+        }
         const rpc = (await request.json()) as { id?: number; method: string };
         const session = request.headers.get("mcp-session-id");
         if (rpc.method === "initialize") {
@@ -178,9 +182,12 @@ describe("T3 OAuth and durable sends", () => {
           );
         }
         // A session belongs to the grant that opened it.
-        if (!session || sessions.get(session) !== token)
+        if (!session || sessions.get(session) !== token) {
           return new Response("Session not found", { status: 404 });
-        if (rpc.id === undefined) return new Response(null, { status: 202 });
+        }
+        if (rpc.id === undefined) {
+          return new Response(null, { status: 202 });
+        }
         seen.push(token);
         const output = { ok: true };
         return Response.json({
@@ -226,12 +233,13 @@ describe("T3 OAuth and durable sends", () => {
       async fetch(request) {
         const origin = `http://127.0.0.1:${server.port}`;
         const url = new URL(request.url);
-        if (url.pathname === "/.well-known/oauth-protected-resource/mcp")
+        if (url.pathname === "/.well-known/oauth-protected-resource/mcp") {
           return Response.json({
             resource: `${origin}/mcp`,
             authorization_servers: [origin],
           });
-        if (url.pathname === "/.well-known/oauth-authorization-server")
+        }
+        if (url.pathname === "/.well-known/oauth-authorization-server") {
           return Response.json({
             issuer: origin,
             authorization_endpoint: `${origin}/authorize`,
@@ -242,7 +250,8 @@ describe("T3 OAuth and durable sends", () => {
             token_endpoint_auth_methods_supported: ["none"],
             code_challenge_methods_supported: ["S256"],
           });
-        if (url.pathname === "/register")
+        }
+        if (url.pathname === "/register") {
           return Response.json(
             {
               ...((await request.json()) as Record<string, unknown>),
@@ -250,6 +259,7 @@ describe("T3 OAuth and durable sends", () => {
             },
             { status: 201 }
           );
+        }
         if (url.pathname === "/token") {
           const form = await request.formData();
           expect(form.get("grant_type")).toBe("authorization_code");

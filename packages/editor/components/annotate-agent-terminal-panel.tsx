@@ -18,8 +18,10 @@ import {
   resolveAgentTerminalWebSocketUrl,
   resolveAnnotateAgentId,
   saveAnnotateAgentId,
-  type AnnotateAgentTerminalPlacement,
-  type AnnotateAgentTerminalSide,
+} from "@plannotator/ui/utils/annotate-agent-terminal";
+import type {
+  AnnotateAgentTerminalPlacement,
+  AnnotateAgentTerminalSide,
 } from "@plannotator/ui/utils/annotate-agent-terminal";
 import { getItem, setItem } from "@plannotator/ui/utils/storage";
 import { WebSocketPtyBackend } from "@plannotator/webtui/browser";
@@ -51,21 +53,21 @@ import React, {
 
 import { useAnnotateAgentTerminalTheme } from "./annotate-agent-terminal-theme";
 
-export type AnnotateAgentTerminalPanelHandle = {
+export interface AnnotateAgentTerminalPanelHandle {
   stop(): void;
   sendMessage(message: string): boolean;
-};
+}
 
 type TerminalStatus = "idle" | "starting" | "running" | "stopping" | "exited";
 type AgentTerminalFontFamily = "theme" | "system" | "geist";
 type AgentTerminalFontWeight = "light" | "regular" | "medium";
 
-export type AgentTerminalDisplaySettings = {
+export interface AgentTerminalDisplaySettings {
   fontFamily: AgentTerminalFontFamily;
   fontSize: number;
   fontWeight: AgentTerminalFontWeight;
   lineHeight: number;
-};
+}
 
 interface AnnotateAgentTerminalPanelProps {
   capability: AgentTerminalCapability;
@@ -133,359 +135,380 @@ const AGENT_TERMINAL_FONT_ZOOM = {
 export const AnnotateAgentTerminalPanel = forwardRef<
   AnnotateAgentTerminalPanelHandle,
   AnnotateAgentTerminalPanelProps
->(function AnnotateAgentTerminalPanel(
-  {
-    capability,
-    width,
-    side,
-    placement,
-    onSideChange,
-    onSessionActiveChange,
-    onSessionReadyChange,
-    onClose,
-  },
-  ref
-) {
-  const agents = capability.enabled ? capability.agents : [];
-  const availableAgents = useMemo(
-    () => agents.filter((agent) => agent.available),
-    [agents]
-  );
-  const wsUrl = capability.enabled
-    ? resolveAgentTerminalWebSocketUrl(capability.wsPath)
-    : "";
-  const backend = useMemo(
-    () => (wsUrl ? createAgentOnlyBackend(wsUrl) : null),
-    [wsUrl]
-  );
-  const initialAgentId = useMemo(
-    () => resolveAnnotateAgentId(agents, getSavedAnnotateAgentId()),
-    [agents]
-  );
-  const [selectedAgentId, setSelectedAgentId] = useState(initialAgentId);
-  const [saveAsDefault, setSaveAsDefault] = useState(
-    () => getSavedAnnotateAgentId() === initialAgentId
-  );
-  const [startedAgentId, setStartedAgentId] = useState<string | null>(null);
-  const [status, setStatus] = useState<TerminalStatus>("idle");
-  const [exitLabel, setExitLabel] = useState<string | null>(null);
-  const [displaySettings, setDisplaySettings] = useState(readDisplaySettings);
-  const sessionRef = useRef<WebTuiSession | null>(null);
-  const closeAfterStopRef = useRef(false);
-  const stopRequestedRef = useRef(false);
-  const timersRef = useRef<number[]>([]);
-  const terminalTheme = useAnnotateAgentTerminalTheme();
-
-  useEffect(() => {
-    setSelectedAgentId((current) => {
-      if (availableAgents.some((agent) => agent.id === current)) return current;
-      return initialAgentId;
-    });
-  }, [availableAgents, initialAgentId]);
-
-  const clearTimers = useCallback(() => {
-    for (const timer of timersRef.current) window.clearTimeout(timer);
-    timersRef.current = [];
-  }, []);
-
-  const hardStop = useCallback(() => {
-    clearTimers();
-    stopRequestedRef.current = false;
-    sessionRef.current?.pty.kill();
-    sessionRef.current = null;
-    onSessionActiveChange?.(false);
-    onSessionReadyChange?.(false);
-  }, [clearTimers, onSessionActiveChange, onSessionReadyChange]);
-
-  useEffect(() => {
-    return () => {
-      hardStop();
-    };
-  }, [hardStop]);
-
-  const terminalOptions = useMemo(() => {
-    const weight = resolveDisplayWeight(displaySettings.fontWeight);
-    const fontFamily = resolveDisplayFontFamily(
-      displaySettings.fontFamily,
-      terminalTheme.terminalOptions.fontFamily
+>(
+  (
+    {
+      capability,
+      width,
+      side,
+      placement,
+      onSideChange,
+      onSessionActiveChange,
+      onSessionReadyChange,
+      onClose,
+    },
+    ref
+  ) => {
+    const agents = capability.enabled ? capability.agents : [];
+    const availableAgents = useMemo(
+      () => agents.filter((agent) => agent.available),
+      [agents]
     );
+    const wsUrl = capability.enabled
+      ? resolveAgentTerminalWebSocketUrl(capability.wsPath)
+      : "";
+    const backend = useMemo(
+      () => (wsUrl ? createAgentOnlyBackend(wsUrl) : null),
+      [wsUrl]
+    );
+    const initialAgentId = useMemo(
+      () => resolveAnnotateAgentId(agents, getSavedAnnotateAgentId()),
+      [agents]
+    );
+    const [selectedAgentId, setSelectedAgentId] = useState(initialAgentId);
+    const [saveAsDefault, setSaveAsDefault] = useState(
+      () => getSavedAnnotateAgentId() === initialAgentId
+    );
+    const [startedAgentId, setStartedAgentId] = useState<string | null>(null);
+    const [status, setStatus] = useState<TerminalStatus>("idle");
+    const [exitLabel, setExitLabel] = useState<string | null>(null);
+    const [displaySettings, setDisplaySettings] = useState(readDisplaySettings);
+    const sessionRef = useRef<WebTuiSession | null>(null);
+    const closeAfterStopRef = useRef(false);
+    const stopRequestedRef = useRef(false);
+    const timersRef = useRef<number[]>([]);
+    const terminalTheme = useAnnotateAgentTerminalTheme();
 
-    return {
-      ...terminalTheme.terminalOptions,
-      fontFamily,
-      fontSize: displaySettings.fontSize,
-      fontWeight: weight.fontWeight,
-      fontWeightBold: weight.fontWeightBold,
-      lineHeight: displaySettings.lineHeight,
-    };
-  }, [displaySettings, terminalTheme.terminalOptions]);
-
-  useEffect(() => {
-    const session = sessionRef.current;
-    if (!session) return;
-    session.terminal.options.theme = terminalOptions.theme;
-    session.terminal.options.fontFamily = terminalOptions.fontFamily;
-    session.terminal.options.fontWeight = terminalOptions.fontWeight;
-    session.terminal.options.fontWeightBold = terminalOptions.fontWeightBold;
-    session.terminal.options.lineHeight = terminalOptions.lineHeight;
-    session.setFontSize(terminalOptions.fontSize);
-    session.resize();
-  }, [terminalOptions]);
-
-  const updateDisplaySettings = useCallback(
-    (updates: Partial<AgentTerminalDisplaySettings>) => {
-      setDisplaySettings((current) => {
-        const next = sanitizeDisplaySettings({ ...current, ...updates });
-        writeDisplaySettings(next);
-        return next;
+    useEffect(() => {
+      setSelectedAgentId((current) => {
+        if (availableAgents.some((agent) => agent.id === current)) {
+          return current;
+        }
+        return initialAgentId;
       });
-    },
-    []
-  );
+    }, [availableAgents, initialAgentId]);
 
-  const selectedAgent =
-    availableAgents.find((agent) => agent.id === selectedAgentId) ?? null;
-  const canStart =
-    capability.enabled &&
-    !!backend &&
-    !!selectedAgentId &&
-    !!selectedAgent &&
-    status !== "starting" &&
-    status !== "running" &&
-    status !== "stopping";
-
-  const handleStart = useCallback(() => {
-    if (!canStart || !selectedAgent) return;
-    if (saveAsDefault) saveAnnotateAgentId(selectedAgent.id);
-    stopRequestedRef.current = false;
-    closeAfterStopRef.current = false;
-    setExitLabel(null);
-    setStartedAgentId(selectedAgent.id);
-    setStatus("starting");
-    onSessionActiveChange?.(true);
-    onSessionReadyChange?.(false);
-  }, [
-    canStart,
-    onSessionActiveChange,
-    onSessionReadyChange,
-    saveAsDefault,
-    selectedAgent,
-  ]);
-
-  const requestStop = useCallback(
-    (closeAfterStop: boolean) => {
-      stopRequestedRef.current = true;
-      const session = sessionRef.current;
-      if (!session) {
-        clearTimers();
-        closeAfterStopRef.current = false;
-        stopRequestedRef.current = false;
-        setStartedAgentId(null);
-        setStatus("idle");
-        onSessionActiveChange?.(false);
-        onSessionReadyChange?.(false);
-        if (closeAfterStop) onClose();
-        return;
+    const clearTimers = useCallback(() => {
+      for (const timer of timersRef.current) {
+        window.clearTimeout(timer);
       }
+      timersRef.current = [];
+    }, []);
 
-      clearTimers();
-      closeAfterStopRef.current = closeAfterStop;
-      setStatus("stopping");
-      onSessionReadyChange?.(false);
-      session.write("\x03");
-      timersRef.current.push(
-        window.setTimeout(() => sessionRef.current?.write("\x03"), 350)
-      );
-      timersRef.current.push(
-        window.setTimeout(() => {
-          sessionRef.current?.pty.kill();
-          if (closeAfterStopRef.current) onClose();
-        }, 1400)
-      );
-    },
-    [clearTimers, onClose, onSessionActiveChange, onSessionReadyChange]
-  );
-
-  const sendMessage = useCallback((message: string) => {
-    const text = message.trim();
-    const session = sessionRef.current;
-    if (!text || !session) return false;
-    try {
-      return session.sendAgentMessage({ text });
-    } catch {
-      return false;
-    }
-  }, []);
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      stop: () => requestStop(true),
-      sendMessage,
-    }),
-    [requestStop, sendMessage]
-  );
-
-  const handleExit = useCallback(
-    (event: PtyExit) => {
+    const hardStop = useCallback(() => {
       clearTimers();
       stopRequestedRef.current = false;
+      sessionRef.current?.pty.kill();
       sessionRef.current = null;
-      setStartedAgentId(null);
       onSessionActiveChange?.(false);
       onSessionReadyChange?.(false);
-      setExitLabel(formatExit(event));
-      if (closeAfterStopRef.current) {
-        closeAfterStopRef.current = false;
-        onClose();
+    }, [clearTimers, onSessionActiveChange, onSessionReadyChange]);
+
+    useEffect(
+      () => () => {
+        hardStop();
+      },
+      [hardStop]
+    );
+
+    const terminalOptions = useMemo(() => {
+      const weight = resolveDisplayWeight(displaySettings.fontWeight);
+      const fontFamily = resolveDisplayFontFamily(
+        displaySettings.fontFamily,
+        terminalTheme.terminalOptions.fontFamily
+      );
+
+      return {
+        ...terminalTheme.terminalOptions,
+        fontFamily,
+        fontSize: displaySettings.fontSize,
+        fontWeight: weight.fontWeight,
+        fontWeightBold: weight.fontWeightBold,
+        lineHeight: displaySettings.lineHeight,
+      };
+    }, [displaySettings, terminalTheme.terminalOptions]);
+
+    useEffect(() => {
+      const session = sessionRef.current;
+      if (!session) {
         return;
       }
-      setStatus("exited");
-    },
-    [clearTimers, onClose, onSessionActiveChange, onSessionReadyChange]
-  );
+      session.terminal.options.theme = terminalOptions.theme;
+      session.terminal.options.fontFamily = terminalOptions.fontFamily;
+      session.terminal.options.fontWeight = terminalOptions.fontWeight;
+      session.terminal.options.fontWeightBold = terminalOptions.fontWeightBold;
+      session.terminal.options.lineHeight = terminalOptions.lineHeight;
+      session.setFontSize(terminalOptions.fontSize);
+      session.resize();
+    }, [terminalOptions]);
 
-  const sideBorderClass =
-    placement === "left"
-      ? "border-r border-border"
-      : "border-l border-border/50";
+    const updateDisplaySettings = useCallback(
+      (updates: Partial<AgentTerminalDisplaySettings>) => {
+        setDisplaySettings((current) => {
+          const next = sanitizeDisplaySettings({ ...current, ...updates });
+          writeDisplaySettings(next);
+          return next;
+        });
+      },
+      []
+    );
 
-  return (
-    <aside
-      data-annotate-agent-terminal="true"
-      className={`bg-card hidden h-full flex-shrink-0 flex-col lg:flex ${sideBorderClass}`}
-      style={{ width }}
-    >
-      {!capability.enabled ? (
-        <div className="flex flex-1 flex-col justify-center gap-2 px-4 text-center">
-          <p className="text-foreground text-xs font-medium">
-            Agent unavailable
-          </p>
-          <p className="text-muted-foreground text-[11px] leading-5">
-            {capability.message ?? "WebTUI is not available in this session."}
-          </p>
-        </div>
-      ) : startedAgentId && backend ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="border-border/40 flex h-10 items-center justify-between gap-2 border-b px-3">
-            <div className="text-muted-foreground min-w-0 text-[11px]">
-              <span className="text-foreground">
-                {formatAgentName(startedAgentId, agents)}
-              </span>
-              <span className="text-muted-foreground/40 mx-1.5">in</span>
-              <span
-                className="inline-block max-w-[13rem] truncate align-bottom font-mono"
-                title={capability.cwd}
+    const selectedAgent =
+      availableAgents.find((agent) => agent.id === selectedAgentId) ?? null;
+    const canStart =
+      capability.enabled &&
+      !!backend &&
+      !!selectedAgentId &&
+      !!selectedAgent &&
+      status !== "starting" &&
+      status !== "running" &&
+      status !== "stopping";
+
+    const handleStart = useCallback(() => {
+      if (!canStart || !selectedAgent) {
+        return;
+      }
+      if (saveAsDefault) {
+        saveAnnotateAgentId(selectedAgent.id);
+      }
+      stopRequestedRef.current = false;
+      closeAfterStopRef.current = false;
+      setExitLabel(null);
+      setStartedAgentId(selectedAgent.id);
+      setStatus("starting");
+      onSessionActiveChange?.(true);
+      onSessionReadyChange?.(false);
+    }, [
+      canStart,
+      onSessionActiveChange,
+      onSessionReadyChange,
+      saveAsDefault,
+      selectedAgent,
+    ]);
+
+    const requestStop = useCallback(
+      (closeAfterStop: boolean) => {
+        stopRequestedRef.current = true;
+        const session = sessionRef.current;
+        if (!session) {
+          clearTimers();
+          closeAfterStopRef.current = false;
+          stopRequestedRef.current = false;
+          setStartedAgentId(null);
+          setStatus("idle");
+          onSessionActiveChange?.(false);
+          onSessionReadyChange?.(false);
+          if (closeAfterStop) {
+            onClose();
+          }
+          return;
+        }
+
+        clearTimers();
+        closeAfterStopRef.current = closeAfterStop;
+        setStatus("stopping");
+        onSessionReadyChange?.(false);
+        session.write("\u0003");
+        timersRef.current.push(
+          window.setTimeout(() => sessionRef.current?.write("\u0003"), 350)
+        );
+        timersRef.current.push(
+          window.setTimeout(() => {
+            sessionRef.current?.pty.kill();
+            if (closeAfterStopRef.current) {
+              onClose();
+            }
+          }, 1400)
+        );
+      },
+      [clearTimers, onClose, onSessionActiveChange, onSessionReadyChange]
+    );
+
+    const sendMessage = useCallback((message: string) => {
+      const text = message.trim();
+      const session = sessionRef.current;
+      if (!text || !session) {
+        return false;
+      }
+      try {
+        return session.sendAgentMessage({ text });
+      } catch {
+        return false;
+      }
+    }, []);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        stop: () => requestStop(true),
+        sendMessage,
+      }),
+      [requestStop, sendMessage]
+    );
+
+    const handleExit = useCallback(
+      (event: PtyExit) => {
+        clearTimers();
+        stopRequestedRef.current = false;
+        sessionRef.current = null;
+        setStartedAgentId(null);
+        onSessionActiveChange?.(false);
+        onSessionReadyChange?.(false);
+        setExitLabel(formatExit(event));
+        if (closeAfterStopRef.current) {
+          closeAfterStopRef.current = false;
+          onClose();
+          return;
+        }
+        setStatus("exited");
+      },
+      [clearTimers, onClose, onSessionActiveChange, onSessionReadyChange]
+    );
+
+    const sideBorderClass =
+      placement === "left"
+        ? "border-r border-border"
+        : "border-l border-border/50";
+
+    return (
+      <aside
+        data-annotate-agent-terminal="true"
+        className={`bg-card hidden h-full flex-shrink-0 flex-col lg:flex ${sideBorderClass}`}
+        style={{ width }}
+      >
+        {capability.enabled ? (
+          startedAgentId && backend ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="border-border/40 flex h-10 items-center justify-between gap-2 border-b px-3">
+                <div className="text-muted-foreground min-w-0 text-[11px]">
+                  <span className="text-foreground">
+                    {formatAgentName(startedAgentId, agents)}
+                  </span>
+                  <span className="text-muted-foreground/40 mx-1.5">in</span>
+                  <span
+                    className="inline-block max-w-[13rem] truncate align-bottom font-mono"
+                    title={capability.cwd}
+                  >
+                    {capability.cwd}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <AgentTerminalDisplayPopover
+                    settings={displaySettings}
+                    side={side}
+                    onChange={updateDisplaySettings}
+                    onSideChange={onSideChange}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Stop agent"
+                    onClick={() => requestStop(false)}
+                    disabled={status === "stopping" || status === "exited"}
+                    className="text-muted-foreground/80 hover:text-destructive focus-visible:outline-ring h-6 shrink-0 rounded px-1.5 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Stop
+                  </button>
+                </div>
+              </div>
+              <div
+                className="relative min-h-0 flex-1"
+                style={terminalTheme.shellStyle}
               >
-                {capability.cwd}
-              </span>
+                {status === "starting" && (
+                  <div className="border-border/50 bg-card/95 text-muted-foreground pointer-events-none absolute top-3 left-3 z-10 rounded border px-2 py-1 text-[11px] shadow-sm">
+                    Starting terminal...
+                  </div>
+                )}
+                <WebTuiTerminal
+                  key={startedAgentId}
+                  backend={backend}
+                  cwd={capability.cwd}
+                  agent={startedAgentId}
+                  prompt={null}
+                  terminalOptions={terminalOptions}
+                  terminalColorScheme={terminalTheme.colorScheme}
+                  terminalGpuAcceleration="off"
+                  fontZoom={AGENT_TERMINAL_FONT_ZOOM}
+                  className="h-full border-0"
+                  onReady={(session) => {
+                    sessionRef.current = session;
+                    session.terminal.options.theme = terminalOptions.theme;
+                    session.terminal.options.fontFamily =
+                      terminalOptions.fontFamily;
+                    session.terminal.options.fontWeight =
+                      terminalOptions.fontWeight;
+                    session.terminal.options.fontWeightBold =
+                      terminalOptions.fontWeightBold;
+                    session.terminal.options.lineHeight =
+                      terminalOptions.lineHeight;
+                    session.setFontSize(terminalOptions.fontSize);
+                    if (closeAfterStopRef.current || stopRequestedRef.current) {
+                      requestStop(closeAfterStopRef.current);
+                      return;
+                    }
+                    setStatus("running");
+                    onSessionReadyChange?.(true);
+                  }}
+                  onExit={handleExit}
+                />
+              </div>
+              {exitLabel && (
+                <div className="border-border/40 text-muted-foreground border-t px-3 py-2 text-[11px]">
+                  {exitLabel}
+                </div>
+              )}
             </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <AgentTerminalDisplayPopover
-                settings={displaySettings}
-                side={side}
-                onChange={updateDisplaySettings}
-                onSideChange={onSideChange}
-              />
+          ) : (
+            <div className="flex flex-1 flex-col gap-3 p-3">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-muted-foreground text-[11px] font-medium">
+                  Agent
+                </span>
+                <AgentSelect
+                  agents={availableAgents}
+                  selectedAgentId={selectedAgentId}
+                  onSelect={setSelectedAgentId}
+                />
+              </div>
+              <label className="text-muted-foreground flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={saveAsDefault}
+                  onChange={(event) => setSaveAsDefault(event.target.checked)}
+                  className="accent-primary h-3.5 w-3.5"
+                />
+                Use as default
+              </label>
               <button
                 type="button"
-                aria-label="Stop agent"
-                onClick={() => requestStop(false)}
-                disabled={status === "stopping" || status === "exited"}
-                className="text-muted-foreground/80 hover:text-destructive focus-visible:outline-ring h-6 shrink-0 rounded px-1.5 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={handleStart}
+                disabled={!canStart}
+                className="bg-primary text-primary-foreground hover:bg-primary/90 mt-1 flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Stop
+                <Play className="h-3.5 w-3.5" />
+                Start
               </button>
+              {availableAgents.length === 0 && (
+                <p className="text-muted-foreground text-[11px] leading-5">
+                  No supported agent CLI was found on PATH.
+                </p>
+              )}
             </div>
-          </div>
-          <div
-            className="relative min-h-0 flex-1"
-            style={terminalTheme.shellStyle}
-          >
-            {status === "starting" && (
-              <div className="border-border/50 bg-card/95 text-muted-foreground pointer-events-none absolute top-3 left-3 z-10 rounded border px-2 py-1 text-[11px] shadow-sm">
-                Starting terminal...
-              </div>
-            )}
-            <WebTuiTerminal
-              key={startedAgentId}
-              backend={backend}
-              cwd={capability.cwd}
-              agent={startedAgentId}
-              prompt={null}
-              terminalOptions={terminalOptions}
-              terminalColorScheme={terminalTheme.colorScheme}
-              terminalGpuAcceleration="off"
-              fontZoom={AGENT_TERMINAL_FONT_ZOOM}
-              className="h-full border-0"
-              onReady={(session) => {
-                sessionRef.current = session;
-                session.terminal.options.theme = terminalOptions.theme;
-                session.terminal.options.fontFamily =
-                  terminalOptions.fontFamily;
-                session.terminal.options.fontWeight =
-                  terminalOptions.fontWeight;
-                session.terminal.options.fontWeightBold =
-                  terminalOptions.fontWeightBold;
-                session.terminal.options.lineHeight =
-                  terminalOptions.lineHeight;
-                session.setFontSize(terminalOptions.fontSize);
-                if (closeAfterStopRef.current || stopRequestedRef.current) {
-                  requestStop(closeAfterStopRef.current);
-                  return;
-                }
-                setStatus("running");
-                onSessionReadyChange?.(true);
-              }}
-              onExit={handleExit}
-            />
-          </div>
-          {exitLabel && (
-            <div className="border-border/40 text-muted-foreground border-t px-3 py-2 text-[11px]">
-              {exitLabel}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="flex flex-1 flex-col gap-3 p-3">
-          <div className="flex flex-col gap-1.5">
-            <span className="text-muted-foreground text-[11px] font-medium">
-              Agent
-            </span>
-            <AgentSelect
-              agents={availableAgents}
-              selectedAgentId={selectedAgentId}
-              onSelect={setSelectedAgentId}
-            />
-          </div>
-          <label className="text-muted-foreground flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={saveAsDefault}
-              onChange={(event) => setSaveAsDefault(event.target.checked)}
-              className="accent-primary h-3.5 w-3.5"
-            />
-            Use as default
-          </label>
-          <button
-            type="button"
-            onClick={handleStart}
-            disabled={!canStart}
-            className="bg-primary text-primary-foreground hover:bg-primary/90 mt-1 flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Play className="h-3.5 w-3.5" />
-            Start
-          </button>
-          {availableAgents.length === 0 && (
-            <p className="text-muted-foreground text-[11px] leading-5">
-              No supported agent CLI was found on PATH.
+          )
+        ) : (
+          <div className="flex flex-1 flex-col justify-center gap-2 px-4 text-center">
+            <p className="text-foreground text-xs font-medium">
+              Agent unavailable
             </p>
-          )}
-        </div>
-      )}
-    </aside>
-  );
-});
+            <p className="text-muted-foreground text-[11px] leading-5">
+              {capability.message ?? "WebTUI is not available in this session."}
+            </p>
+          </div>
+        )}
+      </aside>
+    );
+  }
+);
 
 function AgentSelect({
   agents,
@@ -528,7 +551,9 @@ function AgentSelect({
           return (
             <DropdownMenuItem
               key={agent.id}
-              onClick={() => onSelect(agent.id)}
+              onClick={() => {
+                onSelect(agent.id);
+              }}
               className={`h-7 text-xs ${tone}`}
             >
               <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
@@ -561,22 +586,34 @@ function createAgentOnlyBackend(wsUrl: string): PtyBackend {
 
 function buildAgentOnlySpawnOptions(options: PtySpawnOptions): PtySpawnOptions {
   const spawnOptions: PtySpawnOptions = {};
-  if (options.agent) spawnOptions.agent = options.agent;
+  if (options.agent) {
+    spawnOptions.agent = options.agent;
+  }
   const cols = normalizeTerminalDimension(options.cols);
-  if (cols !== undefined) spawnOptions.cols = cols;
+  if (cols !== undefined) {
+    spawnOptions.cols = cols;
+  }
   const rows = normalizeTerminalDimension(options.rows);
-  if (rows !== undefined) spawnOptions.rows = rows;
+  if (rows !== undefined) {
+    spawnOptions.rows = rows;
+  }
   return spawnOptions;
 }
 
 function normalizeTerminalDimension(value: unknown): number | undefined {
-  if (!Number.isInteger(value) || (value as number) <= 0) return undefined;
-  return Math.min(value as number, 1_000);
+  if (!Number.isInteger(value) || (value as number) <= 0) {
+    return undefined;
+  }
+  return Math.min(value as number, 1000);
 }
 
 function formatExit(event: PtyExit): string {
-  if (event.signal) return `Stopped (${event.signal})`;
-  if (event.exitCode === null) return "Stopped";
+  if (event.signal) {
+    return `Stopped (${event.signal})`;
+  }
+  if (event.exitCode === null) {
+    return "Stopped";
+  }
   return `Exited ${event.exitCode}`;
 }
 
@@ -622,7 +659,9 @@ export function AgentTerminalDisplayPopover({
             <button
               type="button"
               aria-label="Reset terminal display settings"
-              onClick={() => onChange(DEFAULT_DISPLAY_SETTINGS)}
+              onClick={() => {
+                onChange(DEFAULT_DISPLAY_SETTINGS);
+              }}
               className="text-muted-foreground hover:bg-muted/70 hover:text-foreground focus-visible:outline-ring flex h-6 w-6 items-center justify-center rounded transition-colors focus-visible:outline focus-visible:outline-2"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -648,18 +687,20 @@ export function AgentTerminalDisplayPopover({
             min={MIN_FONT_SIZE}
             max={MAX_FONT_SIZE}
             suffix="px"
-            onChange={(fontSize) => onChange({ fontSize })}
+            onChange={(fontSize) => {
+              onChange({ fontSize });
+            }}
           />
 
           <label className="flex items-center justify-between gap-3 py-1">
             <span className="text-muted-foreground text-[11px]">Font</span>
             <select
               value={settings.fontFamily}
-              onChange={(event) =>
+              onChange={(event) => {
                 onChange({
                   fontFamily: event.target.value as AgentTerminalFontFamily,
-                })
-              }
+                });
+              }}
               className="border-border bg-background text-foreground focus:border-primary h-7 w-32 rounded-md border px-2 text-[11px] transition-colors outline-none"
             >
               {FONT_FAMILY_OPTIONS.map((option) => (
@@ -677,7 +718,9 @@ export function AgentTerminalDisplayPopover({
               value,
               label,
             }))}
-            onChange={(fontWeight) => onChange({ fontWeight })}
+            onChange={(fontWeight) => {
+              onChange({ fontWeight });
+            }}
           />
 
           <TerminalDisplaySegmented
@@ -689,7 +732,9 @@ export function AgentTerminalDisplayPopover({
                 .toFixed(lineHeight === 1 ? 0 : 2)
                 .replace(/0$/, ""),
             }))}
-            onChange={(value) => onChange({ lineHeight: Number(value) })}
+            onChange={(value) => {
+              onChange({ lineHeight: Number(value) });
+            }}
           />
         </div>
       </PopoverContent>
@@ -720,7 +765,9 @@ function TerminalDisplayStepper({
         <button
           type="button"
           aria-label={`Decrease ${label}`}
-          onClick={() => onChange(clamped - 1)}
+          onClick={() => {
+            onChange(clamped - 1);
+          }}
           disabled={clamped <= min}
           className="text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-ring flex h-6 w-6 items-center justify-center rounded-[5px] transition-colors focus-visible:outline focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
         >
@@ -733,7 +780,9 @@ function TerminalDisplayStepper({
         <button
           type="button"
           aria-label={`Increase ${label}`}
-          onClick={() => onChange(clamped + 1)}
+          onClick={() => {
+            onChange(clamped + 1);
+          }}
           disabled={clamped >= max}
           className="text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-ring flex h-6 w-6 items-center justify-center rounded-[5px] transition-colors focus-visible:outline focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
         >
@@ -764,7 +813,9 @@ function TerminalDisplaySegmented<T extends string>({
             key={option.value}
             type="button"
             aria-pressed={value === option.value}
-            onClick={() => onChange(option.value)}
+            onClick={() => {
+              onChange(option.value);
+            }}
             className={`focus-visible:outline-ring h-6 flex-1 rounded-[5px] px-2 text-[11px] transition-colors focus-visible:outline focus-visible:outline-2 ${
               value === option.value
                 ? "bg-background text-foreground shadow-sm"
@@ -781,7 +832,9 @@ function TerminalDisplaySegmented<T extends string>({
 
 function readDisplaySettings(): AgentTerminalDisplaySettings {
   const raw = getItem(DISPLAY_STORAGE_KEY);
-  if (!raw) return DEFAULT_DISPLAY_SETTINGS;
+  if (!raw) {
+    return DEFAULT_DISPLAY_SETTINGS;
+  }
   try {
     return sanitizeDisplaySettings(JSON.parse(raw));
   } catch {
@@ -852,6 +905,8 @@ function isFontWeight(value: unknown): value is AgentTerminalFontWeight {
 }
 
 function clampNumber(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) return min;
+  if (!Number.isFinite(value)) {
+    return min;
+  }
   return Math.min(max, Math.max(min, value));
 }

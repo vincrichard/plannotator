@@ -152,7 +152,7 @@ const REFERENCE_LINK_RE = new RegExp(
 // CommonMark label matching is case-insensitive and collapses internal runs of
 // whitespace.
 const normalizeRefLabel = (label: string): string =>
-  label.trim().replace(/\s+/g, " ").toLowerCase();
+  label.trim().replaceAll(/\s+/g, " ").toLowerCase();
 
 /**
  * One pass over the lines that marks every line the block parser (below) will
@@ -212,8 +212,9 @@ function buildTagCloseIndex(lines: string[], tagName: string): TagCloseIndex {
   const nextAtOrBelow = new Array<number>(n + 1).fill(-1);
   const stack: number[] = [];
   for (let m = n; m >= 0; m--) {
-    while (stack.length && augmented[stack[stack.length - 1]] > augmented[m])
+    while (stack.length && augmented[stack[stack.length - 1]] > augmented[m]) {
       stack.pop();
+    }
     nextAtOrBelow[m] = stack.length ? stack[stack.length - 1] : -1;
     stack.push(m);
   }
@@ -266,7 +267,9 @@ export function findHtmlBlockEnd(
   depth: number,
   closeCache: Map<string, TagCloseIndex>
 ): number {
-  if (depth <= 0) return startIndex;
+  if (depth <= 0) {
+    return startIndex;
+  }
   let index = closeCache.get(tagName);
   if (!index) {
     index = buildTagCloseIndex(lines, tagName);
@@ -274,7 +277,9 @@ export function findHtmlBlockEnd(
   }
   const { augmented, nextAtOrBelow } = index;
   const m = nextAtOrBelow[startIndex];
-  if (m === -1) return startIndex;
+  if (m === -1) {
+    return startIndex;
+  }
   return augmented[m] === augmented[startIndex] ? m - 1 : startIndex;
 }
 
@@ -285,18 +290,22 @@ export const markProtectedLines = (lines: string[]): boolean[] => {
   for (let i = 0; i < lines.length; i++) {
     if (fenceLen > 0) {
       isProtected[i] = true;
-      if (new RegExp("^\\s*`{" + fenceLen + ",}").test(lines[i])) fenceLen = 0;
+      if (new RegExp(`^\\s*\`{${fenceLen},}`).test(lines[i])) {
+        fenceLen = 0;
+      }
       continue;
     }
     const trimmed = lines[i].trim();
     if (trimmed.startsWith("```")) {
-      fenceLen = trimmed.match(/^`+/)![0].length;
+      fenceLen = /^`+/.exec(trimmed)![0].length;
       isProtected[i] = true;
       continue;
     }
     const end = htmlBlockEndAt(lines, i, closeCache);
     if (end !== -1) {
-      for (let idx = i; idx <= end; idx++) isProtected[idx] = true;
+      for (let idx = i; idx <= end; idx++) {
+        isProtected[idx] = true;
+      }
       i = end;
     }
   }
@@ -316,13 +325,16 @@ export function htmlBlockEndAt(
   closeCache: Map<string, TagCloseIndex>
 ): number {
   const trimmed = lines[i].trim();
-  const htmlTagMatch = trimmed.match(HTML_BLOCK_OPEN_RE);
-  if (!htmlTagMatch || !HTML_BLOCK_TAGS.has(htmlTagMatch[1].toLowerCase()))
+  const htmlTagMatch = HTML_BLOCK_OPEN_RE.exec(trimmed);
+  if (!htmlTagMatch || !HTML_BLOCK_TAGS.has(htmlTagMatch[1].toLowerCase())) {
     return -1;
+  }
   const tagName = htmlTagMatch[1].toLowerCase();
   let end = i;
   if (trimmed.startsWith("</")) {
-    while (end + 1 < lines.length && lines[end + 1].trim() !== "") end++;
+    while (end + 1 < lines.length && lines[end + 1].trim() !== "") {
+      end++;
+    }
   } else if (VOID_HTML_TAGS.has(tagName)) {
     // Void element (e.g. <img>): no closing tag, but attributes can wrap across
     // lines. Consume until the line that actually closes the tag with `>` so a
@@ -331,8 +343,9 @@ export function htmlBlockEndAt(
       !lines[end].includes(">") &&
       end + 1 < lines.length &&
       lines[end + 1].trim() !== ""
-    )
+    ) {
       end++;
+    }
   } else {
     const openRe = new RegExp(`<${tagName}(?:\\s|>|/|$)`, "gi");
     const closeRe = new RegExp(`</${tagName}\\s*>`, "gi");
@@ -344,7 +357,9 @@ export function htmlBlockEndAt(
     // <picture>/<div> — do NOT swallow the rest of the document into this
     // block; keep it to the opening line.
     const found = findHtmlBlockEnd(lines, i, tagName, depth, closeCache);
-    if (found > i) end = found;
+    if (found > i) {
+      end = found;
+    }
   }
   return end;
 }
@@ -357,10 +372,12 @@ export function htmlBlockEndAt(
  */
 export function codeFenceCloseIndex(lines: string[], i: number): number {
   const trimmed = lines[i].trim();
-  const fenceLen = trimmed.match(/^`+/)?.[0].length ?? 3;
-  const closingFence = new RegExp("^\\s*`{" + fenceLen + ",}");
+  const fenceLen = /^`+/.exec(trimmed)?.[0].length ?? 3;
+  const closingFence = new RegExp(`^\\s*\`{${fenceLen},}`);
   let j = i + 1;
-  while (j < lines.length && !closingFence.test(lines[j])) j++;
+  while (j < lines.length && !closingFence.test(lines[j])) {
+    j++;
+  }
   return j;
 }
 
@@ -393,11 +410,15 @@ export function scanDisplayMath(
     j++;
     // A blank line ends the search: real display math has no blank line
     // before its close, so a blank means this opener was never closed.
-    if (lines[j].trim() === "") break;
+    if (lines[j].trim() === "") {
+      break;
+    }
     const closeAt = lines[j].indexOf(close);
     if (closeAt !== -1) {
       const before = lines[j].slice(0, closeAt);
-      if (before.trim()) scanned.push(before);
+      if (before.trim()) {
+        scanned.push(before);
+      }
       return {
         body: scanned,
         closeLine: j,
@@ -420,7 +441,9 @@ export const DIRECTIVE_OPEN_RE = /^:::\s*([a-zA-Z][a-zA-Z0-9-]*)\s*$/;
  */
 export function directiveCloseIndex(lines: string[], i: number): number {
   for (let j = i + 1; j < lines.length; j++) {
-    if (lines[j].trim() === ":::") return j;
+    if (lines[j].trim() === ":::") {
+      return j;
+    }
   }
   return lines.length;
 }
@@ -436,8 +459,10 @@ const resolveRefsInLine = (
   defs: Map<string, string>,
   usedLabels: Set<string>
 ): string => {
-  if (!line.includes("[")) return line;
-  return line.replace(
+  if (!line.includes("[")) {
+    return line;
+  }
+  return line.replaceAll(
     REFERENCE_LINK_RE,
     (
       match,
@@ -449,12 +474,16 @@ const resolveRefsInLine = (
       offset: number,
       whole: string
     ) => {
-      if (codeTicks !== undefined) return match; // inline code span: keep verbatim
+      if (codeTicks !== undefined) {
+        return match;
+      } // inline code span: keep verbatim
       let refLabel: string;
       if (secondBracket === undefined) {
         // Shortcut `[text]`: not a link when an inline `(...)` destination
         // follows (that is an inline link the existing renderer already draws).
-        if (whole[offset + match.length] === "(") return match;
+        if (whole[offset + match.length] === "(") {
+          return match;
+        }
         // Nor when it is a task-list checkbox marker at the start of a list
         // item (`- [x]`); the checkbox parser owns that `[x]`, and resolving it
         // against a stray `x`/`X` definition would clobber the item.
@@ -472,7 +501,9 @@ const resolveRefsInLine = (
       const dest = defs.get(normalized);
       // An unknown reference stays literal, matching CommonMark and avoiding
       // false links for bracketed prose like `[TODO]` or array indices.
-      if (!dest) return match;
+      if (!dest) {
+        return match;
+      }
       usedLabels.add(normalized);
       return `${bang}[${text}](${dest})`;
     }
@@ -494,7 +525,9 @@ const resolveRefsInLine = (
  * (non-footnote) references.
  */
 export const resolveReferenceLinks = (markdown: string): string => {
-  if (!markdown.includes("[")) return markdown;
+  if (!markdown.includes("[")) {
+    return markdown;
+  }
   const lines = markdown.split("\n");
   const isProtected = markProtectedLines(lines);
   const defs = new Map<string, string>();
@@ -527,9 +560,11 @@ export const resolveReferenceLinks = (markdown: string): string => {
       // lookup; it stays block-starting like any other definition line.
       if (!rawLabel.startsWith("^") && defs.size < MAX_TRACKED_DEFINITIONS) {
         const label = normalizeRefLabel(rawLabel);
-        const dest = match[2] !== undefined ? match[2] : match[3];
+        const dest = match[2] === undefined ? match[3] : match[2];
         // First definition wins, per CommonMark.
-        if (label && dest && !defs.has(label)) defs.set(label, dest);
+        if (label && dest && !defs.has(label)) {
+          defs.set(label, dest);
+        }
         defLabelByLine[i] = label;
       }
       // A run of definitions stays eligible; canStartDefinition remains true.
@@ -539,7 +574,9 @@ export const resolveReferenceLinks = (markdown: string): string => {
       canStartDefinition = blank;
     }
   }
-  if (defs.size === 0) return markdown;
+  if (defs.size === 0) {
+    return markdown;
+  }
   const usedLabels = new Set<string>();
   // Resolve references first; definition-shaped lines are passed through
   // unresolved (never fed to resolveRefsInLine) so a definition's own
@@ -552,7 +589,9 @@ export const resolveReferenceLinks = (markdown: string): string => {
   return resolved
     .map((line, i) => {
       const label = defLabelByLine[i];
-      if (label === null || !usedLabels.has(label)) return line;
+      if (label === null || !usedLabels.has(label)) {
+        return line;
+      }
       // Blank in place, preserving this line's own CRLF ending if it had one.
       return line.endsWith("\r") ? "\r" : "";
     })

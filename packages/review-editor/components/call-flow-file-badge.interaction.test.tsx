@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { ReviewState } from "../dock/review-state-context";
 import { ReviewStateProvider } from "../dock/review-state-context";
@@ -133,13 +134,17 @@ function lensState(): ReviewState {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   document
     .querySelectorAll(".call-flow-popover, [data-comment-popover]")
-    .forEach((element) => element.remove());
+    .forEach((element) => {
+      element.remove();
+    });
 });
 
 describe("CallFlowFileBadge Lens", () => {
@@ -147,7 +152,7 @@ describe("CallFlowFileBadge Lens", () => {
     "captures find for the active sticky Lens search",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root?.render(
@@ -189,7 +194,9 @@ describe("CallFlowFileBadge Lens", () => {
       expect(shortcutEscapedLens).toBe(false);
 
       await act(async () => {
-        if (!pathsInput) return;
+        if (!pathsInput) {
+          return;
+        }
         const setter = Object.getOwnPropertyDescriptor(
           Object.getPrototypeOf(pathsInput),
           "value"
@@ -240,7 +247,7 @@ describe("CallFlowFileBadge Lens", () => {
     "opens complete nearby paths and canonical per-entry raw output",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root?.render(
@@ -285,7 +292,7 @@ describe("CallFlowFileBadge Lens", () => {
   // stationary pointer, and instant open made every passing badge pop the Lens.
   test.skipIf(!hasDom)("hover opens only after the intent delay", async () => {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(
@@ -340,7 +347,7 @@ describe("CallFlowFileBadge Lens", () => {
     "scroll holds a pending hover-close, then closes once settled",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root?.render(

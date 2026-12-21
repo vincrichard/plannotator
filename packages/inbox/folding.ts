@@ -10,16 +10,14 @@ import {
   INBOX_STILL_OPEN_LINE,
   sliceText,
 } from "@plannotator/core/inbox-questions";
-import {
-  isInboxNote,
-  type InboxMessageWire,
-  type InboxQuestion,
-  type InboxThread,
+import { isInboxNote } from "@plannotator/core/inbox-types";
+import type {
+  InboxMessageWire,
+  InboxQuestion,
+  InboxThread,
 } from "@plannotator/core/inbox-types";
-import {
-  QUESTION_ANSWERS_HEADING,
-  type QuestionAnswer,
-} from "@plannotator/core/question-block";
+import { QUESTION_ANSWERS_HEADING } from "@plannotator/core/question-block";
+import type { QuestionAnswer } from "@plannotator/core/question-block";
 
 /**
  * Where "new since you looked" starts: the seq of the person's last look at
@@ -34,11 +32,15 @@ export function lookBoundary(thread: InboxThread): number | null {
   if (
     thread.messages.length === 0 ||
     thread.messages.some((m) => typeof m.seq !== "number")
-  )
+  ) {
     return null;
-  let seen = thread.messages[0]!.person_seen_seq ?? 0;
-  for (const message of thread.messages)
-    if (isPersonReply(message)) seen = Math.max(seen, message.seq!);
+  }
+  let seen = thread.messages[0].person_seen_seq ?? 0;
+  for (const message of thread.messages) {
+    if (isPersonReply(message)) {
+      seen = Math.max(seen, message.seq!);
+    }
+  }
   return seen;
 }
 
@@ -46,8 +48,11 @@ export function lookBoundary(thread: InboxThread): number | null {
 export function lastNonNote(
   messages: readonly InboxMessageWire[]
 ): InboxMessageWire | undefined {
-  for (let i = messages.length - 1; i >= 0; i--)
-    if (!isInboxNote(messages[i]!)) return messages[i];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (!isInboxNote(messages[i])) {
+      return messages[i];
+    }
+  }
   return undefined;
 }
 
@@ -62,14 +67,17 @@ export function newSinceLook(
   boundary: number | null
 ): Set<string> {
   const out = new Set<string>();
-  if (boundary === null) return out;
+  if (boundary === null) {
+    return out;
+  }
   for (const message of messages) {
     if (
       message.author.kind === "agent" &&
       typeof message.seq === "number" &&
       message.seq > boundary
-    )
+    ) {
       out.add(message.id);
+    }
   }
   return out;
 }
@@ -107,14 +115,18 @@ export function planFolds(
 ): FoldPlan {
   const folded = new Set<string>();
   const hidden: string[][] = [];
-  if (messages.length < 2 || boundary === null) return { folded, hidden };
-  const last = messages[messages.length - 1]!;
+  if (messages.length < 2 || boundary === null) {
+    return { folded, hidden };
+  }
+  const last = messages[messages.length - 1];
   // The last real message stays open too when the Inbox's notes trail it: it
   // carries the reply's "Saved for / Delivered to" line.
   const lastReal = lastNonNote(messages);
   let run: string[] = [];
   const flush = () => {
-    if (run.length >= 4) hidden.push(run.slice(1, run.length - 2));
+    if (run.length >= 4) {
+      hidden.push(run.slice(1, -2));
+    }
     run = [];
   };
   for (const message of messages) {
@@ -136,10 +148,16 @@ export function planFolds(
 
 /** The words an answer reads as: "Pagefind", "Guides, API reference", "skipped". */
 export function answerWords(answer: QuestionAnswer): string {
-  if (answer.skipped) return "skipped";
+  if (answer.skipped) {
+    return "skipped";
+  }
   const parts = [...answer.selected];
-  if (answer.other) parts.push(answer.other);
-  if (answer.text) parts.push(answer.text);
+  if (answer.other) {
+    parts.push(answer.other);
+  }
+  if (answer.text) {
+    parts.push(answer.text);
+  }
   return parts.join(", ");
 }
 
@@ -166,14 +184,16 @@ export const SNIPPET_PROMPT_MAX = 40;
 /** A prompt without its inline markdown and its closing punctuation. */
 function plainPrompt(prompt: string): string {
   return cleanInline(prompt)
-    .replace(/\s+/g, " ")
+    .replaceAll(/\s+/g, " ")
     .trim()
     .replace(/[?.!:]+$/, "");
 }
 
 /** Cut at a word boundary near `max` characters, with "…". */
 export function cutAtWord(text: string, max: number): string {
-  if (text.length <= max) return text;
+  if (text.length <= max) {
+    return text;
+  }
   // One character more, so a word that ends exactly at `max` is kept whole.
   const space = text.slice(0, max + 1).lastIndexOf(" ");
   return `${(space > max * 0.5 ? text.slice(0, space) : sliceText(text, max)).replace(/[\s,;:.]+$/, "")}…`;
@@ -209,7 +229,7 @@ export function replyWords(body: string): string {
       ANSWERS_HEADING_LINE.test(line.trim()) ||
       INBOX_STILL_OPEN_LINE.test(line.trim())
   );
-  const kept = (at >= 0 ? lines.slice(0, at) : lines).join("\n");
+  const kept = (at === -1 ? lines : lines.slice(0, at)).join("\n");
   return kept.replace(
     /^\s*(?:Answered \d+ questions?(?:, skipped \d+)?|Skipped \d+ questions?)\.\s*/,
     ""
@@ -230,13 +250,17 @@ export function foldSnippet(
 ): FoldSnippet {
   if (message.author.kind === "person") {
     const words = firstWords(replyWords(message.body));
-    if (words) return { kind: "words", text: words };
+    if (words) {
+      return { kind: "words", text: words };
+    }
     const sent = messages.flatMap((m) =>
       (m.questions ?? []).filter(
         (q) => q.sent_reply_id === message.id && q.answer !== null
       )
     );
-    if (sent.length > 0) return { kind: "answers", parts: answeredParts(sent) };
+    if (sent.length > 0) {
+      return { kind: "answers", parts: answeredParts(sent) };
+    }
     return { kind: "words", text: firstWords(message.body) };
   }
   const questions = (message.questions ?? []).filter(live);
@@ -247,8 +271,9 @@ export function foldSnippet(
     return { kind: "answers", parts: answeredParts(questions) };
   }
   const words = firstWords(message.body);
-  if (!words && questions.length > 0)
-    return { kind: "words", text: plainPrompt(questions[0]!.prompt) };
+  if (!words && questions.length > 0) {
+    return { kind: "words", text: plainPrompt(questions[0].prompt) };
+  }
   return { kind: "words", text: words };
 }
 
@@ -268,7 +293,7 @@ export function snippetText(snippet: FoldSnippet): string {
  */
 export function cleanInline(text: string): string {
   const code: string[] = [];
-  let out = text.replace(
+  let out = text.replaceAll(
     /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g,
     (_m, _ticks: string, inner: string) => {
       code.push(inner.trim());
@@ -276,13 +301,13 @@ export function cleanInline(text: string): string {
     }
   );
   out = out
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(
+    .replaceAll(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replaceAll(
       /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g,
       (_m, target: string, label?: string) => label ?? target
     )
-    .replace(/<\/?[A-Za-z][^>]*>/g, "");
+    .replaceAll(/<\/?[A-Za-z][^>]*>/g, "");
   // A closing mark ends a word: whitespace, the end, or punctuation that does
   // not run into another word (`__init__.py` is a name, not emphasis).
   const close = `(?=$|\\s|[,;:!?)\\]"'’]|\\.(?!\\w))`;
@@ -291,9 +316,9 @@ export function cleanInline(text: string): string {
       `(^|[^\\w*~])${mark}(?=\\S)([\\s\\S]*?\\S)${mark}${close}`,
       "g"
     );
-    out = out.replace(pair, "$1$2");
+    out = out.replaceAll(pair, "$1$2");
   }
-  return out.replace(
+  return out.replaceAll(
     /\u0000(\d+)\u0000/g,
     (_m, i: string) => code[Number(i)] ?? ""
   );
@@ -311,7 +336,9 @@ export function firstWords(markdown: string, max = 240): string {
   for (const raw of markdown.split(/\r?\n/)) {
     const line = raw.trim();
     if (fence !== null) {
-      if (line.startsWith(fence)) fence = null;
+      if (line.startsWith(fence)) {
+        fence = null;
+      }
       continue;
     }
     const open = /^(`{3,}|~{3,})/.exec(line);
@@ -324,16 +351,21 @@ export function firstWords(markdown: string, max = 240): string {
       continue;
     }
     if (/^:{3,}\s*$/.test(line)) {
-      if (directive > 0) directive -= 1;
+      if (directive > 0) {
+        directive -= 1;
+      }
       continue;
     }
-    if (directive > 0) continue;
+    if (directive > 0) {
+      continue;
+    }
     if (
       line.startsWith("|") ||
       /^[-*_]{3,}$/.test(line) ||
       /^<\/?[A-Za-z][^>]*>$/.test(line)
-    )
+    ) {
       continue;
+    }
     // Block marks: a heading's hashes, a list or task marker, a quote.
     lines.push(
       line
@@ -342,7 +374,7 @@ export function firstWords(markdown: string, max = 240): string {
         .replace(/^>\s?/, "")
     );
   }
-  const text = cleanInline(lines.join(" ")).replace(/\s+/g, " ").trim();
+  const text = cleanInline(lines.join(" ")).replaceAll(/\s+/g, " ").trim();
   return cutAtWord(text, max);
 }
 
@@ -387,35 +419,39 @@ export function holdingsOf(
     (q) => q.state !== "sent" && !isPicked(q)
   ).length;
   const sent = questions.filter((q) => q.state === "sent").length;
-  if (picks > 0)
+  if (picks > 0) {
     out.push({
       kind: "picks",
       text: `${plural(picks, "pick")}, not sent`,
       say: `${plural(picks, "pick")} not sent`,
       count: picks,
     });
-  if (open > 0)
+  }
+  if (open > 0) {
     out.push({
       kind: "open",
       text: `${open} open ${open === 1 ? "question" : "questions"}`,
       say: `${open} open ${open === 1 ? "question" : "questions"}`,
       count: open,
     });
-  if (sent > 0 && open === 0 && picks === 0)
+  }
+  if (sent > 0 && open === 0 && picks === 0) {
     out.push({
       kind: "answered",
       text: `${sent} answered`,
       say: `${plural(sent, "question")} answered`,
       count: sent,
     });
+  }
   const files = message.attachments?.length ?? 0;
-  if (files > 0)
+  if (files > 0) {
     out.push({
       kind: "files",
       text: String(files),
       say: plural(files, "attachment"),
       count: files,
     });
+  }
   if (message.author.kind === "person" && (message.sent_annotations ?? 0) > 0) {
     const n = message.sent_annotations!;
     out.push({
@@ -425,10 +461,12 @@ export function holdingsOf(
       count: n,
     });
   }
-  if (message.guide)
+  if (message.guide) {
     out.push({ kind: "guide", text: "Guided review", say: "a guided review" });
-  if (options.delivered)
+  }
+  if (options.delivered) {
     out.push({ kind: "delivered", text: "Delivered", say: "delivered" });
+  }
   return out;
 }
 
@@ -440,9 +478,15 @@ export function isDelivered(
   message: InboxMessageWire,
   root: InboxMessageWire
 ): boolean {
-  if (message.author.kind !== "person") return false;
-  if (message.delivery) return true;
-  if (message.to) return false;
+  if (message.author.kind !== "person") {
+    return false;
+  }
+  if (message.delivery) {
+    return true;
+  }
+  if (message.to) {
+    return false;
+  }
   return (
     typeof message.seq === "number" &&
     (root.agent_checked_seq ?? 0) >= message.seq

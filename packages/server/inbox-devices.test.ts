@@ -42,8 +42,8 @@ import {
   removeStubbedHtml,
   stubBuiltHtml,
   worldEnv,
-  type InboxWorld,
 } from "../../tests/helpers/inbox-world";
+import type { InboxWorld } from "../../tests/helpers/inbox-world";
 import { startInboxServer } from "./inbox";
 import { createInboxDevices, takeDownInboxTailnet } from "./inbox-devices";
 import { GUIDE_BRIEF_EXAMPLE } from "./inbox-guides";
@@ -136,7 +136,7 @@ describe("the device door, on the binary", () => {
   const offer = async (): Promise<Json> => {
     const response = await win("/api/inbox/pairing", { serverSession });
     expect(response.status).toBe(201);
-    return response.json();
+    return await response.json();
   };
 
   beforeAll(async () => {
@@ -185,7 +185,9 @@ describe("the device door, on the binary", () => {
 
   afterAll(async () => {
     await agent?.close().catch(() => {});
-    if (w) await destroyInboxWorld(w);
+    if (w) {
+      await destroyInboxWorld(w);
+    }
     removeStubbedHtml(stubs);
   });
 
@@ -204,7 +206,7 @@ describe("the device door, on the binary", () => {
     expect(made.offer.code).toMatch(/^\d{6}$/);
     const ttl = Date.parse(made.offer.expires_at) - before;
     expect(ttl).toBeGreaterThan(9.9 * 60_000);
-    expect(ttl).toBeLessThanOrEqual(10 * 60_000 + 2_000);
+    expect(ttl).toBeLessThanOrEqual(10 * 60_000 + 2000);
     expect(typeof made.computer.name).toBe("string");
     expect(made.computer.name.length).toBeGreaterThan(0);
     expect(made.addresses).toEqual({
@@ -312,7 +314,7 @@ describe("the device door, on the binary", () => {
 
   test("on disk: devices.jsonl keeps the token's SHA-256, never the token; the secret sits 0600 in a 0700 folder", () => {
     const dir = join(w.dataDir, "inbox");
-    const lines = readFileSync(join(dir, "devices.jsonl"), "utf8")
+    const lines = readFileSync(join(dir, "devices.jsonl"), "utf-8")
       .trim()
       .split("\n")
       .map((l) => JSON.parse(l));
@@ -322,11 +324,11 @@ describe("the device door, on the binary", () => {
     expect(last.record.token_sha256).toBe(
       createHash("sha256").update(token).digest("hex")
     );
-    expect(readFileSync(join(dir, "devices.jsonl"), "utf8")).not.toContain(
+    expect(readFileSync(join(dir, "devices.jsonl"), "utf-8")).not.toContain(
       token
     );
     const secretFile = join(dir, "device-secrets", deviceId);
-    expect(readFileSync(secretFile, "utf8")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(readFileSync(secretFile, "utf-8")).toMatch(/^[A-Za-z0-9_-]{43}$/);
     if (process.platform !== "win32") {
       expect(statSync(secretFile).mode & 0o777).toBe(0o600);
       expect(statSync(join(dir, "device-secrets")).mode & 0o777).toBe(0o700);
@@ -658,9 +660,11 @@ describe("the device door, on the binary", () => {
     const reader = stream.body!.getReader();
     let text = "";
     const deadline = Date.now() + 10_000;
-    while (!/event: record/.test(text) && Date.now() < deadline) {
+    while (!text.includes("event: record") && Date.now() < deadline) {
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       text += new TextDecoder().decode(value);
     }
     abort.abort();
@@ -832,7 +836,7 @@ describe("the device door, on the binary", () => {
       type: "COMMENT",
       text: "Why three?",
       originalText: "Retry",
-      createdA: 1791460320000,
+      createdA: 1_791_460_320_000,
     };
     const saved = await door("annotations", {
       body: {
@@ -1031,8 +1035,9 @@ describe("the device door, on the binary", () => {
       "Work iPhone",
       "iPhone",
     ]);
-    for (const device of listed.devices)
+    for (const device of listed.devices) {
       expect(Object.keys(device).sort()).toEqual(DEVICE_KEYS);
+    }
     const mine = listed.devices.find((d: Json) => d.id === deviceId);
     expect(Date.parse(mine.last_seen_at)).toBeGreaterThan(
       Date.parse(mine.created_at)
@@ -1050,8 +1055,10 @@ describe("the device door, on the binary", () => {
     expect(r.revoked_at).toBeTruthy();
     // The open stream ends.
     let ended = false;
-    const deadline = Date.now() + 5_000;
-    while (!ended && Date.now() < deadline) ended = (await reader.read()).done;
+    const deadline = Date.now() + 5000;
+    while (!ended && Date.now() < deadline) {
+      ended = (await reader.read()).done;
+    }
     expect(ended).toBe(true);
     expect(
       existsSync(join(w.dataDir, "inbox", "device-secrets", second.device.id))
@@ -1076,7 +1083,7 @@ describe("the device door, on the binary", () => {
   test("7.25: the phone removes itself; twice changes nothing; every later request is device_revoked", async () => {
     const first = await door("revoke", { body: {} });
     expect(first.status).toBe(200);
-    const device = ((await first.json()) as Json).device;
+    const { device } = (await first.json()) as Json;
     expect(device).toMatchObject({ id: deviceId, name: "iPhone" });
     expect(device.revoked_at).toBeTruthy();
     for (const path of ["health", "threads", "revoke"]) {
@@ -1093,7 +1100,9 @@ describe("the device door, on the binary", () => {
     expect(
       ((await (await win("/api/inbox/devices")).json()) as Json).devices
     ).toEqual([]);
-    if (inboxBinary()) w.proof("door proof ran against the compiled binary");
+    if (inboxBinary()) {
+      w.proof("door proof ran against the compiled binary");
+    }
   });
 });
 
@@ -1101,7 +1110,9 @@ describe("the device door, in process", () => {
   const roots: string[] = [];
   afterAll(() => {
     resetServedHostnamesForTests();
-    for (const root of roots) rmSync(root, { recursive: true, force: true });
+    for (const root of roots) {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("an offer expires with its window: 10 minutes after it was made, its code is 410", async () => {
@@ -1153,11 +1164,16 @@ describe("the device door, in process", () => {
       calls.push(args);
       const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
       const fail = { status: 1, stdout: "", stderr: "Tailscale is stopped." };
-      if (args[1] === "status" && down.status) return fail;
-      if (args[1] !== "status" && !args.includes("off") && down.serve)
+      if (args[1] === "status" && down.status) {
         return fail;
+      }
+      if (args[1] !== "status" && !args.includes("off") && down.serve) {
+        return fail;
+      }
       if (args[1] === "status") {
-        if (serve.size === 0) return ok("{}");
+        if (serve.size === 0) {
+          return ok("{}");
+        }
         const TCP = Object.fromEntries(
           [...serve.keys()].map((p) => [String(p), { HTTPS: true }])
         );
@@ -1205,7 +1221,7 @@ describe("the device door, in process", () => {
       expect(target).toBe(`http://127.0.0.1:${doorPort}`);
       expect(doorPort).not.toBe(inbox.port);
       expect(
-        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8"))
+        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"))
           .tailnet
       ).toEqual({ https_port: 8443, door_port: doorPort });
       const tailnetDoor = `http://127.0.0.1:${doorPort}`;
@@ -1305,7 +1321,7 @@ describe("the device door, in process", () => {
       expect(await refused(stuck)).toEqual([409, "tailnet_unavailable"]);
       expect(serve.get(8443)).toBe(target);
       expect(
-        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8"))
+        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"))
           .tailnet
       ).toEqual({ https_port: 8443, door_port: doorPort });
       expect(
@@ -1330,7 +1346,7 @@ describe("the device door, in process", () => {
         )
       ).toBe("closed");
       expect(
-        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8"))
+        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"))
           .tailnet
       ).toBeUndefined();
 
@@ -1343,7 +1359,7 @@ describe("the device door, in process", () => {
       inbox.stop();
       expect(serve.has(8443)).toBe(false);
       expect(
-        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8"))
+        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"))
           .tailnet.https_port
       ).toBe(8443);
       let atRestart: string | undefined = "not called";
@@ -1390,7 +1406,7 @@ describe("the device door, in process", () => {
       unpublished.stop();
       down.serve = false;
       // With the Inbox stopped, uninstall --purge's take-down finds it by door_port.
-      const leftover = `http://127.0.0.1:${JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8")).tailnet.door_port}`;
+      const leftover = `http://127.0.0.1:${JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8")).tailnet.door_port}`;
       serve.set(8443, leftover);
       expect(takeDownInboxTailnet(dataDir, tailscale)).toBe("removed");
       expect(serve.has(8443)).toBe(false);

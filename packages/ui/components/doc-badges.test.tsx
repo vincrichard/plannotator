@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { resetStorageBackend, setStorageBackend } from "../utils/storage";
-import { DocBadges, type DocBadgesProps } from "./doc-badges";
+import { DocBadges } from "./doc-badges";
+import type { DocBadgesProps } from "./doc-badges";
 
 const hasDom = typeof document !== "undefined";
 
@@ -13,10 +15,12 @@ let host: HTMLElement | null = null;
 let root: Root | null = null;
 
 function exactText(text: string): HTMLElement {
-  const match = Array.from(
-    host?.querySelectorAll<HTMLElement>("span") ?? []
-  ).find((element) => element.textContent === text);
-  if (!match) throw new Error(`Expected to find text: ${text}`);
+  const match = [...(host?.querySelectorAll<HTMLElement>("span") ?? [])].find(
+    (element) => element.textContent === text
+  );
+  if (!match) {
+    throw new Error(`Expected to find text: ${text}`);
+  }
   return match;
 }
 
@@ -24,7 +28,9 @@ function openInButton(): HTMLButtonElement {
   const button = host?.querySelector<HTMLButtonElement>(
     'button[aria-label="Open in Finder"]'
   );
-  if (!button) throw new Error("Expected the Finder open-in button to render");
+  if (!button) {
+    throw new Error("Expected the Finder open-in button to render");
+  }
   return button;
 }
 
@@ -38,11 +44,11 @@ function appearsBefore(first: Node, second: Node): boolean {
 
 async function renderBadges(props: Partial<DocBadgesProps>): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
 
   await act(async () => {
-    root!.render(<DocBadges layout="column" {...props} />);
+    root.render(<DocBadges layout="column" {...props} />);
   });
   await act(async () => {
     await Promise.resolve();
@@ -76,7 +82,11 @@ describe("DocBadges open-in placement", () => {
   });
 
   afterEach(async () => {
-    if (root) await act(async () => root!.unmount());
+    if (root) {
+      await act(async () => {
+        root.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
@@ -185,10 +195,12 @@ describe("DocBadges open-in placement", () => {
         planDiffBaselineTooltip: "Changes since you last reviewed this file",
       });
 
-      const badge = Array.from(
-        host?.querySelectorAll<HTMLButtonElement>("button") ?? []
-      ).find((button) => button.textContent?.includes("+3"));
-      if (!badge) throw new Error("Expected the diff badge to render");
+      const badge = [
+        ...(host?.querySelectorAll<HTMLButtonElement>("button") ?? []),
+      ].find((button) => button.textContent?.includes("+3"));
+      if (!badge) {
+        throw new Error("Expected the diff badge to render");
+      }
       expect(badge.textContent).toContain("since last review");
       expect(badge.title).toBe("Changes since you last reviewed this file");
     }
@@ -203,10 +215,12 @@ describe("DocBadges open-in placement", () => {
         onPlanDiffToggle: () => {},
       });
 
-      const badge = Array.from(
-        host?.querySelectorAll<HTMLButtonElement>("button") ?? []
-      ).find((button) => button.textContent?.includes("+3"));
-      if (!badge) throw new Error("Expected the diff badge to render");
+      const badge = [
+        ...(host?.querySelectorAll<HTMLButtonElement>("button") ?? []),
+      ].find((button) => button.textContent?.includes("+3"));
+      if (!badge) {
+        throw new Error("Expected the diff badge to render");
+      }
       expect(badge.textContent).toBe("+3/-1");
       expect(badge.title).toBe("Show what changed from previous version");
     }

@@ -4,8 +4,8 @@ import {
   parseAgentToolSetting,
   saveAgentToolSetting,
   withSavedAgentTool,
-  type AgentToolSetting,
 } from "../utils/agent-tool-setting";
+import type { AgentToolSetting } from "../utils/agent-tool-setting";
 
 export interface AgentToolSettingState {
   /** Undefined until a serverConfig reporting a tool host is adopted. */

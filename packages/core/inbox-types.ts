@@ -47,7 +47,9 @@ export function ulid(now: number = Date.now()): string {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);
   let randomPart = "";
-  for (let i = 0; i < 16; i++) randomPart += CROCKFORD[bytes[i]! % 32];
+  for (let i = 0; i < 16; i++) {
+    randomPart += CROCKFORD[bytes[i] % 32];
+  }
   return timePart + randomPart;
 }
 
@@ -78,7 +80,7 @@ export function isInboxId(
 /** The longest `thread` name send_message takes, in characters. */
 export const INBOX_THREAD_NAME_MAX = 120;
 
-const THREAD_NAME_CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+const THREAD_NAME_CONTROL = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
 /**
  * Bidi controls (LRE..RLO, LRI..PDI, LRM, RLM, ALM) reorder the text around
  * them, so a name holding one can draw as another name in the list.
@@ -95,27 +97,32 @@ const THREAD_NAME_INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
 export function checkInboxThreadName(
   value: unknown
 ): { ok: true; name: string } | { ok: false; message: string } {
-  if (typeof value !== "string")
+  if (typeof value !== "string") {
     return { ok: false, message: "must be a string." };
+  }
   const name = value.trim();
-  const length = [...name].length;
-  if (length === 0 || inboxThreadNameKey(name) === "")
+  const { length } = [...name];
+  if (length === 0 || inboxThreadNameKey(name) === "") {
     return { ok: false, message: "must not be empty." };
-  if (length > INBOX_THREAD_NAME_MAX)
+  }
+  if (length > INBOX_THREAD_NAME_MAX) {
     return {
       ok: false,
       message: `at most ${INBOX_THREAD_NAME_MAX} characters.`,
     };
-  if (THREAD_NAME_CONTROL.test(name))
+  }
+  if (THREAD_NAME_CONTROL.test(name)) {
     return {
       ok: false,
       message: "must not contain control characters or line breaks.",
     };
-  if (THREAD_NAME_BIDI.test(name))
+  }
+  if (THREAD_NAME_BIDI.test(name)) {
     return {
       ok: false,
       message: "must not contain bidirectional control characters.",
     };
+  }
   return { ok: true, name };
 }
 
@@ -130,8 +137,8 @@ export function checkInboxThreadName(
 export function inboxThreadNameKey(name: string): string {
   return name
     .normalize("NFKC")
-    .replace(THREAD_NAME_INVISIBLE, "")
-    .replace(/\s+/g, " ")
+    .replaceAll(THREAD_NAME_INVISIBLE, "")
+    .replaceAll(/\s+/g, " ")
     .trim()
     .toUpperCase()
     .toLowerCase();
@@ -208,9 +215,15 @@ export function inboxAgentName(
     | null
     | undefined
 ): string {
-  if (!author || author.kind !== "agent") return "An agent";
-  if (author.name) return author.name;
-  if (author.host) return INBOX_HOST_NAMES[author.host] ?? author.host;
+  if (!author || author.kind !== "agent") {
+    return "An agent";
+  }
+  if (author.name) {
+    return author.name;
+  }
+  if (author.host) {
+    return INBOX_HOST_NAMES[author.host] ?? author.host;
+  }
   return "An agent";
 }
 
@@ -849,7 +862,9 @@ export interface InboxUpdate {
 }
 
 export function isInboxHealth(value: unknown): value is InboxHealth {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
   const v = value as Record<string, unknown>;
   return (
     v.ok === true &&
@@ -938,7 +953,9 @@ export const INBOX_AGENT_LABELS: Readonly<Record<InboxAgentId, string>> = {
 /** "Codex", "Codex and Amp", "Codex, Amp and Pi". */
 export function inboxAgentList(ids: readonly InboxAgentId[]): string {
   const names = ids.map((id) => INBOX_AGENT_LABELS[id]);
-  if (names.length <= 1) return names.join("");
+  if (names.length <= 1) {
+    return names.join("");
+  }
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 

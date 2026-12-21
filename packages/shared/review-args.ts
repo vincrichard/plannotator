@@ -81,14 +81,16 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
   // positional collector sees it — otherwise `--base main <PR_URL>` would put
   // "main" in positional[0] and lose the URL.
   for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i]!;
+    const token = tokens[i];
     switch (token) {
-      case "--git":
+      case "--git": {
         vcsType = "git";
         break;
-      case "--gitbutler":
+      }
+      case "--gitbutler": {
         vcsType = "gitbutler";
         break;
+      }
       case "--patch-file": {
         const value = tokens[i + 1];
         if (value === undefined || value.startsWith("--")) {
@@ -103,17 +105,20 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
         patchFile = value;
         break;
       }
-      case "--no-git-remote-check":
+      case "--no-git-remote-check": {
         gitRemoteCheck = false;
         break;
-      case "--local":
+      }
+      case "--local": {
         useLocal = true;
         localFlagSeen = true;
         break;
-      case "--no-local":
+      }
+      case "--no-local": {
         useLocal = false;
         localFlagSeen = true;
         break;
+      }
       case "--base": {
         const value = tokens[i + 1];
         if (value === undefined || value.startsWith("-")) {
@@ -155,7 +160,7 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
         diffType = value as DiffType;
         break;
       }
-      default:
+      default: {
         if (token.startsWith("-")) {
           // Unknown dash-prefixed tokens error loudly, matching the annotate
           // contract ("a typo'd flag errors the way it always did"). Silently
@@ -166,6 +171,7 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
           positional.push(token);
         }
         break;
+      }
     }
   }
 
@@ -183,13 +189,18 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
     if (prUrl) {
       errors.push("--patch-file cannot be combined with a PR/MR URL");
     }
-    if (base) errors.push("--patch-file cannot be combined with --base");
-    if (diffType)
+    if (base) {
+      errors.push("--patch-file cannot be combined with --base");
+    }
+    if (diffType) {
       errors.push("--patch-file cannot be combined with --diff-type");
-    if (vcsType)
+    }
+    if (vcsType) {
       errors.push("--patch-file cannot be combined with --git/--gitbutler");
-    if (localFlagSeen)
+    }
+    if (localFlagSeen) {
       errors.push("--patch-file cannot be combined with --local/--no-local");
+    }
   }
   return {
     prUrl,
@@ -258,15 +269,17 @@ export function resolveReviewTarget(
       continue;
     }
     if (isDirectory === undefined) {
-      if (pathLike)
+      if (pathLike) {
         throw new Error(
           `Review directory does not exist or is not accessible: ${resolved}`
         );
+      }
       ignored.push(word);
       continue;
     }
-    if (!isDirectory)
+    if (!isDirectory) {
       throw new Error(`Review target is not a directory: ${resolved}`);
+    }
     directories.push(resolved);
   }
   if (directories.length + (parsed.prUrl ? 1 : 0) > 1) {
@@ -308,7 +321,9 @@ function isReviewUrl(value: string): boolean {
 
 function tokenizeReviewArgs(input: string): string[] {
   const raw = input.trim();
-  if (!raw) return [];
+  if (!raw) {
+    return [];
+  }
 
   const tokens: string[] = [];
   let current = "";
@@ -341,7 +356,9 @@ function tokenizeReviewArgs(input: string): string[] {
     current += char;
   }
 
-  if (current) tokens.push(current);
+  if (current) {
+    tokens.push(current);
+  }
   return tokens
     .map((token) => stripWrappingQuotes(token.trim()))
     .filter(Boolean);

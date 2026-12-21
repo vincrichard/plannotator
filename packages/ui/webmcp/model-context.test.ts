@@ -33,7 +33,7 @@ describe("resolveModelContext", () => {
   });
 
   test("returns the context when registerTool is callable", () => {
-    const ctx = { registerTool: async () => undefined };
+    const ctx = { registerTool: async () => {} };
     expect(
       resolveModelContext({ modelContext: ctx } as unknown as Document)
     ).toBe(ctx);

@@ -79,10 +79,11 @@ export class SimAgent {
       content?: { type: string; text?: string }[];
       structuredContent?: Structured;
     };
-    if (result.isError)
-      throw new Error(
+    if (result.isError) {
+      throw new TypeError(
         `${name}: ${result.content?.map((c) => c.text).join(" ")}`
       );
+    }
     return result.structuredContent ?? {};
   }
 
@@ -257,7 +258,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const flag = (name: string) => {
     const i = args.indexOf(name);
-    return i >= 0 ? args[i + 1] : undefined;
+    return i === -1 ? undefined : args[i + 1];
   };
   const binary = resolve(flag("--binary") ?? ".local/plannotator");
   const dataDir = resolve(flag("--data-dir") ?? "");
@@ -270,7 +271,7 @@ async function main(): Promise<void> {
   // A scratch folder only (inside the OS temp dir or /tmp): the simulated agents
   // write threads into this Inbox and start it, and a data dir anywhere else may be a real Inbox.
   try {
-    refuseRealDataDir(flag("--data-dir")!, "inbox-sim");
+    refuseRealDataDir(flag("--data-dir"), "inbox-sim");
   } catch (error) {
     process.stderr.write(`${(error as Error).message}\n`);
     process.exit(2);
@@ -328,7 +329,7 @@ async function main(): Promise<void> {
 if (
   typeof (globalThis as { Bun?: unknown }).Bun !== "undefined" &&
   process.argv[1] &&
-  /inbox-sim\.ts$/.test(process.argv[1])
+  process.argv[1].endsWith("inbox-sim.ts")
 ) {
   main().catch((error) => {
     process.stderr.write(

@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { cutText, sliceText } from "./text-cut";
 
 const lone =
-  /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 describe("sliceText", () => {
   test("never ends on half a surrogate pair", () => {
@@ -23,8 +23,9 @@ describe("sliceText", () => {
   test("keeps a joined emoji (a family, a flag) whole or drops it whole", () => {
     const family = "👨‍👩‍👧‍👦";
     const text = `ab${family}cd`;
-    for (let max = 2; max < 2 + family.length; max++)
+    for (let max = 2; max < 2 + family.length; max++) {
       expect(sliceText(text, max)).toBe("ab");
+    }
     expect(sliceText(text, 2 + family.length)).toBe(`ab${family}`);
     expect(sliceText("🇯🇵🇫🇷", 3)).toBe("");
     expect(sliceText("🇯🇵🇫🇷", 6)).toBe("🇯🇵");

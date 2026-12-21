@@ -39,8 +39,8 @@
  *   15. Split and unified views both show expansion separators.
  */
 
-import { tmpdir } from "os";
-import path from "path";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { getGitContext, runGitDiff } from "@plannotator/server/git";
 import {
@@ -1182,7 +1182,12 @@ console.log(JSON.stringify(result, null, 2));
 
 // --- Cleanup ---
 
-if (!KEEP) {
+if (KEEP) {
+  console.error("");
+  console.error(`Sandbox kept at: ${sandbox}`);
+  console.error("To clean up manually:");
+  console.error(`  rm -rf ${sandbox}`);
+} else {
   console.error("");
   console.error("Cleaning up sandbox...");
   // Remove worktrees before deleting the directory
@@ -1192,11 +1197,6 @@ if (!KEEP) {
   await $`git worktree remove ${wt4} --force`.quiet().cwd(mainRepo).nothrow();
   await $`rm -rf ${sandbox}`.quiet();
   console.error("Done.");
-} else {
-  console.error("");
-  console.error(`Sandbox kept at: ${sandbox}`);
-  console.error("To clean up manually:");
-  console.error(`  rm -rf ${sandbox}`);
 }
 
 process.exit(0);

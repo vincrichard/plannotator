@@ -220,15 +220,25 @@ function parseEngine(value: unknown): AgentEngine {
 }
 
 function parseReviewEngine(value: unknown): ReviewEngine {
-  if (value === "cursor") return "cursor";
-  if (value === "opencode") return "opencode";
-  if (value === "pi") return "pi";
-  if (value === "copilot") return "copilot";
+  if (value === "cursor") {
+    return "cursor";
+  }
+  if (value === "opencode") {
+    return "opencode";
+  }
+  if (value === "pi") {
+    return "pi";
+  }
+  if (value === "copilot") {
+    return "copilot";
+  }
   return parseEngine(value);
 }
 
 function parseMode(value: unknown): AgentMode | undefined {
-  if (value === "review" || value === "tour" || value === "guide") return value;
+  if (value === "review" || value === "tour" || value === "guide") {
+    return value;
+  }
   return undefined;
 }
 
@@ -248,16 +258,16 @@ export function parseReviewProfileByEngine(parsed: {
   const out = {} as Record<ReviewEngine, string>;
   for (const engine of REVIEW_ENGINES) {
     out[engine] =
-      typeof byEngine?.[engine] === "string"
-        ? (byEngine[engine] as string)
-        : legacy;
+      typeof byEngine?.[engine] === "string" ? byEngine[engine] : legacy;
   }
   return out;
 }
 
 function readCookie(): AgentSettingsState {
   const raw = getItem(COOKIE_KEY);
-  if (!raw) return initialState;
+  if (!raw) {
+    return initialState;
+  }
   try {
     const parsed = JSON.parse(raw);
     return {
@@ -381,8 +391,12 @@ export function effectiveFast(
   model: string,
   fast: boolean
 ): boolean {
-  if (!fast || !catalog?.settled) return fast;
-  if (savedModel && savedModel !== model) return false;
+  if (!fast || !catalog?.settled) {
+    return fast;
+  }
+  if (savedModel && savedModel !== model) {
+    return false;
+  }
   const entry = catalog.models.find((m) => m.id === model);
   return entry ? entry.fastMode === true : fast;
 }
@@ -422,11 +436,15 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
 
   useEffect(() => {
     const json = JSON.stringify(state);
-    if (json === lastSyncedJsonRef.current) return;
+    if (json === lastSyncedJsonRef.current) {
+      return;
+    }
     lastSyncedJsonRef.current = json;
     setItem(COOKIE_KEY, json);
     for (const listener of settingsListeners) {
-      if (listener !== ownListenerRef.current) listener(state);
+      if (listener !== ownListenerRef.current) {
+        listener(state);
+      }
     }
   }, [state]);
 
@@ -482,7 +500,9 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
   );
 
   const setClaudeEffort = useCallback(
-    (effort: string) => patchClaude("claude", { effort }),
+    (effort: string) => {
+      patchClaude("claude", { effort });
+    },
     [patchClaude]
   );
 
@@ -635,23 +655,25 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
     DEFAULT_CODEX_FAST;
 
   const setCodexReasoning = useCallback(
-    (reasoning: string) =>
+    (reasoning: string) => {
       patchCodex(
         "codex",
         { reasoning },
         { reasoning: DEFAULT_CODEX_REASONING, fast: DEFAULT_CODEX_FAST },
         { model: codexModel, reasoning: codexReasoning, fast: codexFast }
-      ),
+      );
+    },
     [patchCodex, codexModel, codexReasoning, codexFast]
   );
   const setCodexFast = useCallback(
-    (fast: boolean) =>
+    (fast: boolean) => {
       patchCodex(
         "codex",
         { fast },
         { reasoning: DEFAULT_CODEX_REASONING, fast: DEFAULT_CODEX_FAST },
         { model: codexModel, reasoning: codexReasoning, fast: codexFast }
-      ),
+      );
+    },
     [patchCodex, codexModel, codexReasoning, codexFast]
   );
 
@@ -660,7 +682,9 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
   }, []);
 
   const setTourClaudeEffort = useCallback(
-    (effort: string) => patchClaude("tourClaude", { effort }),
+    (effort: string) => {
+      patchClaude("tourClaude", { effort });
+    },
     [patchClaude]
   );
 
@@ -669,7 +693,7 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
   }, []);
 
   const setTourCodexReasoning = useCallback(
-    (reasoning: string) =>
+    (reasoning: string) => {
       patchCodex(
         "tourCodex",
         { reasoning },
@@ -682,11 +706,12 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
           reasoning: tourCodexReasoning,
           fast: tourCodexFast,
         }
-      ),
+      );
+    },
     [patchCodex, tourCodexModel, tourCodexReasoning, tourCodexFast]
   );
   const setTourCodexFast = useCallback(
-    (fast: boolean) =>
+    (fast: boolean) => {
       patchCodex(
         "tourCodex",
         { fast },
@@ -699,7 +724,8 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
           reasoning: tourCodexReasoning,
           fast: tourCodexFast,
         }
-      ),
+      );
+    },
     [patchCodex, tourCodexModel, tourCodexReasoning, tourCodexFast]
   );
 
@@ -708,7 +734,9 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
   }, []);
 
   const setGuideClaudeEffort = useCallback(
-    (effort: string) => patchClaude("guideClaude", { effort }),
+    (effort: string) => {
+      patchClaude("guideClaude", { effort });
+    },
     [patchClaude]
   );
 
@@ -717,7 +745,7 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
   }, []);
 
   const setGuideCodexReasoning = useCallback(
-    (reasoning: string) =>
+    (reasoning: string) => {
       patchCodex(
         "guideCodex",
         { reasoning },
@@ -727,7 +755,8 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
           reasoning: guideCodexReasoning,
           fast: guideCodexFast,
         }
-      ),
+      );
+    },
     [patchCodex, guideCodexModel, guideCodexReasoning, guideCodexFast]
   );
 

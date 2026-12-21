@@ -232,8 +232,9 @@ function isCodeName(name: string): boolean {
  */
 export function inboxAttachmentNameRefusal(path: string): string | null {
   const name = baseName(path);
-  if (isDotenvFileName(name))
+  if (isDotenvFileName(name)) {
     return ".env files are never attached (they hold secrets).";
+  }
   return null;
 }
 
@@ -246,12 +247,22 @@ export function inboxAttachmentNameRefusal(path: string): string | null {
  */
 export function inboxAttachmentKind(path: string): InboxAttachmentKind {
   const name = baseName(path);
-  if (/\.html?$/i.test(name)) return "html";
+  if (/\.html?$/i.test(name)) {
+    return "html";
+  }
   const diagram = diagramRenderKindForPath(name);
-  if (diagram) return diagram;
-  if (/\.mdx?$/i.test(name)) return "markdown";
-  if (isAnnotatableDocPath(name)) return "text";
-  if (isCodeName(name)) return "code";
+  if (diagram) {
+    return diagram;
+  }
+  if (/\.mdx?$/i.test(name)) {
+    return "markdown";
+  }
+  if (isAnnotatableDocPath(name)) {
+    return "text";
+  }
+  if (isCodeName(name)) {
+    return "code";
+  }
   return "file";
 }
 
@@ -260,7 +271,9 @@ export function inboxAttachmentKind(path: string): InboxAttachmentKind {
  * attachment must (a binary file under a source name is refused at send).
  */
 export function isInboxTextBytes(bytes: Uint8Array): boolean {
-  if (bytes.includes(0)) return false;
+  if (bytes.includes(0)) {
+    return false;
+  }
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     return true;
@@ -288,26 +301,34 @@ export function inboxAttachmentKindLabel(
 ): string {
   const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1];
   switch (readInboxAttachmentKind(kind)) {
-    case "markdown":
+    case "markdown": {
       return "Markdown";
-    case "html":
+    }
+    case "html": {
       return "HTML";
-    case "mermaid":
+    }
+    case "mermaid": {
       return "Mermaid";
-    case "graphviz":
+    }
+    case "graphviz": {
       return "Graphviz";
-    case "text":
+    }
+    case "text": {
       return ext && ext.toLowerCase() !== "txt" ? ext.toUpperCase() : "Text";
-    case "code":
+    }
+    case "code": {
       return ext ? `Code (.${ext.toLowerCase()})` : `Code (${name})`;
+    }
     case "image": {
       const label =
         (mediaType && MEDIA_LABELS[mediaType]) ?? ext?.toUpperCase();
       return label ? `${label} image` : "Image";
     }
-    case "pdf":
+    case "pdf": {
       return "PDF";
-    default:
+    }
+    default: {
       return ext ? `${ext.toUpperCase()} file` : "File";
+    }
   }
 }

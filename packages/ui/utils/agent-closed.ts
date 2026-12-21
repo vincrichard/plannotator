@@ -36,7 +36,9 @@ export function agentClosedSubtitle(
   unsentAnnotations: number,
   surface: AgentClosedSurface = "document"
 ): string {
-  if (unsentAnnotations <= 0) return "The agent closed this review.";
+  if (unsentAnnotations <= 0) {
+    return "The agent closed this review.";
+  }
   const comments =
     unsentAnnotations === 1
       ? "Your comment is"
@@ -54,7 +56,9 @@ export const SESSION_CLOSED_TITLE = "Review Closed";
 
 export function sessionClosedSubtitle(unsentAnnotations: number): string {
   const ended = "The agent session that opened this plan review ended.";
-  if (unsentAnnotations <= 0) return ended;
+  if (unsentAnnotations <= 0) {
+    return ended;
+  }
   const comments =
     unsentAnnotations === 1
       ? "Your comment is"

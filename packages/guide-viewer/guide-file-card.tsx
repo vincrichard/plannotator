@@ -59,7 +59,9 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
   const shownFile =
     expandedContext && fullFile ? fullFile : (grownFile ?? file);
   // A grown excerpt is built from the old patch; a refreshed diff starts from its own excerpt.
-  useEffect(() => setGrownFile(null), [file.patch, fullFile?.patch]);
+  useEffect(() => {
+    setGrownFile(null);
+  }, [file.patch, fullFile?.patch]);
   const fileList = useMemo(() => [shownFile], [shownFile]);
   const { mounted, register, requestMount } = useGuideFileWindow(
     blockId ?? file.path,
@@ -82,31 +84,36 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
   useEffect(() => {
     const shell = shellRef.current;
     // Keep the placeholder at its last measured height when a distant block is evicted.
-    if (!mounted || !shell) return;
+    if (!mounted || !shell) {
+      return;
+    }
     const openThreads = () =>
-      Array.from(
-        shell.querySelectorAll<HTMLElement>("[data-discussion-id]")
-      ).filter((thread) =>
-        thread.querySelector(':scope > button[aria-expanded="true"]')
+      [...shell.querySelectorAll<HTMLElement>("[data-discussion-id]")].filter(
+        (thread) =>
+          thread.querySelector(':scope > button[aria-expanded="true"]')
       );
     let observed = new Set<HTMLElement>();
-    const measure = () =>
+    const measure = () => {
       setThreadHeight(
-        Array.from(observed).reduce(
-          (sum, thread) => sum + thread.offsetHeight,
-          0
-        )
+        [...observed].reduce((sum, thread) => sum + thread.offsetHeight, 0)
       );
+    };
     const resize =
       typeof ResizeObserver === "undefined"
         ? null
         : new ResizeObserver(measure);
     const observeThreads = () => {
       const next = new Set(openThreads());
-      for (const thread of observed)
-        if (!next.has(thread)) resize?.unobserve(thread);
-      for (const thread of next)
-        if (!observed.has(thread)) resize?.observe(thread);
+      for (const thread of observed) {
+        if (!next.has(thread)) {
+          resize?.unobserve(thread);
+        }
+      }
+      for (const thread of next) {
+        if (!observed.has(thread)) {
+          resize?.observe(thread);
+        }
+      }
       observed = next;
       measure();
     };
@@ -128,14 +135,18 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
   // chapter that was just reopened. Force its CodeView first, then move the
   // lightweight shell into view; the tokenized inner target completes the jump.
   useEffect(() => {
-    if (!target) return;
+    if (!target) {
+      return;
+    }
     setCollapsed(false);
     requestMount();
     onActivate(file.path, blockId);
     const raf = requestAnimationFrame(() => {
       shellRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+    };
     // Token identifies the navigation event; callback identity must not replay it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.token]);
@@ -143,7 +154,9 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
   // Keyboard/sidebar focus may reach a file through a path that does not emit a
   // fresh guide reveal token. Ensure the focused shell is eligible to mount.
   useEffect(() => {
-    if (focused) requestMount();
+    if (focused) {
+      requestMount();
+    }
   }, [focused, requestMount]);
 
   const attachShell = useCallback(
@@ -231,7 +244,9 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
                       DiffFile,
                       "patch" | "additions" | "deletions"
                     >
-                  ) => setGrownFile({ ...file, ...expansion }),
+                  ) => {
+                    setGrownFile({ ...file, ...expansion });
+                  },
                 }
               : {})}
             fileScrollTarget={target}
@@ -242,7 +257,9 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
               scrollPositionRef.current = position;
             }}
             onFileCollapsedChange={(filePath, nextCollapsed) => {
-              if (filePath === file.path) setCollapsed(nextCollapsed);
+              if (filePath === file.path) {
+                setCollapsed(nextCollapsed);
+              }
             }}
             isActive={active && focused}
             allowScrollChaining

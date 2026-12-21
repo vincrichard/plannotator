@@ -8,7 +8,7 @@ const currentPath = Astro.url.pathname;
 const sections = new Map<string, typeof docs>();
 for (const doc of docs.sort((a, b) => a.data.sidebar.order - b.data.sidebar.order)) {
   const section = doc.data.section || 'General';
-  if (!sections.has(section)) sections.set(section, []);
+  if (!sections.has(section)) {sections.set(section, []);}
   sections.get(section)!.push(doc);
 }
 ---

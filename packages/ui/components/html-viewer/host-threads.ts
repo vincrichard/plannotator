@@ -7,10 +7,10 @@
  * composed comment's anchor to a bounded record the host can persist. Both
  * are pure and dependency-free (they live in `@plannotator/core`).
  */
-import {
-  projectHostThreads as projectHostThreadsCore,
-  type HostThread,
-  type ProjectHostThreadsOptions,
+import { projectHostThreads as projectHostThreadsCore } from "@plannotator/core/html-anchor";
+import type {
+  HostThread,
+  ProjectHostThreadsOptions,
 } from "@plannotator/core/html-anchor";
 
 import type { Annotation } from "../../types";

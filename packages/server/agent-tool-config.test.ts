@@ -36,7 +36,9 @@ const saved: Record<string, string | undefined> = {};
 let dataDir: string;
 
 beforeEach(() => {
-  for (const key of KEYS) saved[key] = process.env[key];
+  for (const key of KEYS) {
+    saved[key] = process.env[key];
+  }
   dataDir = mkdtempSync(join(tmpdir(), "plannotator-agent-tool-config-"));
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   process.env.PLANNOTATOR_REMOTE = "0";
@@ -47,8 +49,11 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const key of KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key];
+    }
   }
   rmSync(dataDir, { recursive: true, force: true });
 });
@@ -75,7 +80,7 @@ const opencodeBridge = {
   host: "opencode",
   status: () => "ready",
   modes: { turn: true, transient: false },
-  ask: async () => undefined,
+  ask: async () => {},
 } as unknown as SessionBridge;
 
 describe("POST /api/config on the Bun servers", () => {
@@ -237,8 +242,9 @@ describe("the agent tool advert on the Bun servers", () => {
         "PLANNOTATOR_SESSION_BRIDGE_HOST",
         "PLANNOTATOR_SESSION_BRIDGE_MODES",
         "PLANNOTATOR_OPENCODE_TOOL_CAPABLE",
-      ])
+      ]) {
         delete base[key];
+      }
       const proc = Bun.spawn([process.execPath, runner], {
         cwd: import.meta.dir,
         env: { ...base, ...env },

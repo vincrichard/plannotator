@@ -4,8 +4,8 @@ import {
   ANNOTATE_CLIENT_LEASE_STREAM_PATH,
   shouldConnectAnnotateClientLease,
   openAnnotateClientLeaseStream,
-  type AnnotateClientLeaseConfig,
 } from "./annotate-client-lease";
+import type { AnnotateClientLeaseConfig } from "./annotate-client-lease";
 
 /** Minimal fake EventSource — just enough to observe construction and close(). */
 class FakeEventSource {
@@ -124,7 +124,7 @@ describe("openAnnotateClientLeaseStream", () => {
     );
 
     expect(FakeEventSource.instances).toHaveLength(1);
-    expect(FakeEventSource.instances[0]!.url).toBe(
+    expect(FakeEventSource.instances[0].url).toBe(
       ANNOTATE_CLIENT_LEASE_STREAM_PATH
     );
 
@@ -136,14 +136,16 @@ describe("openAnnotateClientLeaseStream", () => {
     const stream = openAnnotateClientLeaseStream(
       FakeEventSource as unknown as typeof EventSource
     );
-    const instance = FakeEventSource.instances[0]!;
+    const instance = FakeEventSource.instances[0];
 
     expect(instance.closed).toBe(false);
     stream.close();
     expect(instance.closed).toBe(true);
 
     // Calling close() again must not throw or reopen/reconstruct anything.
-    expect(() => stream.close()).not.toThrow();
+    expect(() => {
+      stream.close();
+    }).not.toThrow();
     expect(FakeEventSource.instances).toHaveLength(1);
   });
 });

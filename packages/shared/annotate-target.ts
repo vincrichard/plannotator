@@ -122,14 +122,18 @@ export function probeAnnotateToken(
   projectRoot: string,
   options?: ProbeAnnotateTokenOptions
 ): string | null {
-  if (!token) return null;
+  if (!token) {
+    return null;
+  }
 
   // Unwrap the `@` reference marker and wrapping quotes before the URL
   // check: the pipeline strips them first (and re-strips harmlessly), so
   // `@https://example.com/page` in a multi-token invocation must count as a
   // URL candidate, not fall through to the handoff.
   const unwrapped = stripAtPrefix(token);
-  if (/^https?:\/\//i.test(unwrapped)) return unwrapped;
+  if (/^https?:\/\//i.test(unwrapped)) {
+    return unwrapped;
+  }
 
   const allowBareDirectory = options?.bareDirectories !== false;
   if (allowBareDirectory || /[\\/]/.test(token)) {
@@ -140,21 +144,29 @@ export function probeAnnotateToken(
         return false;
       }
     });
-    if (folder !== null) return resolveUserPath(folder, projectRoot);
+    if (folder !== null) {
+      return resolveUserPath(folder, projectRoot);
+    }
   }
 
   const html = resolveAtReference(token, (candidate) => {
     const abs = resolveUserPath(candidate, projectRoot);
     return /\.html?$/i.test(abs) && existsSync(abs);
   });
-  if (html !== null) return resolveUserPath(html, projectRoot);
+  if (html !== null) {
+    return resolveUserPath(html, projectRoot);
+  }
 
   let doc = resolveMarkdownFile(unwrapped, projectRoot);
   if (doc.kind === "not_found" && unwrapped !== token) {
     doc = resolveMarkdownFile(token, projectRoot);
   }
-  if (doc.kind === "found") return doc.path;
-  if (doc.kind === "ambiguous") return unwrapped;
+  if (doc.kind === "found") {
+    return doc.path;
+  }
+  if (doc.kind === "ambiguous") {
+    return unwrapped;
+  }
 
   // Bare existence is file-only: directories are candidates exclusively via
   // the folder branch above, so disabling bare directories cannot be undone
@@ -166,7 +178,9 @@ export function probeAnnotateToken(
       return false;
     }
   });
-  if (literal !== null) return resolveUserPath(literal, projectRoot);
+  if (literal !== null) {
+    return resolveUserPath(literal, projectRoot);
+  }
 
   return null;
 }
@@ -182,7 +196,9 @@ export function annotateInputNamesExistingTarget(
   projectRoot: string
 ): boolean {
   const trimmed = (input ?? "").trim();
-  if (!trimmed) return false;
+  if (!trimmed) {
+    return false;
+  }
   return probeAnnotateToken(trimmed, projectRoot) !== null;
 }
 
@@ -202,8 +218,12 @@ export function probeAnnotateBundlePath(
   token: string,
   projectRoot: string
 ): string | null {
-  if (!token) return null;
-  if (/^https?:\/\//i.test(stripAtPrefix(token))) return null;
+  if (!token) {
+    return null;
+  }
+  if (/^https?:\/\//i.test(stripAtPrefix(token))) {
+    return null;
+  }
   const candidate = resolveAtReference(token, (value) => {
     try {
       return statSync(resolveUserPath(value, projectRoot)).isFile();
@@ -280,7 +300,7 @@ export function selectAnnotateTokenTarget(
   // by their paths open as one review, in the typed order. Anything less
   // (prose around a path, a URL or folder among them, a name found only by
   // searching) keeps the #1182 tiers below unchanged.
-  const bundlePath = options.bundlePath;
+  const { bundlePath } = options;
   const uniqueTokens = [...new Set(tokens)];
   if (bundlePath && uniqueTokens.length > 1) {
     const files: AnnotateTokenCandidate[] = [];
@@ -293,13 +313,15 @@ export function selectAnnotateTokenTarget(
         break;
       }
       const identity = bundleIdentity(value);
-      if (identities.has(identity)) continue;
+      if (identities.has(identity)) {
+        continue;
+      }
       identities.add(identity);
       files.push({ token, value });
     }
     if (allFiles) {
       return files.length === 1
-        ? { kind: "single", candidate: files[0] as AnnotateTokenCandidate }
+        ? { kind: "single", candidate: files[0] }
         : { kind: "bundle", files };
     }
     // Every word reads as a file path, yet some name nothing at all (nothing
@@ -308,7 +330,7 @@ export function selectAnnotateTokenTarget(
     // naming the missing ones. An existing path (a directory such as a stray
     // `.`) is never "missing". Known edge: a dotted word such as `Node.js`
     // or `v2.0` reads as a file path too.
-    const pathExists = options.pathExists;
+    const { pathExists } = options;
     if (
       pathExists &&
       uniqueTokens.every((token) => looksLikeFilePath(stripAtPrefix(token)))
@@ -316,7 +338,9 @@ export function selectAnnotateTokenTarget(
       const missing = uniqueTokens.filter(
         (token) => !pathExists(token) && probe(token) === null
       );
-      if (missing.length > 0) return { kind: "missing", missing };
+      if (missing.length > 0) {
+        return { kind: "missing", missing };
+      }
     }
   }
 
@@ -325,11 +349,15 @@ export function selectAnnotateTokenTarget(
   const candidates: AnnotateTokenCandidate[] = [];
 
   for (const token of tokens) {
-    if (seen.has(token)) continue;
+    if (seen.has(token)) {
+      continue;
+    }
     seen.add(token);
     words.push(token);
     const value = probe(token);
-    if (value !== null) candidates.push({ token, value });
+    if (value !== null) {
+      candidates.push({ token, value });
+    }
   }
 
   if (candidates.length === 1) {
@@ -404,12 +432,16 @@ export function resolveAnnotateBundleFiles(
   const identities = new Set<string>();
   for (const path of paths) {
     const identity = bundleIdentity(path);
-    if (identities.has(identity)) continue;
+    if (identities.has(identity)) {
+      continue;
+    }
     identities.add(identity);
     let size: number;
     try {
       const stat = statSync(path);
-      if (!stat.isFile()) return { ok: false, message: `Not a file: ${path}` };
+      if (!stat.isFile()) {
+        return { ok: false, message: `Not a file: ${path}` };
+      }
       size = stat.size;
     } catch {
       return { ok: false, message: `File not found: ${path}` };
@@ -418,15 +450,15 @@ export function resolveAnnotateBundleFiles(
       const name = path.replace(/^.*[\\/]/, "");
       const dot = name.lastIndexOf(".");
       // ".env" is all extension; "Makefile" has none.
-      const ext = dot >= 0 ? name.slice(dot).toLowerCase() : "(no extension)";
+      const ext = dot === -1 ? "(no extension)" : name.slice(dot).toLowerCase();
       const refusedEnv = /^\.env(?:\.|$)/i.test(name) || /\.env$/i.test(name);
       return {
         ok: false,
-        message:
-          (refusedEnv
+        message: `${
+          refusedEnv
             ? `File refused: ${path} (.env files are never annotated: they commonly hold secrets)\n`
-            : `File type not supported: ${ext} (${path})\n`) +
-          `Every file in a review of several files must be one annotate opens. Supported types: ${getAnnotatableExtensionsHint()}`,
+            : `File type not supported: ${ext} (${path})\n`
+        }Every file in a review of several files must be one annotate opens. Supported types: ${getAnnotatableExtensionsHint()}`,
       };
     }
     if (size > MAX_ANNOTATABLE_FILE_BYTES) {

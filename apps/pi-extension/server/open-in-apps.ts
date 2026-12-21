@@ -18,19 +18,24 @@ import {
   getOpenInApp,
   resolveRevealIcon,
   resolveRevealLabel,
-  type OpenInApp,
-  type OpenInKind,
-  type OpenInPlatform,
+} from "../generated/open-in-apps.ts";
+import type {
+  OpenInApp,
+  OpenInKind,
+  OpenInPlatform,
 } from "../generated/open-in-apps.ts";
 
 function currentPlatform(): OpenInPlatform {
   switch (process.platform) {
-    case "win32":
+    case "win32": {
       return "win";
-    case "darwin":
+    }
+    case "darwin": {
       return "mac";
-    default:
+    }
+    default: {
       return "linux";
+    }
   }
 }
 
@@ -63,7 +68,9 @@ function macAppExists(appName: string): boolean {
 /** Is the given catalog app launchable on THIS host? */
 function isAppAvailable(app: OpenInApp): boolean {
   // reveal is always available.
-  if (app.id === "reveal") return true;
+  if (app.id === "reveal") {
+    return true;
+  }
 
   const platform = currentPlatform();
   if (platform === "mac") {
@@ -83,12 +90,12 @@ function isAppAvailable(app: OpenInApp): boolean {
  * `reveal`), in catalog order, with `reveal`'s label and
  * icon resolved per host platform. Used by GET /api/open-in/apps.
  */
-export function getAvailableOpenInApps(): Array<{
+export function getAvailableOpenInApps(): {
   id: string;
   label: string;
   kind: OpenInKind;
   icon: string;
-}> {
+}[] {
   const platform = currentPlatform();
   return OPEN_IN_APPS.filter(isAppAvailable).map((app) => {
     if (app.id === "reveal") {
@@ -142,14 +149,16 @@ function run(
         stdio: ["ignore", "ignore", "pipe"],
         ...(opts?.cwd ? { cwd: opts.cwd } : {}),
       });
-    } catch (err) {
-      resolve(failure(err instanceof Error ? err.message : String(err)));
+    } catch (error) {
+      resolve(failure(error instanceof Error ? error.message : String(error)));
       return;
     }
 
     let stderr = "";
     child.stderr?.on("data", (chunk: Buffer) => {
-      if (stderr.length < LAUNCH_STDERR_CAP_BYTES) stderr += chunk.toString();
+      if (stderr.length < LAUNCH_STDERR_CAP_BYTES) {
+        stderr += chunk.toString();
+      }
     });
 
     let settled = false;
@@ -158,14 +167,18 @@ function run(
       signal: NodeJS.Signals | null;
     } | null = null;
     const finish = (result: { ok: true } | { ok: false; error: string }) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
       clearTimeout(deadline);
       resolve(result);
     };
 
     const concludeExit = () => {
-      if (!exitInfo) return;
+      if (!exitInfo) {
+        return;
+      }
       if (/not found|ENOENT/i.test(stderr)) {
         finish({
           ok: false,
@@ -183,8 +196,11 @@ function run(
     // Still running at the deadline: it launched. A failure observed just
     // before the deadline still reports as a failure.
     const deadline = setTimeout(() => {
-      if (exitInfo) concludeExit();
-      else finish({ ok: true });
+      if (exitInfo) {
+        concludeExit();
+      } else {
+        finish({ ok: true });
+      }
     }, LAUNCH_GRACE_MS);
 
     child.once("error", (err) => {
@@ -232,10 +248,10 @@ function spawnDetached(
     child.on("error", () => {}); // fire-and-forget; ignore async spawn failure
     child.unref();
     return Promise.resolve({ ok: true });
-  } catch (err) {
+  } catch (error) {
     return Promise.resolve({
       ok: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: error instanceof Error ? error.message : String(error),
     });
   }
 }
@@ -253,21 +269,27 @@ export function openFileInApp(
 
   // Unknown or undefined appId -> OS default handler on the file.
   if (!app) {
-    if (platform === "mac") return run("open", [absPath], "Default app");
-    if (platform === "win")
+    if (platform === "mac") {
+      return run("open", [absPath], "Default app");
+    }
+    if (platform === "win") {
       return run("cmd", ["/c", "start", "", basename(absPath)], "Default app", {
         cwd: dirname(absPath),
       });
+    }
     return run("xdg-open", [absPath], "Default app");
   }
 
   if (app.kind === "file-manager") {
     // Reveal the file in the OS file manager.
-    if (platform === "mac") return run("open", ["-R", absPath], "Finder");
+    if (platform === "mac") {
+      return run("open", ["-R", absPath], "Finder");
+    }
     // explorer.exe exits non-zero even on success; launch fire-and-forget so
     // a successful reveal doesn't report failure.
-    if (platform === "win")
+    if (platform === "win") {
       return spawnDetached("explorer", [`/select,${absPath}`]);
+    }
     return run("xdg-open", [dirname(absPath)], "File manager");
   }
 
@@ -275,19 +297,21 @@ export function openFileInApp(
     // Terminals open the file's parent directory.
     const dir = dirname(absPath);
     if (platform === "mac") {
-      if (!app.mac?.appName)
+      if (!app.mac?.appName) {
         return Promise.resolve({
           ok: false,
           error: `${app.label} is not available on this platform.`,
         });
+      }
       return run("open", ["-a", app.mac.appName, dir], app.label);
     }
     if (platform === "win") {
-      if (!app.win?.bin)
+      if (!app.win?.bin) {
         return Promise.resolve({
           ok: false,
           error: `${app.label} is not available on this platform.`,
         });
+      }
       // Open a new console window for the terminal. The directory is passed
       // via cwd (NOT a cmd argument) so a repo-controlled path never reaches
       // cmd's parser; `start` inherits that cwd. bin is a trusted catalog value.
@@ -295,35 +319,39 @@ export function openFileInApp(
         cwd: dir,
       });
     }
-    if (!app.linux?.bin)
+    if (!app.linux?.bin) {
       return Promise.resolve({
         ok: false,
         error: `${app.label} is not available on this platform.`,
       });
+    }
     return run(app.linux.bin, [dir], app.label);
   }
 
   // editor -> open the file itself.
   if (platform === "mac") {
-    if (!app.mac?.appName)
+    if (!app.mac?.appName) {
       return Promise.resolve({
         ok: false,
         error: `${app.label} is not available on this platform.`,
       });
+    }
     return run("open", ["-a", app.mac.appName, absPath], app.label);
   }
   if (platform === "win") {
-    if (!app.win?.bin)
+    if (!app.win?.bin) {
       return Promise.resolve({
         ok: false,
         error: `${app.label} is not available on this platform.`,
       });
+    }
     return run(app.win.bin, [absPath], app.label);
   }
-  if (!app.linux?.bin)
+  if (!app.linux?.bin) {
     return Promise.resolve({
       ok: false,
       error: `${app.label} is not available on this platform.`,
     });
+  }
   return run(app.linux.bin, [absPath], app.label);
 }

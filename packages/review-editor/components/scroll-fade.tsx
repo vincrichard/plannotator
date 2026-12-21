@@ -22,7 +22,9 @@ export const ScrollFade: React.FC<ScrollFadeProps> = ({
 
   const update = useCallback(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     setShowTop(el.scrollTop > 2);
     setShowBottom(el.scrollHeight - el.scrollTop - el.clientHeight > 2);
   }, []);
@@ -30,10 +32,14 @@ export const ScrollFade: React.FC<ScrollFadeProps> = ({
   useEffect(() => {
     update();
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const observer = new ResizeObserver(update);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [update]);
 
   return (

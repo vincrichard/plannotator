@@ -5,7 +5,7 @@
  * Runtime-agnostic: uses only node:fs, node:os, node:child_process.
  */
 
-import { execSync } from "child_process";
+import { execSync } from "node:child_process";
 import {
   readFileSync,
   writeFileSync,
@@ -18,8 +18,8 @@ import {
   unlinkSync,
   renameSync,
   realpathSync,
-} from "fs";
-import { join } from "path";
+} from "node:fs";
+import { join } from "node:path";
 
 import type {
   DefaultDiffType,
@@ -28,12 +28,12 @@ import type {
   ThemeConfig,
 } from "@plannotator/core/config-types";
 
-import {
-  isAnnotateAgentTerminalSide,
-  type AnnotateAgentTerminalSide,
-} from "./agent-terminal";
+import { isAnnotateAgentTerminalSide } from "./agent-terminal";
+import type { AnnotateAgentTerminalSide } from "./agent-terminal";
 import { getPlannotatorDataDir } from "./data-dir";
-import { isFaviconStyle, type FaviconStyle } from "./favicon";
+import { isFaviconStyle } from "./favicon";
+import type { FaviconStyle } from "./favicon";
+
 export type {
   DefaultDiffType,
   DiffLineBgIntensity,
@@ -100,7 +100,9 @@ export function mergePromptConfig(
   current?: PromptConfig,
   partial?: PromptConfig
 ): PromptConfig | undefined {
-  if (!current && !partial) return undefined;
+  if (!current && !partial) {
+    return undefined;
+  }
 
   const result: Record<string, any> = { ...current, ...partial };
 
@@ -494,16 +496,21 @@ export interface PlannotatorConfig {
 export function parseReviewAnalysisConfig(
   value: unknown
 ): PlannotatorConfig["reviewAnalysis"] | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return undefined;
+  }
   const input = value as Record<string, unknown>;
   const result: NonNullable<PlannotatorConfig["reviewAnalysis"]> = {};
   if (input.semanticDiff !== undefined) {
-    if (typeof input.semanticDiff !== "boolean") return undefined;
+    if (typeof input.semanticDiff !== "boolean") {
+      return undefined;
+    }
     result.semanticDiff = input.semanticDiff;
   }
   if (input.callFlow !== undefined) {
-    if (typeof input.callFlow !== "boolean") return undefined;
+    if (typeof input.callFlow !== "boolean") {
+      return undefined;
+    }
     result.callFlow = input.callFlow;
   }
   return result;
@@ -527,13 +534,15 @@ function getConfigPath(): string {
 export function loadConfig(): PlannotatorConfig {
   try {
     const configPath = getConfigPath();
-    if (!existsSync(configPath)) return {};
+    if (!existsSync(configPath)) {
+      return {};
+    }
     const raw = readFileSync(configPath, "utf-8");
     const parsed = JSON.parse(raw);
     return typeof parsed === "object" && parsed !== null ? parsed : {};
-  } catch (e) {
+  } catch (error) {
     process.stderr.write(
-      `[plannotator] Warning: failed to read config.json: ${e}\n`
+      `[plannotator] Warning: failed to read config.json: ${error}\n`
     );
     return {};
   }
@@ -637,8 +646,8 @@ function acquireConfigLock(lockPath: string): boolean {
       }
       closeSync(handle);
       return true;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException)?.code !== "EEXIST") {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") {
         // Unwritable directory, read-only fs: locking is not available here,
         // so do not let it block the write it was only meant to serialize.
         return false;
@@ -656,7 +665,9 @@ function acquireConfigLock(lockPath: string): boolean {
       /* vanished between the create and the stat: just retry */
     }
 
-    if (Date.now() >= deadline) return false;
+    if (Date.now() >= deadline) {
+      return false;
+    }
     sleepSync(CONFIG_LOCK_POLL_MS);
   }
 }
@@ -679,7 +690,9 @@ function releaseConfigLock(lockPath: string): void {
 function writeConfigAtomic(configPath: string, contents: string): void {
   let targetPath = configPath;
   try {
-    if (existsSync(configPath)) targetPath = realpathSync(configPath);
+    if (existsSync(configPath)) {
+      targetPath = realpathSync(configPath);
+    }
   } catch {
     /* unreadable link: fall back to the literal path */
   }
@@ -687,7 +700,9 @@ function writeConfigAtomic(configPath: string, contents: string): void {
   // the existing file's permissions across instead of re-deciding them.
   let mode = 0o600;
   try {
-    if (existsSync(targetPath)) mode = statSync(targetPath).mode & 0o777;
+    if (existsSync(targetPath)) {
+      mode = statSync(targetPath).mode & 0o777;
+    }
   } catch {
     /* new file: keep the private default */
   }
@@ -753,13 +768,15 @@ export function saveConfig(partial: Partial<PlannotatorConfig>): void {
       reviewAnalysis: mergedReviewAnalysis,
       prompts: mergedPrompts,
     };
-    writeConfigAtomic(getConfigPath(), JSON.stringify(merged, null, 2) + "\n");
-  } catch (e) {
+    writeConfigAtomic(getConfigPath(), `${JSON.stringify(merged, null, 2)}\n`);
+  } catch (error) {
     process.stderr.write(
-      `[plannotator] Warning: failed to write config.json: ${e}\n`
+      `[plannotator] Warning: failed to write config.json: ${error}\n`
     );
   } finally {
-    if (locked && lockPath) releaseConfigLock(lockPath);
+    if (locked && lockPath) {
+      releaseConfigLock(lockPath);
+    }
   }
 }
 
@@ -879,10 +896,11 @@ function agentToolAdvert(
   agentToolEnabled?: boolean;
 } {
   const configured = parseConfigBoolean(cfg.agentTool);
-  if (!host)
-    return configured !== undefined
-      ? { agentTool: configured, agentToolConfigured: true }
-      : {};
+  if (!host) {
+    return configured === undefined
+      ? {}
+      : { agentTool: configured, agentToolConfigured: true };
+  }
   const value = configured ?? AGENT_TOOL_DEFAULTS[host];
   return {
     agentTool: value,
@@ -921,7 +939,9 @@ export function resolveDefaultDiffType(
   cfg?: PlannotatorConfig
 ): DefaultDiffType {
   const v = cfg?.diffOptions?.defaultDiffType as string | undefined;
-  if (v === "branch") return "merge-base";
+  if (v === "branch") {
+    return "merge-base";
+  }
   return v === "since-base" ||
     v === "local-vs-remote" ||
     v === "uncommitted" ||
@@ -945,11 +965,17 @@ function coerceConfigBoolean(value: unknown, fallback: boolean): boolean {
 
 /** `coerceConfigBoolean` without a fallback: undefined when the value is not a recognizable boolean. */
 function parseConfigBoolean(value: unknown): boolean | undefined {
-  if (typeof value === "boolean") return value;
+  if (typeof value === "boolean") {
+    return value;
+  }
   if (typeof value === "string") {
     const v = value.trim().toLowerCase();
-    if (v === "true" || v === "1") return true;
-    if (v === "false" || v === "0") return false;
+    if (v === "true" || v === "1") {
+      return true;
+    }
+    if (v === "false" || v === "0") {
+      return false;
+    }
   }
   return undefined;
 }
@@ -1036,9 +1062,12 @@ export function resolveReviewProgress(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const v = env.PLANNOTATOR_REVIEW_PROGRESS?.trim().toLowerCase();
-  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
     return false;
-  if (v === "1" || v === "true" || v === "on") return true;
+  }
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
   return coerceConfigBoolean(config.reviewProgress, true);
 }
 
@@ -1056,7 +1085,9 @@ export function resolveAutoUpdate(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const fromEnv = parseAutoUpdateEnv(env);
-  if (fromEnv !== undefined) return fromEnv;
+  if (fromEnv !== undefined) {
+    return fromEnv;
+  }
   return coerceConfigBoolean(config.autoUpdate, false);
 }
 
@@ -1076,7 +1107,9 @@ export function resolveUpdateCheck(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const fromEnv = parseUpdateCheckEnv(env);
-  if (fromEnv !== undefined) return fromEnv;
+  if (fromEnv !== undefined) {
+    return fromEnv;
+  }
   return coerceConfigBoolean(config.updateCheck, true);
 }
 
@@ -1085,9 +1118,12 @@ export function parseUpdateCheckEnv(
   env: NodeJS.ProcessEnv = process.env
 ): boolean | undefined {
   const v = env.PLANNOTATOR_UPDATE_CHECK?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
     return false;
+  }
   return undefined;
 }
 
@@ -1107,9 +1143,12 @@ export function resolveClaudeCodeMod(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const v = env.PLANNOTATOR_CLAUDE_MOD?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
     return false;
+  }
   return coerceConfigBoolean(config.claudeCodeMod, true);
 }
 
@@ -1165,9 +1204,12 @@ export function parseAgentToolEnv(
   env: NodeJS.ProcessEnv = process.env
 ): boolean | undefined {
   const v = env.PLANNOTATOR_AGENT_TOOL?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
     return false;
+  }
   return undefined;
 }
 
@@ -1226,9 +1268,12 @@ export function parseInboxToolEnv(
   env: NodeJS.ProcessEnv = process.env
 ): boolean | undefined {
   const v = env.PLANNOTATOR_INBOX_TOOL?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
     return false;
+  }
   return undefined;
 }
 
@@ -1308,9 +1353,12 @@ export function resolveInboxPhones(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const v = env.PLANNOTATOR_INBOX_PHONES?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
     return false;
+  }
   return coerceConfigBoolean(config.inboxPhones, false);
 }
 
@@ -1319,9 +1367,12 @@ export function parseInboxTailscaleEnv(
   env: NodeJS.ProcessEnv = process.env
 ): boolean | undefined {
   const v = env.PLANNOTATOR_INBOX_TAILSCALE?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
     return false;
+  }
   return undefined;
 }
 
@@ -1344,10 +1395,16 @@ export function resolveInboxTailscale(
   flag = false
 ): { on: boolean; source: InboxTailscaleSource } {
   const fromEnv = parseInboxTailscaleEnv(env);
-  if (fromEnv !== undefined) return { on: fromEnv, source: "env" };
-  if (flag) return { on: true, source: "flag" };
+  if (fromEnv !== undefined) {
+    return { on: fromEnv, source: "env" };
+  }
+  if (flag) {
+    return { on: true, source: "flag" };
+  }
   const fromConfig = parseConfigBoolean(config.inboxTailscale);
-  if (fromConfig !== undefined) return { on: fromConfig, source: "config" };
+  if (fromConfig !== undefined) {
+    return { on: fromConfig, source: "config" };
+  }
   return { on: false, source: "default" };
 }
 
@@ -1361,17 +1418,22 @@ export function resolveInboxTailscaleAllow(
   config: PlannotatorConfig
 ): string[] {
   const value = config.inboxTailscaleAllow;
-  if (!Array.isArray(value)) return [];
+  if (!Array.isArray(value)) {
+    return [];
+  }
   const out: string[] = [];
   for (const entry of value) {
-    if (typeof entry !== "string") continue;
+    if (typeof entry !== "string") {
+      continue;
+    }
     const login = entry.trim().toLowerCase();
     if (
       login === "" ||
-      /[\s\u0000-\u001f\u007f]/.test(login) ||
+      /[\s\u0000-\u001F\u007F]/.test(login) ||
       out.includes(login)
-    )
+    ) {
       continue;
+    }
     out.push(login);
   }
   return out;
@@ -1385,7 +1447,9 @@ export function resolveInboxTailscaleAllow(
  * changed rather than promising the tool in the next session.
  */
 export function agentToolSaveFailed(toSave: { agentTool?: unknown }): boolean {
-  if (typeof toSave.agentTool !== "boolean") return false;
+  if (typeof toSave.agentTool !== "boolean") {
+    return false;
+  }
   return parseConfigBoolean(loadConfig().agentTool) !== toSave.agentTool;
 }
 
@@ -1394,9 +1458,12 @@ export function parseAutoUpdateEnv(
   env: NodeJS.ProcessEnv = process.env
 ): boolean | undefined {
   const v = env.PLANNOTATOR_AUTO_UPDATE?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") return true;
-  if (v === "0" || v === "false" || v === "off" || v === "disabled")
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
     return false;
+  }
   return undefined;
 }
 
@@ -1405,7 +1472,9 @@ export function resolveUseJina(
   config: PlannotatorConfig
 ): boolean {
   // CLI flag has highest priority
-  if (cliNoJina) return false;
+  if (cliNoJina) {
+    return false;
+  }
 
   // Environment variable
   const envVal = process.env.PLANNOTATOR_JINA;
@@ -1428,8 +1497,12 @@ export function resolveSharingEnabled(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
   const envVal = env.PLANNOTATOR_SHARE;
-  if (envVal !== undefined) return envVal !== "disabled";
-  if (config.share !== undefined) return config.share !== "disabled";
+  if (envVal !== undefined) {
+    return envVal !== "disabled";
+  }
+  if (config.share !== undefined) {
+    return config.share !== "disabled";
+  }
   return true;
 }
 
@@ -1448,7 +1521,9 @@ export function normalizeGuideShareUrl(input: string): string | null {
   } catch {
     return null;
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return null;
+  }
   const path = parsed.pathname.replace(/\/+$/, "");
   return `${parsed.protocol}//${parsed.host}${path}`;
 }
@@ -1475,10 +1550,13 @@ export function resolveGuideShareUrl(
     envVal !== undefined && envVal.trim() !== ""
       ? envVal
       : config.guideShareUrl;
-  if (typeof raw !== "string" || raw.trim() === "")
+  if (typeof raw !== "string" || raw.trim() === "") {
     return DEFAULT_GUIDE_SHARE_URL;
+  }
   const normalized = normalizeGuideShareUrl(raw);
-  if (normalized) return normalized;
+  if (normalized) {
+    return normalized;
+  }
   if (!warnedInvalidGuideShareUrls.has(raw)) {
     warnedInvalidGuideShareUrls.add(raw);
     process.stderr.write(
@@ -1525,11 +1603,17 @@ const warnedInvalidUrlHosts = new Set<string>();
  */
 export function resolveUrlHost(config: PlannotatorConfig): string | undefined {
   const envVal = process.env.PLANNOTATOR_URL_HOST;
-  const raw = envVal !== undefined ? envVal : config.urlHost;
-  if (typeof raw !== "string") return undefined;
+  const raw = envVal === undefined ? config.urlHost : envVal;
+  if (typeof raw !== "string") {
+    return undefined;
+  }
   const host = raw.trim();
-  if (host === "") return undefined;
-  if (isValidUrlHost(host)) return host;
+  if (host === "") {
+    return undefined;
+  }
+  if (isValidUrlHost(host)) {
+    return host;
+  }
   if (!warnedInvalidUrlHosts.has(host)) {
     warnedInvalidUrlHosts.add(host);
     process.stderr.write(
@@ -1610,7 +1694,9 @@ export function resolveGitRemoteCheck(
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
-  if (cliNoGitRemoteCheck) return false;
+  if (cliNoGitRemoteCheck) {
+    return false;
+  }
   const envVal = env.PLANNOTATOR_GIT_REMOTE_CHECK;
   if (envVal !== undefined) {
     const v = envVal.trim().toLowerCase();
@@ -1637,7 +1723,9 @@ export function resolveTodoProviderEnabled(config: PlannotatorConfig): boolean {
     const v = envVal.toLowerCase();
     return v !== "off" && v !== "0" && v !== "false" && v !== "disabled";
   }
-  if (config.todoProvider !== undefined) return config.todoProvider !== "off";
+  if (config.todoProvider !== undefined) {
+    return config.todoProvider !== "off";
+  }
   return true;
 }
 
@@ -1691,7 +1779,9 @@ export function resolveBitbucketApiUrl(
   env: Record<string, string | undefined> = process.env
 ): string {
   const raw = env.PLANNOTATOR_BITBUCKET_API_URL?.trim();
-  if (!raw) return DEFAULT_BITBUCKET_API_URL;
+  if (!raw) {
+    return DEFAULT_BITBUCKET_API_URL;
+  }
   try {
     const u = new URL(raw);
     const loopback =

@@ -7,7 +7,8 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-import { configStore, type SettingValue } from "./config-store";
+import { configStore } from "./config-store";
+import type { SettingValue } from "./config-store";
 import type { SettingName } from "./settings";
 
 /** Read a config value reactively. Re-renders when the store changes. */

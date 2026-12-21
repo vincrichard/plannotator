@@ -29,7 +29,9 @@ const DISMISSED_VERSION_KEY = "update-dismissed-version";
 
 function isDismissedVersion(latestVersion: string): boolean {
   const dismissed = getItem(DISMISSED_VERSION_KEY);
-  if (!dismissed) return false;
+  if (!dismissed) {
+    return false;
+  }
   return latestVersion.replace(/^v/, "") === dismissed.replace(/^v/, "");
 }
 
@@ -46,7 +48,9 @@ export function useUpdateCheck(
   advert?: UpdateAdvert | null
 ): UpdateInfo | null {
   const preview = useMemo(() => {
-    if (typeof window === "undefined") return null;
+    if (typeof window === "undefined") {
+      return null;
+    }
     const version = new URLSearchParams(window.location.search).get(
       "preview-update"
     );
@@ -56,15 +60,19 @@ export function useUpdateCheck(
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
 
   const dismiss = useCallback(() => {
-    if (!latestVersion) return;
+    if (!latestVersion) {
+      return;
+    }
     setItem(DISMISSED_VERSION_KEY, latestVersion);
     setDismissedVersion(latestVersion);
   }, [latestVersion]);
 
-  if (!latestVersion) return null;
+  if (!latestVersion) {
+    return null;
+  }
   const currentVersion =
     advert?.current ??
-    (typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.0.0");
+    (typeof __APP_VERSION__ === "undefined" ? "0.0.0" : __APP_VERSION__);
   return {
     currentVersion,
     latestVersion,

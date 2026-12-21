@@ -58,10 +58,14 @@ export function createPiVersionProbe(piPath: () => string) {
       return known;
     },
     ensure(): Promise<string | undefined> {
-      if (known) return Promise.resolve(known);
+      if (known) {
+        return Promise.resolve(known);
+      }
       pending ??= probePiVersion(piPath()).then((version) => {
         pending = null;
-        if (version) known = version;
+        if (version) {
+          known = version;
+        }
         return version;
       });
       return pending;

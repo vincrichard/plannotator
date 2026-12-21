@@ -136,7 +136,9 @@ async function waitForPidFile(path: string, timeoutMs = 5000): Promise<number> {
   while (Date.now() - start < timeoutMs) {
     try {
       const text = readFileSync(path, "utf-8").trim();
-      if (text) return Number.parseInt(text, 10);
+      if (text) {
+        return Number.parseInt(text, 10);
+      }
     } catch {
       /* not written yet */
     }
@@ -186,7 +188,7 @@ describe("openFileInApp launch semantics", () => {
         }
       }
     },
-    15000
+    15_000
   );
 
   launchTest(
@@ -217,7 +219,7 @@ describe("openFileInApp launch semantics", () => {
         process.env.PATH = oldPath;
       }
     },
-    15000
+    15_000
   );
 
   launchTest(
@@ -256,6 +258,6 @@ describe("openFileInApp launch semantics", () => {
         }
       }
     },
-    15000
+    15_000
   );
 });

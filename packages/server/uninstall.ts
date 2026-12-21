@@ -28,10 +28,8 @@ import {
   resolve,
 } from "node:path";
 
-import {
-  INBOX_AGENT_LABELS,
-  type InboxAgentId,
-} from "@plannotator/core/inbox-types";
+import { INBOX_AGENT_LABELS } from "@plannotator/core/inbox-types";
+import type { InboxAgentId } from "@plannotator/core/inbox-types";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import {
   inboxStatus,
@@ -52,15 +50,12 @@ import {
   findNodeAtLocation,
   parse as parseJsonc,
   parseTree,
-  type ParseError,
 } from "jsonc-parser";
+import type { ParseError } from "jsonc-parser";
 
 import { planInboxNoteRemoval } from "./inbox-agent-notes";
-import {
-  forgetInboxAgents,
-  planInboxAgentRemoval,
-  type AgentEnvironment,
-} from "./inbox-agents";
+import { forgetInboxAgents, planInboxAgentRemoval } from "./inbox-agents";
+import type { AgentEnvironment } from "./inbox-agents";
 import {
   INBOX_TAILNET_HTTPS_PORT,
   takeDownInboxTailnet,
@@ -300,34 +295,34 @@ export interface UninstallResult {
   readonly errors: readonly string[];
 }
 
-type MutableUninstallResult = {
+interface MutableUninstallResult {
   dataDir: string;
   removed: string[];
   planned: string[];
   preserved: string[];
   warnings: string[];
   errors: string[];
-};
+}
 
-type HookCleanupSpec = {
+interface HookCleanupSpec {
   readonly event: string;
   readonly matcher?: string;
   readonly suffix: "" | "improve-context" | "t3-hook";
-};
+}
 
-type HookCleanupPolicy = {
+interface HookCleanupPolicy {
   readonly allowRelocatedBinary: boolean;
   readonly removeFileWhenEmpty: boolean;
-};
+}
 
-type HostCleanupRecovery = {
+interface HostCleanupRecovery {
   readonly manualCleanup: string;
-};
+}
 
-type PathIdentity = {
+interface PathIdentity {
   readonly device: bigint;
   readonly inode: bigint;
-};
+}
 
 type PathIdentityResult =
   | { readonly kind: "found"; readonly identity: PathIdentity }
@@ -343,7 +338,7 @@ type PathRelation = "same" | "different" | "unknown";
  */
 export function createDefaultUninstallEnvironment(): UninstallEnvironment {
   const homeDir = homedir();
-  const env = process.env;
+  const { env } = process;
 
   return {
     platform: process.platform,
@@ -435,14 +430,16 @@ export async function runPlannotatorUninstall(
         );
       } else {
         const tailnet = takeDownInboxTailnet(state.dataDir);
-        if (tailnet === "removed")
+        if (tailnet === "removed") {
           state.removed.push(
             `Took down the Plannotator Inbox's tailnet address (tailscale serve --https=${INBOX_TAILNET_HTTPS_PORT})`
           );
-        if (tailnet === "failed")
+        }
+        if (tailnet === "failed") {
           state.warnings.push(
             `Could not check or remove the Inbox's tailnet address; run: tailscale serve --https=${INBOX_TAILNET_HTTPS_PORT} off`
           );
+        }
       }
     }
     // "Over your tailnet": the window's mapping a crashed Inbox left behind (a clean stop, including the stop above, takes its own down).
@@ -456,14 +453,16 @@ export async function runPlannotatorUninstall(
         );
       } else {
         const result = takeDownInboxTailscale(state.dataDir);
-        if (result === "removed")
+        if (result === "removed") {
           state.removed.push(
             `Took down the Plannotator Inbox's tailnet address (tailscale serve --https=${kept.https_port})`
           );
-        if (result === "failed")
+        }
+        if (result === "failed") {
           state.warnings.push(
             `Could not check or remove the Inbox's tailnet address; run: tailscale serve --https=${kept.https_port} off`
           );
+        }
       }
     }
   }
@@ -479,14 +478,16 @@ export async function runPlannotatorUninstall(
     }
   } else {
     for (const worker of await stopT3Workers(state.dataDir)) {
-      if (worker.state === "stopped")
+      if (worker.state === "stopped") {
         state.removed.push(
           `Stopped the T3 Code companion for thread ${worker.entry.thread} (pid ${worker.entry.pid})`
         );
-      if (worker.state === "still_running")
+      }
+      if (worker.state === "still_running") {
         state.warnings.push(
           `The T3 Code companion for thread ${worker.entry.thread} (pid ${worker.entry.pid}) did not stop; quit it before deleting ${join(state.dataDir, "t3-code")}.`
         );
+      }
     }
   }
 
@@ -518,7 +519,9 @@ export async function runPlannotatorUninstall(
       // Keep this block synchronous: no host command or other awaited work may
       // reopen a path-swap window after the destructive-boundary revalidation.
       removeInstallerData(request, state);
-      if (request.purge && !inboxBlocksPurge) purgeLocalData(request, state);
+      if (request.purge && !inboxBlocksPurge) {
+        purgeLocalData(request, state);
+      }
     }
   }
 
@@ -551,23 +554,33 @@ export function formatUninstallResult(result: UninstallResult): string {
 
   if (result.removed.length > 0) {
     lines.push("Removed:");
-    for (const item of result.removed) lines.push(`  - ${item}`);
+    for (const item of result.removed) {
+      lines.push(`  - ${item}`);
+    }
   }
   if (result.planned.length > 0) {
     lines.push("Would remove:");
-    for (const item of result.planned) lines.push(`  - ${item}`);
+    for (const item of result.planned) {
+      lines.push(`  - ${item}`);
+    }
   }
   if (result.preserved.length > 0) {
     lines.push("Preserved:");
-    for (const item of result.preserved) lines.push(`  - ${item}`);
+    for (const item of result.preserved) {
+      lines.push(`  - ${item}`);
+    }
   }
   if (result.warnings.length > 0) {
     lines.push("Warnings:");
-    for (const item of result.warnings) lines.push(`  - ${item}`);
+    for (const item of result.warnings) {
+      lines.push(`  - ${item}`);
+    }
   }
   if (result.errors.length > 0) {
     lines.push("Errors:");
-    for (const item of result.errors) lines.push(`  - ${item}`);
+    for (const item of result.errors) {
+      lines.push(`  - ${item}`);
+    }
   }
 
   return lines.join("\n");
@@ -583,7 +596,7 @@ function agentEnvironmentOf(
     env: environment.env,
     which: (command) => environment.which(command),
     run: async (argv) => {
-      const result = await environment.runCommand(argv[0]!, argv.slice(1));
+      const result = await environment.runCommand(argv[0], argv.slice(1));
       return {
         exitCode: result.exitCode,
         timedOut: result.timedOut,
@@ -616,20 +629,27 @@ async function removeInboxAgentConnections(
   ]);
   // The notes (inbox-agent-notes.ts): only the marked section, as the person left it.
   const notes = planInboxNoteRemoval(state.dataDir, agents, INBOX_AGENT_LABELS);
-  for (const skipped of [...plan.skipped, ...notes.skipped])
+  for (const skipped of [...plan.skipped, ...notes.skipped]) {
     state.warnings.push(`Skipped: ${skipped}.`);
+  }
   if (request.dryRun) {
-    for (const item of plan.items) state.planned.push(item.describe);
-    for (const note of notes.items) state.planned.push(note.describe);
+    for (const item of plan.items) {
+      state.planned.push(item.describe);
+    }
+    for (const note of notes.items) {
+      state.planned.push(note.describe);
+    }
     return;
   }
   for (const note of notes.items) {
     const result = note.apply();
-    if (result.ok) state.removed.push(note.describe);
-    else
+    if (result.ok) {
+      state.removed.push(note.describe);
+    } else {
       state.warnings.push(
         `Could not remove the note in ${note.path}: ${result.reason}.`
       );
+    }
   }
   const removed: InboxAgentId[] = [];
   for (const item of plan.items) {
@@ -642,7 +662,9 @@ async function removeInboxAgentConnections(
     removed.push(item.agent);
   }
   // A plain uninstall keeps the data: forget these records so a reinstall connects them again.
-  if (!request.purge) forgetInboxAgents(state.dataDir, removed);
+  if (!request.purge) {
+    forgetInboxAgents(state.dataDir, removed);
+  }
 }
 
 function formatUninstallRetryCommand(request: UninstallRequest): string {
@@ -789,7 +811,9 @@ async function removeHostPlugins(
   ] as const;
 
   for (const action of actions) {
-    if (!action.installed) continue;
+    if (!action.installed) {
+      continue;
+    }
     if (request.dryRun) {
       state.planned.push(action.label);
       continue;
@@ -1076,7 +1100,9 @@ function purgeLocalData(
   request: UninstallRequest,
   state: MutableUninstallResult
 ): void {
-  if (!pathExists(state.dataDir)) return;
+  if (!pathExists(state.dataDir)) {
+    return;
+  }
 
   for (const name of PURGE_OWNED_TOP_LEVEL) {
     removePath(join(state.dataDir, name), request, state);
@@ -1144,7 +1170,9 @@ async function removeWindowsPathEntry(
   paths: ReturnType<typeof resolveOwnedPaths>,
   state: MutableUninstallResult
 ): Promise<string | null> {
-  if (environment.platform !== "win32") return null;
+  if (environment.platform !== "win32") {
+    return null;
+  }
 
   const label = `Windows user PATH entry ${paths.windowsInstallDir}`;
   if (request.dryRun) {
@@ -1179,7 +1207,9 @@ async function removeWindowsPathEntry(
         `Removed ${paths.windowsInstallDir} from the Windows user PATH, but notifying open windows of the change ${result.timedOut ? "timed out" : `failed (exit ${result.exitCode})`}; new terminals pick up the change after you sign in again.`
       );
     }
-    if (echoedOriginalPath !== null) return echoedOriginalPath;
+    if (echoedOriginalPath !== null) {
+      return echoedOriginalPath;
+    }
     state.errors.push(
       `Removed ${paths.windowsInstallDir} from the Windows user PATH but could not capture the original PATH for safe rollback.`
     );
@@ -1227,7 +1257,9 @@ async function removeBinaries(
       continue;
     }
     removePath(binaryPath, request, state);
-    if (state.errors.length > 0) return;
+    if (state.errors.length > 0) {
+      return;
+    }
   }
 
   const originalWindowsPath = await removeWindowsPathEntry(
@@ -1236,7 +1268,9 @@ async function removeBinaries(
     paths,
     state
   );
-  if (state.errors.length > 0 || !currentBinary) return;
+  if (state.errors.length > 0 || !currentBinary) {
+    return;
+  }
 
   if (request.dryRun) {
     state.planned.push(currentBinary);
@@ -1283,7 +1317,9 @@ async function restoreWindowsPathEntry(
 ): Promise<void> {
   const powershell =
     environment.which("powershell.exe") || environment.which("pwsh.exe");
-  if (!powershell) return;
+  if (!powershell) {
+    return;
+  }
 
   const result = await environment.runCommand(
     powershell,
@@ -1313,7 +1349,9 @@ async function restoreWindowsPathEntry(
 
   const label = `Windows user PATH entry ${paths.windowsInstallDir}`;
   const removedIndex = state.removed.indexOf(label);
-  if (removedIndex >= 0) state.removed.splice(removedIndex, 1);
+  if (removedIndex !== -1) {
+    state.removed.splice(removedIndex, 1);
+  }
   state.preserved.push(`${label} (restored for retry)`);
 }
 
@@ -1330,15 +1368,21 @@ function cleanupHooksJson(
 ): void {
   const recovery = { manualCleanup };
   const parsed = readJsonRecord(filePath, label, recovery, request, state);
-  if (!parsed) return;
+  if (!parsed) {
+    return;
+  }
 
   const hooks = asRecord(parsed.hooks);
-  if (!hooks) return;
+  if (!hooks) {
+    return;
+  }
 
   let changed = false;
   for (const spec of specs) {
     const entries = hooks[spec.event];
-    if (!Array.isArray(entries)) continue;
+    if (!Array.isArray(entries)) {
+      continue;
+    }
 
     const nextEntries: unknown[] = [];
     let eventChanged = false;
@@ -1381,14 +1425,24 @@ function cleanupHooksJson(
       nextEntries.push({ ...entry, hooks: nextHooks });
     }
 
-    if (!eventChanged) continue;
-    if (nextEntries.length === 0) delete hooks[spec.event];
-    else hooks[spec.event] = nextEntries;
+    if (!eventChanged) {
+      continue;
+    }
+    if (nextEntries.length === 0) {
+      delete hooks[spec.event];
+    } else {
+      hooks[spec.event] = nextEntries;
+    }
   }
 
-  if (!changed) return;
-  if (Object.keys(hooks).length === 0) delete parsed.hooks;
-  else parsed.hooks = hooks;
+  if (!changed) {
+    return;
+  }
+  if (Object.keys(hooks).length === 0) {
+    delete parsed.hooks;
+  } else {
+    parsed.hooks = hooks;
+  }
 
   if (request.dryRun) {
     state.planned.push(`${label} in ${filePath}`);
@@ -1408,13 +1462,15 @@ function cleanupCodexConfig(
   request: UninstallRequest,
   state: MutableUninstallResult
 ): void {
-  if (!existsSync(filePath)) return;
+  if (!existsSync(filePath)) {
+    return;
+  }
   const recovery = {
     manualCleanup: `Make ${filePath} readable and writable. If its only nonblank lines are [features] and hooks = true, delete the file; otherwise leave its custom content in place.`,
   };
   let content: string;
   try {
-    content = readFileSync(filePath, "utf8");
+    content = readFileSync(filePath, "utf-8");
   } catch (error) {
     reportHostCleanupFailure(
       `Could not inspect ${filePath}`,
@@ -1435,7 +1491,9 @@ function cleanupCodexConfig(
     meaningfulLines[0] === "[features]" &&
     /^hooks\s*=\s*true$/.test(meaningfulLines[1]);
 
-  if (!isInstallerTemplate) return;
+  if (!isInstallerTemplate) {
+    return;
+  }
   removePath(filePath, request, state, recovery);
 }
 
@@ -1457,13 +1515,15 @@ function cleanupVibeHooks(
   request: UninstallRequest,
   state: MutableUninstallResult
 ): void {
-  if (!existsSync(filePath)) return;
+  if (!existsSync(filePath)) {
+    return;
+  }
   const recovery = {
     manualCleanup: `Make ${filePath} readable and writable. Remove the lines between and including the "${VIBE_MANAGED_START}" and "${VIBE_MANAGED_END}" markers; keep every other hook. Delete the file only if nothing remains.`,
   };
   let content: string;
   try {
-    content = readFileSync(filePath, "utf8");
+    content = readFileSync(filePath, "utf-8");
   } catch (error) {
     reportHostCleanupFailure(
       `Could not inspect ${filePath}`,
@@ -1495,7 +1555,9 @@ function cleanupVibeHooks(
     nextLines.push(line);
   }
 
-  if (!sawStart) return;
+  if (!sawStart) {
+    return;
+  }
 
   const remaining = nextLines.filter((line) => line.trim().length > 0);
   if (remaining.length === 0) {
@@ -1514,7 +1576,7 @@ function cleanupVibeHooks(
     writeFileSync(
       filePath,
       nextLines.join(lineEnding).replace(/\s+$/, lineEnding),
-      "utf8"
+      "utf-8"
     );
     state.removed.push(`${label} in ${filePath}`);
   } catch (error) {
@@ -1545,7 +1607,9 @@ function cleanupGeminiSettings(
     request,
     state
   );
-  if (!parsed) return;
+  if (!parsed) {
+    return;
+  }
   const wasInstallerTemplate = isGeminiInstallerTemplate(
     parsed,
     binaryPaths,
@@ -1554,7 +1618,9 @@ function cleanupGeminiSettings(
 
   const hooks = asRecord(parsed.hooks);
   const beforeTool = hooks?.BeforeTool;
-  if (!hooks || !Array.isArray(beforeTool)) return;
+  if (!hooks || !Array.isArray(beforeTool)) {
+    return;
+  }
 
   let changed = false;
   const nextEntries: unknown[] = [];
@@ -1584,7 +1650,9 @@ function cleanupGeminiSettings(
     nextEntries.push({ ...entry, hooks: nextHooks });
   }
 
-  if (!changed) return;
+  if (!changed) {
+    return;
+  }
   if (request.dryRun) {
     state.planned.push(`managed Gemini hook in ${filePath}`);
     return;
@@ -1595,10 +1663,16 @@ function cleanupGeminiSettings(
     return;
   }
 
-  if (nextEntries.length === 0) delete hooks.BeforeTool;
-  else hooks.BeforeTool = nextEntries;
-  if (Object.keys(hooks).length === 0) delete parsed.hooks;
-  else parsed.hooks = hooks;
+  if (nextEntries.length === 0) {
+    delete hooks.BeforeTool;
+  } else {
+    hooks.BeforeTool = nextEntries;
+  }
+  if (Object.keys(hooks).length === 0) {
+    delete parsed.hooks;
+  } else {
+    parsed.hooks = hooks;
+  }
   writeJson(filePath, parsed, "managed Gemini hook", recovery, request, state);
 }
 
@@ -1607,14 +1681,16 @@ function cleanupOpenCodeConfig(
   request: UninstallRequest,
   state: MutableUninstallResult
 ): void {
-  if (!existsSync(filePath)) return;
+  if (!existsSync(filePath)) {
+    return;
+  }
   const recovery = {
     manualCleanup: `Make ${filePath} readable, writable, and valid JSON or JSONC. Remove every plugin array entry for @plannotator/opencode, including versioned entries and tuple entries, then save the file.`,
   };
 
   let content: string;
   try {
-    content = readFileSync(filePath, "utf8");
+    content = readFileSync(filePath, "utf-8");
   } catch (error) {
     reportHostCleanupFailure(
       `Could not inspect ${filePath}`,
@@ -1643,13 +1719,17 @@ function cleanupOpenCodeConfig(
     );
     return;
   }
-  if (!Array.isArray(parsed.plugin)) return;
+  if (!Array.isArray(parsed.plugin)) {
+    return;
+  }
 
   const matchingIndexes = parsed.plugin
     .map((entry, index) => (isPlannotatorOpenCodePlugin(entry) ? index : -1))
     .filter((index) => index >= 0)
     .reverse();
-  if (matchingIndexes.length === 0) return;
+  if (matchingIndexes.length === 0) {
+    return;
+  }
 
   if (request.dryRun) {
     state.planned.push(`@plannotator/opencode entry in ${filePath}`);
@@ -1682,7 +1762,9 @@ function removeJsoncArrayEntry(
   const arrayNode = tree ? findNodeAtLocation(tree, path) : undefined;
   const children = arrayNode?.type === "array" ? arrayNode.children : undefined;
   const target = children?.[index];
-  if (!arrayNode || !children || !target) return content;
+  if (!arrayNode || !children || !target) {
+    return content;
+  }
 
   const targetEnd = target.offset + target.length;
   const next = children[index + 1];
@@ -1743,7 +1825,9 @@ function cleanupRecognizableKiroAgent(
     request,
     state
   );
-  if (!parsed) return;
+  if (!parsed) {
+    return;
+  }
 
   const prompt = typeof parsed.prompt === "string" ? parsed.prompt : "";
   const description =
@@ -1765,13 +1849,15 @@ function cleanupRecognizableAmpPlugin(
   request: UninstallRequest,
   state: MutableUninstallResult
 ): void {
-  if (!existsSync(filePath)) return;
+  if (!existsSync(filePath)) {
+    return;
+  }
   const recovery = {
     manualCleanup: `Make ${filePath} readable and writable. If it contains the installer-provided Plannotator Amp plugin, delete it; otherwise keep the custom plugin at that path.`,
   };
   let content: string;
   try {
-    content = readFileSync(filePath, "utf8");
+    content = readFileSync(filePath, "utf-8");
   } catch (error) {
     reportHostCleanupFailure(
       `Could not inspect ${filePath}`,
@@ -1802,10 +1888,12 @@ function readJsonRecord(
   request: UninstallRequest,
   state: MutableUninstallResult
 ): JsonRecord | null {
-  if (!existsSync(filePath)) return null;
+  if (!existsSync(filePath)) {
+    return null;
+  }
   let content: string;
   try {
-    content = readFileSync(filePath, "utf8");
+    content = readFileSync(filePath, "utf-8");
   } catch (error) {
     reportHostCleanupFailure(
       `Could not inspect ${filePath}`,
@@ -1871,18 +1959,18 @@ function writeJson(
   state: MutableUninstallResult
 ): void {
   try {
-    const original = readFileSync(filePath, "utf8");
+    const original = readFileSync(filePath, "utf-8");
     const lineEnding = original.includes("\r\n") ? "\r\n" : "\n";
-    const indentation = original.match(/\r?\n([\t ]+)\S/)?.[1];
+    const indentation = /\r?\n([\t ]+)\S/.exec(original)?.[1];
     const trailingNewline = /\r?\n$/.test(original);
-    const serialized = JSON.stringify(value, null, indentation).replace(
-      /\n/g,
+    const serialized = JSON.stringify(value, null, indentation).replaceAll(
+      "\n",
       lineEnding
     );
     writeFileSync(
       filePath,
       `${serialized}${trailingNewline ? lineEnding : ""}`,
-      "utf8"
+      "utf-8"
     );
     state.removed.push(`${label} in ${filePath}`);
   } catch (error) {
@@ -1905,7 +1993,7 @@ function writeTextUpdate(
   state: MutableUninstallResult
 ): void {
   try {
-    writeFileSync(filePath, content, "utf8");
+    writeFileSync(filePath, content, "utf-8");
     state.removed.push(`${label} in ${filePath}`);
   } catch (error) {
     reportHostCleanupFailure(
@@ -1935,14 +2023,18 @@ function cleanupStaleSkillLayout(
     }
     entries = readdirSync(directory);
   } catch (error) {
-    if (isMissingPathError(error)) return;
+    if (isMissingPathError(error)) {
+      return;
+    }
     state.errors.push(`Could not inspect ${directory}: ${formatError(error)}`);
     return;
   }
 
   const managed = new Set(managedSkills);
   const managedEntries = entries.filter((entry) => managed.has(entry));
-  if (managedEntries.length === 0) return;
+  if (managedEntries.length === 0) {
+    return;
+  }
 
   for (const entry of managedEntries) {
     removePath(join(directory, entry), request, state);
@@ -1969,10 +2061,14 @@ function cleanupDirectoryEntriesWithPrefix(
   let entries: string[];
   try {
     const stat = lstatSync(directory);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) return;
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      return;
+    }
     entries = readdirSync(directory);
   } catch (error) {
-    if (isMissingPathError(error)) return;
+    if (isMissingPathError(error)) {
+      return;
+    }
     state.errors.push(`Could not inspect ${directory}: ${formatError(error)}`);
     return;
   }
@@ -1990,7 +2086,9 @@ function directoryContainsOnly(
 ): boolean {
   try {
     const stat = lstatSync(directory);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      return false;
+    }
     const allowed = new Set(allowedEntries);
     const entries = readdirSync(directory);
     return entries.length > 0 && entries.every((entry) => allowed.has(entry));
@@ -2008,17 +2106,23 @@ function removeEmptyOwnedParent(
   let entries: string[];
   try {
     const stat = lstatSync(directory);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) return;
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      return;
+    }
     entries = readdirSync(directory);
   } catch (error) {
-    if (isMissingPathError(error)) return;
+    if (isMissingPathError(error)) {
+      return;
+    }
     state.errors.push(`Could not inspect ${directory}: ${formatError(error)}`);
     return;
   }
 
   if (request.dryRun) {
     const planned = new Set(plannedChildren);
-    if (!entries.every((entry) => planned.has(entry))) return;
+    if (!entries.every((entry) => planned.has(entry))) {
+      return;
+    }
   } else if (entries.length > 0) {
     return;
   }
@@ -2035,7 +2139,9 @@ function removePath(
   try {
     stat = lstatSync(path);
   } catch (error) {
-    if (isMissingPathError(error)) return;
+    if (isMissingPathError(error)) {
+      return;
+    }
     if (recovery) {
       reportHostCleanupFailure(
         `Could not inspect ${path}`,
@@ -2103,7 +2209,9 @@ function isManagedHook(
     );
   }
   const expectedBare = suffix ? `plannotator ${suffix}` : "plannotator";
-  if (command === expectedBare) return true;
+  if (command === expectedBare) {
+    return true;
+  }
 
   for (const binaryPath of binaryPaths) {
     const candidates = suffix
@@ -2123,7 +2231,9 @@ function isRelocatedPlannotatorCommand(
   suffix: "" | "improve-context"
 ): boolean {
   const commandSuffix = suffix ? ` ${suffix}` : "";
-  if (commandSuffix && !command.endsWith(commandSuffix)) return false;
+  if (commandSuffix && !command.endsWith(commandSuffix)) {
+    return false;
+  }
 
   const executable = commandSuffix
     ? command.slice(0, -commandSuffix.length).trim()
@@ -2134,7 +2244,9 @@ function isRelocatedPlannotatorCommand(
     executable.endsWith('"')
       ? executable.slice(1, -1)
       : executable;
-  if (!isAbsolute(unquoted)) return false;
+  if (!isAbsolute(unquoted)) {
+    return false;
+  }
 
   const executableName = basename(unquoted).toLowerCase();
   return (
@@ -2149,9 +2261,15 @@ function isGeminiInstallerTemplate(
 ): boolean {
   const hooks = asRecord(value.hooks);
   const experimental = asRecord(value.experimental);
-  if (!hooks || !experimental || experimental.plan !== true) return false;
-  if (!hasOnlyKeys(value, ["hooks", "experimental"])) return false;
-  if (!hasOnlyKeys(experimental, ["plan"])) return false;
+  if (!hooks || !experimental || experimental.plan !== true) {
+    return false;
+  }
+  if (!hasOnlyKeys(value, ["hooks", "experimental"])) {
+    return false;
+  }
+  if (!hasOnlyKeys(experimental, ["plan"])) {
+    return false;
+  }
 
   const beforeTool = hooks.BeforeTool;
   if (
@@ -2207,7 +2325,9 @@ function hasInstalledPlugin(filePath: string, pluginId: string): boolean {
 function hasPiPackage(filePath: string): boolean {
   const parsed = tryReadJsonRecord(filePath);
   const packages = parsed?.packages;
-  if (!Array.isArray(packages)) return false;
+  if (!Array.isArray(packages)) {
+    return false;
+  }
 
   return packages.some((entry) => {
     const record = asRecord(entry);
@@ -2225,9 +2345,11 @@ function hasPiPackage(filePath: string): boolean {
 }
 
 function tryReadJsonRecord(filePath: string): JsonRecord | null {
-  if (!existsSync(filePath)) return null;
+  if (!existsSync(filePath)) {
+    return null;
+  }
   try {
-    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf-8"));
     return asRecord(parsed);
   } catch {
     return null;
@@ -2258,8 +2380,8 @@ function sameCommand(
   right: string,
   platform: NodeJS.Platform
 ): boolean {
-  const normalizedLeft = left.replace(/\\/g, "/");
-  const normalizedRight = right.replace(/\\/g, "/");
+  const normalizedLeft = left.replaceAll("\\", "/");
+  const normalizedRight = right.replaceAll("\\", "/");
   return platform === "win32"
     ? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
     : normalizedLeft === normalizedRight;
@@ -2294,7 +2416,9 @@ function comparePathEntries(
   // preserves Windows path semantics in cross-platform tests. Existing aliases
   // are compared by filesystem identity so case, links, and mounts cannot hide
   // that two spellings refer to the same entry.
-  if (sameLexicalPath(left, right, platform)) return "same";
+  if (sameLexicalPath(left, right, platform)) {
+    return "same";
+  }
 
   const leftIdentity = readPathIdentity(left);
   const rightIdentity = readPathIdentity(right);
@@ -2317,7 +2441,9 @@ function readPathIdentity(path: string): PathIdentityResult {
       identity: { device: stat.dev, inode: stat.ino },
     };
   } catch (error) {
-    if (isMissingPathError(error)) return { kind: "missing" };
+    if (isMissingPathError(error)) {
+      return { kind: "missing" };
+    }
     return { kind: "error" };
   }
 }
@@ -2339,7 +2465,7 @@ function getDataDirSafetyIssue(
   if (!isAbsolute(dataDir)) {
     return "the data directory is not absolute";
   }
-  const root = parse(dataDir).root;
+  const { root } = parse(dataDir);
   const rootRelation = comparePathEntries(dataDir, root, platform);
   if (rootRelation === "same") {
     return "the data directory is a filesystem root";
@@ -2415,7 +2541,9 @@ function inspectDataDir(dataDir: string): string | null {
       return "the data path is not a directory";
     }
   } catch (error) {
-    if (isMissingPathError(error)) return null;
+    if (isMissingPathError(error)) {
+      return null;
+    }
     return `the data directory could not be inspected (${formatError(error)})`;
   }
   return null;
@@ -2437,8 +2565,12 @@ function compareAncestorRelation(
   }
 
   const parentIdentity = readPathIdentity(resolvedParent);
-  if (parentIdentity.kind === "error") return "unknown";
-  if (parentIdentity.kind === "missing") return "different";
+  if (parentIdentity.kind === "error") {
+    return "unknown";
+  }
+  if (parentIdentity.kind === "missing") {
+    return "different";
+  }
 
   // A string-relative check cannot recognize a case alias, bind mount, or
   // symlinked parent. Walk the existing child's ancestors and compare their
@@ -2446,7 +2578,9 @@ function compareAncestorRelation(
   let current = resolvedChild;
   while (true) {
     const currentIdentity = readPathIdentity(current);
-    if (currentIdentity.kind === "error") return "unknown";
+    if (currentIdentity.kind === "error") {
+      return "unknown";
+    }
     if (
       currentIdentity.kind === "found" &&
       sameIdentity(parentIdentity.identity, currentIdentity.identity)
@@ -2455,7 +2589,9 @@ function compareAncestorRelation(
     }
 
     const next = dirname(current);
-    if (next === current) return "different";
+    if (next === current) {
+      return "different";
+    }
     current = next;
   }
 }
@@ -2489,7 +2625,9 @@ async function defaultRunCommand(
     }, 15_000);
   });
   const exitCode = await Promise.race([proc.exited, timeout]);
-  if (timer) clearTimeout(timer);
+  if (timer) {
+    clearTimeout(timer);
+  }
   return { exitCode, timedOut, stdout: await stdoutPromise };
 }
 
@@ -2498,7 +2636,9 @@ async function defaultScheduleWindowsSelfDelete(
   parent: string | null
 ): Promise<boolean> {
   const powershell = Bun.which("powershell.exe") || Bun.which("pwsh.exe");
-  if (!powershell) return false;
+  if (!powershell) {
+    return false;
+  }
 
   try {
     const proc = Bun.spawn(

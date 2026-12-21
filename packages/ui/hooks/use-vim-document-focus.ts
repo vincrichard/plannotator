@@ -78,14 +78,20 @@ export function useVimDocumentFocus({
       autoFocusAttemptedRef.current = false;
       return;
     }
-    if (autoFocusAttemptedRef.current) return;
+    if (autoFocusAttemptedRef.current) {
+      return;
+    }
     autoFocusAttemptedRef.current = true;
-    if (blocked || !pageFocusIsNeutral() || hasBlockingOverlay()) return;
+    if (blocked || !pageFocusIsNeutral() || hasBlockingOverlay()) {
+      return;
+    }
     focusDocument();
   }, [blocked, enabled, focusDocument]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
 
     const handleFocusRequest = (event: Event) => {
       if (

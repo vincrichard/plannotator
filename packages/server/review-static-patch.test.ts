@@ -37,7 +37,9 @@ const tempDirs: string[] = [];
 const savedEnv: Record<string, string | undefined> = {};
 
 function saveEnv(key: string) {
-  if (!(key in savedEnv)) savedEnv[key] = process.env[key];
+  if (!(key in savedEnv)) {
+    savedEnv[key] = process.env[key];
+  }
 }
 
 function makeTempDir(prefix: string): string {
@@ -55,11 +57,17 @@ async function reservePiPort() {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   saveEnv("PLANNOTATOR_PORT");
   process.env.PLANNOTATOR_PORT = String(port);
 }
@@ -85,12 +93,16 @@ function initRepo(): string {
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
     delete savedEnv[key];
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 for (const [runtime, startServer] of [
@@ -100,7 +112,9 @@ for (const [runtime, startServer] of [
   describe(`static patch review server (${runtime})`, () => {
     test("advertises sourceKind + diffType and 400s every working-tree endpoint", async () => {
       useTempDataDir();
-      if (runtime === "Pi") await reservePiPort();
+      if (runtime === "Pi") {
+        await reservePiPort();
+      }
       const server = await startServer({
         rawPatch: PATCH,
         gitRef: "reading.diff",
@@ -165,7 +179,9 @@ for (const [runtime, startServer] of [
       useTempDataDir();
       const repoDir = initRepo();
       const gitContext = await getVcsContext(repoDir, "git");
-      if (runtime === "Pi") await reservePiPort();
+      if (runtime === "Pi") {
+        await reservePiPort();
+      }
       const server = await startServer({
         rawPatch: PATCH,
         gitRef: "Working tree",

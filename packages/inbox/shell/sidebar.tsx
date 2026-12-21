@@ -24,7 +24,8 @@ import type { MotionValue } from "motion/react";
 import * as React from "react";
 
 import { usePhone } from "../phone";
-import { MotionStyleDiv, type MotionStyleValues } from "./motion-style-div";
+import { MotionStyleDiv } from "./motion-style-div";
+import type { MotionStyleValues } from "./motion-style-div";
 import {
   preloadShellAnimate,
   useCombinedMotionValue,
@@ -43,7 +44,7 @@ const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 // synchronously, so a phone never paints the docked sidebar first.
 const useIsMobile = usePhone;
 
-type SidebarContext = {
+interface SidebarContext {
   state: "expanded" | "collapsed";
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -57,7 +58,7 @@ type SidebarContext = {
   widthValue: MotionValue<number>;
   /** The provider's wrapper, where the mobile sheet portals. */
   container: HTMLDivElement | null;
-};
+}
 
 const SidebarContext = React.createContext<SidebarContext | null>(null);
 
@@ -80,7 +81,9 @@ function renderMotionDiv(
 
 /** An input, a textarea or contentEditable: where ⌘B belongs to the text. */
 function isEditable(target: EventTarget | undefined): boolean {
-  if (!(target instanceof HTMLElement)) return false;
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
   return (
     target instanceof HTMLInputElement ||
     target instanceof HTMLTextAreaElement ||
@@ -142,7 +145,7 @@ function SidebarProvider({
 
   // Helper to toggle the sidebar.
   const toggleSidebar = React.useCallback(() => {
-    return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open);
+    isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open);
   }, [isMobile, setOpen]);
 
   // Adds a keyboard shortcut to toggle the sidebar.
@@ -155,13 +158,17 @@ function SidebarProvider({
         // Always ours: Firefox's Ctrl+B would open its bookmarks sidebar.
         event.preventDefault();
         // Typing stays typing: the reply box, a field or an editor keeps the sidebar where it is.
-        if (isEditable(event.composedPath()[0])) return;
+        if (isEditable(event.composedPath()[0])) {
+          return;
+        }
         toggleSidebar();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [toggleSidebar]);
 
   // We add a state so that we can do data-state="expanded" or "collapsed".

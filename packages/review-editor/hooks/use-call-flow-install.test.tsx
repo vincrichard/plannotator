@@ -6,7 +6,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CallFlowInstallStatus } from "@plannotator/shared/call-flow-types";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useCallFlowInstall } from "./use-call-flow-install";
 
@@ -26,7 +27,12 @@ function Harness({ onInstalled }: { onInstalled: () => Promise<void> }) {
       <span data-error>
         {install.status.state === "error" ? install.status.error : ""}
       </span>
-      <button type="button" onClick={() => install.start()}>
+      <button
+        type="button"
+        onClick={() => {
+          install.start();
+        }}
+      >
         Install
       </button>
     </div>
@@ -36,7 +42,7 @@ function Harness({ onInstalled }: { onInstalled: () => Promise<void> }) {
 async function render(onInstalled: () => Promise<void>) {
   if (!host) {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
@@ -54,7 +60,9 @@ async function clickInstall() {
 
 async function waitForState(state: string) {
   for (let attempt = 0; attempt < 300; attempt++) {
-    if (host?.querySelector("[data-state]")?.textContent === state) return;
+    if (host?.querySelector("[data-state]")?.textContent === state) {
+      return;
+    }
     await act(async () => {
       await Bun.sleep(5);
     });
@@ -74,7 +82,9 @@ function jsonResponse(
 
 afterEach(async () => {
   globalThis.fetch = originalFetch;
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -84,7 +94,7 @@ describe("useCallFlowInstall", () => {
   test.skipIf(!hasDom)(
     "starts one install, polls only while running, and fires onInstalled on done",
     async () => {
-      const requests: Array<{ url: string; method: string }> = [];
+      const requests: { url: string; method: string }[] = [];
       let statusPayload: CallFlowInstallStatus = {
         state: "running",
         stage: "downloading",
@@ -93,8 +103,9 @@ describe("useCallFlowInstall", () => {
       globalThis.fetch = async (input, init) => {
         const url = String(input);
         requests.push({ url, method: init?.method ?? "GET" });
-        if (url.includes("/api/call-flow/install-status"))
+        if (url.includes("/api/call-flow/install-status")) {
           return jsonResponse(statusPayload);
+        }
         return jsonResponse({
           state: "running",
           stage: "downloading",
@@ -208,7 +219,9 @@ describe("useCallFlowInstall", () => {
       let reconciliations = 0;
       await render(async () => {
         reconciliations++;
-        if (reconciliations < 3) throw new Error("transient refresh failure");
+        if (reconciliations < 3) {
+          throw new Error("transient refresh failure");
+        }
       });
       await clickInstall();
       await waitForState("done");
@@ -258,8 +271,9 @@ describe("useCallFlowInstall", () => {
         }
         if (String(input).includes("/api/call-flow/install-status")) {
           polls++;
-          if (polls === 1)
+          if (polls === 1) {
             return jsonResponse({ error: "temporary status failure" }, 500);
+          }
           return jsonResponse({ state: "done", languageIds: ["python"] });
         }
         return jsonResponse({ state: "done", languageIds: ["python"] });

@@ -82,11 +82,12 @@ const pendingCodeDraft = createComposerDraftStore<{
 let codeDraftBaseline: Record<string, unknown> = {};
 /** Stage before debounce: suspension may reject the eventual old-session request. */
 export function stageCodeDraftRecovery(body: object): void {
-  if (draftRequestHeaders)
+  if (draftRequestHeaders) {
     pendingCodeDraft.set("pending", {
       base: codeDraftBaseline,
       body: body as Record<string, unknown>,
     });
+  }
 }
 function recoveredCodeDraft(remote: unknown) {
   codeDraftBaseline =
@@ -94,7 +95,9 @@ function recoveredCodeDraft(remote: unknown) {
       ? (remote as Record<string, unknown>)
       : {};
   const pending = draftRequestHeaders && pendingCodeDraft.get("pending");
-  if (!pending) return remote;
+  if (!pending) {
+    return remote;
+  }
   const result = { ...codeDraftBaseline, ...pending.body };
   for (const field of [
     "codeAnnotations",
@@ -113,10 +116,14 @@ function recoveredCodeDraft(remote: unknown) {
     const local = byId(pending.body[field]);
     const latest = byId(codeDraftBaseline[field]);
     for (const id of new Set([...before.keys(), ...local.keys()])) {
-      if (JSON.stringify(before.get(id)) === JSON.stringify(local.get(id)))
+      if (JSON.stringify(before.get(id)) === JSON.stringify(local.get(id))) {
         continue;
-      if (local.has(id)) latest.set(id, local.get(id));
-      else latest.delete(id);
+      }
+      if (local.has(id)) {
+        latest.set(id, local.get(id));
+      } else {
+        latest.delete(id);
+      }
     }
     result[field] = [...latest.values()];
   }
@@ -141,8 +148,9 @@ const defaultDraftTransport: DraftTransport = {
       "/api/draft",
       draftRequestHeaders ? { signal: AbortSignal.timeout(10_000) } : undefined
     );
-    if (draftRequestHeaders && !res.ok && res.status !== 404)
+    if (draftRequestHeaders && !res.ok && res.status !== 404) {
       throw new Error("Saved comments could not be loaded");
+    }
     const data = (await res.json().catch(() => null)) as unknown;
     if (!res.ok) {
       const generation = readDraftGeneration(
@@ -153,8 +161,9 @@ const defaultDraftTransport: DraftTransport = {
     return { data: recoveredCodeDraft(data), generation: null };
   },
   save(body, { keepalive }) {
-    if (draftRequestHeaders && !pendingCodeDraft.has("pending"))
+    if (draftRequestHeaders && !pendingCodeDraft.has("pending")) {
       stageCodeDraftRecovery(body);
+    }
     const pending = pendingCodeDraft.get("pending");
     const payload = JSON.stringify(body);
     const headers = {
@@ -168,28 +177,35 @@ const defaultDraftTransport: DraftTransport = {
       keepalive,
     }).then(async (res): Promise<void | DraftSaveRefused> => {
       if (draftRequestHeaders) {
-        if (await noteServerSessionMismatch(res))
+        if (await noteServerSessionMismatch(res)) {
           throw new Error(
             "Review session changed; unsaved comments are kept for recovery"
           );
-        if (!res.ok)
+        }
+        if (!res.ok) {
           throw new Error(
             "Could not save comments; unsaved comments are kept for recovery"
           );
+        }
         codeDraftBaseline = body as Record<string, unknown>;
-        if (pendingCodeDraft.get("pending") === pending)
+        if (pendingCodeDraft.get("pending") === pending) {
           pendingCodeDraft.delete("pending");
+        }
         return;
       }
-      if (res.status !== 409) return;
+      if (res.status !== 409) {
+        return;
+      }
       const data = (await res.json().catch(() => null)) as
         | (MissingDraftData & { decided?: boolean })
         | null;
       // The review was decided: saving again would put back comments that
       // were just sent, so a decided refusal is never retried.
-      if (data?.decided === true) return;
+      if (data?.decided === true) {
+        return;
+      }
       const staleGeneration = readDraftGeneration(data?.draftGeneration);
-      return staleGeneration !== null ? { staleGeneration } : undefined;
+      return staleGeneration === null ? undefined : { staleGeneration };
     });
   },
   remove(generation, { keepalive }) {
@@ -200,17 +216,23 @@ const defaultDraftTransport: DraftTransport = {
       ...(draftRequestHeaders && { headers: draftRequestHeaders() }),
     }).then(
       async (res) => {
-        if (!draftRequestHeaders) return;
-        if ((await noteServerSessionMismatch(res)) || !res.ok)
+        if (!draftRequestHeaders) {
+          return;
+        }
+        if ((await noteServerSessionMismatch(res)) || !res.ok) {
           throw new Error(
             "Could not clear saved comments; reload to recover changes"
           );
+        }
         codeDraftBaseline = {};
-        if (pendingCodeDraft.get("pending") === pending)
+        if (pendingCodeDraft.get("pending") === pending) {
           pendingCodeDraft.delete("pending");
+        }
       },
       (error) => {
-        if (draftRequestHeaders) throw error;
+        if (draftRequestHeaders) {
+          throw error;
+        }
       }
     );
   },
@@ -298,7 +320,9 @@ function isLegacyDraft(data: unknown): data is LegacyDraftData {
 }
 
 function parseDraftEditedDocument(value: unknown): DraftEditedDocument | null {
-  if (!value || typeof value !== "object") return null;
+  if (!value || typeof value !== "object") {
+    return null;
+  }
   const doc = value as Partial<DraftEditedDocument>;
   const sourceSave = doc.sourceSave as
     | Partial<DraftSourceSaveCapability>
@@ -331,7 +355,9 @@ function parseDraftSavedFileChange(
   value: unknown,
   fallbackSourceSave?: DraftSourceSaveCapability
 ): DraftSavedFileChange | null {
-  if (!value || typeof value !== "object") return null;
+  if (!value || typeof value !== "object") {
+    return null;
+  }
   const change = value as Partial<DraftSavedFileChange>;
   if (!(
     typeof change.key === "string" &&
@@ -348,7 +374,9 @@ function parseDraftSavedFileChange(
   const sourceSave = isDraftSourceSaveCapability(change.sourceSave)
     ? change.sourceSave
     : fallbackSourceSave;
-  if (!sourceSave) return null;
+  if (!sourceSave) {
+    return null;
+  }
   return {
     key: change.key,
     path: change.path,
@@ -385,13 +413,19 @@ function readDraftGeneration(value: unknown): number | null {
 
 function formatTimeAgo(ts: number): string {
   const seconds = Math.floor((Date.now() - ts) / 1000);
-  if (seconds < 60) return "just now";
+  if (seconds < 60) {
+    return "just now";
+  }
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} minute${minutes !== 1 ? "s" : ""} ago`;
+  if (minutes < 60) {
+    return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  }
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours !== 1 ? "s" : ""} ago`;
+  if (hours < 24) {
+    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  }
   const days = Math.floor(hours / 24);
-  return `${days} day${days !== 1 ? "s" : ""} ago`;
+  return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
 interface UseAnnotationDraftOptions {
@@ -479,7 +513,9 @@ export function useAnnotationDraft({
 
   // Load draft on mount
   useEffect(() => {
-    if (!isApiMode || isSharedSession) return;
+    if (!isApiMode || isSharedSession) {
+      return;
+    }
 
     getDraftTransport()
       .load()
@@ -528,12 +564,10 @@ export function useAnnotationDraft({
             ? data.globalAttachments
             : [];
         } else if (
-          Array.isArray((data as DraftData).codeAnnotations) &&
-          (data as DraftData).codeAnnotations!.length > 0
+          Array.isArray(data.codeAnnotations) &&
+          data.codeAnnotations.length > 0
         ) {
-          const generation = readDraftGeneration(
-            (data as DraftData).draftGeneration
-          );
+          const generation = readDraftGeneration(data.draftGeneration);
           if (generation !== null) {
             draftGenerationRef.current = Math.max(
               draftGenerationRef.current,
@@ -541,9 +575,9 @@ export function useAnnotationDraft({
             );
           }
           restoredAnnotations = [];
-          restoredCodeAnnotations = (data as DraftData).codeAnnotations!;
-          restoredGlobal = Array.isArray((data as DraftData).globalAttachments)
-            ? (data as DraftData).globalAttachments
+          restoredCodeAnnotations = data.codeAnnotations!;
+          restoredGlobal = Array.isArray(data.globalAttachments)
+            ? data.globalAttachments
             : [];
         } else {
           hasMountedRef.current = true;
@@ -551,23 +585,18 @@ export function useAnnotationDraft({
         }
 
         const restoredEdited =
-          !isLegacyDraft(data) &&
-          typeof (data as DraftData).editedMarkdown === "string"
-            ? (data as DraftData).editedMarkdown!
+          !isLegacyDraft(data) && typeof data.editedMarkdown === "string"
+            ? data.editedMarkdown
             : null;
         const restoredEditedDocuments =
-          !isLegacyDraft(data) &&
-          Array.isArray((data as DraftData).editedDocuments)
-            ? (data as DraftData)
-                .editedDocuments!.map(parseDraftEditedDocument)
+          !isLegacyDraft(data) && Array.isArray(data.editedDocuments)
+            ? data.editedDocuments
+                .map(parseDraftEditedDocument)
                 .filter((doc): doc is DraftEditedDocument => doc !== null)
             : [];
         const restoredSavedFileChanges =
-          !isLegacyDraft(data) &&
-          Array.isArray((data as DraftData).savedFileChanges)
-            ? (data as DraftData).savedFileChanges!.filter(
-                isDraftSavedFileChange
-              )
+          !isLegacyDraft(data) && Array.isArray(data.savedFileChanges)
+            ? data.savedFileChanges.filter(isDraftSavedFileChange)
             : [];
 
         const totalCount =
@@ -608,7 +637,9 @@ export function useAnnotationDraft({
     // Re-check: the session may have been submitted while the debounce was
     // pending — a save landing after submit would resurrect a draft the
     // server just deleted, ghosting it into the next session for this plan.
-    if (!canPersistRef.current) return;
+    if (!canPersistRef.current) {
+      return;
+    }
     const {
       annotations,
       codeAnnotations,
@@ -646,7 +677,7 @@ export function useAnnotationDraft({
       annotations,
       codeAnnotations,
       globalAttachments,
-      ...(editedMarkdown !== null ? { editedMarkdown } : {}),
+      ...(editedMarkdown === null ? {} : { editedMarkdown }),
       ...(editedDocuments.length > 0 ? { editedDocuments } : {}),
       ...(savedFileChanges.length > 0 ? { savedFileChanges } : {}),
       draftGeneration,
@@ -662,12 +693,15 @@ export function useAnnotationDraft({
     // not silently left unsaved. Only while this is still the latest save,
     // and only once per save.
     const retryIfRefused = (result: void | DraftSaveRefused) => {
-      if (!result || retried) return;
+      if (!result || retried) {
+        return;
+      }
       if (
         !canPersistRef.current ||
         draftGenerationRef.current !== draftGeneration
-      )
+      ) {
         return;
+      }
       draftGenerationRef.current = Math.max(
         draftGenerationRef.current,
         result.staleGeneration
@@ -696,8 +730,12 @@ export function useAnnotationDraft({
   persistNowRef.current = persistNow;
 
   const scheduleDraftSave = useCallback(() => {
-    if (!canPersistRef.current || !hasMountedRef.current) return;
-    if (timerRef.current) clearTimeout(timerRef.current);
+    if (!canPersistRef.current || !hasMountedRef.current) {
+      return;
+    }
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
 
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
@@ -717,7 +755,9 @@ export function useAnnotationDraft({
   );
 
   const flushPendingSave = useCallback(() => {
-    if (timerRef.current === null) return;
+    if (timerRef.current === null) {
+      return;
+    }
     clearTimeout(timerRef.current);
     timerRef.current = null;
     persistNow(false);
@@ -729,13 +769,17 @@ export function useAnnotationDraft({
   // keystrokes. Only fires when a save is actually pending.
   useEffect(() => {
     const flush = () => {
-      if (timerRef.current === null) return;
+      if (timerRef.current === null) {
+        return;
+      }
       clearTimeout(timerRef.current);
       timerRef.current = null;
       persistNow(true);
     };
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") flush();
+      if (document.visibilityState === "hidden") {
+        flush();
+      }
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", flush);
@@ -750,8 +794,12 @@ export function useAnnotationDraft({
   // attempt finishes and flips the gate back open, we should not recreate a
   // draft that was just deleted unless the user actually changes feedback again.
   useEffect(() => {
-    if (!isApiMode || isSharedSession || submitted) return;
-    if (!hasMountedRef.current) return;
+    if (!isApiMode || isSharedSession || submitted) {
+      return;
+    }
+    if (!hasMountedRef.current) {
+      return;
+    }
     scheduleDraftSave();
   }, [
     annotations,
@@ -763,18 +811,21 @@ export function useAnnotationDraft({
   ]);
 
   // Clear any pending save on unmount.
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
+  useEffect(
+    () => () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+    },
+    []
+  );
 
   const restoreDraft = useCallback((): RestoredDraft => {
     const data = draftDataRef.current;
     setDraftBanner(null);
     draftDataRef.current = null;
 
-    if (!data)
+    if (!data) {
       return {
         annotations: [],
         codeAnnotations: [],
@@ -783,6 +834,7 @@ export function useAnnotationDraft({
         editedDocuments: [],
         savedFileChanges: [],
       };
+    }
 
     return data;
   }, []);

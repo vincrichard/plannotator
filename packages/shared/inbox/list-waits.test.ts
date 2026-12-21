@@ -15,8 +15,9 @@ import { InboxStore } from "./store";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 const AGENT: Extract<InboxAuthor, { kind: "agent" }> = {
@@ -59,9 +60,9 @@ test("a `Stopped: no` question sits in Waiting on you, not Stopped on you", () =
   const negative = sectionFor("Stopped: no");
   expect(plain.section).toBe("waiting");
   expect(negative.section).toBe("waiting");
-  expect(negative.questions[0]!.stopped).toBeNull();
+  expect(negative.questions[0].stopped).toBeNull();
   // The guard never changes which question it is.
-  expect(negative.questions[0]!.key).toBe(plain.questions[0]!.key);
+  expect(negative.questions[0].key).toBe(plain.questions[0].key);
 });
 
 test("other bare negatives and `Holds up: none` leave the thread in Waiting on you", () => {
@@ -73,7 +74,7 @@ test("other bare negatives and `Holds up: none` leave the thread in Waiting on y
 test("a real reason, a negative with a remark, and an empty Stopped: still stop", () => {
   const stopped = sectionFor("Stopped: no API key yet");
   expect(stopped.section).toBe("stopped");
-  expect(stopped.questions[0]!.stopped).toBe("no API key yet");
+  expect(stopped.questions[0].stopped).toBe("no API key yet");
   expect(sectionFor("Stopped: No; I need the DB password first").section).toBe(
     "stopped"
   );

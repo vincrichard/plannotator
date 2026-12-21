@@ -19,10 +19,8 @@ import { dirname, join } from "node:path";
 
 import { loadConfig } from "@plannotator/shared/config";
 
-import {
-  createFakeAgents,
-  type FakeAgents,
-} from "../../tests/helpers/fake-agents";
+import { createFakeAgents } from "../../tests/helpers/fake-agents";
+import type { FakeAgents } from "../../tests/helpers/fake-agents";
 import {
   agentHomeAllowed,
   codexHome,
@@ -36,8 +34,8 @@ import {
   readCodexEntry,
   readInboxAgents,
   writeJsonEntry,
-  type AgentEnvironment,
 } from "./inbox-agents";
+import type { AgentEnvironment } from "./inbox-agents";
 
 const SELF = ["/opt/plannotator/bin/plannotator"];
 const OURS = [...SELF, "inbox", "mcp"];
@@ -92,8 +90,9 @@ const adds = () => fake.calls().filter((call) => call.args[1] === "add");
 
 /** Every fake CLI the test started has ended (a SIGKILL in flight gets a moment). */
 async function expectNoFakeRunning(): Promise<void> {
-  for (let waited = 0; waited < 1000 && fake.live().length > 0; waited += 25)
+  for (let waited = 0; waited < 1000 && fake.live().length > 0; waited += 25) {
     await Bun.sleep(25);
+  }
   expect(fake.live()).toEqual([]);
 }
 
@@ -241,9 +240,9 @@ describe("agents with their own `mcp add`", () => {
     expect(adds()).toEqual([]);
     await connect();
     expect(adds()).toEqual([]);
-    expect(readFileSync(join(fake.home, ".codex", "config.toml"), "utf8")).toBe(
-      toml
-    );
+    expect(
+      readFileSync(join(fake.home, ".codex", "config.toml"), "utf-8")
+    ).toBe(toml);
   });
 
   test("Codex found by its folder but without its CLI: left for a person (no TOML is edited)", async () => {
@@ -258,7 +257,7 @@ describe("agents with their own `mcp add`", () => {
     fake.install("codex");
     const report = await connect({ FAKE_AGENT_FAIL: "codex" });
     expect(report.failed).toHaveLength(1);
-    expect(report.failed[0]!.reason).toContain(
+    expect(report.failed[0].reason).toContain(
       "codex mcp add exited with code 3 (boom: codex could not write its config (permission denied))"
     );
     expect(formatConnectReport(report)[0]).toStartWith(
@@ -315,8 +314,9 @@ describe("agents with their own `mcp add`", () => {
       signal: stop.signal,
     });
     const started = Date.now();
-    while (fake.live().length === 0 && Date.now() - started < 5000)
+    while (fake.live().length === 0 && Date.now() - started < 5000) {
       await Bun.sleep(25);
+    }
     expect(fake.live().map((p) => p.name)).toEqual(["amp"]);
     stop.abort();
     const report = await running;
@@ -364,9 +364,9 @@ describe("agents connected by one key in a plain-JSON file", () => {
     writeFileSync(join(dir, "mcp.json"), before);
     const report = await connect();
     expect(report.added).toEqual(["cursor"]);
-    const after = readFileSync(join(dir, "mcp.json"), "utf8");
+    const after = readFileSync(join(dir, "mcp.json"), "utf-8");
     expect(after).toContain("\r\n");
-    expect(after.replace(/\r\n/g, "").includes("\n")).toBe(false);
+    expect(after.replaceAll("\r\n", "").includes("\n")).toBe(false);
     expect(after).toContain('\r\n    "mcpServers": {\r\n        "other"');
     expect(JSON.parse(after)).toEqual({
       mcpServers: {
@@ -403,10 +403,10 @@ describe("agents connected by one key in a plain-JSON file", () => {
     writeFileSync(join(dir, "mcp.json"), before);
     const report = await connect();
     expect(report.failed).toHaveLength(1);
-    expect(report.failed[0]!.reason).toBe(
+    expect(report.failed[0].reason).toBe(
       "~/.cursor/mcp.json can't be read (it is not plain JSON), so Plannotator left it as it was"
     );
-    expect(readFileSync(join(dir, "mcp.json"), "utf8")).toBe(before);
+    expect(readFileSync(join(dir, "mcp.json"), "utf-8")).toBe(before);
   });
 
   test("a symlinked file (dotfiles) is written at its target and stays a link", async () => {
@@ -426,7 +426,7 @@ describe("agents connected by one key in a plain-JSON file", () => {
       ).isSymbolicLink()
     ).toBe(true);
     expect(
-      JSON.parse(readFileSync(join(dotfiles, "mcp.json"), "utf8")).mcpServers[
+      JSON.parse(readFileSync(join(dotfiles, "mcp.json"), "utf-8")).mcpServers[
         "plannotator-inbox"
       ].args
     ).toEqual(["inbox", "mcp"]);
@@ -442,7 +442,7 @@ describe("agents connected by one key in a plain-JSON file", () => {
     const report = await connect();
     expect(report.added).toEqual([]);
     expect(
-      JSON.parse(readFileSync(join(fake.home, ".cursor", "mcp.json"), "utf8"))
+      JSON.parse(readFileSync(join(fake.home, ".cursor", "mcp.json"), "utf-8"))
         .mcpServers
     ).toEqual({});
     expect(
@@ -464,7 +464,7 @@ describe("agents connected by one key in a plain-JSON file", () => {
       "claude_desktop_config.json"
     );
     expect(
-      JSON.parse(readFileSync(file, "utf8")).mcpServers["plannotator-inbox"]
+      JSON.parse(readFileSync(file, "utf-8")).mcpServers["plannotator-inbox"]
     ).toEqual({ command: SELF[0], args: ["inbox", "mcp"] });
     expect(formatConnectReport(report)).toContain(
       "Restart the Claude app to use it there."
@@ -571,7 +571,9 @@ describe("uninstall", () => {
       "MCP server plannotator-inbox from Codex (codex mcp remove plannotator-inbox)",
       "MCP server plannotator-inbox from Cursor (~/.cursor/mcp.json, that entry only)",
     ]);
-    for (const item of plan.items) expect(await item.apply()).toBeNull();
+    for (const item of plan.items) {
+      expect(await item.apply()).toBeNull();
+    }
     expect(fake.calls().at(-1)).toEqual({
       name: "codex",
       args: ["mcp", "remove", "plannotator-inbox"],
@@ -580,7 +582,7 @@ describe("uninstall", () => {
       kind: "absent",
     });
     expect(
-      JSON.parse(readFileSync(join(fake.home, ".cursor", "mcp.json"), "utf8"))
+      JSON.parse(readFileSync(join(fake.home, ".cursor", "mcp.json"), "utf-8"))
         .mcpServers
     ).toEqual({ other: { command: "x" } });
   });
@@ -778,16 +780,16 @@ describe("Codex's config.toml is read as TOML (every form), and an entry Plannot
     const report = await connect();
     expect(report.foreign.map((f) => f.agent)).toEqual(["codex"]);
     expect(adds()).toEqual([]);
-    expect(readFileSync(join(fake.home, ".codex", "config.toml"), "utf8")).toBe(
-      text
-    );
+    expect(
+      readFileSync(join(fake.home, ".codex", "config.toml"), "utf-8")
+    ).toBe(text);
   });
 
   test("not valid TOML: refused and left as it was", async () => {
     fake.install("codex");
     toml("a = = 1\n");
     const report = await connect();
-    expect(report.failed[0]!.reason).toContain("it is not valid TOML");
+    expect(report.failed[0].reason).toContain("it is not valid TOML");
     expect(adds()).toEqual([]);
   });
 
@@ -840,15 +842,15 @@ describe("a JSON edit changes only the one entry", () => {
       '﻿{"n":12345678901234567890,"f":1.0,"s":"caf\\u00e9","mcpServers":{"a":{"command":"x"}}}';
     put(before);
     await connect();
-    const after = readFileSync(cursor(), "utf8");
+    const after = readFileSync(cursor(), "utf-8");
     expect(after).toBe(
       `﻿{"n":12345678901234567890,"f":1.0,"s":"caf\\u00e9","mcpServers":{"a":{"command":"x"},"plannotator-inbox":{"command":"${SELF[0]}","args":["inbox","mcp"]}}}`
     );
     expect(
       planInboxAgentRemoval(dataDir, environment(), OURS).items
     ).toHaveLength(1);
-    await planInboxAgentRemoval(dataDir, environment(), OURS).items[0]!.apply();
-    expect(readFileSync(cursor(), "utf8")).toBe(before);
+    await planInboxAgentRemoval(dataDir, environment(), OURS).items[0].apply();
+    expect(readFileSync(cursor(), "utf-8")).toBe(before);
   });
 
   test("add then remove gives the file back byte for byte: empty files, no final newline, LF and CRLF, a container Plannotator made", async () => {
@@ -886,7 +888,7 @@ describe("a JSON edit changes only the one entry", () => {
           OURS
         ).items.find((candidate) => candidate.agent === agent)!;
         expect(await item.apply()).toBeNull();
-        expect([agent, JSON.stringify(readFileSync(path, "utf8"))]).toEqual([
+        expect([agent, JSON.stringify(readFileSync(path, "utf-8"))]).toEqual([
           agent,
           JSON.stringify(before),
         ]);
@@ -900,19 +902,21 @@ describe("a JSON edit changes only the one entry", () => {
     await connect();
     expect(existsSync(cursor)).toBe(true);
     for (const item of planInboxAgentRemoval(dataDir, environment(), OURS)
-      .items)
+      .items) {
       expect(await item.apply()).toBeNull();
+    }
     expect(existsSync(cursor)).toBe(false);
 
     rmSync(join(dataDir, "inbox", "agents.json"), { force: true });
     await connect();
-    const added = JSON.parse(readFileSync(cursor, "utf8"));
+    const added = JSON.parse(readFileSync(cursor, "utf-8"));
     added.mcpServers.mine = { command: "mine" };
     writeFileSync(cursor, JSON.stringify(added, null, 2));
     for (const item of planInboxAgentRemoval(dataDir, environment(), OURS)
-      .items)
+      .items) {
       expect(await item.apply()).toBeNull();
-    expect(JSON.parse(readFileSync(cursor, "utf8"))).toEqual({
+    }
+    expect(JSON.parse(readFileSync(cursor, "utf-8"))).toEqual({
       mcpServers: { mine: { command: "mine" } },
     });
   });
@@ -920,13 +924,13 @@ describe("a JSON edit changes only the one entry", () => {
   test("an entry the person edited is cut alone (the exact undo no longer applies)", async () => {
     put('{\n  "a": 1\n}');
     await connect();
-    const edited = readFileSync(cursor(), "utf8").replace(
+    const edited = readFileSync(cursor(), "utf-8").replace(
       '"inbox",',
       '"inbox" ,'
     );
     writeFileSync(cursor(), edited);
-    await planInboxAgentRemoval(dataDir, environment(), OURS).items[0]!.apply();
-    expect(JSON.parse(readFileSync(cursor(), "utf8"))).toEqual({
+    await planInboxAgentRemoval(dataDir, environment(), OURS).items[0].apply();
+    expect(JSON.parse(readFileSync(cursor(), "utf-8"))).toEqual({
       a: 1,
       mcpServers: {},
     });
@@ -936,7 +940,7 @@ describe("a JSON edit changes only the one entry", () => {
     put('{"2":1,"1":2,"mcpServers":{}}');
     await connect();
     expect(
-      readFileSync(cursor(), "utf8").startsWith(
+      readFileSync(cursor(), "utf-8").startsWith(
         '{"2":1,"1":2,"mcpServers":{"plannotator-inbox"'
       )
     ).toBe(true);
@@ -947,7 +951,7 @@ describe("a JSON edit changes only the one entry", () => {
       '{"mcpServers":{"a":{"command":"x"}},"mcpServers":{"b":{"command":"y"}}}';
     put(before);
     const report = await connect();
-    expect(report.failed[0]!.reason).toContain("twice");
-    expect(readFileSync(cursor(), "utf8")).toBe(before);
+    expect(report.failed[0].reason).toContain("twice");
+    expect(readFileSync(cursor(), "utf-8")).toBe(before);
   });
 });

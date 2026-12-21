@@ -1,8 +1,6 @@
 import type { Extension } from "@codemirror/state";
-import {
-  MarkdownEditor as PackagedMarkdownEditor,
-  type MarkdownEditorHandle,
-} from "@plannotator/markdown-editor";
+import { MarkdownEditor as PackagedMarkdownEditor } from "@plannotator/markdown-editor";
+import type { MarkdownEditorHandle } from "@plannotator/markdown-editor";
 import React from "react";
 
 import "@plannotator/markdown-editor/themes/plannotator.css";

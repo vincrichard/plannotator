@@ -7,10 +7,12 @@ const hasDom = typeof document !== "undefined" && typeof window !== "undefined";
 const domClient = hasDom ? await import("react-dom/client") : null;
 const act = hasDom ? (await import("react")).act : null;
 const component = await import("./compact-annotation-controls");
-const CompactAnnotationControls = component.CompactAnnotationControls;
+const { CompactAnnotationControls } = component;
 
 afterEach(() => {
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 describe("CompactAnnotationControls", () => {
@@ -36,7 +38,7 @@ describe("CompactAnnotationControls", () => {
     async () => {
       const choices: string[] = [];
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = domClient!.createRoot(host);
 
       await act!(async () => {
@@ -56,12 +58,14 @@ describe("CompactAnnotationControls", () => {
       expect(
         host.querySelector("[data-pn-compact-annotate-choices]")
       ).not.toBeNull();
-      const selectText = Array.from(
-        host.querySelectorAll<HTMLButtonElement>("button")
-      ).find((button) => button.textContent?.includes("Select text"))!;
+      const selectText = [
+        ...host.querySelectorAll<HTMLButtonElement>("button"),
+      ].find((button) => button.textContent?.includes("Select text"))!;
       expect(selectText.getAttribute("data-pn-touch-target")).not.toBeNull();
 
-      await act!(async () => selectText.click());
+      await act!(async () => {
+        selectText.click();
+      });
       expect(choices).toEqual(["drag"]);
       expect(
         host.querySelector("[data-pn-compact-annotate-choices]")

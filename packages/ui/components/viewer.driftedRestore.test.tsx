@@ -15,11 +15,12 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
 
 const hasDom = typeof document !== "undefined";
@@ -27,7 +28,7 @@ const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.consumer.test).
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer as (typeof import("./viewer"))["Viewer"];
+const Viewer = viewerMod?.Viewer;
 
 const MARKDOWN = [
   "> [!TIP]",
@@ -49,10 +50,10 @@ interface ViewerHandle {
 
 async function mount(): Promise<React.RefObject<ViewerHandle | null>> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const ref = React.createRef<ViewerHandle>();
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <Viewer
         ref={ref as never}
@@ -74,21 +75,24 @@ async function mount(): Promise<React.RefObject<ViewerHandle | null>> {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 const articleRoot = (): HTMLElement => {
   const article = document.querySelector<HTMLElement>(
     'article[data-print-region="article"]'
   );
-  if (!article)
+  if (!article) {
     throw new Error("Viewer did not render its annotation container");
+  }
   return article;
 };
 
@@ -100,13 +104,15 @@ const articleRoot = (): HTMLElement => {
  * the stale index resolve silently onto a different paragraph.
  */
 function preUpgradeDraft(): Annotation {
-  const paragraphs = Array.from(articleRoot().getElementsByTagName("p"));
+  const paragraphs = [...articleRoot().querySelectorAll("p")];
   const index = paragraphs.findIndex((p) =>
     (p.textContent ?? "").includes(QUOTE)
   );
-  if (index === -1) throw new Error("Alert body paragraph did not render");
+  if (index === -1) {
+    throw new Error("Alert body paragraph did not render");
+  }
   const drifted = paragraphs[index + 1];
-  const textOffset = (paragraphs[index]!.textContent ?? "").indexOf(QUOTE);
+  const textOffset = (paragraphs[index].textContent ?? "").indexOf(QUOTE);
   // The stale index must land on real, longer text, or the restore would fail
   // for want of a target rather than because it resolved onto the wrong one.
   if (
@@ -143,18 +149,18 @@ describe("Viewer restore after an element-census change", () => {
       const ref = await mount();
       const draft = preUpgradeDraft();
       await act(async () => {
-        ref.current!.applySharedAnnotations([draft]);
+        ref.current.applySharedAnnotations([draft]);
       });
 
-      const painted = Array.from(
-        document.querySelectorAll<HTMLElement>(
+      const painted = [
+        ...document.querySelectorAll<HTMLElement>(
           `[data-bind-id="${draft.id}"], [data-highlight-id="${draft.id}"]`
-        )
-      );
+        ),
+      ];
       expect(painted.map((el) => el.textContent ?? "").join("")).toBe(QUOTE);
       // The paragraph the stale index pointed at keeps no highlight at all.
-      const trailing = Array.from(articleRoot().getElementsByTagName("p")).find(
-        (p) => (p.textContent ?? "").includes("BRAVO")
+      const trailing = [...articleRoot().querySelectorAll("p")].find((p) =>
+        (p.textContent ?? "").includes("BRAVO")
       );
       expect(trailing?.querySelector("mark")).toBeNull();
       // ...and the rescued highlight is inside the alert it was written on.

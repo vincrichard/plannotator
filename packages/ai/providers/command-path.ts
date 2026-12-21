@@ -17,7 +17,7 @@ function trimCommandPath(commandPath: string): string {
 }
 
 function getKnownWindowsExtension(commandPath: string): string | null {
-  const match = trimCommandPath(commandPath).match(/\.(cmd|exe|bat|com)$/i);
+  const match = /\.(cmd|exe|bat|com)$/i.exec(trimCommandPath(commandPath));
   return match ? `.${match[1].toLowerCase()}` : null;
 }
 
@@ -37,7 +37,9 @@ export function resolveWindowsCommandShim(
 
   for (const ext of WINDOWS_EXECUTABLE_EXTENSIONS) {
     const pathWithExtension = `${candidate}${ext}`;
-    if (exists(pathWithExtension)) return pathWithExtension;
+    if (exists(pathWithExtension)) {
+      return pathWithExtension;
+    }
   }
 
   return candidate;
@@ -50,12 +52,18 @@ export function resolveCommandFromWhichOutput(
 ): string | null {
   const candidates = output.split(/\r?\n/).map(trimCommandPath).filter(Boolean);
 
-  if (candidates.length === 0) return null;
-  if (platform !== "win32") return candidates[0] ?? null;
+  if (candidates.length === 0) {
+    return null;
+  }
+  if (platform !== "win32") {
+    return candidates[0] ?? null;
+  }
 
   for (const candidate of candidates) {
     const resolved = resolveWindowsCommandShim(candidate, platform, exists);
-    if (getKnownWindowsExtension(resolved)) return resolved;
+    if (getKnownWindowsExtension(resolved)) {
+      return resolved;
+    }
   }
 
   return (
@@ -67,14 +75,16 @@ export function shouldSpawnViaShell(
   commandPath: string,
   platform: Platform = process.platform
 ): boolean {
-  if (platform !== "win32") return false;
+  if (platform !== "win32") {
+    return false;
+  }
   const ext = getKnownWindowsExtension(commandPath);
   return ext ? WINDOWS_SHELL_EXTENSIONS.has(ext) : false;
 }
 
 function quoteWindowsShellArg(arg: string): string {
   if (!arg || /[\s"&()^|<>]/.test(arg)) {
-    return `"${arg.replace(/"/g, '\\"')}"`;
+    return `"${arg.replaceAll('"', '\\"')}"`;
   }
   return arg;
 }
@@ -85,7 +95,9 @@ export function buildWindowsCommandScriptSpawnCommand(
   platform: Platform = process.platform,
   comspec: string | undefined = process.env.ComSpec
 ): string[] | null {
-  if (!shouldSpawnViaShell(commandPath, platform)) return null;
+  if (!shouldSpawnViaShell(commandPath, platform)) {
+    return null;
+  }
 
   return [
     comspec || "cmd.exe",
@@ -99,7 +111,7 @@ export function buildWindowsCommandScriptSpawnCommand(
 export function killWindowsProcessTree(
   pid: number | null | undefined,
   platform: Platform = process.platform,
-  runTaskkill: TaskkillFn = spawnSync as TaskkillFn
+  runTaskkill: TaskkillFn = spawnSync
 ): boolean {
   if (
     platform !== "win32" ||

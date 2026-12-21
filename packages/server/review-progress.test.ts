@@ -31,11 +31,13 @@ import { gitRuntime } from "./vcs";
 let root: string;
 let cwd: string;
 let restoreEnv: () => void;
-const servers: Array<{ stop: () => void }> = [];
+const servers: { stop: () => void }[] = [];
 
 function git(...args: string[]) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
-  if (result.status !== 0) throw new Error(result.stderr);
+  const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
+  if (result.status !== 0) {
+    throw new Error(result.stderr);
+  }
   return result.stdout.trim();
 }
 
@@ -49,8 +51,11 @@ beforeEach(() => {
       "PLANNOTATOR_PORT",
       "PLANNOTATOR_REVIEW_PROGRESS",
     ]) {
-      if (env[key] === undefined) delete process.env[key];
-      else process.env[key] = env[key];
+      if (env[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = env[key];
+      }
     }
   };
   root = mkdtempSync(join(tmpdir(), "review-progress-"));
@@ -63,17 +68,21 @@ beforeEach(() => {
   git("init", "-b", "main");
   git("config", "user.name", "Test");
   git("config", "user.email", "test@example.invalid");
-  for (const file of ["a.txt", "b.txt"])
+  for (const file of ["a.txt", "b.txt"]) {
     writeFileSync(join(cwd, file), "before\n");
+  }
   git("add", ".");
   git("commit", "-m", "base");
   git("switch", "-c", "feature");
-  for (const file of ["a.txt", "b.txt"])
+  for (const file of ["a.txt", "b.txt"]) {
     writeFileSync(join(cwd, file), "after\n");
+  }
 });
 
 afterEach(() => {
-  for (const server of servers.splice(0)) server.stop();
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
   restoreEnv();
   rmSync(root, { recursive: true, force: true });
 });
@@ -92,7 +101,9 @@ async function snapshot() {
     },
     gitRuntime.runGit
   );
-  if (!value) throw new Error("Missing progress identity");
+  if (!value) {
+    throw new Error("Missing progress identity");
+  }
   return value;
 }
 
@@ -130,7 +141,7 @@ for (const [name, start] of [
       paths: string[],
       viewed = true
     ) {
-      return fetch(p.endpoint, {
+      return await fetch(p.endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -398,8 +409,9 @@ test("rebasing unchanged mode/rename patches over new base content invalidates m
     }))
   );
   git("switch", "main");
-  for (const file of ["a.txt", "b.txt"])
+  for (const file of ["a.txt", "b.txt"]) {
     writeFileSync(join(cwd, file), "different base content\n");
+  }
   git("add", ".");
   git("commit", "-m", "base changed");
   git("switch", "feature");
@@ -424,8 +436,10 @@ test("oversized untracked files stay bounded and cannot restore viewed marks", a
   const runtime = {
     ...gitRuntime,
     runGit: async (...args: Parameters<typeof gitRuntime.runGit>) => {
-      if (args[0][0] === "hash-object") hashCalls.push(args[0]);
-      return gitRuntime.runGit(...args);
+      if (args[0][0] === "hash-object") {
+        hashCalls.push(args[0]);
+      }
+      return await gitRuntime.runGit(...args);
     },
   };
   const result = await runGitDiff(runtime, "since-base", "main", cwd, {
@@ -445,7 +459,7 @@ test("an edit between diff rendering and worktree identity capture cannot restor
       if (args[0][0] === "hash-object" && args[0].includes("--stdin-paths")) {
         writeFileSync(join(cwd, "a.txt"), "edited after rendering\n");
       }
-      return gitRuntime.runGit(...args);
+      return await gitRuntime.runGit(...args);
     },
   };
   const result = await runGitDiff(runtime, "since-base", "main", cwd, {
@@ -461,7 +475,9 @@ test("an edit between diff rendering and worktree identity capture cannot restor
 // identity the displayed patch's index line names, and a path the line-based
 // protocol cannot carry must be left out rather than mis-hashed.
 test("worktree identities are hashed in one batch and match the displayed index lines", async () => {
-  if (process.platform === "win32") return;
+  if (process.platform === "win32") {
+    return;
+  }
   writeFileSync(join(cwd, ".gitattributes"), "*.crlf text eol=crlf\n");
   writeFileSync(join(cwd, "with space.txt"), "x\n");
   writeFileSync(join(cwd, "ünïcode.txt"), "x\n");
@@ -473,9 +489,10 @@ test("worktree identities are hashed in one batch and match the displayed index 
   const runtime = {
     ...gitRuntime,
     runGit: async (...args: Parameters<typeof gitRuntime.runGit>) => {
-      if (args[0][0] === "hash-object" || args[0][0] === "rev-parse")
+      if (args[0][0] === "hash-object" || args[0][0] === "rev-parse") {
         calls.push(args[0]);
-      return gitRuntime.runGit(...args);
+      }
+      return await gitRuntime.runGit(...args);
     },
   };
   const result = await runGitDiff(runtime, "uncommitted", "main", cwd, {

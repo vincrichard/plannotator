@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { PlannotatorMod } from "./controller";
 import { answerShellCall, shellTakeOver } from "./take-over";
-import { fakeHost, type FakeHost, type RunCall } from "./testing/fake-host";
+import { fakeHost } from "./testing/fake-host";
+import type { FakeHost, RunCall } from "./testing/fake-host";
 
 const SESSION = { sessionId: "session-1", dataDir: "/data", interactive: true };
 
@@ -12,11 +13,12 @@ function isLaunch(call: RunCall): boolean {
 
 function serveOnLaunch(host: FakeHost, port = 4321) {
   host.onRun = (call) => {
-    if (isLaunch(call))
+    if (isLaunch(call)) {
       host.files.set(
         `${call.argv[4]}/ready`,
         `${JSON.stringify({ url: `http://localhost:${port}`, isRemote: false, port })}\n`
       );
+    }
   };
 }
 
@@ -27,8 +29,10 @@ async function bashCall(
   agentId?: string
 ) {
   const input = shellTakeOver(command, !!agentId);
-  if (!input) return "run" as const;
-  return answerShellCall(mod, input);
+  if (!input) {
+    return "run" as const;
+  }
+  return await answerShellCall(mod, input);
 }
 
 // The failure: Claude runs the CLI through Bash (the owner's case: annotate

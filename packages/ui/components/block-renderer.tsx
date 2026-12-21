@@ -1,8 +1,10 @@
 import {
   indexQuestionBlocks,
   isQuestionDirectiveKind,
-  type IndexedQuestion,
-  type QuestionAnswer,
+} from "@plannotator/core/question-block";
+import type {
+  IndexedQuestion,
+  QuestionAnswer,
 } from "@plannotator/core/question-block";
 import React from "react";
 
@@ -13,10 +15,8 @@ import { Callout } from "./blocks/callout";
 import { CodeBlock } from "./blocks/code-block";
 import { HtmlBlock } from "./blocks/html-block";
 import { MathBlock } from "./blocks/math-block";
-import {
-  QuestionBlock,
-  type QuestionBlockProps,
-} from "./blocks/question-block";
+import { QuestionBlock } from "./blocks/question-block";
+import type { QuestionBlockProps } from "./blocks/question-block";
 import { TableBlock } from "./blocks/table-block";
 import { InlineMarkdown } from "./inline-markdown";
 import { ListItemBody } from "./list-item-body";
@@ -169,7 +169,7 @@ export const BlockRenderer: React.FC<{
       const indent = (block.level || 0) * 1.25; // 1.25rem per level
       const isCheckbox = block.checked !== undefined;
       const isChecked = checkboxOverrides?.has(block.id)
-        ? checkboxOverrides.get(block.id)!
+        ? checkboxOverrides.get(block.id)
         : block.checked;
       const isInteractive = isCheckbox && !!onToggleCheckbox;
       const textClass = `text-sm leading-relaxed ${isCheckbox && isChecked ? "text-muted-foreground line-through" : "text-foreground/90"}`;
@@ -196,7 +196,9 @@ export const BlockRenderer: React.FC<{
             interactive={isInteractive}
             onToggle={
               isInteractive
-                ? () => onToggleCheckbox!(block.id, !isChecked)
+                ? () => {
+                    onToggleCheckbox(block.id, !isChecked);
+                  }
                 : undefined
             }
             textClassName={textClass}
@@ -209,10 +211,11 @@ export const BlockRenderer: React.FC<{
       );
     }
 
-    case "code":
+    case "code": {
       return <CodeBlock block={block} isHovered={false} />;
+    }
 
-    case "table":
+    case "table": {
       return (
         <TableBlock
           block={block}
@@ -225,14 +228,17 @@ export const BlockRenderer: React.FC<{
           onNavigateAnchor={onNavigateAnchor}
         />
       );
+    }
 
-    case "math":
+    case "math": {
       return <MathBlock block={block} />;
+    }
 
-    case "hr":
+    case "hr": {
       return <hr className="border-border/30 my-8" data-block-id={block.id} />;
+    }
 
-    case "html":
+    case "html": {
       return (
         <HtmlBlock
           block={block}
@@ -242,6 +248,7 @@ export const BlockRenderer: React.FC<{
           onNavigateAnchor={onNavigateAnchor}
         />
       );
+    }
 
     case "directive": {
       const kind = block.directiveKind || "note";
@@ -296,7 +303,7 @@ export const BlockRenderer: React.FC<{
       );
     }
 
-    default:
+    default: {
       return (
         <p
           className="text-foreground/90 mb-4 text-[15px] leading-relaxed"
@@ -314,5 +321,6 @@ export const BlockRenderer: React.FC<{
           />
         </p>
       );
+    }
   }
 };

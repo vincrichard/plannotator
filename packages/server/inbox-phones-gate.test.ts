@@ -41,8 +41,8 @@ import {
   stubBuiltHtml,
   waitFor,
   worldEnv,
-  type InboxWorld,
 } from "../../tests/helpers/inbox-world";
+import type { InboxWorld } from "../../tests/helpers/inbox-world";
 
 type Json = Record<string, any>;
 
@@ -105,7 +105,7 @@ describe("the phone switch, on the binary", () => {
   let token = "";
 
   const base = () => `http://127.0.0.1:${registry(w).port}`;
-  const calls = () => (existsSync(marker) ? readFileSync(marker, "utf8") : "");
+  const calls = () => (existsSync(marker) ? readFileSync(marker, "utf-8") : "");
 
   /** `plannotator inbox --background` with the switch as given, pointed at the fake relay. */
   const start = (phones: "0" | "1" | null) => {
@@ -114,14 +114,18 @@ describe("the phone switch, on the binary", () => {
       ...worldEnv(w),
       PLANNOTATOR_RELAY_URL: `http://127.0.0.1:${relay.port}`,
     };
-    if (phones === null) delete env.PLANNOTATOR_INBOX_PHONES;
-    else env.PLANNOTATOR_INBOX_PHONES = phones;
+    if (phones === null) {
+      delete env.PLANNOTATOR_INBOX_PHONES;
+    } else {
+      env.PLANNOTATOR_INBOX_PHONES = phones;
+    }
     const run = Bun.spawnSync(
       [join(w.bin, "plannotator"), "inbox", "--background"],
       { env, cwd: w.root }
     );
-    if (run.exitCode !== 0)
+    if (run.exitCode !== 0) {
       throw new Error(`inbox --background failed: ${run.stderr.toString()}`);
+    }
     return registry(w);
   };
   const stop = async () => {
@@ -143,10 +147,16 @@ describe("the phone switch, on the binary", () => {
         socket: {
           open: (s) => (s.end(), resolve(false)),
           data() {},
-          error: () => resolve(true),
-          connectError: () => resolve(true),
+          error: () => {
+            resolve(true);
+          },
+          connectError: () => {
+            resolve(true);
+          },
         },
-      }).catch(() => resolve(true));
+      }).catch(() => {
+        resolve(true);
+      });
     });
 
   beforeAll(() => {
@@ -171,9 +181,12 @@ describe("the phone switch, on the binary", () => {
       fetch(req, server) {
         const path = new URL(req.url).pathname;
         relayRequests.push(`${req.method} ${path}`);
-        if (path.endsWith("/socket") && server.upgrade(req)) return undefined;
-        if (req.method === "POST" && path === "/v1/mailboxes")
+        if (path.endsWith("/socket") && server.upgrade(req)) {
+          return;
+        }
+        if (req.method === "POST" && path === "/v1/mailboxes") {
           return Response.json({ mailbox_id: "mbx_gate" }, { status: 201 });
+        }
         return Response.json({ ok: true });
       },
       websocket: { open: () => void relaySockets++, message() {} },
@@ -182,7 +195,9 @@ describe("the phone switch, on the binary", () => {
 
   afterAll(async () => {
     relay?.stop(true);
-    if (w) await destroyInboxWorld(w);
+    if (w) {
+      await destroyInboxWorld(w);
+    }
     removeStubbedHtml(stubs);
   });
 
@@ -291,8 +306,12 @@ describe("the phone switch, on the binary", () => {
       expect(sockets.filter((line) => line.includes("(LISTEN)")).length).toBe(
         1
       );
-      for (const line of sockets) expect(line).toContain(`127.0.0.1:${port}`);
-      for (const line of sockets) expect(line).not.toContain(`:${relay.port}`);
+      for (const line of sockets) {
+        expect(line).toContain(`127.0.0.1:${port}`);
+      }
+      for (const line of sockets) {
+        expect(line).not.toContain(`:${relay.port}`);
+      }
     }
     await stop();
   }, 60_000);

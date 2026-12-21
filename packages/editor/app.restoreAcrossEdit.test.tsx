@@ -28,10 +28,11 @@ import {
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -156,7 +157,7 @@ const DRAFT_ANNOTATIONS: Annotation[] = [
 
 interface FeedbackBody {
   feedback?: string;
-  annotations?: Array<{ id?: string; blockId?: string }>;
+  annotations?: { id?: string; blockId?: string }[];
 }
 
 let submissions: FeedbackBody[] = [];
@@ -165,8 +166,9 @@ let draftAnnotations: Annotation[] = DRAFT_ANNOTATIONS;
 function fetchFor(document: string): typeof fetch {
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/"))
+    if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
     const method = (
       init?.method ?? (input instanceof Request ? input.method : "GET")
@@ -181,8 +183,9 @@ function fetchFor(document: string): typeof fetch {
         serverConfig: {},
       });
     }
-    if (url.pathname === "/api/ai/capabilities")
+    if (url.pathname === "/api/ai/capabilities") {
       return Response.json({ available: false, providers: [] });
+    }
     if (url.pathname === "/api/draft") {
       if (method === "GET") {
         return Response.json({
@@ -214,7 +217,9 @@ async function settle(ms = 0): Promise<void> {
 
 /** Highlight repaints are deferred behind a `setTimeout(…, 100)`. */
 async function settleRepaint(): Promise<void> {
-  for (let attempt = 0; attempt < 6; attempt += 1) await settle(60);
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await settle(60);
+  }
 }
 
 async function mountAndRestore(document_: string): Promise<void> {
@@ -222,19 +227,23 @@ async function mountAndRestore(document_: string): Promise<void> {
   seedAnnouncementsSeen();
   globalThis.fetch = fetchFor(document_);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 20; attempt += 1) await settle();
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await settle();
+  }
 
-  const restore = Array.from(document.querySelectorAll("button")).find(
+  const restore = [...document.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === "Restore"
   );
-  if (!restore) throw new Error("Draft recovery dialog did not offer Restore");
+  if (!restore) {
+    throw new Error("Draft recovery dialog did not offer Restore");
+  }
   await act(async () => {
     restore.click();
   });
@@ -245,15 +254,23 @@ async function sendFeedback(): Promise<FeedbackBody> {
   const primary = document.querySelector<HTMLButtonElement>(
     "[data-decision-primary]"
   );
-  if (!primary) throw new Error("decision control did not render");
+  if (!primary) {
+    throw new Error("decision control did not render");
+  }
   await act(async () => {
     primary.click();
   });
-  for (let attempt = 0; attempt < 10 && submissions.length === 0; attempt += 1)
+  for (
+    let attempt = 0;
+    attempt < 10 && submissions.length === 0;
+    attempt += 1
+  ) {
     await settle(10);
-  if (submissions.length !== 1)
+  }
+  if (submissions.length !== 1) {
     throw new Error(`expected one feedback post, saw ${submissions.length}`);
-  return submissions[0]!;
+  }
+  return submissions[0];
 }
 
 /** The numbered entry heading that quotes `quote`. */
@@ -261,18 +278,24 @@ const entryHeading = (feedback: string, quote: string): string => {
   const line = feedback
     .split("\n")
     .find((l) => /^#+ \d+\. /.test(l) && l.includes(quote));
-  if (!line) throw new Error(`no entry quoting "${quote}" in:\n${feedback}`);
+  if (!line) {
+    throw new Error(`no entry quoting "${quote}" in:\n${feedback}`);
+  }
   return line;
 };
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   globalThis.fetch = originalFetch;
   globalThis.EventSource = originalEventSource;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
   submissions = [];
   draftAnnotations = DRAFT_ANNOTATIONS;
   memory.clear();
@@ -370,10 +393,12 @@ describe.if(hasDom)("restoring a draft across a file edit", () => {
     const task = parseMarkdownToBlocks(doc).find((b) =>
       b.content.includes("Ship")
     );
-    if (!task) throw new Error("task block did not parse");
+    if (!task) {
+      throw new Error("task block did not parse");
+    }
     const checkboxId = `ann-checkbox-${task.id}-1`;
     draftAnnotations = [
-      DRAFT_ANNOTATIONS[0]!,
+      DRAFT_ANNOTATIONS[0],
       {
         id: checkboxId,
         blockId: task.id,

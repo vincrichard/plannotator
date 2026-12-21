@@ -216,33 +216,42 @@ export function createFakeAgents(prefix = "plannotator-agents-"): FakeAgents {
       }
     },
     calls() {
-      if (!existsSync(log)) return [];
-      return readFileSync(log, "utf8")
+      if (!existsSync(log)) {
+        return [];
+      }
+      return readFileSync(log, "utf-8")
         .split("\n")
         .filter(Boolean)
         .map((line) => JSON.parse(line) as { name: string; args: string[] });
     },
     live() {
       const found: { pid: number; name: string; args: string[] }[] = [];
-      if (!existsSync(pids)) return found;
+      if (!existsSync(pids)) {
+        return found;
+      }
       for (const entry of readdirSync(pids)) {
         const pid = Number(entry);
-        if (!Number.isInteger(pid) || pid <= 1) continue;
+        if (!Number.isInteger(pid) || pid <= 1) {
+          continue;
+        }
         const ps = spawnSync(
           "ps",
           ["-o", "stat=,command=", "-p", String(pid)],
-          { encoding: "utf8" }
+          { encoding: "utf-8" }
         );
         const line = (ps.stdout ?? "").trim();
-        if (ps.status !== 0 || !line) continue;
+        if (ps.status !== 0 || !line) {
+          continue;
+        }
         const [stat = "", ...command] = line.split(/\s+/);
         // A zombie has ended (its parent has not reaped it yet); a reused pid is not ours.
-        if (stat.startsWith("Z") || !command.join(" ").includes(script))
+        if (stat.startsWith("Z") || !command.join(" ").includes(script)) {
           continue;
+        }
         let call = { name: "?", args: [] as string[] };
         try {
           call = JSON.parse(
-            readFileSync(join(pids, entry), "utf8")
+            readFileSync(join(pids, entry), "utf-8")
           ) as typeof call;
         } catch {
           // Written as it started; the pid alone is enough.
@@ -264,8 +273,9 @@ export function createFakeAgents(prefix = "plannotator-agents-"): FakeAgents {
         let waited = 0;
         waited < 2000 && this.live().length > 0;
         waited += 50
-      )
+      ) {
         sleepSync(50);
+      }
       return running;
     },
     remove() {
@@ -274,8 +284,9 @@ export function createFakeAgents(prefix = "plannotator-agents-"): FakeAgents {
         let waited = 0;
         waited < 1500 && this.live().length > 0;
         waited += 50
-      )
+      ) {
         sleepSync(50);
+      }
       const survivors = this.stopAll();
       rmSync(root, { recursive: true, force: true });
       if (survivors.length > 0) {

@@ -28,14 +28,18 @@ const FONT_URLS: Record<string, string> = {
 const loaded = new Set<string>();
 
 export function loadDiffFont(fontFamily: string): void {
-  if (!fontFamily || loaded.has(fontFamily)) return;
+  if (!fontFamily || loaded.has(fontFamily)) {
+    return;
+  }
   const url = FONT_URLS[fontFamily];
-  if (!url) return;
+  if (!url) {
+    return;
+  }
 
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.href = url;
   link.dataset.diffFont = fontFamily;
-  document.head.appendChild(link);
+  document.head.append(link);
   loaded.add(fontFamily);
 }

@@ -62,9 +62,13 @@ function decodeChunked(body: Buffer): Buffer {
   let at = 0;
   while (at < body.length) {
     const end = body.indexOf("\r\n", at);
-    if (end < 0) break;
-    const size = parseInt(body.subarray(at, end).toString("latin1"), 16);
-    if (!size) break;
+    if (end === -1) {
+      break;
+    }
+    const size = Number.parseInt(body.subarray(at, end).toString("latin1"), 16);
+    if (!size) {
+      break;
+    }
     parts.push(body.subarray(end + 2, end + 2 + size));
     at = end + 2 + size + 2;
   }
@@ -95,8 +99,9 @@ export async function pinnedRequest(
     Connection: "close",
     ...init.headers,
   };
-  if (init.body !== undefined)
+  if (init.body !== undefined) {
     headers["Content-Length"] = String(Buffer.byteLength(init.body));
+  }
   const head = [
     `${init.method ?? "GET"} ${init.path} HTTP/1.1`,
     ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`),
@@ -105,7 +110,9 @@ export async function pinnedRequest(
   ].join("\r\n");
   const parse = (raw: Buffer) => {
     const split = raw.indexOf("\r\n\r\n");
-    if (split < 0) return null;
+    if (split === -1) {
+      return null;
+    }
     const [statusLine, ...lines] = raw
       .subarray(0, split)
       .toString("latin1")
@@ -118,34 +125,39 @@ export async function pinnedRequest(
         .trim();
     }
     let body = raw.subarray(split + 4);
-    if (answerHeaders["transfer-encoding"]?.toLowerCase() === "chunked")
+    if (answerHeaders["transfer-encoding"]?.toLowerCase() === "chunked") {
       body = decodeChunked(body);
+    }
     const length = answerHeaders["content-length"];
     return {
       complete: length !== undefined && body.length >= Number(length),
       answer: {
-        status: Number(statusLine!.split(" ")[1]),
+        status: Number(statusLine.split(" ")[1]),
         headers: answerHeaders,
-        text: body.toString("utf8"),
+        text: body.toString("utf-8"),
         presented,
       },
     };
   };
-  return new Promise((resolve, reject) => {
+  return await new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     // A whole answer (by Content-Length) ends the exchange even when the server keeps the socket open.
     socket.on("data", (chunk: Buffer) => {
       chunks.push(chunk);
-      if (parse(Buffer.concat(chunks))?.complete) socket.destroy();
+      if (parse(Buffer.concat(chunks))?.complete) {
+        socket.destroy();
+      }
     });
     socket.once("error", reject);
     socket.once("close", () => {
       const raw = Buffer.concat(chunks);
       const parsed = parse(raw);
-      if (!parsed)
-        return reject(
+      if (!parsed) {
+        reject(
           new Error(`No HTTP answer: ${raw.toString("latin1").slice(0, 200)}`)
         );
+        return;
+      }
       resolve(parsed.answer);
     });
     socket.write(init.body === undefined ? head : head + init.body);

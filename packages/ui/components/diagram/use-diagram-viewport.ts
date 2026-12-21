@@ -1,10 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 
 import type { ScreenRect } from "../../utils/diagram-projection";
 
@@ -104,14 +99,22 @@ export function useDiagramViewport(
   // Source pane opening, the window), unless the person has zoomed or
   // panned since the last fit: then their view stands until they fit again.
   useEffect(() => {
-    if (!adjustedRef.current) fit();
+    if (!adjustedRef.current) {
+      fit();
+    }
     const host = hostRef.current;
-    if (host === null || typeof ResizeObserver === "undefined") return;
+    if (host === null || typeof ResizeObserver === "undefined") {
+      return;
+    }
     const observer = new ResizeObserver(() => {
-      if (!adjustedRef.current) fit();
+      if (!adjustedRef.current) {
+        fit();
+      }
     });
     observer.observe(host);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [fit, hostRef, content]);
 
   const zoomBy = useCallback(
@@ -120,7 +123,9 @@ export function useDiagramViewport(
       adjustedRef.current = true;
       setViewport((current) => {
         const scale = clampScale(current.scale * factor);
-        if (scale === current.scale) return current;
+        if (scale === current.scale) {
+          return current;
+        }
         const rect = host?.getBoundingClientRect();
         // Zoom about the pointer when given, else the host's center, so
         // the part under the cursor stays under the cursor.
@@ -155,15 +160,21 @@ export function useDiagramViewport(
   const panIntoView = useCallback(
     (target: ScreenRect) => {
       const host = hostRef.current;
-      if (host === null) return;
+      if (host === null) {
+        return;
+      }
       const rect = host.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
+      if (rect.width <= 0 || rect.height <= 0) {
+        return;
+      }
       const inside =
         target.left >= 0 &&
         target.top >= 0 &&
         target.left + target.width <= rect.width &&
         target.top + target.height <= rect.height;
-      if (inside) return;
+      if (inside) {
+        return;
+      }
       const dx = rect.width / 2 - (target.left + target.width / 2);
       const dy = rect.height / 2 - (target.top + target.height / 2);
       setViewport((current) => ({

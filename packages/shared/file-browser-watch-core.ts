@@ -27,14 +27,12 @@
  * Only the `send` callback differs.
  */
 
-import {
-  watch as nodeFsWatch,
-  statSync,
-  type FSWatcher as NodeWatcher,
-} from "node:fs";
+import { watch as nodeFsWatch, statSync } from "node:fs";
+import type { FSWatcher as NodeWatcher } from "node:fs";
 import { resolve } from "node:path";
 
-import chokidar, { type FSWatcher as ChokidarWatcher } from "chokidar";
+import chokidar from "chokidar";
+import type { FSWatcher as ChokidarWatcher } from "chokidar";
 
 export interface FileBrowserChangeEvent {
   type: "ready" | "changed";
@@ -176,20 +174,28 @@ export function createFileBrowserWatchRegistry<S>(
       } catch {
         delivered = false;
       }
-      if (!delivered) entry.subscribers.delete(subscriber);
+      if (!delivered) {
+        entry.subscribers.delete(subscriber);
+      }
     }
     // Dead subscribers discovered here never call release(), so an entry
     // emptied by delivery failures must still enter the teardown grace or
     // it lives until closeAll.
-    if (hadSubscribers && entry.subscribers.size === 0) scheduleTeardown(entry);
+    if (hadSubscribers && entry.subscribers.size === 0) {
+      scheduleTeardown(entry);
+    }
   }
 
   function scheduleBroadcast(
     entry: WatchEntry<S>,
     reason: "files" | "git"
   ): void {
-    if (entry.closed) return;
-    if (entry.debounceTimer) clearTimeout(entry.debounceTimer);
+    if (entry.closed) {
+      return;
+    }
+    if (entry.debounceTimer) {
+      clearTimeout(entry.debounceTimer);
+    }
     entry.debounceTimer = setTimeout(() => {
       entry.debounceTimer = null;
       broadcast(entry, reason);
@@ -213,8 +219,12 @@ export function createFileBrowserWatchRegistry<S>(
         pollInterval: 30,
       },
     });
-    watcher.on("all", () => scheduleBroadcast(entry, "files"));
-    watcher.on("error", () => scheduleBroadcast(entry, "files"));
+    watcher.on("all", () => {
+      scheduleBroadcast(entry, "files");
+    });
+    watcher.on("error", () => {
+      scheduleBroadcast(entry, "files");
+    });
     return watcher;
   }
 
@@ -224,15 +234,17 @@ export function createFileBrowserWatchRegistry<S>(
   ): void {
     contentWatcherStarts += 1;
     if (target.exactFilePath) {
-      const exactFilePath = target.exactFilePath;
+      const { exactFilePath } = target;
       const watcher = (options.nativeWatch ?? nodeFsWatch)(
         target.watchPath,
         { persistent: true },
-        createExactFileWatchListener(target.watchPath, exactFilePath, () =>
-          scheduleBroadcast(entry, "files")
-        )
+        createExactFileWatchListener(target.watchPath, exactFilePath, () => {
+          scheduleBroadcast(entry, "files");
+        })
       );
-      watcher.on("error", () => scheduleBroadcast(entry, "files"));
+      watcher.on("error", () => {
+        scheduleBroadcast(entry, "files");
+      });
       entry.contentWatcher = watcher;
       return;
     }
@@ -251,7 +263,9 @@ export function createFileBrowserWatchRegistry<S>(
             try {
               if (filename != null) {
                 const abs = resolve(target.watchPath, filename.toString());
-                if (target.ignored?.(abs)) return;
+                if (target.ignored?.(abs)) {
+                  return;
+                }
               }
               scheduleBroadcast(entry, "files");
             } catch {
@@ -295,7 +309,9 @@ export function createFileBrowserWatchRegistry<S>(
     entry: WatchEntry<S>,
     target: FileBrowserWatchTarget
   ): void {
-    if (!isCurrent(entry)) return;
+    if (!isCurrent(entry)) {
+      return;
+    }
     try {
       startContentWatcher(entry, target);
     } catch (error) {
@@ -322,8 +338,12 @@ export function createFileBrowserWatchRegistry<S>(
             pollInterval: 30,
           },
         });
-        entry.gitWatcher.on("all", () => scheduleBroadcast(entry, "git"));
-        entry.gitWatcher.on("error", () => scheduleBroadcast(entry, "git"));
+        entry.gitWatcher.on("all", () => {
+          scheduleBroadcast(entry, "git");
+        });
+        entry.gitWatcher.on("error", () => {
+          scheduleBroadcast(entry, "git");
+        });
       }
     } catch (error) {
       // Same containment for the git metadata watcher.
@@ -336,9 +356,15 @@ export function createFileBrowserWatchRegistry<S>(
 
   function closeEntry(entry: WatchEntry<S>): void {
     entry.closed = true;
-    if (entry.debounceTimer) clearTimeout(entry.debounceTimer);
-    if (entry.warmupTimer) clearTimeout(entry.warmupTimer);
-    if (entry.teardownTimer) clearTimeout(entry.teardownTimer);
+    if (entry.debounceTimer) {
+      clearTimeout(entry.debounceTimer);
+    }
+    if (entry.warmupTimer) {
+      clearTimeout(entry.warmupTimer);
+    }
+    if (entry.teardownTimer) {
+      clearTimeout(entry.teardownTimer);
+    }
     entry.debounceTimer = null;
     entry.warmupTimer = null;
     entry.teardownTimer = null;
@@ -358,11 +384,17 @@ export function createFileBrowserWatchRegistry<S>(
   }
 
   function scheduleTeardown(entry: WatchEntry<S>): void {
-    if (entry.closed) return;
-    if (entry.teardownTimer) clearTimeout(entry.teardownTimer);
+    if (entry.closed) {
+      return;
+    }
+    if (entry.teardownTimer) {
+      clearTimeout(entry.teardownTimer);
+    }
     const timer = setTimeout(() => {
       entry.teardownTimer = null;
-      if (entry.subscribers.size === 0) closeEntry(entry);
+      if (entry.subscribers.size === 0) {
+        closeEntry(entry);
+      }
     }, teardownGraceMs());
     // The grace window must never hold the process open after the server
     // is otherwise done.
@@ -403,17 +435,25 @@ export function createFileBrowserWatchRegistry<S>(
     },
     attach(handle, subscriber, clientDirPath) {
       const entry = watchers.get(handle.key);
-      if (!entry || entry.closed) return;
+      if (!entry || entry.closed) {
+        return;
+      }
       entry.subscribers.set(subscriber, clientDirPath);
     },
     release(handle, subscriber) {
       const entry = watchers.get(handle.key);
-      if (!entry) return;
+      if (!entry) {
+        return;
+      }
       entry.subscribers.delete(subscriber);
-      if (entry.subscribers.size === 0) scheduleTeardown(entry);
+      if (entry.subscribers.size === 0) {
+        scheduleTeardown(entry);
+      }
     },
     closeAll() {
-      for (const entry of [...watchers.values()]) closeEntry(entry);
+      for (const entry of [...watchers.values()]) {
+        closeEntry(entry);
+      }
     },
     diagnostics() {
       return { entries: watchers.size, contentWatcherStarts };

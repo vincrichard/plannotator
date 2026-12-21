@@ -62,7 +62,9 @@ export const DIFF_HIGHLIGHT_CSS =
  */
 export function hasHostThemeOptIn(rawHtml: string): boolean {
   const metas = rawHtml.match(/<meta\b[^>]*>/gi);
-  if (!metas) return false;
+  if (!metas) {
+    return false;
+  }
   return metas.some(
     (tag) =>
       /\bname\s*=\s*["']?plannotator-theme["']?/i.test(tag) &&
@@ -82,7 +84,9 @@ export function buildThemeTokenPayload(
   const payload: Record<string, string> = {};
   for (const [key, val] of Object.entries(tokens)) {
     payload[PN_TOKEN_PREFIX + key.slice(2)] = val;
-    if (hostTheme) payload[key] = val;
+    if (hostTheme) {
+      payload[key] = val;
+    }
   }
   return payload;
 }
@@ -135,10 +139,10 @@ export function resolveBridgeScriptUrl(
 /** Escape a string for a double-quoted HTML attribute value. */
 function escapeAttribute(value: string): string {
   return value
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 /**
@@ -203,7 +207,7 @@ const META_CSP_RE =
   /<meta\s[^>]*http-equiv\s*=\s*["']?\s*content-security-policy\s*["']?[^>]*\/?>/gi;
 
 export function neutralizeMetaCsp(rawHtml: string): string {
-  return rawHtml.replace(
+  return rawHtml.replaceAll(
     META_CSP_RE,
     "<!-- plannotator: meta CSP removed for annotation -->"
   );

@@ -3,8 +3,10 @@ import {
   indexQuestionBlocks,
   questionAnswerAnnotationId,
   questionStatus,
-  type QuestionKind,
-  type QuestionStatus,
+} from "@plannotator/shared/question-block";
+import type {
+  QuestionKind,
+  QuestionStatus,
 } from "@plannotator/shared/question-block";
 /**
  * Phase-1 WebMCP catalog for plan review and every annotate surface:
@@ -23,11 +25,8 @@ import {
  * unit-testable with a fake adapter and no DOM, and a host can build the
  * same adapter over its own document state.
  */
-import {
-  AnnotationType,
-  type Annotation,
-  type Block,
-} from "@plannotator/ui/types";
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation, Block } from "@plannotator/ui/types";
 import { generateId } from "@plannotator/ui/utils/generate-id";
 import { collectQuestionAnswers } from "@plannotator/ui/utils/question-answers";
 import {
@@ -39,13 +38,15 @@ import {
   fail,
   isAgentAnnotation,
   ok,
-  type DocumentSurface,
-  type Nudge,
-  type NudgeSnapshot,
-  type OtherDocumentActivity,
-  type ToolError,
-  type ToolSpec,
-  type ToolsetHooks,
+} from "@plannotator/ui/webmcp";
+import type {
+  DocumentSurface,
+  Nudge,
+  NudgeSnapshot,
+  OtherDocumentActivity,
+  ToolError,
+  ToolSpec,
+  ToolsetHooks,
 } from "@plannotator/ui/webmcp";
 
 import {
@@ -61,8 +62,8 @@ import {
   sectionForBlock,
   sectionSlice,
   windowText,
-  type OutlineEntry,
 } from "./document-text";
+import type { OutlineEntry } from "./document-text";
 
 // ---------------------------------------------------------------------------
 // Adapter contract
@@ -128,7 +129,7 @@ export interface DocumentToolAdapter {
   /** Documents other than the open one that the session knows (cache, file browser). */
   getSiblingDocuments(): SiblingDocument[];
   /** Folder sessions: every document in the tree (paths the file browser shows). */
-  listDocuments?(): Array<{ path: string; title?: string }>;
+  listDocuments?(): { path: string; title?: string }[];
   getComposer(): { open: boolean; section?: string };
   /** Mutations resolve false when the document is not the open one and the host cannot write to it. */
   addAnnotation(annotation: Annotation, path: string | null): boolean;
@@ -186,12 +187,12 @@ export interface QuestionView {
   prompt: string;
   context?: string;
   section: { id: string; title: string } | null;
-  options: Array<{
+  options: {
     label: string;
     description?: string;
     recommended: boolean;
     settled: boolean;
-  }>;
+  }[];
   /** Recommended choice labels (the `Recommended:` line). */
   recommended: string[];
   /** A `Recommended:` text that names no choice: the suggested answer. */
@@ -287,7 +288,9 @@ export class DocumentToolState {
     this.requests.set(rid, created);
     while (this.requests.size > MAX_REMEMBERED_REQUESTS) {
       const oldest = this.requests.keys().next().value;
-      if (oldest === undefined) break;
+      if (oldest === undefined) {
+        break;
+      }
       this.requests.delete(oldest);
     }
   }
@@ -320,8 +323,12 @@ function isoTime(ms: number | undefined, fallback: number): string {
 }
 
 function kindOf(annotation: Annotation): AnnotationView["kind"] {
-  if (annotation.type === AnnotationType.DELETION) return "deletion";
-  if (annotation.type === AnnotationType.GLOBAL_COMMENT) return "note";
+  if (annotation.type === AnnotationType.DELETION) {
+    return "deletion";
+  }
+  if (annotation.type === AnnotationType.GLOBAL_COMMENT) {
+    return "note";
+  }
   return "comment";
 }
 
@@ -337,8 +344,12 @@ function sortByDocumentOrder(
     const ib = b.blockId
       ? (order.get(b.blockId) ?? Number.MAX_SAFE_INTEGER)
       : -1;
-    if (ia !== ib) return ia - ib;
-    if (a.startOffset !== b.startOffset) return a.startOffset - b.startOffset;
+    if (ia !== ib) {
+      return ia - ib;
+    }
+    if (a.startOffset !== b.startOffset) {
+      return a.startOffset - b.startOffset;
+    }
     return a.createdA - b.createdA;
   });
 }
@@ -380,11 +391,17 @@ function viewOf(
     inReplyTo: annotation.inReplyTo ?? null,
     replies: all.filter((a) => a.inReplyTo === annotation.id).map((a) => a.id),
   };
-  if (capped.truncated) view.truncated = true;
-  if (annotation.pageUrl) view.pageUrl = annotation.pageUrl;
+  if (capped.truncated) {
+    view.truncated = true;
+  }
+  if (annotation.pageUrl) {
+    view.pageUrl = annotation.pageUrl;
+  }
   if (annotation.questionAnswer != null) {
     const answerKey = collectQuestionAnswers([annotation]).keys().next().value;
-    if (answerKey) view.answersQuestion = answerKey;
+    if (answerKey) {
+      view.answersQuestion = answerKey;
+    }
   }
   return view;
 }
@@ -403,7 +420,9 @@ export function questionViews(
   );
   const answerView = (key: string): QuestionView["answer"] | undefined => {
     const stored = answers.get(key);
-    if (!stored) return undefined;
+    if (!stored) {
+      return undefined;
+    }
     // An answer quoting an older label of a choice reads as that choice.
     const question = questionsByKey.get(key);
     const a = question ? canonicalQuestionAnswer(question, stored) : stored;
@@ -442,7 +461,9 @@ export function questionViews(
     };
   });
   for (const a of answers.values()) {
-    if (seen.has(a.key)) continue;
+    if (seen.has(a.key)) {
+      continue;
+    }
     out.push({
       q: null,
       key: a.key,
@@ -468,7 +489,9 @@ function trackerFor(
   path: string | null,
   openPath: string | null
 ): AnnotationChangeTracker {
-  if (path === null || path === openPath) return state.main;
+  if (path === null || path === openPath) {
+    return state.main;
+  }
   return state.siblings.forPath(path);
 }
 
@@ -566,14 +589,14 @@ export function buildDocumentHooks(
 // Tools
 // ---------------------------------------------------------------------------
 
-type ReadInput = {
+interface ReadInput {
   path?: string;
   section?: string;
   offset?: number;
   maxChars?: number;
   since?: string | number;
-  include?: Array<"text" | "annotations" | "outline" | "questions">;
-};
+  include?: ("text" | "annotations" | "outline" | "questions")[];
+}
 
 const PATH_PARAM = {
   type: "string",
@@ -586,17 +609,20 @@ export function buildDocumentTools(
   adapter: DocumentToolAdapter,
   state: DocumentToolState,
   options: DocumentToolsetOptions
-): ToolSpec<never, unknown>[] {
+): ToolSpec<never>[] {
   const { toolName } = options;
-  const now = state.now;
+  const { now } = state;
 
-  type Target = {
+  interface Target {
     snapshot: DocumentSnapshot;
     path: string | null;
     tracker: AnnotationChangeTracker;
     isOpen: boolean;
-  };
-  type Missing = { ok: false; error: ToolError };
+  }
+  interface Missing {
+    ok: false;
+    error: ToolError;
+  }
   const resolveTarget = async (
     path: string | undefined
   ): Promise<Target | Missing> => {
@@ -650,7 +676,7 @@ export function buildDocumentTools(
         maxChars: {
           type: "integer",
           minimum: 200,
-          maximum: 200000,
+          maximum: 200_000,
           description:
             "Text budget; cut at a block boundary, nextOffset continues. Default 16000.",
         },
@@ -676,7 +702,9 @@ export function buildDocumentTools(
     execute: async (input) => {
       syncTrackers(adapter, state);
       const target = await resolveTarget(input.path);
-      if ("ok" in target) return target;
+      if ("ok" in target) {
+        return target;
+      }
       const { snapshot, tracker, isOpen } = target;
       const session = adapter.getSession();
       const include = new Set(
@@ -690,7 +718,9 @@ export function buildDocumentTools(
         (isOpen
           ? state.main.watermark
           : (state.siblingRead.get(target.path ?? "") ?? 0));
-      if (isOpen && explicitSince !== null) state.current.since = explicitSince;
+      if (isOpen && explicitSince !== null) {
+        state.current.since = explicitSince;
+      }
 
       const outline = buildOutline(snapshot.blocks, snapshot.annotations);
       let text: string | null = null;
@@ -706,14 +736,17 @@ export function buildDocumentTools(
         const sectionArgs: Record<string, unknown> = {};
         if (input.section) {
           const section = findSection(outline, input.section);
-          if (!section)
+          if (!section) {
             return fail("not_found", "no section with that id", {
               hint: "Use an id from outline.",
             });
+          }
           source = sectionSlice(snapshot.text, snapshot.blocks, section).text;
           sectionArgs.section = section.id;
         }
-        if (input.path && !isOpen) sectionArgs.path = input.path;
+        if (input.path && !isOpen) {
+          sectionArgs.path = input.path;
+        }
         const window = windowText(
           source,
           input.section ? [] : snapshot.blocks,
@@ -781,8 +814,9 @@ export function buildDocumentTools(
           composerOpen: doc.composerOpen,
         }));
 
-      if (!isOpen && target.path)
+      if (!isOpen && target.path) {
         state.siblingRead.set(target.path, tracker.seq);
+      }
 
       const data = {
         session: {
@@ -842,7 +876,7 @@ export function buildDocumentTools(
               text: {
                 type: "string",
                 minLength: 1,
-                maxLength: 20000,
+                maxLength: 20_000,
                 description:
                   "The comment. Markdown is rendered the same way as in the panel.",
               },
@@ -886,7 +920,7 @@ export function buildDocumentTools(
       const results: AddCommentResult[] = [];
       let created = 0;
       for (let index = 0; index < input.comments.length; index++) {
-        const item = input.comments[index]!;
+        const item = input.comments[index];
         const rid = item.requestId;
         if (rid && state.requests.has(rid)) {
           const seen = state.requests.get(rid)!;
@@ -1024,7 +1058,7 @@ export function buildDocumentTools(
             verified = false;
           } else if (session.surface === "html" && snapshot.html) {
             const plain = htmlToPlainText(snapshot.html);
-            const needle = item.quote.trim().replace(/\s+/g, " ");
+            const needle = item.quote.trim().replaceAll(/\s+/g, " ");
             if (!plain.includes(needle)) {
               results.push({
                 ok: false,
@@ -1071,7 +1105,7 @@ export function buildDocumentTools(
               });
               continue;
             }
-            const match = resolution.match;
+            const { match } = resolution;
             annotation = {
               ...base,
               type: AnnotationType.COMMENT,
@@ -1122,8 +1156,9 @@ export function buildDocumentTools(
         // list) so the returned view carries the new seq and the response's
         // nudges reflect the mutation.
         syncTrackers(adapter, state);
-        if (rid)
+        if (rid) {
           state.rememberRequest(rid, { id: annotation.id, path, anchoredBy });
+        }
         created += 1;
         const all = [...snapshot.annotations, annotation];
         const result: AddCommentResult = {
@@ -1140,7 +1175,9 @@ export function buildDocumentTools(
           ),
           anchoredBy,
         };
-        if (!verified) result.verified = false;
+        if (!verified) {
+          result.verified = false;
+        }
         results.push(result);
       }
       return ok({ results, created });
@@ -1164,7 +1201,7 @@ export function buildDocumentTools(
         text: {
           type: "string",
           minLength: 1,
-          maxLength: 20000,
+          maxLength: 20_000,
           description: "The new comment text.",
         },
         path: PATH_PARAM,
@@ -1173,17 +1210,22 @@ export function buildDocumentTools(
     execute: async (input) => {
       syncTrackers(adapter, state);
       const target = await resolveTarget(input.path);
-      if ("ok" in target) return target;
+      if ("ok" in target) {
+        return target;
+      }
       const { snapshot, path, tracker } = target;
       const existing = snapshot.annotations.find((a) => a.id === input.id);
-      if (!existing) return fail("not_found", "no comment with that id");
+      if (!existing) {
+        return fail("not_found", "no comment with that id");
+      }
       // Ownership is the tracker's claim from this session, not the `source`
       // stamp: the external-annotations API accepts any source, so a stamp
       // alone would let another tool's findings become agent-editable.
-      if (!tracker.isOwn(existing.id))
+      if (!tracker.isOwn(existing.id)) {
         return fail("forbidden", "only comments you created can be changed", {
           hint: NOT_OWNED_HINT,
         });
+      }
       if (!adapter.updateAnnotation(input.id, { text: input.text }, path)) {
         return fail(
           "not_available",
@@ -1236,11 +1278,13 @@ export function buildDocumentTools(
     execute: async (input) => {
       syncTrackers(adapter, state);
       const target = await resolveTarget(input.path);
-      if ("ok" in target) return target;
+      if ("ok" in target) {
+        return target;
+      }
       const { snapshot, path, tracker } = target;
       const results = input.ids.map((id) => {
         const existing = snapshot.annotations.find((a) => a.id === id);
-        if (!existing)
+        if (!existing) {
           return {
             id,
             ok: false as const,
@@ -1249,7 +1293,8 @@ export function buildDocumentTools(
               message: "no comment with that id",
             },
           };
-        if (!tracker.isOwn(existing.id))
+        }
+        if (!tracker.isOwn(existing.id)) {
           return {
             id,
             ok: false as const,
@@ -1259,6 +1304,7 @@ export function buildDocumentTools(
               hint: NOT_OWNED_HINT,
             },
           };
+        }
         if (!adapter.removeAnnotation(id, path)) {
           return {
             id,
@@ -1307,8 +1353,9 @@ export function buildDocumentTools(
       },
     },
     execute: async (input) => {
-      if (!input.annotationId && !input.section)
+      if (!input.annotationId && !input.section) {
         return fail("invalid_input", "pass annotationId or section");
+      }
       syncTrackers(adapter, state);
       const open = adapter.getDocument();
       const navigated = !!input.path && input.path !== open.path;
@@ -1317,7 +1364,9 @@ export function buildDocumentTools(
           input.annotationId,
           navigated ? input.path! : null
         );
-        if (!revealed) return fail("not_found", "no comment with that id");
+        if (!revealed) {
+          return fail("not_found", "no comment with that id");
+        }
         return ok({
           revealed: "annotation",
           navigated,
@@ -1325,18 +1374,24 @@ export function buildDocumentTools(
         });
       }
       const target = await resolveTarget(input.path);
-      if ("ok" in target) return target;
+      if ("ok" in target) {
+        return target;
+      }
       const outline = buildOutline(
         target.snapshot.blocks,
         target.snapshot.annotations
       );
       const section = findSection(outline, input.section!);
-      if (!section) return fail("not_found", "no section with that id");
+      if (!section) {
+        return fail("not_found", "no section with that id");
+      }
       const revealed = await adapter.revealSection(
         section.blockId,
         navigated ? input.path! : null
       );
-      if (!revealed) return fail("not_found", "the section is not on screen");
+      if (!revealed) {
+        return fail("not_found", "the section is not on screen");
+      }
       return ok({
         revealed: "section",
         navigated,
@@ -1393,12 +1448,17 @@ export function buildDocumentTools(
         adapter.getSiblingDocuments().map((s) => [s.path, s] as const)
       );
       const known = new Map<string, { path: string; title?: string }>();
-      for (const entry of adapter.listDocuments?.() ?? [])
+      for (const entry of adapter.listDocuments?.() ?? []) {
         known.set(entry.path, entry);
-      for (const [path, sibling] of siblings)
-        if (!known.has(path)) known.set(path, { path, title: sibling.title });
-      if (open.path && !known.has(open.path))
+      }
+      for (const [path, sibling] of siblings) {
+        if (!known.has(path)) {
+          known.set(path, { path, title: sibling.title });
+        }
+      }
+      if (open.path && !known.has(open.path)) {
         known.set(open.path, { path: open.path });
+      }
       const filter = input.filter?.trim().toLowerCase();
       const documents = [...known.values()]
         .filter(
@@ -1436,21 +1496,14 @@ export function buildDocumentTools(
     },
   });
 
-  const tools: ToolSpec<never, unknown>[] = [
-    readDocument as ToolSpec<never, unknown>,
-  ];
+  const tools: ToolSpec<never>[] = [readDocument];
   if (options.writable) {
-    tools.push(
-      addComments as ToolSpec<never, unknown>,
-      updateComment as ToolSpec<never, unknown>,
-      removeComments as ToolSpec<never, unknown>
-    );
+    tools.push(addComments, updateComment, removeComments);
   }
-  tools.push(
-    reveal as ToolSpec<never, unknown>,
-    nudgeUser as ToolSpec<never, unknown>
-  );
-  if (options.folder) tools.push(listDocuments as ToolSpec<never, unknown>);
+  tools.push(reveal, nudgeUser);
+  if (options.folder) {
+    tools.push(listDocuments);
+  }
   return tools;
 }
 

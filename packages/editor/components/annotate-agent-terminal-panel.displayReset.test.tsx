@@ -2,13 +2,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { AnnotateAgentTerminalSide } from "@plannotator/ui/utils/annotate-agent-terminal";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   AgentTerminalDisplayPopover,
   DEFAULT_DISPLAY_SETTINGS,
-  type AgentTerminalDisplaySettings,
 } from "./annotate-agent-terminal-panel";
+import type { AgentTerminalDisplaySettings } from "./annotate-agent-terminal-panel";
 
 /**
  * The Display popover's reset button (DOM-gated).
@@ -27,11 +28,15 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 const NON_DEFAULT_SETTINGS: AgentTerminalDisplaySettings = {
@@ -47,7 +52,7 @@ async function mountPopover(options: {
   onSideChange: (side: AnnotateAgentTerminalSide) => void;
 }): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(
@@ -66,13 +71,15 @@ function resetButton(): HTMLButtonElement {
   const button = document.querySelector<HTMLButtonElement>(
     'button[aria-label="Reset terminal display settings"]'
   );
-  if (!button) throw new Error("reset button missing (popover did not open)");
+  if (!button) {
+    throw new Error("reset button missing (popover did not open)");
+  }
   return button;
 }
 
 describe.if(hasDom)("agent terminal Display popover reset", () => {
   test("reset restores the display defaults and leaves the side/placement untouched", async () => {
-    const changes: Array<Partial<AgentTerminalDisplaySettings>> = [];
+    const changes: Partial<AgentTerminalDisplaySettings>[] = [];
     const sideChanges: AnnotateAgentTerminalSide[] = [];
     await mountPopover({
       side: "right",
@@ -80,7 +87,9 @@ describe.if(hasDom)("agent terminal Display popover reset", () => {
       onSideChange: (side) => sideChanges.push(side),
     });
 
-    await act(async () => resetButton().click());
+    await act(async () => {
+      resetButton().click();
+    });
 
     // Display settings reset to the defaults through the panel's one
     // sanitized update path...
@@ -98,11 +107,15 @@ describe.if(hasDom)("agent terminal Display popover reset", () => {
       onSideChange: (side) => sideChanges.push(side),
     });
 
-    const rightOption = Array.from(document.querySelectorAll("button")).find(
+    const rightOption = [...document.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "Right"
     );
-    if (!rightOption) throw new Error('Position "Right" option missing');
-    await act(async () => rightOption.click());
+    if (!rightOption) {
+      throw new Error('Position "Right" option missing');
+    }
+    await act(async () => {
+      rightOption.click();
+    });
 
     expect(sideChanges).toEqual(["right"]);
   });

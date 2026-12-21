@@ -70,8 +70,8 @@ import {
   removeStubbedHtml,
   stubBuiltHtml,
   worldEnv,
-  type InboxWorld,
 } from "../../../tests/helpers/inbox-world";
+import type { InboxWorld } from "../../../tests/helpers/inbox-world";
 import { fcmMessage } from "../src/fcm";
 
 type Json = Record<string, any>;
@@ -95,11 +95,14 @@ async function until<T>(
   const end = Date.now() + ms;
   for (;;) {
     const value = await read();
-    if (ok(value)) return value;
-    if (Date.now() > end)
+    if (ok(value)) {
+      return value;
+    }
+    if (Date.now() > end) {
       throw new Error(
         `timed out waiting for ${what}: ${JSON.stringify(value)}`
       );
+    }
     await sleep(100);
   }
 }
@@ -110,7 +113,7 @@ function freePort(): number {
     port: 0,
     socket: { data() {} },
   });
-  const port = server.port;
+  const { port } = server;
   server.stop(true);
   return port;
 }
@@ -140,20 +143,23 @@ async function verifyJwt(
   publicKey: CryptoKey
 ): Promise<boolean> {
   const jwt = /^bearer (.+)$/.exec(authorization ?? "")?.[1];
-  if (!jwt) return false;
+  if (!jwt) {
+    return false;
+  }
   const [header, claims, signature] = jwt.split(".");
-  const parsed = JSON.parse(Buffer.from(header!, "base64url").toString());
-  const payload = JSON.parse(Buffer.from(claims!, "base64url").toString());
+  const parsed = JSON.parse(Buffer.from(header, "base64url").toString());
+  const payload = JSON.parse(Buffer.from(claims, "base64url").toString());
   if (
     parsed.alg !== "ES256" ||
     parsed.kid !== "KEY0000000" ||
     payload.iss !== "TEAM000000"
-  )
+  ) {
     return false;
-  return crypto.subtle.verify(
+  }
+  return await crypto.subtle.verify(
     { name: "ECDSA", hash: "SHA-256" },
     publicKey,
-    Buffer.from(signature!, "base64url"),
+    Buffer.from(signature, "base64url"),
     new TextEncoder().encode(`${header}.${claims}`)
   );
 }
@@ -175,7 +181,7 @@ function fakeApns(
       if (!jwtValid) {
         stream.respond({ ":status": 403 });
         stream.end(JSON.stringify({ reason: "InvalidProviderToken" }));
-      } else if (flat[":path"]!.startsWith("/3/device/4100")) {
+      } else if (flat[":path"].startsWith("/3/device/4100")) {
         stream.respond({ ":status": 410 });
         stream.end(
           JSON.stringify({ reason: "Unregistered", timestamp: Date.now() })
@@ -187,13 +193,13 @@ function fakeApns(
     });
   });
   return new Promise((ready) =>
-    server.listen(0, "127.0.0.1", () =>
+    server.listen(0, "127.0.0.1", () => {
       ready({
         port: (server.address() as { port: number }).port,
         pushes,
         close: () => server.close(),
-      })
-    )
+      });
+    })
   );
 }
 
@@ -259,12 +265,12 @@ async function fakeGoogle(publicKey: CryptoKey) {
       let parsed = { header: {} as Json, claims: {} as Json, valid: false };
       try {
         parsed = {
-          header: JSON.parse(Buffer.from(header!, "base64url").toString()),
-          claims: JSON.parse(Buffer.from(claims!, "base64url").toString()),
+          header: JSON.parse(Buffer.from(header, "base64url").toString()),
+          claims: JSON.parse(Buffer.from(claims, "base64url").toString()),
           valid: await crypto.subtle.verify(
             "RSASSA-PKCS1-v1_5",
             publicKey,
-            Buffer.from(signature!, "base64url"),
+            Buffer.from(signature, "base64url"),
             new TextEncoder().encode(`${header}.${claims}`)
           ),
         };
@@ -287,7 +293,7 @@ async function fakeGoogle(publicKey: CryptoKey) {
         c.scope === "https://www.googleapis.com/auth/firebase.messaging" &&
         c.aud === "https://oauth2.googleapis.com/token" &&
         c.exp - c.iat === 3600;
-      if (!ok)
+      if (!ok) {
         return Response.json(
           {
             error: "invalid_grant",
@@ -295,6 +301,7 @@ async function fakeGoogle(publicKey: CryptoKey) {
           },
           { status: 400 }
         );
+      }
       const token = `ya29.proof-${++mintedCount}`;
       minted.add(token);
       return Response.json({
@@ -333,21 +340,25 @@ async function fakeGoogle(publicKey: CryptoKey) {
       if (
         req.method !== "POST" ||
         path !== `/v1/projects/${FCM_PROJECT}/messages:send`
-      )
+      ) {
         return Response.json(
           { error: { code: 404, status: "NOT_FOUND" } },
           { status: 404 }
         );
-      if (!minted.has(authorization.replace(/^Bearer /, "")))
+      }
+      if (!minted.has(authorization.replace(/^Bearer /, ""))) {
         return Response.json(
           { error: { code: 401, status: "UNAUTHENTICATED" } },
           { status: 401 }
         );
+      }
       const token = String(body.message?.token ?? "");
-      if (token.startsWith("fcm-gone"))
+      if (token.startsWith("fcm-gone")) {
         return fcmError(404, "NOT_FOUND", "UNREGISTERED");
-      if (token.startsWith("fcm-down"))
+      }
+      if (token.startsWith("fcm-down")) {
         return fcmError(503, "UNAVAILABLE", "UNAVAILABLE");
+      }
       return Response.json({
         name: `projects/${FCM_PROJECT}/messages/0:${sent.length}`,
       });
@@ -380,9 +391,15 @@ async function helloOf(
   );
   try {
     return await new Promise<Json>((done, fail) => {
-      socket.onmessage = (event) => done(JSON.parse(String(event.data)));
-      socket.onerror = () => fail(new Error("the socket failed"));
-      setTimeout(() => fail(new Error("no hello")), 10_000);
+      socket.onmessage = (event) => {
+        done(JSON.parse(String(event.data)));
+      };
+      socket.onerror = () => {
+        fail(new Error("the socket failed"));
+      };
+      setTimeout(() => {
+        fail(new Error("no hello"));
+      }, 10_000);
     });
   } finally {
     socket.close();
@@ -407,7 +424,9 @@ async function startRelay(
   const port = freePort();
   const persist = join(relayDir, ".wrangler", `proof-${name}`);
   // `keep`: start again on the storage a stopped relay left (a mailbox made by an older schema).
-  if (!options.keep) rmSync(persist, { recursive: true, force: true });
+  if (!options.keep) {
+    rmSync(persist, { recursive: true, force: true });
+  }
   mkdirSync(persist, { recursive: true });
   // The throwaway key lives in this env file for the run only (.wrangler/ is not committed), never on a command line.
   const envFile = join(persist, "relay.env");
@@ -448,8 +467,9 @@ async function startRelay(
   );
   for (const stream of [child.stdout, child.stderr]) {
     void (async () => {
-      for await (const chunk of stream)
+      for await (const chunk of stream) {
         output += new TextDecoder().decode(chunk);
+      }
     })();
   }
   const url = `http://127.0.0.1:${port}`;
@@ -496,13 +516,17 @@ function readMailbox(
       const name = db.query("SELECT name FROM __miniflare_do_name").get() as {
         name: string;
       } | null;
-      if (name?.name !== mailboxId) continue;
+      if (name?.name !== mailboxId) {
+        continue;
+      }
       const tables = (
         db
           .query("SELECT name FROM sqlite_master WHERE type = 'table'")
           .all() as { name: string }[]
       ).map((t) => t.name);
-      if (!tables.includes("mailbox")) return { mailbox: null, devices: [] };
+      if (!tables.includes("mailbox")) {
+        return { mailbox: null, devices: [] };
+      }
       return {
         mailbox: db.query("SELECT * FROM mailbox").get() as Json,
         devices: db.query("SELECT * FROM devices ORDER BY id").all() as Json[],
@@ -522,7 +546,9 @@ function dumpMailbox(relay: Relay, mailboxId: string): Json {
       const name = db.query("SELECT name FROM __miniflare_do_name").get() as {
         name: string;
       } | null;
-      if (name?.name !== mailboxId) continue;
+      if (name?.name !== mailboxId) {
+        continue;
+      }
       const tables = (
         db
           .query(
@@ -548,7 +574,7 @@ function storageBytes(relay: Relay): Buffer {
 
 function holds(bytes: Buffer, text: string): boolean {
   return (
-    bytes.includes(Buffer.from(text, "utf8")) ||
+    bytes.includes(Buffer.from(text, "utf-8")) ||
     bytes.includes(Buffer.from(text, "utf16le"))
   );
 }
@@ -604,13 +630,14 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       [join(w.bin, "plannotator"), "inbox", "--background"],
       { env, cwd: w.root }
     );
-    if (run.exitCode !== 0)
+    if (run.exitCode !== 0) {
       throw new Error(`inbox --background failed: ${run.stderr.toString()}`);
+    }
     base = `http://127.0.0.1:${registry(w).port}`;
   };
 
   const inboxLog = () =>
-    readFileSync(join(w.dataDir, "inbox", "inbox.log"), "utf8");
+    readFileSync(join(w.dataDir, "inbox", "inbox.log"), "utf-8");
 
   /** The window makes an offer; the phone redeems its QR secret at the device door. */
   const pair = async (name: string) => {
@@ -620,7 +647,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     const offer = (await (
       await win("/api/inbox/pairing", { serverSession: health.serverSession })
     ).json()) as Json;
-    const secret = /[?&]secret=([A-Za-z0-9_-]+)/.exec(offer.link)![1]!;
+    const secret = /[?&]secret=([A-Za-z0-9_-]+)/.exec(offer.link)![1];
     const answer = await fetch(`${base}/api/inbox/device/pair`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -681,7 +708,9 @@ describe("the relay with an Inbox, under wrangler dev", () => {
 
   afterAll(async () => {
     await agent?.close().catch(() => {});
-    if (w) await destroyInboxWorld(w);
+    if (w) {
+      await destroyInboxWorld(w);
+    }
     removeStubbedHtml(stubs);
     relay?.stop();
     apple?.close();
@@ -692,7 +721,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     phone = paired.phone;
     const file = join(w.dataDir, "inbox", "relay.json");
     expect(statSync(file).mode & 0o777).toBe(0o600);
-    const kept = JSON.parse(readFileSync(file, "utf8"));
+    const kept = JSON.parse(readFileSync(file, "utf-8"));
     expect(Object.keys(kept).sort()).toEqual([
       "mailbox_id",
       "secret",
@@ -742,7 +771,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ device_id: phone.id });
     expect(readMailbox(relay, mailbox.mailbox_id).devices).toEqual(before);
-    expect(before[0]!.apns_token).toBe(TOKEN_OK);
+    expect(before[0].apns_token).toBe(TOKEN_OK);
 
     const wrong = await atRelay(
       "PUT",
@@ -777,7 +806,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       });
       expect(probe.status).toBe(404);
     }
-    expect(readMailbox(relay, mailbox.mailbox_id).mailbox).toEqual(before!);
+    expect(readMailbox(relay, mailbox.mailbox_id).mailbox).toEqual(before);
     expect(readMailbox(relay, "mbx_QQQQQQQQQQQQQQQQQQQQQQ").mailbox).toBeNull();
     const push = await atRelay(
       "POST",
@@ -812,7 +841,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       (d) => d.carriage === false,
       "carriage off"
     );
-    expect(readMailbox(relay, mailbox.mailbox_id).devices[0]!.carriage).toBe(0);
+    expect(readMailbox(relay, mailbox.mailbox_id).devices[0].carriage).toBe(0);
     expect(
       (
         await atRelay("PUT", `/devices/${phone.id}/carriage`, {
@@ -865,7 +894,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     );
     await sleep(1000);
     expect(apple.pushes.length).toBe(1);
-    const push = apple.pushes[0]!;
+    const push = apple.pushes[0];
     expect(push.jwtValid).toBe(true);
     expect(push.headers).toMatchObject({
       ":method": "POST",
@@ -931,10 +960,10 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     );
     expect(
       JSON.parse(
-        await decryptWithKey(JSON.parse(apple.pushes[0]!.body).e, phone.key)
+        await decryptWithKey(JSON.parse(apple.pushes[0].body).e, phone.key)
       ).question
     ).toBeNull();
-    expect(apple.pushes[0]!.headers["apns-collapse-id"]).toBe(
+    expect(apple.pushes[0].headers["apns-collapse-id"]).toBe(
       collapseOf(two.thread_id)
     );
 
@@ -958,7 +987,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     expect(apple.pushes.length).toBe(2);
     expect(
       JSON.parse(
-        await decryptWithKey(JSON.parse(apple.pushes[1]!.body).e, phone.key)
+        await decryptWithKey(JSON.parse(apple.pushes[1].body).e, phone.key)
       ).thread_id
     ).toBe(guided.thread_id);
   });
@@ -985,9 +1014,9 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       (n) => n === 1,
       "one push"
     );
-    expect(Buffer.byteLength(apple.pushes[0]!.body)).toBeLessThanOrEqual(4096);
+    expect(Buffer.byteLength(apple.pushes[0].body)).toBeLessThanOrEqual(4096);
     const summary = JSON.parse(
-      await decryptWithKey(JSON.parse(apple.pushes[0]!.body).e, phone.key)
+      await decryptWithKey(JSON.parse(apple.pushes[0].body).e, phone.key)
     );
     expect(summary.question).toMatchObject({
       prompt: "Run the long suite?",
@@ -1068,7 +1097,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       "the push Apple refuses"
     );
     await until(
-      () => readMailbox(relay, mailbox.mailbox_id).devices[0]!.apns_token,
+      () => readMailbox(relay, mailbox.mailbox_id).devices[0].apns_token,
       (t) => t === null,
       "the token deleted"
     );
@@ -1194,13 +1223,16 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     Buffer.alloc(1_400_000, 7),
   ]);
 
-  const say = (line: string) => w.proof(line);
+  const say = (line: string) => {
+    w.proof(line);
+  };
   const record = (name: string, value: unknown) => {
-    if (proofDir)
+    if (proofDir) {
       writeFileSync(
         join(proofDir, name),
         `${JSON.stringify(value, null, 2)}\n`
       );
+    }
   };
 
   const win = (path: string, body?: unknown) =>
@@ -1237,13 +1269,14 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       [join(w.bin, "plannotator"), "inbox", "--background"],
       { env, cwd: w.root }
     );
-    if (run.exitCode !== 0)
+    if (run.exitCode !== 0) {
       throw new Error(`inbox --background failed: ${run.stderr.toString()}`);
+    }
     base = `http://127.0.0.1:${registry(w).port}`;
   };
 
   const inboxLog = () =>
-    readFileSync(join(w.dataDir, "inbox", "inbox.log"), "utf8");
+    readFileSync(join(w.dataDir, "inbox", "inbox.log"), "utf-8");
 
   const pair = async (name: string): Promise<Phone> => {
     const health = (await (
@@ -1252,7 +1285,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     const offer = (await (
       await win("/api/inbox/pairing", { serverSession: health.serverSession })
     ).json()) as Json;
-    const secret = /[?&]secret=([A-Za-z0-9_-]+)/.exec(offer.link)![1]!;
+    const secret = /[?&]secret=([A-Za-z0-9_-]+)/.exec(offer.link)![1];
     const answer = await fetch(`${base}/api/inbox/device/pair`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1261,7 +1294,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     expect(answer.status).toBe(201);
     const body = (await answer.json()) as Json;
     mailbox ??= JSON.parse(
-      readFileSync(join(w.dataDir, "inbox", "relay.json"), "utf8")
+      readFileSync(join(w.dataDir, "inbox", "relay.json"), "utf-8")
     );
     return {
       id: body.device.id,
@@ -1343,7 +1376,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       status: found!.status as number,
       contentType: found!.content_type as string,
       bytes,
-      json: () => JSON.parse(bytes.toString("utf8")) as Json,
+      json: () => JSON.parse(bytes.toString("utf-8")) as Json,
     };
   };
 
@@ -1372,7 +1405,9 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     w = createInboxWorld("plannotator-relay-carriage-", "carriage", "R2", {
       phones: true,
     });
-    if (proofDir) mkdirSync(proofDir, { recursive: true });
+    if (proofDir) {
+      mkdirSync(proofDir, { recursive: true });
+    }
     env = {
       ...(process.env as Record<string, string>),
       ...worldEnv(w),
@@ -1409,7 +1444,9 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
 
   afterAll(async () => {
     await agent?.close().catch(() => {});
-    if (w) await destroyInboxWorld(w);
+    if (w) {
+      await destroyInboxWorld(w);
+    }
     removeStubbedHtml(stubs);
     relay?.stop();
   });
@@ -1476,8 +1513,9 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     expect(seqs).toEqual([...seqs].sort((x, y) => x - y));
     // Each record names the seq the previous one reached, so a phone notices a delayed or dropped item.
     const records = down.filter((item) => item.type === "record");
-    for (let i = 1; i < records.length; i++)
-      expect(records[i]!.after).toBe(records[i - 1]!.seq);
+    for (let i = 1; i < records.length; i++) {
+      expect(records[i].after).toBe(records[i - 1].seq);
+    }
     say(
       `down to the iPhone: ${down.length} record items (${[...new Set(down.map((item) => item.kind))].join(", ")}), seq ${seqs[0]} to ${seqs.at(-1)}`
     );
@@ -1500,8 +1538,9 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       a.relaySecret,
       a.token,
       mailbox.secret,
-    ])
+    ]) {
       expect(holds(bytes, value)).toBe(false);
+    }
     record("storage-1-items-held.json", dumpMailbox(relay, mailbox.mailbox_id));
   }, 60_000);
 
@@ -1683,7 +1722,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     ).json();
     const baseHref = /<base href="\/api\/html-assets\/([^/"]+)\//.exec(
       pageView.html
-    )![1]!;
+    )![1];
     const sun = await ask(a, "GET", `html-assets/${baseHref}/images/sun.png`);
     expect(sun.status).toBe(200);
     expect(sun.contentType).toBe("image/png");
@@ -1900,9 +1939,9 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
       (n) => n > 0,
       "news held for the iPhone"
     );
-    const cursor = (
-      (await (await fetch(`${base}/api/inbox/threads`)).json()) as Json
-    ).cursor;
+    const { cursor } = (await (
+      await fetch(`${base}/api/inbox/threads`)
+    ).json()) as Json;
     expect((await atRelay(a, "POST", "/ack", { cursor })).status).toBe(204);
     expect(rows("items").filter((row) => row.device_id === a.id)).toEqual([]);
 
@@ -2048,7 +2087,7 @@ describe("a relay without the APNs key or an FCM service account", () => {
         body: JSON.stringify(body),
       });
     const dev = "dev_00000000000000000000000001";
-    const row = () => readMailbox(relay, mailbox_id).devices[0]!;
+    const row = () => readMailbox(relay, mailbox_id).devices[0];
     const flags = async () =>
       ((await helloOf(relay.url, mailbox_id, secret)).devices as Json[]).map(
         (d) => ({ apns: d.apns, fcm: d.fcm })
@@ -2140,11 +2179,12 @@ describe("a relay without the APNs key or an FCM service account", () => {
       fcm_token: "fcm-ok:APA91bExample_token-1",
     });
     expect(await flags()).toEqual([{ apns: false, fcm: true }]);
-    for (let i = 0; i < 2; i++)
+    for (let i = 0; i < 2; i++) {
       expect(await push()).toEqual({
         status: 200,
         body: { sent: false, reason: "no_fcm_key" },
       });
+    }
     await until(
       relay.log,
       (log) => log.includes("no FCM service account"),
@@ -2257,7 +2297,7 @@ describe("a relay without the APNs key or an FCM service account", () => {
       db.close();
     }
     expect(
-      Object.keys(readMailbox(relay, tokenMailbox).devices[0]!)
+      Object.keys(readMailbox(relay, tokenMailbox).devices[0])
     ).not.toContain("fcm_token");
 
     relay = await startRelay("no-key", {}, { keep: true });
@@ -2327,7 +2367,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     });
 
   const inboxLog = () =>
-    readFileSync(join(w.dataDir, "inbox", "inbox.log"), "utf8");
+    readFileSync(join(w.dataDir, "inbox", "inbox.log"), "utf-8");
   const collapseOf = (threadId: string) =>
     createHmac("sha256", Buffer.from(phone.collapseKey, "base64url"))
       .update(threadId)
@@ -2389,8 +2429,9 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
       [join(w.bin, "plannotator"), "inbox", "--background"],
       { env, cwd: w.root }
     );
-    if (run.exitCode !== 0)
+    if (run.exitCode !== 0) {
       throw new Error(`inbox --background failed: ${run.stderr.toString()}`);
+    }
     base = `http://127.0.0.1:${registry(w).port}`;
     agent = await SimAgent.connect({
       binary: join(w.bin, "plannotator"),
@@ -2403,7 +2444,9 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
 
   afterAll(async () => {
     await agent?.close().catch(() => {});
-    if (w) await destroyInboxWorld(w);
+    if (w) {
+      await destroyInboxWorld(w);
+    }
     removeStubbedHtml(stubs);
     relay?.stop();
     google?.close();
@@ -2416,7 +2459,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     const offer = (await (
       await win("/api/inbox/pairing", { serverSession: health.serverSession })
     ).json()) as Json;
-    const secret = /[?&]secret=([A-Za-z0-9_-]+)/.exec(offer.link)![1]!;
+    const secret = /[?&]secret=([A-Za-z0-9_-]+)/.exec(offer.link)![1];
     const paired = await fetch(`${base}/api/inbox/device/pair`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2431,7 +2474,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
       ...(await deriveRelayKeys(body.secret, body.device.id)),
     };
     mailbox = JSON.parse(
-      readFileSync(join(w.dataDir, "inbox", "relay.json"), "utf8")
+      readFileSync(join(w.dataDir, "inbox", "relay.json"), "utf-8")
     );
     expect(
       (await atRelay("PUT", `/devices/${phone.id}/fcm`, { token: FCM_OK }))
@@ -2451,7 +2494,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     );
     await sleep(1000);
     expect(google.sent.length).toBe(1);
-    const message = google.sent[0]!;
+    const message = google.sent[0];
     expect(message.path).toBe(`/v1/projects/${FCM_PROJECT}/messages:send`);
     expect(message.authorization).toBe("Bearer ya29.proof-1");
     // Exactly the contract's body: data only, the envelope as `e`, high priority, the collapse id as the collapse key.
@@ -2505,12 +2548,12 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
       "the second FCM message"
     );
     expect(google.exchanges).toHaveLength(1);
-    expect(google.sent[1]!.authorization).toBe("Bearer ya29.proof-1");
-    expect(google.sent[1]!.body.message.android.collapse_key).toBe(
+    expect(google.sent[1].authorization).toBe("Bearer ya29.proof-1");
+    expect(google.sent[1].body.message.android.collapse_key).toBe(
       collapseOf(sent.thread_id)
     );
-    expect(google.sent[1]!.body.message.android.collapse_key).toBe(
-      google.sent[0]!.body.message.android.collapse_key
+    expect(google.sent[1].body.message.android.collapse_key).toBe(
+      google.sent[0].body.message.android.collapse_key
     );
   }, 60_000);
 
@@ -2526,7 +2569,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
       (n) => n === before + 1,
       "one FCM message"
     );
-    const e = google.sent[before]!.body.message.data.e as string;
+    const e = google.sent[before].body.message.data.e as string;
     const summary = JSON.parse(await decryptWithKey(e, phone.key));
     expect(summary.question).toMatchObject({
       prompt: "Run the long suite?",
@@ -2534,7 +2577,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     });
     // FCM counts the data payload (`{"e":"<envelope>"}`) against its 4096 bytes; the Inbox measures the APNs body around the same envelope.
     const data = Buffer.byteLength(
-      JSON.stringify(google.sent[before]!.body.message.data)
+      JSON.stringify(google.sent[before].body.message.data)
     );
     expect(data).toBeLessThan(Buffer.byteLength(apnsBody(e)));
     expect(Buffer.byteLength(apnsBody(e))).toBeLessThanOrEqual(4096);
@@ -2567,7 +2610,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     const before = google.sent.length;
     expect(await pushByHand()).toEqual({ status: 202, body: { sent: true } });
     expect(google.exchanges).toHaveLength(2);
-    expect(google.sent[before]!.authorization).toBe("Bearer ya29.proof-2");
+    expect(google.sent[before].authorization).toBe("Bearer ya29.proof-2");
   }, 30_000);
 
   test("a 5xx from FCM is 502 fcm_failed with FCM's status and errorCode, and keeps the token", async () => {
@@ -2750,9 +2793,9 @@ describe("FCM with a service account Google refuses", () => {
       refused,
     ]);
     expect(google.exchanges).toHaveLength(1);
-    expect(google.exchanges[0]!.valid).toBe(false);
+    expect(google.exchanges[0].valid).toBe(false);
     // Within the minute the refusal is answered from memory: Google is not asked again.
-    expect(await push(devs[0]!)).toEqual(refused);
+    expect(await push(devs[0])).toEqual(refused);
     expect(google.exchanges).toHaveLength(1);
     expect(google.sent).toEqual([]);
     expect(
@@ -2815,13 +2858,14 @@ describe("overrides that do not name a loopback host, and a private key that can
     };
     const android = "dev_00000000000000000000000000";
     const iphone = "dev_00000000000000000000000001";
-    for (const dev of [android, iphone])
+    for (const dev of [android, iphone]) {
       await at(
         "PUT",
         `/devices/${dev}`,
         { secret_sha256: sha256("phone"), cursor: 0 },
         secret
       );
+    }
     expect(
       (
         await at(
@@ -2911,8 +2955,9 @@ describe("a hostile server in Apple's place", () => {
       port: 0,
       socket: {
         data(socket) {
-          if ((socket.data as { answered?: boolean } | undefined)?.answered)
+          if ((socket.data as { answered?: boolean } | undefined)?.answered) {
             return;
+          }
           socket.data = { answered: true };
           socket.write(frame(4, 0, 0, new Uint8Array()));
           if (mode === "oversized") {
@@ -2922,8 +2967,9 @@ describe("a hostile server in Apple's place", () => {
             );
           } else if (mode === "flood") {
             socket.write(frame(1, 0x4, 1, new Uint8Array([0x8c]))); // :status 400, END_HEADERS
-            for (let i = 0; i < 64; i++)
+            for (let i = 0; i < 64; i++) {
               socket.write(frame(0, 0, 1, new Uint8Array(1000).fill(0x61)));
+            }
           } else {
             socket.write(
               frame(7, 0, 0, new Uint8Array([0, 0, 0, 1, 0, 0, 0, 0]))

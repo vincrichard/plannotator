@@ -85,19 +85,22 @@ export function readAgentFile(path: string): AgentFileRead {
   try {
     stat = statSync(target);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return { kind: "missing", path, target };
+    }
     return { kind: "refused", path, target, reason: describeFsError(error) };
   }
-  if (!stat.isFile())
+  if (!stat.isFile()) {
     return {
       kind: "refused",
       path,
       target,
       reason: "it is not a regular file",
     };
-  if (stat.size > AGENT_FILE_MAX_BYTES)
+  }
+  if (stat.size > AGENT_FILE_MAX_BYTES) {
     return { kind: "refused", path, target, reason: "it is larger than 1 MiB" };
+  }
   let bytes: Buffer;
   try {
     bytes = readFileSync(target);
@@ -116,7 +119,9 @@ export function readAgentFile(path: string): AgentFileRead {
     bytes[0] === 0xef &&
     bytes[1] === 0xbb &&
     bytes[2] === 0xbf;
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  if (text.charCodeAt(0) === 0xfe_ff) {
+    text = text.slice(1);
+  }
   return {
     kind: "file",
     path,
@@ -143,8 +148,8 @@ export function withBom(text: string, bom: boolean): string {
 
 /** `text` with LF line endings turned into the file's own (CRLF stays CRLF). */
 export function withLineEndings(text: string, crlf: boolean): string {
-  const lf = text.replace(/\r\n/g, "\n");
-  return crlf ? lf.replace(/\n/g, "\r\n") : lf;
+  const lf = text.replaceAll("\r\n", "\n");
+  return crlf ? lf.replaceAll("\n", "\r\n") : lf;
 }
 
 /**
@@ -158,7 +163,9 @@ export function writeAgentFileAtomic(
   mkdirParents = true
 ): void {
   const dir = dirname(target);
-  if (mkdirParents) mkdirSync(dir, { recursive: true });
+  if (mkdirParents) {
+    mkdirSync(dir, { recursive: true });
+  }
   const temp = join(dir, `.${randomBytes(6).toString("hex")}.plannotator.tmp`);
   try {
     writeFileSync(temp, text, { mode });
@@ -173,19 +180,31 @@ export function writeAgentFileAtomic(
 /** A short, plain reason for a file-system error. */
 export function describeFsError(error: unknown): string {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  if (code === "EACCES" || code === "EPERM") return "permission denied";
-  if (code === "EROFS") return "it is on a read-only disk";
-  if (code === "ENOSPC") return "the disk is full";
-  if (code === "EISDIR") return "it is a folder";
-  if (code === "ENOTDIR") return "a folder on its path is a file";
+  if (code === "EACCES" || code === "EPERM") {
+    return "permission denied";
+  }
+  if (code === "EROFS") {
+    return "it is on a read-only disk";
+  }
+  if (code === "ENOSPC") {
+    return "the disk is full";
+  }
+  if (code === "EISDIR") {
+    return "it is a folder";
+  }
+  if (code === "ENOTDIR") {
+    return "a folder on its path is a file";
+  }
   return error instanceof Error ? error.message : String(error);
 }
 
 /** The indentation a JSON file uses (its first indented line), two spaces by default. */
 export function jsonIndentOf(text: string): string | number {
-  const match = /\n([ \t]+)["}\]]/.exec(text.replace(/\r\n/g, "\n"));
-  if (!match) return 2;
-  return match[1]!.includes("\t") ? "\t" : match[1]!.length;
+  const match = /\n([ \t]+)["}\]]/.exec(text.replaceAll("\r\n", "\n"));
+  if (!match) {
+    return 2;
+  }
+  return match[1].includes("\t") ? "\t" : match[1].length;
 }
 
 /**
@@ -198,16 +217,20 @@ export function stripJsonComments(text: string): string {
   let out = "";
   let i = 0;
   while (i < text.length) {
-    const ch = text[i]!;
+    const ch = text[i];
     if (ch === '"') {
       let j = i + 1;
-      while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      while (j < text.length && text[j] !== '"') {
+        j += text[j] === "\\" ? 2 : 1;
+      }
       out += text.slice(i, j + 1);
       i = j + 1;
       continue;
     }
     if (ch === "/" && text[i + 1] === "/") {
-      while (i < text.length && text[i] !== "\n") i += 1;
+      while (i < text.length && text[i] !== "\n") {
+        i += 1;
+      }
       continue;
     }
     if (ch === "/" && text[i + 1] === "*") {
@@ -218,5 +241,5 @@ export function stripJsonComments(text: string): string {
     out += ch;
     i += 1;
   }
-  return out.replace(/,(\s*[}\]])/g, "$1");
+  return out.replaceAll(/,(\s*[}\]])/g, "$1");
 }

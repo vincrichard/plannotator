@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   GITBUTLER_WORKSPACE_DIFF,
   GitButlerContractError,
-  type ReviewGitButlerRuntime,
   detectGitButlerWorkspace,
   getGitButlerContext,
   getGitButlerContextRevision,
@@ -14,6 +13,7 @@ import {
   parseGitButlerStatus,
   runGitButlerDiff,
 } from "./gitbutler-core";
+import type { ReviewGitButlerRuntime } from "./gitbutler-core";
 import type { GitCommandOptions, GitCommandResult } from "./review-core";
 import { MAX_REVIEW_FILE_CONTENT_BYTES } from "./review-core";
 import {
@@ -166,9 +166,15 @@ function createRuntime(
           `:100644 100644 ${PATCH_OLD_OBJECT} ${PATCH_NEW_OBJECT} M\0file.txt\0`
         );
       }
-      if (commandArgs[0] === "diff") return commandResult(patch);
-      if (commandArgs[0] === "status") return commandResult();
-      if (commandArgs[0] === "ls-files") return commandResult();
+      if (commandArgs[0] === "diff") {
+        return commandResult(patch);
+      }
+      if (commandArgs[0] === "status") {
+        return commandResult();
+      }
+      if (commandArgs[0] === "ls-files") {
+        return commandResult();
+      }
       if (commandArgs[0] === "show") {
         const refPath = commandArgs.at(-1) ?? "";
         return commandResult(`content:${refPath}`);
@@ -244,9 +250,9 @@ describe("GitButler status contract", () => {
 
   test("accepts anonymous current-schema segments but omits unstable selectors", async () => {
     const anonymous = JSON.parse(statusJson()) as {
-      stacks: Array<{ branches: Array<{ name: string }> }>;
+      stacks: { branches: { name: string }[] }[];
     };
-    anonymous.stacks[0]!.branches[0]!.name = "";
+    anonymous.stacks[0].branches[0].name = "";
     expect(
       parseGitButlerStatus(JSON.stringify(anonymous)).stacks[0]?.branches[0]
         ?.name
@@ -296,7 +302,7 @@ describe("GitButler status JSON flag fallback", () => {
         fixture.butCalls.push(args);
         return commandResult(statusJson());
       }
-      return originalRunBut(args, options);
+      return await originalRunBut(args, options);
     };
 
     const context = await getGitButlerContext(fixture.runtime, ROOT);
@@ -320,7 +326,7 @@ describe("GitButler status JSON flag fallback", () => {
 
     // The accepted spelling is remembered, so the next status call after the
     // cache TTL does not pay the failed `--format` probe again.
-    await Bun.sleep(1_050);
+    await Bun.sleep(1050);
     await getGitButlerContext(fixture.runtime, ROOT);
     expect(fixture.butCalls.filter((args) => args.includes("status"))).toEqual([
       ["--format", "json", "status"],
@@ -361,7 +367,7 @@ describe("GitButler status JSON flag fallback", () => {
         fixture.butCalls.push(args);
         return jsonRejected;
       }
-      return originalRunBut(args, options);
+      return await originalRunBut(args, options);
     };
 
     const pending = getGitButlerContext(fixture.runtime, ROOT);
@@ -508,15 +514,16 @@ describe("GitButler detection and context", () => {
       releaseStatus = resolve;
     });
     fixture.runtime.runBut = async (args, options) => {
-      if (args.join(" ") !== "--format json status")
-        return runBut(args, options);
+      if (args.join(" ") !== "--format json status") {
+        return await runBut(args, options);
+      }
       fixture.butCalls.push(args);
       await statusGate;
       return commandResult(statusJson());
     };
 
     const first = getGitButlerContext(fixture.runtime, ROOT);
-    await Bun.sleep(1_050);
+    await Bun.sleep(1050);
     const second = getGitButlerContext(fixture.runtime, ROOT);
     expect(
       fixture.butCalls.filter((args) => args.includes("status"))
@@ -673,11 +680,11 @@ describe("GitButler diffs and expansion", () => {
 
   test("hides conflicted committed selectors and fails old tabs closed", async () => {
     const conflictedStatus = JSON.parse(statusJson()) as {
-      stacks: Array<{
-        branches: Array<{ commits: Array<Record<string, unknown>> }>;
-      }>;
+      stacks: {
+        branches: { commits: Record<string, unknown>[] }[];
+      }[];
     };
-    conflictedStatus.stacks[0]!.branches[1]!.commits[0]!.conflicted = true;
+    conflictedStatus.stacks[0].branches[1].commits[0].conflicted = true;
     const fixture = createRuntime({
       status: commandResult(JSON.stringify(conflictedStatus)),
     });
@@ -712,7 +719,7 @@ describe("GitButler diffs and expansion", () => {
 
   test("fails closed when a stack's bottom-branch anchor moves", async () => {
     const movedStatus = JSON.parse(statusJson()) as {
-      stacks: Array<{ branches: Array<Record<string, unknown>> }>;
+      stacks: { branches: Record<string, unknown>[] }[];
     };
     movedStatus.stacks[0]?.branches.push({
       cliId: "j0",
@@ -841,7 +848,7 @@ describe("GitButler diffs and expansion", () => {
       ) {
         return commandResult();
       }
-      return originalRunGit(args, options);
+      return await originalRunGit(args, options);
     };
 
     const result = await runGitButlerDiff(
@@ -849,7 +856,7 @@ describe("GitButler diffs and expansion", () => {
       "gitbutler:branch:feature%2Ftop%20lane",
       ROOT
     );
-    expect(result.patch.length).toBeLessThan(2_000);
+    expect(result.patch.length).toBeLessThan(2000);
     expect(result.patch).toContain("Binary files");
     expect(result.patch).not.toContain("xxxxxxxxxx");
     expect(sawRawDiff).toBe(true);
@@ -913,8 +920,10 @@ describe("GitButler diffs and expansion", () => {
       if (args[0] === "cat-file" && args[1] === "-s") {
         return commandResult(`${MAX_REVIEW_FILE_CONTENT_BYTES + 1}\n`);
       }
-      if (args[0] === "show") showCalls++;
-      return originalRunGit(args, options);
+      if (args[0] === "show") {
+        showCalls++;
+      }
+      return await originalRunGit(args, options);
     };
 
     await expect(
@@ -978,8 +987,9 @@ describe("GitButler diffs and expansion", () => {
     let blockNextDiff = true;
 
     fixture.runtime.runBut = async (args, options) => {
-      if (args.join(" ") !== "--format json status")
-        return originalRunBut(args, options);
+      if (args.join(" ") !== "--format json status") {
+        return await originalRunBut(args, options);
+      }
       fixture.butCalls.push(args);
       return commandResult(currentStatus);
     };
@@ -989,7 +999,7 @@ describe("GitButler diffs and expansion", () => {
         markDiffStarted?.();
         await diffGate;
       }
-      return originalRunGit(args, options);
+      return await originalRunGit(args, options);
     };
 
     const oldSnapshotPromise = runGitButlerDiff(
@@ -998,7 +1008,7 @@ describe("GitButler diffs and expansion", () => {
       ROOT
     );
     await diffStarted;
-    await Bun.sleep(1_050);
+    await Bun.sleep(1050);
     currentStatus = JSON.stringify(newerStatus);
     const newContext = await getGitButlerContext(fixture.runtime, ROOT);
     expect(newContext.defaultBranch).toBe(newerMergeBase);

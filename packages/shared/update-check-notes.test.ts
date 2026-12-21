@@ -55,7 +55,7 @@ beforeEach(() => {
       ? Response.json({
           tag_name: `v${m[1]}`,
           published_at: "2026-10-14T09:00:00Z",
-          body: bodyFor(m[1]!),
+          body: bodyFor(m[1]),
         })
       : new Response("not found", { status: 404 });
   };
@@ -74,8 +74,11 @@ beforeEach(() => {
 
 afterEach(() => {
   server.stop(true);
-  if (savedUrl === undefined) delete process.env.PLANNOTATOR_UPDATE_API_URL;
-  else process.env.PLANNOTATOR_UPDATE_API_URL = savedUrl;
+  if (savedUrl === undefined) {
+    delete process.env.PLANNOTATOR_UPDATE_API_URL;
+  } else {
+    process.env.PLANNOTATOR_UPDATE_API_URL = savedUrl;
+  }
   rmSync(dataDir, { recursive: true, force: true });
 });
 

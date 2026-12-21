@@ -36,8 +36,8 @@ import type { InboxQuestion } from "@plannotator/core/inbox-types";
 import { startInboxServer } from "@plannotator/server/inbox";
 import { INBOX_MCP_TOOLS } from "@plannotator/server/inbox-mcp";
 import { runPlannotatorUninstall } from "@plannotator/server/uninstall";
-import { INBOX_MAX_REQUEST_BYTES } from "@plannotator/shared/inbox/connection";
 import {
+  INBOX_MAX_REQUEST_BYTES,
   INBOX_BRIDGE_POLL_PATH,
   parseInboxBridgeCommands,
 } from "@plannotator/shared/inbox/connection";
@@ -54,12 +54,12 @@ import {
   stubHookDistHtml,
 } from "../../../tests/helpers/hook-dist-stub";
 import {
-  type InboxEntry,
   inboxEntryOf,
   mustSignalInbox,
   signalProvenInbox,
   stopProvenInboxes,
 } from "../../../tests/helpers/inbox-process";
+import type { InboxEntry } from "../../../tests/helpers/inbox-process";
 import {
   OPENCODE_INBOX_AGENT_NAME,
   OPENCODE_INBOX_HOST,
@@ -87,16 +87,21 @@ afterAll(() => {
   removeStubbedHtml(stubs);
 });
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0)) await cleanup();
+  for (const cleanup of cleanups.splice(0)) {
+    await cleanup();
+  }
   await stopProvenInboxes(started.splice(0), { signal: "SIGKILL" });
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 /** Remember the Inbox the sandbox's registry names now, for the teardown. */
 function track(box: Sandbox): void {
   const entry = inboxEntryOf(box.dataDir);
-  if (entry) started.push({ entry, root: box.root });
+  if (entry) {
+    started.push({ entry, root: box.root });
+  }
 }
 
 interface Sandbox {
@@ -179,7 +184,9 @@ async function background(box: Sandbox) {
 
 async function waitDead(pid: number): Promise<void> {
   const deadline = Date.now() + 5000;
-  while (isPidAlive(pid) && Date.now() < deadline) await Bun.sleep(25);
+  while (isPidAlive(pid) && Date.now() < deadline) {
+    await Bun.sleep(25);
+  }
 }
 
 describe("plannotator inbox --background", () => {
@@ -189,7 +196,7 @@ describe("plannotator inbox --background", () => {
     expect(first.code).toBe(0);
     const registry = first.registry!;
     expect(first.stdout.trim()).toBe(registry.url);
-    expect(registry.port).not.toBe(19432);
+    expect(registry.port).not.toBe(19_432);
     expect(registry.pid).not.toBe(first.pid);
     // The starter has exited; the Inbox it started lives on.
     expect(isPidAlive(registry.pid)).toBe(true);
@@ -223,7 +230,7 @@ describe("plannotator inbox --background", () => {
     const live = readInboxRegistry(box.dataDir)!;
     expect(isPidAlive(live.pid)).toBe(true);
     // Every detached Inbox writes its ready line to inbox/inbox.log: one start, one line.
-    const log = readFileSync(join(box.dataDir, "inbox", "inbox.log"), "utf8");
+    const log = readFileSync(join(box.dataDir, "inbox", "inbox.log"), "utf-8");
     expect(
       log.split("\n").filter((line) => line.startsWith("Plannotator Inbox: "))
     ).toEqual([`Plannotator Inbox: ${live.url}`]);
@@ -261,7 +268,9 @@ describe("plannotator inbox --background", () => {
       serverSession: "x".repeat(32),
     });
     const other = await startInboxServer({ dataDir: otherDir });
-    cleanups.push(() => other.stop());
+    cleanups.push(() => {
+      other.stop();
+    });
     expect(other.port).toBe(first.port);
     expect(await inboxStatus(box.dataDir)).toMatchObject({
       state: "stopped",
@@ -293,12 +302,17 @@ describe("plannotator inbox --background", () => {
       expect(again.registry!.pid).toBe(first.pid);
       expect(again.registry!.token).toBe(first.token);
       // One Inbox ever started on this store: one ready line in its log.
-      const log = readFileSync(join(box.dataDir, "inbox", "inbox.log"), "utf8");
+      const log = readFileSync(
+        join(box.dataDir, "inbox", "inbox.log"),
+        "utf-8"
+      );
       expect(
         log.split("\n").filter((line) => line.startsWith("Plannotator Inbox: "))
       ).toHaveLength(1);
     } finally {
-      if (!resumed) await signalProvenInbox(first, box.root, "SIGCONT");
+      if (!resumed) {
+        await signalProvenInbox(first, box.root, "SIGCONT");
+      }
     }
   }, 60_000);
 
@@ -490,7 +504,7 @@ describe("plannotator inbox mcp inside an agent session", () => {
     // Pi's constants, read from source: apps/pi-extension/inbox.ts imports its generated/ folder, which exists only after vendor.sh.
     const piSource = readFileSync(
       resolve(import.meta.dir, "../../pi-extension/inbox.ts"),
-      "utf8"
+      "utf-8"
     );
     const piHost = /export const PI_INBOX_HOST = "([^"]+)";/.exec(
       piSource
@@ -897,7 +911,7 @@ describe("plannotator inbox mcp: large messages", () => {
           {
             jsonrpc: "2.0",
             error: {
-              code: -32000,
+              code: -32_000,
               message:
                 "Payload Too Large: Request body must not exceed 4194304 bytes",
             },
@@ -935,7 +949,7 @@ describe("plannotator inbox mcp: large messages", () => {
         write: (line) => lines.push(line),
       });
       expect(lines).toHaveLength(1);
-      const reply = JSON.parse(lines[0]!) as {
+      const reply = JSON.parse(lines[0]) as {
         id: unknown;
         error?: { message: string };
       };
@@ -959,16 +973,17 @@ describe("plannotator inbox (a person)", () => {
     });
     cleanups.push(() => proc.kill("SIGKILL"));
     const deadline = Date.now() + 20_000;
-    while (!existsSync(box.browserMarker) && Date.now() < deadline)
+    while (!existsSync(box.browserMarker) && Date.now() < deadline) {
       await Bun.sleep(50);
+    }
     const registry = readInboxRegistry(box.dataDir)!;
     expect(registry.pid).toBe(proc.pid);
-    expect(readFileSync(box.browserMarker, "utf8").trim()).toBe(registry.url);
+    expect(readFileSync(box.browserMarker, "utf-8").trim()).toBe(registry.url);
 
     rmSync(box.browserMarker);
     const again = await cli(box, ["inbox"]);
     expect(again.code).toBe(0);
-    expect(readFileSync(box.browserMarker, "utf8").trim()).toBe(registry.url);
+    expect(readFileSync(box.browserMarker, "utf-8").trim()).toBe(registry.url);
     expect(readInboxRegistry(box.dataDir)!.pid).toBe(proc.pid);
 
     proc.kill("SIGTERM");

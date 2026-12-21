@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { mergePromptConfig, type PromptRuntime } from "./config";
+import { mergePromptConfig } from "./config";
+import type { PromptRuntime } from "./config";
 import { planDenyFeedback } from "./feedback-templates";
 import {
   DEFAULT_REVIEW_APPROVED_PROMPT,
@@ -269,7 +270,7 @@ describe("getPlanDeniedPrompt", () => {
 
   test("output is identical across runtimes modulo toolName (parity)", () => {
     const normalize = (s: string) =>
-      s.replace(
+      s.replaceAll(
         /ExitPlanMode|submit_plan|exit_plan_mode|plannotator_submit_plan/g,
         "TOOL"
       );

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  ReviewSubmissionDialog,
-  type ReviewSubmission,
-  type SubmissionTarget,
+import { ReviewSubmissionDialog } from "./review-submission-dialog";
+import type {
+  ReviewSubmission,
+  SubmissionTarget,
 } from "./review-submission-dialog";
 
 const hasDom = typeof document !== "undefined";
@@ -46,7 +47,7 @@ async function renderSubmission(
   } = {}
 ): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(
@@ -75,7 +76,7 @@ async function renderSubmission(
 
 function actionButton(): HTMLButtonElement | null {
   return (
-    Array.from(document.querySelectorAll("button")).find(
+    [...document.querySelectorAll("button")].find(
       (button) =>
         button.textContent?.includes("Post Comments") ||
         button.textContent?.includes("Retry Failed") ||
@@ -91,7 +92,9 @@ afterEach(async () => {
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 describe("ReviewSubmissionDialog submission outcomes", () => {
@@ -266,11 +269,13 @@ describe("ReviewSubmissionDialog review event choice", () => {
       expect(radio("request_changes")?.checked).toBe(true);
       // Frozen copy (maintainer-approved): the confirm names the event it posts.
       expect(
-        Array.from(document.querySelectorAll("button")).some(
+        [...document.querySelectorAll("button")].some(
           (b) => b.textContent?.trim() === "Request Changes"
         )
       ).toBe(true);
-      await act(async () => radio("comment")!.click());
+      await act(async () => {
+        radio("comment")!.click();
+      });
       expect(picked).toEqual(["comment"]);
     }
   );

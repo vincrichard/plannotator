@@ -193,7 +193,7 @@ const TUI_MESSAGE = {
 };
 
 describe("feedback answered by the same agent/model/variant as the old separate prompt", () => {
-  const cases: Array<[string, Host, string | undefined, typeof TUI_MESSAGE]> = [
+  const cases: [string, Host, string | undefined, typeof TUI_MESSAGE][] = [
     // Review UI agent switch to an agent with a model and an offered variant.
     [
       "review agent switch: model and variant carried",
@@ -252,7 +252,7 @@ describe("feedback answered by the same agent/model/variant as the old separate 
     const target = resolveFeedbackTarget({
       namedAgent: "plan",
       agents: HOST.agents,
-      modelVariants: () => undefined,
+      modelVariants: () => {},
     });
     expect(target?.variant).toBe("high");
   });
@@ -357,7 +357,7 @@ describe("older OpenCode 1 versions keep the variant top-level", () => {
     model: { providerID: "acme", modelID: "tui-pick" },
     variant: "high",
   };
-  const cases: Array<[string, string | undefined]> = [
+  const cases: [string, string | undefined][] = [
     ["review agent switch (agent model + offered variant)", "plan"],
     // `reviewer`'s variant is not offered by its model: only 1.1.49-1.1.53
     // applied it anyway.

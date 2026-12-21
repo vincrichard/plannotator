@@ -51,7 +51,9 @@ export function hasLinkedDocExtension(
 ): boolean {
   const trimmed = target.trim();
   const path = options?.allowFragment ? trimmed.replace(/#.*$/, "") : trimmed;
-  if (BUILTIN_LINKED_DOC_REGEX.test(path)) return true;
+  if (BUILTIN_LINKED_DOC_REGEX.test(path)) {
+    return true;
+  }
   const lower = path.toLowerCase();
   return extraExtensions.some((ext) => lower.endsWith(ext));
 }

@@ -36,8 +36,8 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "os";
-import { dirname, join, resolve } from "path";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 import { deriveAnnotateHistorySlug } from "@plannotator/shared/annotate-history";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
@@ -64,10 +64,16 @@ describe("annotate server: /api/save-notes wiring", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
   });
 
   test("POST is served as JSON by the route, not the SPA HTML catch-all", async () => {
@@ -134,12 +140,21 @@ describe("annotate server: /api/config favicon persistence", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
-    if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-    else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
+    if (savedDataDir === undefined) {
+      delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+    }
     rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -187,10 +202,16 @@ describe("annotate server: /api/share-html symlink containment", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
   });
 
   // Regression: /api/share-html read the requested file through a lexical-only
@@ -246,13 +267,21 @@ describe("annotate server: local rendered-HTML root freshness", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
-    if (savedHistoryFlag === undefined)
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
+    if (savedHistoryFlag === undefined) {
       delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
-    else process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    } else {
+      process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    }
   });
 
   const mintedProjects: string[] = [];
@@ -320,13 +349,13 @@ describe("annotate server: local rendered-HTML root freshness", () => {
   test("/api/plan serves the root document's current bytes and recomputes the version diff against them", async () => {
     const pagePath = join(freshDocDir("plan"), "page.html");
     const project = uniqueProject("plan");
-    type PlanPayload = {
+    interface PlanPayload {
       rawHtml?: string;
       previousPlan?: string | null;
       versionInfo?: { version: number };
       diffCurrent?: string;
       diffHtml?: string;
-    };
+    }
 
     // Session 1 saves V1 as version 1 so session 2 has a baseline to diff.
     writeFileSync(pagePath, page("V1"), "utf-8");
@@ -438,12 +467,12 @@ describe("annotate server: local rendered-HTML root freshness", () => {
     return { pagePath, project };
   }
 
-  type FallbackPayload = {
+  interface FallbackPayload {
     rawHtml?: string;
     previousPlan?: string | null;
     versionInfo?: { version: number };
     diffHtml?: string;
-  };
+  }
 
   test("/api/plan falls back to the startup snapshot (with its version diff) when the root path becomes a directory", async () => {
     const { pagePath, project } = await seedTwoVersions("dir");
@@ -537,10 +566,16 @@ describe("annotate server: source save", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
   });
 
   test("recreates a deleted single-file source on save", async () => {
@@ -563,7 +598,9 @@ describe("annotate server: source save", () => {
           eol: "lf" | "crlf" | "mixed" | "none";
         };
       };
-      if (!plan.sourceSave) throw new Error("expected source save metadata");
+      if (!plan.sourceSave) {
+        throw new Error("expected source save metadata");
+      }
       unlinkSync(sourcePath);
 
       const response = await fetch(`${server.url}/api/source/save`, {
@@ -719,8 +756,9 @@ describe("annotate server: source save", () => {
           eol: "lf" | "crlf" | "mixed" | "none";
         };
       };
-      if (!doc.sourceSave)
+      if (!doc.sourceSave) {
         throw new Error("expected folder source save metadata");
+      }
       unlinkSync(openedPath);
 
       const recreateOpened = await fetch(`${server.url}/api/source/save`, {
@@ -786,8 +824,9 @@ describe("annotate server: source save", () => {
           eol: "lf" | "crlf" | "mixed" | "none";
         };
       };
-      if (!doc.sourceSave)
+      if (!doc.sourceSave) {
         throw new Error("expected folder source save metadata");
+      }
       unlinkSync(linkedPath);
 
       const response = await fetch(`${server.url}/api/source/save`, {
@@ -964,13 +1003,21 @@ describe("annotate server: folder annotate history", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
-    if (savedHistoryFlag === undefined)
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
+    if (savedHistoryFlag === undefined) {
       delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
-    else process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    } else {
+      process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    }
   });
 
   // Every test uses its own project namespace (history lives in the real
@@ -1582,10 +1629,16 @@ describe("annotate server: approval notes", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
   });
 
   test("returns the explicit approval-notes capability", async () => {
@@ -1756,10 +1809,16 @@ describe("annotate server: client lease", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
   });
 
   /**
@@ -1782,10 +1841,9 @@ describe("annotate server: client lease", () => {
     const first = await Promise.race([
       reader.read(),
       new Promise<never>((_, reject) => {
-        setTimeout(
-          () => reject(new Error("Timed out waiting for ready comment")),
-          1000
-        );
+        setTimeout(() => {
+          reject(new Error("Timed out waiting for ready comment"));
+        }, 1000);
       }),
     ]);
     expect(first.done).toBe(false);
@@ -1872,8 +1930,11 @@ describe("annotate server: client lease", () => {
       expect(stream.status).toBe(404);
     } finally {
       server.stop();
-      if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+      if (savedDataDir === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+      }
       rmSync(sandboxDataDir, { recursive: true, force: true });
     }
   });
@@ -2110,13 +2171,21 @@ describe("annotate server: durable submit records (#678)", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
-    if (savedHistoryFlag === undefined)
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
+    if (savedHistoryFlag === undefined) {
       delete process.env.PLANNOTATOR_ANNOTATE_HISTORY;
-    else process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    } else {
+      process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
+    }
   });
 
   // History lives in the real data dir (DATA_DIR is cached at module import),
@@ -2151,7 +2220,7 @@ describe("annotate server: durable submit records (#678)", () => {
   async function startServer(project: string, docPath: string) {
     const markdown = `# Doc ${project}\n\nBody\n`;
     writeFileSync(docPath, markdown, "utf-8");
-    return startAnnotateServer({
+    return await startAnnotateServer({
       markdown,
       filePath: docPath,
       htmlContent: MINIMAL_HTML,
@@ -2429,10 +2498,16 @@ describe("annotate server: live app mode (annotate-app)", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
   });
 
   function startFakeApp() {
@@ -2453,7 +2528,7 @@ describe("annotate server: live app mode (annotate-app)", () => {
     targetUrl: string,
     extra?: { tailnetPublished?: boolean }
   ) {
-    return startAnnotateServer({
+    return await startAnnotateServer({
       markdown: "",
       filePath: targetUrl,
       htmlContent: MINIMAL_HTML,
@@ -2602,8 +2677,11 @@ describe("annotate server: live app mode (annotate-app)", () => {
     });
 
     afterEach(() => {
-      if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+      if (savedDataDir === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+      }
       rmSync(draftDataDir, { recursive: true, force: true });
     });
 
@@ -2623,7 +2701,9 @@ describe("annotate server: live app mode (annotate-app)", () => {
       url: string;
     }): Promise<{ feedback?: string } | null> {
       const res = await fetch(`${server.url}/api/draft`);
-      if (res.status === 404) return null;
+      if (res.status === 404) {
+        return null;
+      }
       expect(res.status).toBe(200);
       return (await res.json()) as { feedback?: string };
     }
@@ -2713,8 +2793,11 @@ describe("annotate server: live app mode (annotate-app)", () => {
       );
     } finally {
       server.stop();
-      if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+      if (savedDataDir === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+      }
       rmSync(dataDir, { recursive: true, force: true });
     }
   });

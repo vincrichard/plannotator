@@ -51,22 +51,30 @@ export function fakeHost(): FakeHost {
     aborted: [],
     transcript: [],
     clock: 1_000_000,
-    onRun: () => undefined,
+    onRun: () => {},
     onFetch: () => ({ status: 404, ok: false, text: "" }),
-    onWait: () => undefined,
+    onWait: () => {},
     async tick() {
-      for (const fn of [...timers]) fn();
+      for (const fn of [...timers]) {
+        fn();
+      }
       // Let the async work the timers started settle.
-      for (let index = 0; index < 500; index += 1) await Promise.resolve();
+      for (let index = 0; index < 500; index += 1) {
+        await Promise.resolve();
+      }
     },
     now: async () => host.clock,
     sleep: async (ms) => {
       host.clock += ms;
     },
     waitForAny: async (paths, ms) => {
-      if (paths.some((path) => host.files.has(path))) return;
+      if (paths.some((path) => host.files.has(path))) {
+        return;
+      }
       host.onWait(paths);
-      if (!paths.some((path) => host.files.has(path))) host.clock += ms;
+      if (!paths.some((path) => host.files.has(path))) {
+        host.clock += ms;
+      }
     },
     every: (_ms, fn) => {
       timers.add(fn);
@@ -76,21 +84,25 @@ export function fakeHost(): FakeHost {
       const call: RunCall = { argv, env: init?.env };
       host.runs.push(call);
       const answered = host.onRun(call);
-      if (answered) return answered;
+      if (answered) {
+        return answered;
+      }
       // What the real scripts do to the files, so several instances sharing
       // one file map see each other: the launcher writes the pid, a claim
       // renames its file (one winner).
       if (argv[3] === "plannotator-launch") {
-        const dir = argv[4] as string;
-        if (!host.files.has(`${dir}/pid`))
+        const dir = argv[4];
+        if (!host.files.has(`${dir}/pid`)) {
           host.files.set(`${dir}/pid`, "4242\n");
+        }
       } else if (argv[3] === "plannotator-claim") {
         // mkdir "$dir/settled" (one winner), naming the claimant; a claimant's own claim wins again.
-        const dir = argv[4] as string;
-        const me = argv[5] as string;
+        const dir = argv[4];
+        const me = argv[5];
         const by = host.files.get(`${dir}/settled/by`);
-        if (by !== undefined)
+        if (by !== undefined) {
           return { exitCode: by === me ? 0 : 3, stdout: "", stderr: "" };
+        }
         host.files.set(`${dir}/settled`, "");
         host.files.set(`${dir}/settled/by`, me);
         return {
@@ -103,7 +115,9 @@ export function fakeHost(): FakeHost {
     },
     readFile: async (path) => {
       const text = host.files.get(path);
-      if (text === undefined) throw new Error(`ENOENT: ${path}`);
+      if (text === undefined) {
+        throw new Error(`ENOENT: ${path}`);
+      }
       return text;
     },
     writeFile: async (path, text) => {
@@ -129,7 +143,7 @@ export function fakeHost(): FakeHost {
     toast: (text) => host.toasts.push(text),
     messages: async () => host.transcript,
     fetch: async (url, init) =>
-      host.onFetch(
+      await host.onFetch(
         url,
         init.body === undefined ? undefined : JSON.parse(init.body)
       ),
@@ -137,11 +151,13 @@ export function fakeHost(): FakeHost {
       host.aborted.push(turnId);
     },
     randomHex: (bytes) => "ab".repeat(bytes),
-    debug: () => undefined,
+    debug: () => {},
     sha256: async (text) => {
       // Not SHA-256; a stable digest is all the tests need.
       let hash = 0;
-      for (const char of text) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+      for (const char of text) {
+        hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+      }
       return `h${hash.toString(16)}-${text.length}`;
     },
   };

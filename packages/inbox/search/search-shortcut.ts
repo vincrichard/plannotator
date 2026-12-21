@@ -28,7 +28,7 @@ export const inboxSearchShortcuts = defineShortcutScope({
 });
 
 export const OPEN_SEARCH_BINDING =
-  inboxSearchShortcuts.shortcuts.openSearch.bindings[0]!;
+  inboxSearchShortcuts.shortcuts.openSearch.bindings[0];
 
 type KeyEventLike = Pick<
   KeyboardEvent,
@@ -45,11 +45,15 @@ export function isOpenSearchKey(
   event: KeyEventLike,
   mac: boolean = isMac
 ): boolean {
-  if (event.isComposing || event.altKey || event.shiftKey) return false;
+  if (event.isComposing || event.altKey || event.shiftKey) {
+    return false;
+  }
   const own =
     mac === isMac ? isModKeyHeld(event) : mac ? event.metaKey : event.ctrlKey;
   const other = mac ? event.ctrlKey : event.metaKey;
-  if (!own || other) return false;
+  if (!own || other) {
+    return false;
+  }
   return matchesShortcutBinding(event, OPEN_SEARCH_BINDING);
 }
 
@@ -66,7 +70,9 @@ export function onOpenSearchKey(
   open: (opener: HTMLElement | null) => void,
   mac: boolean = isMac
 ): void {
-  if (!isOpenSearchKey(event, mac)) return;
+  if (!isOpenSearchKey(event, mac)) {
+    return;
+  }
   const palette = document.querySelector<HTMLDialogElement>(
     "dialog[data-search-palette][open]"
   );
@@ -81,8 +87,9 @@ export function onOpenSearchKey(
     document.querySelector(
       'dialog[open]:not([data-search-palette]), [aria-modal="true"]:not([data-search-palette])'
     )
-  )
+  ) {
     return;
+  }
   event.preventDefault();
   open(
     document.activeElement instanceof HTMLElement

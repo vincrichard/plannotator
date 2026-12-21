@@ -58,7 +58,7 @@ describe("heldNotice", () => {
       text: "2 new in docs-site",
     });
     const across = sections(
-      ...fresh[0]!.threads,
+      ...fresh[0].threads,
       row("d", "billing-svc", "2026-10-07T10:08:00Z", "agent")
     );
     expect(heldNotice(shown, across)).toEqual({ count: 3, text: "3 new" });
@@ -67,16 +67,14 @@ describe("heldNotice", () => {
   // The stress test of 2026-10-12, row 5: two projects named "api" (work and
   // personal) changed, and the notice said "2 new in api".
   test("two projects that share a name are two projects", () => {
-    const work = (id: string, at: string) =>
-      ({
-        ...row(id, "api", at, "agent"),
-        project: { id: "prj_work", name: "api" },
-      }) as InboxListRow;
-    const home = (id: string, at: string) =>
-      ({
-        ...row(id, "api", at, "agent"),
-        project: { id: "prj_home", name: "api" },
-      }) as InboxListRow;
+    const work = (id: string, at: string) => ({
+      ...row(id, "api", at, "agent"),
+      project: { id: "prj_work", name: "api" },
+    });
+    const home = (id: string, at: string) => ({
+      ...row(id, "api", at, "agent"),
+      project: { id: "prj_home", name: "api" },
+    });
     const shown = sections(work("a", "2026-10-07T10:00:00Z"));
     expect(
       heldNotice(
@@ -107,16 +105,16 @@ describe("heldNotice", () => {
     const shown = sections({
       ...row("a", "billing-svc", "2026-10-07T10:00:00Z", "agent"),
       last_agent_at: "2026-10-07T10:00:00Z",
-    } as InboxListRow);
+    });
     const noteOnly = sections({
       ...row("a", "billing-svc", "2026-10-07T10:00:10Z", "person"),
       last_agent_at: "2026-10-07T10:00:00Z",
-    } as InboxListRow);
+    });
     expect(heldNotice(shown, noteOnly).count).toBe(0);
     const agentThenNote = sections({
       ...row("a", "billing-svc", "2026-10-07T10:00:10Z", "person"),
       last_agent_at: "2026-10-07T10:00:05Z",
-    } as InboxListRow);
+    });
     expect(heldNotice(shown, agentThenNote)).toEqual({
       count: 1,
       text: "1 new in billing-svc",
@@ -132,21 +130,21 @@ describe("heldNotice", () => {
       ...row("a", "billing-svc", "2026-10-12T10:00:00Z", "agent"),
       last_agent_at: "2026-10-12T10:00:00Z",
       sent: null,
-    } as InboxListRow);
+    });
     const replacedThenSent = {
       ...row("a", "billing-svc", "2026-10-12T10:02:00Z", "person"),
       last_agent_at: "2026-10-12T10:01:00Z",
       sent: { at: "2026-10-12T10:02:00Z", checked_at: null },
     } as InboxListRow;
     expect(heldNotice(shown, sections(replacedThenSent)).count).toBe(0);
-    expect(settleOwn(shown, sections(replacedThenSent))[0]!.threads[0]).toBe(
+    expect(settleOwn(shown, sections(replacedThenSent))[0].threads[0]).toBe(
       replacedThenSent
     );
     // The same with a note after the reply: still the person's.
     const noteAfter = {
       ...replacedThenSent,
       last_at: "2026-10-12T10:03:00Z",
-    } as InboxListRow;
+    };
     expect(heldNotice(shown, sections(noteAfter)).count).toBe(0);
     // The agent writes after the reply: news.
     const later = {
@@ -272,9 +270,9 @@ describe("refreshHeldRows", () => {
       ["a"],
     ]);
     // The delivered row shows its state as it now is.
-    expect(next[1]!.threads[0]).toBe(delivered);
+    expect(next[1].threads[0]).toBe(delivered);
     // The row with a newer agent message keeps what was on screen, and still counts behind "N new".
-    expect(next[0]!.threads[0]).toBe(other);
+    expect(next[0].threads[0]).toBe(other);
     expect(heldNotice(next, latest).count).toBe(1);
   });
 });
@@ -287,11 +285,10 @@ describe("settleOwn", () => {
     section: InboxListRow["section"],
     minute: number,
     last_author: "agent" | "person" = "agent"
-  ) =>
-    ({
-      ...row(id, "docs-site", at(minute), last_author),
-      section,
-    }) as InboxListRow;
+  ) => ({
+    ...row(id, "docs-site", at(minute), last_author),
+    section,
+  });
   const six = (
     by: Partial<Record<InboxListRow["section"], InboxListRow[]>>
   ): InboxListSection[] =>
@@ -330,7 +327,7 @@ describe("settleOwn", () => {
       quiet: ["read"],
     });
     // The held row keeps the state that was on screen.
-    expect(settled.find((s) => s.id === "waiting")!.threads[0]!.last_at).toBe(
+    expect(settled.find((s) => s.id === "waiting")!.threads[0].last_at).toBe(
       at(2)
     );
     expect(heldNotice(settled, latest)).toEqual({
@@ -501,19 +498,19 @@ describe("markHeldRowArchived", () => {
       "a",
       "2026-10-07T10:30:00Z"
     );
-    expect(marked[0]!.threads.map((r) => r.thread_id)).toEqual(["a", "b"]);
-    expect(marked[0]!.threads[0]).toMatchObject({
+    expect(marked[0].threads.map((r) => r.thread_id)).toEqual(["a", "b"]);
+    expect(marked[0].threads[0]).toMatchObject({
       resolved_at: "2026-10-07T10:30:00Z",
       section: "quiet",
       unread: false,
     });
-    expect(marked[0]!.threads[1]).toBe(b);
+    expect(marked[0].threads[1]).toBe(b);
     // The next read of the list (archived left out) keeps it as shown.
-    expect(refreshHeldRows(marked, sections(b))[0]!.threads[0]).toBe(
-      marked[0]!.threads[0]
+    expect(refreshHeldRows(marked, sections(b))[0].threads[0]).toBe(
+      marked[0].threads[0]
     );
     // Unarchived again: the list has it, and its fresh state replaces the archived one.
-    expect(refreshHeldRows(marked, sections(a, b))[0]!.threads[0]).toBe(a);
+    expect(refreshHeldRows(marked, sections(a, b))[0].threads[0]).toBe(a);
   });
 });
 

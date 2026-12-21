@@ -26,13 +26,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -111,7 +106,7 @@ interface World {
 let world: World;
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
@@ -150,7 +145,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -163,7 +158,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   const billing = scratchProject(join(root, "src"), "billing-svc");
   const claude = await SimAgent.connect({
@@ -181,7 +178,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await world.claude.close().catch(() => {});
     await world.context.close();
   } finally {
@@ -222,9 +221,9 @@ test("the agent replaces question 1 while the person types: the notice, the stru
     project_path: world.billing,
     body: QUEUE,
     reply_to: first.message_id,
-    supersedes: [`${first.message_id}/${q1!.key}`],
+    supersedes: [`${first.message_id}/${q1.key}`],
   });
-  expect(sent.superseded).toEqual([`${first.message_id}/${q1!.key}`]);
+  expect(sent.superseded).toEqual([`${first.message_id}/${q1.key}`]);
   const notice = page.locator("[data-replaced-notice]");
   await expect(notice).toContainText(
     /^Claude Code replaced question 1 at \d{1,2}:\d{2} [AP]M\. Your pick on it won't be sent\. See the new question$/
@@ -236,7 +235,7 @@ test("the agent replaces question 1 while the person types: the notice, the stru
   await expect(
     page.getByRole("textbox", { name: "Reply to Claude Code" })
   ).toHaveValue(WORDS);
-  const old = card(page, first.message_id, q1!.key);
+  const old = card(page, first.message_id, q1.key);
   await expect(old).toHaveAttribute("data-question-state", "superseded");
   await expect(old.locator("[data-replaced-tag]")).toHaveText("Replaced");
   await expect(old.locator("[data-unsent-pick]")).toHaveText(
@@ -263,16 +262,16 @@ test("the agent replaces question 1 while the person types: the notice, the stru
 test("the links between the old and new cards land on the card, focused and ringed", async () => {
   const { page, first } = world;
   const [q1] = first.questions;
-  const old = card(page, first.message_id, q1!.key);
+  const old = card(page, first.message_id, q1.key);
   await old.locator(".ib-q-link").click();
   const focused = page.locator(":focus");
   await expect(focused).toHaveAttribute("data-question-key", /^q-/);
-  await expect(focused).not.toHaveAttribute("data-question-key", q1!.key);
+  await expect(focused).not.toHaveAttribute("data-question-key", q1.key);
   await expect(focused).toHaveClass(/ib-q-target/);
   await focused.locator(".ib-q-link").click();
   await expect(page.locator(":focus")).toHaveAttribute(
     "data-question-key",
-    q1!.key
+    q1.key
   );
   await old.getByRole("button", { name: "Show the old options" }).click();
   await expect(old.locator("[data-old-options]")).toBeVisible();
@@ -333,10 +332,12 @@ test("the guard shows once per replacement: the next Send carries the words only
     thread.messages as { author: { kind: string }; body: string }[]
   ).filter((m) => m.author.kind === "person");
   expect(replies.at(-1)!.body).toContain(WORDS);
-  for (const r of replies) expect(r.body).not.toContain(PICK);
+  for (const r of replies) {
+    expect(r.body).not.toContain(PICK);
+  }
   // The replaced card still shows the pick, never sent.
   await expect(
-    card(page, first.message_id, first.questions[0]!.key).locator(
+    card(page, first.message_id, first.questions[0].key).locator(
       "[data-unsent-pick]"
     )
   ).toContainText("Not sent");

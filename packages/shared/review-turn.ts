@@ -53,7 +53,9 @@ async function ref(cwd: string, name: string): Promise<string | null> {
 }
 
 async function location(cwd: string, session: string) {
-  if (!UUID.test(session)) throw new Error("Invalid review turn session");
+  if (!UUID.test(session)) {
+    throw new Error("Invalid review turn session");
+  }
   let root: string;
   try {
     root = await realpath(await git(cwd, ["rev-parse", "--show-toplevel"]));
@@ -79,7 +81,7 @@ export async function readReviewTurn(
   session: string
 ): Promise<string | null> {
   const loc = await location(cwd, session);
-  return loc ? ref(loc.root, `${loc.latest}^{commit}`) : null;
+  return loc ? await ref(loc.root, `${loc.latest}^{commit}`) : null;
 }
 
 /** Keep every advertised turn readable until this review closes, even after Git GC. */
@@ -96,7 +98,7 @@ export function createReviewTurnPins() {
         execFileSync("git", ["update-ref", "--stdin"], {
           cwd,
           timeout: 20_000,
-          input: [...names].map((name) => `delete ${name}`).join("\n") + "\n",
+          input: `${[...names].map((name) => `delete ${name}`).join("\n")}\n`,
           stdio: ["pipe", "ignore", "ignore"],
         });
       } catch {
@@ -111,24 +113,33 @@ export function createReviewTurnPins() {
         disposed ||
         !context ||
         (context.vcsType && context.vcsType !== "git")
-      )
+      ) {
         return;
+      }
       const cwd = context.root ?? context.cwd;
-      if (!cwd) return;
+      if (!cwd) {
+        return;
+      }
       for (const option of context.diffOptions) {
-        if (option.label !== "Last turn changes") continue;
-        const sha = option.id.match(
-          /^commit:([a-f0-9]{40}|[a-f0-9]{64})$/
-        )?.[1];
-        if (!sha) continue;
+        if (option.label !== "Last turn changes") {
+          continue;
+        }
+        const sha = /^commit:([a-f0-9]{40}|[a-f0-9]{64})$/.exec(option.id)?.[1];
+        if (!sha) {
+          continue;
+        }
         const name = `${prefix}/${createHash("sha256").update(cwd).digest("hex")}/${sha}`;
-        if (refs.get(cwd)?.has(name)) continue;
+        if (refs.get(cwd)?.has(name)) {
+          continue;
+        }
         execFileSync("git", ["update-ref", name, sha, ""], {
           cwd,
           timeout: 20_000,
           stdio: "ignore",
         });
-        if (refs.size === 0) process.once("exit", dispose);
+        if (refs.size === 0) {
+          process.once("exit", dispose);
+        }
         const names = refs.get(cwd) ?? new Set<string>();
         names.add(name);
         refs.set(cwd, names);
@@ -144,7 +155,9 @@ async function updateRefs(cwd: string, commands: string[]) {
       "git",
       ["update-ref", "--stdin"],
       { cwd, timeout: 20_000 },
-      (error) => (error ? reject(error) : resolve())
+      (error) => {
+        error ? reject(error) : resolve();
+      }
     );
     child.stdin!.on("error", reject);
     child.stdin!.end(`${commands.join("\n")}\n`);
@@ -165,7 +178,9 @@ async function snapshotTree(cwd: string): Promise<string> {
       // Git uses the index timestamp to detect same-size edits with unchanged file stats.
       await utimes(index, times.atime, times.mtime);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
       const head = await ref(cwd, "HEAD");
       await git(cwd, ["read-tree", ...(head ? [head] : ["--empty"])], index);
     }
@@ -182,7 +197,7 @@ async function commit(
   parent: string | null,
   message: string
 ) {
-  return git(cwd, [
+  return await git(cwd, [
     "-c",
     "user.name=Plannotator",
     "-c",
@@ -209,17 +224,22 @@ export async function captureReviewTurn(
     throw new Error("Invalid review turn id");
   }
   const loc = await location(cwd, session);
-  if (!loc) return;
+  if (!loc) {
+    return;
+  }
   const before = await ref(loc.root, loc.before);
   if (phase === "start") {
     if (
       before &&
       turnId &&
       (await git(loc.root, ["show", "-s", "--format=%s", before])) === turnId
-    )
+    ) {
       return;
+    }
     // A failed new capture must not make the next stop use an older baseline.
-    if (before) await git(loc.root, ["update-ref", "-d", loc.before, before]);
+    if (before) {
+      await git(loc.root, ["update-ref", "-d", loc.before, before]);
+    }
     const tree = await snapshotTree(loc.root);
     const previous = await ref(loc.root, loc.latest);
     const sha = await commit(
@@ -234,11 +254,15 @@ export async function captureReviewTurn(
       `verify ${loc.latest} ${previous ?? "0".repeat(sha.length)}`,
     ];
     // Rollback needs one prior result, not an ancestry chain of every user turn.
-    if (previous) commands.push(`update ${loc.previous} ${previous}`);
-    else if (await ref(loc.root, loc.previous))
+    if (previous) {
+      commands.push(`update ${loc.previous} ${previous}`);
+    } else if (await ref(loc.root, loc.previous)) {
       commands.push(`delete ${loc.previous}`);
+    }
     const stopped = await ref(loc.root, loc.stopped);
-    if (stopped) commands.push(`delete ${loc.stopped} ${stopped}`);
+    if (stopped) {
+      commands.push(`delete ${loc.stopped} ${stopped}`);
+    }
     // Pre-pin review servers may still use these SHAs; preserve the old chain once on upgrade.
     if (
       previous &&
@@ -250,14 +274,18 @@ export async function captureReviewTurn(
     await updateRefs(loc.root, commands);
     return;
   }
-  if (!before) return;
-  if (phase === "review" && (await ref(loc.root, loc.stopped)) === before)
+  if (!before) {
     return;
+  }
+  if (phase === "review" && (await ref(loc.root, loc.stopped)) === before) {
+    return;
+  }
   if (
     turnId &&
     (await git(loc.root, ["show", "-s", "--format=%s", before])) !== turnId
-  )
+  ) {
     return;
+  }
   const tree = await snapshotTree(loc.root);
   const latest = await ref(loc.root, loc.latest);
   const beforeTree = await ref(loc.root, `${before}^{tree}`);
@@ -278,17 +306,20 @@ export async function captureReviewTurn(
   }
   // Compare-and-swap refuses an overlapping newer turn; it cannot publish this stale capture.
   const commands = [`verify ${loc.before} ${before}`];
-  if (next !== latest)
+  if (next === latest) {
+    commands.push(
+      `verify ${loc.latest} ${latest ?? "0".repeat(before.length)}`
+    );
+  } else {
     commands.push(
       next
         ? `update ${loc.latest} ${next} ${latest ?? "0".repeat(before.length)}`
         : `delete ${loc.latest} ${latest}`
     );
-  else
-    commands.push(
-      `verify ${loc.latest} ${latest ?? "0".repeat(before.length)}`
-    );
+  }
   // Stop can re-enter after another hook requests more work in the same turn.
-  if (phase === "stop") commands.push(`update ${loc.stopped} ${before}`);
+  if (phase === "stop") {
+    commands.push(`update ${loc.stopped} ${before}`);
+  }
   await updateRefs(loc.root, commands);
 }

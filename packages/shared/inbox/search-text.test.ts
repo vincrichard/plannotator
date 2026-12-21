@@ -156,7 +156,9 @@ describe("snippets", () => {
     ]
       .map((g) => g.segment)
       .filter((g) => /\p{Extended_Pictographic}/u.test(g));
-    for (const g of emoji) expect(g).toBe("👩🏽‍💻");
+    for (const g of emoji) {
+      expect(g).toBe("👩🏽‍💻");
+    }
   });
 
   test("a long URL is shortened around an ellipsis; a run with a match is kept", () => {

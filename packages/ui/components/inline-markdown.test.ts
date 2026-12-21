@@ -124,10 +124,14 @@ describe("InlineMarkdown math", () => {
   // first in bun's shared process, and restore whatever was there after.
   const saved = getMathRenderer();
   const savedSource = getMathRendererSource();
-  beforeEach(() => setMathRenderer(katex));
+  beforeEach(() => {
+    setMathRenderer(katex);
+  });
   afterEach(() => {
     resetMathRenderer();
-    if (saved) setMathRenderer(saved, savedSource ?? "host");
+    if (saved) {
+      setMathRenderer(saved, savedSource ?? "host");
+    }
   });
 
   test("renders the TeX as text in the same wrapper while no renderer is registered", () => {

@@ -1,13 +1,13 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import type { InputMethod } from "../types";
 import type { SemanticTarget } from "../utils/block-targeting";
-import { getVimHudPhase, type VimHudCommand } from "../utils/vim-hud";
-import {
-  resolveTextPosition,
-  type VimSelectionState,
-} from "../utils/vim-navigation";
+import { getVimHudPhase } from "../utils/vim-hud";
+import type { VimHudCommand } from "../utils/vim-hud";
+import { resolveTextPosition } from "../utils/vim-navigation";
+import type { VimSelectionState } from "../utils/vim-navigation";
 import { VimKeyHud } from "./vim-key-hud";
 import { VimTargetReticle } from "./vim-target-reticle";
 
@@ -62,7 +62,7 @@ export function VimModeOverlay({
       setCursorPosition(null);
       return;
     }
-    const cursor = state.cursor;
+    const { cursor } = state;
 
     const update = () => {
       const point = resolveTextPosition(container, cursor);
@@ -192,7 +192,9 @@ export function VimModeOverlay({
               }
             }}
             onMouseDown={(event) => {
-              if (event.target === event.currentTarget) onHelpOpenChange(false);
+              if (event.target === event.currentTarget) {
+                onHelpOpenChange(false);
+              }
             }}
           >
             <div className="border-border bg-popover w-full max-w-lg rounded-xl border p-5 shadow-2xl">
@@ -206,7 +208,9 @@ export function VimModeOverlay({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onHelpOpenChange(false)}
+                  onClick={() => {
+                    onHelpOpenChange(false);
+                  }}
                   className="text-muted-foreground hover:bg-muted hover:text-foreground rounded px-2 py-1 text-xs"
                 >
                   Close

@@ -25,13 +25,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   INBOX_BRIDGE_EVENT_PATH,
@@ -39,8 +34,8 @@ import {
   INBOX_MESSAGE_INSTRUCTION,
   inboxWakeText,
   parseInboxBridgeCommands,
-  type InboxReplyCommand,
 } from "../../packages/shared/inbox/connection";
+import type { InboxReplyCommand } from "../../packages/shared/inbox/connection";
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
@@ -74,7 +69,7 @@ let world: World;
 
 function registry(): { pid: number; port: number; token: string } {
   return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf8")
+    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
   );
 }
 
@@ -87,7 +82,7 @@ function registry(): { pid: number; port: number; token: string } {
 class Connection {
   readonly commands: InboxReplyCommand[] = [];
   private stopped = false;
-  private loop: Promise<void>;
+  private readonly loop: Promise<void>;
   constructor(
     readonly session: string,
     private readonly projectPath: string,
@@ -115,16 +110,19 @@ class Connection {
   private async run(): Promise<void> {
     while (!this.stopped) {
       const response = await this.bridge(INBOX_BRIDGE_POLL_PATH, {
-        waitMs: 1_000,
+        waitMs: 1000,
         project_path: this.projectPath,
         started_at: this.startedAt,
         busy: this.busy,
         idle_since: this.startedAt,
       }).catch(() => null);
-      if (!response) continue;
+      if (!response) {
+        continue;
+      }
       for (const command of parseInboxBridgeCommands(await response.text())) {
-        if (!this.commands.some((known) => known.id === command.id))
+        if (!this.commands.some((known) => known.id === command.id)) {
           this.commands.push(command);
+        }
       }
     }
   }
@@ -161,7 +159,7 @@ async function connect(
 }
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
@@ -181,8 +179,12 @@ async function waitFor<T>(
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    if (value) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${what}`);
+    }
     await new Promise((r) => setTimeout(r, 100));
   }
 }
@@ -224,7 +226,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -237,7 +239,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   const ledger = scratchProject(join(root, "src"), "ledger");
   const pi = await SimAgent.connect({ binary, env, name: "Pi", host: "pi" });
@@ -269,7 +273,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all(world.connections.map((c) => c.stop()));
     await world.pi.close().catch(() => {});
     await world.context.close();
@@ -378,20 +384,20 @@ test("one live session: the box opens addressed to it (5.1); Send delivers once 
     /^Delivered to Pi, \d{1,2}:\d{2} [AP]M$/
   );
   // Handed out once: a delivered message is never handed out again.
-  await page.waitForTimeout(2_500);
+  await page.waitForTimeout(2500);
   expect(writer.commands).toHaveLength(1);
   await shot("5.1-delivered");
 });
 
 test("two live sessions: New message opens the list, the writer first (5.2); the picked session gets it, the other nothing", async () => {
   const { page } = world;
-  const writer = world.connections[0]!;
+  const writer = world.connections[0];
   const laterStart = Date.now() - 5 * 60_000;
   const second = await connect("pi-session-two", laterStart, true);
   const pane = page.locator("section.ib-pane");
   const button = pane.locator("[data-new-message]");
   // The list is read when the button is pressed: the second session is in it once it polled.
-  await page.waitForTimeout(1_500);
+  await page.waitForTimeout(1500);
   await button.click();
   const picker = pane.locator("[data-session-picker]");
   await expect(picker.locator(".ib-mh")).toHaveText(
@@ -430,7 +436,7 @@ test("two live sessions: New message opens the list, the writer first (5.2); the
     () => second.commands[0]
   );
   expect(command).toMatchObject({ type: "message", body: words });
-  await page.waitForTimeout(2_000);
+  await page.waitForTimeout(2000);
   expect(writer.commands).toHaveLength(1);
   expect((await threadMessages()).at(-1)).toMatchObject({
     id: command.id,
@@ -448,7 +454,9 @@ test("two live sessions: New message opens the list, the writer first (5.2); the
 
 test("a session that stops polling leaves the list; the page logged no errors", async () => {
   const { page } = world;
-  for (const connection of world.connections) await connection.stop();
+  for (const connection of world.connections) {
+    await connection.stop();
+  }
   world.connections = [];
   // Live means a poll within 30 s.
   await page.waitForTimeout(31_000);

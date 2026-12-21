@@ -67,7 +67,7 @@ describe("buildSrcdocInjection", () => {
     const [themeBlock] = injection.split(ANNOTATION_HIGHLIGHT_CSS);
     expect(themeBlock).toContain("--pn-muted:");
     expect(
-      BARE_TOKEN_DECL.test(themeBlock!.replace(/--pn-[\w-]+\s*:/g, ""))
+      BARE_TOKEN_DECL.test(themeBlock.replaceAll(/--pn-[\w-]+\s*:/g, ""))
     ).toBe(false);
   });
 
@@ -171,7 +171,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   function bridgeMessageData(
     event: MessageEvent
   ): Record<string, unknown> | null {
-    if (!event.data || typeof event.data !== "object") return null;
+    if (!event.data || typeof event.data !== "object") {
+      return null;
+    }
     return event.data instanceof Object
       ? Object.fromEntries(Object.entries(event.data))
       : null;
@@ -182,10 +184,10 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
    * the overlay host holds an SVG marker button (environment bug — see
    * bumpDomGeneration), so observer-scope tests assert the observed target
    * and drive the captured callback with synthetic records directly. */
-  const capturedObservers: Array<{
+  const capturedObservers: {
     callback: (mutations: MutationRecord[], observer: MutationObserver) => void;
     targets: Node[];
-  }> = [];
+  }[] = [];
 
   beforeAll(() => {
     const RealMutationObserver = globalThis.MutationObserver;
@@ -195,9 +197,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         constructor(callback: MutationCallback) {
           super(callback);
           this.entry = { callback, targets: [] };
-          capturedObservers.push(
-            this.entry as (typeof capturedObservers)[number]
-          );
+          capturedObservers.push(this.entry);
         }
         override observe(target: Node, options?: MutationObserverInit) {
           this.entry.targets.push(target);
@@ -215,13 +215,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   /** Deliver synthetic mutation records straight to the bridge's page
    * observer (bypassing happy-dom's broken delivery). */
-  function deliverPageMutations(records: Array<Partial<MutationRecord>>) {
+  function deliverPageMutations(records: Partial<MutationRecord>[]) {
     const observer = capturedObservers[0];
-    if (!observer) throw new Error("bridge page observer was not captured");
-    observer.callback(
-      records as MutationRecord[],
-      null as unknown as MutationObserver
-    );
+    if (!observer) {
+      throw new Error("bridge page observer was not captured");
+    }
+    observer.callback(records as MutationRecord[], null);
   }
 
   function postBridge(data: Record<string, unknown>) {
@@ -265,18 +264,22 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   function overlayRoot(): ParentNode | null {
     const host = overlayHost();
-    if (!host) return null;
+    if (!host) {
+      return null;
+    }
     return host.shadowRoot ?? host;
   }
 
   function allMarkers(): HTMLButtonElement[] {
     const root = overlayRoot();
-    if (!root) return [];
-    return Array.from(
-      root.querySelectorAll<HTMLButtonElement>(
+    if (!root) {
+      return [];
+    }
+    return [
+      ...root.querySelectorAll<HTMLButtonElement>(
         "button[data-plannotator-marker]"
-      )
-    );
+      ),
+    ];
   }
 
   function visibleMarkers(): HTMLButtonElement[] {
@@ -295,9 +298,11 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   function visibleHighlights(cls?: string): HTMLElement[] {
     const root = overlayRoot();
-    if (!root) return [];
+    if (!root) {
+      return [];
+    }
     const selector = cls ? `.pn-hl.${cls}` : ".pn-hl";
-    return Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(
+    return [...root.querySelectorAll<HTMLElement>(selector)].filter(
       (el) => el.style.display !== "none"
     );
   }
@@ -321,7 +326,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   function collectScrollTargets(action: () => void): Element[] {
     const scrolled: Element[] = [];
     const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) {
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
       scrolled.push(this);
     };
     try {
@@ -425,11 +430,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       document.querySelector(".plannotator-pinpoint-hover")?.textContent
     ).toBe("First paragraph");
 
-    const bridgeMessages: Array<Record<string, unknown>> = [];
+    const bridgeMessages: Record<string, unknown>[] = [];
     const capture = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
-      if (data?.type === "plannotator-bridge-selection")
+      if (data?.type === "plannotator-bridge-selection") {
         bridgeMessages.push(data);
+      }
     };
     window.addEventListener("message", capture);
     const comment = new KeyboardEvent("keydown", {
@@ -448,7 +454,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
 
     const input = document.querySelector<HTMLInputElement>("input");
-    if (!input) throw new Error("Missing bridge input fixture");
+    if (!input) {
+      throw new Error("Missing bridge input fixture");
+    }
     const typing = new KeyboardEvent("keydown", {
       key: "d",
       bubbles: true,
@@ -458,7 +466,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     expect(typing.defaultPrevented).toBe(false);
 
     const link = document.querySelector<HTMLAnchorElement>("a");
-    if (!link) throw new Error("Missing bridge link fixture");
+    if (!link) {
+      throw new Error("Missing bridge link fixture");
+    }
     const activateLink = new KeyboardEvent("keydown", {
       key: "Enter",
       bubbles: true,
@@ -730,7 +740,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("Vim HUD mode suppresses the iframe badge and emits handled command DTOs", async () => {
     document.body.innerHTML = "<h1>First block</h1><p>Second block</p>";
-    const hudMessages: Array<Record<string, unknown>> = [];
+    const hudMessages: Record<string, unknown>[] = [];
     const capture = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
       if (
@@ -867,7 +877,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("routes Vim yank text to the trusted parent without sandbox clipboard access", async () => {
     document.body.innerHTML = "<h1>Keyboard review fixture</h1><p>After</p>";
-    const copyMessages: Array<Record<string, unknown>> = [];
+    const copyMessages: Record<string, unknown>[] = [];
     const capture = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
       if (data?.type === "plannotator-bridge-vim-copy") {
@@ -956,7 +966,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // wrapped exactly this text.
     const committedVisualRanges = committedRanges("vim-committed-range");
     expect(committedVisualRanges.length).toBe(1);
-    expect(committedVisualRanges[0]!.toString()).toBe("Alpha ");
+    expect(committedVisualRanges[0].toString()).toBe("Alpha ");
     // The committed annotation renders as an overlay marker + highlight —
     // never as inline markup inside the page.
     expect(markersFor("vim-committed-range").length).toBe(1);
@@ -1020,7 +1030,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // block's text, not merely "some range that produced one marker".
     const committedBlockRanges = committedRanges("vim-committed-block-range");
     expect(committedBlockRanges.length).toBe(1);
-    expect(committedBlockRanges[0]!.toString()).toBe("Whole block target");
+    expect(committedBlockRanges[0].toString()).toBe("Whole block target");
     expect(markersFor("vim-committed-block-range").length).toBe(1);
     expect(document.querySelector("[data-bind-id]")).toBeNull();
 
@@ -1050,7 +1060,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     );
 
     const target = document.querySelector<HTMLElement>("p.intro");
-    if (!target) throw new Error("target paragraph missing");
+    if (!target) {
+      throw new Error("target paragraph missing");
+    }
 
     // Hover: the overlay box appears; the page element gains no class/style.
     target.dispatchEvent(
@@ -1059,7 +1071,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const box = document.querySelector<HTMLElement>(
       "[data-plannotator-pinpoint-box]"
     );
-    if (!box) throw new Error("pinpoint hover box missing");
+    if (!box) {
+      throw new Error("pinpoint hover box missing");
+    }
     expect(box.style.display).toBe("block");
     expect(target.className).toBe("intro");
     expect(target.getAttribute("style")).toBeNull();
@@ -1067,10 +1081,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // Click-to-pin: posts a selection carrying a validated anchor + pinpoint flag.
     // Flush selection posts queued by earlier tests before collecting.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const messages: Array<Record<string, unknown>> = [];
+    const messages: Record<string, unknown>[] = [];
     const collect = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
-      if (data?.type === "plannotator-bridge-selection") messages.push(data);
+      if (data?.type === "plannotator-bridge-selection") {
+        messages.push(data);
+      }
     };
     window.addEventListener("message", collect);
     const click = new MouseEvent("click", { bubbles: true, cancelable: true });
@@ -1081,7 +1097,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
     expect(click.defaultPrevented).toBe(true); // page behavior suppressed
     expect(messages.length).toBe(1);
-    const posted = messages[0]!;
+    const posted = messages[0];
     expect(posted.pinpoint).toBe(true);
     expect(posted.text).toBe("Anchor target text");
     const anchor = posted.anchor as {
@@ -1124,9 +1140,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // could bind anywhere in the document and still pass.
     const restoredRanges = committedRanges("pin-restore");
     expect(restoredRanges.length).toBe(1);
-    expect(restoredRanges[0]!.toString()).toBe("Anchor target text");
-    expect(target.contains(restoredRanges[0]!.startContainer)).toBe(true);
-    expect(target.contains(restoredRanges[0]!.endContainer)).toBe(true);
+    expect(restoredRanges[0].toString()).toBe("Anchor target text");
+    expect(target.contains(restoredRanges[0].startContainer)).toBe(true);
+    expect(target.contains(restoredRanges[0].endContainer)).toBe(true);
     // Scrolling the annotation lands on the anchored element itself.
     const anchoredScroll = collectScrollTargets(() => {
       postBridge({ type: "plannotator-bridge-scroll-to", id: "pin-restore" });
@@ -1149,9 +1165,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     await flushOverlay();
     const driftMarkers = markersFor("pin-badge");
     expect(driftMarkers.length).toBe(1);
-    expect(markerNumber(driftMarkers[0]!)).toBe("1");
-    expect(driftMarkers[0]!.getAttribute("aria-label")).toBe("Comment 1");
-    expect(driftMarkers[0]!.tagName).toBe("BUTTON");
+    expect(markerNumber(driftMarkers[0])).toBe("1");
+    expect(driftMarkers[0].getAttribute("aria-label")).toBe("Comment 1");
+    expect(driftMarkers[0].tagName).toBe("BUTTON");
     expect(document.body.innerHTML).toBe(pageSnapshot);
 
     // A weak anchor with NO text snapshot is rejected outright (a missing
@@ -1265,8 +1281,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   test("an armed click inside an embed's box pins the frame, not the container behind it", async () => {
     document.body.innerHTML =
       '<div class="frame"><iframe title="Prototype"></iframe></div>';
-    const wrapper = document.querySelector<HTMLElement>("div.frame")!;
-    const frame = document.querySelector<HTMLElement>("iframe")!;
+    const wrapper = document.querySelector<HTMLElement>("div.frame");
+    const frame = document.querySelector<HTMLElement>("iframe");
     frame.getBoundingClientRect = () => rectOf(0, 0, 600, 400);
     postBridge({
       type: "plannotator-bridge-set-input-method",
@@ -1275,10 +1291,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     postBridge({ type: "plannotator-bridge-set-annotate-mode", active: true });
 
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const messages: Array<Record<string, unknown>> = [];
+    const messages: Record<string, unknown>[] = [];
     const collect = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
-      if (data?.type === "plannotator-bridge-selection") messages.push(data);
+      if (data?.type === "plannotator-bridge-selection") {
+        messages.push(data);
+      }
     };
     window.addEventListener("message", collect);
     wrapper.dispatchEvent(
@@ -1293,13 +1311,13 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     window.removeEventListener("message", collect);
 
     expect(messages.length).toBe(1);
-    const context = messages[0]!.context as
+    const context = messages[0].context as
       | { tag?: string; path?: string }
       | undefined;
     expect(context?.tag).toBe("iframe");
     expect(context?.path).toContain("> iframe");
     // The pin box covers the embed, not the wrapper.
-    expect(messages[0]!.rect).toMatchObject({ width: 600, height: 400 });
+    expect(messages[0].rect).toMatchObject({ width: 600, height: 400 });
 
     postBridge({ type: "plannotator-bridge-cancel-selection" });
     postBridge({
@@ -1326,17 +1344,20 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     }
     document.body.innerHTML = chainA + chainB;
     const target = document.querySelector<HTMLElement>("p");
-    if (!target || target.textContent !== "Deeply buried text")
+    if (!target || target.textContent !== "Deeply buried text") {
       throw new Error("deep target missing");
+    }
     postBridge({
       type: "plannotator-bridge-set-input-method",
       method: "pinpoint",
     });
 
-    const messages: Array<Record<string, unknown>> = [];
+    const messages: Record<string, unknown>[] = [];
     const collect = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
-      if (data?.type === "plannotator-bridge-selection") messages.push(data);
+      if (data?.type === "plannotator-bridge-selection") {
+        messages.push(data);
+      }
     };
     window.addEventListener("message", collect);
     const started = performance.now();
@@ -1348,7 +1369,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     window.removeEventListener("message", collect);
 
     expect(messages.length).toBe(1);
-    expect(messages[0]!.text).toBe("Deeply buried text");
+    expect(messages[0].text).toBe("Deeply buried text");
     expect((messages[0] as { anchor?: unknown }).anchor).toBeUndefined();
     // Bounded work: the capped walk must complete in interactive time even
     // under happy-dom's slow selector engine.
@@ -1467,10 +1488,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   async function clickAndCollectSelection(el: Element, x: number, y: number) {
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const messages: Array<Record<string, unknown>> = [];
+    const messages: Record<string, unknown>[] = [];
     const collect = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
-      if (data?.type === "plannotator-bridge-selection") messages.push(data);
+      if (data?.type === "plannotator-bridge-selection") {
+        messages.push(data);
+      }
     };
     window.addEventListener("message", collect);
     const click = new MouseEvent("click", {
@@ -1494,7 +1517,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
 
     const chip = document.querySelector<HTMLElement>("span.rowchip");
-    if (!chip) throw new Error("chip fixture missing");
+    if (!chip) {
+      throw new Error("chip fixture missing");
+    }
 
     // Hover resolves the chip itself — not the enclosing section.
     hoverAt(chip, 100, 100);
@@ -1511,9 +1536,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const { click, messages } = await clickAndCollectSelection(chip, 100, 100);
     expect(click.defaultPrevented).toBe(true);
     expect(messages.length).toBe(1);
-    expect(messages[0]!.pinpoint).toBe(true);
-    expect(messages[0]!.text).toBe("adopted by 1");
-    const chipAnchor = messages[0]!.anchor as {
+    expect(messages[0].pinpoint).toBe(true);
+    expect(messages[0].text).toBe("adopted by 1");
+    const chipAnchor = messages[0].anchor as {
       selector: string;
       tagName: string;
       text?: string;
@@ -1526,7 +1551,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
     // The R1 chip and the small button resolve the same way.
     const dnum = document.querySelector<HTMLElement>("span.dnum");
-    if (!dnum) throw new Error("dnum fixture missing");
+    if (!dnum) {
+      throw new Error("dnum fixture missing");
+    }
     hoverAt(dnum, 200, 100);
     expect(
       document.querySelector<HTMLElement>("[data-plannotator-pinpoint-label]")
@@ -1534,11 +1561,13 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     ).toBe("dnum");
     const dnumResult = await clickAndCollectSelection(dnum, 200, 100);
     expect(dnumResult.messages.length).toBe(1);
-    expect(dnumResult.messages[0]!.text).toBe("R1");
+    expect(dnumResult.messages[0].text).toBe("R1");
     postBridge({ type: "plannotator-bridge-cancel-selection" });
 
     const btn = document.querySelector<HTMLElement>("span.btn");
-    if (!btn) throw new Error("button fixture missing");
+    if (!btn) {
+      throw new Error("button fixture missing");
+    }
     hoverAt(btn, 300, 100);
     expect(
       document.querySelector<HTMLElement>("[data-plannotator-pinpoint-label]")
@@ -1546,7 +1575,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     ).toBe("btn primary");
     const btnResult = await clickAndCollectSelection(btn, 300, 100);
     expect(btnResult.messages.length).toBe(1);
-    expect(btnResult.messages[0]!.text).toBe("Create");
+    expect(btnResult.messages[0].text).toBe("Create");
 
     postBridge({ type: "plannotator-bridge-cancel-selection" });
     postBridge({ type: "plannotator-bridge-set-input-method", method: "drag" });
@@ -1566,7 +1595,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
 
     const frame = document.querySelector<HTMLElement>("div.frame");
-    if (!frame) throw new Error("frame fixture missing");
+    if (!frame) {
+      throw new Error("frame fixture missing");
+    }
     hoverAt(frame, 400, 150);
     expect(
       document.querySelector<HTMLElement>("[data-plannotator-pinpoint-label]")
@@ -1574,8 +1605,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     ).toBe("frame");
     const { messages } = await clickAndCollectSelection(frame, 400, 150);
     expect(messages.length).toBe(1);
-    expect((messages[0]!.anchor as { tagName: string }).tagName).toBe("div");
-    expect(String(messages[0]!.text)).toContain("no-jargon");
+    expect((messages[0].anchor as { tagName: string }).tagName).toBe("div");
+    expect(String(messages[0].text)).toContain("no-jargon");
 
     postBridge({ type: "plannotator-bridge-cancel-selection" });
     postBridge({ type: "plannotator-bridge-set-input-method", method: "drag" });
@@ -1587,7 +1618,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       '<div class="card"><span class="dot"></span></div>';
     const card = document.querySelector<HTMLElement>("div.card");
     const dot = document.querySelector<HTMLElement>("span.dot");
-    if (!card || !dot) throw new Error("promotion fixture missing");
+    if (!card || !dot) {
+      throw new Error("promotion fixture missing");
+    }
 
     const mockRect = (x: number, y: number, width: number, height: number) =>
       ({
@@ -1658,7 +1691,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const label = () =>
       document.querySelector<HTMLElement>("[data-plannotator-pinpoint-label]")
         ?.textContent;
-    const cases: Array<[string, string]> = [
+    const cases: [string, string][] = [
       ["#l-aria", "Close dialog"], // aria-label beats classes
       ["#l-role", "tablist"], // role beats a hash-looking class
       ["#l-class", "styles Card"], // meaningful tokens, hash token stripped
@@ -1675,7 +1708,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     let x = 10;
     for (const [selector, expected] of cases) {
       const el = document.querySelector<HTMLElement>(selector);
-      if (!el) throw new Error(`label fixture ${selector} missing`);
+      if (!el) {
+        throw new Error(`label fixture ${selector} missing`);
+      }
       hoverAt(el, (x += 50), 40);
       expect(label()).toBe(expected);
     }
@@ -1702,14 +1737,16 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
 
     const close = document.querySelector<HTMLElement>("span.icon-close");
-    if (!close) throw new Error("icon fixture missing");
+    if (!close) {
+      throw new Error("icon fixture missing");
+    }
     hoverAt(close, 60, 60);
     const { click, messages } = await clickAndCollectSelection(close, 60, 60);
     expect(click.defaultPrevented).toBe(true);
     expect(messages.length).toBe(1);
     // No text to quote: the posted selection describes the element.
-    expect(messages[0]!.text).toBe("[element: icon close]");
-    const anchor = messages[0]!.anchor as {
+    expect(messages[0].text).toBe("[element: icon close]");
+    const anchor = messages[0].anchor as {
       selector: string;
       tagName: string;
       text?: string;
@@ -1738,12 +1775,14 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // there is nothing to verify against, and a wrong-binding anchor is
     // worse than no anchor.
     const menu = document.querySelector<HTMLElement>("span.icon-menu");
-    if (!menu) throw new Error("menu icon fixture missing");
+    if (!menu) {
+      throw new Error("menu icon fixture missing");
+    }
     hoverAt(menu, 90, 60);
     const menuResult = await clickAndCollectSelection(menu, 90, 60);
     expect(menuResult.messages.length).toBe(1);
-    expect(menuResult.messages[0]!.text).toBe("[element: icon menu]");
-    expect(menuResult.messages[0]!.anchor).toBeUndefined();
+    expect(menuResult.messages[0].text).toBe("[element: icon menu]");
+    expect(menuResult.messages[0].anchor).toBeUndefined();
 
     postBridge({ type: "plannotator-bridge-cancel-selection" });
     postBridge({ type: "plannotator-bridge-set-input-method", method: "drag" });
@@ -1774,7 +1813,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       method: "pinpoint",
     });
 
-    const cases: Array<[string, string]> = [
+    const cases: [string, string][] = [
       ["#i-alt", '[element: Image "Team photo" (team.jpg)]'],
       ["#i-file", "[element: Image (jane doe.png)]"],
       ["#i-data", "[element: Image (data:image/png)]"],
@@ -1792,11 +1831,11 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     ];
     let x = 10;
     for (const [selector, expected] of cases) {
-      const el = document.querySelector<HTMLElement>(selector)!;
+      const el = document.querySelector<HTMLElement>(selector);
       hoverAt(el, (x += 40), 40);
       const { messages } = await clickAndCollectSelection(el, x, 40);
       expect(messages.length).toBe(1);
-      expect(messages[0]!.text).toBe(expected);
+      expect(messages[0].text).toBe(expected);
       postBridge({ type: "plannotator-bridge-cancel-selection" });
     }
 
@@ -1825,7 +1864,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       method: "pinpoint",
     });
 
-    const cases: Array<[string, string, string]> = [
+    const cases: [string, string, string][] = [
       [
         "#p-srcset",
         "[element: Image (hero-480.jpg)]",
@@ -1859,13 +1898,13 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     ];
     let x = 10;
     for (const [selector, quote, heading] of cases) {
-      const el = document.querySelector<HTMLElement>(selector)!;
+      const el = document.querySelector<HTMLElement>(selector);
       hoverAt(el, (x += 40), 40);
       const { messages } = await clickAndCollectSelection(el, x, 40);
       expect(messages.length).toBe(1);
-      expect(messages[0]!.text).toBe(quote);
+      expect(messages[0].text).toBe(quote);
       // Through the parent's trust boundary, then the export.
-      const elementContext = parseHtmlElementContext(messages[0]!.context);
+      const elementContext = parseHtmlElementContext(messages[0].context);
       expect(JSON.stringify(elementContext)).not.toContain("SECRET");
       const out = exportAnnotations(
         [],
@@ -1929,20 +1968,20 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
 
     const second = document.querySelectorAll<HTMLElement>("span.icon")[1];
-    if (!second) throw new Error("sibling fixture missing");
+    if (!second) {
+      throw new Error("sibling fixture missing");
+    }
     hoverAt(second, 120, 60);
     const { messages } = await clickAndCollectSelection(second, 120, 60);
     expect(messages.length).toBe(1);
-    expect(messages[0]!.anchor).toBeUndefined();
+    expect(messages[0].anchor).toBeUndefined();
     postBridge({ type: "plannotator-bridge-cancel-selection" });
 
     // The old-world failure mode, replayed: after the first icon is removed,
     // span.icon:nth-of-type(2) is gone and span.icon:nth-of-type(1) IS a
     // different element. A crafted positional anchor (empty snapshot) must
     // resolve nothing — no pin, no mark, anywhere.
-    second.parentElement!.removeChild(
-      document.querySelectorAll("span.icon")[0]!
-    );
+    second.parentElement.removeChild(document.querySelectorAll("span.icon")[0]);
     for (const selector of [
       "div.strip > span:nth-of-type(2)",
       "div.strip > span:nth-of-type(1)",
@@ -1984,7 +2023,11 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       method: "pinpoint",
     });
 
-    type Anchor = { selector: string; tagName: string; text?: string };
+    interface Anchor {
+      selector: string;
+      tagName: string;
+      text?: string;
+    }
     const images = () =>
       document.querySelectorAll<HTMLElement>("div.gallery > img");
     const pin = async (
@@ -1995,7 +2038,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       const { messages } = await clickAndCollectSelection(el, x, 40);
       expect(messages.length).toBe(1);
       postBridge({ type: "plannotator-bridge-cancel-selection" });
-      return messages[0]!.anchor as Anchor | undefined;
+      return messages[0].anchor as Anchor | undefined;
     };
     const restore = async (id: string, anchor: Anchor) => {
       postBridge({
@@ -2011,26 +2054,26 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
     // The anchor checks the image by its path; the signed query reaches it
     // only as a digest, never in plain text.
-    const anchor = await pin(images()[1]!, 80);
+    const anchor = await pin(images()[1], 80);
     expect(anchor?.text).toMatch(/^src:charts\/b\.png\?[0-9a-f]{8}$/);
     expect(JSON.stringify(anchor)).not.toContain("SECRET");
-    expect(await restore("b", anchor!)).toBe(1);
+    expect(await restore("b", anchor)).toBe(1);
     postBridge({ type: "plannotator-bridge-clear-marks" });
 
     // A sibling inserted in front moves the positional selector onto charts/a.png;
     // the source check rejects that element and finds charts/b.png by its source.
     const inserted = document.createElement("img");
     inserted.setAttribute("src", "charts/new.png");
-    images()[0]!.before(inserted);
-    expect(await restore("b-moved", anchor!)).toBe(1);
+    images()[0].before(inserted);
+    expect(await restore("b-moved", anchor)).toBe(1);
     postBridge({ type: "plannotator-bridge-clear-marks" });
     // Once no element shows charts/b.png, nothing binds, at any position.
-    images()[2]!.setAttribute("src", "charts/c.png");
-    expect(await restore("b-gone", anchor!)).toBe(0);
+    images()[2].setAttribute("src", "charts/c.png");
+    expect(await restore("b-gone", anchor)).toBe(0);
 
     // Shared and inline sources: no anchor at all.
-    expect(await pin(images()[3]!, 120)).toBeUndefined();
-    expect(await pin(images()[5]!, 160)).toBeUndefined();
+    expect(await pin(images()[3], 120)).toBeUndefined();
+    expect(await pin(images()[5], 160)).toBeUndefined();
     // A crafted anchor naming the shared source binds neither copy.
     expect(
       await restore("dup", {
@@ -2067,7 +2110,11 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         method: "pinpoint",
       });
 
-      type Anchor = { selector: string; tagName: string; text?: string };
+      interface Anchor {
+        selector: string;
+        tagName: string;
+        text?: string;
+      }
       const images = () =>
         document.querySelectorAll<HTMLElement>("div.gallery > img");
       const pin = async (
@@ -2078,7 +2125,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         const { messages } = await clickAndCollectSelection(el, x, 40);
         expect(messages.length).toBe(1);
         postBridge({ type: "plannotator-bridge-cancel-selection" });
-        return messages[0]!.anchor as Anchor | undefined;
+        return messages[0].anchor as Anchor | undefined;
       };
       const restore = async (id: string, anchor: Anchor) => {
         postBridge({
@@ -2094,8 +2141,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         return count;
       };
 
-      const thumb = await pin(images()[0]!, 80);
-      const chart = await pin(images()[1]!, 120);
+      const thumb = await pin(images()[0], 80);
+      const chart = await pin(images()[1], 120);
       expect(thumb).toBeDefined();
       expect(chart?.text).toBe("src:charts/a.png");
 
@@ -2104,13 +2151,13 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         "href",
         "http://127.0.0.1:42222/api/html-assets/TOKEN-TWO/"
       );
-      expect(await restore("chart-next-session", chart!)).toBe(1);
+      expect(await restore("chart-next-session", chart)).toBe(1);
 
       // Same path, another query: a different image, at the same position.
-      images()[0]!.setAttribute("src", "thumb?id=2");
-      expect(await restore("thumb-other-query", thumb!)).toBe(0);
-      images()[0]!.setAttribute("src", "thumb?id=1");
-      expect(await restore("thumb-same-query", thumb!)).toBe(1);
+      images()[0].setAttribute("src", "thumb?id=2");
+      expect(await restore("thumb-other-query", thumb)).toBe(0);
+      images()[0].setAttribute("src", "thumb?id=1");
+      expect(await restore("thumb-same-query", thumb)).toBe(1);
     } finally {
       postBridge({
         type: "plannotator-bridge-set-input-method",
@@ -2143,11 +2190,11 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       type: "plannotator-bridge-set-input-method",
       method: "pinpoint",
     });
-    const nav = document.querySelector<HTMLElement>("nav#site-nav")!;
+    const nav = document.querySelector<HTMLElement>("nav#site-nav");
     hoverAt(nav, 30, 30);
     const { messages } = await clickAndCollectSelection(nav, 30, 30);
     expect(messages.length).toBe(1);
-    const context = messages[0]!.context as Record<string, unknown>;
+    const context = messages[0].context as Record<string, unknown>;
     expect(context).toBeDefined();
     expect(context.tag).toBe("nav");
     expect(context.id).toBe("site-nav");
@@ -2188,14 +2235,11 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
     // A text-less icon button: the quote stays the placeholder the export
     // rewrites, and the context names the element the placeholder cannot.
-    const toggle = document.querySelector<HTMLElement>("button.nav-toggle")!;
+    const toggle = document.querySelector<HTMLElement>("button.nav-toggle");
     hoverAt(toggle, 60, 30);
     const button = await clickAndCollectSelection(toggle, 60, 30);
-    expect(button.messages[0]!.text).toBe('[element: Button "Open menu"]');
-    const buttonContext = button.messages[0]!.context as Record<
-      string,
-      unknown
-    >;
+    expect(button.messages[0].text).toBe('[element: Button "Open menu"]');
+    const buttonContext = button.messages[0].context as Record<string, unknown>;
     expect(buttonContext.name).toBe("Open menu");
     expect(buttonContext.role).toBe("button");
     expect(buttonContext.landmark).toBe('nav#site-nav "Primary"');
@@ -2206,11 +2250,11 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // path, in every form: absolute and relative alike.
     const home = document.querySelector<HTMLElement>(
       'a[href^="https://acme.test"]'
-    )!;
+    );
     hoverAt(home, 10, 10);
     const link = await clickAndCollectSelection(home, 10, 10);
-    const linkContext = link.messages[0]!.context as {
-      attrs: Array<[string, string]>;
+    const linkContext = link.messages[0].context as {
+      attrs: [string, string][];
       role: string;
     };
     expect(linkContext.attrs).toEqual([["href", "https://acme.test/home?…"]]);
@@ -2218,15 +2262,13 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     expect(JSON.stringify(linkContext)).not.toContain("token=abc");
     postBridge({ type: "plannotator-bridge-cancel-selection" });
     // Fresh coordinates: the hover hit-test is keyed on the pointer position.
-    const about = document.querySelector<HTMLElement>(
-      'a[href="/about?tab=2"]'
-    )!;
+    const about = document.querySelector<HTMLElement>('a[href="/about?tab=2"]');
     hoverAt(about, 90, 12);
     const rel = await clickAndCollectSelection(about, 90, 12);
     expect(
-      (rel.messages[0]!.context as { attrs: Array<[string, string]> }).attrs
+      (rel.messages[0].context as { attrs: [string, string][] }).attrs
     ).toEqual([["href", "/about?…"]]);
-    expect(JSON.stringify(rel.messages[0]!.context)).not.toContain("tab=2");
+    expect(JSON.stringify(rel.messages[0].context)).not.toContain("tab=2");
     postBridge({ type: "plannotator-bridge-cancel-selection" });
 
     postBridge({ type: "plannotator-bridge-set-input-method", method: "drag" });
@@ -2235,18 +2277,19 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("a container with hundreds of children stays under the byte budget and collapses its skeleton", async () => {
     const items: string[] = [];
-    for (let i = 0; i < 400; i++)
+    for (let i = 0; i < 400; i++) {
       items.push(`<li class="row">Row number ${i} with some words in it</li>`);
+    }
     document.body.innerHTML = `<main><ul id="big" class="list">${items.join("")}</ul></main>`;
     postBridge({ type: "plannotator-bridge-set-vim-mode", enabled: false });
     postBridge({
       type: "plannotator-bridge-set-input-method",
       method: "pinpoint",
     });
-    const list = document.querySelector<HTMLElement>("ul#big")!;
+    const list = document.querySelector<HTMLElement>("ul#big");
     hoverAt(list, 30, 30);
     const { messages } = await clickAndCollectSelection(list, 30, 30);
-    const context = messages[0]!.context as Record<string, unknown>;
+    const context = messages[0].context as Record<string, unknown>;
     expect(context.children).toBe(400);
     expect(
       new TextEncoder().encode(JSON.stringify(context)).length
@@ -2273,7 +2316,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
 
     const spoof = document.querySelector<HTMLElement>("div.fake-marker");
-    if (!spoof) throw new Error("spoof fixture missing");
+    if (!spoof) {
+      throw new Error("spoof fixture missing");
+    }
     hoverAt(spoof, 40, 40);
     expect(
       document.querySelector<HTMLElement>("[data-plannotator-pinpoint-box]")
@@ -2282,7 +2327,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const { click, messages } = await clickAndCollectSelection(spoof, 40, 40);
     expect(click.defaultPrevented).toBe(true);
     expect(messages.length).toBe(1);
-    expect(messages[0]!.text).toBe("7");
+    expect(messages[0].text).toBe("7");
 
     // A REAL placed marker owns its click: it posts mark-click (which the
     // parent maps to focusing the annotation in the panel), not a selection.
@@ -2295,15 +2340,18 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
     await flushOverlay();
     const realMarker = markersFor("badge-owner")[0];
-    if (!realMarker) throw new Error("real marker missing");
-    const collected: Array<Record<string, unknown>> = [];
+    if (!realMarker) {
+      throw new Error("real marker missing");
+    }
+    const collected: Record<string, unknown>[] = [];
     const collect = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
       if (
         data?.type === "plannotator-bridge-selection" ||
         data?.type === "plannotator-bridge-mark-click"
-      )
+      ) {
         collected.push(data);
+      }
     };
     window.addEventListener("message", collect);
     realMarker.dispatchEvent(
@@ -2341,7 +2389,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const messages: BridgeData[] = [];
     const collect = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
-      if (data && types.includes(String(data.type))) messages.push(data);
+      if (data && types.includes(String(data.type))) {
+        messages.push(data);
+      }
     };
     window.addEventListener("message", collect);
     action();
@@ -2377,16 +2427,18 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       type: "plannotator-bridge-set-input-method",
       method: "pinpoint",
     });
-    const alpha = document.querySelector<HTMLElement>("p.alpha")!;
+    const alpha = document.querySelector<HTMLElement>("p.alpha");
     const selections = await collectMessages(
       ["plannotator-bridge-selection"],
-      () => clickAt(alpha, 20, 20, false)
+      () => {
+        clickAt(alpha, 20, 20, false);
+      }
     );
     expect(selections.length).toBe(1);
-    expect(selections[0]!.pinpoint).toBe(true);
-    expect(typeof selections[0]!.targetKey).toBe("string");
-    expect(selections[0]!.targetLabel).toBe("Paragraph");
-    const primaryKey = String(selections[0]!.targetKey);
+    expect(selections[0].pinpoint).toBe(true);
+    expect(typeof selections[0].targetKey).toBe("string");
+    expect(selections[0].targetLabel).toBe("Paragraph");
+    const primaryKey = String(selections[0].targetKey);
     // The parent arms multi-select only when its comment composer mirrors the
     // draft — replayed here unless the test wants an UNARMED draft.
     if (options?.arm !== false) {
@@ -2403,13 +2455,15 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   test("shift-click additional targets carry their own (smaller) element context", async () => {
     document.body.innerHTML = MULTI_MARKUP;
     const { keys } = await startMultiDraft();
-    const beta = document.querySelector<HTMLElement>("p.beta")!;
+    const beta = document.querySelector<HTMLElement>("p.beta");
     const added = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
-      () => clickAt(beta, 40, 40, true)
+      () => {
+        clickAt(beta, 40, 40, true);
+      }
     );
     expect(added.length).toBe(1);
-    const context = added[0]!.context as Record<string, unknown>;
+    const context = added[0].context as Record<string, unknown>;
     expect(context.tag).toBe("p");
     expect(context.path).toBe("body > div#hero > p.beta");
     expect(context.text).toBe("Beta text");
@@ -2423,17 +2477,19 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   });
 
   test("a shift-clicked image names which image it is, like the primary", async () => {
-    document.body.innerHTML =
-      MULTI_MARKUP +
-      '<img id="extra" alt="Pricing chart" src="/img/pricing.png?x=1">';
+    document.body.innerHTML = `${
+      MULTI_MARKUP
+    }<img id="extra" alt="Pricing chart" src="/img/pricing.png?x=1">`;
     await startMultiDraft();
-    const img = document.querySelector<HTMLElement>("img#extra")!;
+    const img = document.querySelector<HTMLElement>("img#extra");
     const added = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
-      () => clickAt(img, 60, 60, true)
+      () => {
+        clickAt(img, 60, 60, true);
+      }
     );
     expect(added.length).toBe(1);
-    expect(added[0]!.text).toBe(
+    expect(added[0].text).toBe(
       '[element: Image "Pricing chart" (pricing.png)]'
     );
     postBridge({ type: "plannotator-bridge-cancel-selection" });
@@ -2444,28 +2500,32 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   test("shift-click adds targets to the SAME draft and toggles them off again", async () => {
     document.body.innerHTML = MULTI_MARKUP;
     const { keys } = await startMultiDraft();
-    const beta = document.querySelector<HTMLElement>("p.beta")!;
-    const gamma = document.querySelector<HTMLElement>("p.gamma")!;
+    const beta = document.querySelector<HTMLElement>("p.beta");
+    const gamma = document.querySelector<HTMLElement>("p.gamma");
 
     // Shift-click beta: joins the draft, posts a validated target DTO, and
     // gets its own pinned outline box (primary keeps the main box).
     const added = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
-      () => clickAt(beta, 40, 40, true)
+      () => {
+        clickAt(beta, 40, 40, true);
+      }
     );
     expect(added.length).toBe(1);
-    expect(added[0]!.label).toBe("Paragraph");
-    expect(added[0]!.text).toBe("Beta text");
-    const betaAnchor = added[0]!.anchor as { selector: string };
+    expect(added[0].label).toBe("Paragraph");
+    expect(added[0].text).toBe("Beta text");
+    const betaAnchor = added[0].anchor as { selector: string };
     const betaMatches = document.querySelectorAll(betaAnchor.selector);
     expect(betaMatches.length).toBe(1);
     expect(betaMatches[0]).toBe(beta);
-    keys.set("beta", String(added[0]!.key));
+    keys.set("beta", String(added[0].key));
     expect(pinnedBoxCount()).toBe(2);
 
     const addedGamma = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
-      () => clickAt(gamma, 60, 60, true)
+      () => {
+        clickAt(gamma, 60, 60, true);
+      }
     );
     expect(addedGamma.length).toBe(1);
     expect(pinnedBoxCount()).toBe(3);
@@ -2477,11 +2537,13 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         "plannotator-bridge-multi-target-added",
         "plannotator-bridge-multi-target-removed",
       ],
-      () => clickAt(beta, 40, 40, true)
+      () => {
+        clickAt(beta, 40, 40, true);
+      }
     );
     expect(removed.length).toBe(1);
-    expect(removed[0]!.type).toBe("plannotator-bridge-multi-target-removed");
-    expect(removed[0]!.key).toBe(keys.get("beta"));
+    expect(removed[0].type).toBe("plannotator-bridge-multi-target-removed");
+    expect(removed[0].key).toBe(keys.get("beta"));
     expect(pinnedBoxCount()).toBe(2);
 
     postBridge({ type: "plannotator-bridge-cancel-selection" });
@@ -2493,8 +2555,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   test("create-mark commits every draft target under ONE id with ONE badge number", async () => {
     document.body.innerHTML = MULTI_MARKUP;
     await startMultiDraft();
-    clickAt(document.querySelector("p.beta")!, 40, 40, true);
-    clickAt(document.querySelector("p.gamma")!, 60, 60, true);
+    clickAt(document.querySelector("p.beta"), 40, 40, true);
+    clickAt(document.querySelector("p.gamma"), 60, 60, true);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     postBridge({
@@ -2536,17 +2598,19 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   test("removing the primary promotes the next target; removing the last cancels", async () => {
     document.body.innerHTML = MULTI_MARKUP;
     const { primaryKey } = await startMultiDraft();
-    const beta = document.querySelector<HTMLElement>("p.beta")!;
+    const beta = document.querySelector<HTMLElement>("p.beta");
     clickAt(beta, 40, 40, true);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     // Shift-click the PRIMARY: it is removed and beta is promoted.
     const removals = await collectMessages(
       ["plannotator-bridge-multi-target-removed"],
-      () => clickAt(document.querySelector("p.alpha")!, 20, 20, true)
+      () => {
+        clickAt(document.querySelector("p.alpha"), 20, 20, true);
+      }
     );
     expect(removals.length).toBe(1);
-    expect(removals[0]!.key).toBe(primaryKey);
+    expect(removals[0].key).toBe(primaryKey);
     expect(pinnedBoxCount()).toBe(1); // only the promoted primary's main box
 
     // Committing now marks the PROMOTED element (beta), not alpha.
@@ -2571,10 +2635,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const again = await startMultiDraft();
     const cancel = await collectMessages(
       ["plannotator-bridge-multi-target-removed"],
-      () => clickAt(document.querySelector("p.alpha")!, 20, 20, true)
+      () => {
+        clickAt(document.querySelector("p.alpha"), 20, 20, true);
+      }
     );
     expect(cancel.length).toBe(1);
-    expect(cancel[0]!.key).toBe(again.primaryKey);
+    expect(cancel[0].key).toBe(again.primaryKey);
     expect(pinnedBoxCount()).toBe(0);
     postBridge({
       type: "plannotator-bridge-create-mark",
@@ -2595,16 +2661,18 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // saved annotation would not carry — it behaves as a plain click.
     document.body.innerHTML = MULTI_MARKUP;
     await startMultiDraft({ arm: false });
-    const beta = document.querySelector<HTMLElement>("p.beta")!;
+    const beta = document.querySelector<HTMLElement>("p.beta");
 
     const messages = await collectMessages(
       ["plannotator-bridge-multi-target-added", "plannotator-bridge-selection"],
-      () => clickAt(beta, 40, 40, true)
+      () => {
+        clickAt(beta, 40, 40, true);
+      }
     );
     // No multi-target-added; the shift-click replaced the draft instead.
     expect(messages.length).toBe(1);
-    expect(messages[0]!.type).toBe("plannotator-bridge-selection");
-    expect(messages[0]!.text).toBe("Beta text");
+    expect(messages[0].type).toBe("plannotator-bridge-selection");
+    expect(messages[0].text).toBe("Beta text");
     expect(pinnedBoxCount()).toBe(1); // only the (new) primary's main box
 
     // Committing registers nothing beyond the new primary — no orphan pins.
@@ -2630,7 +2698,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
     const messages = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
-      () => clickAt(document.querySelector("p.beta")!, 40, 40, true)
+      () => {
+        clickAt(document.querySelector("p.beta"), 40, 40, true);
+      }
     );
     expect(messages.length).toBe(0);
     postBridge({ type: "plannotator-bridge-cancel-selection" });
@@ -2653,22 +2723,23 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
     // New draft via plain click (no cancel-selection, no re-arm) — exactly
     // what a toolbar mode change followed by a pinpoint click produces.
-    const beta = document.querySelector<HTMLElement>("p.beta")!;
-    await collectMessages(["plannotator-bridge-selection"], () =>
-      clickAt(beta, 40, 40, false)
-    );
+    const beta = document.querySelector<HTMLElement>("p.beta");
+    await collectMessages(["plannotator-bridge-selection"], () => {
+      clickAt(beta, 40, 40, false);
+    });
 
     // Shift-click on the unarmed new draft must NOT add a target.
     const added = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
-      () =>
+      () => {
         clickAt(
           document.querySelector("p.gamma") ??
-            document.querySelector("p.alpha")!,
+            document.querySelector("p.alpha"),
           40,
           40,
           true
-        )
+        );
+      }
     );
     expect(added.length).toBe(0);
 
@@ -2691,9 +2762,11 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const { primaryKey } = await startMultiDraft();
     const added = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
-      () => clickAt(document.querySelector("p.beta")!, 40, 40, true)
+      () => {
+        clickAt(document.querySelector("p.beta"), 40, 40, true);
+      }
     );
-    const betaKey = String(added[0]!.key);
+    const betaKey = String(added[0].key);
     expect(pinnedBoxCount()).toBe(2);
 
     // Forged-removal scenario: the parent believed the primary was removed
@@ -2716,7 +2789,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     expect(markersFor("resync-commit").length).toBe(1);
     postBridge({ type: "plannotator-bridge-clear-marks" });
     postBridge({ type: "plannotator-bridge-set-input-method", method: "drag" });
-    void betaKey;
+    betaKey;
     document.body.replaceChildren();
   });
 
@@ -2725,15 +2798,18 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     await startMultiDraft();
     const added = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
-      () => clickAt(document.querySelector("p.beta")!, 40, 40, true)
+      () => {
+        clickAt(document.querySelector("p.beta"), 40, 40, true);
+      }
     );
-    const betaKey = String(added[0]!.key);
+    const betaKey = String(added[0].key);
     expect(pinnedBoxCount()).toBe(2);
 
     const echoes = await collectMessages(
       ["plannotator-bridge-multi-target-removed"],
-      () =>
-        postBridge({ type: "plannotator-bridge-remove-target", key: betaKey })
+      () => {
+        postBridge({ type: "plannotator-bridge-remove-target", key: betaKey });
+      }
     );
     expect(echoes.length).toBe(0); // the parent already updated its own list
     expect(pinnedBoxCount()).toBe(1);
@@ -2749,8 +2825,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("the multi-target draft is capped at 16 additional targets in the bridge", async () => {
     const paragraphs: string[] = [];
-    for (let i = 0; i < 20; i++)
+    for (let i = 0; i < 20; i++) {
       paragraphs.push(`<p class="cap-${i}">Cap target ${i}</p>`);
+    }
     document.body.innerHTML = `<div id="cap-stage">${paragraphs.join("")}</div>`;
     postBridge({ type: "plannotator-bridge-set-vim-mode", enabled: false });
     postBridge({
@@ -2759,18 +2836,20 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
     const primarySelections = await collectMessages(
       ["plannotator-bridge-selection"],
-      () => clickAt(document.querySelector("p.cap-0")!, 10, 10, false) // primary
+      () => {
+        clickAt(document.querySelector("p.cap-0"), 10, 10, false);
+      } // primary
     );
     postBridge({
       type: "plannotator-bridge-arm-multi-select",
-      key: String(primarySelections[0]!.targetKey),
+      key: String(primarySelections[0].targetKey),
     });
 
     const added = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
       () => {
         for (let i = 1; i < 20; i++) {
-          clickAt(document.querySelector(`p.cap-${i}`)!, 10 + i, 10, true);
+          clickAt(document.querySelector(`p.cap-${i}`), 10 + i, 10, true);
         }
       }
     );
@@ -2787,64 +2866,77 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // pins accumulate that the host will later trim. The cap is per draft:
     // the next draft armed without one is back at the package's 16.
     const paragraphs: string[] = [];
-    for (let i = 0; i < 20; i++)
+    for (let i = 0; i < 20; i++) {
       paragraphs.push(`<p class="hcap-${i}">Host cap target ${i}</p>`);
+    }
     document.body.innerHTML = `<div id="hcap-stage">${paragraphs.join("")}</div>`;
     postBridge({ type: "plannotator-bridge-set-vim-mode", enabled: false });
     postBridge({
       type: "plannotator-bridge-set-input-method",
       method: "pinpoint",
     });
-    const first = await collectMessages(["plannotator-bridge-selection"], () =>
-      clickAt(document.querySelector("p.hcap-0")!, 10, 10, false)
+    const first = await collectMessages(
+      ["plannotator-bridge-selection"],
+      () => {
+        clickAt(document.querySelector("p.hcap-0"), 10, 10, false);
+      }
     );
     postBridge({
       type: "plannotator-bridge-arm-multi-select",
-      key: String(first[0]!.targetKey),
+      key: String(first[0].targetKey),
       max: 2,
     });
     const capped = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
       () => {
-        for (let i = 1; i < 10; i++)
-          clickAt(document.querySelector(`p.hcap-${i}`)!, 10 + i, 10, true);
+        for (let i = 1; i < 10; i++) {
+          clickAt(document.querySelector(`p.hcap-${i}`), 10 + i, 10, true);
+        }
       }
     );
     expect(capped.length).toBe(2);
     postBridge({ type: "plannotator-bridge-cancel-selection" });
 
     // Next draft, armed without a max: the package cap applies again.
-    const second = await collectMessages(["plannotator-bridge-selection"], () =>
-      clickAt(document.querySelector("p.hcap-0")!, 10, 10, false)
+    const second = await collectMessages(
+      ["plannotator-bridge-selection"],
+      () => {
+        clickAt(document.querySelector("p.hcap-0"), 10, 10, false);
+      }
     );
     postBridge({
       type: "plannotator-bridge-arm-multi-select",
-      key: String(second[0]!.targetKey),
+      key: String(second[0].targetKey),
     });
     const uncapped = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
       () => {
-        for (let i = 1; i < 20; i++)
-          clickAt(document.querySelector(`p.hcap-${i}`)!, 10 + i, 10, true);
+        for (let i = 1; i < 20; i++) {
+          clickAt(document.querySelector(`p.hcap-${i}`), 10 + i, 10, true);
+        }
       }
     );
     expect(uncapped.length).toBe(16);
 
     // A max above the package cap, or garbage, never raises it.
     postBridge({ type: "plannotator-bridge-cancel-selection" });
-    const third = await collectMessages(["plannotator-bridge-selection"], () =>
-      clickAt(document.querySelector("p.hcap-0")!, 10, 10, false)
+    const third = await collectMessages(
+      ["plannotator-bridge-selection"],
+      () => {
+        clickAt(document.querySelector("p.hcap-0"), 10, 10, false);
+      }
     );
     postBridge({
       type: "plannotator-bridge-arm-multi-select",
-      key: String(third[0]!.targetKey),
+      key: String(third[0].targetKey),
       max: 999,
     });
     const clamped = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
       () => {
-        for (let i = 1; i < 20; i++)
-          clickAt(document.querySelector(`p.hcap-${i}`)!, 10 + i, 10, true);
+        for (let i = 1; i < 20; i++) {
+          clickAt(document.querySelector(`p.hcap-${i}`), 10 + i, 10, true);
+        }
       }
     );
     expect(clamped.length).toBe(16);
@@ -2863,8 +2955,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const reports: string[][] = [];
     const listener = (e: MessageEvent) => {
       const d = bridgeMessageData(e);
-      if (d && d.type === "plannotator-bridge-unanchored")
+      if (d && d.type === "plannotator-bridge-unanchored") {
         reports.push(d.ids as string[]);
+      }
     };
     window.addEventListener("message", listener);
     try {
@@ -2921,9 +3014,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       annotationType: "comment",
     });
     await flushOverlay();
-    const behaviors: Array<ScrollBehavior | undefined> = [];
+    const behaviors: (ScrollBehavior | undefined)[] = [];
     const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (
+    Element.prototype.scrollIntoView = function scrollIntoView(
       this: Element,
       arg?: boolean | ScrollIntoViewOptions
     ) {
@@ -2977,7 +3070,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // (stale snapshot resolves nothing — no marker, no mis-highlight).
     const restoreMarkers = markersFor("restore-multi");
     expect(restoreMarkers.length).toBe(2);
-    for (const marker of restoreMarkers) expect(markerNumber(marker)).toBe("1");
+    for (const marker of restoreMarkers) {
+      expect(markerNumber(marker)).toBe("1");
+    }
     expect(
       visibleHighlights("pn-hl-comment").some(
         (el) => el.getAttribute("data-annotation-id") === "restore-multi"
@@ -3007,9 +3102,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       method: "pinpoint",
     });
 
-    const targets = Array.from(
-      document.querySelectorAll<HTMLElement>("span, div, section")
-    );
+    const targets = [
+      ...document.querySelectorAll<HTMLElement>("span, div, section"),
+    ];
     const originalQsa = document.querySelectorAll.bind(document);
     let documentWideQueries = 0;
     (
@@ -3024,7 +3119,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     try {
       let x = 0;
       for (let i = 0; i < 30; i++) {
-        const el = targets[i % targets.length]!;
+        const el = targets[i % targets.length];
         hoverAt(el, (x += 23), 90);
       }
       expect(documentWideQueries).toBe(0);
@@ -3103,7 +3198,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     expect(document.body.innerHTML).toBe(pageSnapshot);
     // Overlay artifacts live OUTSIDE the page's layout, on the root element.
     const host = overlayHost();
-    if (!host) throw new Error("overlay host missing");
+    if (!host) {
+      throw new Error("overlay host missing");
+    }
     expect(host.parentElement).toBe(document.documentElement);
     expect(document.body.contains(host)).toBe(false);
     expect(document.body.querySelector("[data-plannotator-marker]")).toBeNull();
@@ -3121,7 +3218,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("marker reprojects the stored relative point against fresh geometry (no stored pixels)", async () => {
     document.body.innerHTML = '<div id="geo">Geo target</div>';
-    const geo = document.querySelector<HTMLElement>("#geo")!;
+    const geo = document.querySelector<HTMLElement>("#geo");
     await withLayout(async () => {
       geo.getBoundingClientRect = () => rectOf(100, 50, 200, 100);
       postBridge({
@@ -3138,8 +3235,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       await flushOverlay();
       const first = markersFor("geo-ann");
       expect(first.length).toBe(1);
-      expect(first[0]!.style.left).toBe("150px");
-      expect(first[0]!.style.top).toBe("100px");
+      expect(first[0].style.left).toBe("150px");
+      expect(first[0].style.top).toBe("100px");
 
       // The element moves and resizes (responsive rerender): the marker
       // reprojects the NORMALIZED point against the new rect — it never
@@ -3151,8 +3248,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       });
       const moved = markersFor("geo-ann");
       expect(moved.length).toBe(1);
-      expect(moved[0]!.style.left).toBe("325px");
-      expect(moved[0]!.style.top).toBe("100px");
+      expect(moved[0].style.left).toBe("325px");
+      expect(moved[0].style.top).toBe("100px");
     });
     postBridge({ type: "plannotator-bridge-clear-marks" });
     document.body.replaceChildren();
@@ -3160,7 +3257,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("pinpoint click captures the normalized selected point onto the posted anchor", async () => {
     document.body.innerHTML = '<p id="cap">Capture me</p>';
-    const cap = document.querySelector<HTMLElement>("#cap")!;
+    const cap = document.querySelector<HTMLElement>("#cap");
     postBridge({ type: "plannotator-bridge-set-vim-mode", enabled: false });
     postBridge({
       type: "plannotator-bridge-set-input-method",
@@ -3172,7 +3269,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     try {
       const { messages } = await clickAndCollectSelection(cap, 150, 100);
       expect(messages.length).toBe(1);
-      const anchor = messages[0]!.anchor as {
+      const anchor = messages[0].anchor as {
         point?: { x: number; y: number };
       };
       expect(anchor.point).toEqual({ x: 0.25, y: 0.5 });
@@ -3185,8 +3282,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       });
       const committed = markersFor("cap-ann");
       expect(committed.length).toBe(1);
-      expect(committed[0]!.style.left).toBe("150px");
-      expect(committed[0]!.style.top).toBe("100px");
+      expect(committed[0].style.left).toBe("150px");
+      expect(committed[0].style.top).toBe("100px");
     } finally {
       document.body.getBoundingClientRect = originalBodyRect;
     }
@@ -3245,7 +3342,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("targets scrolled or clipped out of the viewport omit their markers", async () => {
     document.body.innerHTML = '<div id="offscreen">Off screen</div>';
-    const el = document.querySelector<HTMLElement>("#offscreen")!;
+    const el = document.querySelector<HTMLElement>("#offscreen");
     await withLayout(async () => {
       el.getBoundingClientRect = () => rectOf(100, -500, 200, 100); // above viewport
       postBridge({
@@ -3279,8 +3376,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   test("edge clamping keeps the full marker reachable; visually detached clamps are omitted", async () => {
     document.body.innerHTML =
       '<div id="edge">Edge</div><div id="sliver">S</div>';
-    const edge = document.querySelector<HTMLElement>("#edge")!;
-    const sliver = document.querySelector<HTMLElement>("#sliver")!;
+    const edge = document.querySelector<HTMLElement>("#edge");
+    const sliver = document.querySelector<HTMLElement>("#sliver");
     await withLayout(async () => {
       // A point at the exact left edge clamps to the 29px inset and stays
       // associated with its (40px-wide) target.
@@ -3295,8 +3392,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       await flushOverlay();
       const clamped = markersFor("edge-ann");
       expect(clamped.length).toBe(1);
-      expect(clamped[0]!.style.left).toBe("29px");
-      expect(clamped[0]!.style.top).toBe("60px");
+      expect(clamped[0].style.left).toBe("29px");
+      expect(clamped[0].style.top).toBe("60px");
 
       // A fully visible 4px corner sliver still gets its marker: viewport
       // edges CLAMP, never omit (per the contract only clip-container
@@ -3315,8 +3412,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       await flushOverlay();
       const sliverMarkers = markersFor("sliver-ann");
       expect(sliverMarkers.length).toBe(1);
-      expect(sliverMarkers[0]!.style.left).toBe("29px");
-      expect(sliverMarkers[0]!.style.top).toBe("29px");
+      expect(sliverMarkers[0].style.left).toBe("29px");
+      expect(sliverMarkers[0].style.top).toBe("29px");
     });
     postBridge({ type: "plannotator-bridge-clear-marks" });
     document.body.replaceChildren();
@@ -3327,8 +3424,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       '<div data-testid="co-a">A</div>',
       '<div data-testid="co-b">B</div>',
     ].join("");
-    const a = document.querySelector<HTMLElement>('div[data-testid="co-a"]')!;
-    const b = document.querySelector<HTMLElement>('div[data-testid="co-b"]')!;
+    const a = document.querySelector<HTMLElement>('div[data-testid="co-a"]');
+    const b = document.querySelector<HTMLElement>('div[data-testid="co-b"]');
     await withLayout(async () => {
       a.getBoundingClientRect = () => rectOf(100, 100, 50, 50);
       b.getBoundingClientRect = () => rectOf(100, 100, 50, 50);
@@ -3351,17 +3448,17 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       const two = markersFor("co-2");
       expect(one.length).toBe(1);
       expect(two.length).toBe(1);
-      expect(one[0]!.style.left).toBe("118.75px");
-      expect(two[0]!.style.left).toBe("131.25px");
-      expect(one[0]!.style.top).toBe("125px");
-      expect(two[0]!.style.top).toBe("125px");
+      expect(one[0].style.left).toBe("118.75px");
+      expect(two[0].style.left).toBe("131.25px");
+      expect(one[0].style.top).toBe("125px");
+      expect(two[0].style.top).toBe("125px");
       // Deterministic: a re-render yields identical placement.
       postBridge({
         type: "plannotator-bridge-sync-annotations",
         annotations: [],
       });
-      expect(markersFor("co-1")[0]!.style.left).toBe("118.75px");
-      expect(markersFor("co-2")[0]!.style.left).toBe("131.25px");
+      expect(markersFor("co-1")[0].style.left).toBe("118.75px");
+      expect(markersFor("co-2")[0].style.left).toBe("131.25px");
     });
     postBridge({ type: "plannotator-bridge-clear-marks" });
     document.body.replaceChildren();
@@ -3386,8 +3483,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       await flushOverlay();
     }
     // Pre-sync fallback: registration order.
-    expect(markerNumber(markersFor("n-1")[0]!)).toBe("1");
-    expect(markerNumber(markersFor("n-2")[0]!)).toBe("2");
+    expect(markerNumber(markersFor("n-1")[0])).toBe("1");
+    expect(markerNumber(markersFor("n-2")[0])).toBe("2");
 
     // The parent's ordered collection is authoritative — numbers follow it.
     postBridge({
@@ -3397,10 +3494,10 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         { id: "n-1", number: 2 },
       ],
     });
-    expect(markerNumber(markersFor("n-2")[0]!)).toBe("1");
-    expect(markersFor("n-2")[0]!.getAttribute("aria-label")).toBe("Comment 1");
-    expect(markerNumber(markersFor("n-1")[0]!)).toBe("2");
-    expect(markersFor("n-1")[0]!.getAttribute("aria-label")).toBe("Comment 2");
+    expect(markerNumber(markersFor("n-2")[0])).toBe("1");
+    expect(markersFor("n-2")[0].getAttribute("aria-label")).toBe("Comment 1");
+    expect(markerNumber(markersFor("n-1")[0])).toBe("2");
+    expect(markersFor("n-1")[0].getAttribute("aria-label")).toBe("Comment 2");
 
     postBridge({ type: "plannotator-bridge-clear-marks" });
     document.body.replaceChildren();
@@ -3431,7 +3528,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         { id: "m-2", number: 6 },
       ],
     });
-    expect(markerNumber(markersFor("m-1")[0]!)).toBe("5");
+    expect(markerNumber(markersFor("m-1")[0])).toBe("5");
 
     // A completely malformed list leaves the previous numbering untouched.
     postBridge({
@@ -3439,8 +3536,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       annotations: 42,
     });
     postBridge({ type: "plannotator-bridge-sync-annotations" });
-    expect(markerNumber(markersFor("m-1")[0]!)).toBe("5");
-    expect(markerNumber(markersFor("m-2")[0]!)).toBe("6");
+    expect(markerNumber(markersFor("m-1")[0])).toBe("5");
+    expect(markerNumber(markersFor("m-2")[0])).toBe("6");
 
     // Junk entries are skipped; only well-formed (id, integer >= 1) apply.
     postBridge({
@@ -3455,9 +3552,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         { id: "x".repeat(300), number: 2 },
       ],
     });
-    expect(markerNumber(markersFor("m-1")[0]!)).toBe("7");
+    expect(markerNumber(markersFor("m-1")[0])).toBe("7");
     // m-2 fell back to registration order (2), not a hostile number.
-    expect(markerNumber(markersFor("m-2")[0]!)).toBe("2");
+    expect(markerNumber(markersFor("m-2")[0])).toBe("2");
 
     postBridge({ type: "plannotator-bridge-clear-marks" });
     document.body.replaceChildren();
@@ -3514,10 +3611,10 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     document.body.innerHTML = "<p>Draft highlight target</p>";
     postBridge({ type: "plannotator-bridge-set-vim-mode", enabled: false });
     postBridge({ type: "plannotator-bridge-set-input-method", method: "drag" });
-    const p = document.querySelector("p")!;
+    const p = document.querySelector("p");
     const range = document.createRange();
     range.selectNodeContents(p);
-    const sel = window.getSelection()!;
+    const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
     p.dispatchEvent(
@@ -3548,8 +3645,10 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
     await flushOverlay();
     const host = overlayHost();
-    if (!host) throw new Error("overlay host missing");
-    const beneath = document.querySelector<HTMLElement>("#beneath")!;
+    if (!host) {
+      throw new Error("overlay host missing");
+    }
+    const beneath = document.querySelector<HTMLElement>("#beneath");
     const originalElementFromPoint = document.elementFromPoint;
     // Simulate the real browser: the probe lands on the overlay host while
     // markers accept hits, and on the page element once they are yielded.
@@ -3597,8 +3696,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   test("highlight rects are clip-tested against inner scroll containers (M1)", async () => {
     document.body.innerHTML =
       '<div id="scroller"><p id="clipped-p">Clipped highlight text</p></div>';
-    const scroller = document.querySelector<HTMLElement>("#scroller")!;
-    const clippedP = document.querySelector<HTMLElement>("#clipped-p")!;
+    const scroller = document.querySelector<HTMLElement>("#scroller");
+    const clippedP = document.querySelector<HTMLElement>("#clipped-p");
     scroller.style.overflow = "hidden";
     const originalGetClientRects = Range.prototype.getClientRects;
     await withLayout(async () => {
@@ -3622,7 +3721,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         const painted = visibleHighlights("pn-hl-comment")
           .filter((el) => el.getAttribute("data-annotation-id") === "clip-hl")
           .map((el) => ({ top: el.style.top, height: el.style.height }))
-          .sort((a, b) => parseFloat(a.top) - parseFloat(b.top));
+          .sort((a, b) => Number.parseFloat(a.top) - Number.parseFloat(b.top));
         expect(painted).toEqual([
           { top: "50px", height: "20px" },
           { top: "90px", height: "10px" },
@@ -3646,7 +3745,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("style-hidden targets are unresolved-for-display (M2 visibility gate)", async () => {
     document.body.innerHTML = '<div id="slide">Slide content</div>';
-    const slide = document.querySelector<HTMLElement>("#slide")!;
+    const slide = document.querySelector<HTMLElement>("#slide");
     await withLayout(async () => {
       slide.getBoundingClientRect = () => rectOf(100, 100, 200, 100);
       postBridge({
@@ -3785,8 +3884,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const reports: string[][] = [];
     const listener = (e: MessageEvent) => {
       const d = bridgeMessageData(e);
-      if (d && d.type === "plannotator-bridge-unanchored")
+      if (d && d.type === "plannotator-bridge-unanchored") {
         reports.push(d.ids as string[]);
+      }
     };
     window.addEventListener("message", listener);
     try {
@@ -3967,7 +4067,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   test("offscreen targets are culled before style/clip reads (B1)", async () => {
     document.body.innerHTML =
       '<div id="cull-el">Cull element</div><p>Cull range text</p>';
-    const el = document.querySelector<HTMLElement>("#cull-el")!;
+    const el = document.querySelector<HTMLElement>("#cull-el");
     await withLayout(async () => {
       // Element target far below the viewport (beyond the cull margin).
       el.getBoundingClientRect = () => rectOf(100, 2000, 200, 100);
@@ -4063,7 +4163,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       '<div id="b3-0">A</div><div id="b3-1">B</div><div id="b3-2">C</div>';
     const counts = [0, 0, 0];
     for (let i = 0; i < 3; i++) {
-      const target = document.querySelector<HTMLElement>(`#b3-${i}`)!;
+      const target = document.querySelector<HTMLElement>(`#b3-${i}`);
       const rect = rectOf(50 + i * 100, 100, 50, 50);
       target.getBoundingClientRect = () => {
         counts[i] += 1;
@@ -4115,7 +4215,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         {
           type: "characterData",
           target: document.body,
-        } as Partial<MutationRecord>,
+        },
       ]);
       expect(scheduled).toBe(0);
 
@@ -4132,7 +4232,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         {
           type: "characterData",
           target: document.body,
-        } as Partial<MutationRecord>,
+        },
       ]);
       expect(scheduled).toBeGreaterThan(before);
       await flushOverlay();
@@ -4169,7 +4269,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
           (hl) => hl.getAttribute("data-annotation-id") === "hover-ann"
         );
         expect(painted.length).toBeGreaterThan(0);
-        expect(painted[0]!.classList.contains("pn-hl-hover")).toBe(false);
+        expect(painted[0].classList.contains("pn-hl-hover")).toBe(false);
 
         // Pointer over the painted rect: the hover class lands on the rect
         // divs inside the shadow root; the page DOM stays byte-identical.
@@ -4181,7 +4281,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
           })
         );
         await flushOverlay();
-        expect(painted[0]!.classList.contains("pn-hl-hover")).toBe(true);
+        expect(painted[0].classList.contains("pn-hl-hover")).toBe(true);
         expect(document.body.innerHTML).toBe(pageSnapshot);
 
         // Pointer off the rect clears the affordance.
@@ -4193,7 +4293,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
           })
         );
         await flushOverlay();
-        expect(painted[0]!.classList.contains("pn-hl-hover")).toBe(false);
+        expect(painted[0].classList.contains("pn-hl-hover")).toBe(false);
       } finally {
         (
           Range.prototype as { getClientRects: typeof originalGetClientRects }
@@ -4243,7 +4343,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
           method: "pinpoint",
         });
         await flushOverlay();
-        expect(painted[0]!.classList.contains("pn-hl-hover")).toBe(false);
+        expect(painted[0].classList.contains("pn-hl-hover")).toBe(false);
         // Pinpoint-mode mousemoves skip the hover-clearing branch, so a
         // re-render is where stale state would resurface — it must not.
         postBridge({
@@ -4251,7 +4351,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
           annotations: [],
         });
         await flushOverlay();
-        expect(painted[0]!.classList.contains("pn-hl-hover")).toBe(false);
+        expect(painted[0].classList.contains("pn-hl-hover")).toBe(false);
       } finally {
         (
           Range.prototype as { getClientRects: typeof originalGetClientRects }
@@ -4307,7 +4407,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         const layer = document.querySelector<HTMLElement>(
           "[data-plannotator-print-layer]"
         );
-        if (!layer) throw new Error("print layer missing");
+        if (!layer) {
+          throw new Error("print layer missing");
+        }
         expect(layer.childNodes.length).toBe(3);
         window.dispatchEvent(new Event("afterprint"));
       } finally {
@@ -4342,20 +4444,22 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         const layer = document.querySelector<HTMLElement>(
           "[data-plannotator-print-layer]"
         );
-        if (!layer) throw new Error("print layer missing");
+        if (!layer) {
+          throw new Error("print layer missing");
+        }
         // On the ROOT element (not <body>): a page styling body
         // { position: relative } would otherwise shift every stripe by
         // body's document offset.
         expect(layer.parentElement).toBe(document.documentElement);
         // Absolute (not fixed) so it paginates with the content.
         expect(layer.style.position).toBe("absolute");
-        const stripes = Array.from(layer.children) as HTMLElement[];
+        const stripes = [...layer.children] as HTMLElement[];
         expect(stripes.length).toBe(1);
-        expect(stripes[0]!.style.position).toBe("absolute");
-        expect(stripes[0]!.style.left).toBe("10px");
-        expect(stripes[0]!.style.top).toBe("20px");
-        expect(stripes[0]!.style.width).toBe("100px");
-        expect(stripes[0]!.style.height).toBe("20px");
+        expect(stripes[0].style.position).toBe("absolute");
+        expect(stripes[0].style.left).toBe("10px");
+        expect(stripes[0].style.top).toBe("20px");
+        expect(stripes[0].style.width).toBe("100px");
+        expect(stripes[0].style.height).toBe("20px");
         // Highlights print; markers don't (parity with pre-overlay badges).
         expect(layer.querySelector("button")).toBeNull();
         window.dispatchEvent(new Event("afterprint"));
@@ -4388,8 +4492,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       Range.prototype as unknown as {
         getClientRects: (this: Range) => DOMRect[];
       }
-    ).getClientRects = function (this: Range) {
-      return this.toString().indexOf("small") >= 0
+    ).getClientRects = function getClientRects(this: Range) {
+      return this.toString().includes("small")
         ? [rectOf(40, 20, 60, 12)]
         : [rectOf(10, 10, 300, 100)];
     };
@@ -4423,7 +4527,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       // Inside both rects: the smallest highlight wins the overlap.
       const overlapping = await collectMessages(
         ["plannotator-bridge-mark-click"],
-        () => clickBody(50, 25)
+        () => {
+          clickBody(50, 25);
+        }
       );
       expect(overlapping).toEqual([
         { type: "plannotator-bridge-mark-click", id: "click-small" },
@@ -4432,7 +4538,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       // Inside only the big rect.
       const bigOnly = await collectMessages(
         ["plannotator-bridge-mark-click"],
-        () => clickBody(200, 90)
+        () => {
+          clickBody(200, 90);
+        }
       );
       expect(bigOnly).toEqual([
         { type: "plannotator-bridge-mark-click", id: "click-big" },
@@ -4441,14 +4549,18 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       // Outside every rect: page clicks pass through untouched.
       const missed = await collectMessages(
         ["plannotator-bridge-mark-click"],
-        () => clickBody(600, 600)
+        () => {
+          clickBody(600, 600);
+        }
       );
       expect(missed.length).toBe(0);
 
       // Shift-clicks belong to multi-select, never click-to-select.
       const shifted = await collectMessages(
         ["plannotator-bridge-mark-click"],
-        () => clickBody(50, 25, true)
+        () => {
+          clickBody(50, 25, true);
+        }
       );
       expect(shifted.length).toBe(0);
     } finally {
@@ -4464,8 +4576,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   test("fixed-position targets ignore static overflow clippers (m3)", async () => {
     document.body.innerHTML =
       '<div id="wrap"><div id="fixed-el">Pinned banner</div></div>';
-    const wrap = document.querySelector<HTMLElement>("#wrap")!;
-    const fixedEl = document.querySelector<HTMLElement>("#fixed-el")!;
+    const wrap = document.querySelector<HTMLElement>("#wrap");
+    const fixedEl = document.querySelector<HTMLElement>("#fixed-el");
     wrap.style.overflow = "hidden";
     fixedEl.style.position = "fixed";
     await withLayout(async () => {
@@ -4511,8 +4623,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   test("markers omit when the target scrolls out of its clip container (omission preserved)", async () => {
     document.body.innerHTML =
       '<div id="clipwrap"><div id="clipped-el">Clipped away</div></div>';
-    const clipwrap = document.querySelector<HTMLElement>("#clipwrap")!;
-    const clippedEl = document.querySelector<HTMLElement>("#clipped-el")!;
+    const clipwrap = document.querySelector<HTMLElement>("#clipwrap");
+    const clippedEl = document.querySelector<HTMLElement>("#clipped-el");
     clipwrap.style.overflow = "hidden";
     await withLayout(async () => {
       clipwrap.getBoundingClientRect = () => rectOf(0, 0, 200, 100);
@@ -4620,7 +4732,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       type: "plannotator-bridge-sync-annotations",
       annotations: [{ id: "renum-ann", number: 7 }],
     });
-    expect(markerNumber(markersFor("renum-ann")[0]!)).toBe("7");
+    expect(markerNumber(markersFor("renum-ann")[0])).toBe("7");
 
     // clear-marks then re-register the SAME id: the stale synced number must
     // not leak — fallback numbering restarts at 1.
@@ -4633,7 +4745,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       anchor: { selector: "#renum", tagName: "div" },
     });
     await flushOverlay();
-    expect(markerNumber(markersFor("renum-ann")[0]!)).toBe("1");
+    expect(markerNumber(markersFor("renum-ann")[0])).toBe("1");
 
     postBridge({ type: "plannotator-bridge-clear-marks" });
     document.body.replaceChildren();
@@ -4644,7 +4756,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const originalGetClientRects = Range.prototype.getClientRects;
     await withLayout(async () => {
       const rects: DOMRect[] = [];
-      for (let i = 0; i < 60; i++) rects.push(rectOf(10, 10 + i * 5, 100, 5));
+      for (let i = 0; i < 60; i++) {
+        rects.push(rectOf(10, 10 + i * 5, 100, 5));
+      }
       (
         Range.prototype as unknown as { getClientRects: () => DOMRect[] }
       ).getClientRects = () => rects;
@@ -4665,8 +4779,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         // 48th rect mid-selection.
         const longMarkers = markersFor("long-ann");
         expect(longMarkers.length).toBe(1);
-        expect(longMarkers[0]!.style.left).toBe("110px");
-        expect(longMarkers[0]!.style.top).toBe("307.5px");
+        expect(longMarkers[0].style.left).toBe("110px");
+        expect(longMarkers[0].style.top).toBe("307.5px");
       } finally {
         (
           Range.prototype as { getClientRects: typeof originalGetClientRects }
@@ -4694,11 +4808,13 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       annotations: [{ id: "hover-ann", number: 3 }],
     });
     const markerBtn = markersFor("hover-ann")[0];
-    if (!markerBtn) throw new Error("marker missing");
+    if (!markerBtn) {
+      throw new Error("marker missing");
+    }
     const originalElementFromPoint = document.elementFromPoint;
     (
       document as { elementFromPoint: typeof document.elementFromPoint }
-    ).elementFromPoint = () => markerBtn as unknown as Element;
+    ).elementFromPoint = () => markerBtn;
     try {
       postBridge({
         type: "plannotator-bridge-set-input-method",
@@ -4718,16 +4834,16 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       expect(box?.style.display ?? "none").toBe("none");
       // m8: the label paints AFTER the overlay host (equal z-index resolves
       // by DOM order), so marker bubbles can never occlude it.
-      const host = overlayHost()!;
-      expect(label!.parentElement).toBe(document.documentElement);
+      const host = overlayHost();
+      expect(label.parentElement).toBe(document.documentElement);
       expect(
-        (label!.compareDocumentPosition(host) &
+        (label.compareDocumentPosition(host) &
           Node.DOCUMENT_POSITION_PRECEDING) !==
           0
       ).toBe(true);
 
       // Moving off the bubble restores normal element hover/annotate.
-      const under = document.querySelector<HTMLElement>("#under")!;
+      const under = document.querySelector<HTMLElement>("#under");
       (
         document as { elementFromPoint: typeof document.elementFromPoint }
       ).elementFromPoint = () => under;
@@ -4753,8 +4869,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       // filter runs on that capped list, and the marker still anchors the
       // TRUE final rect read by index off the live list.
       const rects: DOMRect[] = [rectOf(10, 10, 100, 50)];
-      for (let i = 1; i < 60; i++)
+      for (let i = 1; i < 60; i++) {
         rects.push(rectOf(10, 10 + (i - 1) * 5, 100, 5));
+      }
       (
         Range.prototype as unknown as { getClientRects: () => DOMRect[] }
       ).getClientRects = () => rects;
@@ -4775,8 +4892,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         // True tail: rects[59] (top 300, height 5) — not the 48th entry.
         const hugeMarkers = markersFor("huge-ann");
         expect(hugeMarkers.length).toBe(1);
-        expect(hugeMarkers[0]!.style.left).toBe("110px");
-        expect(hugeMarkers[0]!.style.top).toBe("302.5px");
+        expect(hugeMarkers[0].style.left).toBe("110px");
+        expect(hugeMarkers[0].style.top).toBe("302.5px");
       } finally {
         (
           Range.prototype as { getClientRects: typeof originalGetClientRects }
@@ -4789,7 +4906,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("the page observer watches documentElement; body swaps unlock re-search (M3 scope)", async () => {
     const observer = capturedObservers[0];
-    if (!observer) throw new Error("bridge page observer was not captured");
+    if (!observer) {
+      throw new Error("bridge page observer was not captured");
+    }
     // Scope: a body-scoped observer sees NO record when the page swaps the
     // <body> element itself (documentElement.replaceChild), permanently
     // locking dead-target re-search behind a generation that never advances.
@@ -4836,7 +4955,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // Overlay-only childList writes on the root (host/label/print-layer
     // appends) must NOT bump the generation: no re-search may run.
     const host = overlayHost();
-    if (!host) throw new Error("overlay host missing");
+    if (!host) {
+      throw new Error("overlay host missing");
+    }
     const originalCreateTreeWalker = document.createTreeWalker.bind(document);
     let sweeps = 0;
     (
@@ -4926,8 +5047,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // element's slot on the hidden first target and render nothing.
     document.body.innerHTML =
       '<div id="m10-wrap"><div id="m10-a" data-testid="m10-b">Merged</div></div>';
-    const wrap = document.querySelector<HTMLElement>("#m10-wrap")!;
-    const merged = document.querySelector<HTMLElement>("#m10-a")!;
+    const wrap = document.querySelector<HTMLElement>("#m10-wrap");
+    const merged = document.querySelector<HTMLElement>("#m10-a");
     wrap.style.overflow = "hidden";
     await withLayout(async () => {
       wrap.getBoundingClientRect = () => rectOf(100, 0, 100, 100);
@@ -4941,8 +5062,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       expect(dedupMarkers.length).toBe(1);
       // The SECOND target's point (x 0.75 -> 150px) survived; y 25 clamps
       // to the 29px viewport inset (rendering-only clamp).
-      expect(dedupMarkers[0]!.style.left).toBe("150px");
-      expect(dedupMarkers[0]!.style.top).toBe("29px");
+      expect(dedupMarkers[0].style.left).toBe("150px");
+      expect(dedupMarkers[0].style.top).toBe("29px");
     });
     postBridge({ type: "plannotator-bridge-clear-marks" });
     document.body.replaceChildren();
@@ -4954,18 +5075,21 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   // app itself: the whole editor rendered inside the annotated document.
   // The bridge must therefore never let this frame navigate.
   describe("link navigation", () => {
-    let capturedLinkPosts: Array<Record<string, unknown>> = [];
+    let capturedLinkPosts: Record<string, unknown>[] = [];
     let stopCapture: (() => void) | null = null;
 
     function startCapture() {
       capturedLinkPosts = [];
       const capture = (event: MessageEvent) => {
         const data = bridgeMessageData(event);
-        if (data && data.type === "plannotator-bridge-link-click")
+        if (data && data.type === "plannotator-bridge-link-click") {
           capturedLinkPosts.push(data);
+        }
       };
       window.addEventListener("message", capture);
-      stopCapture = () => window.removeEventListener("message", capture);
+      stopCapture = () => {
+        window.removeEventListener("message", capture);
+      };
     }
 
     /** postMessage delivery is queued; one macrotask turn settles it. */
@@ -4974,7 +5098,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
     function clickLink(selector: string): MouseEvent {
       const el = document.querySelector<HTMLElement>(selector);
-      if (!el) throw new Error("missing link " + selector);
+      if (!el) {
+        throw new Error(`missing link ${selector}`);
+      }
       const event = new MouseEvent("click", {
         bubbles: true,
         cancelable: true,
@@ -5056,7 +5182,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         '<a id="frag" href="#target">Jump</a><h2 id="target">Target</h2>',
         false
       );
-      const target = document.querySelector<HTMLElement>("#target")!;
+      const target = document.querySelector<HTMLElement>("#target");
       let scrolled = 0;
       target.scrollIntoView = () => {
         scrolled += 1;
@@ -5072,7 +5198,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
     test("scroll-to-fragment replays a linked document's fragment after load", () => {
       setUp('<h2 id="deep">Deep</h2>', false);
-      const target = document.querySelector<HTMLElement>("#deep")!;
+      const target = document.querySelector<HTMLElement>("#deep");
       let scrolled = 0;
       target.scrollIntoView = () => {
         scrolled += 1;

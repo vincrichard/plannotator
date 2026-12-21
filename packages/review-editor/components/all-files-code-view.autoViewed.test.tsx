@@ -28,7 +28,8 @@ import React, {
   useImperativeHandle,
   useRef,
 } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { DiffFile } from "../types";
 
@@ -86,55 +87,59 @@ mock.module("@pierre/diffs", () => ({
 }));
 
 mock.module("@pierre/diffs/react", () => ({
-  CodeView: React.forwardRef(function MockCodeView(
-    props: {
-      initialItems?: Array<{ id: string }>;
-      className?: string;
-      containerRef?: React.Ref<HTMLDivElement>;
-      onScroll?: (position: number) => void;
-    },
-    ref: React.ForwardedRef<unknown>
-  ) {
-    const itemsRef = useRef(
-      new Map((props.initialItems ?? []).map((item) => [item.id, item]))
-    );
-    lastCodeViewProps = props as unknown as Record<string, unknown>;
-    useEffect(() => {
-      emitScroll = (position: number) => props.onScroll?.(position);
-      return () => {
-        emitScroll = null;
-      };
-    });
-    useImperativeHandle(ref, () => ({
-      addItems: () => {},
-      getItem: (id: string) => {
-        const item = itemsRef.current.get(id);
-        if (!item) return undefined;
-        return { ...item, collapsed: viewerState.collapsed.has(id) };
+  CodeView: React.forwardRef(
+    (
+      props: {
+        initialItems?: { id: string }[];
+        className?: string;
+        containerRef?: React.Ref<HTMLDivElement>;
+        onScroll?: (position: number) => void;
       },
-      updateItem: (item: { id: string }) => {
-        itemsRef.current.set(item.id, item);
-        return true;
-      },
-      updateItemId: () => true,
-      scrollTo: () => {},
-      setSelectedLines: () => {},
-      getSelectedLines: () => null,
-      clearSelectedLines: () => {},
-      getInstance: () => ({
-        // Every item is "rendered" — this fake has no virtualization window,
-        // which is what the active-file loop actually walks.
-        getRenderedItems: () =>
-          [...itemsRef.current.keys()].map((id) => ({ id })),
-        getScrollTop: () => viewerState.scrollTop,
-        getScrollHeight: () => viewerState.scrollHeight,
-        getHeight: () => viewerState.height,
-        getTopForItem: (id: string) => ITEM_TOPS[id],
+      ref: React.ForwardedRef<unknown>
+    ) => {
+      const itemsRef = useRef(
+        new Map((props.initialItems ?? []).map((item) => [item.id, item]))
+      );
+      lastCodeViewProps = props as unknown as Record<string, unknown>;
+      useEffect(() => {
+        emitScroll = (position: number) => props.onScroll?.(position);
+        return () => {
+          emitScroll = null;
+        };
+      });
+      useImperativeHandle(ref, () => ({
+        addItems: () => {},
+        getItem: (id: string) => {
+          const item = itemsRef.current.get(id);
+          if (!item) {
+            return;
+          }
+          return { ...item, collapsed: viewerState.collapsed.has(id) };
+        },
+        updateItem: (item: { id: string }) => {
+          itemsRef.current.set(item.id, item);
+          return true;
+        },
+        updateItemId: () => true,
         scrollTo: () => {},
-      }),
-    }));
-    return <div ref={props.containerRef} className={props.className} />;
-  }),
+        setSelectedLines: () => {},
+        getSelectedLines: () => null,
+        clearSelectedLines: () => {},
+        getInstance: () => ({
+          // Every item is "rendered" — this fake has no virtualization window,
+          // which is what the active-file loop actually walks.
+          getRenderedItems: () =>
+            [...itemsRef.current.keys()].map((id) => ({ id })),
+          getScrollTop: () => viewerState.scrollTop,
+          getScrollHeight: () => viewerState.scrollHeight,
+          getHeight: () => viewerState.height,
+          getTopForItem: (id: string) => ITEM_TOPS[id],
+          scrollTo: () => {},
+        }),
+      }));
+      return <div ref={props.containerRef} className={props.className} />;
+    }
+  ),
   EditProvider: ({ children }: { children?: React.ReactNode }) => (
     <>{children}</>
   ),
@@ -151,7 +156,7 @@ mock.module("@pierre/diffs/react", () => ({
 }));
 
 mock.module("./toolbar-host", () => ({
-  ToolbarHost: React.forwardRef(function MockToolbarHost(_props, ref) {
+  ToolbarHost: React.forwardRef((_props, ref) => {
     useImperativeHandle(ref, () => ({
       handleLineSelectionEnd: () => {},
       openLineAnnotation: () => {},
@@ -186,7 +191,7 @@ async function render(overrides: Props = {}) {
   if (!host) {
     host = document.createElement("div");
     host.style.height = "400px";
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
@@ -220,7 +225,9 @@ async function scrollTo(position: number) {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -329,7 +336,7 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
   test("the reading-file report carries the collapsed flag", async () => {
     // The owner needs it to stop the dwell clock on a folded card; without it
     // a long park on a collapsed header would count as reading.
-    const reports: Array<[string | null, boolean | undefined]> = [];
+    const reports: [string | null, boolean | undefined][] = [];
     viewerState.collapsed = new Set(["b.ts"]);
     await render({
       onVisibleFileChange: (path, info) =>
@@ -364,7 +371,7 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
   test("without the handler the component behaves exactly as before", async () => {
     // The prop is optional (published-package rule): its absence must not
     // change the active-file reporting the file tree depends on.
-    const reports: Array<string | null> = [];
+    const reports: (string | null)[] = [];
     await render({ onVisibleFileChange: (path) => reports.push(path) });
     await scrollTo(1000);
     expect(reports.at(-1)).toBe("b.ts");

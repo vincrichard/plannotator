@@ -12,19 +12,26 @@ export function decorateLargeDiffTokens(
   if (
     Math.max(diff.additionLines.length, diff.deletionLines.length) <=
     MAX_HIGHLIGHT_LINES
-  )
+  ) {
     return;
+  }
   const root = host.shadowRoot;
-  if (!root) return;
+  if (!root) {
+    return;
+  }
   for (const line of root.querySelectorAll<HTMLElement>(
     '[data-line] > [data-char="0"]:only-child'
   )) {
     const text = line.textContent ?? "";
-    if (text.length > 1000 || !text || /^[\w$]+$/.test(text)) continue;
+    if (text.length > 1000 || !text || /^[\w$]+$/.test(text)) {
+      continue;
+    }
     line.removeAttribute("data-char");
     const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
     const parts: Text[] = [];
-    while (walker.nextNode()) parts.push(walker.currentNode as Text);
+    while (walker.nextNode()) {
+      parts.push(walker.currentNode as Text);
+    }
     let offset = 0;
     for (const node of parts) {
       const value = node.data;
@@ -37,7 +44,9 @@ export function decorateLargeDiffTokens(
         fragment.append(value.slice(start, match.index), token);
         start = match.index + match[0].length;
       }
-      if (start > 0) node.replaceWith(fragment, value.slice(start));
+      if (start > 0) {
+        node.replaceWith(fragment, value.slice(start));
+      }
       offset += value.length;
     }
   }

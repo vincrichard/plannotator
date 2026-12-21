@@ -61,11 +61,15 @@ export const INBOX_AGENT_PROJECT_PATH_DESCRIPTION =
 
 /** Why an agent's `project_path` is refused before any folder is looked at, or null when its shape passes. */
 export function inboxProjectPathShapeRefusal(value: unknown): string | null {
-  if (typeof value !== "string" || value.trim() === "")
+  if (typeof value !== "string" || value.trim() === "") {
     return "project_path: a folder path (absolute, or relative to your working folder).";
-  if (/[\u0000-\u001f\u007f]/.test(value))
+  }
+  if (/[\u0000-\u001F\u007F]/.test(value)) {
     return "project_path: no control characters or line breaks.";
-  if (value.length > 4096) return "project_path: at most 4096 characters.";
+  }
+  if (value.length > 4096) {
+    return "project_path: at most 4096 characters.";
+  }
   return null;
 }
 
@@ -110,10 +114,14 @@ export function parseInboxToolList(result: unknown): InboxToolInfo[] {
     result && typeof result === "object"
       ? (result as { tools?: unknown }).tools
       : undefined;
-  if (!Array.isArray(listed)) return [];
+  if (!Array.isArray(listed)) {
+    return [];
+  }
   const byName = new Map<string, InboxToolInfo>();
   for (const item of listed) {
-    if (!item || typeof item !== "object") continue;
+    if (!item || typeof item !== "object") {
+      continue;
+    }
     const tool = item as {
       name?: unknown;
       description?: unknown;
@@ -122,8 +130,9 @@ export function parseInboxToolList(result: unknown): InboxToolInfo[] {
     if (
       typeof tool.name !== "string" ||
       !(INBOX_TOOL_ACTIONS as readonly string[]).includes(tool.name)
-    )
+    ) {
       continue;
+    }
     const schema =
       tool.inputSchema && typeof tool.inputSchema === "object"
         ? (tool.inputSchema as Record<string, unknown>)
@@ -143,7 +152,7 @@ export function parseInboxToolList(result: unknown): InboxToolInfo[] {
 function propertiesOf(
   tool: InboxToolInfo
 ): Record<string, Record<string, unknown>> {
-  const properties = tool.inputSchema.properties;
+  const { properties } = tool.inputSchema;
   return properties && typeof properties === "object"
     ? (properties as Record<string, Record<string, unknown>>)
     : {};
@@ -220,7 +229,9 @@ export function inboxAgentTool(
   description: string;
   inputSchema: Record<string, unknown>;
 } | null {
-  if (tools.length === 0) return null;
+  if (tools.length === 0) {
+    return null;
+  }
   const description = [
     INBOX_TOOL_LEAD,
     "",
@@ -240,8 +251,9 @@ export function inboxAgentTool(
       if (
         (isFilled(name) && name !== INBOX_AGENT_PROJECT_PATH) ||
         name === "action"
-      )
+      ) {
         continue;
+      }
       const users = usedBy.get(name);
       if (users) {
         users.push(tool.name);
@@ -304,11 +316,12 @@ export function inboxToolCall(
 ):
   | { name: string; arguments: Record<string, unknown>; projectPath?: string }
   | { error: string } {
-  if (!input || typeof input !== "object" || Array.isArray(input))
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
     return {
       error:
         "Invalid plannotator_inbox call: expected an object with an action.",
     };
+  }
   const { action, ...rest } = input as Record<string, unknown>;
   const tool = tools.find((candidate) => candidate.name === action);
   if (!tool) {
@@ -320,11 +333,14 @@ export function inboxToolCall(
   const args: Record<string, unknown> = {};
   let projectPath: string | undefined;
   for (const [name, value] of Object.entries(rest)) {
-    if (value === undefined) continue;
+    if (value === undefined) {
+      continue;
+    }
     if (name === INBOX_AGENT_PROJECT_PATH && name in own) {
       const refusal = inboxProjectPathShapeRefusal(value);
-      if (refusal)
+      if (refusal) {
         return { error: `Invalid plannotator_inbox call: ${refusal}` };
+      }
       projectPath = value as string;
       continue;
     }
@@ -338,8 +354,11 @@ export function inboxToolCall(
     }
     args[name] = value;
   }
-  for (const name of INBOX_FILLED_ARGUMENTS)
-    if (name in own) args[name] = filled[name];
+  for (const name of INBOX_FILLED_ARGUMENTS) {
+    if (name in own) {
+      args[name] = filled[name];
+    }
+  }
   return projectPath === undefined
     ? { name: tool.name, arguments: args }
     : { name: tool.name, arguments: args, projectPath };
@@ -406,8 +425,9 @@ export function mcpAnswerOf(
         value &&
         typeof value === "object" &&
         ("result" in value || "error" in value)
-      )
+      ) {
         return value;
+      }
     } catch {
       // The next block.
     }
@@ -456,7 +476,9 @@ export interface InboxRegistryView {
 export function parseInboxRegistry(
   text: string | null | undefined
 ): InboxRegistryView | null {
-  if (!text) return null;
+  if (!text) {
+    return null;
+  }
   try {
     const value = JSON.parse(text) as Record<string, unknown>;
     if (
@@ -465,7 +487,7 @@ export function parseInboxRegistry(
       typeof value.port === "number" &&
       Number.isInteger(value.port) &&
       value.port > 0 &&
-      value.port < 65536 &&
+      value.port < 65_536 &&
       typeof value.token === "string" &&
       value.token.length >= 32 &&
       typeof value.serverSession === "string" &&
@@ -514,9 +536,13 @@ export interface InboxReplyCommand {
 export function parseInboxBridgeCommands(text: string): InboxReplyCommand[] {
   try {
     const body = JSON.parse(text) as { commands?: unknown };
-    if (!Array.isArray(body.commands)) return [];
+    if (!Array.isArray(body.commands)) {
+      return [];
+    }
     return body.commands.filter((command): command is InboxReplyCommand => {
-      if (!command || typeof command !== "object") return false;
+      if (!command || typeof command !== "object") {
+        return false;
+      }
       const c = command as Record<string, unknown>;
       return (
         (c.type === "reply" || c.type === "message") &&
@@ -565,7 +591,7 @@ export function inboxWakeText(
   }
 ): string {
   const subject =
-    (command.subject ?? "").replace(/\s+/g, " ").trim() ||
+    (command.subject ?? "").replaceAll(/\s+/g, " ").trim() ||
     (command.type === "message" ? "a message" : "a reply");
   const instruction =
     command.type === "message"
@@ -574,7 +600,7 @@ export function inboxWakeText(
   const asker =
     command.type !== "message" && typeof command.redirected_from === "string"
       ? command.redirected_from
-          .replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, " ")
+          .replaceAll(/[\u0000-\u001F\u007F-\u009F\s]+/g, " ")
           .trim()
           .slice(0, INBOX_REDIRECTED_NAME_MAX)
           .trim()

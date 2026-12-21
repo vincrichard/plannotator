@@ -36,8 +36,10 @@ const FILE_BROWSER_EXCLUDED_NAMES = new Set(
 );
 
 export function isFileBrowserExcludedPath(relativePath: string): boolean {
-  const normalized = relativePath.replace(/\\/g, "/").replace(/^\/+/, "");
-  if (!normalized) return false;
+  const normalized = relativePath.replaceAll("\\", "/").replace(/^\/+/, "");
+  if (!normalized) {
+    return false;
+  }
   return normalized
     .split("/")
     .filter(Boolean)
@@ -77,7 +79,9 @@ export function buildFileTree(relativePaths: string[]): VaultNode[] {
           path: pathSoFar,
           type: isFile ? "file" : "folder",
         };
-        if (!isFile) node.children = [];
+        if (!isFile) {
+          node.children = [];
+        }
         current.push(node);
       }
       if (!isFile) {
@@ -89,11 +93,15 @@ export function buildFileTree(relativePaths: string[]): VaultNode[] {
   // Sort: folders first (alphabetical), then files (alphabetical)
   const sortNodes = (nodes: VaultNode[]) => {
     nodes.sort((a, b) => {
-      if (a.type !== b.type) return a.type === "folder" ? -1 : 1;
+      if (a.type !== b.type) {
+        return a.type === "folder" ? -1 : 1;
+      }
       return a.name.localeCompare(b.name);
     });
     for (const node of nodes) {
-      if (node.children) sortNodes(node.children);
+      if (node.children) {
+        sortNodes(node.children);
+      }
     }
   };
   sortNodes(root);

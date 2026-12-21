@@ -36,10 +36,10 @@ function createHarness(cwd: string) {
   >();
   const handlers = new Map<
     string,
-    Array<(event: unknown, ctx: unknown) => unknown>
+    ((event: unknown, ctx: unknown) => unknown)[]
   >();
-  const emitted: Array<{ channel: string; payload: unknown }> = [];
-  const entries: Array<{ type: string; data: unknown }> = [];
+  const emitted: { channel: string; payload: unknown }[] = [];
+  const entries: { type: string; data: unknown }[] = [];
   const sentUserMessages: unknown[] = [];
   const state = {
     activeTools: ["read", "bash", "edit", "write"],
@@ -49,7 +49,7 @@ function createHarness(cwd: string) {
 
   const pi = {
     events: {
-      on: () => undefined,
+      on: () => {},
       emit: (channel: string, payload: unknown) =>
         emitted.push({ channel, payload }),
     },
@@ -58,8 +58,8 @@ function createHarness(cwd: string) {
       eventHandlers.push(handler);
       handlers.set(event, eventHandlers);
     },
-    registerFlag: () => undefined,
-    registerShortcut: () => undefined,
+    registerFlag: () => {},
+    registerShortcut: () => {},
     registerCommand: (
       name: string,
       command: { handler: (args: string, ctx: unknown) => Promise<void> }
@@ -82,7 +82,7 @@ function createHarness(cwd: string) {
       return true;
     },
     appendEntry: (type: string, data: unknown) => entries.push({ type, data }),
-    sendMessage: () => undefined,
+    sendMessage: () => {},
     sendUserMessage: (message: unknown) => sentUserMessages.push(message),
   };
 
@@ -100,12 +100,12 @@ function createHarness(cwd: string) {
       getEntries: () => [],
       getSessionId: () => "test-session",
       getSessionFile: () => null,
-      getSessionName: () => undefined,
+      getSessionName: () => {},
     },
     ui: {
-      notify: () => undefined,
-      setStatus: () => undefined,
-      setWidget: () => undefined,
+      notify: () => {},
+      setStatus: () => {},
+      setWidget: () => {},
       theme: {
         fg: (_color: string, text: string) => text,
         strikethrough: (text: string) => text,

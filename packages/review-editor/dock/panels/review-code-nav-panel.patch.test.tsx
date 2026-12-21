@@ -12,7 +12,8 @@ import type { CodeNavResponse } from "@plannotator/shared/code-nav";
 import { parseDiffToFiles } from "@plannotator/shared/diff-files";
 import type { IDockviewPanelProps } from "dockview-react";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { DiffFile } from "../../types";
 import type { ReviewState } from "../review-state-context";
@@ -89,7 +90,7 @@ async function render(
     close() {},
   };
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(
@@ -107,7 +108,9 @@ async function render(
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -127,7 +130,9 @@ describe.if(hasDom)("References in a patch review", () => {
     expect(
       (await render({ codeNavTarget: null }, "patch")).textContent
     ).toContain(note);
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     expect(
       (await render({ codeNavTarget: null }, "head")).textContent
     ).not.toContain(note);
@@ -160,10 +165,15 @@ describe.if(hasDom)("References in a patch review", () => {
       );
       const list = panel.querySelector(
         '[aria-label="Symbol locations"]'
-      )!.textContent!;
-      if (note) expect(list).toContain(note);
-      else expect(list).not.toContain("Not searched");
-      await act(async () => root!.unmount());
+      )!.textContent;
+      if (note) {
+        expect(list).toContain(note);
+      } else {
+        expect(list).not.toContain("Not searched");
+      }
+      await act(async () => {
+        root!.unmount();
+      });
     }
   });
 
@@ -229,7 +239,9 @@ describe.if(hasDom)("References in a patch review", () => {
     ).toBe("src/original.ts");
     expect(original.textContent).toContain("Unchanged file");
     expect([...original.querySelectorAll('[role="status"]')]).toEqual([]);
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
 
     // The search quotes the last version; the first commit's section would not have the line.
     answerFileContent(() => Response.json({}, { status: 400 }));
@@ -275,7 +287,9 @@ describe.if(hasDom)("References in a patch review", () => {
         (status) => status.textContent
       )
     ).toEqual([]);
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     // A line neither shows is still refused.
     const gone = await render(
       {
@@ -304,7 +318,7 @@ describe.if(hasDom)("References in a patch review", () => {
           change("src/z.ts", "charge(2);")
         )
     );
-    expect(files[0]!.patch).toContain("Subject: [PATCH] two"); // What Pierre reads as a second patch.
+    expect(files[0].patch).toContain("Subject: [PATCH] two"); // What Pierre reads as a second patch.
     for (const response of [
       () => Response.json({}, { status: 400 }),
       () =>
@@ -324,7 +338,9 @@ describe.if(hasDom)("References in a patch review", () => {
         )
       ).not.toBeNull();
       expect([...panel.querySelectorAll('[role="status"]')]).toEqual([]);
-      await act(async () => root!.unmount());
+      await act(async () => {
+        root!.unmount();
+      });
     }
   });
 
@@ -338,7 +354,9 @@ describe.if(hasDom)("References in a patch review", () => {
     };
     const patched = await render({ codeNavTarget: target }, "head");
     expect(patched.textContent).toContain("Unchanged file · Working tree");
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     expect(
       (await render({ codeNavTarget: target, sourceKind: "vcs" }, "head"))
         .textContent

@@ -10,7 +10,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type {
   NotificationLine,
@@ -49,7 +50,7 @@ function calls() {
 function render(props: SoundIntroDialogProps) {
   host = document.createElement("div");
   host.className = "pn-inbox";
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(<SoundIntroDialog {...props} />);
@@ -118,9 +119,13 @@ describe.if(hasDom)("the sound dialog", () => {
       expect(el.textContent).toBe(text);
       expect(el.closest('[aria-live="polite"]')).not.toBeNull();
       if (action) {
-        act(() => button(dialog, action).click());
+        act(() => {
+          button(dialog, action).click();
+        });
         expect(seen).toEqual(["turn-on-notifications"]);
-      } else expect(el.querySelector("button")).toBeNull();
+      } else {
+        expect(el.querySelector("button")).toBeNull();
+      }
     });
   }
 
@@ -157,10 +162,16 @@ describe.if(hasDom)("the sound dialog", () => {
   test("Turn it off and Play report to the page; Play reads Playing… while it plays", () => {
     const { seen, props } = calls();
     const dialog = render(props);
-    act(() => playButton(dialog).click());
-    act(() => button(dialog, "Turn it off").click());
+    act(() => {
+      playButton(dialog).click();
+    });
+    act(() => {
+      button(dialog, "Turn it off").click();
+    });
     expect(seen).toEqual(["play", "off"]);
-    act(() => root!.render(<SoundIntroDialog {...props} playing />));
+    act(() => {
+      root!.render(<SoundIntroDialog {...props} playing />);
+    });
     expect(playButton(dialog).textContent).toBe("Playing…");
   });
 
@@ -168,10 +179,14 @@ describe.if(hasDom)("the sound dialog", () => {
     const { props } = calls();
     const dialog = render({ ...props, line: "not-allowed" });
     button(dialog, "Allow").focus();
-    act(() => root!.render(<SoundIntroDialog {...props} line="on" />));
+    act(() => {
+      root!.render(<SoundIntroDialog {...props} line="on" />);
+    });
     expect(dialog.querySelector("[data-sound-nline]")).toBeNull();
     expect(document.activeElement?.textContent).toBe("Keep it on");
-    act(() => root!.render(<SoundIntroDialog {...props} line="blocked" />));
+    act(() => {
+      root!.render(<SoundIntroDialog {...props} line="blocked" />);
+    });
     expect(document.activeElement?.getAttribute("data-sound-nline")).toBe(
       "blocked"
     );

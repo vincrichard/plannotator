@@ -47,38 +47,38 @@ import {
   parseInboxSupersedeRef,
   summarizeInboxQuestions,
   toInboxQuestion,
-  type InboxAnswerRefusal,
 } from "@plannotator/core/inbox-questions";
+import type { InboxAnswerRefusal } from "@plannotator/core/inbox-questions";
 import {
   inboxId,
   INBOX_RECORD_VERSION,
-  type InboxAddressee,
-  type InboxAuthor,
-  type InboxDecision,
-  type InboxGuideRef,
-  type InboxLine,
-  type InboxMessage,
-  type InboxMessageWire,
-  type InboxPicker,
-  type InboxProject,
-  type InboxQuestion,
-  type InboxQuestionRecord,
-  type InboxSupersededBy,
-  type InboxListRow,
-  type InboxListSection,
-  type InboxThread,
-  type InboxThreadSummary,
   checkInboxThreadName,
   inboxThreadNameKey,
   isInboxNote,
-} from "@plannotator/core/inbox-types";
-import {
   INBOX_ANNOTATION_CURRENT,
   isInboxAnnotationId,
   isInboxAnnotationVersion,
   isInboxAnnotatableKind,
-  type InboxAnnotationRecord,
-  type InboxAttachment,
+} from "@plannotator/core/inbox-types";
+import type {
+  InboxAddressee,
+  InboxAuthor,
+  InboxDecision,
+  InboxGuideRef,
+  InboxLine,
+  InboxMessage,
+  InboxMessageWire,
+  InboxPicker,
+  InboxProject,
+  InboxQuestion,
+  InboxQuestionRecord,
+  InboxSupersededBy,
+  InboxListRow,
+  InboxListSection,
+  InboxThread,
+  InboxThreadSummary,
+  InboxAnnotationRecord,
+  InboxAttachment,
 } from "@plannotator/core/inbox-types";
 import { sanitizeTag } from "@plannotator/core/project";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
@@ -214,31 +214,35 @@ export interface InboxDiskUsage {
 
 function refusalError(refusal: InboxAnswerRefusal): InboxError {
   switch (refusal.code) {
-    case "validation_error":
+    case "validation_error": {
       return new InboxError(
         "validation_error",
         `${refusal.field}: ${refusal.message}`,
         { field: refusal.field }
       );
-    case "question_not_found":
+    }
+    case "question_not_found": {
       return new InboxError(
         "question_not_found",
         `No question ${refusal.key} on this message.`,
         { key: refusal.key }
       );
-    case "question_revision_conflict":
+    }
+    case "question_revision_conflict": {
       return new InboxError(
         "question_revision_conflict",
         `Question ${refusal.key} changed since you read it (revision ${refusal.current_revision}).`,
         { key: refusal.key, current_revision: refusal.current_revision }
       );
-    case "question_already_sent":
+    }
+    case "question_already_sent": {
       return new InboxError(
         "question_already_sent",
         `The answer to ${refusal.key} was already sent.`,
         { key: refusal.key }
       );
-    case "question_superseded":
+    }
+    case "question_superseded": {
       return new InboxError(
         "question_superseded",
         refusal.superseded_by.key
@@ -246,6 +250,7 @@ function refusalError(refusal: InboxAnswerRefusal): InboxError {
           : `Question ${refusal.key} no longer applies (${refusal.superseded_by.message_id}); it can no longer be answered.`,
         { key: refusal.key, superseded_by: refusal.superseded_by }
       );
+    }
   }
 }
 
@@ -253,8 +258,11 @@ function refusalError(refusal: InboxAnswerRefusal): InboxError {
 function lastNonNote(
   messages: readonly InboxMessage[]
 ): InboxMessage | undefined {
-  for (let i = messages.length - 1; i >= 0; i--)
-    if (!isInboxNote(messages[i]!)) return messages[i];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (!isInboxNote(messages[i])) {
+      return messages[i];
+    }
+  }
   return undefined;
 }
 
@@ -344,7 +352,9 @@ export class InboxStore {
     }
     this.seq = Math.max(this.seq, this.readSeqFloor());
     const projectsDir = join(this.dir, INBOX_PROJECTS_DIR);
-    if (!existsSync(projectsDir)) return;
+    if (!existsSync(projectsDir)) {
+      return;
+    }
     const lines: InboxLine[] = [];
     for (const key of readdirSync(projectsDir)) {
       const folder = join(projectsDir, key);
@@ -358,19 +368,25 @@ export class InboxStore {
         const path = join(folder, name);
         let text: string;
         try {
-          text = readFileSync(path, "utf8");
+          text = readFileSync(path, "utf-8");
         } catch {
           continue;
         }
-        if (text.length > 0 && !text.endsWith("\n")) this.tornFiles.add(path);
+        if (text.length > 0 && !text.endsWith("\n")) {
+          this.tornFiles.add(path);
+        }
         for (const raw of text.split("\n")) {
           const line = parseInboxLine(raw);
-          if (line) lines.push(line);
+          if (line) {
+            lines.push(line);
+          }
         }
       }
     }
     lines.sort((a, b) => a.seq - b.seq);
-    for (const line of lines) this.apply(line);
+    for (const line of lines) {
+      this.apply(line);
+    }
     this.repairUnsentAnswers();
   }
 
@@ -386,8 +402,9 @@ export class InboxStore {
       if (
         record.sent_reply_id === null ||
         this.messages.has(record.sent_reply_id)
-      )
+      ) {
         continue;
+      }
       this.restoreQuestion({
         ...record,
         sent_revision: 0,
@@ -399,8 +416,9 @@ export class InboxStore {
       if (
         record.sent_reply_id === null ||
         this.messages.has(record.sent_reply_id)
-      )
+      ) {
         continue;
+      }
       this.restoreAnnotation({ ...record, sent_reply_id: null });
     }
   }
@@ -410,39 +428,49 @@ export class InboxStore {
     this.questions.set(record.id, record);
     const key = `question:${record.id}`;
     const line = this.latest.get(key);
-    if (line && line.kind === "question")
+    if (line && line.kind === "question") {
       this.latest.set(key, { ...line, record });
+    }
   }
 
   private apply(line: InboxLine): void {
-    if (line.seq > this.seq) this.seq = line.seq;
+    if (line.seq > this.seq) {
+      this.seq = line.seq;
+    }
     const id = `${line.kind}:${line.id}`;
     const previous = this.latest.get(id);
-    if (previous && previous.seq > line.seq) return;
+    if (previous && previous.seq > line.seq) {
+      return;
+    }
     this.latest.set(id, line);
     switch (line.kind) {
-      case "project":
+      case "project": {
         this.projectsById.set(line.record.id, line.record);
         this.projectsByRoot.set(line.record.root, line.record);
         this.projectLabels = null;
         break;
+      }
       case "message": {
         // The archive line: the root line whose resolved_at differs from the one before it.
         const before =
           previous?.kind === "message" ? previous.record.resolved_at : null;
-        if (line.record.resolved_at == null)
+        if (line.record.resolved_at == null) {
           this.resolvedSeq.delete(line.record.id);
-        else if (
+        } else if (
           before !== line.record.resolved_at ||
           !this.resolvedSeq.has(line.record.id)
-        )
+        ) {
           this.resolvedSeq.set(line.record.id, line.seq);
+        }
         this.messages.set(line.record.id, line.record);
         if (!this.messageSeq.has(line.record.id)) {
           this.messageSeq.set(line.record.id, line.seq);
           const members = this.threadMembers.get(line.record.thread_id);
-          if (members) members.push(line.record.id);
-          else this.threadMembers.set(line.record.thread_id, [line.record.id]);
+          if (members) {
+            members.push(line.record.id);
+          } else {
+            this.threadMembers.set(line.record.thread_id, [line.record.id]);
+          }
           this.indexRoot(line.record);
         }
         break;
@@ -450,33 +478,41 @@ export class InboxStore {
       case "question": {
         this.questions.set(line.record.id, line.record);
         const ids = this.messageQuestions.get(line.record.message_id);
-        if (ids) ids.add(line.record.id);
-        else
+        if (ids) {
+          ids.add(line.record.id);
+        } else {
           this.messageQuestions.set(
             line.record.message_id,
             new Set([line.record.id])
           );
+        }
         break;
       }
-      case "decision":
+      case "decision": {
         this.decisions.set(line.record.id, line.record);
         break;
-      case "annotation":
+      }
+      case "annotation": {
         this.annotations.set(line.record.id, line.record);
         break;
+      }
     }
   }
 
   /** Note a root's routing keys, from its first line only. */
   private indexRoot(message: InboxMessage): void {
-    if (message.thread_id !== message.id || message.author.kind !== "agent")
+    if (message.thread_id !== message.id || message.author.kind !== "agent") {
       return;
+    }
     const name = message.thread_name ?? null;
     if (name !== null) {
       const key = `${message.project_id}\0${inboxThreadNameKey(name)}`;
       const roots = this.namedThreads.get(key);
-      if (roots) roots.push(message.id);
-      else this.namedThreads.set(key, [message.id]);
+      if (roots) {
+        roots.push(message.id);
+      } else {
+        this.namedThreads.set(key, [message.id]);
+      }
     } else if (message.author.session) {
       this.sessionThreads.set(
         `${message.project_id}\0${message.author.session}`,
@@ -501,14 +537,19 @@ export class InboxStore {
       const roots =
         this.namedThreads.get(`${projectId}\0${inboxThreadNameKey(name)}`) ??
         [];
-      for (let i = roots.length - 1; i >= 0; i--)
-        if (!this.isResolved(roots[i]!)) return roots[i]!;
+      for (let i = roots.length - 1; i >= 0; i--) {
+        if (!this.isResolved(roots[i])) {
+          return roots[i];
+        }
+      }
       return null;
     }
     const rootId = session
       ? this.sessionThreads.get(`${projectId}\0${session}`)
       : undefined;
-    if (!rootId || this.isResolved(rootId)) return null;
+    if (!rootId || this.isResolved(rootId)) {
+      return null;
+    }
     return rootId;
   }
 
@@ -520,8 +561,11 @@ export class InboxStore {
   /** The current snapshot of every record changed after `cursor`, in seq order. */
   changesSince(cursor: number): InboxLine[] {
     const out: InboxLine[] = [];
-    for (const line of this.latest.values())
-      if (line.seq > cursor) out.push(line);
+    for (const line of this.latest.values()) {
+      if (line.seq > cursor) {
+        out.push(line);
+      }
+    }
     return out.sort((a, b) => a.seq - b.seq);
   }
 
@@ -537,9 +581,11 @@ export class InboxStore {
   /** Every thread's root id, in the order the threads began. */
   threadIds(): string[] {
     const out: string[] = [];
-    for (const [threadId] of this.threadMembers)
-      if (this.messages.get(threadId)?.thread_id === threadId)
+    for (const [threadId] of this.threadMembers) {
+      if (this.messages.get(threadId)?.thread_id === threadId) {
         out.push(threadId);
+      }
+    }
     return out;
   }
 
@@ -598,8 +644,9 @@ export class InboxStore {
 
   private questionRecords(messageId: string): InboxQuestionRecord[] {
     const out: InboxQuestionRecord[] = [];
-    for (const id of this.messageQuestions.get(messageId) ?? [])
+    for (const id of this.messageQuestions.get(messageId) ?? []) {
       out.push(this.questions.get(id)!);
+    }
     return out.sort((a, b) => a.position - b.position);
   }
 
@@ -623,7 +670,9 @@ export class InboxStore {
   /** The seq of a resolved thread's archive line, or null for an open thread. */
   private archiveSeq(threadId: string): number | null {
     const root = this.messages.get(threadId);
-    if (!root || root.resolved_at == null) return null;
+    if (!root || root.resolved_at == null) {
+      return null;
+    }
     return this.resolvedSeq.get(root.id) ?? Number.MAX_SAFE_INTEGER;
   }
 
@@ -650,20 +699,25 @@ export class InboxStore {
   /** An agent wrote in the thread after its archive line (a reply_to reply): a reply can still come, and be answered. */
   agentAfterArchive(threadId: string): boolean {
     const archiveSeq = this.archiveSeq(threadId);
-    if (archiveSeq === null) return false;
+    if (archiveSeq === null) {
+      return false;
+    }
     for (const id of this.threadMembers.get(threadId) ?? []) {
       if (
         this.messages.get(id)?.author.kind === "agent" &&
         (this.messageSeq.get(id) ?? 0) > archiveSeq
-      )
+      ) {
         return true;
+      }
     }
     return false;
   }
 
   questionsOf(messageId: string): InboxQuestion[] {
     const message = this.messages.get(messageId);
-    if (!message) return [];
+    if (!message) {
+      return [];
+    }
     const closed = this.closedByArchive(message);
     return this.questionRecords(messageId).map((record) =>
       toInboxQuestion(record, closed)
@@ -687,9 +741,13 @@ export class InboxStore {
    * one its first question's prompt gives.
    */
   private subjectQuestion(root: InboxMessage): string | null {
-    if (root.subject_question !== undefined) return root.subject_question;
+    if (root.subject_question !== undefined) {
+      return root.subject_question;
+    }
     const first = this.questionRecords(root.id)[0];
-    if (!first || root.subject === null) return null;
+    if (!first || root.subject === null) {
+      return null;
+    }
     return deriveInboxSubject("", [first]) === root.subject ? first.id : null;
   }
 
@@ -702,28 +760,40 @@ export class InboxStore {
    */
   threadSubject(threadId: string): string | null {
     const root = this.messages.get(threadId);
-    if (!root) return null;
+    if (!root) {
+      return null;
+    }
     let id = this.subjectQuestion(root);
-    if (id === null) return root.subject;
+    if (id === null) {
+      return root.subject;
+    }
     let record = this.questions.get(id);
     const seen = new Set<string>();
     while (record?.superseded_by?.key && !seen.has(id)) {
       seen.add(id);
       const next = `${record.superseded_by.message_id}/${record.superseded_by.key}`;
       const nextRecord = this.questions.get(next);
-      if (!nextRecord) break;
+      if (!nextRecord) {
+        break;
+      }
       id = next;
       record = nextRecord;
     }
-    if (seen.size === 0 || !record) return root.subject;
+    if (seen.size === 0 || !record) {
+      return root.subject;
+    }
     return deriveInboxSubject("", [record]) ?? root.subject;
   }
 
   thread(threadId: string): InboxThread | null {
     const root = this.messages.get(threadId);
-    if (!root || root.thread_id !== threadId) return null;
+    if (!root || root.thread_id !== threadId) {
+      return null;
+    }
     const project = this.project(root.project_id);
-    if (!project) return null;
+    if (!project) {
+      return null;
+    }
     return {
       thread_id: threadId,
       project,
@@ -742,15 +812,18 @@ export class InboxStore {
    */
   windowThread(threadId: string): InboxThread | null {
     const thread = this.thread(threadId);
-    if (!thread) return null;
+    if (!thread) {
+      return null;
+    }
     const carried = new Map<string, number>();
     for (const record of this.annotations.values()) {
       if (
         record.thread_id !== threadId ||
         record.removed_at !== null ||
         record.sent_reply_id === null
-      )
+      ) {
         continue;
+      }
       carried.set(
         record.sent_reply_id,
         (carried.get(record.sent_reply_id) ?? 0) + 1
@@ -774,7 +847,9 @@ export class InboxStore {
 
   threadSummary(threadId: string): InboxThreadSummary | null {
     const root = this.messages.get(threadId);
-    if (!root || root.thread_id !== threadId) return null;
+    if (!root || root.thread_id !== threadId) {
+      return null;
+    }
     const messages = this.threadMessages(threadId);
     const last = messages[messages.length - 1] ?? root;
     // The Inbox's own notes are not the person's reply: the last word is the last other message's.
@@ -803,10 +878,16 @@ export class InboxStore {
   threadsOf(projectId: string): InboxThreadSummary[] {
     const out: InboxThreadSummary[] = [];
     for (const message of this.messages.values()) {
-      if (message.project_id !== projectId || message.thread_id !== message.id)
+      if (
+        message.project_id !== projectId ||
+        message.thread_id !== message.id
+      ) {
         continue;
+      }
       const summary = this.threadSummary(message.id);
-      if (summary) out.push(summary);
+      if (summary) {
+        out.push(summary);
+      }
     }
     return out.sort(
       (a, b) =>
@@ -818,10 +899,14 @@ export class InboxStore {
   /** One row of the list: the thread's summary, its project label and its section. */
   listRow(threadId: string): InboxListRow | null {
     const summary = this.threadSummary(threadId);
-    if (!summary) return null;
+    if (!summary) {
+      return null;
+    }
     const root = this.messages.get(threadId)!;
     const project = this.projectsById.get(root.project_id);
-    if (!project) return null;
+    if (!project) {
+      return null;
+    }
     const messages = this.threadMessages(threadId);
     const seqOf = (m: InboxMessage) => this.messageSeq.get(m.id) ?? 0;
     let lastPersonSeq = 0;
@@ -830,9 +915,12 @@ export class InboxStore {
     for (const message of messages) {
       // The person's reply is a look; the Inbox's own notes (Mark read's
       // set-aside note, a late Undo's reopened note) are not.
-      if (message.author.kind === "person" && !isInboxNote(message))
+      if (message.author.kind === "person" && !isInboxNote(message)) {
         lastPersonSeq = seqOf(message);
-      if (message.author.kind === "agent") lastAgentAt = message.created_at;
+      }
+      if (message.author.kind === "agent") {
+        lastAgentAt = message.created_at;
+      }
       if (
         waitingSince === null &&
         this.questionsOf(message.id).some(
@@ -882,7 +970,7 @@ export class InboxStore {
       (messages.some(
         (m) =>
           m.author.kind === "agent" &&
-          seqOf(m) > archiveSeq! &&
+          seqOf(m) > archiveSeq &&
           seqOf(m) > seenSeq
       ) ||
         summary.questions.open > 0 ||
@@ -920,18 +1008,26 @@ export class InboxStore {
     const out: InboxListRow[] = [];
     for (const [threadId, members] of this.threadMembers) {
       const root = this.messages.get(threadId);
-      if (!root || root.thread_id !== threadId) continue;
-      if (filter.projectId && root.project_id !== filter.projectId) continue;
+      if (!root || root.thread_id !== threadId) {
+        continue;
+      }
+      if (filter.projectId && root.project_id !== filter.projectId) {
+        continue;
+      }
       if (filter.session) {
-        const session = filter.session;
+        const { session } = filter;
         const took = members.some((id) => {
           const author = this.messages.get(id)?.author;
           return author?.kind === "agent" && author.session === session;
         });
-        if (!took) continue;
+        if (!took) {
+          continue;
+        }
       }
       const row = this.listRow(threadId);
-      if (row) out.push(row);
+      if (row) {
+        out.push(row);
+      }
     }
     return out.sort(
       (a, b) =>
@@ -956,13 +1052,21 @@ export class InboxStore {
     messages: readonly InboxMessage[] = this.threadMessages(root.id)
   ): string | null {
     const readSeq = root.person_read_seq;
-    if (readSeq == null) return null;
+    if (readSeq == null) {
+      return null;
+    }
     // On an archived thread only a Mark read after the archive line counts (a thread that came back).
     const archiveSeq = this.archiveSeq(root.id);
-    if (archiveSeq !== null && readSeq <= archiveSeq) return null;
+    if (archiveSeq !== null && readSeq <= archiveSeq) {
+      return null;
+    }
     for (const message of messages) {
-      if (message.set_aside && message.author.kind === "person") continue;
-      if ((this.messageSeq.get(message.id) ?? 0) > readSeq) return null;
+      if (message.set_aside && message.author.kind === "person") {
+        continue;
+      }
+      if ((this.messageSeq.get(message.id) ?? 0) > readSeq) {
+        return null;
+      }
     }
     return root.person_read_at ?? null;
   }
@@ -980,8 +1084,9 @@ export class InboxStore {
    */
   markRead(threadId: string, read: boolean): InboxListRow {
     const root = this.messages.get(threadId);
-    if (!root || root.thread_id !== threadId)
+    if (!root || root.thread_id !== threadId) {
       throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+    }
     // An archived thread refuses, except for what an agent wrote after the
     // archive line (a thread that came back): Mark read handles that part,
     // and the thread goes back to the archive.
@@ -1003,9 +1108,11 @@ export class InboxStore {
       if (this.readAt(root, members) === null || waiting.length > 0) {
         const at = this.stamp();
         let latestAgent = 0;
-        for (const m of members)
-          if (m.author.kind === "agent")
+        for (const m of members) {
+          if (m.author.kind === "agent") {
             latestAgent = Math.max(latestAgent, this.messageSeq.get(m.id) ?? 0);
+          }
+        }
         // This Mark read's identity: the seq of its root line, kept on each
         // question it closes, so its Undo reopens exactly those.
         const readSeq = this.seq + 1;
@@ -1070,7 +1177,7 @@ export class InboxStore {
           );
         }
         for (const record of closed) {
-          const previous = record.set_aside!.previous;
+          const { previous } = record.set_aside!;
           this.appendQuestion(
             {
               ...record,
@@ -1090,14 +1197,18 @@ export class InboxStore {
         const told = this.toldSetAside(members);
         const byMessage = new Map<string, InboxQuestionRecord[]>();
         for (const record of closed) {
-          if (!told.has(record.id) || record.superseded_by) continue;
+          if (!told.has(record.id) || record.superseded_by) {
+            continue;
+          }
           const list = byMessage.get(record.message_id) ?? [];
           list.push(record);
           byMessage.set(record.message_id, list);
         }
         for (const message of members) {
           const reopened = byMessage.get(message.id);
-          if (!reopened) continue;
+          if (!reopened) {
+            continue;
+          }
           this.appendMessage(
             {
               id: inboxId("msg"),
@@ -1118,8 +1229,9 @@ export class InboxStore {
       }
     }
     const row = this.listRow(threadId);
-    if (!row)
+    if (!row) {
       throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+    }
     return row;
   }
 
@@ -1133,9 +1245,12 @@ export class InboxStore {
     root: InboxMessage
   ): boolean {
     const setAside = record.set_aside;
-    if (!setAside || root.person_read_seq == null) return false;
-    if (setAside.read_seq !== undefined)
+    if (!setAside || root.person_read_seq == null) {
+      return false;
+    }
+    if (setAside.read_seq !== undefined) {
       return setAside.read_seq === root.person_read_seq;
+    }
     return root.person_read_at != null && setAside.at === root.person_read_at;
   }
 
@@ -1146,9 +1261,15 @@ export class InboxStore {
   private toldSetAside(members: readonly InboxMessage[]): Set<string> {
     const told = new Set<string>();
     for (const message of members) {
-      if (message.author.kind !== "person") continue;
-      for (const id of message.set_aside ?? []) told.add(id);
-      for (const id of message.reopened ?? []) told.delete(id);
+      if (message.author.kind !== "person") {
+        continue;
+      }
+      for (const id of message.set_aside ?? []) {
+        told.add(id);
+      }
+      for (const id of message.reopened ?? []) {
+        told.delete(id);
+      }
     }
     return told;
   }
@@ -1167,8 +1288,9 @@ export class InboxStore {
     const now = this.now().getTime();
     const out: { message: InboxMessage; records: InboxQuestionRecord[] }[] = [];
     for (const message of members) {
-      if (message.author.kind !== "agent" || this.closedByArchive(message))
+      if (message.author.kind !== "agent" || this.closedByArchive(message)) {
         continue;
+      }
       const records = this.questionRecords(message.id).filter(
         (r) =>
           r.set_aside &&
@@ -1176,7 +1298,9 @@ export class InboxStore {
           !told.has(r.id) &&
           Date.parse(r.set_aside.at) + afterMs <= now
       );
-      if (records.length > 0) out.push({ message, records });
+      if (records.length > 0) {
+        out.push({ message, records });
+      }
     }
     return out;
   }
@@ -1191,7 +1315,9 @@ export class InboxStore {
    */
   tellSetAside(threadId: string, afterMs: number): InboxMessage[] {
     const root = this.messages.get(threadId);
-    if (!root || root.thread_id !== threadId) return [];
+    if (!root || root.thread_id !== threadId) {
+      return [];
+    }
     const notes: InboxMessage[] = [];
     for (const { message, records } of this.untoldSetAside(threadId, afterMs)) {
       const at = this.stamp();
@@ -1219,8 +1345,12 @@ export class InboxStore {
     const out: string[] = [];
     for (const threadId of this.threadMembers.keys()) {
       const root = this.messages.get(threadId);
-      if (!root || root.thread_id !== threadId) continue;
-      if (this.untoldSetAside(threadId, afterMs).length > 0) out.push(threadId);
+      if (!root || root.thread_id !== threadId) {
+        continue;
+      }
+      if (this.untoldSetAside(threadId, afterMs).length > 0) {
+        out.push(threadId);
+      }
     }
     return out;
   }
@@ -1236,8 +1366,9 @@ export class InboxStore {
    */
   markSeen(threadId: string, throughSeq?: number): InboxListRow {
     const root = this.messages.get(threadId);
-    if (!root || root.thread_id !== threadId)
+    if (!root || root.thread_id !== threadId) {
       throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+    }
     // What listRow counts as seen: the last look, or the person's own last
     // reply (never the Inbox's notes). Only an agent message after both is
     // new, so only then is a write due.
@@ -1247,17 +1378,21 @@ export class InboxStore {
       const seq = this.messageSeq.get(id) ?? 0;
       const message = this.messages.get(id);
       if (message?.author.kind === "agent") {
-        if (throughSeq === undefined || seq <= throughSeq)
+        if (throughSeq === undefined || seq <= throughSeq) {
           latestAgent = Math.max(latestAgent, seq);
-      } else if (message && !isInboxNote(message)) seen = Math.max(seen, seq);
+        }
+      } else if (message && !isInboxNote(message)) {
+        seen = Math.max(seen, seq);
+      }
     }
     if (latestAgent > seen) {
       const at = this.stamp();
       this.appendMessage({ ...root, person_seen_seq: latestAgent }, at);
     }
     const row = this.listRow(threadId);
-    if (!row)
+    if (!row) {
       throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+    }
     return row;
   }
 
@@ -1274,14 +1409,19 @@ export class InboxStore {
     at = this.stamp()
   ): void {
     const root = this.messages.get(threadId);
-    if (!root || root.thread_id !== threadId) return;
+    if (!root || root.thread_id !== threadId) {
+      return;
+    }
     let checked = 0;
     for (const id of this.threadMembers.get(threadId) ?? []) {
       const seq = this.messageSeq.get(id) ?? 0;
-      if (seq <= upToSeq && this.messages.get(id)?.author.kind === "person")
+      if (seq <= upToSeq && this.messages.get(id)?.author.kind === "person") {
         checked = Math.max(checked, seq);
+      }
     }
-    if (checked === 0 || (root.agent_checked_seq ?? 0) >= checked) return;
+    if (checked === 0 || (root.agent_checked_seq ?? 0) >= checked) {
+      return;
+    }
     this.appendMessage(
       { ...root, agent_checked_seq: checked, agent_checked_at: at },
       at
@@ -1312,7 +1452,9 @@ export class InboxStore {
         }
         perThread.set(threadId, threadBytes);
       }
-      for (const sha256 of projectBlobs) bytes += blobSizes.get(sha256) ?? 0;
+      for (const sha256 of projectBlobs) {
+        bytes += blobSizes.get(sha256) ?? 0;
+      }
       for (const name of [
         PROJECT_FILE,
         MESSAGES_FILE,
@@ -1322,17 +1464,21 @@ export class InboxStore {
       ]) {
         let text: string;
         try {
-          text = readFileSync(join(folder, name), "utf8");
+          text = readFileSync(join(folder, name), "utf-8");
         } catch {
           continue;
         }
         bytes += Buffer.byteLength(text);
         total += Buffer.byteLength(text);
         // The project line and its decisions count for the project, not a thread.
-        if (name === PROJECT_FILE || name === DECISIONS_FILE) continue;
+        if (name === PROJECT_FILE || name === DECISIONS_FILE) {
+          continue;
+        }
         for (const raw of text.split("\n")) {
           const line = parseInboxLine(raw);
-          if (!line) continue;
+          if (!line) {
+            continue;
+          }
           const messageId =
             line.kind === "message"
               ? line.record.id
@@ -1342,7 +1488,9 @@ export class InboxStore {
           const threadId = messageId
             ? this.messages.get(messageId)?.thread_id
             : undefined;
-          if (!threadId) continue;
+          if (!threadId) {
+            continue;
+          }
           perThread.set(
             threadId,
             (perThread.get(threadId) ?? 0) + Buffer.byteLength(raw) + 1
@@ -1405,11 +1553,12 @@ export class InboxStore {
 
   private appendMessage(message: InboxMessage, at: string): void {
     const project = this.projectsById.get(message.project_id);
-    if (!project)
+    if (!project) {
       throw new InboxError(
         "project_not_found",
         `No project ${message.project_id}.`
       );
+    }
     this.write(join(this.projectFolder(project), MESSAGES_FILE), {
       v: INBOX_RECORD_VERSION,
       seq: this.seq + 1,
@@ -1422,11 +1571,12 @@ export class InboxStore {
 
   private appendQuestion(record: InboxQuestionRecord, at: string): void {
     const project = this.projectsById.get(record.project_id);
-    if (!project)
+    if (!project) {
       throw new InboxError(
         "project_not_found",
         `No project ${record.project_id}.`
       );
+    }
     this.write(join(this.projectFolder(project), QUESTIONS_FILE), {
       v: INBOX_RECORD_VERSION,
       seq: this.seq + 1,
@@ -1440,7 +1590,9 @@ export class InboxStore {
   /** The project for `root` (an absolute realpath), created on first use. */
   ensureProject(input: { name: string; root: string }): InboxProject {
     const existing = this.projectsByRoot.get(input.root);
-    if (existing) return this.labeled(existing);
+    if (existing) {
+      return this.labeled(existing);
+    }
     const at = this.stamp();
     // Six hex of the root's hash keeps two same-named repositories apart; on
     // the rare collision take more of the hash, so one folder never holds two
@@ -1450,10 +1602,12 @@ export class InboxStore {
     const inUse = (candidate: string) =>
       taken.has(candidate) ||
       existsSync(join(this.dir, INBOX_PROJECTS_DIR, candidate));
-    for (let length = 12; inUse(key) && length <= 64; length += 13)
+    for (let length = 12; inUse(key) && length <= 64; length += 13) {
       key = inboxProjectKey(input.name, input.root, length);
-    if (inUse(key))
+    }
+    if (inUse(key)) {
       key = `${inboxProjectKey(input.name, input.root)}-${inboxId("prj").slice(-6).toLowerCase()}`;
+    }
     const project: InboxProject = {
       id: inboxId("prj"),
       key,
@@ -1501,13 +1655,14 @@ export class InboxStore {
    * store's log, so a replay routes the same way.
    */
   sendMessage(input: InboxSendInput): InboxSendResult {
-    const body = input.body;
-    if (typeof body !== "string" || body.trim() === "")
+    const { body } = input;
+    if (typeof body !== "string" || body.trim() === "") {
       throw new InboxError(
         "validation_error",
         "body: a message needs a body.",
         { field: "body" }
       );
+    }
     let threadName: string | null = null;
     if (
       input.thread !== undefined &&
@@ -1515,10 +1670,11 @@ export class InboxStore {
       !input.reply_to
     ) {
       const checked = checkInboxThreadName(input.thread);
-      if (!checked.ok)
+      if (!checked.ok) {
         throw new InboxError("validation_error", `thread: ${checked.message}`, {
           field: "thread",
         });
+      }
       threadName = checked.name;
     }
     let projectId = input.project_id;
@@ -1526,18 +1682,20 @@ export class InboxStore {
     let replyTo: string | null = null;
     if (input.reply_to) {
       const parent = this.messages.get(input.reply_to);
-      if (!parent)
+      if (!parent) {
         throw new InboxError(
           "message_not_found",
           `No message ${input.reply_to}.`,
           { field: "reply_to" }
         );
+      }
       projectId = parent.project_id;
       threadId = parent.thread_id;
       replyTo = parent.id;
     }
-    if (!this.projectsById.has(projectId))
+    if (!this.projectsById.has(projectId)) {
       throw new InboxError("project_not_found", `No project ${projectId}.`);
+    }
 
     const supersedes = this.normalizeSupersedes(input.supersedes);
     const key = input.idempotency_key?.trim() || null;
@@ -1547,8 +1705,9 @@ export class InboxStore {
           message.project_id !== projectId ||
           message.idempotency_key !== key ||
           message.author.kind !== "agent"
-        )
+        ) {
           continue;
+        }
         // A retry is the same call: the same body, reply target, thread
         // name (compared as routing compares names) and superseded ids. The
         // thread it joined is the first call's, whatever the routing would
@@ -1579,8 +1738,9 @@ export class InboxStore {
       }
     }
 
-    if (!replyTo)
+    if (!replyTo) {
       threadId = this.routeThread(projectId, input.author.session, threadName);
+    }
 
     const at = this.stamp();
     const id = inboxId("msg");
@@ -1669,25 +1829,32 @@ export class InboxStore {
 
   /** send_message's `supersedes` as the store keeps it: trimmed, each once, in order. */
   private normalizeSupersedes(value: unknown): string[] {
-    if (value === undefined || value === null) return [];
+    if (value === undefined || value === null) {
+      return [];
+    }
     const refuse = (message: string) =>
       new InboxError("invalid_supersedes", `supersedes: ${message}`, {
         field: "supersedes",
       });
-    if (!Array.isArray(value))
+    if (!Array.isArray(value)) {
       throw refuse(
         "a list of ids, each `<message id>` or `<message id>/<key>`."
       );
-    if (value.length > INBOX_SUPERSEDES_MAX)
+    }
+    if (value.length > INBOX_SUPERSEDES_MAX) {
       throw refuse(`at most ${INBOX_SUPERSEDES_MAX} ids.`);
+    }
     const out: string[] = [];
     for (const entry of value) {
-      if (typeof entry !== "string" || entry.trim() === "")
+      if (typeof entry !== "string" || entry.trim() === "") {
         throw refuse(
           "each id is a string, `<message id>` or `<message id>/<key>`."
         );
+      }
       const id = entry.trim();
-      if (!out.includes(id)) out.push(id);
+      if (!out.includes(id)) {
+        out.push(id);
+      }
     }
     return out;
   }
@@ -1695,24 +1862,32 @@ export class InboxStore {
   /** The questions a message superseded (`<message id>/<key>`), in thread order. */
   supersededBy(messageId: string): string[] {
     const message = this.messages.get(messageId);
-    if (!message) return [];
+    if (!message) {
+      return [];
+    }
     const out: string[] = [];
     for (const member of this.threadMessages(message.thread_id)) {
-      for (const record of this.questionRecords(member.id))
-        if (record.superseded_by?.message_id === messageId) out.push(record.id);
+      for (const record of this.questionRecords(member.id)) {
+        if (record.superseded_by?.message_id === messageId) {
+          out.push(record.id);
+        }
+      }
     }
     return out;
   }
 
   /** A thread's questions that may still be superseded (open, or picked and not sent), with their prompts. */
   openQuestionsOf(threadId: string | null): { id: string; prompt: string }[] {
-    if (threadId === null) return [];
+    if (threadId === null) {
+      return [];
+    }
     const out: { id: string; prompt: string }[] = [];
     for (const message of this.threadMessages(threadId)) {
       const closed = this.closedByArchive(message);
       for (const record of this.questionRecords(message.id)) {
-        if (isInboxQuestionSupersedable(inboxQuestionState(record, closed)))
+        if (isInboxQuestionSupersedable(inboxQuestionState(record, closed))) {
           out.push({ id: record.id, prompt: record.prompt });
+        }
       }
     }
     return out;
@@ -1734,7 +1909,7 @@ export class InboxStore {
     parsed: readonly { key: string; replaces: string[] }[]
   ): Map<string, InboxSupersededBy> {
     const plan = new Map<string, InboxSupersededBy>();
-    const only = parsed.length === 1 ? parsed[0]!.key : null;
+    const only = parsed.length === 1 ? parsed[0].key : null;
     const requests: { ref: string; by: InboxSupersededBy; where: string }[] = [
       ...supersedes.map((ref) => ({
         ref,
@@ -1749,7 +1924,9 @@ export class InboxStore {
         }))
       ),
     ];
-    if (requests.length === 0) return plan;
+    if (requests.length === 0) {
+      return plan;
+    }
     const problems: string[] = [];
     // Which new block's Replaces: line claimed each old question: two blocks
     // cannot both replace one question.
@@ -1792,7 +1969,7 @@ export class InboxStore {
         problems.push(
           target.key === null
             ? `${where} ${ref}: that message has no open question.`
-            : `${where} ${ref} is not open (it is ${inboxQuestionState(records[0]!, resolved)}).`
+            : `${where} ${ref} is not open (it is ${inboxQuestionState(records[0], resolved)}).`
         );
         continue;
       }
@@ -1808,10 +1985,15 @@ export class InboxStore {
           );
           continue;
         }
-        for (const record of open) claimedBy.set(record.id, by.key);
+        for (const record of open) {
+          claimedBy.set(record.id, by.key);
+        }
       }
-      for (const record of open)
-        if (!plan.has(record.id) || by.key !== null) plan.set(record.id, by);
+      for (const record of open) {
+        if (!plan.has(record.id) || by.key !== null) {
+          plan.set(record.id, by);
+        }
+      }
     }
     if (problems.length > 0) {
       const open = this.openQuestionsOf(threadId);
@@ -1835,8 +2017,9 @@ export class InboxStore {
 
   private targetMessage(messageId: string): InboxMessage {
     const message = this.messages.get(messageId);
-    if (!message)
+    if (!message) {
       throw new InboxError("message_not_found", `No message ${messageId}.`);
+    }
     // A message the archive closed refuses; one an agent sent after the archive line is answerable.
     if (this.closedByArchive(message)) {
       throw new InboxError(
@@ -1878,12 +2061,13 @@ export class InboxStore {
           field: `${field}.key`,
         });
       }
-      if (seen.has(entry.key))
+      if (seen.has(entry.key)) {
         throw new InboxError(
           "validation_error",
           `${field}.key: listed twice.`,
           { field: `${field}.key` }
         );
+      }
       seen.add(entry.key);
       if (
         typeof entry.revision !== "number" ||
@@ -1897,8 +2081,9 @@ export class InboxStore {
         );
       }
       const record = records.get(entry.key);
-      if (!record)
+      if (!record) {
         throw refusalError({ code: "question_not_found", key: entry.key });
+      }
       // A superseded question takes no pick and no Send: a pick saved on it stays, never sent.
       if (record.superseded_by) {
         const by = {
@@ -1928,28 +2113,32 @@ export class InboxStore {
       }
       let answer: QuestionAnswer | null | undefined;
       if (entry.answer === null) {
-        if (mode === "send")
+        if (mode === "send") {
           throw new InboxError(
             "validation_error",
             `${field}.answer: a Send cannot clear a pick.`,
             { field: `${field}.answer` }
           );
+        }
         answer = null;
       } else if (entry.answer === undefined) {
-        if (mode === "pick")
+        if (mode === "pick") {
           throw new InboxError(
             "validation_error",
             `${field}.answer: a pick needs an answer (or null to clear).`,
             { field: `${field}.answer` }
           );
-        if (record.answer === null)
+        }
+        if (record.answer === null) {
           throw new InboxError(
             "validation_error",
             `${field}.answer: nothing is picked for ${entry.key}.`,
             { field: `${field}.answer` }
           );
-        if (record.sent_revision === record.revision)
+        }
+        if (record.sent_revision === record.revision) {
           throw refusalError({ code: "question_already_sent", key: entry.key });
+        }
         answer = undefined;
       } else {
         const checked = checkInboxAnswer(
@@ -1957,7 +2146,9 @@ export class InboxStore {
           entry.answer,
           `${field}.answer`
         );
-        if (!checked.ok) throw refusalError(checked.refusal);
+        if (!checked.ok) {
+          throw refusalError(checked.refusal);
+        }
         answer = checked.answer;
       }
       plan.push({ record, answer });
@@ -2005,12 +2196,13 @@ export class InboxStore {
       typeof input.idempotency_key === "string"
         ? input.idempotency_key.trim()
         : "";
-    if (!key)
+    if (!key) {
       throw new InboxError(
         "validation_error",
         "idempotency_key: required on a Send.",
         { field: "idempotency_key" }
       );
+    }
     const existingMessage = this.messages.get(messageId);
     if (existingMessage) {
       for (const message of this.messages.values()) {
@@ -2037,10 +2229,11 @@ export class InboxStore {
       );
     }
     const entries = input.questions ?? [];
-    if (!Array.isArray(entries))
+    if (!Array.isArray(entries)) {
       throw new InboxError("validation_error", "questions: must be a list.", {
         field: "questions",
       });
+    }
     const words = typeof input.words === "string" ? input.words : "";
     const plan = this.planAnswers(message, entries, "send");
     const feedback =
@@ -2067,11 +2260,12 @@ export class InboxStore {
     ) {
       // A target a Send meant only to skip, whose questions closed meanwhile
       // (answered, replaced, a Mark read): nothing to write, not a refusal.
-      if (input.skip_unanswered === true)
+      if (input.skip_unanswered === true) {
         throw new InboxError(
           "nothing_to_send",
           "Nothing is left to send on this message."
         );
+      }
       throw new InboxError(
         "validation_error",
         "words: write a reply or send at least one answer.",
@@ -2177,17 +2371,26 @@ export class InboxStore {
         : {}),
     };
     try {
-      for (const record of updated) this.appendQuestion(record, at);
-      for (const record of carried)
+      for (const record of updated) {
+        this.appendQuestion(record, at);
+      }
+      for (const record of carried) {
         this.appendAnnotation(
           { ...record, sent_reply_id: replyId, updated_at: at },
           at
         );
+      }
       this.appendMessage(reply, at);
     } catch (error) {
-      for (const { record } of plan) this.restoreQuestion(record);
-      for (const record of skips) this.restoreQuestion(record);
-      for (const record of carried) this.restoreAnnotation(record);
+      for (const { record } of plan) {
+        this.restoreQuestion(record);
+      }
+      for (const record of skips) {
+        this.restoreQuestion(record);
+      }
+      for (const record of carried) {
+        this.restoreAnnotation(record);
+      }
       throw error;
     }
     return { reply, questions: this.questionsOf(message.id), replayed: false };
@@ -2235,8 +2438,11 @@ export class InboxStore {
   /** Every question record of a project, in seq order of their messages. */
   questionRecordsOf(projectId: string): InboxQuestionRecord[] {
     const out: InboxQuestionRecord[] = [];
-    for (const record of this.questions.values())
-      if (record.project_id === projectId) out.push(record);
+    for (const record of this.questions.values()) {
+      if (record.project_id === projectId) {
+        out.push(record);
+      }
+    }
     return out.sort(
       (a, b) =>
         (this.messageSeq.get(a.message_id) ?? 0) -
@@ -2247,11 +2453,12 @@ export class InboxStore {
   /** Append one decision snapshot (a new decision, or a retired or replaced one). */
   writeDecision(record: InboxDecision): void {
     const project = this.projectsById.get(record.project_id);
-    if (!project)
+    if (!project) {
       throw new InboxError(
         "project_not_found",
         `No project ${record.project_id}.`
       );
+    }
     this.write(join(this.projectFolder(project), DECISIONS_FILE), {
       v: INBOX_RECORD_VERSION,
       seq: this.seq + 1,
@@ -2277,8 +2484,9 @@ export class InboxStore {
     >
   ): InboxQuestionRecord {
     const record = this.questions.get(id);
-    if (!record)
+    if (!record) {
       throw new InboxError("question_not_found", `No question ${id}.`);
+    }
     const next = { ...record, ...patch };
     this.appendQuestion(next, this.stamp());
     return next;
@@ -2291,13 +2499,15 @@ export class InboxStore {
    */
   saveGuideReviewed(messageId: string, reviewed: unknown): boolean[] {
     const message = this.messages.get(messageId);
-    if (!message)
+    if (!message) {
       throw new InboxError("message_not_found", `No message ${messageId}.`);
-    if (!message.guide)
+    }
+    if (!message.guide) {
       throw new InboxError(
         "guide_not_found",
         "This message carries no guided review."
       );
+    }
     if (
       !Array.isArray(reviewed) ||
       reviewed.some((value) => typeof value !== "boolean")
@@ -2324,14 +2534,16 @@ export class InboxStore {
   /** Resolve (or reopen) the thread a message belongs to. */
   resolveThread(messageId: string, resolved: boolean): InboxThreadSummary {
     const message = this.messages.get(messageId);
-    if (!message)
+    if (!message) {
       throw new InboxError("message_not_found", `No message ${messageId}.`);
+    }
     const root = this.messages.get(message.thread_id);
-    if (!root)
+    if (!root) {
       throw new InboxError(
         "message_not_found",
         `No thread ${message.thread_id}.`
       );
+    }
     const isResolved = root.resolved_at !== null;
     if (isResolved !== resolved) {
       const at = this.stamp();
@@ -2371,7 +2583,9 @@ export class InboxStore {
       const attachment = message.attachments?.find(
         (a) => a.id === attachmentId
       );
-      if (attachment) return { attachment, message };
+      if (attachment) {
+        return { attachment, message };
+      }
     }
     return null;
   }
@@ -2391,8 +2605,9 @@ export class InboxStore {
         record.thread_id === threadId &&
         record.removed_at === null &&
         record.sent_reply_id === null
-      )
+      ) {
         out.push(record);
+      }
     }
     return out.sort(
       (a, b) =>
@@ -2412,11 +2627,12 @@ export class InboxStore {
     annotation: unknown;
   }): InboxAnnotationRecord {
     const hit = this.attachment(input.attachment_id);
-    if (!hit)
+    if (!hit) {
       throw new InboxError(
         "attachment_not_found",
         `No attachment ${input.attachment_id}.`
       );
+    }
     // A PDF and a plain file are downloads: there is nothing in the window to comment on.
     if (!isInboxAnnotatableKind(hit.attachment.kind)) {
       throw new InboxError(
@@ -2442,7 +2658,7 @@ export class InboxStore {
         { field: "version" }
       );
     }
-    const annotation = input.annotation;
+    const { annotation } = input;
     if (
       !annotation ||
       typeof annotation !== "object" ||
@@ -2452,16 +2668,18 @@ export class InboxStore {
         field: "annotation",
       });
     }
-    const id = (annotation as Record<string, unknown>).id;
-    if (!isInboxAnnotationId(id))
+    const { id } = annotation as Record<string, unknown>;
+    if (!isInboxAnnotationId(id)) {
       throw new InboxError("validation_error", "annotation.id: a short id.", {
         field: "annotation.id",
       });
-    if (this.closedByArchive(hit.message))
+    }
+    if (this.closedByArchive(hit.message)) {
       throw new InboxError(
         "thread_resolved",
         "This thread is resolved; reopen it to annotate."
       );
+    }
     const existing = this.annotations.get(id);
     // A draft's key is the file's path and the version, so an annotation
     // made through one attachment of a file edits from another of the same file.
@@ -2519,13 +2737,15 @@ export class InboxStore {
     annotation: unknown
   ): InboxAnnotationRecord {
     const message = this.messages.get(messageId);
-    if (!message)
+    if (!message) {
       throw new InboxError("message_not_found", `No message ${messageId}.`);
-    if (!message.guide)
+    }
+    if (!message.guide) {
       throw new InboxError(
         "guide_not_found",
         "This message carries no guided review."
       );
+    }
     if (
       !annotation ||
       typeof annotation !== "object" ||
@@ -2536,18 +2756,20 @@ export class InboxStore {
       });
     }
     const fields = annotation as Record<string, unknown>;
-    const id = fields.id;
-    if (!isInboxAnnotationId(id))
+    const { id } = fields;
+    if (!isInboxAnnotationId(id)) {
       throw new InboxError("validation_error", "annotation.id: a short id.", {
         field: "annotation.id",
       });
+    }
     const file = fields.filePath;
-    if (typeof file !== "string" || file === "")
+    if (typeof file !== "string" || file === "") {
       throw new InboxError(
         "validation_error",
         "annotation.filePath: a file of the guide's patch.",
         { field: "annotation.filePath" }
       );
+    }
     const diff = this.guideFiles(message.guide.sha256).get(file);
     if (!diff) {
       throw new InboxError(
@@ -2556,13 +2778,14 @@ export class InboxStore {
         { field: "annotation.filePath" }
       );
     }
-    const side = fields.side;
-    if (side !== "old" && side !== "new")
+    const { side } = fields;
+    if (side !== "old" && side !== "new") {
       throw new InboxError(
         "validation_error",
         'annotation.side: "old" or "new".',
         { field: "annotation.side" }
       );
+    }
     const start = fields.lineStart;
     const end = fields.lineEnd;
     if (
@@ -2592,15 +2815,17 @@ export class InboxStore {
         { field: "annotation.scope" }
       );
     }
-    if (fields.text !== undefined && typeof fields.text !== "string")
+    if (fields.text !== undefined && typeof fields.text !== "string") {
       throw new InboxError("validation_error", "annotation.text: a string.", {
         field: "annotation.text",
       });
-    if (this.closedByArchive(message))
+    }
+    if (this.closedByArchive(message)) {
       throw new InboxError(
         "thread_resolved",
         "This thread is resolved; reopen it to annotate."
       );
+    }
     const existing = this.annotations.get(id);
     if (
       existing &&
@@ -2654,27 +2879,36 @@ export class InboxStore {
     sha256: string
   ): ReadonlyMap<string, { old: string; new: string }> {
     const known = this.guideFileSets.get(sha256);
-    if (known) return known;
+    if (known) {
+      return known;
+    }
     const files = new Map<string, { old: string; new: string }>();
     try {
       const parsed = parseGuideSnapshotJson(
-        readFileSync(inboxBlobPath(this.dir, sha256), "utf8")
+        readFileSync(inboxBlobPath(this.dir, sha256), "utf-8")
       );
-      if (!parsed.ok) throw new Error("Invalid guide snapshot");
+      if (!parsed.ok) {
+        throw new Error("Invalid guide snapshot");
+      }
       const snapshot = parsed.value;
       const patchFiles = parseDiffToFiles(snapshot.review.rawPatch);
       for (const file of patchFiles) {
         const patches = { old: file.patch, new: file.patch };
         files.set(file.path, patches);
-        if (file.oldPath && !files.has(file.oldPath))
+        if (file.oldPath && !files.has(file.oldPath)) {
           files.set(file.oldPath, patches);
+        }
       }
       for (const ref of snapshot.guide.sections.flatMap(
         (section) => section.diffs
       )) {
-        if (ref.kind !== "context") continue;
+        if (ref.kind !== "context") {
+          continue;
+        }
         const resolved = resolveGuideBlock(ref, patchFiles);
-        if ("error" in resolved) continue;
+        if ("error" in resolved) {
+          continue;
+        }
         const patches = files.get(ref.file) ?? { old: "", new: "" };
         // Captured repository context belongs to the new side, even where the old file's lines shifted.
         patches.new += `\n${resolved.file.patch}`;
@@ -2693,14 +2927,18 @@ export class InboxStore {
   /** Remove an annotation still waiting for a Send. Removing it again changes nothing. */
   removeAnnotation(id: string): InboxAnnotationRecord {
     const record = this.annotations.get(id);
-    if (!record)
+    if (!record) {
       throw new InboxError("annotation_not_found", `No annotation ${id}.`);
-    if (record.removed_at !== null) return record;
-    if (record.sent_reply_id !== null)
+    }
+    if (record.removed_at !== null) {
+      return record;
+    }
+    if (record.sent_reply_id !== null) {
       throw new InboxError(
         "annotation_closed",
         "This annotation was already sent."
       );
+    }
     const at = this.stamp();
     const next = { ...record, removed_at: at, updated_at: at };
     this.appendAnnotation(next, at);
@@ -2712,28 +2950,33 @@ export class InboxStore {
     threadId: string,
     ids: unknown
   ): InboxAnnotationRecord[] {
-    if (ids === undefined || ids === null) return [];
-    if (!Array.isArray(ids))
+    if (ids === undefined || ids === null) {
+      return [];
+    }
+    if (!Array.isArray(ids)) {
       throw new InboxError(
         "validation_error",
         "annotation_ids: must be a list.",
         { field: "annotation_ids" }
       );
+    }
     const seen = new Set<string>();
     return ids.map((id, index) => {
       const field = `annotation_ids[${index}]`;
       const record =
         typeof id === "string" ? this.annotations.get(id) : undefined;
-      if (!record || record.thread_id !== threadId)
+      if (!record || record.thread_id !== threadId) {
         throw new InboxError(
           "annotation_not_found",
           `${field}: no such annotation in this thread.`,
           { field }
         );
-      if (seen.has(record.id))
+      }
+      if (seen.has(record.id)) {
         throw new InboxError("validation_error", `${field}: listed twice.`, {
           field,
         });
+      }
       seen.add(record.id);
       if (record.removed_at !== null || record.sent_reply_id !== null) {
         throw new InboxError(
@@ -2748,11 +2991,12 @@ export class InboxStore {
 
   private appendAnnotation(record: InboxAnnotationRecord, at: string): void {
     const project = this.projectsById.get(record.project_id);
-    if (!project)
+    if (!project) {
       throw new InboxError(
         "project_not_found",
         `No project ${record.project_id}.`
       );
+    }
     this.write(join(this.projectFolder(project), ANNOTATIONS_FILE), {
       v: INBOX_RECORD_VERSION,
       seq: this.seq + 1,
@@ -2767,8 +3011,9 @@ export class InboxStore {
     this.annotations.set(record.id, record);
     const key = `annotation:${record.id}`;
     const line = this.latest.get(key);
-    if (line && line.kind === "annotation")
+    if (line && line.kind === "annotation") {
       this.latest.set(key, { ...line, record });
+    }
   }
 
   /** Each thread of a project with the blobs its attachments use. */
@@ -2778,13 +3023,17 @@ export class InboxStore {
       if (
         message.project_id !== projectId ||
         (!message.attachments?.length && !message.guide)
-      )
+      ) {
         continue;
+      }
       const blobs = out.get(message.thread_id) ?? new Set<string>();
-      for (const attachment of message.attachments ?? [])
+      for (const attachment of message.attachments ?? []) {
         blobs.add(attachment.sent_sha256);
+      }
       // A guided review's snapshot is a blob too (step 5).
-      if (message.guide) blobs.add(message.guide.sha256);
+      if (message.guide) {
+        blobs.add(message.guide.sha256);
+      }
       out.set(message.thread_id, blobs);
     }
     return out;
@@ -2800,14 +3049,16 @@ export class InboxStore {
    */
   deleteThread(threadId: string): void {
     const root = this.messages.get(threadId);
-    if (!root || root.thread_id !== threadId)
+    if (!root || root.thread_id !== threadId) {
       throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+    }
     const project = this.projectsById.get(root.project_id);
-    if (!project)
+    if (!project) {
       throw new InboxError(
         "project_not_found",
         `No project ${root.project_id}.`
       );
+    }
     const messageIds = new Set(this.threadMembers.get(threadId) ?? []);
     const folder = this.projectFolder(project);
     const markups = this.markupsOf((record) => record.thread_id === threadId);
@@ -2816,18 +3067,24 @@ export class InboxStore {
       const path = join(folder, name);
       let text: string;
       try {
-        text = readFileSync(path, "utf8");
+        text = readFileSync(path, "utf-8");
       } catch {
         continue;
       }
       const kept = text.split("\n").filter((raw) => {
         const line = parseInboxLine(raw);
-        if (!line) return false;
-        if (line.kind === "message") return line.record.thread_id !== threadId;
-        if (line.kind === "question")
-          return !messageIds.has(line.record.message_id);
-        if (line.kind === "annotation")
+        if (!line) {
+          return false;
+        }
+        if (line.kind === "message") {
           return line.record.thread_id !== threadId;
+        }
+        if (line.kind === "question") {
+          return !messageIds.has(line.record.message_id);
+        }
+        if (line.kind === "annotation") {
+          return line.record.thread_id !== threadId;
+        }
         return true;
       });
       const temp = `${path}.${process.pid}.tmp`;
@@ -2842,8 +3099,9 @@ export class InboxStore {
   /** Delete a project: its whole folder, then every blob no other record uses. */
   deleteProject(projectId: string): void {
     const project = this.projectsById.get(projectId);
-    if (!project)
+    if (!project) {
       throw new InboxError("project_not_found", `No project ${projectId}.`);
+    }
     const markups = this.markupsOf((record) => record.project_id === projectId);
     this.keepSeqFloor();
     rmSync(this.projectFolder(project), { recursive: true, force: true });
@@ -2855,10 +3113,13 @@ export class InboxStore {
     which: (record: InboxAnnotationRecord) => boolean
   ): Set<string> {
     const names = new Set<string>();
-    for (const record of this.annotations.values())
-      if (which(record))
-        for (const name of inboxMarkupNamesOf(this.dir, record.annotation))
+    for (const record of this.annotations.values()) {
+      if (which(record)) {
+        for (const name of inboxMarkupNamesOf(this.dir, record.annotation)) {
           names.add(name);
+        }
+      }
+    }
     return names;
   }
 
@@ -2888,9 +3149,12 @@ export class InboxStore {
     this.load();
     const used = new Set<string>();
     for (const message of this.messages.values()) {
-      for (const attachment of message.attachments ?? [])
+      for (const attachment of message.attachments ?? []) {
         used.add(attachment.sent_sha256);
-      if (message.guide) used.add(message.guide.sha256);
+      }
+      if (message.guide) {
+        used.add(message.guide.sha256);
+      }
     }
     removeUnusedInboxBlobs(this.dir, used);
     const stillNamed = this.markupsOf(() => true);
@@ -2916,7 +3180,7 @@ export class InboxStore {
   private readSeqFloor(): number {
     try {
       const value = JSON.parse(
-        readFileSync(join(this.dir, SEQ_FLOOR_FILE), "utf8")
+        readFileSync(join(this.dir, SEQ_FLOOR_FILE), "utf-8")
       ) as { seq?: unknown };
       return typeof value.seq === "number" &&
         Number.isSafeInteger(value.seq) &&
@@ -2945,8 +3209,9 @@ export class InboxStore {
         message.author.kind !== "person" ||
         message.delivery ||
         !this.isFor(message, session)
-      )
+      ) {
         continue;
+      }
       const seq = this.messageSeq.get(message.id) ?? 0;
       // A New message, or a reply the person sent to another session, is
       // settled only by its delivery to the session it names (its own
@@ -2954,8 +3219,9 @@ export class InboxStore {
       if (
         !message.to &&
         (this.messages.get(message.thread_id)?.agent_checked_seq ?? 0) >= seq
-      )
+      ) {
         continue;
+      }
       out.push({ message, seq });
     }
     return out.sort((a, b) => a.seq - b.seq).map((entry) => entry.message);
@@ -2975,8 +3241,9 @@ export class InboxStore {
       !reply ||
       reply.author.kind !== "person" ||
       (!reply.reply_to && !reply.to)
-    )
+    ) {
       throw new InboxError("message_not_found", `No reply ${replyId}.`);
+    }
     if (!this.isFor(reply, by.session)) {
       throw new InboxError(
         "validation_error",
@@ -2984,7 +3251,9 @@ export class InboxStore {
         { field: "session" }
       );
     }
-    if (reply.delivery) return reply;
+    if (reply.delivery) {
+      return reply;
+    }
     const at = this.stamp();
     const delivered: InboxMessage = {
       ...reply,
@@ -3005,7 +3274,9 @@ export class InboxStore {
    * ended (`to` on a reply), or a reply to a message it sent.
    */
   private isFor(message: InboxMessage, session: string): boolean {
-    if (message.to) return message.to.session === session;
+    if (message.to) {
+      return message.to.session === session;
+    }
     const asked = message.reply_to
       ? this.messages.get(message.reply_to)
       : undefined;
@@ -3034,22 +3305,25 @@ export class InboxStore {
       typeof input.idempotency_key === "string"
         ? input.idempotency_key.trim()
         : "";
-    if (!key)
+    if (!key) {
       throw new InboxError(
         "validation_error",
         "idempotency_key: required on a Send.",
         { field: "idempotency_key" }
       );
+    }
     const root = this.messages.get(threadId);
-    if (!root || root.thread_id !== threadId)
+    if (!root || root.thread_id !== threadId) {
       throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+    }
     for (const message of this.threadMessages(threadId)) {
       if (
         message.author.kind === "person" &&
         message.to &&
         message.idempotency_key === key
-      )
+      ) {
         return { message, replayed: true };
+      }
     }
     if (!input.to) {
       throw new InboxError(
@@ -3057,16 +3331,18 @@ export class InboxStore {
         "That session is not live any more: the message was not sent. Press New message again to pick a live one."
       );
     }
-    if (root.resolved_at !== null)
+    if (root.resolved_at !== null) {
       throw new InboxError(
         "thread_resolved",
         "This thread is resolved; reopen it to write in it."
       );
+    }
     const body = typeof input.body === "string" ? input.body.trim() : "";
-    if (!body)
+    if (!body) {
       throw new InboxError("validation_error", "body: write a message.", {
         field: "body",
       });
+    }
     const at = this.stamp();
     const message: InboxMessage = {
       id: inboxId("msg"),

@@ -586,7 +586,9 @@ describe("submitGlMRReview", () => {
         async runCommandWithInput(_command, args, input) {
           const endpoint = args[1] ?? "";
           const payload = JSON.parse(input) as { body?: string };
-          if (payload.body) postedBodies.push(payload.body);
+          if (payload.body) {
+            postedBodies.push(payload.body);
+          }
           if (endpoint.endsWith("/notes")) {
             return { stdout: "{}", stderr: "", exitCode: 0 };
           }
@@ -617,8 +619,11 @@ describe("submitGlMRReview", () => {
     try {
       return await run(dir);
     } finally {
-      if (original === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = original;
+      if (original === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = original;
+      }
       rmSync(dir, { recursive: true, force: true });
     }
   }

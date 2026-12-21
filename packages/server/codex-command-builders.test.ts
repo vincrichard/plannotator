@@ -36,13 +36,15 @@ beforeEach(() => {
   process.env.PLANNOTATOR_DATA_DIR = env.makeTempDir();
 });
 
-afterEach(() => env.restore());
+afterEach(() => {
+  env.restore();
+});
 
 /** The path passed to `--output-schema`. */
 function schemaPath(command: string[]): string {
   const index = command.indexOf("--output-schema");
   expect(index).toBeGreaterThanOrEqual(0);
-  return command[index + 1]!;
+  return command[index + 1];
 }
 
 describe("Codex command builders", () => {

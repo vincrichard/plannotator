@@ -52,14 +52,16 @@ const NOTE = {
   lineEnd: 0,
   side: "new",
   text: NOTE_TEXT,
-  createdAt: 1735689600000,
+  createdAt: 1_735_689_600_000,
 } as const;
 
 const tempDirs: string[] = [];
 const savedEnv: Record<string, string | undefined> = {};
 
 function saveEnv(key: string) {
-  if (!(key in savedEnv)) savedEnv[key] = process.env[key];
+  if (!(key in savedEnv)) {
+    savedEnv[key] = process.env[key];
+  }
 }
 
 function makeTempDir(prefix: string): string {
@@ -84,11 +86,17 @@ async function reservePiPort() {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   saveEnv("PLANNOTATOR_PORT");
   process.env.PLANNOTATOR_PORT = String(port);
 }
@@ -114,12 +122,16 @@ function initRepo(): string {
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
     delete savedEnv[key];
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 for (const [runtime, startServer] of [
@@ -198,7 +210,9 @@ for (const [runtime, startServer] of [
       useTempDataDir();
 
       // Old-caller compatibility: no option = not capable.
-      if (runtime === "Pi") await reservePiPort();
+      if (runtime === "Pi") {
+        await reservePiPort();
+      }
       const legacy = await startServer({
         rawPatch: PATCH,
         gitRef: "HEAD",
@@ -220,7 +234,9 @@ for (const [runtime, startServer] of [
       // advert cannot silently disappear after a diff switch.
       const repoDir = initRepo();
       const gitContext = await getVcsContext(repoDir, "git");
-      if (runtime === "Pi") await reservePiPort();
+      if (runtime === "Pi") {
+        await reservePiPort();
+      }
       const capable = await startServer({
         rawPatch: PATCH,
         gitRef: "Working tree",
@@ -258,7 +274,9 @@ for (const [runtime, startServer] of [
     test("approve-time feedback reaches waitForDecision unmodified and archives as approved-with-notes", async () => {
       const dataDir = useTempDataDir();
       enableArchive();
-      if (runtime === "Pi") await reservePiPort();
+      if (runtime === "Pi") {
+        await reservePiPort();
+      }
       const server = await startServer({
         rawPatch: PATCH,
         gitRef: "HEAD",
@@ -305,7 +323,9 @@ for (const [runtime, startServer] of [
     test("a bare approval (post-placeholder client shape) archives as lgtm with no sidecar", async () => {
       const dataDir = useTempDataDir();
       enableArchive();
-      if (runtime === "Pi") await reservePiPort();
+      if (runtime === "Pi") {
+        await reservePiPort();
+      }
       const server = await startServer({
         rawPatch: PATCH,
         gitRef: "HEAD",

@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 
-import {
-  mentionAnchorOf,
-  type MentionAnchor,
-} from "../components/mention-picker";
+import { mentionAnchorOf } from "../components/mention-picker";
+import type { MentionAnchor } from "../components/mention-picker";
 import {
   applyMentionPick,
   mentionMatches,
   mentionTrigger,
   survivingMentions,
-  type MentionPerson,
-  type MentionSource,
-  type MentionTrigger,
+} from "../utils/mentions";
+import type {
+  MentionPerson,
+  MentionSource,
+  MentionTrigger,
 } from "../utils/mentions";
 
 export interface MentionMenuState {
@@ -87,7 +87,9 @@ export function useMentionAutocomplete(options: {
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
 
   const trigger: MentionTrigger | null = useMemo(() => {
-    if (!enabled || caret === null) return null;
+    if (!enabled || caret === null) {
+      return null;
+    }
     return mentionTrigger(text, caret);
   }, [enabled, text, caret]);
 
@@ -98,7 +100,9 @@ export function useMentionAutocomplete(options: {
     [text, tagged]
   );
   useEffect(() => {
-    if (survivors.length !== tagged.length) setTagged(survivors);
+    if (survivors.length !== tagged.length) {
+      setTagged(survivors);
+    }
   }, [survivors, tagged]);
 
   const taggedIds = useMemo(
@@ -115,8 +119,12 @@ export function useMentionAutocomplete(options: {
   const mentionsKey = mentionIds.join("\u0000");
   const lastReported = useRef<string | null>(null);
   useEffect(() => {
-    if (!onMentionsChange) return;
-    if (lastReported.current === mentionsKey) return;
+    if (!onMentionsChange) {
+      return;
+    }
+    if (lastReported.current === mentionsKey) {
+      return;
+    }
     lastReported.current = mentionsKey;
     onMentionsChange(mentionIds);
     // mentionIds is keyed by mentionsKey; re-running on identity alone would
@@ -163,7 +171,9 @@ export function useMentionAutocomplete(options: {
       setAnchor(null);
       return;
     }
-    const measure = () => setAnchor(mentionAnchorOf(textareaRef.current));
+    const measure = () => {
+      setAnchor(mentionAnchorOf(textareaRef.current));
+    };
     measure();
     window.addEventListener("scroll", measure, true);
     window.addEventListener("resize", measure);
@@ -179,7 +189,9 @@ export function useMentionAutocomplete(options: {
       : null;
 
   const readCaret = useCallback(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     const el = textareaRef.current;
     setCaret(el ? el.selectionStart : null);
   }, [enabled, textareaRef]);
@@ -187,9 +199,13 @@ export function useMentionAutocomplete(options: {
   const select = useCallback(
     (index: number) => {
       const el = textareaRef.current;
-      if (!source || !trigger) return;
+      if (!source || !trigger) {
+        return;
+      }
       const person = items[index];
-      if (!person) return;
+      if (!person) {
+        return;
+      }
       if (person.canOpen === false && source.onPickBlocked) {
         // Nothing is inserted: the host owns the no-access affordance.
         source.onPickBlocked(person);
@@ -209,7 +225,9 @@ export function useMentionAutocomplete(options: {
       // transiently reopening the menu on the just-replaced query.
       setDismissedStart(trigger.from);
       setTimeout(() => {
-        if (!el || !el.isConnected) return;
+        if (!el || !el.isConnected) {
+          return;
+        }
         el.focus();
         el.setSelectionRange(result.caret, result.caret);
       }, 0);
@@ -219,15 +237,23 @@ export function useMentionAutocomplete(options: {
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
-      if (!open || !trigger) return false;
+      if (!open || !trigger) {
+        return false;
+      }
       // Never consume keys mid-composition: for Pinyin, Telex and friends the
       // composition buffer is ASCII, so Enter can mean "commit this candidate".
-      if (e.nativeEvent.isComposing) return false;
-      if (e.metaKey || e.ctrlKey || e.altKey) return false;
+      if (e.nativeEvent.isComposing) {
+        return false;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) {
+        return false;
+      }
       switch (e.key) {
         case "ArrowDown":
-        case "ArrowUp":
-          if (items.length === 0) return false; // the empty-notice row is not navigable
+        case "ArrowUp": {
+          if (items.length === 0) {
+            return false;
+          } // the empty-notice row is not navigable
           e.preventDefault();
           if (e.key === "ArrowDown") {
             setActiveIndex(
@@ -241,22 +267,28 @@ export function useMentionAutocomplete(options: {
             );
           }
           return true;
+        }
         case "Enter":
-        case "Tab":
+        case "Tab": {
           // NO row active means these keys were NOT aimed at the menu: Enter
           // stays a newline, Tab still leaves the field.
-          if (boundedActive === null) return false;
+          if (boundedActive === null) {
+            return false;
+          }
           e.preventDefault();
           select(boundedActive);
           return true;
-        case "Escape":
+        }
+        case "Escape": {
           e.preventDefault();
           e.stopPropagation();
           setActiveIndex(null);
           setDismissedStart(trigger.from);
           return true;
-        default:
+        }
+        default: {
           return false;
+        }
       }
     },
     [boundedActive, items.length, open, select, trigger]

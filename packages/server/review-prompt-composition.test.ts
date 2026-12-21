@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   BUILTIN_DEFAULT_PROFILE,
   BUILTIN_DEFAULT_ID,
-  type ResolvedReviewProfile,
 } from "@plannotator/shared/review-profiles";
+import type { ResolvedReviewProfile } from "@plannotator/shared/review-profiles";
 
 import { buildAgentReviewUserMessage } from "./agent-review-message";
 import {
@@ -29,8 +29,8 @@ const security: ResolvedReviewProfile = {
 };
 
 // The exact prompt today, before this phase, for the default path.
-const claudeDefault = CLAUDE_REVIEW_PROMPT + "\n\n---\n\n" + userMessage;
-const codexDefault = CODEX_REVIEW_SYSTEM_PROMPT + "\n\n---\n\n" + userMessage;
+const claudeDefault = `${CLAUDE_REVIEW_PROMPT}\n\n---\n\n${userMessage}`;
+const codexDefault = `${CODEX_REVIEW_SYSTEM_PROMPT}\n\n---\n\n${userMessage}`;
 
 describe("review prompt composition — default is byte-identical", () => {
   test("Claude: absent profile matches today's prompt exactly", () => {

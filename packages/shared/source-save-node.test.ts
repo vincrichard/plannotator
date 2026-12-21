@@ -10,9 +10,9 @@ import {
   symlinkSync,
   unlinkSync,
   writeFileSync,
-} from "fs";
-import { tmpdir } from "os";
-import { join, resolve } from "path";
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 import {
   createSourceSaveCapability,
@@ -69,7 +69,9 @@ describe("source-save node helpers", () => {
     );
 
     expect(capability.enabled).toBe(true);
-    if (!capability.enabled) throw new Error("expected source-save capability");
+    if (!capability.enabled) {
+      throw new Error("expected source-save capability");
+    }
     expect(capability.hash).toBe(snapshot.hash);
     expect(capability.size).toBe(snapshot.size);
   });
@@ -85,11 +87,13 @@ describe("source-save node helpers", () => {
     );
 
     expect(capability.enabled).toBe(true);
-    if (!capability.enabled) throw new Error("expected source-save capability");
+    if (!capability.enabled) {
+      throw new Error("expected source-save capability");
+    }
     expect(capability.path).toBe(join(realpathSync(root), "missing.md"));
     expect(capability.hash).toMatch(/^sha256:/);
     expect(capability.eol).toBe("crlf");
-    expect(capability.size).toBe(Buffer.byteLength("Recovered\r\n", "utf8"));
+    expect(capability.size).toBe(Buffer.byteLength("Recovered\r\n", "utf-8"));
   });
 
   test("saves atomically when the base hash matches", () => {
@@ -105,7 +109,7 @@ describe("source-save node helpers", () => {
     );
 
     expect(result.ok).toBe(true);
-    expect(readFileSync(filePath, "utf8")).toBe("# Plan\n\nAfter\n");
+    expect(readFileSync(filePath, "utf-8")).toBe("# Plan\n\nAfter\n");
   });
 
   test("preserves CRLF files on save", () => {
@@ -121,7 +125,7 @@ describe("source-save node helpers", () => {
     );
 
     expect(result.ok).toBe(true);
-    expect(readFileSync(filePath, "utf8")).toBe("# Plan\r\n\r\nAfter\r\n");
+    expect(readFileSync(filePath, "utf-8")).toBe("# Plan\r\n\r\nAfter\r\n");
   });
 
   test("detects hash conflicts instead of clobbering external edits", () => {
@@ -136,14 +140,16 @@ describe("source-save node helpers", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.code).toBe("conflict");
-      if (result.code !== "conflict") throw new Error("expected conflict");
+      if (result.code !== "conflict") {
+        throw new Error("expected conflict");
+      }
       expect(result.currentText).toBe("External change\n");
       expect(result.currentHash).toMatch(/^sha256:/);
       expect(typeof result.currentMtimeMs).toBe("number");
       expect(result.currentSize).toBe("External change\n".length);
       expect(result.currentEol).toBe("lf");
     }
-    expect(readFileSync(filePath, "utf8")).toBe("External change\n");
+    expect(readFileSync(filePath, "utf-8")).toBe("External change\n");
   });
 
   test("recreates a missing source file only when explicitly allowed", () => {
@@ -155,7 +161,7 @@ describe("source-save node helpers", () => {
 
     const blocked = saveSourceFileAtomic(filePath, "After\n", before.hash);
     expect(blocked.ok).toBe(false);
-    expect(() => readFileSync(filePath, "utf8")).toThrow();
+    expect(() => readFileSync(filePath, "utf-8")).toThrow();
 
     const recreated = saveSourceFileAtomic(filePath, "After\n", before.hash, {
       allowMissingBase: true,
@@ -164,7 +170,7 @@ describe("source-save node helpers", () => {
     });
 
     expect(recreated.ok).toBe(true);
-    expect(readFileSync(filePath, "utf8")).toBe("After\r\n");
+    expect(readFileSync(filePath, "utf-8")).toBe("After\r\n");
   });
 
   test("refuses to save or recreate files outside the allowed root", () => {
@@ -194,11 +200,15 @@ describe("source-save node helpers", () => {
     );
 
     expect(existing.ok).toBe(false);
-    if (!existing.ok) expect(existing.code).toBe("not-writable");
-    expect(readFileSync(existingPath, "utf8")).toBe("Before\n");
+    if (!existing.ok) {
+      expect(existing.code).toBe("not-writable");
+    }
+    expect(readFileSync(existingPath, "utf-8")).toBe("Before\n");
     expect(missing.ok).toBe(false);
-    if (!missing.ok) expect(missing.code).toBe("not-writable");
-    expect(() => readFileSync(missingPath, "utf8")).toThrow();
+    if (!missing.ok) {
+      expect(missing.code).toBe("not-writable");
+    }
+    expect(() => readFileSync(missingPath, "utf-8")).toThrow();
   });
 
   test.skipIf(process.platform === "win32")(
@@ -220,7 +230,7 @@ describe("source-save node helpers", () => {
 
       expect(result.ok).toBe(false);
       expect(lstatSync(filePath).isSymbolicLink()).toBe(true);
-      expect(() => readFileSync(filePath, "utf8")).toThrow();
+      expect(() => readFileSync(filePath, "utf-8")).toThrow();
     }
   );
 
@@ -240,12 +250,14 @@ describe("source-save node helpers", () => {
         });
 
         expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.code).toBe("not-writable");
+        if (!result.ok) {
+          expect(result.code).toBe("not-writable");
+        }
       } finally {
         chmodSync(filePath, 0o600);
       }
 
-      expect(readFileSync(filePath, "utf8")).toBe("Before\n");
+      expect(readFileSync(filePath, "utf-8")).toBe("Before\n");
     }
   );
 

@@ -92,7 +92,7 @@ export function sanitizeBlockHtml(html: string): string {
     async: false,
     gfm: true,
     breaks: false,
-  }) as string;
+  });
   return DOMPurify.sanitize(rendered, { ALLOWED_TAGS, ALLOWED_ATTR });
 }
 

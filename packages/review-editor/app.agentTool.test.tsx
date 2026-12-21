@@ -14,10 +14,11 @@ import { configStore } from "@plannotator/ui/config";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 // Vite-only virtual module (`?worker&inline`): stubbed like app.panelView.test.tsx.
 mock.module("./worker-pool", () => ({
@@ -71,7 +72,7 @@ function diffPayload(
       currentBranch: "feature/parser",
       diffOptions: [{ id: "uncommitted", label: "Uncommitted" }],
     },
-    serverConfig: { ...(agentTool ?? {}) },
+    serverConfig: { ...agentTool },
   };
 }
 
@@ -100,14 +101,17 @@ function makeFetch(
   // SAFETY: the app only ever calls fetch(input, init).
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://"))
+    if (rawUrl.startsWith("https://")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/diff")
+    if (url.pathname === "/api/diff") {
       return Response.json(diffPayload(origin, agentTool));
-    if (url.pathname === "/api/diff/fresh")
+    }
+    if (url.pathname === "/api/diff/fresh") {
       return Response.json({ fresh: true });
-    if (url.pathname === "/api/review-discussions")
+    }
+    if (url.pathname === "/api/review-discussions") {
       return Response.json({
         supported: false,
         available: false,
@@ -115,14 +119,17 @@ function makeFetch(
         version: 0,
         threads: [],
       });
+    }
     if (url.pathname === "/api/config" && init?.method === "POST") {
       configPosts.push(JSON.parse(String(init.body)));
       return Response.json({ ok: true });
     }
-    if (url.pathname === "/api/ai/capabilities")
+    if (url.pathname === "/api/ai/capabilities") {
       return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft")
+    }
+    if (url.pathname === "/api/draft") {
       return Response.json({ error: "Not found" }, { status: 404 });
+    }
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
@@ -159,7 +166,7 @@ async function mount(
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
   globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
@@ -171,22 +178,30 @@ async function mount(
   ) {
     await settle();
   }
-  for (let attempt = 0; attempt < 10; attempt += 1) await settle();
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await settle();
+  }
 }
 
 async function unmount(): Promise<void> {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 }
 
 function buttonIn(selector: string, label: string): HTMLButtonElement {
-  const button = Array.from(
-    document.querySelectorAll<HTMLButtonElement>(`${selector} button`)
-  ).find((candidate) => candidate.textContent?.trim() === label);
-  if (!button) throw new Error(`"${label}" did not render`);
+  const button = [
+    ...document.querySelectorAll<HTMLButtonElement>(`${selector} button`),
+  ].find((candidate) => candidate.textContent?.trim() === label);
+  if (!button) {
+    throw new Error(`"${label}" did not render`);
+  }
   return button;
 }
 
@@ -194,13 +209,21 @@ async function openSettings(): Promise<void> {
   const options = document.querySelector<HTMLButtonElement>(
     'button[aria-label="Options"]'
   );
-  if (!options) throw new Error("Options menu did not render");
-  await act(async () => options.click());
-  const item = Array.from(
-    document.querySelectorAll<HTMLButtonElement>("button")
-  ).find((candidate) => candidate.textContent?.trim() === "Settings");
-  if (!item) throw new Error("Settings item did not render");
-  await act(async () => item.click());
+  if (!options) {
+    throw new Error("Options menu did not render");
+  }
+  await act(async () => {
+    options.click();
+  });
+  const item = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (candidate) => candidate.textContent?.trim() === "Settings"
+  );
+  if (!item) {
+    throw new Error("Settings item did not render");
+  }
+  await act(async () => {
+    item.click();
+  });
   await settle();
 }
 
@@ -232,12 +255,16 @@ describe.if(hasDom)("agent tool switch in code review", () => {
       document.querySelector(DIALOG)?.getAttribute("data-agent-tool-host")
     ).toBe("pi");
 
-    await act(async () => buttonIn(DIALOG, "Yes, turn it on").click());
+    await act(async () => {
+      buttonIn(DIALOG, "Yes, turn it on").click();
+    });
     await settle();
     expect(configPosts).toEqual([{ agentTool: true }]);
     expect(memory.get(AGENT_TOOL_KEY)).toBe("1");
 
-    await act(async () => buttonIn(DIALOG, "Done").click());
+    await act(async () => {
+      buttonIn(DIALOG, "Done").click();
+    });
     expect(document.querySelector(DIALOG)).toBeNull();
 
     await openSettings();

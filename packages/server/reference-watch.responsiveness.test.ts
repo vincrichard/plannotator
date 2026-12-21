@@ -31,7 +31,9 @@ function buildLargeTree(root: string): void {
       for (let f = 0; f < 8; f++) {
         writeFileSync(join(dir, `f${f}.md`), "content");
       }
-      if (depth > 1) build(dir, depth - 1);
+      if (depth > 1) {
+        build(dir, depth - 1);
+      }
     }
   };
   build(root, 4);
@@ -42,10 +44,9 @@ async function readFirstEvent(
   timeoutMs: number
 ): Promise<void> {
   const timeout = new Promise<never>((_, reject) => {
-    setTimeout(
-      () => reject(new Error("Timed out waiting for SSE ready")),
-      timeoutMs
-    );
+    setTimeout(() => {
+      reject(new Error("Timed out waiting for SSE ready"));
+    }, timeoutMs);
   });
   await Promise.race([reader.read(), timeout]);
 }
@@ -75,13 +76,15 @@ describe("file browser watcher responsiveness (#1313)", () => {
       );
       expect(response.status).toBe(200);
       const reader = response.body?.getReader();
-      if (!reader) throw new Error("Missing response body");
+      if (!reader) {
+        throw new Error("Missing response body");
+      }
       try {
         // The stream must STAY OPEN through the measurement: cancelling the
         // reader releases the subscription and aborts the warmup, which is
         // exactly how an earlier version of this test failed to reproduce
         // the bug.
-        await readFirstEvent(reader, 2_000);
+        await readFirstEvent(reader, 2000);
 
         // Stand-ins for the /api/doc requests a user's file click issues
         // while the watcher warms: each hop must schedule promptly instead
@@ -90,7 +93,7 @@ describe("file browser watcher responsiveness (#1313)", () => {
           await new Promise((resolve) => setTimeout(resolve, 0));
         }
         const elapsed = performance.now() - started;
-        expect(elapsed).toBeLessThan(1_500);
+        expect(elapsed).toBeLessThan(1500);
       } finally {
         await reader.cancel();
       }
@@ -114,7 +117,9 @@ describe("file browser watcher responsiveness (#1313)", () => {
         };
       }
     ).__fileBrowserWatchTestHooks;
-    if (!hooks) throw new Error("test hooks missing");
+    if (!hooks) {
+      throw new Error("test hooks missing");
+    }
     const root = mkdtempSync(join(tmpdir(), "plannotator-watch-fallback-"));
     tempDirs.push(root);
     buildLargeTree(root);
@@ -134,10 +139,12 @@ describe("file browser watcher responsiveness (#1313)", () => {
       );
       expect(response.status).toBe(200);
       const reader = response.body?.getReader();
-      if (!reader) throw new Error("Missing response body");
+      if (!reader) {
+        throw new Error("Missing response body");
+      }
       try {
-        await readFirstEvent(reader, 2_000);
-        expect(performance.now() - started).toBeLessThan(1_000);
+        await readFirstEvent(reader, 2000);
+        expect(performance.now() - started).toBeLessThan(1000);
         expect(hooks.diagnostics().entries).toBe(1);
       } finally {
         await reader.cancel();

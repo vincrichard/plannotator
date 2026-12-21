@@ -1,5 +1,6 @@
 import type { DiffTokenEventBaseProps } from "@pierre/diffs";
-import { type Origin, getAgentName } from "@plannotator/shared/agents";
+import { getAgentName } from "@plannotator/shared/agents";
+import type { Origin } from "@plannotator/shared/agents";
 import type {
   CallFlowAdvert,
   CallFlowNode,
@@ -43,8 +44,8 @@ import { ConfirmDialog } from "@plannotator/ui/components/confirm-dialog";
 import {
   DecisionControl,
   DecisionNoteDialog,
-  type DecisionHandler,
 } from "@plannotator/ui/components/decision-control";
+import type { DecisionHandler } from "@plannotator/ui/components/decision-control";
 import { LookAndFeelAnnouncementDialog } from "@plannotator/ui/components/look-and-feel-announcement-dialog";
 import { PRPlatformIcon } from "@plannotator/ui/components/pr-platform-icon";
 import { PullRequestIcon } from "@plannotator/ui/components/pull-request-icon";
@@ -74,10 +75,10 @@ import {
 import { useAgentToolSetting } from "@plannotator/ui/hooks/use-agent-tool-setting";
 import { useAIProviderActivation } from "@plannotator/ui/hooks/use-ai-provider-activation";
 import { useAIProviderConfig } from "@plannotator/ui/hooks/use-ai-provider-config";
-import {
-  useCodeAnnotationDraft,
-  type CodeDraftMergeItems,
-  type CodeDraftTargetState,
+import { useCodeAnnotationDraft } from "@plannotator/ui/hooks/use-code-annotation-draft";
+import type {
+  CodeDraftMergeItems,
+  CodeDraftTargetState,
 } from "@plannotator/ui/hooks/use-code-annotation-draft";
 import { useComposerDraftState } from "@plannotator/ui/hooks/use-composer-draft-state";
 import { useEditorAnnotations } from "@plannotator/ui/hooks/use-editor-annotations";
@@ -93,7 +94,7 @@ import { useUpdateCheckSetting } from "@plannotator/ui/hooks/use-update-check-se
 import { useUpdateToast } from "@plannotator/ui/hooks/use-update-toast";
 import { useViewportEnvironment } from "@plannotator/ui/hooks/use-viewport-environment";
 import { useHistoryShortcuts } from "@plannotator/ui/shortcuts";
-import {
+import type {
   CodeAnnotation,
   CodeAnnotationType,
   SelectedLineRange,
@@ -103,10 +104,10 @@ import {
   Annotation,
   CommentAnnotation,
   AgentJobInfo,
-  type ArtifactAnnotationMeta,
-  type CallFlowAnnotationTarget,
-  type ImageAttachment,
-  type MarkdownPreviewAnchor,
+  ArtifactAnnotationMeta,
+  CallFlowAnnotationTarget,
+  ImageAttachment,
+  MarkdownPreviewAnchor,
 } from "@plannotator/ui/types";
 import {
   AGENT_CLOSED_TITLE,
@@ -134,13 +135,13 @@ import {
   claimAutoUpdateNotice,
   describeAutoUpdateNotice,
   parseAutoUpdateNotice,
-  type AutoUpdateNotice,
 } from "@plannotator/ui/utils/auto-update-notice";
+import type { AutoUpdateNotice } from "@plannotator/ui/utils/auto-update-notice";
 import { copyTextToClipboard } from "@plannotator/ui/utils/clipboard";
-import {
-  buildDecisionSpec,
-  type DecisionActionId,
-  type DecisionMenuItem,
+import { buildDecisionSpec } from "@plannotator/ui/utils/decision-spec";
+import type {
+  DecisionActionId,
+  DecisionMenuItem,
 } from "@plannotator/ui/utils/decision-spec";
 import { loadDiffFont } from "@plannotator/ui/utils/diff-fonts";
 import {
@@ -169,18 +170,15 @@ import {
   hasActiveHistoryOverlay,
   isHumanHistoryMutation,
   isNativeHistoryOwner,
-  type CollectionMutation,
-  type HistoryDirection,
 } from "@plannotator/ui/utils/undo-history";
-import {
-  parseUpdateAdvert,
-  type UpdateAdvert,
-} from "@plannotator/ui/utils/update-notice";
-import {
-  DockviewReact,
-  type DockviewReadyEvent,
-  type DockviewApi,
-} from "dockview-react";
+import type {
+  CollectionMutation,
+  HistoryDirection,
+} from "@plannotator/ui/utils/undo-history";
+import { parseUpdateAdvert } from "@plannotator/ui/utils/update-notice";
+import type { UpdateAdvert } from "@plannotator/ui/utils/update-notice";
+import { DockviewReact } from "dockview-react";
+import type { DockviewReadyEvent, DockviewApi } from "dockview-react";
 import { ArrowLeft, FolderTree } from "lucide-react";
 import React, {
   useState,
@@ -205,10 +203,10 @@ import { GuideScreen } from "./components/guide/guide-screen";
 import { PRSelector } from "./components/pr-selector";
 import { PRSwitchOverlay } from "./components/pr-switch-overlay";
 import { ReviewEndedBanner } from "./components/review-ended-banner";
-import {
-  ReviewHeaderMenu,
-  type CompactReviewAction,
-  type CompactReviewDestination,
+import { ReviewHeaderMenu } from "./components/review-header-menu";
+import type {
+  CompactReviewAction,
+  CompactReviewDestination,
 } from "./components/review-header-menu";
 import { ReviewSidebar } from "./components/review-sidebar";
 import type { ReviewSidebarTab } from "./components/review-sidebar";
@@ -216,8 +214,10 @@ import {
   ReviewSubmissionDialog,
   buildPlatformReviewBody,
   buildReviewSubmission,
-  type ReviewSubmission,
-  type SubmissionTarget,
+} from "./components/review-submission-dialog";
+import type {
+  ReviewSubmission,
+  SubmissionTarget,
 } from "./components/review-submission-dialog";
 import { SectionsPanel } from "./components/sections-panel";
 import { StackedPRLabel } from "./components/stacked-pr-label";
@@ -236,7 +236,6 @@ import {
   REVIEW_DIFF_PANEL_ID,
   makeReviewAgentJobPanelId,
   findReviewDiffPanelFile,
-  type ReviewDiffPanelParams,
   isReviewDiffPanelId,
   REVIEW_PR_OVERVIEW_PANEL_ID,
   REVIEW_PR_ARTIFACTS_PANEL_ID,
@@ -245,12 +244,15 @@ import {
   REVIEW_ALL_FILES_PANEL_ID,
   REVIEW_CODE_NAV_PANEL_ID,
 } from "./dock/review-panel-types";
-import type { FileAnnotationSelection } from "./dock/review-state-context";
+import type { ReviewDiffPanelParams } from "./dock/review-panel-types";
 import {
   buildContextualAIHandlers,
   ReviewStateProvider,
-  type LineAnnotationComposeRequest,
-  type ReviewState,
+} from "./dock/review-state-context";
+import type {
+  FileAnnotationSelection,
+  LineAnnotationComposeRequest,
+  ReviewState,
 } from "./dock/review-state-context";
 import type { SuggestionHunk } from "./edit/derive-suggestions";
 import type { EditSelectionComment } from "./edit/use-edit-session";
@@ -268,7 +270,8 @@ import {
   useMarkdownPreviewKeys,
 } from "./hooks/use-markdown-preview";
 import { usePRContext } from "./hooks/use-pr-context";
-import { usePRSession, type PRSessionUpdate } from "./hooks/use-pr-session";
+import { usePRSession } from "./hooks/use-pr-session";
+import type { PRSessionUpdate } from "./hooks/use-pr-session";
 import { usePRStack } from "./hooks/use-pr-stack";
 import { useReferencePanel } from "./hooks/use-reference-panel";
 import {
@@ -277,21 +280,17 @@ import {
   useDiscussionCommentRecovery,
   mergeDiscussionComments,
 } from "./hooks/use-review-discussions";
-import {
-  useReviewLifecycle,
-  type ReviewLifecycle,
-} from "./hooks/use-review-lifecycle";
+import { useReviewLifecycle } from "./hooks/use-review-lifecycle";
+import type { ReviewLifecycle } from "./hooks/use-review-lifecycle";
 import { useReviewProgress } from "./hooks/use-review-progress";
 import {
   shouldHandleReviewSearchShortcut,
   isTypingTarget,
   useReviewSearch,
-  type ReviewSearchMatch,
 } from "./hooks/use-review-search";
-import {
-  useReviewSnapshot,
-  type ReviewSnapshotResponse,
-} from "./hooks/use-review-snapshot";
+import type { ReviewSearchMatch } from "./hooks/use-review-search";
+import { useReviewSnapshot } from "./hooks/use-review-snapshot";
+import type { ReviewSnapshotResponse } from "./hooks/use-review-snapshot";
 import { useTokenHover } from "./hooks/use-token-hover";
 import {
   buildReviewApprovalBody,
@@ -325,8 +324,8 @@ import {
 import {
   isCommitDiffType,
   resolveCommitExitDiff,
-  type CommitViewRestoreTarget,
 } from "./utils/commit-view-restore";
+import type { CommitViewRestoreTarget } from "./utils/commit-view-restore";
 import {
   needsDestinationSpotlight,
   markDestinationSpotlightSeen,
@@ -360,9 +359,8 @@ import {
   closePendingTab,
   openPendingTab,
   settlePendingTab,
-  type PendingTabWindow,
-  type TabOpener,
 } from "./utils/pending-external-tab";
+import type { PendingTabWindow, TabOpener } from "./utils/pending-external-tab";
 import { submitPlatformReviewTargets } from "./utils/platform-review-submission";
 import { buildPRArtifacts } from "./utils/pr-artifacts";
 import { resolvePanelView } from "./utils/resolve-panel-view";
@@ -370,8 +368,10 @@ import {
   loadReviewSubmissionRecovery,
   restoreReviewSubmission,
   saveReviewSubmissionRecovery,
-  type ReviewSubmissionRecovery,
-  type ReviewRecoveryStorage,
+} from "./utils/review-submission-recovery";
+import type {
+  ReviewSubmissionRecovery,
+  ReviewRecoveryStorage,
 } from "./utils/review-submission-recovery";
 import {
   markTokenHoverAnnouncementSeen,
@@ -714,7 +714,9 @@ const ReviewApp: React.FC = () => {
   const toggleNavigator = useCallback(() => {
     if (isCompactTouchLayout) {
       setIsCompactNavigatorOpen((isOpen) => {
-        if (!isOpen) reviewSidebar.close();
+        if (!isOpen) {
+          reviewSidebar.close();
+        }
         return !isOpen;
       });
       return;
@@ -733,7 +735,9 @@ const ReviewApp: React.FC = () => {
   // mounted, just CSS-hidden; see the dock wrapper below), right sidebar untouched.
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideVisited, setGuideVisited] = useState(false);
-  const closeGuide = useCallback(() => setGuideOpen(false), []);
+  const closeGuide = useCallback(() => {
+    setGuideOpen(false);
+  }, []);
   // Latest completed `guide` job id (or DEMO_GUIDE_ID in standalone/demo mode).
   const [activeGuideJobId, setActiveGuideJobId] = useState<string | null>(null);
   // Guide-mode reveal channel (see ReviewStateContext.guideRevealFile): sidebar
@@ -787,10 +791,15 @@ const ReviewApp: React.FC = () => {
     (filePath: string, collapsed: boolean) => {
       setExpandedGeneratedFiles((prev) => {
         const expanded = !collapsed;
-        if (prev.has(filePath) === expanded) return prev;
+        if (prev.has(filePath) === expanded) {
+          return prev;
+        }
         const next = new Set(prev);
-        if (expanded) next.add(filePath);
-        else next.delete(filePath);
+        if (expanded) {
+          next.add(filePath);
+        } else {
+          next.delete(filePath);
+        }
         return next;
       });
     },
@@ -851,7 +860,9 @@ const ReviewApp: React.FC = () => {
       setSessionPanelView(view);
       // Commits is session-only by design (never an opening view), so it is
       // never recorded — picking it leaves last-used at its previous value.
-      if (view !== "commits") configStore.set("reviewPanelViewLastUsed", view);
+      if (view !== "commits") {
+        configStore.set("reviewPanelViewLastUsed", view);
+      }
     },
     []
   );
@@ -938,7 +949,7 @@ const ReviewApp: React.FC = () => {
   const applyReviewHistory = useCallback(
     (action: ReviewHistoryAction, direction: HistoryDirection) => {
       switch (action.kind) {
-        case "code":
+        case "code": {
           setAnnotations((current) => {
             const next = applyCollectionMutations(
               current,
@@ -955,7 +966,8 @@ const ReviewApp: React.FC = () => {
               : action.afterSelection;
           setSelectedAnnotationId(selectedAnnotationIdRef.current);
           return;
-        case "description":
+        }
+        case "description": {
           setDescriptionAnnotations((current) => {
             const next = applyCollectionMutations(
               current,
@@ -974,7 +986,8 @@ const ReviewApp: React.FC = () => {
             selectedDescriptionAnnotationIdRef.current
           );
           return;
-        case "comment":
+        }
+        case "comment": {
           setCommentAnnotations((current) => {
             const next = applyCollectionMutations(
               current,
@@ -992,6 +1005,7 @@ const ReviewApp: React.FC = () => {
           setSelectedCommentAnnotationId(
             selectedCommentAnnotationIdRef.current
           );
+        }
       }
     },
     []
@@ -1004,7 +1018,9 @@ const ReviewApp: React.FC = () => {
     reviewHistory.clear();
   }, [diffData?.rawPatch, reviewHistory]);
   useEffect(() => {
-    if (submitted) reviewHistory.clear();
+    if (submitted) {
+      reviewHistory.clear();
+    }
   }, [reviewHistory, submitted]);
 
   // The Commits view (linear history rail) exists for plain local git and jj
@@ -1078,7 +1094,9 @@ const ReviewApp: React.FC = () => {
     useState(false);
   const [platformOpenPR, setPlatformOpenPR] = useState(() => {
     const platformSetting = storage.getItem("plannotator-platform-open-pr");
-    if (platformSetting !== null) return platformSetting !== "false";
+    if (platformSetting !== null) {
+      return platformSetting !== "false";
+    }
 
     const legacyGitHubSetting = storage.getItem("plannotator-github-open-pr");
     if (legacyGitHubSetting !== null) {
@@ -1112,13 +1130,13 @@ const ReviewApp: React.FC = () => {
   // approve) and Bitbucket a request-changes decision; GitLab has none, so
   // Request changes posts as a comment there.
   const requestChangesSupported = prCapabilities?.requestChanges === true;
-  const requestChangesUnavailableReason = !requestChangesSupported
-    ? `${platformLabel} has no request-changes review; this posts as a comment.`
-    : isOwnPR
+  const requestChangesUnavailableReason = requestChangesSupported
+    ? isOwnPR
       ? `You can't request changes on your own pull request on ${platformLabel}.`
-      : undefined;
+      : undefined
+    : `${platformLabel} has no request-changes review; this posts as a comment.`;
   const appVersion =
-    typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.0.0";
+    typeof __APP_VERSION__ === "undefined" ? "0.0.0" : __APP_VERSION__;
   // The server's update advert (the machine's once-a-day check): the Options
   // dot, the menu's command and the toast. The browser never asks GitHub.
   const [updateAdvert, setUpdateAdvert] = useState<UpdateAdvert | null>(null);
@@ -1137,12 +1155,14 @@ const ReviewApp: React.FC = () => {
     { env?: boolean } | undefined
   >();
   useEffect(() => {
-    if (!autoUpdateNotice || !claimAutoUpdateNotice(autoUpdateNotice)) return;
+    if (!autoUpdateNotice || !claimAutoUpdateNotice(autoUpdateNotice)) {
+      return;
+    }
     const { title, description } = describeAutoUpdateNotice(autoUpdateNotice);
     const t = setTimeout(() => {
       toast(title, {
         description,
-        duration: autoUpdateNotice.kind === "failed" ? 10000 : 6000,
+        duration: autoUpdateNotice.kind === "failed" ? 10_000 : 6000,
         position: "top-right",
         action: {
           label: "Release notes",
@@ -1164,7 +1184,9 @@ const ReviewApp: React.FC = () => {
         },
       });
     }, 1500);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+    };
   }, [autoUpdateNotice]);
 
   const identity = useConfigValue("displayName");
@@ -1223,7 +1245,9 @@ const ReviewApp: React.FC = () => {
   const showDiffFile = useCallback(
     (filePath: string, fileOccurrence?: number) => {
       const file = fileNamed(files, filePath, fileOccurrence);
-      if (!file) return;
+      if (!file) {
+        return;
+      }
       const params: ReviewDiffPanelParams = {
         filePath: file.path,
         fileOccurrence: fileOccurrences(files).get(file),
@@ -1267,18 +1291,24 @@ const ReviewApp: React.FC = () => {
     [dockApi, files, clearPendingSelection]
   );
   const openDiffFile = useCallback(
-    (filePath: string) => showDiffFile(filePath),
+    (filePath: string) => {
+      showDiffFile(filePath);
+    },
     [showDiffFile]
   );
 
   const isCallFlowNodeInPatch = useCallback(
     (node: CallFlowNode): boolean => {
-      if (!node.file || !node.line) return false;
+      if (!node.file || !node.line) {
+        return false;
+      }
       const file = files.find(
         (candidate) =>
           candidate.path === node.file || candidate.oldPath === node.file
       );
-      if (!file) return false;
+      if (!file) {
+        return false;
+      }
       const end =
         node.endLine && node.endLine >= node.line ? node.endLine : node.line;
       return isLineRangeInPatch(
@@ -1297,7 +1327,9 @@ const ReviewApp: React.FC = () => {
         (candidate) =>
           candidate.path === filePath || candidate.oldPath === filePath
       );
-      if (!file) return;
+      if (!file) {
+        return;
+      }
 
       setPendingSelection(range);
       nextLineAnnotationComposeRequestId.current += 1;
@@ -1362,7 +1394,9 @@ const ReviewApp: React.FC = () => {
   // type, and originalText). This avoids the timing issues of an effect-based
   // cleanup — draft-restored externals persist until SSE actually re-delivers them.
   const allAnnotations = useMemo(() => {
-    if (externalAnnotations.length === 0) return annotations;
+    if (externalAnnotations.length === 0) {
+      return annotations;
+    }
 
     const local = annotations.filter(
       (a) => !externalAnnotations.some((ext) => isDraftCopyOf(a, ext))
@@ -1405,7 +1439,9 @@ const ReviewApp: React.FC = () => {
     autoViewSuppressed,
     isApiMode: !!origin && (!lifecycle.review || lifecycle.ready),
     submitted: !!submitted,
-    onDraftTargetMerge: (items) => draftTargetMergeRef.current(items),
+    onDraftTargetMerge: (items) => {
+      draftTargetMergeRef.current(items);
+    },
     persistViewedFiles: draftPersistsViewedFiles,
   });
   const draftPersistsViewedFilesRef = useRef(draftPersistsViewedFiles);
@@ -1434,13 +1470,15 @@ const ReviewApp: React.FC = () => {
       annotationsRef.current = [...annotationsRef.current, ...merged];
       setAnnotations(annotationsRef.current);
     }
-    if (items.descriptionAnnotations.length > 0)
+    if (items.descriptionAnnotations.length > 0) {
       setDescriptionAnnotations((prev) => [
         ...prev,
         ...items.descriptionAnnotations,
       ]);
-    if (items.commentAnnotations.length > 0)
+    }
+    if (items.commentAnnotations.length > 0) {
       setCommentAnnotations((prev) => [...prev, ...items.commentAnnotations]);
+    }
     const count =
       merged.length +
       items.descriptionAnnotations.length +
@@ -1466,7 +1504,7 @@ const ReviewApp: React.FC = () => {
             annotationMatchesPrScope(a, prMetadata.url, prDiffScope),
         })
       : restored.annotations;
-    if (restoredAnnotations.length > 0)
+    if (restoredAnnotations.length > 0) {
       setAnnotations(
         mergeDiscussionComments(
           restoredAnnotations,
@@ -1474,19 +1512,25 @@ const ReviewApp: React.FC = () => {
           discussions.threads
         )
       );
-    if (restored.descriptionAnnotations.length > 0)
+    }
+    if (restored.descriptionAnnotations.length > 0) {
       setDescriptionAnnotations(restored.descriptionAnnotations);
-    if (restored.commentAnnotations.length > 0)
+    }
+    if (restored.commentAnnotations.length > 0) {
       setCommentAnnotations(restored.commentAnnotations);
+    }
     // After a push, a file the reviewer marked Viewed may have changed since.
     const restoredViewed = restorableViewedFiles(
       restored.viewedFiles,
       restored.patchChanged,
       files
     );
-    if (restoredViewed.length > 0) setViewedFiles(new Set(restoredViewed));
-    if (restored.autoViewSuppressed.length > 0)
+    if (restoredViewed.length > 0) {
+      setViewedFiles(new Set(restoredViewed));
+    }
+    if (restored.autoViewSuppressed.length > 0) {
       setAutoViewSuppressed(new Set(restored.autoViewSuppressed));
+    }
   }, [
     restoreDraft,
     reviewHistory,
@@ -1504,9 +1548,12 @@ const ReviewApp: React.FC = () => {
   // snapshot per PR, which is what may be posted inline on that PR.
   const knownPrSnapshotsRef = useRef(new Map<string, string>());
   useEffect(() => {
-    if (!prMetadata || !snapshotId) return;
-    if (prDiffScope !== "full-stack")
+    if (!prMetadata || !snapshotId) {
+      return;
+    }
+    if (prDiffScope !== "full-stack") {
       knownPrSnapshotsRef.current.set(prMetadata.url, snapshotId);
+    }
     const next = reanchorCodeAnnotations(annotationsRef.current, files, {
       currentSnapshot: snapshotId,
       belongsToCurrentDiff: (a) =>
@@ -1536,12 +1583,12 @@ const ReviewApp: React.FC = () => {
   // AI Chat
   const [aiAvailable, setAiAvailable] = useState(false);
   const [aiProviders, setAiProviders] = useState<
-    Array<{
+    {
       id: string;
       name: string;
       capabilities: Record<string, boolean>;
-      models?: Array<{ id: string; label: string; default?: boolean }>;
-    }>
+      models?: { id: string; label: string; default?: boolean }[];
+    }[]
   >([]);
   const [aiDefaultProvider, setAiDefaultProvider] = useState<string | null>(
     null
@@ -1604,7 +1651,9 @@ const ReviewApp: React.FC = () => {
   // onClick; otherwise the shimmer resumes after the user closes a guide
   // they already used.
   useEffect(() => {
-    if (!guideOpen || !guideHintActive) return;
+    if (!guideOpen || !guideHintActive) {
+      return;
+    }
     markGuideHintSeen();
     setGuideHintActive(false);
   }, [guideOpen, guideHintActive]);
@@ -1645,7 +1694,9 @@ const ReviewApp: React.FC = () => {
   // Retiring the announcement for a reviewer who already chose a trigger is a
   // WRITE, so it belongs here rather than in the state initializer above.
   useEffect(() => {
-    if (shouldConsumeTokenHoverAnnouncement()) markTokenHoverAnnouncementSeen();
+    if (shouldConsumeTokenHoverAnnouncement()) {
+      markTokenHoverAnnouncementSeen();
+    }
   }, []);
   // One-time terminal-tools announcement (Plannotator TUI + Herdr Annotate).
   // LAST in the dialog chain, after every dialog that asks the reviewer to
@@ -1732,10 +1783,13 @@ const ReviewApp: React.FC = () => {
       // The pointer can drift to a neighbour while the key is held: that token
       // was painted by its own enter event, and this one was left painted by an
       // arm. Both come off.
-      if (previous && previous !== tokenElement)
+      if (previous && previous !== tokenElement) {
         previous.classList.remove("pn-token-nav");
+      }
       navAffordanceRef.current = null;
-      if (!tokenElement) return;
+      if (!tokenElement) {
+        return;
+      }
       if (!armed) {
         tokenElement.classList.remove("pn-token-nav");
         return;
@@ -1801,7 +1855,9 @@ const ReviewApp: React.FC = () => {
       })
       .catch(() => {})
       .finally(() => {
-        if (!cancelled) setAiCapabilitiesSettledFor(true);
+        if (!cancelled) {
+          setAiCapabilitiesSettledFor(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -1819,7 +1875,9 @@ const ReviewApp: React.FC = () => {
     }) => {
       // Switching the picker to a provider is an explicit gesture — activate it
       // so its deferred model discovery (Codex) refreshes the advertised list.
-      if (config.providerId) activateAIProvider(config.providerId);
+      if (config.providerId) {
+        activateAIProvider(config.providerId);
+      }
       applyConfigChange(config);
       resetAISession();
     },
@@ -1847,7 +1905,9 @@ const ReviewApp: React.FC = () => {
   const aiSurfaceOpen =
     reviewSidebar.isOpen && reviewSidebar.activeTab === "ai";
   useEffect(() => {
-    if (discussions.supported || !aiAvailable || !aiSurfaceOpen) return;
+    if (discussions.supported || !aiAvailable || !aiSurfaceOpen) {
+      return;
+    }
     activateAIProvider(aiConfig.providerId);
   }, [
     aiAvailable,
@@ -1861,7 +1921,9 @@ const ReviewApp: React.FC = () => {
     reviewSidebar.open("ai");
     if (questionId) {
       setScrollToQuestionId(questionId);
-      setTimeout(() => setScrollToQuestionId(null), 500);
+      setTimeout(() => {
+        setScrollToQuestionId(null);
+      }, 500);
     }
   }, []);
 
@@ -1873,7 +1935,9 @@ const ReviewApp: React.FC = () => {
       side: "old" | "new",
       fileOccurrence?: number
     ) => {
-      if (!filePath) return;
+      if (!filePath) {
+        return;
+      }
       if (!guideOpen && !files.some((file) => file.path === filePath)) {
         showReferences(null);
         codeNav.select({ filePath, line: lineStart, side });
@@ -1908,7 +1972,9 @@ const ReviewApp: React.FC = () => {
   // file instead of inheriting the single-file panel's focus.
   const getAIHistoryForFile = useCallback(
     (filePath: string) => {
-      if (!pendingSelection) return [];
+      if (!pendingSelection) {
+        return [];
+      }
       const selStart = Math.min(pendingSelection.start, pendingSelection.end);
       const selEnd = Math.max(pendingSelection.start, pendingSelection.end);
       const side = pendingSelection.side === "additions" ? "new" : "old";
@@ -1941,7 +2007,9 @@ const ReviewApp: React.FC = () => {
     setScrollToQuestionId(questionId);
     reviewSidebar.open("ai");
     // Clear after a tick so it can re-trigger for the same question
-    setTimeout(() => setScrollToQuestionId(null), 500);
+    setTimeout(() => {
+      setScrollToQuestionId(null);
+    }, 500);
   }, []);
 
   // General AI question from sidebar input
@@ -1955,9 +2023,13 @@ const ReviewApp: React.FC = () => {
   // Resizable panels
   const panelResize = useResizablePanel({
     storageKey: "plannotator-review-panel-width",
-    onSnapClose: () => reviewSidebar.close(),
+    onSnapClose: () => {
+      reviewSidebar.close();
+    },
     // Single click on the handle (no drag) collapses it.
-    onClick: () => reviewSidebar.close(),
+    onClick: () => {
+      reviewSidebar.close();
+    },
   });
   const fileTreeResize = useResizablePanel({
     storageKey: "plannotator-filetree-width",
@@ -1965,9 +2037,13 @@ const ReviewApp: React.FC = () => {
     minWidth: 160,
     maxWidth: 400,
     side: "left",
-    onSnapClose: () => setIsFileTreeOpen(false),
+    onSnapClose: () => {
+      setIsFileTreeOpen(false);
+    },
     // Single click on the handle (no drag) collapses it.
-    onClick: () => setIsFileTreeOpen(false),
+    onClick: () => {
+      setIsFileTreeOpen(false);
+    },
   });
   const isResizing = panelResize.isDragging || fileTreeResize.isDragging;
 
@@ -1993,9 +2069,13 @@ const ReviewApp: React.FC = () => {
       setIsPROverviewActive(panel.id === REVIEW_PR_OVERVIEW_PANEL_ID);
       setIsPRArtifactsActive(panel.id === REVIEW_PR_ARTIFACTS_PANEL_ID);
       setIsDiffPanelActive(isReviewDiffPanelId(panel.id));
-      if (!isReviewDiffPanelId(panel.id)) return;
+      if (!isReviewDiffPanelId(panel.id)) {
+        return;
+      }
       const file = findReviewDiffPanelFile(filesRef.current, panel.params);
-      if (file) setActiveFileIndex(filesRef.current.indexOf(file));
+      if (file) {
+        setActiveFileIndex(filesRef.current.indexOf(file));
+      }
     });
 
     // Note: we intentionally no longer hide the tab header for a lone diff /
@@ -2010,7 +2090,9 @@ const ReviewApp: React.FC = () => {
   const handleOpenJobDetail = useCallback(
     (jobId: string) => {
       const api = dockApi;
-      if (!api) return;
+      if (!api) {
+        return;
+      }
       const panelId = makeReviewAgentJobPanelId(jobId);
       const existing = api.getPanel(panelId);
       if (existing) {
@@ -2047,7 +2129,9 @@ const ReviewApp: React.FC = () => {
 
   // Dev-only: Cmd/Ctrl+Shift+T toggles the demo tour for fast UI iteration.
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
+    if (!import.meta.env.DEV) {
+      return;
+    }
     const handler = (e: KeyboardEvent) => {
       if (
         (e.metaKey || e.ctrlKey) &&
@@ -2061,7 +2145,9 @@ const ReviewApp: React.FC = () => {
       }
     };
     window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    return () => {
+      window.removeEventListener("keydown", handler);
+    };
   }, []);
 
   // Derive worktree path and base diff type from the composite diffType
@@ -2121,12 +2207,16 @@ const ReviewApp: React.FC = () => {
   // so its subject is trusted only when it echoes the active sha.
   const activeCommitContext = useMemo(() => {
     const sha = commitShaFromMode(activeDiffBase);
-    if (!sha) return null;
+    if (!sha) {
+      return null;
+    }
     const info = commitInfo?.sha === sha ? commitInfo : null;
     return { sha, subject: info?.subject, shortId: info?.shortSha };
   }, [activeDiffBase, commitInfo]);
   const activeGitButlerContext = useMemo(() => {
-    if (!activeDiffBase.startsWith("gitbutler:")) return null;
+    if (!activeDiffBase.startsWith("gitbutler:")) {
+      return null;
+    }
     return {
       diffType: activeDiffBase,
       label: diffData?.gitRef,
@@ -2172,7 +2262,9 @@ const ReviewApp: React.FC = () => {
     boolean | null
   >(null);
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading) {
+      return;
+    }
     setTokenHoverAvailable((current) =>
       current === null ? referencesAvailable : current
     );
@@ -2264,12 +2356,16 @@ const ReviewApp: React.FC = () => {
   const handleTokenHoverEnter = useCallback(
     (props: DiffTokenEventBaseProps, filePath: string) => {
       const request = buildTokenHoverRequest(props, filePath);
-      if (request) startTokenHover(request, props.tokenElement);
+      if (request) {
+        startTokenHover(request, props.tokenElement);
+      }
     },
     [startTokenHover]
   );
   useEffect(() => {
-    if (referencesAvailable) return;
+    if (referencesAvailable) {
+      return;
+    }
     codeNav.clear();
     dockApi?.getPanel(REVIEW_CODE_NAV_PANEL_ID)?.api.close();
   }, [referencesAvailable, codeNav.clear, dockApi]);
@@ -2277,13 +2373,17 @@ const ReviewApp: React.FC = () => {
   // would otherwise leave it standing over the diff with nothing left to
   // close it: the handler props are gone, so no leave event can arrive.
   useEffect(() => {
-    if (tokenHoverEnabled) return;
+    if (tokenHoverEnabled) {
+      return;
+    }
     closeTokenHover();
   }, [tokenHoverEnabled, closeTokenHover]);
   const handleTokenHoverSelectLocation = useCallback(
     (location: { filePath: string; line: number; column: number }) => {
       closeTokenHover();
-      if (!hoveredTokenSymbol) return;
+      if (!hoveredTokenSymbol) {
+        return;
+      }
       // Same References flow Cmd+click opens, but described from the CLICKED
       // location: carrying the hover's own charStart and language would tell
       // the server a column in another file and, for a cross-language jump, a
@@ -2330,9 +2430,13 @@ const ReviewApp: React.FC = () => {
       selection?: FileAnnotationSelection
     ) => {
       const selected = selection?.range ?? pendingSelection;
-      if (!selected) return;
+      if (!selected) {
+        return;
+      }
       const file = selection?.file ?? focusedOrFirstFile(filePath);
-      if (!file) return;
+      if (!file) {
+        return;
+      }
       const range = annotationRange(file.patch, selected);
       const lineStart = Math.min(range.start, range.end);
       const lineEnd = Math.max(range.start, range.end);
@@ -2406,7 +2510,9 @@ const ReviewApp: React.FC = () => {
   const handleAskAI = useCallback(
     (question: string) => {
       const file = files[activeFileIndex];
-      if (!file) return;
+      if (!file) {
+        return;
+      }
       return handleAskAIForFile(file.path, question);
     },
     [activeFileIndex, files, handleAskAIForFile]
@@ -2465,7 +2571,9 @@ const ReviewApp: React.FC = () => {
       ) {
         continue;
       }
-      if (!jobMatchesCurrentContext(job)) continue;
+      if (!jobMatchesCurrentContext(job)) {
+        continue;
+      }
       tourAutoOpenRef.current.add(job.id);
       setTourDialogJobId(job.id);
     }
@@ -2528,7 +2636,9 @@ const ReviewApp: React.FC = () => {
   // Open the combined PR overview (summary + checks + comments) as a center dock panel
   const openPROverviewPanel = useCallback(() => {
     const api = dockApi;
-    if (!api) return;
+    if (!api) {
+      return;
+    }
     const existing = api.getPanel(REVIEW_PR_OVERVIEW_PANEL_ID);
     if (existing) {
       existing.api.setActive();
@@ -2544,8 +2654,13 @@ const ReviewApp: React.FC = () => {
   // Open the hosted PR/MR attachment gallery as a center dock panel.
   const openPRArtifactsPanel = useCallback(() => {
     const api = dockApi;
-    if (!api || !prMetadata || !getPRPlatformCapabilities(prMetadata).artifacts)
+    if (
+      !api ||
+      !prMetadata ||
+      !getPRPlatformCapabilities(prMetadata).artifacts
+    ) {
       return;
+    }
     const existing = api.getPanel(REVIEW_PR_ARTIFACTS_PANEL_ID);
     if (existing) {
       existing.api.setActive();
@@ -2560,12 +2675,16 @@ const ReviewApp: React.FC = () => {
 
   // A switch to local review must not leave a hosted-review panel behind.
   useEffect(() => {
-    if (prMetadata !== null) return;
+    if (prMetadata !== null) {
+      return;
+    }
     dockApi?.getPanel(REVIEW_PR_ARTIFACTS_PANEL_ID)?.api.close();
   }, [dockApi, prMetadata]);
 
   const openAllFilesPanel = useCallback(() => {
-    if (!dockApi) return;
+    if (!dockApi) {
+      return;
+    }
     semanticDiffAutoFallbackPending.current = false;
     const existing = dockApi.getPanel(REVIEW_ALL_FILES_PANEL_ID);
     if (existing) {
@@ -2581,7 +2700,9 @@ const ReviewApp: React.FC = () => {
 
   const openSemanticDiffPanel = useCallback(
     (options?: { autoFallbackOnError?: boolean }) => {
-      if (!dockApi) return;
+      if (!dockApi) {
+        return;
+      }
       semanticDiffAutoFallbackPending.current =
         options?.autoFallbackOnError === true;
       if (!semanticDiffUsable) {
@@ -2603,7 +2724,9 @@ const ReviewApp: React.FC = () => {
   );
 
   const openCallFlowPanel = useCallback(() => {
-    if (!dockApi || !callFlowEnabled) return;
+    if (!dockApi || !callFlowEnabled) {
+      return;
+    }
     const existing = dockApi.getPanel(REVIEW_CALL_FLOW_PANEL_ID);
     if (existing) {
       existing.api.setActive();
@@ -2628,7 +2751,9 @@ const ReviewApp: React.FC = () => {
   }, []);
 
   const handleSemanticDiffLoadError = useCallback(() => {
-    if (!semanticDiffAutoFallbackPending.current) return false;
+    if (!semanticDiffAutoFallbackPending.current) {
+      return false;
+    }
     if (dockApi?.activePanel?.id !== REVIEW_SEMANTIC_DIFF_PANEL_ID) {
       // The user has already moved on; don't steal focus by auto-opening All files.
       semanticDiffAutoFallbackPending.current = false;
@@ -2642,20 +2767,26 @@ const ReviewApp: React.FC = () => {
 
   const applySemanticDiffAdvert = useCallback(
     (semanticDiff?: SemanticDiffAdvert) => {
-      if (!semanticDiff) return;
+      if (!semanticDiff) {
+        return;
+      }
       const available = semanticDiff.available === true;
       setSemanticDiffAvailable(available);
       if (!available) {
         semanticDiffAutoFallbackPending.current = false;
         dockApi?.getPanel(REVIEW_SEMANTIC_DIFF_PANEL_ID)?.api.close();
-        if (isSemanticDiffActive) openAllFilesPanel();
+        if (isSemanticDiffActive) {
+          openAllFilesPanel();
+        }
       }
     },
     [dockApi, isSemanticDiffActive, openAllFilesPanel]
   );
 
   const applyCallFlowAdvert = useCallback((callFlow?: CallFlowAdvert) => {
-    if (!callFlow) return;
+    if (!callFlow) {
+      return;
+    }
     setCallFlowAdvert(callFlow);
   }, []);
 
@@ -2664,15 +2795,17 @@ const ReviewApp: React.FC = () => {
   // from superseding a concurrent toggle write.
   const refreshAnalysisAdverts = useCallback(async (): Promise<void> => {
     const response = await fetch("/api/review-analysis", { method: "GET" });
-    if (!response.ok)
+    if (!response.ok) {
       throw new Error("Analysis capabilities could not be refreshed.");
+    }
     const data = (await response.json()) as {
       semanticDiff?: SemanticDiffAdvert;
       callFlow?: CallFlowAdvert;
       superseded?: boolean;
     };
-    if (data.superseded)
+    if (data.superseded) {
       throw new Error("The review changed while capabilities were refreshed.");
+    }
     if (data.callFlow?.state === "unavailable" && data.callFlow.installable) {
       throw new Error(
         data.callFlow.message ?? "The Call flow install is not visible yet."
@@ -2709,11 +2842,15 @@ const ReviewApp: React.FC = () => {
   useEffect(() => {
     if (!semanticDiffEnabled) {
       dockApi?.getPanel(REVIEW_SEMANTIC_DIFF_PANEL_ID)?.api.close();
-      if (isSemanticDiffActive) openAllFilesPanel();
+      if (isSemanticDiffActive) {
+        openAllFilesPanel();
+      }
     }
     if (!callFlowEnabled) {
       dockApi?.getPanel(REVIEW_CALL_FLOW_PANEL_ID)?.api.close();
-      if (isCallFlowActive) openAllFilesPanel();
+      if (isCallFlowActive) {
+        openAllFilesPanel();
+      }
     }
   }, [
     callFlowEnabled,
@@ -2732,14 +2869,18 @@ const ReviewApp: React.FC = () => {
   useEffect(() => {
     const turnedOn = callFlowEnabled && !callFlowWasEnabled.current;
     callFlowWasEnabled.current = callFlowEnabled;
-    if (turnedOn) openCallFlowPanel();
+    if (turnedOn) {
+      openCallFlowPanel();
+    }
   }, [callFlowEnabled, openCallFlowPanel]);
 
   // The shared config store persists both toggles for future sessions. This
   // review-specific handshake also re-advertises capabilities immediately so
   // enabling either layer can take effect without reloading the current review.
   useEffect(() => {
-    if (isLoading || !apiModeRef.current) return;
+    if (isLoading || !apiModeRef.current) {
+      return;
+    }
     if (!analysisSettingsInitialized.current) {
       analysisSettingsInitialized.current = true;
       confirmedAnalysisSettings.current = {
@@ -2748,7 +2889,9 @@ const ReviewApp: React.FC = () => {
       };
       return;
     }
-    if (lifecycle.review?.frozen) return;
+    if (lifecycle.review?.frozen) {
+      return;
+    }
     const previous = confirmedAnalysisSettings.current;
     const requested = {
       semanticDiff: semanticDiffEnabled,
@@ -2765,23 +2908,30 @@ const ReviewApp: React.FC = () => {
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok)
+        if (!response.ok) {
           throw new Error("Analysis settings could not be applied.");
-        return response.json() as Promise<{
+        }
+        return await (response.json() as Promise<{
           semanticDiff?: SemanticDiffAdvert;
           callFlow?: CallFlowAdvert;
           superseded?: boolean;
-        }>;
+        }>);
       })
       .then((data) => {
-        if (controller.signal.aborted) return;
-        if (data.superseded) return;
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (data.superseded) {
+          return;
+        }
         confirmedAnalysisSettings.current = requested;
         applySemanticDiffAdvert(data.semanticDiff);
         applyCallFlowAdvert(data.callFlow);
       })
       .catch((error) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
         if (configStore.get("semanticDiffEnabled") !== previous.semanticDiff) {
           configStore.set("semanticDiffEnabled", previous.semanticDiff);
         }
@@ -2794,7 +2944,9 @@ const ReviewApp: React.FC = () => {
             : "Analysis settings could not be applied."
         );
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+    };
   }, [
     applyCallFlowAdvert,
     applySemanticDiffAdvert,
@@ -2807,14 +2959,18 @@ const ReviewApp: React.FC = () => {
   // Open the All files overview on first load. Semantic diff stays available via
   // the file-tree nav entry, but it's no longer the default landing view.
   useEffect(() => {
-    if (!dockApi || !needsInitialDiffPanel.current || files.length === 0)
+    if (!dockApi || !needsInitialDiffPanel.current || files.length === 0) {
       return;
+    }
     needsInitialDiffPanel.current = false;
     // Wide PR reviews keep the combined overview landing. Compact-touch
     // sessions arrive directly in the review artifact; PR context remains one
     // tap away in the transient navigator.
-    if (prMetadata && !isCompactTouchLayout) openPROverviewPanel();
-    else openAllFilesPanel();
+    if (prMetadata && !isCompactTouchLayout) {
+      openPROverviewPanel();
+    } else {
+      openAllFilesPanel();
+    }
   }, [
     dockApi,
     files,
@@ -2838,11 +2994,16 @@ const ReviewApp: React.FC = () => {
         e.key.toLowerCase() === "f" &&
         shouldHandleReviewSearchShortcut(e.target, searchInputRef.current)
       ) {
-        if (guideOpen) return;
+        if (guideOpen) {
+          return;
+        }
         if (hasSearchableFiles && !showCommitsPanel) {
           e.preventDefault();
-          if (isCompactTouchLayout) setIsCompactNavigatorOpen(true);
-          else setIsFileTreeOpen(true);
+          if (isCompactTouchLayout) {
+            setIsCompactNavigatorOpen(true);
+          } else {
+            setIsFileTreeOpen(true);
+          }
           openSearch();
         }
         return;
@@ -2917,13 +3078,18 @@ const ReviewApp: React.FC = () => {
         !isTypingTarget(e.target)
       ) {
         e.preventDefault();
-        if (reviewSidebar.isOpen) reviewSidebar.close();
-        else reviewSidebar.open();
+        if (reviewSidebar.isOpen) {
+          reviewSidebar.close();
+        } else {
+          reviewSidebar.open();
+        }
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     showExportModal,
@@ -2953,7 +3119,9 @@ const ReviewApp: React.FC = () => {
   useEffect(() => {
     fetch("/api/diff")
       .then((res) => {
-        if (!res.ok) throw new Error("Not in API mode");
+        if (!res.ok) {
+          throw new Error("Not in API mode");
+        }
         return res.json();
       })
       .then(
@@ -3018,17 +3186,19 @@ const ReviewApp: React.FC = () => {
           setAutoUpdateActive(data.autoUpdateActive === true);
           setAutoUpdateNotice(parseAutoUpdateNotice(data.autoUpdateNotice));
           setUpdateAdvert(parseUpdateAdvert(data.updateAvailable));
-          updateCheckSetting.adopt(
-            data.serverConfig as Record<string, unknown> | undefined
-          );
+          updateCheckSetting.adopt(data.serverConfig);
           setAiEnabled(data.aiEnabled !== false);
           applySnapshot(data);
           setReviewMode(data.mode ?? null);
           setWorkspaceDiffOptions(
             data.mode === "workspace" ? (data.diffOptions ?? []) : null
           );
-          if (data.origin) setOrigin(data.origin);
-          if (data.diffType) setDiffType(data.diffType);
+          if (data.origin) {
+            setOrigin(data.origin);
+          }
+          if (data.diffType) {
+            setDiffType(data.diffType);
+          }
           if (data.gitContext) {
             setGitContext(data.gitContext);
             // Prefer the server's active base (survives page refresh / reconnect)
@@ -3042,18 +3212,23 @@ const ReviewApp: React.FC = () => {
             setSelectedBase(initial);
             setCommittedBase(initial);
           }
-          if (data.agentCwd !== undefined) setAgentCwd(data.agentCwd);
+          if (data.agentCwd !== undefined) {
+            setAgentCwd(data.agentCwd);
+          }
           // `markdownExtensions` in config.json: extra extensions the Markdown
           // preview (and local-link detection) treat as Markdown.
           setExtraMarkdownExtensions(data.markdownExtensions);
-          if (data.sharingEnabled !== undefined)
+          if (data.sharingEnabled !== undefined) {
             setSharingEnabled(data.sharingEnabled);
+          }
           // Stale-tab guard: every decision echoes this server's nonce.
           adoptServerSession(data.serverSession);
           // Session-constant: a static patch session has no diff-type switch to
           // re-advertise it on, so `/api/diff` is the only place it can arrive.
           setSourceKind(data.sourceKind === "patch" ? "patch" : "vcs");
-          if (data.repoInfo) setRepoInfo(data.repoInfo);
+          if (data.repoInfo) {
+            setRepoInfo(data.repoInfo);
+          }
           updatePRSession({
             ...(data.prMetadata && { prMetadata: data.prMetadata }),
             ...(data.prStackInfo !== undefined && {
@@ -3071,15 +3246,23 @@ const ReviewApp: React.FC = () => {
               prPatchUpgradeAvailable: data.prPatchUpgradeAvailable === true,
             }),
           });
-          if (data.platformUser) setPlatformUser(data.platformUser);
+          if (data.platformUser) {
+            setPlatformUser(data.platformUser);
+          }
           // Initialize viewed files from GitHub's state (set before draft restore so draft takes precedence)
           if (data.viewedFiles && data.viewedFiles.length > 0) {
             setViewedFiles(new Set(data.viewedFiles));
           }
-          if (data.error) setDiffError(data.error);
-          if (data.isWSL) setIsWSL(true);
+          if (data.error) {
+            setDiffError(data.error);
+          }
+          if (data.isWSL) {
+            setIsWSL(true);
+          }
           setSemanticDiffAvailable(data.semanticDiff?.available === true);
-          if (data.callFlow) setCallFlowAdvert(data.callFlow);
+          if (data.callFlow) {
+            setCallFlowAdvert(data.callFlow);
+          }
           setOpenStatePinned(
             data.openStatePinned === true ||
               data.reviewLifecycle?.frozen === true
@@ -3101,18 +3284,24 @@ const ReviewApp: React.FC = () => {
           message: "Call flow requires a live Git review session.",
         });
       })
-      .finally(() => setIsLoading(false));
+      .finally(() => {
+        setIsLoading(false);
+      });
   }, []);
 
   // Handle line selection from diff viewer
   const handleLineSelection = useCallback((range: SelectedLineRange | null) => {
     setPendingSelection(range);
-    if (range === null) setLineAnnotationComposeRequest(null);
+    if (range === null) {
+      setLineAnnotationComposeRequest(null);
+    }
   }, []);
 
   const addCodeAnnotationsWithHistory = useCallback(
     (items: readonly CodeAnnotation[]) => {
-      if (items.length === 0) return;
+      if (items.length === 0) {
+        return;
+      }
       const startIndex = annotationsRef.current.length;
       annotationsRef.current = [...annotationsRef.current, ...items];
       setAnnotations(annotationsRef.current);
@@ -3150,9 +3339,13 @@ const ReviewApp: React.FC = () => {
       selection?: FileAnnotationSelection
     ) => {
       const selected = selection?.range ?? pendingSelection;
-      if (!selected) return;
+      if (!selected) {
+        return;
+      }
       const file = selection?.file ?? focusedOrFirstFile(filePath);
-      if (!file) return;
+      if (!file) {
+        return;
+      }
       const range = annotationRange(file.patch, selected);
       const lineStart = Math.min(range.start, range.end);
       const lineEnd = Math.max(range.start, range.end);
@@ -3183,7 +3376,9 @@ const ReviewApp: React.FC = () => {
       addCodeAnnotationsWithHistory([
         withPRContext(newAnnotation, selection?.file),
       ]);
-      if (!selection) clearPendingSelection();
+      if (!selection) {
+        clearPendingSelection();
+      }
     },
     [
       pendingSelection,
@@ -3199,14 +3394,18 @@ const ReviewApp: React.FC = () => {
   const handleAddCallFlowAnnotation = useCallback(
     (targets: readonly CallFlowAnnotationTarget[], text: string): boolean => {
       const trimmed = text.trim();
-      if (!trimmed) return false;
+      if (!trimmed) {
+        return false;
+      }
 
       // The review can refresh while a composer is open. Resolve the strongest
       // native anchor against the current patch, but retain every selected Call
       // Flow step: out-of-hunk and source-less rows become file/review feedback
       // instead of disappearing or masquerading as postable inline comments.
       const placement = resolveCallFlowAnnotationPlacement(targets, files);
-      if (!placement) return false;
+      if (!placement) {
+        return false;
+      }
       const annotation: CodeAnnotation = {
         id: generateId(),
         type: "comment",
@@ -3234,13 +3433,15 @@ const ReviewApp: React.FC = () => {
   // writes files; the agent applies these suggestions.
   const handleAddSuggestionsForFile = useCallback(
     (filePath: string, hunks: SuggestionHunk[]) => {
-      if (hunks.length === 0) return;
+      if (hunks.length === 0) {
+        return;
+      }
       const now = Date.now();
       addCodeAnnotationsWithHistory(
         hunks.map((hunk) =>
           withPRContext({
             id: generateId(),
-            type: "comment" as CodeAnnotationType,
+            type: "comment",
             scope: "line" as const,
             filePath,
             lineStart: hunk.lineStart,
@@ -3275,7 +3476,9 @@ const ReviewApp: React.FC = () => {
   const handleAddEditorCommentForFile = useCallback(
     (filePath: string, comment: EditSelectionComment) => {
       const trimmed = comment.text.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        return;
+      }
       const newAnnotation: CodeAnnotation = {
         id: generateId(),
         type: "comment",
@@ -3305,7 +3508,9 @@ const ReviewApp: React.FC = () => {
       decorations?: ConventionalDecoration[],
       tokenMeta?: TokenAnnotationMeta
     ) => {
-      if (!files[activeFileIndex]) return;
+      if (!files[activeFileIndex]) {
+        return;
+      }
       handleAddAnnotationForFile(
         files[activeFileIndex].path,
         type,
@@ -3324,7 +3529,9 @@ const ReviewApp: React.FC = () => {
     (text: string) => {
       const activeFile = files[activeFileIndex];
       const trimmed = text.trim();
-      if (!activeFile || !trimmed) return;
+      if (!activeFile || !trimmed) {
+        return;
+      }
 
       const newAnnotation: CodeAnnotation = {
         id: generateId(),
@@ -3353,7 +3560,9 @@ const ReviewApp: React.FC = () => {
   const handleAddFileCommentForFile = useCallback(
     (filePath: string, text: string, fileOccurrence?: number) => {
       const trimmed = text.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        return;
+      }
 
       const newAnnotation: CodeAnnotation = {
         id: generateId(),
@@ -3399,7 +3608,9 @@ const ReviewApp: React.FC = () => {
       }
     ) => {
       const trimmed = comment.text.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        return;
+      }
       const newAnnotation: CodeAnnotation = {
         id: comment.id,
         type: "comment",
@@ -3446,7 +3657,9 @@ const ReviewApp: React.FC = () => {
       decorations?: ConventionalDecoration[]
     ) => {
       const ann = allAnnotationsRef.current.find((a) => a.id === id);
-      if (ann?.source) reviewHistory.clear();
+      if (ann?.source) {
+        reviewHistory.clear();
+      }
       const updates: Partial<CodeAnnotation> = {
         ...(text !== undefined && { text }),
         ...(suggestedCode !== undefined && { suggestedCode }),
@@ -3464,7 +3677,9 @@ const ReviewApp: React.FC = () => {
       const before = annotationsRef.current.find(
         (annotation) => annotation.id === id
       );
-      if (!before) return;
+      if (!before) {
+        return;
+      }
       const after = { ...before, ...updates };
       annotationsRef.current = annotationsRef.current.map((annotation) =>
         annotation.id === id ? after : annotation
@@ -3490,7 +3705,9 @@ const ReviewApp: React.FC = () => {
   const handleDeleteAnnotation = useCallback(
     (id: string) => {
       const ann = allAnnotationsRef.current.find((a) => a.id === id);
-      if (ann?.source) reviewHistory.clear();
+      if (ann?.source) {
+        reviewHistory.clear();
+      }
       const external = ann?.source
         ? externalAnnotations.find((e) => e.id === id)
         : undefined;
@@ -3513,7 +3730,9 @@ const ReviewApp: React.FC = () => {
           commentAnnotationsRef.current.length === 0 &&
           (!draftPersistsViewedFilesRef.current ||
             viewedFilesRef.current.size === 0);
-        if (nothingLeft) dismissDraftRef.current();
+        if (nothingLeft) {
+          dismissDraftRef.current();
+        }
         if (selectedAnnotationIdRef.current === id) {
           selectedAnnotationIdRef.current = null;
           setSelectedAnnotationId(null);
@@ -3524,7 +3743,9 @@ const ReviewApp: React.FC = () => {
         (annotation) => annotation.id === id
       );
       const local = annotationsRef.current[index];
-      if (!local) return;
+      if (!local) {
+        return;
+      }
       const beforeSelection = selectedAnnotationIdRef.current;
       annotationsRef.current = annotationsRef.current.filter(
         (annotation) => annotation.id !== id
@@ -3561,7 +3782,9 @@ const ReviewApp: React.FC = () => {
   const handleFilePreview = useCallback(
     (index: number) => {
       const file = files[index];
-      if (!file) return;
+      if (!file) {
+        return;
+      }
       openDiffFile(file.path);
     },
     [files, openDiffFile]
@@ -3571,7 +3794,9 @@ const ReviewApp: React.FC = () => {
   const handleFilePinned = useCallback(
     (index: number) => {
       const file = files[index];
-      if (!file) return;
+      if (!file) {
+        return;
+      }
       openDiffFile(file.path);
     },
     [files, openDiffFile]
@@ -3580,8 +3805,9 @@ const ReviewApp: React.FC = () => {
   /** Opens the diff an annotation was made on, when the file is still in the review. */
   const openAnnotatedDiff = useCallback(
     ({ filePath, fileOccurrence }: CodeAnnotation) => {
-      if (files.some((file) => file.path === filePath))
+      if (files.some((file) => file.path === filePath)) {
         showDiffFile(filePath, fileOccurrence);
+      }
     },
     [files, showDiffFile]
   );
@@ -3596,8 +3822,9 @@ const ReviewApp: React.FC = () => {
         !prMetadata ||
         !getPRPlatformCapabilities(prMetadata).viewedSync ||
         filePaths.length === 0
-      )
+      ) {
         return;
+      }
       fetch("/api/pr-viewed", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -3617,10 +3844,15 @@ const ReviewApp: React.FC = () => {
   const applyAutoViewSuppression = useCallback(
     (filePath: string, viewed: boolean) => {
       setAutoViewSuppressed((prev) => {
-        if (viewed === !prev.has(filePath)) return prev;
+        if (viewed === !prev.has(filePath)) {
+          return prev;
+        }
         const next = new Set(prev);
-        if (viewed) next.delete(filePath);
-        else next.add(filePath);
+        if (viewed) {
+          next.delete(filePath);
+        } else {
+          next.add(filePath);
+        }
         return next;
       });
     },
@@ -3662,12 +3894,18 @@ const ReviewApp: React.FC = () => {
       const newlyViewed = paths.filter(
         (path) => !viewedFilesRef.current.has(path)
       );
-      if (newlyViewed.length > 0) persistViewed(newlyViewed, true);
+      if (newlyViewed.length > 0) {
+        persistViewed(newlyViewed, true);
+      }
       setViewedFiles((prev) => {
         const missing = paths.filter((path) => !prev.has(path));
-        if (missing.length === 0) return prev;
+        if (missing.length === 0) {
+          return prev;
+        }
         const next = new Set(prev);
-        for (const path of missing) next.add(path);
+        for (const path of missing) {
+          next.add(path);
+        }
         return next;
       });
     },
@@ -3677,7 +3915,9 @@ const ReviewApp: React.FC = () => {
     // The notice fires the first time auto-view demonstrates itself. Deferred
     // (not lost) behind the guide takeover or a first-run dialog — the file
     // still marks and the next auto-view retries the toast.
-    if (!needsAutoViewedNotice()) return;
+    if (!needsAutoViewedNotice()) {
+      return;
+    }
     if (
       guideOpen ||
       guideIntroVisible ||
@@ -3687,13 +3927,14 @@ const ReviewApp: React.FC = () => {
       terminalToolsIntroVisible ||
       askSessionIntroVisible ||
       agentToolIntroVisible
-    )
+    ) {
       return;
+    }
     markAutoViewedNoticeSeen();
     toast("Files are marked viewed as you scroll", {
       description:
         "Scroll past a file or move on to the next and it's checked off. Turn this off in Settings → Git, or from the gear above the file list.",
-      duration: 10000,
+      duration: 10_000,
       position: "top-right",
       classNames: { toast: "!w-auto", description: "!text-foreground/70" },
       action: {
@@ -3755,7 +3996,9 @@ const ReviewApp: React.FC = () => {
     suppressedFiles: autoViewSuppressed,
     onMark: markFilesViewed,
     onSyncPlatformViewed: platformViewedSyncAvailable
-      ? (paths) => syncPlatformViewed(paths, true)
+      ? (paths) => {
+          syncPlatformViewed(paths, true);
+        }
       : undefined,
     onAutoView: handleAutoView,
     singleFileReadingFile: isDiffPanelActive
@@ -3826,7 +4069,9 @@ const ReviewApp: React.FC = () => {
     if (sections) {
       const rendered = new Set(files.map((file) => file.path));
       for (const [path, entry] of Object.entries(sections.files)) {
-        if (entry.staged && rendered.has(path)) staged.add(path);
+        if (entry.staged && rendered.has(path)) {
+          staged.add(path);
+        }
       }
     }
     return staged;
@@ -3857,12 +4102,16 @@ const ReviewApp: React.FC = () => {
   // shortcut on the focused file, and the All-files surface).
   const isPathStageable = useCallback(
     (path: string | null | undefined): boolean => {
-      if (!canStageFiles || !path) return false;
+      if (!canStageFiles || !path) {
+        return false;
+      }
       if (activeDiffBase === "since-base") {
         // Sidecar not loaded yet → can't tell committed from working-tree, so
         // don't offer staging (the panel is in its marker-less tree fallback
         // anyway). Prevents a git-add no-op on a clean committed file.
-        if (!sections) return false;
+        if (!sections) {
+          return false;
+        }
         return (sections.files[path]?.group ?? "committed") !== "committed";
       }
       return true;
@@ -3872,16 +4121,23 @@ const ReviewApp: React.FC = () => {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || isTypingTarget(e.target))
+      if (e.metaKey || e.ctrlKey || e.shiftKey || isTypingTarget(e.target)) {
         return;
+      }
       // The guide takeover only CSS-hides the dock, so a diff panel can still
       // be "active" underneath — without this gate, bare `a`/`v` while
       // reading the guide would stage/mark-viewed that hidden file. The
       // guide's own diffs surface visible per-file controls instead.
-      if (guideOpen) return;
-      if (!isDiffPanelActive) return;
+      if (guideOpen) {
+        return;
+      }
+      if (!isDiffPanelActive) {
+        return;
+      }
       const filePath = files[activeFileIndex]?.path;
-      if (!filePath) return;
+      if (!filePath) {
+        return;
+      }
 
       if (e.key === "v") {
         e.preventDefault();
@@ -3892,7 +4148,9 @@ const ReviewApp: React.FC = () => {
       }
     };
     window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    return () => {
+      window.removeEventListener("keydown", handler);
+    };
   }, [
     files,
     activeFileIndex,
@@ -3963,7 +4221,9 @@ const ReviewApp: React.FC = () => {
       prPatchIncomplete: data.prPatchIncomplete === true,
       prPatchUpgradeAvailable: data.prPatchUpgradeAvailable === true,
     });
-    if (data.repoInfo) setRepoInfo(data.repoInfo);
+    if (data.repoInfo) {
+      setRepoInfo(data.repoInfo);
+    }
     if (data.prMetadata) {
       setViewedFiles(data.viewedFiles ? new Set(data.viewedFiles) : new Set());
     }
@@ -3984,7 +4244,9 @@ const ReviewApp: React.FC = () => {
 
   prStackCallbacksRef.current = {
     applyPRResponse,
-    onError: (message) => setDiffError(message),
+    onError: (message) => {
+      setDiffError(message);
+    },
     beforeSwitch: flushReviewProgress,
   };
 
@@ -4036,7 +4298,9 @@ const ReviewApp: React.FC = () => {
           }),
         });
 
-        if (!res.ok) throw new Error("Failed to switch diff");
+        if (!res.ok) {
+          throw new Error("Failed to switch diff");
+        }
 
         const data = (await res.json()) as ReviewSnapshotResponse & {
           diffType: string;
@@ -4049,7 +4313,9 @@ const ReviewApp: React.FC = () => {
 
         // A newer switch superseded this one server-side — ignore this stale
         // body so it can't overwrite the newer result (last-response-wins).
-        if (data.superseded) return true;
+        if (data.superseded) {
+          return true;
+        }
         // Leave-Commits restore memo: any APPLIED switch to a non-commit diff
         // (the restore itself, the Git-status since-base reset, a manual
         // DiffTypePicker escape, a worktree switch) ends the commit family, so
@@ -4057,7 +4323,9 @@ const ReviewApp: React.FC = () => {
         // never reaches this clear, so a stale response can't drop a memo a
         // newer commit switch still needs — correct by construction. Failed
         // switches never get here either, keeping the memo for a later retry.
-        if (!isCommitDiffType(data.diffType)) preCommitDiffRef.current = null;
+        if (!isCommitDiffType(data.diffType)) {
+          preCommitDiffRef.current = null;
+        }
         const nextFiles = applySnapshot(data);
         // Durable progress reconciles every new snapshot independently of the
         // auto-view setting. Keep the legacy in-memory rule only for surfaces
@@ -4078,7 +4346,9 @@ const ReviewApp: React.FC = () => {
         if (unviewed.length > 0) {
           setViewedFiles((prev) => {
             const next = new Set(prev);
-            for (const path of unviewed) next.delete(path);
+            for (const path of unviewed) {
+              next.delete(path);
+            }
             return next;
           });
         }
@@ -4098,7 +4368,9 @@ const ReviewApp: React.FC = () => {
           ) {
             setDiffType(data.diffType);
           }
-          if (data.diffOptions) setWorkspaceDiffOptions(data.diffOptions);
+          if (data.diffOptions) {
+            setWorkspaceDiffOptions(data.diffOptions);
+          }
           // Adopt the server's base even on in-place refreshes: the staleness
           // Refresh and post-Fetch paths both preserveFile, and they're exactly
           // when the server may canonicalize the base (main -> origin/main after
@@ -4129,7 +4401,9 @@ const ReviewApp: React.FC = () => {
           dockApi?.getPanel(REVIEW_DIFF_PANEL_ID)?.api.close();
           needsInitialDiffPanel.current = true;
           setDiffType(data.diffType);
-          if (data.diffOptions) setWorkspaceDiffOptions(data.diffOptions);
+          if (data.diffOptions) {
+            setWorkspaceDiffOptions(data.diffOptions);
+          }
           if (data.base) {
             setSelectedBase(data.base);
             setCommittedBase(data.base);
@@ -4146,7 +4420,9 @@ const ReviewApp: React.FC = () => {
         // cwd in WorktreePicker rather than the currently-selected worktree.
         if (data.gitContext) {
           setGitContext((prev) => {
-            if (!prev) return data.gitContext!;
+            if (!prev) {
+              return data.gitContext!;
+            }
             return {
               ...prev,
               defaultBranch: data.gitContext!.defaultBranch,
@@ -4162,10 +4438,10 @@ const ReviewApp: React.FC = () => {
         }
         setDiffError(data.error || null);
         return true;
-      } catch (err) {
-        console.error("Failed to switch diff:", err);
+      } catch (error) {
+        console.error("Failed to switch diff:", error);
         setDiffError(
-          err instanceof Error ? err.message : "Failed to switch diff"
+          error instanceof Error ? error.message : "Failed to switch diff"
         );
         return false;
       } finally {
@@ -4197,7 +4473,9 @@ const ReviewApp: React.FC = () => {
   // fails so the chip doesn't lie about what the viewer is actually showing.
   const handleBaseSelect = useCallback(
     async (branch: string) => {
-      if (branch === selectedBase) return;
+      if (branch === selectedBase) {
+        return;
+      }
       const previous = selectedBase;
       setSelectedBase(branch);
       if (
@@ -4210,7 +4488,9 @@ const ReviewApp: React.FC = () => {
         const ok = await fetchDiffSwitch(diffType, branch, {
           explicitBase: true,
         });
-        if (!ok) setSelectedBase(previous);
+        if (!ok) {
+          setSelectedBase(previous);
+        }
       }
     },
     [selectedBase, activeDiffBase, diffType, fetchDiffSwitch]
@@ -4222,7 +4502,9 @@ const ReviewApp: React.FC = () => {
       const fullDiffType = activeWorktreePath
         ? `worktree:${activeWorktreePath}:${baseDiffType}`
         : baseDiffType;
-      if (fullDiffType === diffType) return;
+      if (fullDiffType === diffType) {
+        return;
+      }
       // For evolog, default to the second entry (previous state of @) so the
       // server doesn't fall back to the jj bookmark/trunk revset.
       // When leaving evolog, restore the base to the detected compare target
@@ -4236,11 +4518,13 @@ const ReviewApp: React.FC = () => {
         activeDiffBase === "jj-evolog" &&
         gitContext?.defaultBranch;
       const baseOverride = enteringEvolog
-        ? gitContext!.jjEvologs![1].commitId
+        ? gitContext.jjEvologs![1].commitId
         : leavingEvolog
-          ? gitContext!.defaultBranch
+          ? gitContext.defaultBranch
           : undefined;
-      if (baseOverride) setSelectedBase(baseOverride);
+      if (baseOverride) {
+        setSelectedBase(baseOverride);
+      }
       await fetchDiffSwitch(fullDiffType, baseOverride);
     },
     [diffType, activeWorktreePath, fetchDiffSwitch, gitContext]
@@ -4255,7 +4539,9 @@ const ReviewApp: React.FC = () => {
   // config/review-view).
   const handleSwitchToSections = useCallback(() => {
     selectPanelView("sections");
-    if (activeDiffBase !== "since-base") void handleDiffSwitch("since-base");
+    if (activeDiffBase !== "since-base") {
+      void handleDiffSwitch("since-base");
+    }
   }, [selectPanelView, activeDiffBase, handleDiffSwitch]);
 
   // Unified toggle handler for all three panel views. Sections carries a
@@ -4273,8 +4559,12 @@ const ReviewApp: React.FC = () => {
         // hidden-but-live: the query keeps matching, marks keep rendering, and
         // Enter keeps stepping matches with no way to see or edit any of it.
         // Entering the view ends the search session cleanly.
-        if (searchQuery) clearSearch();
-        if (isSearchOpen) closeSearch();
+        if (searchQuery) {
+          clearSearch();
+        }
+        if (isSearchOpen) {
+          closeSearch();
+        }
       }
       if (view === "sections") {
         handleSwitchToSections();
@@ -4401,13 +4691,22 @@ const ReviewApp: React.FC = () => {
   // this snap-back would clobber the flag — re-gate it then.
   const snappedCommitDiffOnLoad = useRef(false);
   useEffect(() => {
-    if (snappedCommitDiffOnLoad.current || isLoading || !diffData) return;
-    snappedCommitDiffOnLoad.current = true;
-    if (!isCommitDiffType(diffType)) return;
-    // Named snapshot scopes have a marked picker option and an ordinary exit path.
-    if (gitContext?.diffOptions.some((option) => option.id === activeDiffBase))
+    if (snappedCommitDiffOnLoad.current || isLoading || !diffData) {
       return;
-    if (panelView === "commits") return; // defensive: unreachable on load
+    }
+    snappedCommitDiffOnLoad.current = true;
+    if (!isCommitDiffType(diffType)) {
+      return;
+    }
+    // Named snapshot scopes have a marked picker option and an ordinary exit path.
+    if (
+      gitContext?.diffOptions.some((option) => option.id === activeDiffBase)
+    ) {
+      return;
+    }
+    if (panelView === "commits") {
+      return;
+    } // defensive: unreachable on load
     const target = resolveCommitExitDiff(null, {
       preferredDefault: configStore.get("defaultDiffType"),
       diffOptions: gitContext?.diffOptions ?? [],
@@ -4440,7 +4739,9 @@ const ReviewApp: React.FC = () => {
   // chose a view has no persisted value and is never touched.
   const healedPanelPairOnLoad = useRef(false);
   useEffect(() => {
-    if (healedPanelPairOnLoad.current || isLoading || !diffData) return;
+    if (healedPanelPairOnLoad.current || isLoading || !diffData) {
+      return;
+    }
     // shouldRepairPanelPair bails ENTIRELY for a caller-pinned session (not
     // just the diff-switch leg): the repair's other half is a config.json
     // write, and a flagged session must not cause a settings write it would
@@ -4452,14 +4753,17 @@ const ReviewApp: React.FC = () => {
         persistedPanelView,
         defaultDiffType: configStore.get("defaultDiffType"),
       })
-    )
+    ) {
       return;
+    }
     healedPanelPairOnLoad.current = true;
     // Re-assert the pair through the coupled setter (repairs cookie +
     // config.json), then bring the live session along. This is a repair,
     // not a user choice — it must not overwrite the last-used memo.
     setReviewPanelView("sections", { recordLastUsed: false });
-    if (activeDiffBase !== "since-base") void handleDiffSwitch("since-base");
+    if (activeDiffBase !== "since-base") {
+      void handleDiffSwitch("since-base");
+    }
   }, [
     isLoading,
     diffData,
@@ -4482,7 +4786,9 @@ const ReviewApp: React.FC = () => {
   // default (same option-availability rule resolveInitialDiffType applies).
   const handleWorktreeSwitch = useCallback(
     async (worktreePath: string | null) => {
-      if (worktreePath === activeWorktreePath) return;
+      if (worktreePath === activeWorktreePath) {
+        return;
+      }
       let carriedBase = activeDiffBase;
       if (commitShaFromMode(activeDiffBase)) {
         const preferred = configStore.get("defaultDiffType");
@@ -4503,7 +4809,9 @@ const ReviewApp: React.FC = () => {
   // Preserves the active file since only whitespace hunks change.
   const hideWhitespaceInitialized = useRef(false);
   useEffect(() => {
-    if (!origin || (!gitContext && reviewMode !== "workspace")) return;
+    if (!origin || (!gitContext && reviewMode !== "workspace")) {
+      return;
+    }
     if (!hideWhitespaceInitialized.current) {
       hideWhitespaceInitialized.current = true;
       return;
@@ -4544,7 +4852,9 @@ const ReviewApp: React.FC = () => {
     setIsFetchingBase(true);
     try {
       const res = await fetch("/api/fetch-base", { method: "POST" });
-      if (!res.ok) return;
+      if (!res.ok) {
+        return;
+      }
       const data = (await res.json()) as {
         ok?: boolean;
         baseBehindRemote?: boolean;
@@ -4597,7 +4907,9 @@ const ReviewApp: React.FC = () => {
       contentRefresh: true,
     });
     // New commits are part of what went stale — bring the rail along.
-    if (showCommitsPanel) commitsView.refresh();
+    if (showCommitsPanel) {
+      commitsView.refresh();
+    }
   }, [
     prMetadata,
     prDiffScope,
@@ -4646,7 +4958,9 @@ const ReviewApp: React.FC = () => {
       setDescriptionAnnotations(descriptionAnnotationsRef.current);
       selectedDescriptionAnnotationIdRef.current = ann.id;
       setSelectedDescriptionAnnotationId(ann.id);
-      if (ann.artifact) setSelectedCommentAnnotationId(null);
+      if (ann.artifact) {
+        setSelectedCommentAnnotationId(null);
+      }
       reviewHistory.record({
         kind: "description",
         mutations: [{ kind: "add", item: annotation, index }],
@@ -4664,7 +4978,9 @@ const ReviewApp: React.FC = () => {
         selectedDescriptionAnnotationIdRef.current = next;
         return next;
       });
-      if (!id) return;
+      if (!id) {
+        return;
+      }
       const ann = descriptionAnnotations.find((a) => a.id === id);
       if (ann?.artifact) {
         setSelectedCommentAnnotationId(null);
@@ -4680,7 +4996,9 @@ const ReviewApp: React.FC = () => {
         (annotation) => annotation.id === id
       );
       const annotation = descriptionAnnotationsRef.current[index];
-      if (!annotation) return;
+      if (!annotation) {
+        return;
+      }
       const beforeSelection = selectedDescriptionAnnotationIdRef.current;
       descriptionAnnotationsRef.current =
         descriptionAnnotationsRef.current.filter((item) => item.id !== id);
@@ -4739,7 +5057,9 @@ const ReviewApp: React.FC = () => {
       setCommentAnnotations(commentAnnotationsRef.current);
       selectedCommentAnnotationIdRef.current = ann.id;
       setSelectedCommentAnnotationId(ann.id);
-      if (ann.artifact) setSelectedDescriptionAnnotationId(null);
+      if (ann.artifact) {
+        setSelectedDescriptionAnnotationId(null);
+      }
       reviewHistory.record({
         kind: "comment",
         mutations: [{ kind: "add", item: ann, index }],
@@ -4757,7 +5077,9 @@ const ReviewApp: React.FC = () => {
         selectedCommentAnnotationIdRef.current = next;
         return next;
       });
-      if (!id) return;
+      if (!id) {
+        return;
+      }
       // Reveal the source comment: open the PR Overview panel and signal
       // PRCommentsTab to select + scroll to it.
       const ann = commentAnnotations.find((a) => a.id === id);
@@ -4781,7 +5103,9 @@ const ReviewApp: React.FC = () => {
         (annotation) => annotation.id === id
       );
       const annotation = commentAnnotationsRef.current[index];
-      if (!annotation) return;
+      if (!annotation) {
+        return;
+      }
       const beforeSelection = selectedCommentAnnotationIdRef.current;
       commentAnnotationsRef.current = commentAnnotationsRef.current.filter(
         (item) => item.id !== id
@@ -4870,8 +5194,9 @@ const ReviewApp: React.FC = () => {
       // could never resolve: open the file when it is still in the diff and
       // select the card, without a dead scroll request.
       if (navigation === "select-file") {
-        if (!guideOpen && !isAllFilesActiveRef.current)
+        if (!guideOpen && !isAllFilesActiveRef.current) {
           openAnnotatedDiff(annotation);
+        }
         setSelectedAnnotationId(id);
         return;
       }
@@ -4958,7 +5283,9 @@ const ReviewApp: React.FC = () => {
   );
 
   const prReviewScopeLabel = useMemo(() => {
-    if (!prMetadata || !prStackInfo) return undefined;
+    if (!prMetadata || !prStackInfo) {
+      return;
+    }
     if (prDiffScope === "full-stack") {
       return `Diff vs \`${prMetadata.defaultBranch ?? "default branch"}\``;
     }
@@ -5283,14 +5610,20 @@ const ReviewApp: React.FC = () => {
 
   // Copy raw diff to clipboard
   const handleCopyDiff = useCallback(async () => {
-    if (!diffData) return;
+    if (!diffData) {
+      return;
+    }
     if (await copyTextToClipboard(diffData.rawPatch)) {
       setCopyRawDiffStatus("success");
-      setTimeout(() => setCopyRawDiffStatus("idle"), 2000);
+      setTimeout(() => {
+        setCopyRawDiffStatus("idle");
+      }, 2000);
     } else {
       console.error("Failed to copy");
       setCopyRawDiffStatus("error");
-      setTimeout(() => setCopyRawDiffStatus("idle"), 2000);
+      setTimeout(() => {
+        setCopyRawDiffStatus("idle");
+      }, 2000);
     }
   }, [diffData]);
 
@@ -5331,7 +5664,9 @@ const ReviewApp: React.FC = () => {
       visibleCommentAnnotations,
       prContext?.body
     );
-    if (prose) parts.push(prose);
+    if (prose) {
+      parts.push(prose);
+    }
     // Fall back to the standard "no feedback" message only when there's nothing.
     return parts.length > 0
       ? parts.join("\n\n")
@@ -5368,12 +5703,16 @@ const ReviewApp: React.FC = () => {
     }
     if (await copyTextToClipboard(feedbackMarkdown)) {
       setCopyFeedback("Feedback copied!");
-      setTimeout(() => setCopyFeedback(null), 2000);
+      setTimeout(() => {
+        setCopyFeedback(null);
+      }, 2000);
       toast.success("Feedback copied");
     } else {
       console.error("Failed to copy");
       setCopyFeedback("Failed to copy");
-      setTimeout(() => setCopyFeedback(null), 2000);
+      setTimeout(() => {
+        setCopyFeedback(null);
+      }, 2000);
       toast.error("Failed to copy");
     }
   }, [totalAnnotationCount, feedbackMarkdown]);
@@ -5413,10 +5752,12 @@ const ReviewApp: React.FC = () => {
         return true;
       }
       throw new Error("Failed to send");
-    } catch (err) {
-      console.error("Failed to send feedback:", err);
+    } catch (error) {
+      console.error("Failed to send feedback:", error);
       setCopyFeedback("Failed to send");
-      setTimeout(() => setCopyFeedback(null), 2000);
+      setTimeout(() => {
+        setCopyFeedback(null);
+      }, 2000);
       setIsSendingFeedback(false);
       return false;
     }
@@ -5489,10 +5830,12 @@ const ReviewApp: React.FC = () => {
         } else {
           throw new Error("Failed to send");
         }
-      } catch (err) {
-        console.error("Failed to approve:", err);
+      } catch (error) {
+        console.error("Failed to approve:", error);
         setCopyFeedback("Failed to send");
-        setTimeout(() => setCopyFeedback(null), 2000);
+        setTimeout(() => {
+          setCopyFeedback(null);
+        }, 2000);
         setIsApproving(false);
       }
     },
@@ -5507,12 +5850,16 @@ const ReviewApp: React.FC = () => {
 
   const noteDispatchInFlightRef = useRef(false);
   const dispatchPendingNote = useCallback(() => {
-    if (noteDispatchInFlightRef.current) return;
+    if (noteDispatchInFlightRef.current) {
+      return;
+    }
     noteDispatchInFlightRef.current = true;
     void (async () => {
       try {
         const ok = await handleSendFeedback();
-        if (ok) setPendingNoteSubmit(null); // L3: cleared only on success
+        if (ok) {
+          setPendingNoteSubmit(null);
+        } // L3: cleared only on success
       } finally {
         noteDispatchInFlightRef.current = false;
       }
@@ -5520,7 +5867,9 @@ const ReviewApp: React.FC = () => {
   }, [handleSendFeedback]);
 
   const submitPrimaryDecision = useCallback(() => {
-    if (submitted || busyWithDecision || isPlatformActioning) return;
+    if (submitted || busyWithDecision || isPlatformActioning) {
+      return;
+    }
     if (pendingNoteSubmit) {
       // A failed note submit stays armed; the next primary invocation retries
       // that send (the note is already in `allAnnotations`, so the body is
@@ -5528,8 +5877,11 @@ const ReviewApp: React.FC = () => {
       dispatchPendingNote();
       return;
     }
-    if (totalAnnotationCount === 0) void handleApprove();
-    else void handleSendFeedback();
+    if (totalAnnotationCount === 0) {
+      void handleApprove();
+    } else {
+      void handleSendFeedback();
+    }
   }, [
     busyWithDecision,
     dispatchPendingNote,
@@ -5549,7 +5901,9 @@ const ReviewApp: React.FC = () => {
   const commitReviewNote = useCallback(
     (text: string): string | null => {
       const note = createGeneralReviewComment(text, identity);
-      if (!note) return null;
+      if (!note) {
+        return null;
+      }
       annotationsRef.current = [...annotationsRef.current, note];
       setAnnotations(annotationsRef.current);
       return note.id;
@@ -5569,9 +5923,13 @@ const ReviewApp: React.FC = () => {
       // POST would append an annotation the captured body never carries — the
       // server then deletes the draft and the comment vanishes from wire and
       // archive alike.
-      if (submitted || busyWithDecision) return;
+      if (submitted || busyWithDecision) {
+        return;
+      }
       const note = createGeneralReviewComment(text, identity);
-      if (!note) return;
+      if (!note) {
+        return;
+      }
       addCodeAnnotationsWithHistory([note]);
     },
     [identity, addCodeAnnotationsWithHistory, busyWithDecision, submitted]
@@ -5584,14 +5942,18 @@ const ReviewApp: React.FC = () => {
   // next primary invocation (L3).
   useEffect(() => {
     const pending = pendingNoteSubmit;
-    if (!pending) return;
+    if (!pending) {
+      return;
+    }
     if (!allAnnotations.some((a) => a.id === pending.noteId)) {
       // The note left state (sidebar delete, draft restore): the captured
       // decision lost its note — disarm rather than posting without it.
       setPendingNoteSubmit(null);
       return;
     }
-    if (pending.dispatched) return;
+    if (pending.dispatched) {
+      return;
+    }
     setPendingNoteSubmit({ ...pending, dispatched: true });
     dispatchPendingNote();
   }, [allAnnotations, dispatchPendingNote, pendingNoteSubmit]);
@@ -5600,33 +5962,44 @@ const ReviewApp: React.FC = () => {
     (id: DecisionActionId, note?: string) => {
       const action = resolveReviewDecisionAction(id);
       switch (action.kind) {
-        case "primary":
+        case "primary": {
           submitPrimaryDecision();
           return;
+        }
         case "note": {
-          if (submitted || busyWithDecision) return;
+          if (submitted || busyWithDecision) {
+            return;
+          }
           const noteId = commitReviewNote(note ?? "");
-          if (!noteId) return; // the control never submits an empty note
+          if (!noteId) {
+            return;
+          } // the control never submits an empty note
           setPendingNoteSubmit({ noteId, dispatched: false });
           return;
         }
-        case "discard":
+        case "discard": {
           // The DecisionControl / compact ConfirmDialog has already confirmed;
           // the bare approve posts `feedback: '', annotations: []`. Same
           // in-flight guard as the sibling routes: a confirm left open across
           // an in-flight decision POST must not produce a second decision.
-          if (submitted || busyWithDecision) return;
+          if (submitted || busyWithDecision) {
+            return;
+          }
           void handleApprove();
           return;
-        case "approve-with-notes":
+        }
+        case "approve-with-notes": {
           // PR5 delivery (spec §6.4): reachable only when the server advertised
           // approvalNotesSupported — the session's consumer prints/sends the
           // approve-time feedback these carry. "Approve with notes" ships the
           // live annotations + their export; "Approve with a note…" ships the
           // composer note alone.
-          if (submitted || busyWithDecision) return;
+          if (submitted || busyWithDecision) {
+            return;
+          }
           void handleApprove({ note, withAnnotations: action.withAnnotations });
           return;
+        }
       }
     },
     [
@@ -5656,15 +6029,24 @@ const ReviewApp: React.FC = () => {
     Record<DecisionActionId, DecisionHandler>
   >(
     () => ({
-      primary: () => runReviewDecisionAction("primary"),
-      "note-with-approval": (note) =>
-        runReviewDecisionAction("note-with-approval", note),
-      "request-changes": (note) =>
-        runReviewDecisionAction("request-changes", note),
-      "note-with-feedback": (note) =>
-        runReviewDecisionAction("note-with-feedback", note),
-      "approve-with-notes": () => runReviewDecisionAction("approve-with-notes"),
-      "discard-and-finish": () => runReviewDecisionAction("discard-and-finish"),
+      primary: () => {
+        runReviewDecisionAction("primary");
+      },
+      "note-with-approval": (note) => {
+        runReviewDecisionAction("note-with-approval", note);
+      },
+      "request-changes": (note) => {
+        runReviewDecisionAction("request-changes", note);
+      },
+      "note-with-feedback": (note) => {
+        runReviewDecisionAction("note-with-feedback", note);
+      },
+      "approve-with-notes": () => {
+        runReviewDecisionAction("approve-with-notes");
+      },
+      "discard-and-finish": () => {
+        runReviewDecisionAction("discard-and-finish");
+      },
     }),
     [runReviewDecisionAction]
   );
@@ -5673,22 +6055,24 @@ const ReviewApp: React.FC = () => {
   // open dialog left the spec (annotation deleted, state flipped), the dialog
   // closes instead of acting on a stale capture.
   const compactComposerItem =
-    compactDecisionComposer !== null
-      ? (reviewDecisionSpec.items.find(
+    compactDecisionComposer === null
+      ? null
+      : (reviewDecisionSpec.items.find(
           (item) => item.id === compactDecisionComposer && item.composer
-        ) ?? null)
-      : null;
+        ) ?? null);
   const compactConfirmItem =
-    compactDecisionConfirm !== null
-      ? (reviewDecisionSpec.items.find(
+    compactDecisionConfirm === null
+      ? null
+      : (reviewDecisionSpec.items.find(
           (item) => item.id === compactDecisionConfirm && item.confirm
-        ) ?? null)
-      : null;
+        ) ?? null);
   useEffect(() => {
-    if (compactDecisionComposer !== null && !compactComposerItem)
+    if (compactDecisionComposer !== null && !compactComposerItem) {
       setCompactDecisionComposer(null);
-    if (compactDecisionConfirm !== null && !compactConfirmItem)
+    }
+    if (compactDecisionConfirm !== null && !compactConfirmItem) {
       setCompactDecisionConfirm(null);
+    }
   }, [
     compactComposerItem,
     compactConfirmItem,
@@ -5710,7 +6094,9 @@ const ReviewApp: React.FC = () => {
       setPlatformActionError(null);
 
       try {
-        if (!prMetadata) throw new Error("PR metadata unavailable");
+        if (!prMetadata) {
+          throw new Error("PR metadata unavailable");
+        }
         if (plan.targets.some((target) => target.status === "blocked")) {
           throw new Error(
             `Automatic retry is blocked until the ${mrLabel} is inspected.`
@@ -5727,7 +6113,7 @@ const ReviewApp: React.FC = () => {
 
         // For approve, only post to the currently viewed PR.
         // For comment with no targets but a general comment, create a minimal target.
-        let targets = plan.targets;
+        let { targets } = plan;
         if (
           action === "approve" ||
           (targets.length === 0 && generalComment?.trim())
@@ -5761,8 +6147,8 @@ const ReviewApp: React.FC = () => {
         });
         const updatedTargets = attempt.targets;
         const allOk = attempt.allComplete;
-        const recovery = attempt.recovery;
-        const openUrls = attempt.openUrls;
+        const { recovery } = attempt;
+        const { openUrls } = attempt;
         setPlatformReviewRecovery(
           recovery ? { rootPrUrl: prMetadata.url, recovery } : null
         );
@@ -5796,11 +6182,7 @@ const ReviewApp: React.FC = () => {
         setSubmitted(action === "approve" ? "approved" : "feedback");
 
         if (platformOpenPR) {
-          settlePendingTab(
-            pendingTab,
-            openUrls,
-            window as unknown as TabOpener
-          );
+          settlePendingTab(pendingTab, openUrls, window);
         } else {
           closePendingTab(pendingTab);
         }
@@ -5810,11 +6192,11 @@ const ReviewApp: React.FC = () => {
         const prLinks = openUrls.join(", ");
         const statusMessage =
           action === "approve"
-            ? `${mrLabel === "MR" ? "Merge request" : "Pull request"} approved on ${platformLabel}${prLinks ? ": " + prLinks : ""}`
+            ? `${mrLabel === "MR" ? "Merge request" : "Pull request"} approved on ${platformLabel}${prLinks ? `: ${prLinks}` : ""}`
             : action === "request_changes" &&
                 getPRPlatformCapabilities(prMetadata).requestChanges
-              ? `Changes requested on ${platformLabel}${prLinks ? ": " + prLinks : ""}`
-              : `${mrLabel === "MR" ? "Merge request" : "Pull request"} reviewed on ${platformLabel}${prLinks ? ": " + prLinks : ""}`;
+              ? `Changes requested on ${platformLabel}${prLinks ? `: ${prLinks}` : ""}`
+              : `${mrLabel === "MR" ? "Merge request" : "Pull request"} reviewed on ${platformLabel}${prLinks ? `: ${prLinks}` : ""}`;
         await flushReviewProgress();
         fetch("/api/feedback", {
           method: "POST",
@@ -5839,10 +6221,10 @@ const ReviewApp: React.FC = () => {
             })
           ),
         }).catch(() => {});
-      } catch (err) {
+      } catch (error) {
         closePendingTab(pendingTab);
         setPlatformActionError(
-          err instanceof Error ? err.message : "Failed to submit review"
+          error instanceof Error ? error.message : "Failed to submit review"
         );
       } finally {
         setIsPlatformActioning(false);
@@ -5868,7 +6250,7 @@ const ReviewApp: React.FC = () => {
       generalComment: string
     ) => {
       const pendingTab = platformOpenPR
-        ? openPendingTab(window as unknown as TabOpener, platformLabel)
+        ? openPendingTab(window, platformLabel)
         : null;
       void handlePlatformAction(action, plan, generalComment, pendingTab);
     },
@@ -5982,25 +6364,32 @@ const ReviewApp: React.FC = () => {
 
   const runPlatformDecisionAction = useCallback(
     (id: DecisionActionId) => {
-      if (submitted || busyWithPlatformDecision) return;
+      if (submitted || busyWithPlatformDecision) {
+        return;
+      }
       // Muted primary (self-authored, empty state): click, Mod+Enter, and the
       // compact row are all no-ops — the spec records the mute; the menu's
       // Request changes… remains the live path.
-      if (id === "primary" && platformDecisionSpec.primary.muted) return;
+      if (id === "primary" && platformDecisionSpec.primary.muted) {
+        return;
+      }
       // Structural defense for the muted approve items: the DOM disables them,
       // but a handler invocation must be inert on its own too (compact rows and
       // any future caller included) — resolve the mute from the live spec, not
       // from whichever surface fired.
       if (
         platformDecisionSpec.items.some((item) => item.id === id && item.muted)
-      )
+      ) {
         return;
+      }
       const mode = resolvePlatformDecisionAction(
         id,
         totalAnnotationCount > 0,
         requestChangesSupported
       );
-      if (mode) openPlatformDialog(mode.action, mode.chooseEvent);
+      if (mode) {
+        openPlatformDialog(mode.action, mode.chooseEvent);
+      }
     },
     [
       busyWithPlatformDecision,
@@ -6016,14 +6405,21 @@ const ReviewApp: React.FC = () => {
     Record<DecisionActionId, DecisionHandler>
   >(
     () => ({
-      primary: () => runPlatformDecisionAction("primary"),
-      "note-with-approval": () =>
-        runPlatformDecisionAction("note-with-approval"),
-      "request-changes": () => runPlatformDecisionAction("request-changes"),
-      "note-with-feedback": () =>
-        runPlatformDecisionAction("note-with-feedback"),
-      "approve-with-notes": () =>
-        runPlatformDecisionAction("approve-with-notes"),
+      primary: () => {
+        runPlatformDecisionAction("primary");
+      },
+      "note-with-approval": () => {
+        runPlatformDecisionAction("note-with-approval");
+      },
+      "request-changes": () => {
+        runPlatformDecisionAction("request-changes");
+      },
+      "note-with-feedback": () => {
+        runPlatformDecisionAction("note-with-feedback");
+      },
+      "approve-with-notes": () => {
+        runPlatformDecisionAction("approve-with-notes");
+      },
       "discard-and-finish": () => {}, // the platform arm never emits it
     }),
     [runPlatformDecisionAction]
@@ -6031,18 +6427,26 @@ const ReviewApp: React.FC = () => {
 
   // Double-tap Option/Alt to toggle review destination (PR mode only)
   useEffect(() => {
-    if (!prMetadata) return;
+    if (!prMetadata) {
+      return;
+    }
     let lastAltUp = 0;
     const DOUBLE_TAP_WINDOW = 300;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Alt" || e.repeat) return;
+      if (e.key !== "Alt" || e.repeat) {
+        return;
+      }
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (tag === "INPUT" || tag === "TEXTAREA") {
+        return;
+      }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.key !== "Alt") return;
+      if (e.key !== "Alt") {
+        return;
+      }
       const now = Date.now();
       if (now - lastAltUp < DOUBLE_TAP_WINDOW) {
         setReviewDestination((prev) => {
@@ -6055,7 +6459,9 @@ const ReviewApp: React.FC = () => {
         // Alt to switch") — performing it must dismiss the coachmark. Its own
         // keydown handler deliberately ignores modifier keys, so this keyup
         // path is the only place that can see the gesture complete.
-        if (showDestSpotlight) dismissDestSpotlight();
+        if (showDestSpotlight) {
+          dismissDestSpotlight();
+        }
         lastAltUp = 0;
       } else {
         lastAltUp = now;
@@ -6072,7 +6478,9 @@ const ReviewApp: React.FC = () => {
 
   const canHandleReviewHistoryShortcut = useCallback(
     (event: KeyboardEvent): boolean => {
-      if (event.defaultPrevented || isNativeHistoryOwner(event)) return false;
+      if (event.defaultPrevented || isNativeHistoryOwner(event)) {
+        return false;
+      }
       if (
         submitted ||
         isSendingFeedback ||
@@ -6080,8 +6488,9 @@ const ReviewApp: React.FC = () => {
         isExiting ||
         isPlatformActioning ||
         isLoadingDiff
-      )
+      ) {
         return false;
+      }
       if (
         guideOpen ||
         openSettingsMenu ||
@@ -6091,8 +6500,9 @@ const ReviewApp: React.FC = () => {
         showWorktreeDialog ||
         showNoAnnotationsDialog ||
         showExitWarning
-      )
+      ) {
         return false;
+      }
       if (
         showLookAndFeel ||
         showGuideIntro ||
@@ -6102,8 +6512,9 @@ const ReviewApp: React.FC = () => {
         askSessionIntroVisible ||
         agentToolIntroVisible ||
         tourDialogJobId
-      )
+      ) {
         return false;
+      }
       return !hasActiveHistoryOverlay(document);
     },
     [
@@ -6154,7 +6565,9 @@ const ReviewApp: React.FC = () => {
   // Cmd/Ctrl+Enter keyboard shortcut to approve or send feedback
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) {
+        return;
+      }
 
       // Let an open confirmation dialog own Mod+Enter (PR2's idiom, the
       // shared ConfirmDialog stamps this sentinel): its own window-level
@@ -6162,12 +6575,15 @@ const ReviewApp: React.FC = () => {
       // cannot stop same-target listeners — without this guard one keystroke
       // over the discard confirm would post TWO contradictory decisions
       // (this effect's Send Feedback plus the confirm's LGTM approve).
-      if (document.querySelector('[data-plannotator-confirm-dialog="true"]'))
+      if (document.querySelector('[data-plannotator-confirm-dialog="true"]')) {
         return;
+      }
 
       // If the platform post dialog is open, Cmd+Enter submits it
       if (platformCommentDialog) {
-        if (submitted || isPlatformActioning) return;
+        if (submitted || isPlatformActioning) {
+          return;
+        }
         const isApproveAction = platformCommentDialog.action === "approve";
         const hasTargets = platformCommentDialog.plan.targets.length > 0;
         const retryBlocked = platformCommentDialog.plan.targets.some(
@@ -6175,7 +6591,9 @@ const ReviewApp: React.FC = () => {
         );
         const canSubmit =
           isApproveAction || hasTargets || platformGeneralComment.trim();
-        if (!canSubmit || retryBlocked) return;
+        if (!canSubmit || retryBlocked) {
+          return;
+        }
         e.preventDefault();
         submitPlatformDialog(
           platformCommentDialog.action,
@@ -6186,17 +6604,24 @@ const ReviewApp: React.FC = () => {
       }
 
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
-      if (showExportModal || showNoAnnotationsDialog || showExitWarning) return;
+      if (tag === "INPUT" || tag === "TEXTAREA") {
+        return;
+      }
+      if (showExportModal || showNoAnnotationsDialog || showExitWarning) {
+        return;
+      }
       if (
         submitted ||
         isSendingFeedback ||
         isApproving ||
         isExiting ||
         isPlatformActioning
-      )
+      ) {
         return;
-      if (!origin) return; // Demo mode
+      }
+      if (!origin) {
+        return;
+      } // Demo mode
 
       e.preventDefault();
 
@@ -6213,7 +6638,9 @@ const ReviewApp: React.FC = () => {
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [
     showExportModal,
     showNoAnnotationsDialog,
@@ -6242,23 +6669,27 @@ const ReviewApp: React.FC = () => {
         e.altKey ||
         e.key.toLowerCase() !== "y" ||
         isTypingTarget(e.target)
-      )
+      ) {
         return;
+      }
 
       if (
         platformCommentDialog ||
         showExportModal ||
         showNoAnnotationsDialog ||
         showExitWarning
-      )
+      ) {
         return;
+      }
 
       e.preventDefault();
       handleCopyFeedback();
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [
     platformCommentDialog,
     showExportModal,
@@ -6269,7 +6700,9 @@ const ReviewApp: React.FC = () => {
 
   const completeNavigatorSelection = (action: () => unknown): void => {
     action();
-    if (isCompactTouchLayout) setIsCompactNavigatorOpen(false);
+    if (isCompactTouchLayout) {
+      setIsCompactNavigatorOpen(false);
+    }
   };
 
   const compactNavigatorContext =
@@ -6282,12 +6715,12 @@ const ReviewApp: React.FC = () => {
         scope={prDiffScope}
         scopeOptions={prDiffScopeOptions}
         isSwitchingScope={isSwitchingPRScope}
-        onSelectScope={(scope) =>
-          completeNavigatorSelection(() => handlePRDiffScopeSelect(scope))
-        }
-        onNavigatePR={(url) =>
-          completeNavigatorSelection(() => handlePRSwitch(url))
-        }
+        onSelectScope={(scope) => {
+          completeNavigatorSelection(() => handlePRDiffScopeSelect(scope));
+        }}
+        onNavigatePR={(url) => {
+          completeNavigatorSelection(() => handlePRSwitch(url));
+        }}
       />
     ) : undefined;
 
@@ -6298,7 +6731,9 @@ const ReviewApp: React.FC = () => {
       side="left"
       hideHoverTrack
       tooltip={RESIZE_HANDLE_TOOLTIP}
-      onCollapse={() => setIsFileTreeOpen(false)}
+      onCollapse={() => {
+        setIsFileTreeOpen(false);
+      }}
     />
   );
 
@@ -6309,7 +6744,9 @@ const ReviewApp: React.FC = () => {
           platform: prMetadata.platform,
           platformLabel,
           onChange: (destination) => {
-            if (showDestSpotlight) dismissDestSpotlight();
+            if (showDestSpotlight) {
+              dismissDestSpotlight();
+            }
             setReviewDestination(destination);
             storage.setItem("plannotator-review-dest", destination);
             setPlatformActionError(null);
@@ -6332,20 +6769,9 @@ const ReviewApp: React.FC = () => {
   const patchHasDiffHeaders = /^(diff --git |--- |\+\+\+ |@@ |Index: )/m.test(
     diffData?.rawPatch ?? ""
   );
-  const compactReviewActions: CompactReviewAction[] = !isCompactTouchLayout
-    ? []
-    : !origin
-      ? [
-          {
-            id: "copy",
-            label:
-              copyFeedback === "Feedback copied!"
-                ? "Feedback copied"
-                : "Copy feedback",
-            onSelect: handleCopyFeedback,
-          },
-        ]
-      : platformMode
+  const compactReviewActions: CompactReviewAction[] = isCompactTouchLayout
+    ? origin
+      ? platformMode
         ? [
             // Platform mode (PR6): spec-driven rows, same generation as agent
             // mode below — never a composer or confirm (every row opens the
@@ -6372,7 +6798,9 @@ const ReviewApp: React.FC = () => {
                 : totalAnnotationCount > 0
                   ? `${totalAnnotationCount} annotation${totalAnnotationCount === 1 ? "" : "s"}`
                   : undefined,
-              onSelect: () => runPlatformDecisionAction("primary"),
+              onSelect: () => {
+                runPlatformDecisionAction("primary");
+              },
               disabled:
                 compactActionBusy || !!platformDecisionSpec.primary.muted,
             },
@@ -6380,7 +6808,9 @@ const ReviewApp: React.FC = () => {
               id: compactRowIdForPlatformDecisionItem(item.id),
               label: item.label,
               subtitle: item.subtitle,
-              onSelect: () => runPlatformDecisionAction(item.id),
+              onSelect: () => {
+                runPlatformDecisionAction(item.id);
+              },
               disabled: compactActionBusy || !!item.muted,
             })),
           ]
@@ -6426,7 +6856,18 @@ const ReviewApp: React.FC = () => {
               },
               disabled: compactActionBusy,
             })),
-          ];
+          ]
+      : [
+          {
+            id: "copy",
+            label:
+              copyFeedback === "Feedback copied!"
+                ? "Feedback copied"
+                : "Copy feedback",
+            onSelect: handleCopyFeedback,
+          },
+        ]
+    : [];
 
   if (
     isLoading ||
@@ -6443,7 +6884,9 @@ const ReviewApp: React.FC = () => {
               <button
                 type="button"
                 className="ml-3 underline"
-                onClick={() => location.reload()}
+                onClick={() => {
+                  location.reload();
+                }}
               >
                 Reload
               </button>
@@ -6515,8 +6958,12 @@ const ReviewApp: React.FC = () => {
                 )}
                 <ConfirmDialog
                   isOpen={!!lifecycle.recovery}
-                  onClose={() => lifecycle.recover(false)}
-                  onConfirm={() => lifecycle.recover(true)}
+                  onClose={() => {
+                    lifecycle.recover(false);
+                  }}
+                  onConfirm={() => {
+                    lifecycle.recover(true);
+                  }}
                   title="Unfinished drafts differ"
                   message="This browser has unsaved edits to drafts changed in another tab or device. Restore this browser's edits, or use the server drafts. Other saved drafts are preserved."
                   showCancel
@@ -6745,7 +7192,9 @@ const ReviewApp: React.FC = () => {
                                 onClick={() => {
                                   // Opening the menu is discovery — the spotlight has
                                   // nothing left to teach.
-                                  if (showDestSpotlight) dismissDestSpotlight();
+                                  if (showDestSpotlight) {
+                                    dismissDestSpotlight();
+                                  }
                                   setShowDestinationMenu((prev) => !prev);
                                 }}
                                 className="bg-muted hover:bg-muted/80 flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors"
@@ -6788,9 +7237,9 @@ const ReviewApp: React.FC = () => {
                                 <>
                                   <div
                                     className="fixed inset-0 z-40"
-                                    onClick={() =>
-                                      setShowDestinationMenu(false)
-                                    }
+                                    onClick={() => {
+                                      setShowDestinationMenu(false);
+                                    }}
                                   />
                                   <div className="bg-popover border-border absolute top-full right-0 z-50 mt-1 min-w-[160px] rounded-lg border py-1 shadow-xl">
                                     <button
@@ -6906,7 +7355,28 @@ const ReviewApp: React.FC = () => {
                                   Partial diff
                                 </span>
                                 <span className="md:hidden">Partial</span>
-                                {!prPatchUpgradeAvailable ? (
+                                {prPatchUpgradeAvailable ? (
+                                  isLoadingFullDiff ? (
+                                    <span
+                                      className="flex items-center gap-1.5 font-medium"
+                                      title="Recomputing the full diff from the local checkout — waiting for the background clone if it's still running. You can keep reviewing."
+                                    >
+                                      <span
+                                        className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent"
+                                        aria-hidden
+                                      />
+                                      Loading full diff…
+                                    </span>
+                                  ) : (
+                                    <button
+                                      onClick={handleLoadFullDiff}
+                                      className="font-medium underline underline-offset-2 transition-colors hover:text-amber-900 dark:hover:text-amber-100"
+                                      title="Recompute the full diff from the local checkout (may wait for the background clone to finish — you can keep reviewing meanwhile)"
+                                    >
+                                      Load full diff
+                                    </button>
+                                  )
+                                ) : (
                                   // Partiality without a local checkout: informational
                                   // only — never offer a button that cannot work. The
                                   // visible text stays runtime-neutral (--local is a CLI
@@ -6917,25 +7387,6 @@ const ReviewApp: React.FC = () => {
                                   >
                                     (no local checkout — full diff unavailable)
                                   </span>
-                                ) : isLoadingFullDiff ? (
-                                  <span
-                                    className="flex items-center gap-1.5 font-medium"
-                                    title="Recomputing the full diff from the local checkout — waiting for the background clone if it's still running. You can keep reviewing."
-                                  >
-                                    <span
-                                      className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent"
-                                      aria-hidden
-                                    />
-                                    Loading full diff…
-                                  </span>
-                                ) : (
-                                  <button
-                                    onClick={handleLoadFullDiff}
-                                    className="font-medium underline underline-offset-2 transition-colors hover:text-amber-900 dark:hover:text-amber-100"
-                                    title="Recompute the full diff from the local checkout (may wait for the background clone to finish — you can keep reviewing meanwhile)"
-                                  >
-                                    Load full diff
-                                  </button>
                                 )}
                               </div>
                             )}
@@ -7005,29 +7456,7 @@ const ReviewApp: React.FC = () => {
                           {/* Agent mode: ghost-X Close + the adaptive decision control
                     (Approve at zero, Send Feedback · n otherwise; the caret
                     carries the alternates and the note composer). */}
-                          {!platformMode ? (
-                            <>
-                              <ExitButton
-                                appearance="ghost"
-                                labelBreakpoint="lg"
-                                onClick={() =>
-                                  totalAnnotationCount > 0
-                                    ? setShowExitWarning(true)
-                                    : handleExit()
-                                }
-                                disabled={busyWithDecision}
-                                isLoading={isExiting}
-                                title="Close review without feedback"
-                              />
-                              <DecisionControl
-                                spec={reviewDecisionSpec}
-                                handlers={reviewDecisionHandlers}
-                                busy={busyWithDecision}
-                                isLoading={isSendingFeedback || isApproving}
-                                labelBreakpoint="lg"
-                              />
-                            </>
-                          ) : (
+                          {platformMode ? (
                             <>
                               {/* Platform mode (PR6, §3.4): the same ghost-X + decision
                         control shape. No composer on this side, ever — every
@@ -7053,6 +7482,28 @@ const ReviewApp: React.FC = () => {
                                 handlers={platformDecisionHandlers}
                                 busy={busyWithPlatformDecision}
                                 isLoading={isPlatformActioning}
+                                labelBreakpoint="lg"
+                              />
+                            </>
+                          ) : (
+                            <>
+                              <ExitButton
+                                appearance="ghost"
+                                labelBreakpoint="lg"
+                                onClick={() =>
+                                  totalAnnotationCount > 0
+                                    ? setShowExitWarning(true)
+                                    : handleExit()
+                                }
+                                disabled={busyWithDecision}
+                                isLoading={isExiting}
+                                title="Close review without feedback"
+                              />
+                              <DecisionControl
+                                spec={reviewDecisionSpec}
+                                handlers={reviewDecisionHandlers}
+                                busy={busyWithDecision}
+                                isLoading={isSendingFeedback || isApproving}
                                 labelBreakpoint="lg"
                               />
                             </>
@@ -7119,7 +7570,9 @@ const ReviewApp: React.FC = () => {
                         data-pn-touch-target-icon={
                           isCompactTouchLayout || undefined
                         }
-                        onClick={() => reviewSidebar.toggleTab("annotations")}
+                        onClick={() => {
+                          reviewSidebar.toggleTab("annotations");
+                        }}
                         className={`relative rounded-md p-1.5 transition-all ${
                           reviewSidebar.isOpen &&
                           reviewSidebar.activeTab === "annotations"
@@ -7154,7 +7607,9 @@ const ReviewApp: React.FC = () => {
                       !discussions.supported &&
                       aiAvailable && (
                         <button
-                          onClick={() => reviewSidebar.toggleTab("ai")}
+                          onClick={() => {
+                            reviewSidebar.toggleTab("ai");
+                          }}
                           className={`relative rounded-md p-1.5 transition-all ${
                             reviewSidebar.isOpen &&
                             reviewSidebar.activeTab === "ai"
@@ -7176,7 +7631,9 @@ const ReviewApp: React.FC = () => {
                     {!isCompactTouchLayout &&
                       agentJobs.capabilities?.available && (
                         <button
-                          onClick={() => reviewSidebar.toggleTab("agents")}
+                          onClick={() => {
+                            reviewSidebar.toggleTab("agents");
+                          }}
                           className={`relative rounded-md p-1.5 transition-all ${
                             reviewSidebar.isOpen &&
                             reviewSidebar.activeTab === "agents"
@@ -7202,15 +7659,19 @@ const ReviewApp: React.FC = () => {
                     <div className="bg-border/50 mx-1 hidden h-5 w-px lg:block" />
 
                     <ReviewHeaderMenu
-                      onOpenSettings={() => setOpenSettingsMenu(true)}
-                      onOpenExport={() => setShowExportModal(true)}
+                      onOpenSettings={() => {
+                        setOpenSettingsMenu(true);
+                      }}
+                      onOpenExport={() => {
+                        setShowExportModal(true);
+                      }}
                       onCopyAgentInstructions={handleCopyAgentInstructions}
                       onToggleFileTree={toggleNavigator}
-                      onToggleSidebar={() =>
+                      onToggleSidebar={() => {
                         reviewSidebar.isOpen
                           ? reviewSidebar.close()
-                          : reviewSidebar.open()
-                      }
+                          : reviewSidebar.open();
+                      }}
                       onOpenGuide={
                         isCompactTouchLayout &&
                         aiUIEnabled &&
@@ -7228,20 +7689,26 @@ const ReviewApp: React.FC = () => {
                       }
                       onOpenAnnotations={
                         isCompactTouchLayout
-                          ? () => reviewSidebar.open("annotations")
+                          ? () => {
+                              reviewSidebar.open("annotations");
+                            }
                           : undefined
                       }
                       onOpenAI={
                         isCompactTouchLayout &&
                         !discussions.supported &&
                         aiAvailable
-                          ? () => reviewSidebar.open("ai")
+                          ? () => {
+                              reviewSidebar.open("ai");
+                            }
                           : undefined
                       }
                       onOpenAgents={
                         isCompactTouchLayout &&
                         agentJobs.capabilities?.available
-                          ? () => reviewSidebar.open("agents")
+                          ? () => {
+                              reviewSidebar.open("agents");
+                            }
                           : undefined
                       }
                       compactDestination={compactReviewDestination}
@@ -7360,13 +7827,15 @@ const ReviewApp: React.FC = () => {
                     panelView === "sections" && (
                       <ReviewNavigatorContainer
                         isCompactTouchLayout={isCompactTouchLayout}
-                        onClose={() => setIsCompactNavigatorOpen(false)}
+                        onClose={() => {
+                          setIsCompactNavigatorOpen(false);
+                        }}
                         context={compactNavigatorContext}
                         resizeHandle={fileTreeResizeHandle}
                       >
                         <SectionsPanel
                           files={files}
-                          sections={sections!}
+                          sections={sections}
                           width={fileTreeResize.width}
                           activeFileIndex={
                             isAllFilesActive ||
@@ -7383,16 +7852,16 @@ const ReviewApp: React.FC = () => {
                                 )
                               : undefined
                           }
-                          onSelectFile={(index) =>
-                            completeNavigatorSelection(() =>
-                              handleFilePreview(index)
-                            )
-                          }
-                          onDoubleClickFile={(index) =>
-                            completeNavigatorSelection(() =>
-                              handleFilePinned(index)
-                            )
-                          }
+                          onSelectFile={(index) => {
+                            completeNavigatorSelection(() => {
+                              handleFilePreview(index);
+                            });
+                          }}
+                          onDoubleClickFile={(index) => {
+                            completeNavigatorSelection(() => {
+                              handleFilePinned(index);
+                            });
+                          }}
                           enableKeyboardNav={
                             !showExportModal && hasSearchableFiles
                           }
@@ -7400,9 +7869,9 @@ const ReviewApp: React.FC = () => {
                           viewedFiles={viewedFiles}
                           onToggleViewed={handleToggleViewed}
                           hideViewedFiles={hideViewedFiles}
-                          onToggleHideViewed={() =>
-                            setHideViewedFiles((prev) => !prev)
-                          }
+                          onToggleHideViewed={() => {
+                            setHideViewedFiles((prev) => !prev);
+                          }}
                           showViewedControls={reviewShowViewedControls}
                           onToggleShowViewedControls={
                             handleToggleReviewViewedControls
@@ -7424,27 +7893,27 @@ const ReviewApp: React.FC = () => {
                             gitContext?.defaultBranch ||
                             gitContext?.compareTarget?.fallback
                           }
-                          onSelectBase={(base) =>
+                          onSelectBase={(base) => {
                             completeNavigatorSelection(() =>
                               handleBaseSelect(base)
-                            )
-                          }
+                            );
+                          }}
                           compareTarget={gitContext?.compareTarget}
                           recentCommits={gitContext?.recentCommits}
                           onSelectPanelView={handlePanelViewSelect}
                           showCommitsOption={commitsCapable}
-                          onSelectAllFiles={() =>
-                            completeNavigatorSelection(openAllFilesPanel)
-                          }
+                          onSelectAllFiles={() => {
+                            completeNavigatorSelection(openAllFilesPanel);
+                          }}
                           isAllFilesActive={isAllFilesActive}
-                          onSelectSemanticDiff={() =>
-                            completeNavigatorSelection(openSemanticDiffPanel)
-                          }
+                          onSelectSemanticDiff={() => {
+                            completeNavigatorSelection(openSemanticDiffPanel);
+                          }}
                           isSemanticDiffActive={isSemanticDiffActive}
                           semanticDiffAvailable={semanticDiffUsable}
-                          onSelectCallFlow={() =>
-                            completeNavigatorSelection(openCallFlowPanel)
-                          }
+                          onSelectCallFlow={() => {
+                            completeNavigatorSelection(openCallFlowPanel);
+                          }}
                           isCallFlowActive={isCallFlowActive}
                           callFlowEnabled={callFlowEnabled}
                           callFlowCount={
@@ -7488,10 +7957,11 @@ const ReviewApp: React.FC = () => {
                           }
                           onSelectSearchMatch={
                             hasSearchableFiles
-                              ? (match) =>
-                                  completeNavigatorSelection(() =>
-                                    handleSelectSearchMatch(match)
-                                  )
+                              ? (match) => {
+                                  completeNavigatorSelection(() => {
+                                    handleSelectSearchMatch(match);
+                                  });
+                                }
                               : undefined
                           }
                           onStepSearchMatch={
@@ -7506,7 +7976,9 @@ const ReviewApp: React.FC = () => {
                     showCommitsPanel && (
                       <ReviewNavigatorContainer
                         isCompactTouchLayout={isCompactTouchLayout}
-                        onClose={() => setIsCompactNavigatorOpen(false)}
+                        onClose={() => {
+                          setIsCompactNavigatorOpen(false);
+                        }}
                         resizeHandle={fileTreeResizeHandle}
                       >
                         <CommitsPanel
@@ -7518,11 +7990,11 @@ const ReviewApp: React.FC = () => {
                           isLoadingMore={commitsView.isLoadingMore}
                           error={commitsView.error}
                           activeCommitSha={activeCommitSha}
-                          onSelectCommit={(sha) =>
-                            completeNavigatorSelection(() =>
-                              handleSelectCommit(sha)
-                            )
-                          }
+                          onSelectCommit={(sha) => {
+                            completeNavigatorSelection(() => {
+                              handleSelectCommit(sha);
+                            });
+                          }}
                           onShowMore={commitsView.showMore}
                           onRetry={commitsView.refresh}
                           onSelectPanelView={handlePanelViewSelect}
@@ -7538,7 +8010,9 @@ const ReviewApp: React.FC = () => {
                     !showCommitsPanel && (
                       <ReviewNavigatorContainer
                         isCompactTouchLayout={isCompactTouchLayout}
-                        onClose={() => setIsCompactNavigatorOpen(false)}
+                        onClose={() => {
+                          setIsCompactNavigatorOpen(false);
+                        }}
                         context={compactNavigatorContext}
                         resizeHandle={fileTreeResizeHandle}
                       >
@@ -7548,9 +8022,9 @@ const ReviewApp: React.FC = () => {
                           }
                           files={files}
                           activeFileIndex={activeFileIndex}
-                          onSelectPROverview={() =>
-                            completeNavigatorSelection(openPROverviewPanel)
-                          }
+                          onSelectPROverview={() => {
+                            completeNavigatorSelection(openPROverviewPanel);
+                          }}
                           isPROverviewActive={isPROverviewActive}
                           prOverviewNumber={
                             prMetadata ? mrNumberLabel : undefined
@@ -7559,10 +8033,11 @@ const ReviewApp: React.FC = () => {
                           prOverviewTitle={prMetadata?.title}
                           onSelectPRArtifacts={
                             prCapabilities?.artifacts
-                              ? () =>
+                              ? () => {
                                   completeNavigatorSelection(
                                     openPRArtifactsPanel
-                                  )
+                                  );
+                                }
                               : undefined
                           }
                           isPRArtifactsActive={isPRArtifactsActive}
@@ -7571,14 +8046,14 @@ const ReviewApp: React.FC = () => {
                               ? prArtifacts.length
                               : undefined
                           }
-                          onSelectSemanticDiff={() =>
-                            completeNavigatorSelection(openSemanticDiffPanel)
-                          }
+                          onSelectSemanticDiff={() => {
+                            completeNavigatorSelection(openSemanticDiffPanel);
+                          }}
                           isSemanticDiffActive={isSemanticDiffActive}
                           semanticDiffAvailable={semanticDiffUsable}
-                          onSelectCallFlow={() =>
-                            completeNavigatorSelection(openCallFlowPanel)
-                          }
+                          onSelectCallFlow={() => {
+                            completeNavigatorSelection(openCallFlowPanel);
+                          }}
                           isCallFlowActive={isCallFlowActive}
                           callFlowEnabled={callFlowEnabled}
                           callFlowCount={
@@ -7588,9 +8063,9 @@ const ReviewApp: React.FC = () => {
                           }
                           callFlowLoading={callFlowNavLoading}
                           callFlowError={callFlowNavError}
-                          onSelectAllFiles={() =>
-                            completeNavigatorSelection(openAllFilesPanel)
-                          }
+                          onSelectAllFiles={() => {
+                            completeNavigatorSelection(openAllFilesPanel);
+                          }}
                           isAllFilesActive={isAllFilesActive}
                           scrollHighlightIndex={
                             isAllFilesActive && allFilesVisibleFile
@@ -7599,23 +8074,23 @@ const ReviewApp: React.FC = () => {
                                 )
                               : undefined
                           }
-                          onSelectFile={(index) =>
-                            completeNavigatorSelection(() =>
-                              handleFilePreview(index)
-                            )
-                          }
-                          onDoubleClickFile={(index) =>
-                            completeNavigatorSelection(() =>
-                              handleFilePinned(index)
-                            )
-                          }
+                          onSelectFile={(index) => {
+                            completeNavigatorSelection(() => {
+                              handleFilePreview(index);
+                            });
+                          }}
+                          onDoubleClickFile={(index) => {
+                            completeNavigatorSelection(() => {
+                              handleFilePinned(index);
+                            });
+                          }}
                           annotations={allAnnotations}
                           viewedFiles={viewedFiles}
                           onToggleViewed={handleToggleViewed}
                           hideViewedFiles={hideViewedFiles}
-                          onToggleHideViewed={() =>
-                            setHideViewedFiles((prev) => !prev)
-                          }
+                          onToggleHideViewed={() => {
+                            setHideViewedFiles((prev) => !prev);
+                          }}
                           showViewedControls={reviewShowViewedControls}
                           onToggleShowViewedControls={
                             handleToggleReviewViewedControls
@@ -7629,20 +8104,20 @@ const ReviewApp: React.FC = () => {
                               : gitContext?.diffOptions
                           }
                           activeDiffType={activeDiffBase}
-                          onSelectDiff={(diffType) =>
+                          onSelectDiff={(diffType) => {
                             completeNavigatorSelection(() =>
                               handleDiffSwitch(diffType)
-                            )
-                          }
+                            );
+                          }}
                           isLoadingDiff={isLoadingDiff}
                           width={fileTreeResize.width}
                           worktrees={gitContext?.worktrees}
                           activeWorktreePath={activeWorktreePath}
-                          onSelectWorktree={(path) =>
+                          onSelectWorktree={(path) => {
                             completeNavigatorSelection(() =>
                               handleWorktreeSwitch(path)
-                            )
-                          }
+                            );
+                          }}
                           currentBranch={gitContext?.currentBranch}
                           availableBranches={
                             prMetadata
@@ -7661,10 +8136,11 @@ const ReviewApp: React.FC = () => {
                           onSelectBase={
                             prMetadata
                               ? undefined
-                              : (base) =>
+                              : (base) => {
                                   completeNavigatorSelection(() =>
                                     handleBaseSelect(base)
-                                  )
+                                  );
+                                }
                           }
                           compareTarget={gitContext?.compareTarget}
                           recentCommits={
@@ -7719,10 +8195,11 @@ const ReviewApp: React.FC = () => {
                           }
                           onSelectSearchMatch={
                             hasSearchableFiles
-                              ? (match) =>
-                                  completeNavigatorSelection(() =>
-                                    handleSelectSearchMatch(match)
-                                  )
+                              ? (match) => {
+                                  completeNavigatorSelection(() => {
+                                    handleSelectSearchMatch(match);
+                                  });
+                                }
                               : undefined
                           }
                           onStepSearchMatch={
@@ -7742,10 +8219,14 @@ const ReviewApp: React.FC = () => {
                           }
                           onSwitchToCommits={
                             commitsCapable
-                              ? () => handlePanelViewSelect("commits")
+                              ? () => {
+                                  handlePanelViewSelect("commits");
+                                }
                               : undefined
                           }
-                          onSwitchToTree={() => handlePanelViewSelect("tree")}
+                          onSwitchToTree={() => {
+                            handlePanelViewSelect("tree");
+                          }}
                           sinceBaseSections={
                             activeDiffBase === "since-base" ? sections : null
                           }
@@ -7835,14 +8316,16 @@ const ReviewApp: React.FC = () => {
                         draftBanner
                           ? (() => {
                               const parts: string[] = [];
-                              if (draftBanner.count > 0)
+                              if (draftBanner.count > 0) {
                                 parts.push(
-                                  `${draftBanner.count} annotation${draftBanner.count !== 1 ? "s" : ""}`
+                                  `${draftBanner.count} annotation${draftBanner.count === 1 ? "" : "s"}`
                                 );
-                              if (draftBanner.viewedCount > 0)
+                              }
+                              if (draftBanner.viewedCount > 0) {
                                 parts.push(
-                                  `${draftBanner.viewedCount} viewed file${draftBanner.viewedCount !== 1 ? "s" : ""}`
+                                  `${draftBanner.viewedCount} viewed file${draftBanner.viewedCount === 1 ? "" : "s"}`
                                 );
+                              }
                               return `Found ${parts.join(" and ")} from ${draftBanner.timeAgo}. Would you like to restore them?`;
                             })()
                           : ""
@@ -7991,7 +8474,9 @@ const ReviewApp: React.FC = () => {
                           side="right"
                           hideHoverTrack
                           tooltip={RESIZE_HANDLE_TOOLTIP}
-                          onCollapse={() => reviewSidebar.close()}
+                          onCollapse={() => {
+                            reviewSidebar.close();
+                          }}
                         />
                       )}
                       <ReviewSidebar
@@ -8082,7 +8567,9 @@ const ReviewApp: React.FC = () => {
                           Export Review Feedback
                         </h3>
                         <button
-                          onClick={() => setShowExportModal(false)}
+                          onClick={() => {
+                            setShowExportModal(false);
+                          }}
                           className="hover:bg-muted text-muted-foreground hover:text-foreground rounded-md p-1.5 transition-colors"
                         >
                           <svg
@@ -8103,7 +8590,7 @@ const ReviewApp: React.FC = () => {
                       <div className="flex-1 overflow-auto p-4">
                         <div className="text-muted-foreground mb-2 text-xs">
                           {allAnnotations.length} annotation
-                          {allAnnotations.length !== 1 ? "s" : ""}
+                          {allAnnotations.length === 1 ? "" : "s"}
                         </div>
                         <pre className="export-code-block whitespace-pre-wrap">
                           {feedbackMarkdown}
@@ -8137,7 +8624,9 @@ const ReviewApp: React.FC = () => {
                     agentToolSetting={agentTool.setting}
                     onAgentToolChange={agentTool.save}
                     externalOpen={openSettingsMenu}
-                    onExternalClose={() => setOpenSettingsMenu(false)}
+                    onExternalClose={() => {
+                      setOpenSettingsMenu(false);
+                    }}
                     // Local git session where since-base isn't offered (base ref
                     // unresolvable): the Git tab notes that the Git-status preference
                     // can't take effect in THIS repo. PR/workspace/jj sessions say
@@ -8160,7 +8649,9 @@ const ReviewApp: React.FC = () => {
                 {(gitContext?.cwd || agentCwd) && prMetadata && (
                   <ConfirmDialog
                     isOpen={showWorktreeDialog}
-                    onClose={() => setShowWorktreeDialog(false)}
+                    onClose={() => {
+                      setShowWorktreeDialog(false);
+                    }}
                     title="Local Worktree"
                     wide
                     message={
@@ -8197,7 +8688,9 @@ const ReviewApp: React.FC = () => {
                 {/* No annotations dialog */}
                 <ConfirmDialog
                   isOpen={showNoAnnotationsDialog}
-                  onClose={() => setShowNoAnnotationsDialog(false)}
+                  onClose={() => {
+                    setShowNoAnnotationsDialog(false);
+                  }}
                   title="No Annotations"
                   message="You haven't made any annotations yet. There's nothing to copy."
                   variant="info"
@@ -8210,7 +8703,9 @@ const ReviewApp: React.FC = () => {
                 {compactComposerItem?.composer && (
                   <DecisionNoteDialog
                     isOpen
-                    onClose={() => setCompactDecisionComposer(null)}
+                    onClose={() => {
+                      setCompactDecisionComposer(null);
+                    }}
                     composer={compactComposerItem.composer}
                     draftKey={`decision-dialog:${compactComposerItem.id}`}
                     subtitle={compactComposerItem.subtitle}
@@ -8225,7 +8720,9 @@ const ReviewApp: React.FC = () => {
                 {compactConfirmItem?.confirm && (
                   <ConfirmDialog
                     isOpen
-                    onClose={() => setCompactDecisionConfirm(null)}
+                    onClose={() => {
+                      setCompactDecisionConfirm(null);
+                    }}
                     onConfirm={() => {
                       const item = compactConfirmItem;
                       setCompactDecisionConfirm(null);
@@ -8242,7 +8739,9 @@ const ReviewApp: React.FC = () => {
 
                 <ConfirmDialog
                   isOpen={showExitWarning}
-                  onClose={() => setShowExitWarning(false)}
+                  onClose={() => {
+                    setShowExitWarning(false);
+                  }}
                   onConfirm={() => {
                     setShowExitWarning(false);
                     handleExit();
@@ -8251,7 +8750,7 @@ const ReviewApp: React.FC = () => {
                   message={
                     <>
                       You have {totalAnnotationCount} annotation
-                      {totalAnnotationCount !== 1 ? "s" : ""} that will be lost
+                      {totalAnnotationCount === 1 ? "" : "s"} that will be lost
                       if you close.
                     </>
                   }
@@ -8269,7 +8768,9 @@ const ReviewApp: React.FC = () => {
                 <LookAndFeelAnnouncementDialog
                   isOpen={showLookAndFeel && !guideIntroVisible}
                   gridEnabled={gridEnabled}
-                  onToggleGrid={(v) => configStore.set("gridEnabled", v)}
+                  onToggleGrid={(v) => {
+                    configStore.set("gridEnabled", v);
+                  }}
                   onDismiss={dismissLookAndFeel}
                 />
 
@@ -8415,10 +8916,11 @@ const ReviewApp: React.FC = () => {
                   action={platformCommentDialog?.action ?? "comment"}
                   onActionChange={
                     platformCommentDialog?.chooseEvent
-                      ? (next) =>
+                      ? (next) => {
                           setPlatformCommentDialog((prev) =>
                             prev ? { ...prev, action: next } : prev
-                          )
+                          );
+                        }
                       : undefined
                   }
                   requestChangesUnavailableReason={
@@ -8438,14 +8940,18 @@ const ReviewApp: React.FC = () => {
                     );
                   }}
                   onConfirm={() => {
-                    if (!platformCommentDialog) return;
+                    if (!platformCommentDialog) {
+                      return;
+                    }
                     submitPlatformDialog(
                       platformCommentDialog.action,
                       platformCommentDialog.plan,
                       platformGeneralComment
                     );
                   }}
-                  onCancel={() => setPlatformCommentDialog(null)}
+                  onCancel={() => {
+                    setPlatformCommentDialog(null);
+                  }}
                   isSubmitting={isPlatformActioning}
                   recoveryPersistsRefresh={platformRecoveryPersistsRefresh}
                   mrLabel={mrLabel}
@@ -8456,7 +8962,9 @@ const ReviewApp: React.FC = () => {
               {/* Tour dialog overlay */}
               <TourDialog
                 jobId={tourDialogJobId}
-                onClose={() => setTourDialogJobId(null)}
+                onClose={() => {
+                  setTourDialogJobId(null);
+                }}
               />
 
               {lineAnnotationComposeRequest &&
@@ -8465,7 +8973,9 @@ const ReviewApp: React.FC = () => {
                     (file) =>
                       file.path === lineAnnotationComposeRequest.filePath
                   );
-                  if (!targetFile) return null;
+                  if (!targetFile) {
+                    return null;
+                  }
                   return (
                     <ExternalLineAnnotationComposer
                       key={lineAnnotationComposeRequest.id}
@@ -8487,11 +8997,11 @@ const ReviewApp: React.FC = () => {
           Stripped from production builds via import.meta.env.DEV. */}
               {import.meta.env.DEV && (
                 <button
-                  onClick={() =>
+                  onClick={() => {
                     setTourDialogJobId(
                       tourDialogJobId === DEMO_TOUR_ID ? null : DEMO_TOUR_ID
-                    )
-                  }
+                    );
+                  }}
                   title="Open the demo tour (dev only). Cmd+Shift+T also works."
                   className="bg-foreground/80 text-background hover:bg-foreground fixed right-3 bottom-3 z-[60] rounded-md px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase shadow-lg transition-colors"
                 >

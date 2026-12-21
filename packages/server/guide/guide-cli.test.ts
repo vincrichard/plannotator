@@ -22,8 +22,8 @@ import {
   loadGuide,
   saveGuide,
   saveGuidePatch,
-  type SavedGuideEnvelope,
 } from "@plannotator/shared/guide-store";
+import type { SavedGuideEnvelope } from "@plannotator/shared/guide-store";
 import { GUIDE_VIEWER_MANIFEST } from "@plannotator/shared/guide-viewer-manifest";
 
 import { parseGuideShareTtl, runGuideCli } from "./guide-cli";
@@ -58,8 +58,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (previousDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+  if (previousDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+  }
   rmSync(dataDir, { recursive: true, force: true });
   rmSync(workDir, { recursive: true, force: true });
 });
@@ -69,7 +72,9 @@ const embeddedSnapshot = (html: string) => {
     `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`
   ).exec(html);
   const parsed = parseGuideSnapshotJson(m![1]);
-  if (!parsed.ok) throw new Error(parsed.error.message);
+  if (!parsed.ok) {
+    throw new Error(parsed.error.message);
+  }
   return parsed.value;
 };
 
@@ -362,8 +367,9 @@ describe("plannotator guide", () => {
 
   test("export --guide fails with actionable errors: unknown files (listing the patch's files), duplicates, bad shape, empty patch, usage", async () => {
     writeFileSync(join(workDir, "guide.patch"), TWO_FILE_PATCH);
-    const write = (g: unknown) =>
+    const write = (g: unknown) => {
       writeFileSync(join(workDir, "guide.json"), JSON.stringify(g));
+    };
 
     write({
       ...AUTHORED,
@@ -492,8 +498,10 @@ describe("plannotator guide", () => {
             : {}),
         };
         calls.push(call);
-        if (respond) return respond(call);
-        if (call.method === "POST")
+        if (respond) {
+          return respond(call);
+        }
+        if (call.method === "POST") {
           return Response.json(
             {
               id: "SharedId0123456789abcd",
@@ -502,6 +510,7 @@ describe("plannotator guide", () => {
             },
             { status: 201 }
           );
+        }
         return new Response(null, { status: 204 });
       }) as typeof fetch;
       return { calls, fetch: doFetch };
@@ -527,8 +536,9 @@ describe("plannotator guide", () => {
       expect(parseGuideShareTtl("24h")).toBe(86_400);
       expect(parseGuideShareTtl("7d")).toBe(604_800);
       expect(parseGuideShareTtl(" 90s ")).toBe(90);
-      for (const bad of ["0", "-5", "1.5h", "7w", "abc", "", "1e3"])
+      for (const bad of ["0", "-5", "1.5h", "7w", "abc", "", "1e3"]) {
         expect(parseGuideShareTtl(bad)).toBeNull();
+      }
     });
 
     test("share --id uploads encrypted by default, prints the URL with its key, the delete hint on stderr, and records the link on the envelope", async () => {
@@ -561,7 +571,9 @@ describe("plannotator guide", () => {
         await decompress(await decrypt(body.data, key))
       );
       expect(restored.ok).toBe(true);
-      if (restored.ok) expect(restored.value.review.rawPatch).toBe(PATCH);
+      if (restored.ok) {
+        expect(restored.value.review.rawPatch).toBe(PATCH);
+      }
       expect(res.stderr).toContain(
         "plannotator guide unshare SharedId0123456789abcd --token del-tok"
       );

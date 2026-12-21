@@ -91,7 +91,7 @@ const WAITING = [
  */
 const machine = (): Record<string, any> => {
   try {
-    return JSON.parse(readFileSync(join(dataDir, "machine.json"), "utf8"));
+    return JSON.parse(readFileSync(join(dataDir, "machine.json"), "utf-8"));
   } catch {
     return {};
   }
@@ -101,7 +101,7 @@ const phonesMode = extra === "phones";
 const tailscale = (args: string[]) => {
   const m = machine();
   const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
-  if (m.tsMissing)
+  if (m.tsMissing) {
     return {
       error: Object.assign(new Error("spawn tailscale ENOENT"), {
         code: "ENOENT",
@@ -110,6 +110,7 @@ const tailscale = (args: string[]) => {
       stdout: "",
       stderr: "",
     };
+  }
   if (args[0] === "status") {
     return ok(
       JSON.stringify({
@@ -121,7 +122,9 @@ const tailscale = (args: string[]) => {
     );
   }
   if (args[1] === "status") {
-    if (serve.size === 0) return ok("{}");
+    if (serve.size === 0) {
+      return ok("{}");
+    }
     const TCP = Object.fromEntries(
       [...serve.keys()].map((p) => [String(p), { HTTPS: true }])
     );
@@ -138,8 +141,9 @@ const tailscale = (args: string[]) => {
     serve.delete(httpsPort);
     return ok();
   }
-  if (m.serveFails)
+  if (m.serveFails) {
     return { status: 1, stdout: "", stderr: "Tailscale is stopped." };
+  }
   serve.set(httpsPort, args.at(-1)!);
   return ok(
     `Available within your tailnet:\n\nhttps://macbook.tail0000.ts.net:${httpsPort}/\n`
@@ -170,10 +174,13 @@ if (whatsNewMode) {
     port: 0,
     fetch(req) {
       const path = new URL(req.url).pathname;
-      if (path.endsWith("/releases/latest"))
+      if (path.endsWith("/releases/latest")) {
         return Response.json({ tag_name: "v0.28.19", body: "" });
+      }
       const m = /\/releases\/tags\/v(\d+\.\d+\.\d+)$/.exec(path);
-      if (!m) return new Response("not found", { status: 404 });
+      if (!m) {
+        return new Response("not found", { status: 404 });
+      }
       return Response.json({
         tag_name: `v${m[1]}`,
         body: `## What's New in v${m[1]}\n\nWhat ${m[1]} brings to the Inbox.\n\n## Install / Update\n`,
@@ -189,8 +196,8 @@ const server = await startInboxServer({
   ...(phonesMode ? { tailscale, pairingProbes } : {}),
   ...(whatsNewMode ? { version: "0.28.19", binaryPath: null } : {}),
 });
-const store = server.store;
-type World = {
+const { store } = server;
+interface World {
   project: string;
   stopped: string;
   waiting: string;
@@ -210,7 +217,7 @@ type World = {
     ids: Record<string, string>;
   };
   news: string[];
-};
+}
 const worlds: World[] = [];
 for (let i = 0; i < count; i++) {
   const root = join(projectsDir, `billing-${i}`);
@@ -270,7 +277,7 @@ for (let i = 0; i < count; i++) {
     body: "Update: the help center builds now.",
     reply_to: picked.id,
   }).message;
-  const question = store.questionsOf(picked.id)[0]!;
+  const question = store.questionsOf(picked.id)[0];
   store.savePicks(picked.id, [
     {
       key: question.key,
@@ -363,7 +370,7 @@ for (let i = 0; i < count; i++) {
     picked: picked.id,
     pickedUpdate: pickedUpdate.id,
     filed: filed.id,
-    attachment: attachments[0]!.id,
+    attachment: attachments[0].id,
     news: withNews
       ? [
           "Search index built",
@@ -392,7 +399,9 @@ void (async () => {
         reply_to?: string;
       };
     };
-    if (!command.send) continue;
+    if (!command.send) {
+      continue;
+    }
     const { project, session, body, reply_to } = command.send;
     const sent = store.sendMessage({
       project_id: project,

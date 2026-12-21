@@ -67,8 +67,9 @@ function createSshFixture(): { repo: string; marker: string; command: string } {
     ["-C", repo, "remote", "add", "origin", "ssh://example.invalid/repository"],
   ]) {
     const result = spawnSync("git", args, { encoding: "utf-8" });
-    if (result.status !== 0)
+    if (result.status !== 0) {
       throw new Error(result.stderr || `git ${args.join(" ")} failed`);
+    }
   }
 
   writeFileSync(
@@ -174,8 +175,9 @@ function createHttpCredentialFixture(remoteUrl: string): {
     ["-C", repo, "remote", "add", "origin", remoteUrl],
   ]) {
     const result = spawnSync("git", args, { encoding: "utf-8" });
-    if (result.status !== 0)
+    if (result.status !== 0) {
       throw new Error(result.stderr || `git ${args.join(" ")} failed`);
+    }
   }
 
   writeFileSync(
@@ -275,7 +277,7 @@ describe.skipIf(process.platform === "win32")(
             GIT_SSH_COMMAND: command,
             SSH_MARKER: marker,
           },
-          timeout: 2_000,
+          timeout: 2000,
         });
         const invocations = readInvocations(marker);
         terminateTransports(invocations);
@@ -298,7 +300,7 @@ describe.skipIf(process.platform === "win32")(
         ).toBe(true);
         expect(result.error).toBeUndefined();
         expect(result.status).toBe(0);
-      }, 5_000);
+      }, 5000);
 
       test(`${fixture.name} timeout kills the Git transport process tree`, async () => {
         const { repo, marker, command } = createSshFixture();
@@ -320,7 +322,7 @@ describe.skipIf(process.platform === "win32")(
             SSH_BEHAVIOR: "hang",
             SSH_MARKER: marker,
           },
-          timeout: 2_000,
+          timeout: 2000,
         });
         const elapsedMs = performance.now() - startedAt;
         const invocations = readInvocations(marker);
@@ -330,14 +332,14 @@ describe.skipIf(process.platform === "win32")(
           expect(invocations.length).toBeGreaterThan(0);
           expect(result.error).toBeUndefined();
           expect(result.status).toBe(0);
-          expect(elapsedMs).toBeLessThan(1_000);
+          expect(elapsedMs).toBeLessThan(1000);
           for (const invocation of invocations) {
             expect(() => process.kill(invocation.pid, 0)).toThrow();
           }
         } finally {
           terminateTransports(invocations);
         }
-      }, 5_000);
+      }, 5000);
 
       test(`${fixture.name} process exit kills a still-hanging Git transport`, async () => {
         // Failure caught (#1553): the parent-side timeout timer is the ONLY
@@ -413,7 +415,7 @@ describe.skipIf(process.platform === "win32")(
             SSH_BEHAVIOR: "record",
             SSH_MARKER: marker,
           },
-          timeout: 2_000,
+          timeout: 2000,
         });
         const invocations = readInvocations(marker);
         terminateTransports(invocations);
@@ -436,7 +438,7 @@ describe.skipIf(process.platform === "win32")(
         ).toBe(true);
         expect(result.error).toBeUndefined();
         expect(result.status).toBe(0);
-      }, 5_000);
+      }, 5000);
 
       test(`${fixture.name} background HTTP(S) auth does not invoke askpass`, async () => {
         const authServer = Bun.serve({
@@ -483,7 +485,7 @@ describe.skipIf(process.platform === "win32")(
         } finally {
           authServer.stop(true);
         }
-      }, 5_000);
+      }, 5000);
     }
   }
 );

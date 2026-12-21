@@ -25,7 +25,9 @@ function samePath(
   a: string | null | undefined,
   b: string | null | undefined
 ): boolean {
-  if (a == null || b == null) return false;
+  if (a == null || b == null) {
+    return false;
+  }
   return normalizeBrowserPath(a) === normalizeBrowserPath(b);
 }
 
@@ -51,10 +53,12 @@ export function useAnnotationJump(
   optionsRef.current = options;
 
   const pendingRef = useRef<{ path: string; id: string } | null>(null);
-  const timersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const clearTimers = () => {
-    for (const timer of timersRef.current) clearTimeout(timer);
+    for (const timer of timersRef.current) {
+      clearTimeout(timer);
+    }
     timersRef.current = [];
   };
 
@@ -73,19 +77,25 @@ export function useAnnotationJump(
       setTimeout(() => {
         // Never committed — drop the request rather than selecting an id that
         // does not exist in whatever document is open now.
-        if (samePath(pendingRef.current?.path, path)) pendingRef.current = null;
+        if (samePath(pendingRef.current?.path, path)) {
+          pendingRef.current = null;
+        }
       }, optionsRef.current.commitTimeoutMs ?? COMMIT_TIMEOUT_MS)
     );
     void Promise.resolve(navigate(path)).catch(() => {
-      if (samePath(pendingRef.current?.path, path)) pendingRef.current = null;
+      if (samePath(pendingRef.current?.path, path)) {
+        pendingRef.current = null;
+      }
     });
   }, []);
 
   // The commit that makes the requested document the open one.
-  const currentPath = options.currentPath;
+  const { currentPath } = options;
   useEffect(() => {
     const pending = pendingRef.current;
-    if (!pending || !samePath(pending.path, currentPath)) return;
+    if (!pending || !samePath(pending.path, currentPath)) {
+      return;
+    }
     pendingRef.current = null;
     clearTimers();
     const delay =
@@ -99,7 +109,9 @@ export function useAnnotationJump(
 
   useEffect(
     () => () => {
-      for (const timer of timersRef.current) clearTimeout(timer);
+      for (const timer of timersRef.current) {
+        clearTimeout(timer);
+      }
       timersRef.current = [];
       pendingRef.current = null;
     },

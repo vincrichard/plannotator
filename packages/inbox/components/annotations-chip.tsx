@@ -2,13 +2,8 @@ import type {
   InboxAnnotationRecord,
   InboxAttachmentState,
 } from "@plannotator/core/inbox-types";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 
 import { annotationOf, recordQuote, recordTag } from "../attachments";
 import { plural } from "../format";
@@ -45,16 +40,24 @@ export function AnnotationsChip({
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     const onDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node))
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
+      }
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape") {
+        return;
+      }
       event.stopPropagation();
-      if (editing) setEditing(null);
-      else setOpen(false);
+      if (editing) {
+        setEditing(null);
+      } else {
+        setOpen(false);
+      }
     };
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey, true);
@@ -65,7 +68,9 @@ export function AnnotationsChip({
   }, [open, editing]);
 
   useEffect(() => {
-    if (records.length === 0) setOpen(false);
+    if (records.length === 0) {
+      setOpen(false);
+    }
   }, [records.length]);
 
   // The list opens from the chip; where that would run past the window's right edge it lines up with the
@@ -86,7 +91,7 @@ export function AnnotationsChip({
       }
       const margin = 8;
       const chipLeft = chip.getBoundingClientRect().left;
-      const width = pop.getBoundingClientRect().width;
+      const { width } = pop.getBoundingClientRect();
       const viewRight = document.documentElement.clientWidth - margin;
       let left = chipLeft;
       if (left + width > viewRight) {
@@ -98,7 +103,9 @@ export function AnnotationsChip({
     };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    return () => {
+      window.removeEventListener("resize", place);
+    };
   }, [open]);
 
   const name = (record: InboxAnnotationRecord) =>
@@ -127,7 +134,9 @@ export function AnnotationsChip({
         data-annotations-chip=""
         aria-expanded={open}
         disabled={count === 0}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => !v);
+        }}
       >
         <Icon name="comment" size={13} />
         {count > 0 ? plural(count, "annotation") : "No annotations"}
@@ -151,7 +160,9 @@ export function AnnotationsChip({
             <button
               type="button"
               className="ib-iconbtn"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+              }}
               aria-label="Close the list"
             >
               <Icon name="x" />
@@ -180,9 +191,9 @@ export function AnnotationsChip({
                     {name(record)}
                     {record.guide
                       ? " (guided review)"
-                      : record.version !== "current"
-                        ? " (sent)"
-                        : ""}
+                      : record.version === "current"
+                        ? ""
+                        : " (sent)"}
                   </button>
                   {tag && <span className="ib-mini">{tag}</span>}
                   {!isEditing && (
@@ -191,12 +202,12 @@ export function AnnotationsChip({
                       <button
                         type="button"
                         className="ib-aa"
-                        onClick={() =>
+                        onClick={() => {
                           setEditing({
                             id: record.id,
                             text: annotation.text ?? "",
-                          })
-                        }
+                          });
+                        }}
                       >
                         Edit
                       </button>
@@ -220,9 +231,9 @@ export function AnnotationsChip({
                       value={editing.text}
                       autoFocus
                       rows={2}
-                      onChange={(event) =>
-                        setEditing({ id: record.id, text: event.target.value })
-                      }
+                      onChange={(event) => {
+                        setEditing({ id: record.id, text: event.target.value });
+                      }}
                       onKeyDown={(event) => {
                         if (
                           event.key === "Enter" &&
@@ -249,7 +260,9 @@ export function AnnotationsChip({
                       <button
                         type="button"
                         className="ib-btn ib-sm ib-ghost"
-                        onClick={() => setEditing(null)}
+                        onClick={() => {
+                          setEditing(null);
+                        }}
                       >
                         Cancel
                       </button>

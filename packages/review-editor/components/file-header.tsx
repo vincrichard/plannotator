@@ -76,7 +76,9 @@ function splitFilePath(filePath: string): { directory: string; name: string } {
 }
 
 function frontEllipsize(text: string, visibleChars: number): string {
-  if (text.length <= visibleChars) return text;
+  if (text.length <= visibleChars) {
+    return text;
+  }
   return `...${text.slice(-visibleChars)}`;
 }
 
@@ -109,7 +111,9 @@ const FileStatusLetter: React.FC<{
 }> = ({ status, oldPath }) => {
   // Match the file tree: only added/deleted/renamed get a badge; modified is
   // bare (the +/- counts already convey that it changed within the file).
-  if (status === "modified") return null;
+  if (status === "modified") {
+    return null;
+  }
   const meta = STATUS_LETTER[status];
   const title =
     status === "renamed" && oldPath ? `Renamed from ${oldPath}` : meta.title;
@@ -129,8 +133,11 @@ function countChanges(patch: string): { additions: number; deletions: number } {
   let additions = 0;
   let deletions = 0;
   for (const line of patch.split("\n")) {
-    if (line[0] === "+" && !line.startsWith("+++")) additions++;
-    else if (line[0] === "-" && !line.startsWith("---")) deletions++;
+    if (line.startsWith("+") && !line.startsWith("+++")) {
+      additions++;
+    } else if (line.startsWith("-") && !line.startsWith("---")) {
+      deletions++;
+    }
   }
   return { additions, deletions };
 }
@@ -186,7 +193,9 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
     : name;
 
   useEffect(() => {
-    if (!headerRef.current || typeof ResizeObserver === "undefined") return;
+    if (!headerRef.current || typeof ResizeObserver === "undefined") {
+      return;
+    }
 
     const node = headerRef.current;
     const observer = new ResizeObserver(([entry]) => {
@@ -194,7 +203,9 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
     });
 
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
   const stageLabel = isVeryTight
@@ -482,7 +493,9 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                if (!editDisabledReason) onEditFile();
+                if (!editDisabledReason) {
+                  onEditFile();
+                }
               }}
               disabled={!!editDisabledReason}
               className={`flex items-center rounded text-xs transition-colors ${isVeryTight ? "px-1.5 py-1" : "gap-1 px-2 py-1"} ${

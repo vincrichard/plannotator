@@ -3,9 +3,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { PRContext, PRMetadata } from "@plannotator/shared/pr-types";
 import type { IDockviewPanelProps } from "dockview-react";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { ReviewStateProvider, type ReviewState } from "../review-state-context";
+import { ReviewStateProvider } from "../review-state-context";
+import type { ReviewState } from "../review-state-context";
 
 const hasDom = typeof document !== "undefined";
 const overviewModule = hasDom
@@ -68,7 +70,7 @@ async function renderOverview(
   } as unknown as ReviewState;
 
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () =>
     root?.render(
@@ -80,11 +82,15 @@ async function renderOverview(
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 describe("ReviewPROverviewPanel responsive composition", () => {
@@ -117,9 +123,9 @@ describe("ReviewPROverviewPanel responsive composition", () => {
         true
       );
 
-      const commentsButton = Array.from(
-        document.querySelectorAll("button")
-      ).find((button) => button.textContent?.includes("Comments · 1"));
+      const commentsButton = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent?.includes("Comments · 1")
+      );
       expect(commentsButton).not.toBeUndefined();
       expect(document.querySelectorAll("section")).toHaveLength(1);
 

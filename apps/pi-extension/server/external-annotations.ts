@@ -17,8 +17,10 @@ import {
   HEARTBEAT_INTERVAL_MS,
   validateReplyTarget,
   validateAnnotationPatch,
-  type StorableAnnotation,
-  type ExternalAnnotationEvent,
+} from "../generated/external-annotation.ts";
+import type {
+  StorableAnnotation,
+  ExternalAnnotationEvent,
 } from "../generated/external-annotation.ts";
 import { json, parseBody } from "./helpers.ts";
 
@@ -60,7 +62,9 @@ export function createExternalAnnotationHandler(mode: "plan" | "review") {
     /** Push annotations directly into the store (bypasses HTTP, reuses same validation). */
     addAnnotations(body: unknown): { ids: string[] } | { error: string } {
       const parsed = transform(body);
-      if ("error" in parsed) return { error: parsed.error };
+      if ("error" in parsed) {
+        return { error: parsed.error };
+      }
       const created = store.add(parsed.annotations);
       return { ids: created.map((a: { id: string }) => a.id) };
     },
@@ -114,7 +118,7 @@ export function createExternalAnnotationHandler(mode: "plan" | "review") {
       if (url.pathname === BASE && req.method === "GET") {
         const since = url.searchParams.get("since");
         if (since !== null) {
-          const sinceVersion = parseInt(since, 10);
+          const sinceVersion = Number.parseInt(since, 10);
           if (!isNaN(sinceVersion) && sinceVersion === store.version) {
             res.writeHead(304);
             res.end();
@@ -186,10 +190,7 @@ export function createExternalAnnotationHandler(mode: "plan" | "review") {
             return true;
           }
         }
-        const updated = store.update(
-          id,
-          patch.fields as Partial<StorableAnnotation>
-        );
+        const updated = store.update(id, patch.fields);
         if (!updated) {
           json(res, { error: "Not found" }, 404);
           return true;

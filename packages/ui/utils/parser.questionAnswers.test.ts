@@ -9,12 +9,11 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import {
-  indexQuestionBlocks,
-  type QuestionAnswer,
-} from "@plannotator/core/question-block";
+import { indexQuestionBlocks } from "@plannotator/core/question-block";
+import type { QuestionAnswer } from "@plannotator/core/question-block";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import {
   exportAnnotationEntry,
   exportAnnotations,

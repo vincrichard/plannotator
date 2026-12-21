@@ -190,32 +190,50 @@ export function describeVimSelectionAction(
   context: VimSelectionHudContext
 ): string {
   switch (actionId) {
-    case "moveDown":
-      if (context === "inline") return "Next semantic sibling";
-      if (context === "text" || context === "visual") return "Next line";
-      if (context === "visual-block") return "Extend to next block";
+    case "moveDown": {
+      if (context === "inline") {
+        return "Next semantic sibling";
+      }
+      if (context === "text" || context === "visual") {
+        return "Next line";
+      }
+      if (context === "visual-block") {
+        return "Extend to next block";
+      }
       return "Next block";
-    case "moveUp":
-      if (context === "inline") return "Previous semantic sibling";
-      if (context === "text" || context === "visual") return "Previous line";
-      if (context === "visual-block") return "Extend to previous block";
+    }
+    case "moveUp": {
+      if (context === "inline") {
+        return "Previous semantic sibling";
+      }
+      if (context === "text" || context === "visual") {
+        return "Previous line";
+      }
+      if (context === "visual-block") {
+        return "Extend to previous block";
+      }
       return "Previous block";
-    case "moveOut":
+    }
+    case "moveOut": {
       return context === "text" || context === "visual"
         ? "Move left one character"
         : "Move to containing target";
-    case "refine":
+    }
+    case "refine": {
       return context === "text" || context === "visual"
         ? "Move right one character"
         : "Refine into child or text";
-    case "visual":
+    }
+    case "visual": {
       return context === "visual"
         ? "Return to Normal mode"
         : "Start Visual selection";
-    case "visualBlock":
+    }
+    case "visualBlock": {
       return context === "visual-block"
         ? "Return to block navigation"
         : "Select the whole block";
+    }
     case "documentStart":
     case "documentEnd":
     case "wordForward":
@@ -234,8 +252,9 @@ export function describeVimSelectionAction(
     case "label":
     case "copy":
     case "cancel":
-    case "help":
+    case "help": {
       return vimSelectionShortcuts.shortcuts[actionId].description;
+    }
   }
 }
 
@@ -245,7 +264,7 @@ export function isVimSelectionActionId(
 ): value is VimSelectionActionId {
   return (
     typeof value === "string" &&
-    Object.prototype.hasOwnProperty.call(vimSelectionShortcuts.shortcuts, value)
+    Object.hasOwn(vimSelectionShortcuts.shortcuts, value)
   );
 }
 

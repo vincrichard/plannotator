@@ -469,16 +469,16 @@ const description =
         const modal = document.querySelector('[data-demo-modal]');
         const video = modal?.querySelector('video');
         const openDemo = () => {
-          if (!modal) return;
+          if (!modal) {return;}
           modal.hidden = false;
           document.body.style.overflow = 'hidden';
-          if (video) video.play().catch(() => {});
+          if (video) {video.play().catch(() => {});}
         };
         const closeDemo = () => {
-          if (!modal) return;
+          if (!modal) {return;}
           modal.hidden = true;
           document.body.style.overflow = '';
-          if (video) video.pause();
+          if (video) {video.pause();}
         };
         document.querySelectorAll('[data-open-demo]').forEach((b) => b.addEventListener('click', openDemo));
         document.querySelectorAll('[data-close-demo]').forEach((b) => b.addEventListener('click', closeDemo));
@@ -488,14 +488,14 @@ const description =
         const lbImg = lb?.querySelector('.cr-lightbox-img');
         const lbVideo = lb?.querySelector('.cr-lightbox-video');
         const openLightbox = (src, alt, isVideo) => {
-          if (!lb) return;
+          if (!lb) {return;}
           if (isVideo && lbVideo) {
             lbImg.hidden = true;
             lbVideo.hidden = false;
             lbVideo.src = src;
             lbVideo.play().catch(() => {});
           } else if (lbImg) {
-            if (lbVideo) lbVideo.hidden = true;
+            if (lbVideo) {lbVideo.hidden = true;}
             lbImg.hidden = false;
             lbImg.src = src;
             lbImg.alt = alt || '';
@@ -504,10 +504,10 @@ const description =
           document.body.style.overflow = 'hidden';
         };
         const closeLightbox = () => {
-          if (!lb) return;
+          if (!lb) {return;}
           lb.hidden = true;
           document.body.style.overflow = '';
-          if (lbImg) lbImg.removeAttribute('src');
+          if (lbImg) {lbImg.removeAttribute('src');}
           if (lbVideo) { lbVideo.pause(); lbVideo.removeAttribute('src'); }
         };
         document.querySelectorAll('[data-lightbox]').forEach((b) =>
@@ -522,9 +522,9 @@ const description =
         document.querySelectorAll('[data-close-lightbox]').forEach((b) => b.addEventListener('click', closeLightbox));
 
         document.addEventListener('keydown', (e) => {
-          if (e.key !== 'Escape') return;
-          if (modal && !modal.hidden) closeDemo();
-          if (lb && !lb.hidden) closeLightbox();
+          if (e.key !== 'Escape') {return;}
+          if (modal && !modal.hidden) {closeDemo();}
+          if (lb && !lb.hidden) {closeLightbox();}
         });
       })();
     </script>

@@ -1,8 +1,7 @@
-import { FileDiff, processFile, type FileDiffMetadata } from "@pierre/diffs";
-import {
-  methodRanges,
-  type MethodRange,
-} from "@plannotator/ui/utils/method-ranges";
+import { FileDiff, processFile } from "@pierre/diffs";
+import type { FileDiffMetadata } from "@pierre/diffs";
+import { methodRanges } from "@plannotator/ui/utils/method-ranges";
+import type { MethodRange } from "@plannotator/ui/utils/method-ranges";
 
 type Side = "additions" | "deletions";
 interface MethodContext extends MethodRange {
@@ -21,7 +20,9 @@ export function changedMethods(
   side: Side,
   includeContext = false
 ): MethodContext[] {
-  if (diff.isPartial) return [];
+  if (diff.isPartial) {
+    return [];
+  }
   const lines = side === "additions" ? diff.additionLines : diff.deletionLines;
   const methods = methodRanges(
     side === "deletions" ? (diff.prevName ?? diff.name) : diff.name,
@@ -30,7 +31,9 @@ export function changedMethods(
   const found = new Map<MethodRange, number>();
   diff.hunks.forEach((hunk, hunkIndex) => {
     for (const segment of hunk.hunkContent) {
-      if (segment.type !== "change" && !includeContext) continue;
+      if (segment.type !== "change" && !includeContext) {
+        continue;
+      }
       const start =
         side === "additions"
           ? segment.additionLineIndex
@@ -45,7 +48,9 @@ export function changedMethods(
         const method = methods
           .filter((method) => method.start <= line && method.end >= line)
           .sort((a, b) => a.end - a.start - (b.end - b.start))[0];
-        if (method && !found.has(method)) found.set(method, hunkIndex);
+        if (method && !found.has(method)) {
+          found.set(method, hunkIndex);
+        }
       }
     }
   });
@@ -63,11 +68,11 @@ export function methodExpansions(
   method: MethodRange
 ) {
   const lines = side === "additions" ? diff.additionLines : diff.deletionLines;
-  const gaps: Array<{
+  const gaps: {
     index: number;
     direction: "up" | "down" | "both";
     count: number;
-  }> = [];
+  }[] = [];
   let start = 1;
   for (let index = 0; index <= diff.hunks.length; index++) {
     const hunk = diff.hunks[index];
@@ -77,17 +82,19 @@ export function methodExpansions(
         : hunk.deletionStart
       : lines.length + 1;
     const end = next - 1;
-    const from = Math.max(start, method.start),
-      to = Math.min(end, method.end);
-    if (from <= to)
+    const from = Math.max(start, method.start);
+    const to = Math.min(end, method.end);
+    if (from <= to) {
       gaps.push({
         index,
         direction: from > start ? "down" : to < end ? "up" : "both",
         count: to - from + 1,
       });
-    if (hunk)
+    }
+    if (hunk) {
       start =
         next + (side === "additions" ? hunk.additionCount : hunk.deletionCount);
+    }
   }
   return gaps;
 }
@@ -102,11 +109,14 @@ export function decorateMethodContext(
     !(instance instanceof FileDiff) ||
     !instance.fileDiff ||
     instance.fileDiff.isPartial
-  )
+  ) {
     return;
+  }
   const diff = instance.fileDiff;
   const root = node.shadowRoot;
-  if (!root) return;
+  if (!root) {
+    return;
+  }
   const separators = [
     ...root.querySelectorAll<HTMLElement>(
       "[data-separator][data-expand-index]"
@@ -116,7 +126,9 @@ export function decorateMethodContext(
       separator.closest("[data-gutter]") &&
       !separator.closest("[data-additions]")
   );
-  if (!separators.length) return;
+  if (!separators.length) {
+    return;
+  }
   let contexts = cache.get(diff);
   if (!contexts) {
     contexts = {
@@ -130,8 +142,9 @@ export function decorateMethodContext(
     shown = { diff, methods: new Set() };
     expanded.set(instance, shown);
   }
-  for (const control of root.querySelectorAll("[data-expand-method]"))
+  for (const control of root.querySelectorAll("[data-expand-method]")) {
     control.remove();
+  }
   // Split views put the shared expansion controls in the old gutter; prefer new method names.
   const candidates = [
     ...contexts.additions,
@@ -144,8 +157,10 @@ export function decorateMethodContext(
   ];
   for (const separator of separators) {
     for (const method of candidates) {
-      const side = method.side;
-      if (shown.methods.has(method)) continue;
+      const { side } = method;
+      if (shown.methods.has(method)) {
+        continue;
+      }
       const hunk = diff.hunks[method.hunkIndex];
       const start =
         side === "additions" ? hunk.additionStart : hunk.deletionStart;
@@ -160,7 +175,9 @@ export function decorateMethodContext(
             (separator) => Number(separator.dataset.expandIndex) === gap.index
           )
       );
-      if (Number(separator.dataset.expandIndex) !== firstGap?.index) continue;
+      if (Number(separator.dataset.expandIndex) !== firstGap?.index) {
+        continue;
+      }
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.expandMethod = method.name;
@@ -171,8 +188,9 @@ export function decorateMethodContext(
       button.onclick = (event) => {
         event.stopPropagation();
         shown.methods.add(method);
-        for (const gap of gaps)
+        for (const gap of gaps) {
           instance.expandHunk(gap.index, gap.direction, gap.count);
+        }
       };
       separator.querySelector("[data-separator-content]")?.append(button);
     }
@@ -206,16 +224,24 @@ export function decorateFocusedContext(
     ?.querySelectorAll(
       "[data-separator] [data-expand-button]:not([data-focused-expansion])"
     )
-    .forEach((button) => button.remove());
+    .forEach((button) => {
+      button.remove();
+    });
   root
     ?.querySelectorAll("[data-separator][data-expand-index]")
-    .forEach((row) => row.removeAttribute("data-expand-index"));
-  if (!separator || !hunk) return;
+    .forEach((row) => {
+      row.removeAttribute("data-expand-index");
+    });
+  if (!separator || !hunk) {
+    return;
+  }
   // Added files have no old column; Pierre hides the duplicate new-column controls.
-  if (excerpt.type === "new") separator.style.display = "flex";
-  separator
-    .querySelectorAll("[data-focused-expansion]")
-    .forEach((button) => button.remove());
+  if (excerpt.type === "new") {
+    separator.style.display = "flex";
+  }
+  separator.querySelectorAll("[data-focused-expansion]").forEach((button) => {
+    button.remove();
+  });
   const side = hunk.additionCount ? "additions" : "deletions";
   const start = side === "additions" ? hunk.additionStart : hunk.deletionStart;
   const end =
@@ -226,8 +252,11 @@ export function decorateFocusedContext(
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.focusedExpansion = "";
-    if (method) button.dataset.expandMethod = method;
-    else button.dataset.expandButton = "";
+    if (method) {
+      button.dataset.expandMethod = method;
+    } else {
+      button.dataset.expandButton = "";
+    }
     button.textContent = method ? `Expand ${method}` : "↑";
     button.title = label;
     button.setAttribute("aria-label", label);
@@ -239,12 +268,13 @@ export function decorateFocusedContext(
     };
     separator.append(button);
   };
-  if (start > 1)
+  if (start > 1) {
     add("Show previous 20 lines", {
       side,
       start: Math.max(1, start - 20),
       end: start - 1,
     });
+  }
   const lines = side === "additions" ? full.additionLines : full.deletionLines;
   const method = methodRanges(
     side === "deletions" ? (full.prevName ?? full.name) : full.name,
@@ -252,15 +282,19 @@ export function decorateFocusedContext(
   )
     .filter((method) => method.start <= end && method.end >= start)
     .sort((a, b) => a.end - a.start - (b.end - b.start))[0];
-  if (method)
+  if (method) {
     add(
       `Show the entire ${method.name} method, lines ${method.start}–${method.end}`,
       { ...method, side },
       method.name
     );
+  }
 }
 
-type SourceFile = { name: string; contents: string };
+interface SourceFile {
+  name: string;
+  contents: string;
+}
 
 /**
  * A cropped excerpt tokenized alone can start inside a docstring or block comment, so the rest
@@ -276,34 +310,42 @@ export function excerptWithSource(
     ...excerptPatch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm),
   ];
   const last = hunks.at(-1);
-  if (!last) return undefined;
+  if (!last) {
+    return undefined;
+  }
   // Each excerpt would tokenize and retain the entire prefix on BOTH sides.
   // Deep blocks already have a highlighted patch. Keep it and leave the full
   // source available for the guide's separate context expansion controls.
-  if (Math.max(Number(last[1]), Number(last[3])) > 512) return undefined;
+  if (Math.max(Number(last[1]), Number(last[3])) > 512) {
+    return undefined;
+  }
   // Pierre takes everything outside the excerpt's hunks as unchanged. A change the excerpt leaves out breaks that:
   // the sides are out of step by the lines it added or removed, and rendering throws. Keep the excerpt's own highlighting.
-  let oldDone = 0,
-    newDone = 0;
+  let newDone = 0;
+  let oldDone = 0;
   for (const [, oldStart, oldCount = "1", newStart, newCount = "1"] of hunks) {
     // A side with no lines is addressed by the line before it.
-    const oldFirst = Number(oldStart) + (oldCount === "0" ? 1 : 0),
-      newFirst = Number(newStart) + (newCount === "0" ? 1 : 0);
-    if (oldFirst - oldDone !== newFirst - newDone) return undefined;
+    const oldFirst = Number(oldStart) + (oldCount === "0" ? 1 : 0);
+    const newFirst = Number(newStart) + (newCount === "0" ? 1 : 0);
+    if (oldFirst - oldDone !== newFirst - newDone) {
+      return undefined;
+    }
     oldDone = oldFirst + Number(oldCount) - 1;
     newDone = newFirst + Number(newCount) - 1;
   }
   const end = (start: string, count = "1") =>
     Math.max(Number(start), Number(start) + Number(count) - 1);
   const head = (file: SourceFile | undefined, lines: number) => {
-    if (!file) return undefined;
+    if (!file) {
+      return;
+    }
     const parts = file.contents.split("\n");
     const total = file.contents.endsWith("\n")
       ? parts.length - 1
       : parts.length;
     return lines >= total
       ? file
-      : { ...file, contents: parts.slice(0, lines).join("\n") + "\n" };
+      : { ...file, contents: `${parts.slice(0, lines).join("\n")}\n` };
   };
   try {
     const diff = processFile(excerptPatch, {
@@ -324,21 +366,21 @@ export function extendFocusedPatch(
   range: ContextExpansion
 ) {
   // seg: the change segment a row belongs to, so a slice never splits a modification's - and + rows.
-  const rows: Array<{
+  const rows: {
     text: string;
     old?: number;
     new?: number;
     oldBefore: number;
     newBefore: number;
     seg?: number;
-  }> = [];
-  let o = 0,
-    n = 0,
-    seg = 0;
+  }[] = [];
+  let n = 0;
+  let o = 0;
+  let seg = 0;
   const strip = (line: string) =>
     line.endsWith("\n") ? line.slice(0, -1) : line;
   const context = (oldEnd: number) => {
-    while (o < oldEnd)
+    while (o < oldEnd) {
       rows.push({
         text: ` ${strip(full.additionLines[n])}`,
         oldBefore: o,
@@ -346,6 +388,7 @@ export function extendFocusedPatch(
         old: ++o,
         new: ++n,
       });
+    }
   };
   for (const hunk of full.hunks) {
     for (const segment of hunk.hunkContent) {
@@ -356,7 +399,7 @@ export function extendFocusedPatch(
       }
       // Only a modification (both - and + rows) must stay whole; pure adds/removes slice freely.
       const s = segment.deletions && segment.additions ? ++seg : undefined;
-      for (let i = 0; i < segment.deletions; i++)
+      for (let i = 0; i < segment.deletions; i++) {
         rows.push({
           text: `-${strip(full.deletionLines[o])}`,
           oldBefore: o,
@@ -364,7 +407,8 @@ export function extendFocusedPatch(
           old: ++o,
           seg: s,
         });
-      for (let i = 0; i < segment.additions; i++)
+      }
+      for (let i = 0; i < segment.additions; i++) {
         rows.push({
           text: `+${strip(full.additionLines[n])}`,
           oldBefore: o,
@@ -372,11 +416,12 @@ export function extendFocusedPatch(
           new: ++n,
           seg: s,
         });
+      }
     }
   }
   context(full.deletionLines.length);
-  const first = excerpt.hunks[0],
-    last = excerpt.hunks.at(-1)!;
+  const first = excerpt.hunks[0];
+  const last = excerpt.hunks.at(-1)!;
   const within = (line: number | undefined, start: number, end: number) =>
     line !== undefined && line >= start && line <= end;
   const wanted = (row: (typeof rows)[number]) =>
@@ -396,20 +441,22 @@ export function extendFocusedPatch(
       last.additionStart + last.additionCount - 1
     );
   const hits = rows.flatMap((row, index) => (wanted(row) ? [index] : []));
-  let from = hits[0],
-    to = hits.at(-1)!;
+  let from = hits[0];
+  let to = hits.at(-1)!;
   while (
     from > 0 &&
     rows[from].seg !== undefined &&
     rows[from - 1].seg === rows[from].seg
-  )
+  ) {
     from--;
+  }
   while (
     to < rows.length - 1 &&
     rows[to].seg !== undefined &&
     rows[to + 1].seg === rows[to].seg
-  )
+  ) {
     to++;
+  }
   const slice = rows.slice(from, to + 1);
   const oldCount = slice.filter((row) => row.old !== undefined).length;
   const newCount = slice.filter((row) => row.new !== undefined).length;
@@ -420,7 +467,7 @@ export function extendFocusedPatch(
   const patch = `${header}@@ -${slice[0].oldBefore + (oldCount ? 1 : 0)},${oldCount} +${slice[0].newBefore + (newCount ? 1 : 0)},${newCount} @@\n${slice.map((row) => row.text).join("\n")}\n`;
   return {
     patch,
-    additions: slice.filter((row) => row.text[0] === "+").length,
-    deletions: slice.filter((row) => row.text[0] === "-").length,
+    additions: slice.filter((row) => row.text.startsWith("+")).length,
+    deletions: slice.filter((row) => row.text.startsWith("-")).length,
   };
 }

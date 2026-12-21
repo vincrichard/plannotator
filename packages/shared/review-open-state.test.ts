@@ -164,7 +164,7 @@ describe("resolveReviewOpenState", () => {
       input({ parsed: { diffType: "merge-base" } })
     );
     expect(state).toEqual({
-      requestedDiffType: "merge-base" as DiffType,
+      requestedDiffType: "merge-base",
       notices: [],
     });
   });

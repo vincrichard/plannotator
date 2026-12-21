@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { Settings } from "./settings";
 
@@ -18,10 +19,10 @@ let root: Root | null = null;
 
 async function openDisplayTab(isCompactTouchLayout: boolean): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(
+    root.render(
       <Settings
         taterMode={false}
         onTaterModeChange={() => {}}
@@ -32,17 +33,19 @@ async function openDisplayTab(isCompactTouchLayout: boolean): Promise<void> {
     );
   });
 
-  const displayTab = Array.from(
-    document.querySelectorAll<HTMLButtonElement>("button")
-  ).find((button) => button.textContent?.trim() === "Editor");
-  if (!displayTab) throw new Error("review display tab did not render");
-  await act(async () => displayTab.click());
+  const displayTab = [
+    ...document.querySelectorAll<HTMLButtonElement>("button"),
+  ].find((button) => button.textContent?.trim() === "Editor");
+  if (!displayTab) {
+    throw new Error("review display tab did not render");
+  }
+  await act(async () => {
+    displayTab.click();
+  });
 }
 
 function styleControlButtons(): HTMLButtonElement[] {
-  return Array.from(
-    document.querySelectorAll<HTMLButtonElement>("button")
-  ).filter(
+  return [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
     (button) =>
       button.textContent?.trim() === "Split" ||
       button.textContent?.trim() === "Unified"
@@ -50,11 +53,17 @@ function styleControlButtons(): HTMLButtonElement[] {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe.if(hasDom)("review Display tab diff style", () => {

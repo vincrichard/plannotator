@@ -26,7 +26,8 @@ import {
 } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
 import type { Block } from "../types";
@@ -40,17 +41,21 @@ import {
 // template parse for these tests (the scrub still runs).
 let restoreParser: (() => void) | null = null;
 beforeAll(() => {
-  if (hasDom) restoreParser = installInertDiagramSvgParser();
+  if (hasDom) {
+    restoreParser = installInertDiagramSvgParser();
+  }
 });
-afterAll(() => restoreParser?.());
+afterAll(() => {
+  restoreParser?.();
+});
 import {
   getMathRenderer,
   getMathRendererSource,
   resetMathRenderer,
   setMathRenderer,
   setMathRendererLoader,
-  type MathRenderer,
 } from "../utils/math";
+import type { MathRenderer } from "../utils/math";
 
 const hasDom = typeof document !== "undefined";
 const RETRY_DELAY_MS = 10;
@@ -90,7 +95,9 @@ let host: HTMLElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root.unmount();
+    });
     root = null;
   }
   host?.remove();
@@ -101,10 +108,10 @@ afterEach(async () => {
 
 async function mount(element: React.ReactElement): Promise<HTMLElement> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(element);
+    root.render(element);
   });
   return host;
 }
@@ -135,10 +142,11 @@ function flakyLoader<T>(
 const cases = [
   {
     name: "Mermaid",
-    install: (loader: () => Promise<unknown>) =>
+    install: (loader: () => Promise<unknown>) => {
       __setMermaidRuntimeLoaderForTests(loader as never, {
         retryDelayMs: RETRY_DELAY_MS,
-      }),
+      });
+    },
     runtime: fakeMermaid,
     element: <MermaidBlock block={mermaidBlock} />,
     source: mermaidBlock.content,
@@ -146,8 +154,9 @@ const cases = [
   },
   {
     name: "Graphviz",
-    install: (loader: () => Promise<unknown>) =>
-      __setVizLoaderForTests(loader as never, { retryDelayMs: RETRY_DELAY_MS }),
+    install: (loader: () => Promise<unknown>) => {
+      __setVizLoaderForTests(loader as never, { retryDelayMs: RETRY_DELAY_MS });
+    },
     runtime: fakeViz,
     element: <GraphvizBlock block={dotBlock} />,
     source: dotBlock.content,
@@ -169,7 +178,9 @@ describe("Mermaid pending state", () => {
       __setMermaidRuntimeLoaderForTests(
         () =>
           new Promise((resolve) => {
-            release = () => resolve(fakeMermaid);
+            release = () => {
+              resolve(fakeMermaid);
+            };
           }),
         { retryDelayMs: RETRY_DELAY_MS }
       );
@@ -183,7 +194,7 @@ describe("Mermaid pending state", () => {
       expect(el.innerHTML).not.toContain('data-sentinel="diagram"');
 
       await act(async () => {
-        release!();
+        release();
       });
       await settle(RETRY_DELAY_MS * 3);
 
@@ -239,7 +250,7 @@ describe.each(cases)(
 
         healthy = true;
         await act(async () => {
-          retry!.click();
+          retry.click();
         });
         await settle(RETRY_DELAY_MS * 5);
 
@@ -270,8 +281,8 @@ describe.each(cases)(
           </>
         );
         await settle(RETRY_DELAY_MS * 5);
-        const a = el.querySelector("#a")!;
-        const b = el.querySelector("#b")!;
+        const a = el.querySelector("#a");
+        const b = el.querySelector("#b");
         expect(a.textContent).toContain(errorTitle);
         expect(b.textContent).toContain(errorTitle);
 
@@ -281,7 +292,7 @@ describe.each(cases)(
           'button[title="Retry loading the diagram renderer"]'
         );
         await act(async () => {
-          retry!.click();
+          retry.click();
         });
         await settle(RETRY_DELAY_MS * 5);
 
@@ -337,7 +348,9 @@ describe("Mermaid math labels warm the math slot", () => {
   afterEach(() => {
     resetMathRenderer();
     setMathRendererLoader(null);
-    if (savedRenderer) setMathRenderer(savedRenderer, savedSource ?? "host");
+    if (savedRenderer) {
+      setMathRenderer(savedRenderer, savedSource ?? "host");
+    }
   });
 
   test.skipIf(!hasDom)(

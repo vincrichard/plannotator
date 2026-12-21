@@ -59,14 +59,18 @@ export function findClosestSubcommand(
   hidden: ReadonlySet<string> = HIDDEN_SUBCOMMANDS
 ): string | null {
   const normalized = token.toLowerCase();
-  if (!normalized) return null;
+  if (!normalized) {
+    return null;
+  }
   const candidates = suggestableSubcommands(hidden);
 
   if (normalized.length >= 3) {
     const prefixMatch = candidates.find((candidate) =>
       candidate.startsWith(normalized)
     );
-    if (prefixMatch) return prefixMatch;
+    if (prefixMatch) {
+      return prefixMatch;
+    }
   }
 
   const tolerance = normalized.length <= 4 ? 1 : normalized.length <= 8 ? 2 : 3;
@@ -74,7 +78,9 @@ export function findClosestSubcommand(
   let closestDistance = Infinity;
 
   for (const candidate of candidates) {
-    if (Math.abs(normalized.length - candidate.length) > tolerance) continue;
+    if (Math.abs(normalized.length - candidate.length) > tolerance) {
+      continue;
+    }
 
     const distance = levenshteinDistance(normalized, candidate);
     if (distance <= tolerance && distance < closestDistance) {
@@ -88,7 +94,9 @@ export function findClosestSubcommand(
 
 export function findUnknownSubcommand(args: readonly string[]): string | null {
   const first = args[0];
-  if (!first || first.startsWith("-")) return null;
+  if (!first || first.startsWith("-")) {
+    return null;
+  }
   return KNOWN_SUBCOMMANDS.has(first) ? null : first;
 }
 
@@ -104,7 +112,9 @@ export function formatUnknownSubcommandError(subcommand: string): string {
 
 export function exitOnUnknownSubcommand(args: readonly string[]): void {
   const unknownSubcommand = findUnknownSubcommand(args);
-  if (!unknownSubcommand) return;
+  if (!unknownSubcommand) {
+    return;
+  }
 
   console.error(formatUnknownSubcommandError(unknownSubcommand));
   process.exit(1);

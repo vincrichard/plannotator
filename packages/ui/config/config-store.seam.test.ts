@@ -22,8 +22,8 @@ import { configStore } from "./index";
 
 // Capture real storage functions at import time (before configure.test.ts's
 // mock.module('./utils/storage', ...) replaces them with no-op spies).
-const setStorageBackend = storageModule.setStorageBackend;
-const resetStorageBackend = storageModule.resetStorageBackend;
+const { setStorageBackend } = storageModule;
+const { resetStorageBackend } = storageModule;
 
 afterEach(() => {
   configStore.resetServerSync();
@@ -35,7 +35,7 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 describe("configStore.setServerSync seam", () => {
   it("routes server write-back through the installed sync fn", async () => {
-    const synced: Array<Record<string, unknown>> = [];
+    const synced: Record<string, unknown>[] = [];
     const fakeSync = (payload: Record<string, unknown>) => {
       synced.push(payload);
     };

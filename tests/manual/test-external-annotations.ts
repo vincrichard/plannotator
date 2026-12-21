@@ -184,14 +184,14 @@ async function post(port: number, body: object) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  return res.json();
+  return await res.json();
 }
 
 async function del(port: number, params: string) {
   const res = await fetch(`http://localhost:${port}${BASE}?${params}`, {
     method: "DELETE",
   });
-  return res.json();
+  return await res.json();
 }
 
 function log(msg: string) {

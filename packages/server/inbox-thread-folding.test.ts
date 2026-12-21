@@ -25,17 +25,23 @@ import {
 } from "@modelcontextprotocol/client";
 import type { InboxThread } from "@plannotator/core/inbox-types";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 async function world() {
@@ -71,7 +77,9 @@ async function call(
     content: { text: string }[];
     structuredContent: Record<string, any>;
   };
-  if (result.isError) throw new Error(result.content[0]!.text);
+  if (result.isError) {
+    throw new TypeError(result.content[0].text);
+  }
   return result.structuredContent;
 }
 
@@ -115,13 +123,13 @@ test("the window's thread carries each message's seq: the event-log seq it was s
     first.cursor,
     second.cursor,
   ]);
-  expect(thread.messages[1]!.seq!).toBeGreaterThan(thread.messages[0]!.seq!);
+  expect(thread.messages[1].seq!).toBeGreaterThan(thread.messages[0].seq!);
   // A later write to the root (a look) does not change the root's seq: it is the first line's.
   expect(
     (await post(server, `/api/inbox/threads/${first.thread_id}/seen`, {}))
       .status
   ).toBe(200);
-  expect((await windowThread(server, first.thread_id)).messages[0]!.seq).toBe(
+  expect((await windowThread(server, first.thread_id)).messages[0].seq).toBe(
     first.cursor
   );
 });
@@ -151,7 +159,7 @@ test("read before the look, the payload tells which agent messages are new; afte
   });
 
   const before = await windowThread(server, first.thread_id);
-  const root = before.messages[0]!;
+  const root = before.messages[0];
   const lastPerson = before.messages
     .filter((m) => m.author.kind === "person")
     .at(-1)!;
@@ -166,12 +174,11 @@ test("read before the look, the payload tells which agent messages are new; afte
       .status
   ).toBe(200);
   const after = await windowThread(server, first.thread_id);
-  expect(after.messages[0]!.person_seen_seq).toBe(later.cursor);
+  expect(after.messages[0].person_seen_seq).toBe(later.cursor);
   expect(
     after.messages.filter(
       (m) =>
-        m.author.kind === "agent" &&
-        m.seq! > after.messages[0]!.person_seen_seq!
+        m.author.kind === "agent" && m.seq! > after.messages[0].person_seen_seq!
     )
   ).toEqual([]);
 });
@@ -221,9 +228,9 @@ test("a person's reply says how many annotations it carried; an agent message ca
   expect(plain.status).toBe(200);
   const thread = await windowThread(server, sent.thread_id);
   const [agentMessage, notes, words] = thread.messages;
-  expect("sent_annotations" in agentMessage!).toBe(false);
-  expect(notes!.sent_annotations).toBe(2);
-  expect(words!.sent_annotations).toBe(0);
+  expect("sent_annotations" in agentMessage).toBe(false);
+  expect(notes.sent_annotations).toBe(2);
+  expect(words.sent_annotations).toBe(0);
 });
 
 test("the MCP tools return the thread unchanged: no seq, no sent_annotations", async () => {

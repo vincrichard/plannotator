@@ -33,7 +33,8 @@ import {
 } from "@plannotator/shared/inbox/connection";
 import { InboxStore } from "@plannotator/shared/inbox/store";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { createInboxMcpServer } from "./inbox-mcp";
 import {
   createInboxLiveSessions,
@@ -45,10 +46,15 @@ const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 async function setup() {
@@ -194,7 +200,7 @@ describe("a reply to another session when the asking one has ended", () => {
       redirected_from: "Claude Code",
     });
 
-    const lines = inboxWakeText(commands[0]!).split("\n");
+    const lines = inboxWakeText(commands[0]).split("\n");
     expect(lines[1]).toBe(INBOX_WAKE_INSTRUCTION);
     expect(lines[2]).toBe(inboxRedirectedLine("Claude Code", sent.id));
     expect(lines[2]).toBe(
@@ -265,7 +271,7 @@ describe("a reply to another session when the asking one has ended", () => {
     const { server, client, project } = await setup();
     const asked = await agentSends(client, project, "ses-asker", QUESTION);
     const before = await thread(server, asked.thread_id);
-    const questionKey = before.messages[0]!.questions![0]!.key;
+    const questionKey = before.messages[0].questions![0].key;
 
     // Never polled: not live.
     const refused = await reply(server, asked.message_id, {
@@ -292,7 +298,7 @@ describe("a reply to another session when the asking one has ended", () => {
     );
     const after = await thread(server, asked.thread_id);
     expect(after.messages).toHaveLength(before.messages.length);
-    expect(after.messages[0]!.questions![0]).toMatchObject({
+    expect(after.messages[0].questions![0]).toMatchObject({
       state: "open",
       answer: null,
     });
@@ -346,8 +352,8 @@ describe("a reply to another session when the asking one has ended", () => {
     expect(response.status).toBe(200);
     const commands = await poll(server, "ses-asker", project);
     expect(commands).toHaveLength(1);
-    expect(commands[0]!.redirected_from).toBeUndefined();
-    expect(inboxWakeText(commands[0]!)).not.toContain("has ended");
+    expect(commands[0].redirected_from).toBeUndefined();
+    expect(inboxWakeText(commands[0])).not.toContain("has ended");
   });
 
   test("`to` on an unknown message is 404, and on a resolved thread the thread's own refusal, never session_not_live", async () => {
@@ -406,7 +412,7 @@ describe("a reply to another session when the asking one has ended", () => {
       ).status
     ).toBe(200);
     const [command] = await poll(server, "ses-taker", project);
-    expect(command!.redirected_from).toBe("Claude Code");
+    expect(command.redirected_from).toBe("Claude Code");
     const long = inboxWakeText({
       id: "msg_x",
       subject: "s",
@@ -447,7 +453,7 @@ describe("a reply to another session when the asking one has ended", () => {
       wakes: true,
     });
     expect(
-      (await thread(server, plain.thread_id)).messages[0]!.wakes
+      (await thread(server, plain.thread_id)).messages[0].wakes
     ).toBeUndefined();
   });
 
@@ -585,8 +591,9 @@ describe("the Pi and OpenCode wake (agent-link) for a redirected reply", () => {
         let i = 0;
         i < 100 && !(await live()).some((s) => s.session === "ses-pi");
         i++
-      )
+      ) {
         await Bun.sleep(50);
+      }
       const response = await reply(server, asked.message_id, {
         idempotency_key: "k1",
         words: "Go with backoff.",
@@ -596,21 +603,24 @@ describe("the Pi and OpenCode wake (agent-link) for a redirected reply", () => {
       const sent = (
         (await response.json()) as { reply: { id: string; body: string } }
       ).reply;
-      for (let i = 0; i < 200 && delivered.length === 0; i++)
+      for (let i = 0; i < 200 && delivered.length === 0; i++) {
         await Bun.sleep(50);
+      }
       expect(delivered).toHaveLength(1);
-      expect(delivered[0]!.id).toBe(sent.id);
-      const lines = delivered[0]!.text.split("\n");
+      expect(delivered[0].id).toBe(sent.id);
+      const lines = delivered[0].text.split("\n");
       expect(lines[1]).toBe(INBOX_WAKE_INSTRUCTION);
       expect(lines[2]).toBe(inboxRedirectedLine("Claude Code", sent.id));
-      expect(delivered[0]!.text.endsWith(`\n\n${sent.body}`)).toBe(true);
+      expect(delivered[0].text.endsWith(`\n\n${sent.body}`)).toBe(true);
       let delivery: unknown = null;
       for (let i = 0; i < 100 && !delivery; i++) {
         delivery =
           (await thread(server, asked.thread_id)).messages.find(
             (m) => m.id === sent.id
           )?.delivery ?? null;
-        if (!delivery) await Bun.sleep(50);
+        if (!delivery) {
+          await Bun.sleep(50);
+        }
       }
       expect(delivery).toMatchObject({ host: "pi", session: "ses-pi" });
       await Bun.sleep(300);

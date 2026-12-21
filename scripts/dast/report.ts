@@ -1,31 +1,31 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
-type ZapAlert = {
+interface ZapAlert {
   pluginid?: string;
   alertRef?: string;
   alert?: string;
   riskdesc?: string;
   instances?: unknown[];
-};
+}
 
-type ZapSite = {
+interface ZapSite {
   "@name"?: string;
   "@host"?: string;
   alerts?: ZapAlert[];
-};
+}
 
-type ZapReport = {
+interface ZapReport {
   site?: ZapSite[];
-};
+}
 
-export type AlertSummary = {
+export interface AlertSummary {
   total: number;
   high: number;
   medium: number;
   low: number;
   informational: number;
   unknown: number;
-};
+}
 
 function assertRecord(
   value: unknown,
@@ -41,21 +41,23 @@ export function parseZapReport(raw: string, label: string): ZapReport {
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    throw new Error(`${label} is not valid JSON: ${String(error)}`);
+    throw new Error(`${label} is not valid JSON: ${String(error)}`, {
+      cause: error,
+    });
   }
   assertRecord(parsed, label);
   if (!Array.isArray(parsed.site)) {
-    throw new Error(`${label} does not contain a site array.`);
+    throw new TypeError(`${label} does not contain a site array.`);
   }
   for (const [index, site] of parsed.site.entries()) {
     assertRecord(site, `${label} site ${index}`);
     if (!Array.isArray(site.alerts)) {
-      throw new Error(
+      throw new TypeError(
         `${label} site ${index} does not contain an alerts array.`
       );
     }
   }
-  return parsed as ZapReport;
+  return parsed;
 }
 
 export function flattenAlerts(report: ZapReport): ZapAlert[] {
@@ -67,7 +69,9 @@ export function assertExpectedHost(
   expectedHost: string
 ): void {
   const hosts = (report.site ?? []).map((site, index) => {
-    if (site["@host"]) return site["@host"];
+    if (site["@host"]) {
+      return site["@host"];
+    }
     if (!site["@name"]) {
       throw new Error(`ZAP report site ${index} does not identify its host.`);
     }
@@ -157,17 +161,22 @@ export function summarizeAlerts(report: ZapReport): AlertSummary {
   for (const alert of flattenAlerts(report)) {
     summary.total += 1;
     const risk = (alert.riskdesc ?? "").split(" ", 1)[0].toLowerCase();
-    if (risk === "high") summary.high += 1;
-    else if (risk === "medium") summary.medium += 1;
-    else if (risk === "low") summary.low += 1;
-    else if (risk === "informational" || risk === "info")
+    if (risk === "high") {
+      summary.high += 1;
+    } else if (risk === "medium") {
+      summary.medium += 1;
+    } else if (risk === "low") {
+      summary.low += 1;
+    } else if (risk === "informational" || risk === "info") {
       summary.informational += 1;
-    else summary.unknown += 1;
+    } else {
+      summary.unknown += 1;
+    }
   }
   return summary;
 }
 
-type CliOptions = {
+interface CliOptions {
   report: string;
   sentinelReport: string;
   scanLog: string;
@@ -178,7 +187,7 @@ type CliOptions = {
   sentinelRule: string;
   summary: string;
   evidence: string;
-};
+}
 
 function parseArgs(args: string[]): CliOptions {
   const values = new Map<string, string>();
@@ -205,8 +214,9 @@ function parseArgs(args: string[]): CliOptions {
     "evidence",
   ];
   for (const key of required) {
-    if (!values.get(key))
+    if (!values.get(key)) {
       throw new Error(`Missing required argument --${key}.`);
+    }
   }
   const minimumUrls = Number(values.get("minimum-urls"));
   if (!Number.isSafeInteger(minimumUrls) || minimumUrls < 1) {
@@ -245,22 +255,22 @@ function markdownSummary(summary: AlertSummary, crawledUrls: number): string {
 function main(args: string[]): void {
   const options = parseArgs(args);
   const report = parseZapReport(
-    readFileSync(options.report, "utf8"),
+    readFileSync(options.report, "utf-8"),
     "application report"
   );
   const sentinel = parseZapReport(
-    readFileSync(options.sentinelReport, "utf8"),
+    readFileSync(options.sentinelReport, "utf-8"),
     "detector-health report"
   );
   assertExpectedHost(report, options.expectedHost);
   assertExpectedHost(sentinel, options.expectedHost);
   assertAlert(sentinel, options.sentinelRule);
-  const scanLog = readFileSync(options.scanLog, "utf8");
+  const scanLog = readFileSync(options.scanLog, "utf-8");
   const crawledUrls = extractCrawledUrlCount(scanLog);
   assertMinimumCoverage(crawledUrls, options.minimumUrls);
   assertHealthyZapLog(scanLog);
-  assertHealthyZapLog(readFileSync(options.zapLog, "utf8"));
-  assertHealthyZapLog(readFileSync(options.sentinelZapLog, "utf8"));
+  assertHealthyZapLog(readFileSync(options.zapLog, "utf-8"));
+  assertHealthyZapLog(readFileSync(options.sentinelZapLog, "utf-8"));
   const alertSummary = summarizeAlerts(report);
   writeFileSync(options.summary, markdownSummary(alertSummary, crawledUrls));
   writeFileSync(

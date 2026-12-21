@@ -30,7 +30,9 @@ export function createServerSessionNonce(): string {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);
   let out = "";
-  for (const byte of bytes) out += byte.toString(16).padStart(2, "0");
+  for (const byte of bytes) {
+    out += byte.toString(16).padStart(2, "0");
+  }
   return out;
 }
 
@@ -43,9 +45,13 @@ export function checkServerSession(
   body: unknown,
   expected: string
 ): "ok" | "mismatch" {
-  if (!body || typeof body !== "object") return "ok";
+  if (!body || typeof body !== "object") {
+    return "ok";
+  }
   const value = (body as Record<string, unknown>)[SERVER_SESSION_FIELD];
-  if (typeof value !== "string") return "ok";
+  if (typeof value !== "string") {
+    return "ok";
+  }
   return value === expected ? "ok" : "mismatch";
 }
 

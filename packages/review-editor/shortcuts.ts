@@ -13,8 +13,8 @@ import {
   reviewSuggestionModalShortcuts,
   reviewTourDialogShortcuts,
   reviewMarkdownPreviewShortcuts,
-  type ShortcutSurface,
 } from "@plannotator/ui/shortcuts";
+import type { ShortcutSurface } from "@plannotator/ui/shortcuts";
 
 export const reviewEditorShortcuts = defineShortcutScope({
   id: "review-editor",

@@ -52,11 +52,12 @@ export function writeInboxMarkup(
 ): { path: string; name: string; contentType: string } {
   const contentType = sniffImageContentType(bytes);
   const ext = contentType ? EXTENSIONS[contentType] : undefined;
-  if (!contentType || !ext)
+  if (!contentType || !ext) {
     throw new InboxError(
       "validation_error",
       "body: a PNG, JPEG or WebP image."
     );
+  }
   const sha = createHash("sha256").update(bytes).digest("hex");
   const name = `${sha}.${ext}`;
   const dir = inboxMarkupsDir(inboxDirPath);
@@ -75,7 +76,9 @@ export function readInboxMarkup(
   inboxDirPath: string,
   name: string
 ): { bytes: Buffer; contentType: string } | null {
-  if (!isInboxMarkupName(name)) return null;
+  if (!isInboxMarkupName(name)) {
+    return null;
+  }
   try {
     const bytes = readFileSync(join(inboxMarkupsDir(inboxDirPath), name));
     const contentType = sniffImageContentType(bytes);
@@ -90,8 +93,10 @@ export function inboxMarkupNamesOf(
   inboxDirPath: string,
   annotation: Record<string, unknown>
 ): string[] {
-  const images = annotation.images;
-  if (!Array.isArray(images)) return [];
+  const { images } = annotation;
+  if (!Array.isArray(images)) {
+    return [];
+  }
   const dir = inboxMarkupsDir(inboxDirPath);
   const out: string[] = [];
   for (const image of images) {
@@ -99,9 +104,13 @@ export function inboxMarkupNamesOf(
       image && typeof image === "object"
         ? (image as { path?: unknown }).path
         : undefined;
-    if (typeof path !== "string" || !path.startsWith(`${dir}${sep}`)) continue;
+    if (typeof path !== "string" || !path.startsWith(`${dir}${sep}`)) {
+      continue;
+    }
     const name = path.slice(dir.length + 1);
-    if (isInboxMarkupName(name)) out.push(name);
+    if (isInboxMarkupName(name)) {
+      out.push(name);
+    }
   }
   return out;
 }
@@ -112,7 +121,9 @@ export function removeInboxMarkups(
   names: readonly string[]
 ): void {
   for (const name of names) {
-    if (!isInboxMarkupName(name)) continue;
+    if (!isInboxMarkupName(name)) {
+      continue;
+    }
     try {
       unlinkSync(join(inboxMarkupsDir(inboxDirPath), name));
     } catch {

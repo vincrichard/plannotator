@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  inboxApi,
-  type LanState,
-  type PairedDevice,
-  type TailnetState,
-  type TailscaleSettings,
+import { inboxApi } from "../api";
+import type {
+  LanState,
+  PairedDevice,
+  TailnetState,
+  TailscaleSettings,
 } from "../api";
 import { shortTime } from "../format";
 import { Icon, TailscaleMark } from "../icons";
@@ -28,9 +28,15 @@ function RemoveLink({
 }) {
   const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
   useEffect(() => {
-    if (state !== "confirm") return;
-    const timer = setTimeout(() => setState("idle"), 4000);
-    return () => clearTimeout(timer);
+    if (state !== "confirm") {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setState("idle");
+    }, 4000);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [state]);
   return (
     <button
@@ -43,10 +49,17 @@ function RemoveLink({
           : `Remove ${name}`
       }
       onClick={() => {
-        if (state === "idle") return setState("confirm");
-        if (state !== "confirm") return;
+        if (state === "idle") {
+          setState("confirm");
+          return;
+        }
+        if (state !== "confirm") {
+          return;
+        }
         setState("busy");
-        onRemove().finally(() => setState("idle"));
+        onRemove().finally(() => {
+          setState("idle");
+        });
       }}
     >
       {state === "confirm" ? "Remove? Click again" : "Remove"}
@@ -89,19 +102,25 @@ export function usePhones(enabled: boolean): PhonesState {
   const refreshWays = useCallback(() => {
     inboxApi
       .tailnet()
-      .then(({ tailnet: state }) => setTailnet(state))
+      .then(({ tailnet: state }) => {
+        setTailnet(state);
+      })
       .catch(() => {});
     inboxApi
       .lan()
-      .then(({ lan: state }) => setLan(state))
+      .then(({ lan: state }) => {
+        setLan(state);
+      })
       .catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
-    readDevices().catch((cause) =>
-      setError(cause instanceof Error ? cause.message : String(cause))
-    );
+    if (!enabled) {
+      return;
+    }
+    readDevices().catch((error_) => {
+      setError(error_ instanceof Error ? error_.message : String(error_));
+    });
     refreshWays();
   }, [enabled, readDevices, refreshWays]);
 
@@ -112,14 +131,15 @@ export function usePhones(enabled: boolean): PhonesState {
       const { tailnet: state } = await inboxApi.setTailnet(on);
       setTailnet(state);
       return true;
-    } catch (cause) {
+    } catch (error_) {
       // A refused turn on leaves the switch off; a refused turn off leaves it on (the Inbox kept it).
-      if (on)
+      if (on) {
         setTailnet((current) =>
           current ? { ...current, on: false, address: null } : current
         );
+      }
       setError(
-        cause instanceof Error ? cause.message : "The switch was not saved."
+        error_ instanceof Error ? error_.message : "The switch was not saved."
       );
       return false;
     } finally {
@@ -134,8 +154,8 @@ export function usePhones(enabled: boolean): PhonesState {
       const { lan: state } = await inboxApi.setLan(on);
       setLan(state);
       return true;
-    } catch (cause) {
-      if (on)
+    } catch (error_) {
+      if (on) {
         setLan((current) =>
           current
             ? {
@@ -147,8 +167,9 @@ export function usePhones(enabled: boolean): PhonesState {
               }
             : current
         );
+      }
       setError(
-        cause instanceof Error ? cause.message : "The switch was not saved."
+        error_ instanceof Error ? error_.message : "The switch was not saved."
       );
       return false;
     } finally {
@@ -160,9 +181,9 @@ export function usePhones(enabled: boolean): PhonesState {
     setError(null);
     try {
       await inboxApi.removeDevice(id);
-    } catch (cause) {
+    } catch (error_) {
       setError(
-        cause instanceof Error ? cause.message : "The phone was not removed."
+        error_ instanceof Error ? error_.message : "The phone was not removed."
       );
     }
     await readDevices().catch(() => {});
@@ -179,7 +200,9 @@ export function usePhones(enabled: boolean): PhonesState {
     switchLan,
     switchTailnet,
     remove,
-    clearError: () => setError(null),
+    clearError: () => {
+      setError(null);
+    },
   };
 }
 
@@ -308,7 +331,9 @@ function OverYourTailnet({
               on={state.on}
               labelledBy="ib-ts-label"
               disabled={busy || locked || (remote && !state.on)}
-              onClick={() => onToggle(!state.on)}
+              onClick={() => {
+                onToggle(!state.on);
+              }}
             />
           </span>
         </div>
@@ -332,7 +357,9 @@ function OverYourTailnet({
                   className="ib-lnk"
                   data-tailscale-replace=""
                   disabled={busy}
-                  onClick={() => onToggle(true, true)}
+                  onClick={() => {
+                    onToggle(true, true);
+                  }}
                 >
                   Replace it with the owner-only address
                 </button>
@@ -361,7 +388,9 @@ function OverYourTailnet({
               className="ib-lnk"
               data-tailscale-keep=""
               disabled={busy}
-              onClick={() => onToggle(true)}
+              onClick={() => {
+                onToggle(true);
+              }}
             >
               Keep it on at every start
             </button>
@@ -388,7 +417,7 @@ function WayRow({
 }) {
   const isWifi = kind === "wifi";
   const on = state?.on === true;
-  const working = on && state!.address !== null && !state!.error;
+  const working = on && state.address !== null && !state.error;
   const lan = isWifi ? (state as LanState | null) : null;
   const id = `ib-way-row-${kind}`;
   return (
@@ -415,7 +444,7 @@ function WayRow({
           >
             {working ? (
               <>
-                On · {state!.address}
+                On · {state.address}
                 {lan?.fingerprint && (
                   <span data-lan-fingerprint={lan.fingerprint}>
                     {" "}
@@ -440,7 +469,9 @@ function WayRow({
             on={on}
             labelledBy={id}
             disabled={!state || busy}
-            onClick={() => onSwitch(!on)}
+            onClick={() => {
+              onSwitch(!on);
+            }}
           />
         </span>
       </div>
@@ -499,7 +530,9 @@ export function DevicesSection({
   const wasPairing = useRef(pairing);
   // Leaving the flow puts focus back on the button that opened it.
   useEffect(() => {
-    if (wasPairing.current && !pairing) pairButton.current?.focus();
+    if (wasPairing.current && !pairing) {
+      pairButton.current?.focus();
+    }
     wasPairing.current = pairing;
   }, [pairing]);
   const devices = phones?.devices ?? [];

@@ -21,9 +21,9 @@ import {
 
 import type { CodeAnnotation, SelectedLineRange } from "@plannotator/ui/types";
 import { setExtraMarkdownExtensions } from "@plannotator/ui/utils/markdown-extensions";
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { markdownPreviewImageUrl } from "../utils/markdown-preview";
 
@@ -43,9 +43,7 @@ mock.module("../hooks/use-pierre-theme", () => ({
 }));
 
 mock.module("./toolbar-host", () => ({
-  ToolbarHost: React.forwardRef(function MockToolbarHost() {
-    return null;
-  }),
+  ToolbarHost: React.forwardRef(() => null),
 }));
 
 const { DiffViewer } = await import("./diff-viewer");
@@ -57,7 +55,9 @@ const PREVIEW = "[data-markdown-preview]";
 
 function contentLines(content: string): string[] {
   const lines = content.split("\n");
-  if (lines[lines.length - 1] === "") lines.pop();
+  if (lines[lines.length - 1] === "") {
+    lines.pop();
+  }
   return lines;
 }
 
@@ -89,7 +89,10 @@ function deletedPatch(path: string, content: string): string {
   ].join("\n");
 }
 
-type Contents = { oldContent: string | null; newContent: string | null };
+interface Contents {
+  oldContent: string | null;
+  newContent: string | null;
+}
 type ViewProps = Partial<React.ComponentProps<typeof DiffViewer>>;
 
 describe.if(hasDom)("Markdown preview (DOM)", () => {
@@ -101,7 +104,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
   // parse against about:blank; give the page an http origin, as the review
   // app has, so only the error events a test dispatches count. (Image loading
   // itself stays off in happy-dom.)
-  type HappyWindow = { happyDOM?: { setURL?: (url: string) => void } };
+  interface HappyWindow {
+    happyDOM?: { setURL?: (url: string) => void };
+  }
   let originalUrl = "";
   beforeAll(() => {
     originalUrl = window.location.href;
@@ -158,7 +163,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     }) as typeof fetch;
 
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root!.render(view(props));
@@ -198,14 +203,17 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
         .click();
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
-    if (on) return;
+    if (on) {
+      return;
+    }
     const start = Date.now();
     while (
       el.querySelector('[data-markdown-preview-view="pending"]') ||
       !el.querySelector(PREVIEW)
     ) {
-      if (Date.now() - start > 3000)
+      if (Date.now() - start > 3000) {
         throw new Error("the preview did not mount");
+      }
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
@@ -234,14 +242,16 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     el: HTMLElement,
     text: string
   ): HTMLAnchorElement | undefined {
-    return Array.from(el.querySelectorAll<HTMLAnchorElement>("a")).find(
+    return [...el.querySelectorAll<HTMLAnchorElement>("a")].find(
       (a) => a.textContent?.trim() === text
     );
   }
 
   afterEach(async () => {
     if (root) {
-      await act(async () => root!.unmount());
+      await act(async () => {
+        root!.unmount();
+      });
       root = null;
     }
     host?.remove();
@@ -281,9 +291,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     expect(opened).toEqual(["docs/setup.md"]);
 
     // Any other local path renders inert: no href, nothing to follow.
-    const outside = Array.from(
-      el.querySelectorAll('[data-local-link="unavailable"]')
-    ).find((node) => node.textContent === "outside");
+    const outside = [
+      ...el.querySelectorAll('[data-local-link="unavailable"]'),
+    ].find((node) => node.textContent === "outside");
     expect(outside).toBeDefined();
     expect(outside!.getAttribute("title")).toBe("Not in this review");
     expect(linkByText(el, "outside")).toBeUndefined();
@@ -299,7 +309,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     // Raw HTML links follow the same rule.
     expect(click(linkByText(el, "raw setup")!).defaultPrevented).toBe(true);
     expect(opened).toEqual(["docs/setup.md", "docs/setup.md"]);
-    const rawNope = Array.from(el.querySelectorAll("a")).find(
+    const rawNope = [...el.querySelectorAll("a")].find(
       (a) => a.textContent === "raw nope"
     )!;
     expect(rawNope.hasAttribute("href")).toBe(false);
@@ -419,7 +429,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
 
   test("turning the preview on drops a live line selection instead of bouncing back", async () => {
     const doc = "# Title\n";
-    const selections: Array<SelectedLineRange | null> = [];
+    const selections: (SelectedLineRange | null)[] = [];
     const el = await render(
       {
         patch: addedPatch("doc.md", doc),
@@ -476,7 +486,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
         .querySelector("[data-markdown-preview-state]")
         ?.getAttribute("data-markdown-preview-state")
     ).toBe("stale");
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     root = null;
     host?.remove();
 
@@ -495,7 +507,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
         .querySelector("[data-markdown-preview-state]")
         ?.getAttribute("data-markdown-preview-state")
     ).toBe("unavailable");
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     root = null;
     host?.remove();
 
@@ -533,7 +547,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     expect(heading.id).toBe("section-two");
     let scrolled: Element | null = null;
     const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) {
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
       scrolled = this;
     };
     try {
@@ -576,14 +590,14 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       preview.querySelector('img[alt="themed"]')?.getAttribute("src")
     ).toBe(imageUrl("docs/README.md", "img/light.png"));
     // Every remaining image goes through the per-revision route or is a placeholder.
-    for (const img of Array.from(preview.querySelectorAll("img"))) {
+    for (const img of [...preview.querySelectorAll("img")]) {
       expect(
         img.getAttribute("src")!.startsWith("/api/review-markdown-image?")
       ).toBe(true);
     }
-    const labels = Array.from(
-      preview.querySelectorAll("[data-image-unavailable]")
-    ).map((n) => n.textContent);
+    const labels = [
+      ...preview.querySelectorAll("[data-image-unavailable]"),
+    ].map((n) => n.textContent);
     expect(labels).toContain("Video");
 
     // An image the server refuses (an absolute path, say) shows the
@@ -595,7 +609,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     });
     expect(preview.querySelector('img[alt="absent"]')).toBeNull();
     expect(
-      Array.from(preview.querySelectorAll("[data-image-unavailable]")).map(
+      [...preview.querySelectorAll("[data-image-unavailable]")].map(
         (n) => n.textContent
       )
     ).toContain("absent");
@@ -652,9 +666,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     );
     await togglePreview(el);
     expect(el.querySelector(`${PREVIEW} img`)).toBeNull();
-    const placeholders = Array.from(
-      el.querySelectorAll(`${PREVIEW} [data-image-unavailable]`)
-    ).map((n) => n.textContent);
+    const placeholders = [
+      ...el.querySelectorAll(`${PREVIEW} [data-image-unavailable]`),
+    ].map((n) => n.textContent);
     expect(placeholders.sort()).toEqual(["near", "raw"]);
   });
 

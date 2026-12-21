@@ -22,8 +22,8 @@ import {
   parseTailscaleIpv4,
   parseTailscaleIpv4Output,
   parseTailscaleStatusDnsName,
-  type TailscaleRunResult,
 } from "./tailscale";
+import type { TailscaleRunResult } from "./tailscale";
 
 const ok = (stdout: string): TailscaleRunResult => ({
   status: 0,
@@ -154,17 +154,21 @@ describe("serve command construction", () => {
   // These argv shapes are the contract with the `tailscale` CLI; a drift here
   // silently breaks publishing or, worse, cleanup.
   test("serve args proxy the exact loopback port and its teardown matches", () => {
-    expect(buildServeArgs(19432)).toEqual([
+    expect(buildServeArgs(19_432)).toEqual([
       "serve",
       "--bg",
       "--https=19432",
       "http://127.0.0.1:19432",
     ]);
-    expect(buildServeOffArgs(19432)).toEqual(["serve", "--https=19432", "off"]);
+    expect(buildServeOffArgs(19_432)).toEqual([
+      "serve",
+      "--https=19432",
+      "off",
+    ]);
   });
 
   test("the Inbox's two-port form: a stable tailnet HTTPS port in front of this run's loopback port", () => {
-    expect(buildServeArgs(52817, 8443)).toEqual([
+    expect(buildServeArgs(52_817, 8443)).toEqual([
       "serve",
       "--bg",
       "--https=8443",
@@ -222,7 +226,7 @@ describe("checkServeStatusPort", () => {
       },
     });
     expect(checkServeStatusPort(json, 8443)).toBe("conflict");
-    expect(checkServeStatusPort(json, 19432)).toBe("free");
+    expect(checkServeStatusPort(json, 19_432)).toBe("free");
   });
 
   test("detects foreground session mappings, which Tailscale prefers over background", () => {
@@ -239,28 +243,28 @@ describe("checkServeStatusPort", () => {
       },
     });
     expect(checkServeStatusPort(json, 8443)).toBe("conflict");
-    expect(checkServeStatusPort(json, 19432)).toBe("free");
+    expect(checkServeStatusPort(json, 19_432)).toBe("free");
   });
 
   test("treats {} and null as honestly-empty config", () => {
-    expect(checkServeStatusPort("{}", 19432)).toBe("free");
-    expect(checkServeStatusPort("null", 19432)).toBe("free");
-    expect(checkServeStatusPort(JSON.stringify({ TCP: null }), 19432)).toBe(
+    expect(checkServeStatusPort("{}", 19_432)).toBe("free");
+    expect(checkServeStatusPort("null", 19_432)).toBe("free");
+    expect(checkServeStatusPort(JSON.stringify({ TCP: null }), 19_432)).toBe(
       "free"
     );
   });
 
   test("fails CLOSED on unrecognized or malformed output", () => {
-    expect(checkServeStatusPort("", 19432)).toBe("malformed");
-    expect(checkServeStatusPort("No serve config", 19432)).toBe("malformed");
-    expect(checkServeStatusPort("[1,2]", 19432)).toBe("malformed");
-    expect(checkServeStatusPort(JSON.stringify({ TCP: "weird" }), 19432)).toBe(
+    expect(checkServeStatusPort("", 19_432)).toBe("malformed");
+    expect(checkServeStatusPort("No serve config", 19_432)).toBe("malformed");
+    expect(checkServeStatusPort("[1,2]", 19_432)).toBe("malformed");
+    expect(checkServeStatusPort(JSON.stringify({ TCP: "weird" }), 19_432)).toBe(
       "malformed"
     );
     expect(
       checkServeStatusPort(
         JSON.stringify({ Foreground: { s1: { TCP: 42 } } }),
-        19432
+        19_432
       )
     ).toBe("malformed");
   });
@@ -276,7 +280,7 @@ describe("extractServeHttpsUrl", () => {
       "",
       "Serve started and running in the background.",
     ].join("\n");
-    expect(extractServeHttpsUrl(output, 19432)).toBe(
+    expect(extractServeHttpsUrl(output, 19_432)).toBe(
       "https://my-machine.tail1234.ts.net:19432"
     );
   });
@@ -288,7 +292,7 @@ describe("extractServeHttpsUrl", () => {
       "https://my-machine.tail1234.ts.net:19432/",
       "|-- proxy http://127.0.0.1:19432",
     ].join("\n");
-    expect(extractServeHttpsUrl(output, 19432)).toBe(
+    expect(extractServeHttpsUrl(output, 19_432)).toBe(
       "https://my-machine.tail1234.ts.net:19432"
     );
     expect(extractServeHttpsUrl(output, 4321)).toBeUndefined();
@@ -301,9 +305,9 @@ describe("extractServeHttpsUrl", () => {
   });
 
   test("returns undefined when no valid https URL is present", () => {
-    expect(extractServeHttpsUrl("Serve started.", 19432)).toBeUndefined();
+    expect(extractServeHttpsUrl("Serve started.", 19_432)).toBeUndefined();
     expect(
-      extractServeHttpsUrl("http://127.0.0.1:19432", 19432)
+      extractServeHttpsUrl("http://127.0.0.1:19432", 19_432)
     ).toBeUndefined();
   });
 });

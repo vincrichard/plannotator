@@ -28,7 +28,9 @@ export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (
   // hit geometry overlap the first file header below. Keep this dense control
   // cluster on fine-pointer layouts; compact review exposes display settings
   // through the ordinary Settings surface instead.
-  if (state?.isCompactTouchLayout) return null;
+  if (state?.isCompactTouchLayout) {
+    return null;
+  }
 
   const diffStyle = state?.diffStyle ?? storedDiffStyle;
   const setDiffStyle =
@@ -84,7 +86,9 @@ export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (
       )}
       <div className="bg-muted flex items-center gap-1 rounded-lg p-0.5">
         <button
-          onClick={() => setDiffStyle("split")}
+          onClick={() => {
+            setDiffStyle("split");
+          }}
           className={`rounded-md px-2 py-1 text-xs transition-colors ${
             diffStyle === "split"
               ? "bg-background text-foreground shadow-sm"
@@ -94,7 +98,9 @@ export const ReviewDockRightActions: React.FC<IDockviewHeaderActionsProps> = (
           Split
         </button>
         <button
-          onClick={() => setDiffStyle("unified")}
+          onClick={() => {
+            setDiffStyle("unified");
+          }}
           className={`rounded-md px-2 py-1 text-xs transition-colors ${
             diffStyle === "unified"
               ? "bg-background text-foreground shadow-sm"

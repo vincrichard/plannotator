@@ -16,7 +16,8 @@ import type {
   InboxListSection,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { InboxList } = (
@@ -109,7 +110,9 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -148,13 +151,13 @@ function lines(
   const r = el.querySelector<HTMLElement>(`.ib-mrow[data-thread-id="${id}"]`);
   expect(r).not.toBeNull();
   const [m1, m2, m3] = [...r!.children] as HTMLElement[];
-  expect(m1!.className).toBe("ib-m1");
-  expect(m2!.className).toBe("ib-m2");
+  expect(m1.className).toBe("ib-m1");
+  expect(m2.className).toBe("ib-m2");
   return {
-    l1: [...m1!.children].map((c) =>
+    l1: [...m1.children].map((c) =>
       c.className === "ib-mk" ? "mark" : `${c.className}:${c.textContent}`
     ),
-    subject: m2!.textContent ?? "",
+    subject: m2.textContent ?? "",
     chips: m3 ? [...m3.children].map((c) => c.textContent ?? "") : null,
   };
 }

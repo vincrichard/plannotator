@@ -6,12 +6,11 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import {
-  indexQuestionBlocks,
-  type QuestionAnswer,
-} from "@plannotator/core/question-block";
+import { indexQuestionBlocks } from "@plannotator/core/question-block";
+import type { QuestionAnswer } from "@plannotator/core/question-block";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "./parser";
 import {
   buildQuestionPanelRows,
@@ -52,7 +51,7 @@ describe("upsertQuestionAnswerAnnotation", () => {
       KEY
     );
     expect(added.map((a) => a.id)).toEqual(["c1", `ann-question-${KEY}`]);
-    const createdA = added[1].createdA;
+    const { createdA } = added[1];
 
     const replaced = upsertQuestionAnswerAnnotation(
       added,

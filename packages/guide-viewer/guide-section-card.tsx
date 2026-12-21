@@ -55,8 +55,8 @@ function FileChip({
 }) {
   const { renderFileBadges } = useGuideHost();
   const slash = filePath.lastIndexOf("/");
-  const name = slash >= 0 ? filePath.slice(slash + 1) : filePath;
-  const dir = slash >= 0 ? filePath.slice(0, slash) : "";
+  const name = slash === -1 ? filePath : filePath.slice(slash + 1);
+  const dir = slash === -1 ? "" : filePath.slice(0, slash);
   return (
     <button
       type="button"
@@ -82,11 +82,7 @@ function FileChip({
           {dir}
         </span>
       )}
-      {!file ? (
-        <span className="text-muted-foreground/50 flex-shrink-0 font-mono text-[9px] tracking-wider uppercase">
-          outdated
-        </span>
-      ) : (
+      {file ? (
         <span className="ml-auto flex-shrink-0 font-mono text-[10px]">
           {file.additions > 0 && (
             <span className="text-emerald-600 dark:text-emerald-400">
@@ -98,6 +94,10 @@ function FileChip({
               -{file.deletions}
             </span>
           )}
+        </span>
+      ) : (
+        <span className="text-muted-foreground/50 flex-shrink-0 font-mono text-[9px] tracking-wider uppercase">
+          outdated
         </span>
       )}
     </button>
@@ -153,8 +153,9 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
   const [filesWidth, setFilesWidth] = useState(25);
   const hasCode = (blocks ?? files).length > 0;
   const [filesVisible, setFilesVisible] = useState(true);
-  const resize = (width: number) =>
+  const resize = (width: number) => {
     setFilesWidth(Math.max(15, Math.min(40, width)));
+  };
   const position = numbered
     ? `${String(index + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}`
     : null;
@@ -169,7 +170,9 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
   const summaryByPath = useMemo(() => {
     const summaries = new Map<string, string>();
     for (const ref of section.diffs) {
-      if (ref.summary) summaries.set(ref.file, ref.summary);
+      if (ref.summary) {
+        summaries.set(ref.file, ref.summary);
+      }
     }
     return summaries;
   }, [section.diffs]);
@@ -186,7 +189,9 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
   // scrolls itself into view. Reviewed persistence remains unchanged because
   // this is only the local visual override.
   useEffect(() => {
-    if (!targetBelongsHere) return;
+    if (!targetBelongsHere) {
+      return;
+    }
     setCollapsedOverride(false);
     onActivate(targetBelongsHere.filePath, targetBelongsHere.blockId);
     // Token identifies the reveal event; callback identity must not replay it.
@@ -198,8 +203,9 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
   const cardRef = useRef<HTMLDivElement>(null);
   const keepInView = useRef(false);
   useLayoutEffect(() => {
-    if (isCollapsed && keepInView.current)
+    if (isCollapsed && keepInView.current) {
       cardRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
     keepInView.current = false;
   }, [isCollapsed]);
 
@@ -231,7 +237,9 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
         )}
         <button
           type="button"
-          onClick={() => setCollapsedOverride(false)}
+          onClick={() => {
+            setCollapsedOverride(false);
+          }}
           className="group flex min-w-0 flex-1 items-center gap-3 text-left"
           title="Expand"
         >
@@ -239,7 +247,7 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
             {section.title}
           </span>
           <span className="text-muted-foreground/60 flex-shrink-0 text-[11px]">
-            {section.diffs.length} diff{section.diffs.length !== 1 ? "s" : ""}
+            {section.diffs.length} diff{section.diffs.length === 1 ? "" : "s"}
             {reviewed ? " · reviewed" : ""}
           </span>
           {position && (
@@ -324,7 +332,9 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
               type="button"
               aria-expanded={filesVisible}
               aria-controls={filesId}
-              onClick={() => setFilesVisible((visible) => !visible)}
+              onClick={() => {
+                setFilesVisible((visible) => !visible);
+              }}
               className="text-muted-foreground hover:text-foreground rounded py-1 text-xs pointer-coarse:py-3"
             >
               {filesVisible ? "Hide file list" : "Show file list"}
@@ -377,9 +387,9 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                           ? focusedBlock === ref.id
                           : focusedFile === ref.file
                       }
-                      onClick={() =>
-                        onRequestReveal(ref.file, blocks ? ref.id : undefined)
-                      }
+                      onClick={() => {
+                        onRequestReveal(ref.file, blocks ? ref.id : undefined);
+                      }}
                     />
                   ))}
                 </div>
@@ -398,21 +408,29 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                   title="Drag to resize · Arrow keys to adjust · Double-click or Enter to reset"
                   className="border-border/40 bg-muted/20 hover:bg-primary/20 focus-visible:bg-primary/20 hidden cursor-col-resize touch-none border-x focus-visible:outline-none md:block"
                   onPointerDown={(event) => {
-                    if (event.button !== 0) return;
+                    if (event.button !== 0) {
+                      return;
+                    }
                     event.preventDefault();
                     event.currentTarget.setPointerCapture(event.pointerId);
                   }}
                   onPointerMove={(event) => {
-                    if (!event.currentTarget.hasPointerCapture(event.pointerId))
+                    if (
+                      !event.currentTarget.hasPointerCapture(event.pointerId)
+                    ) {
                       return;
+                    }
                     const bounds =
                       event.currentTarget.parentElement?.getBoundingClientRect();
-                    if (bounds?.width)
+                    if (bounds?.width) {
                       resize(
                         ((event.clientX - bounds.left) / bounds.width) * 100
                       );
+                    }
                   }}
-                  onDoubleClick={() => setFilesWidth(25)}
+                  onDoubleClick={() => {
+                    setFilesWidth(25);
+                  }}
                   onKeyDown={(event) => {
                     const widths: Record<string, number> = {
                       ArrowLeft: filesWidth - 5,
@@ -422,7 +440,9 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                       Enter: 25,
                     };
                     const next = widths[event.key];
-                    if (next === undefined) return;
+                    if (next === undefined) {
+                      return;
+                    }
                     event.preventDefault();
                     event.stopPropagation();
                     resize(next);
@@ -439,7 +459,7 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
               {blocks
                 ? blocks.map((block) => (
                     <GuideFileCard
-                      guideContext={`${guideContext ?? ""}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? "", 1_200)}`}
+                      guideContext={`${guideContext ?? ""}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? "", 1200)}`}
                       key={block.id}
                       file={block.file}
                       blockId={block.id}
@@ -453,7 +473,7 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                   ))
                 : files.map((file) => (
                     <GuideFileCard
-                      guideContext={`${guideContext ?? ""}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? "", 1_200)}`}
+                      guideContext={`${guideContext ?? ""}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? "", 1200)}`}
                       key={file.path}
                       file={file}
                       summary={summaryByPath.get(file.path)}

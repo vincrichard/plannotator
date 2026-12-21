@@ -29,9 +29,11 @@ import {
   plannotatorToolCloseText,
   plannotatorToolListText,
   plannotatorUnknownSessionText,
-  type PlannotatorCloseOutcome,
-  type PlannotatorSessionSummary,
-  type PlannotatorTarget,
+} from "./generated/plannotator-tool.ts";
+import type {
+  PlannotatorCloseOutcome,
+  PlannotatorSessionSummary,
+  PlannotatorTarget,
 } from "./generated/plannotator-tool.ts";
 
 export type PiReviewKind = PlannotatorSessionSummary["kind"];
@@ -103,7 +105,7 @@ export function createPiReviewRegistry(
     let value = Number.parseInt(randomHex(), 16) || 0;
     let id = plannotatorSessionId(value.toString(16).padStart(6, "0"));
     while (reviews.has(id)) {
-      value = (value + 1) % 0x1000000;
+      value = (value + 1) % 0x1_00_00_00;
       id = plannotatorSessionId(value.toString(16).padStart(6, "0"));
     }
     return id;
@@ -124,8 +126,9 @@ export function createPiReviewRegistry(
 
   const closeOne = (review: PiOpenReview): PlannotatorCloseOutcome => {
     const { id, subject } = review;
-    if (review.kind === "plan")
+    if (review.kind === "plan") {
       return { id, subject, closed: false, reason: "plan" };
+    }
     const close = review.hostControl?.close;
     if (!close) {
       return {
@@ -151,13 +154,13 @@ export function createPiReviewRegistry(
             reason: "failed",
             detail: "it ends only with the reviewer's decision",
           };
-    } catch (err) {
+    } catch (error) {
       return {
         id,
         subject,
         closed: false,
         reason: "failed",
-        detail: err instanceof Error ? err.message : String(err),
+        detail: error instanceof Error ? error.message : String(error),
       };
     }
   };
@@ -178,7 +181,7 @@ export function createPiReviewRegistry(
       const subjects = plannotatorDistinctSubjects(
         open.map((item) => ({
           subject: item.baseSubject ?? item.subject,
-          ...(item.target !== undefined ? { target: item.target } : {}),
+          ...(item.target === undefined ? {} : { target: item.target }),
         }))
       );
       open.forEach((item, index) => {
@@ -187,7 +190,9 @@ export function createPiReviewRegistry(
       return review;
     },
     remove(review) {
-      if (reviews.get(review.id) === review) reviews.delete(review.id);
+      if (reviews.get(review.id) === review) {
+        reviews.delete(review.id);
+      }
     },
     openFor,
     openAll,
@@ -219,8 +224,9 @@ export function createPiReviewRegistry(
       const review = openFor(owner).find(
         (candidate) => candidate.id === session
       );
-      if (!review)
+      if (!review) {
         return { ok: false, text: plannotatorUnknownSessionText(session) };
+      }
       const outcome = closeOne(review);
       return { ok: outcome.closed, text: plannotatorToolCloseText([outcome]) };
     },
@@ -257,7 +263,9 @@ function isPiReviewRegistry(value: unknown): value is PiReviewRegistry {
 export function getProcessPiReviewRegistry(): PiReviewRegistry {
   const store = globalThis as typeof globalThis & Record<string, unknown>;
   const existing = store[REGISTRY_KEY];
-  if (isPiReviewRegistry(existing)) return existing;
+  if (isPiReviewRegistry(existing)) {
+    return existing;
+  }
   const registry = createPiReviewRegistry();
   store[REGISTRY_KEY] = registry;
   return registry;
@@ -277,8 +285,9 @@ export function fixedPortBusyText(
   if (!ownedByCaller) {
     return `${lead} A review that another Pi session opened is still open at ${open.url}. You cannot close it from here: ask the user to finish or close that review in its browser tab, then try again.`;
   }
-  if (open.kind === "plan")
+  if (open.kind === "plan") {
     return `${lead} The plan review ${open.id} is open; wait for the reviewer's decision.`;
+  }
   return `${lead} ${open.subject} (${open.id}) is open: wait for the reviewer's decision, or close it first with action "close" and session "${open.id}".`;
 }
 
@@ -310,10 +319,11 @@ export function reviewSubject(
 ): string {
   if (prUrl) {
     const match = PR_URL.exec(prUrl);
-    if (match)
+    if (match) {
       return /merge_requests/i.test(prUrl)
         ? `MR !${match[1]}`
         : `PR #${match[1]}`;
+    }
     return prUrl;
   }
   return directory ? `changes in ${baseName(directory)}` : "local changes";

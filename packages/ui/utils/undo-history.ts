@@ -36,7 +36,9 @@ export function takeUndoAction<TAction>(
   state: UndoHistoryState<TAction>
 ): UndoHistoryStep<TAction> {
   const action = state.past.at(-1) ?? null;
-  if (action === null) return { state, action: null };
+  if (action === null) {
+    return { state, action: null };
+  }
   return {
     action,
     state: {
@@ -52,7 +54,9 @@ export function takeRedoAction<TAction>(
   capacity: number
 ): UndoHistoryStep<TAction> {
   const action = state.future.at(-1) ?? null;
-  if (action === null) return { state, action: null };
+  if (action === null) {
+    return { state, action: null };
+  }
   const boundedCapacity = Math.max(1, Math.floor(capacity));
   return {
     action,
@@ -90,14 +94,16 @@ export function applyCollectionMutation<TItem>(
   getId: (item: TItem) => string
 ): TItem[] {
   switch (mutation.kind) {
-    case "add":
+    case "add": {
       return direction === "undo"
         ? items.filter((item) => getId(item) !== getId(mutation.item))
         : insertAt(items, mutation.item, mutation.index);
-    case "delete":
+    }
+    case "delete": {
       return direction === "undo"
         ? insertAt(items, mutation.item, mutation.index)
         : items.filter((item) => getId(item) !== getId(mutation.item));
+    }
     case "edit": {
       const replacement =
         direction === "undo" ? mutation.before : mutation.after;
@@ -145,7 +151,9 @@ const ACTIVE_HISTORY_OVERLAY_SELECTOR = [
  */
 export function isNativeHistoryOwner(event: KeyboardEvent): boolean {
   const first = event.composedPath()[0];
-  if (!(first instanceof Element)) return false;
+  if (!(first instanceof Element)) {
+    return false;
+  }
   return (
     first.matches(NATIVE_HISTORY_SELECTOR) ||
     first.closest(NATIVE_HISTORY_SELECTOR) !== null
@@ -179,7 +187,12 @@ export function syncHistoryHighlight<TItem extends { readonly id: string }>(
   item: TItem,
   visible: boolean
 ): void {
-  if (!target) return;
-  if (visible) target.applySharedAnnotations([item]);
-  else target.removeHighlight(item.id);
+  if (!target) {
+    return;
+  }
+  if (visible) {
+    target.applySharedAnnotations([item]);
+  } else {
+    target.removeHighlight(item.id);
+  }
 }

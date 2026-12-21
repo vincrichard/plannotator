@@ -3,8 +3,8 @@ import {
   serializeStrictAnnotateResult,
   STRICT_GATE_ERROR_EXIT_CODE,
   writeAnnotateResultFile,
-  type AnnotateOutcome,
 } from "./strict-annotate-result";
+import type { AnnotateOutcome } from "./strict-annotate-result";
 
 export interface CompleteAnnotateCommandOptions {
   waitForDecision: () => Promise<AnnotateOutcome>;
@@ -22,8 +22,11 @@ export interface CompleteAnnotateCommandOptions {
 export function writeStdout(output: string): Promise<void> {
   return new Promise((resolve, reject) => {
     process.stdout.write(output, (error) => {
-      if (error) reject(error);
-      else resolve();
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
     });
   });
 }
@@ -38,7 +41,9 @@ export async function completeAnnotateCommand({
   writeStdout: outputWriter = writeStdout,
   emitLegacyOutcome,
   exit = process.exit,
-  logError = (message) => console.error(message),
+  logError = (message) => {
+    console.error(message);
+  },
 }: CompleteAnnotateCommandOptions): Promise<void> {
   const result = await waitForDecision();
   await settleAfterDecision();

@@ -21,7 +21,9 @@ export const GuideIntroDialog: React.FC<GuideIntroDialogProps> = ({
   onDismiss,
 }) => {
   const [imageFailed, setImageFailed] = useState(false);
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return createPortal(
     <div className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
@@ -42,7 +44,9 @@ export const GuideIntroDialog: React.FC<GuideIntroDialogProps> = ({
                 alt="Guided review: chaptered changes with per-file summaries"
                 className="border-border h-full w-full rounded-lg border object-cover select-none"
                 draggable={false}
-                onError={() => setImageFailed(true)}
+                onError={() => {
+                  setImageFailed(true);
+                }}
               />
             </div>
           )}

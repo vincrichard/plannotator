@@ -77,7 +77,9 @@ describe("inboxProjectLabels", () => {
 describe("the store reads the real name, without rewriting the project", () => {
   let dir: string | null = null;
   afterEach(() => {
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true });
+    }
     dir = null;
   });
 
@@ -98,12 +100,12 @@ describe("the store reads the real name, without rewriting the project", () => {
         name: "Claude Code",
       },
     });
-    expect(store.listRows()[0]!.project.name).toBe("請求サービス");
+    expect(store.listRows()[0].project.name).toBe("請求サービス");
     expect(store.thread(sent.message.thread_id)!.project.name).toBe(
       "請求サービス"
     );
-    expect(store.listProjects()[0]!.name).toBe("請求サービス");
-    expect(store.diskUsage().projects[0]!.name).toBe("請求サービス");
+    expect(store.listProjects()[0].name).toBe("請求サービス");
+    expect(store.diskUsage().projects[0].name).toBe("請求サービス");
     // A second "api" relabels the first on the next read; a fresh read of the store does the same.
     const work = store.ensureProject({
       name: "api",

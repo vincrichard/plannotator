@@ -5,7 +5,7 @@ import {
   shouldUseExpandedComposer,
   useVisibleViewportBounds,
 } from "@plannotator/ui/hooks/use-viewport-environment";
-import {
+import type {
   CodeAnnotation,
   SelectedLineRange,
   CodeAnnotationType,
@@ -160,7 +160,9 @@ export function useAnnotationToolbar({
 
   const saveDraft = useCallback(() => {
     const range = toolbarStateRef.current?.range;
-    if (!range || (editingRef.current && !composerDraftVersion())) return;
+    if (!range || (editingRef.current && !composerDraftVersion())) {
+      return;
+    }
     const form = formRef.current;
     const key = editingRef.current
       ? `edit:${editingRef.current}`
@@ -189,7 +191,9 @@ export function useAnnotationToolbar({
 
   const clearDraft = useCallback(() => {
     const range = toolbarStateRef.current?.range;
-    if (!range) return;
+    if (!range) {
+      return;
+    }
     const key = editingRef.current
       ? `edit:${editingRef.current}`
       : draftKey(diff, range);
@@ -206,9 +210,12 @@ export function useAnnotationToolbar({
   }, [commentText, suggestedCode, conventionalLabel, decorations, saveDraft]);
 
   // Save draft on unmount (e.g. file switch)
-  useEffect(() => {
-    return () => saveDraft();
-  }, [saveDraft]);
+  useEffect(
+    () => () => {
+      saveDraft();
+    },
+    [saveDraft]
+  );
 
   // Clear token anchor on file switch
   useEffect(() => {
@@ -275,9 +282,7 @@ export function useAnnotationToolbar({
       const side = range.side === "additions" ? "new" : "old";
       const start = Math.min(range.start, range.end);
       const end = Math.max(range.start, range.end);
-      setSelectedOriginalCode(
-        extractLinesFromPatch(patch, start, end, side as "old" | "new")
-      );
+      setSelectedOriginalCode(extractLinesFromPatch(patch, start, end, side));
 
       onLineSelection(range);
     },
@@ -329,7 +334,9 @@ export function useAnnotationToolbar({
   const handleSubmitAnnotation = useCallback(() => {
     const hasComment = commentText.trim().length > 0;
     const hasCode = suggestedCode.trim().length > 0;
-    if (!toolbarState || (!hasComment && !hasCode)) return;
+    if (!toolbarState || (!hasComment && !hasCode)) {
+      return;
+    }
 
     const text = hasComment ? commentText.trim() : undefined;
     const code = hasCode ? suggestedCode : undefined;
@@ -462,7 +469,9 @@ export function useAnnotationToolbar({
     if (!wasFocused && isFocused && !toolbarStateRef.current) {
       const key = restoreDraftKeyByDiff.get(diff);
       const draft = key ? draftStore.get(key) : undefined;
-      if (!draft) return;
+      if (!draft) {
+        return;
+      }
 
       setCommentText(draft.commentText);
       setSuggestedCode(draft.suggestedCode);
@@ -484,9 +493,7 @@ export function useAnnotationToolbar({
       const side = draft.range.side === "additions" ? "new" : "old";
       const start = Math.min(draft.range.start, draft.range.end);
       const end = Math.max(draft.range.start, draft.range.end);
-      setSelectedOriginalCode(
-        extractLinesFromPatch(patch, start, end, side as "old" | "new")
-      );
+      setSelectedOriginalCode(extractLinesFromPatch(patch, start, end, side));
       onLineSelection(draft.range);
     }
   }, [expandedComposerRequired, diff, isFocused, onLineSelection, patch]);

@@ -35,7 +35,9 @@ interface PatchHunk {
 }
 
 export function isGuideLineRange(value: unknown): value is GuideLineRange {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
   const r = value as GuideLineRange;
   return (
     Number.isSafeInteger(r.start) &&
@@ -62,10 +64,18 @@ function readPatch(patch: string): { header: string[]; hunks: PatchHunk[] } {
       header.push(text);
     } else if (text.startsWith("\\") && hunk.rows.length) {
       hunk.rows[hunk.rows.length - 1].noNewline = text;
-    } else if (text[0] === " " || text[0] === "+" || text[0] === "-") {
+    } else if (
+      text.startsWith(" ") ||
+      text.startsWith("+") ||
+      text.startsWith("-")
+    ) {
       const row: PatchRow = { text, oldBefore: oldLine, newBefore: newLine };
-      if (text[0] !== "+") row.oldLine = oldLine++;
-      if (text[0] !== "-") row.newLine = newLine++;
+      if (!text.startsWith("+")) {
+        row.oldLine = oldLine++;
+      }
+      if (!text.startsWith("-")) {
+        row.newLine = newLine++;
+      }
       hunk.rows.push(row);
     }
   }
@@ -99,8 +109,11 @@ function rangePresent(
 ): boolean {
   let count = 0;
   for (const { rows } of hunks) {
-    for (const row of rows)
-      if (inRange(side === "old" ? row.oldLine : row.newLine, range)) count++;
+    for (const row of rows) {
+      if (inRange(side === "old" ? row.oldLine : row.newLine, range)) {
+        count++;
+      }
+    }
   }
   return count === range.end - range.start + 1;
 }
@@ -129,10 +142,11 @@ export function resolveGuideBlock(
 ): { file: DiffFile; displayedLines: number } | { error: string } {
   for (const side of ["old", "new"] as const) {
     const range = ref[`${side}Range`];
-    if (range !== undefined && !isGuideLineRange(range))
+    if (range !== undefined && !isGuideLineRange(range)) {
       return {
         error: `Invalid ${side} range in ${ref.file}; use positive inclusive start/end lines.`,
       };
+    }
   }
   if (ref.kind === "context") {
     if (!ref.newRange || ref.oldRange || typeof ref.source !== "string") {
@@ -142,10 +156,11 @@ export function resolveGuideBlock(
     }
     const lines = guideContextLines(ref.source);
     const count = ref.newRange.end - ref.newRange.start + 1;
-    if (lines.length !== count)
+    if (lines.length !== count) {
       return {
         error: `Context excerpt for ${ref.file} does not match new lines ${ref.newRange.start}-${ref.newRange.end}.`,
       };
+    }
     const a = JSON.stringify(`a/${ref.file}`);
     const b = JSON.stringify(`b/${ref.file}`);
     const patch = [
@@ -168,10 +183,11 @@ export function resolveGuideBlock(
     };
   }
   const file = files.find((file) => file.path === ref.file);
-  if (!file)
+  if (!file) {
     return {
       error: `Diff file ${ref.file} is not in the review patch. Use kind: "context" to quote unchanged repository code.`,
     };
+  }
   const { header, hunks } = readPatch(file.patch);
   for (const side of ["old", "new"] as const) {
     const range = ref[`${side}Range`];
@@ -203,14 +219,21 @@ export function resolveGuideBlock(
       if (selected(row, ref)) {
         group.push(row);
         displayedLines++;
-        if (row.text[0] === "+") additions++;
-        if (row.text[0] === "-") deletions++;
-      } else flush();
+        if (row.text.startsWith("+")) {
+          additions++;
+        }
+        if (row.text.startsWith("-")) {
+          deletions++;
+        }
+      } else {
+        flush();
+      }
     }
     flush();
   }
-  if (!displayedLines)
+  if (!displayedLines) {
     return { error: `Block ${ref.id ?? ref.file} selects no code lines.` };
+  }
   return {
     file: { ...file, patch: `${lines.join("\n")}\n`, additions, deletions },
     displayedLines,
@@ -225,8 +248,9 @@ function missingRanges(
   const issues: GuideCoverageIssue[] = [];
   for (const line of lines) {
     const previous = issues[issues.length - 1];
-    if (previous && previous.end === line - 1) previous.end = line;
-    else
+    if (previous && previous.end === line - 1) {
+      previous.end = line;
+    } else {
       issues.push({
         code: "missing",
         file,
@@ -235,6 +259,7 @@ function missingRanges(
         end: line,
         message: "",
       });
+    }
   }
   for (const issue of issues) {
     issue.message = `${file}: uncovered ${side === "old" ? "deleted" : "added"} lines ${issue.start}-${issue.end}. Add a block or extend an existing block's ${side}Range.`;
@@ -260,7 +285,9 @@ export function analyzeGuideCoverage(
         message: `Each focused block needs a unique non-empty id; repair ${ref.id ?? ref.file}.`,
       });
     }
-    if (ref.id) ids.add(ref.id);
+    if (ref.id) {
+      ids.add(ref.id);
+    }
     if (
       ref.kind === "context" &&
       isGuideLineRange(ref.newRange) &&
@@ -288,13 +315,14 @@ export function analyzeGuideCoverage(
       continue;
     }
     valid.add(ref);
-    if (resolved.displayedLines > GUIDE_BLOCK_MAX_LINES)
+    if (resolved.displayedLines > GUIDE_BLOCK_MAX_LINES) {
       issues.push({
         code: "oversized",
         file: ref.file,
         blockId: ref.id,
         message: `Block ${ref.id ?? ref.file} displays ${resolved.displayedLines} source lines. Split it into meaningful blocks of at most ${GUIDE_BLOCK_MAX_LINES} lines.`,
       });
+    }
   }
   let totalLines = 0;
   let coveredLines = 0;
@@ -306,25 +334,33 @@ export function analyzeGuideCoverage(
     const { hunks } = readPatch(file.patch);
     const missing = { old: [] as number[], new: [] as number[] };
     let changed = 0;
-    for (const { rows } of hunks)
+    for (const { rows } of hunks) {
       for (const row of rows) {
-        if (row.text[0] !== "+" && row.text[0] !== "-") continue;
+        if (!row.text.startsWith("+") && !row.text.startsWith("-")) {
+          continue;
+        }
         totalLines++;
         changed++;
-        if (fileRefs.some((ref) => selected(row, ref))) coveredLines++;
-        else if (row.oldLine !== undefined) missing.old.push(row.oldLine);
-        else if (row.newLine !== undefined) missing.new.push(row.newLine);
+        if (fileRefs.some((ref) => selected(row, ref))) {
+          coveredLines++;
+        } else if (row.oldLine !== undefined) {
+          missing.old.push(row.oldLine);
+        } else if (row.newLine !== undefined) {
+          missing.new.push(row.newLine);
+        }
       }
+    }
     issues.push(
       ...missingRanges(file.path, "old", missing.old),
       ...missingRanges(file.path, "new", missing.new)
     );
-    if (!changed && !fileRefs.length)
+    if (!changed && !fileRefs.length) {
       issues.push({
         code: "missing",
         file: file.path,
         message: `${file.path}: the binary, rename, or metadata change needs an explicit diff block.`,
       });
+    }
   }
   return { complete: issues.length === 0, coveredLines, totalLines, issues };
 }

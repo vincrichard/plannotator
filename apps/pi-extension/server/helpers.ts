@@ -13,7 +13,9 @@ export function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     let data = "";
     req.on("data", (chunk: string) => (data += chunk));
-    req.on("end", () => resolve(data));
+    req.on("end", () => {
+      resolve(data);
+    });
     req.on("error", reject);
   });
 }
@@ -93,9 +95,13 @@ export function requestUrl(req: IncomingMessage): URL {
 export function toWebRequest(req: IncomingMessage): Request {
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
-    if (value === undefined) continue;
+    if (value === undefined) {
+      continue;
+    }
     if (Array.isArray(value)) {
-      for (const item of value) headers.append(key, item);
+      for (const item of value) {
+        headers.append(key, item);
+      }
     } else {
       headers.set(key, value);
     }

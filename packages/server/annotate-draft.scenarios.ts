@@ -79,7 +79,9 @@ export function defineAnnotateDraftScenarios(
     const servers: DraftScenarioServer[] = [];
 
     beforeEach(() => {
-      for (const key of ENV_KEYS) saved[key] = process.env[key];
+      for (const key of ENV_KEYS) {
+        saved[key] = process.env[key];
+      }
       root = realpathSync(
         mkdtempSync(join(tmpdir(), "plannotator-annotate-draft-"))
       );
@@ -93,10 +95,15 @@ export function defineAnnotateDraftScenarios(
     });
 
     afterEach(() => {
-      for (const server of servers.splice(0)) server.stop();
+      for (const server of servers.splice(0)) {
+        server.stop();
+      }
       for (const key of ENV_KEYS) {
-        if (saved[key] === undefined) delete process.env[key];
-        else process.env[key] = saved[key]!;
+        if (saved[key] === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = saved[key]!;
+        }
       }
       rmSync(root, { recursive: true, force: true });
     });

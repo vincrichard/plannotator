@@ -13,16 +13,16 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import * as useFileBrowserModule from "./use-file-browser";
 
 // Capture real function references at import time.
-const setFileTreeBackend = useFileBrowserModule.setFileTreeBackend;
-const resetFileTreeBackend = useFileBrowserModule.resetFileTreeBackend;
-const useFileBrowser = useFileBrowserModule.useFileBrowser;
+const { setFileTreeBackend } = useFileBrowserModule;
+const { resetFileTreeBackend } = useFileBrowserModule;
+const { useFileBrowser } = useFileBrowserModule;
 type UseFileBrowserReturn = useFileBrowserModule.UseFileBrowserReturn;
 type FileTreeBackend = useFileBrowserModule.FileTreeBackend;
 
@@ -31,11 +31,13 @@ const realEventSource = (globalThis as Record<string, unknown>).EventSource;
 
 afterEach(() => {
   resetFileTreeBackend();
-  if (hasDom) document.body.innerHTML = "";
-  if (realEventSource !== undefined) {
-    (globalThis as Record<string, unknown>).EventSource = realEventSource;
-  } else {
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
+  if (realEventSource === undefined) {
     delete (globalThis as Record<string, unknown>).EventSource;
+  } else {
+    (globalThis as Record<string, unknown>).EventSource = realEventSource;
   }
 });
 
@@ -53,7 +55,7 @@ async function mountHook(): Promise<{
   unmount: () => Promise<void>;
 }> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const resultRef: { current: UseFileBrowserReturn | null } = { current: null };
   let root: Root;
   await act(async () => {

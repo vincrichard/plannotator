@@ -22,9 +22,9 @@ import type {
   CodeAnnotation,
   MarkdownPreviewAnchor,
 } from "@plannotator/ui/types";
-import React, { useMemo, useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useMemo, useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { ReviewState } from "../dock/review-state-context";
 import type { MarkdownPreviewView } from "../hooks/use-markdown-preview";
@@ -59,11 +59,11 @@ const PATCH = [
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
-let added: Array<{
+let added: {
   filePath: string;
   text: string;
   anchor: MarkdownPreviewAnchor;
-}> = [];
+}[] = [];
 let setViewFromTest: ((view: MarkdownPreviewView) => void) | null = null;
 
 function Harness({
@@ -94,8 +94,9 @@ function Harness({
         // view" action shows the other one on this file only.
         markdownPreview: {
           viewOf: () => (view === "whole" ? "read" : "changes"),
-          show: (_path: string, next: string) =>
-            setView(next === "read" ? "whole" : "diff"),
+          show: (_path: string, next: string) => {
+            setView(next === "read" ? "whole" : "diff");
+          },
         } as unknown as ReviewState["markdownPreview"],
         onAddMarkdownPreviewComment: (
           filePath: string,
@@ -144,7 +145,7 @@ function Harness({
 
 async function mount(props: React.ComponentProps<typeof Harness> = {}) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(<Harness {...props} />);
@@ -165,7 +166,9 @@ async function selectText(container: HTMLElement, text: string) {
   let node: Text | null;
   while ((node = walker.nextNode() as Text | null)) {
     const index = node.data.indexOf(text);
-    if (index === -1) continue;
+    if (index === -1) {
+      continue;
+    }
     const range = document.createRange();
     range.setStart(node, index);
     range.setEnd(node, index + text.length);
@@ -208,12 +211,16 @@ async function typeAndSave(text: string) {
 }
 
 const marksText = (el: HTMLElement) =>
-  Array.from(el.querySelectorAll("[data-markdown-preview] mark"))
+  [...el.querySelectorAll("[data-markdown-preview] mark")]
     .map((m) => m.textContent)
     .join("");
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root!.unmount();
+    });
+  }
   host?.remove();
   root = null;
   host = null;
@@ -248,7 +255,9 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     await typeAndSave("Fine.");
     expect(added[0].anchor.diffContext).toBe("unchanged");
 
-    await act(async () => setViewFromTest!("whole"));
+    await act(async () => {
+      setViewFromTest!("whole");
+    });
     await settle(60);
     expect(
       el.querySelector('[data-markdown-preview-view="whole"]')
@@ -264,7 +273,9 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     // The old half of a changed section is removed text.
     expect(added[0].anchor.diffContext).toBe("removed");
 
-    await act(async () => setViewFromTest!("whole"));
+    await act(async () => {
+      setViewFromTest!("whole");
+    });
     await settle(60);
     expect(marksText(el)).toBe("");
     const note = el.querySelector("[data-markdown-preview-unanchored]");
@@ -273,11 +284,11 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     );
 
     // Its action shows the view the comment is in.
-    await act(async () =>
+    await act(async () => {
       note!
         .querySelector<HTMLButtonElement>("[data-markdown-preview-show-view]")!
-        .click()
-    );
+        .click();
+    });
     await settle(60);
     expect(
       el.querySelector('[data-markdown-preview-view="diff"]')
@@ -303,7 +314,7 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
       "",
     ].join("\n");
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root!.render(
@@ -349,7 +360,9 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
   ].join("\n");
   // happy-dom fires `error` at once for an <img> whose relative src it cannot
   // parse against about:blank; give the page the http origin the review app has.
-  type HappyWindow = { happyDOM?: { setURL?: (url: string) => void } };
+  interface HappyWindow {
+    happyDOM?: { setURL?: (url: string) => void };
+  }
   let originalUrl = "";
   beforeAll(() => {
     originalUrl = window.location.href;
@@ -361,9 +374,7 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     (window as unknown as HappyWindow).happyDOM?.setURL?.(originalUrl);
   });
   const imgSrcs = (el: HTMLElement) =>
-    Array.from(el.querySelectorAll("img")).map((img) =>
-      img.getAttribute("src")
-    );
+    [...el.querySelectorAll("img")].map((img) => img.getAttribute("src"));
 
   test("in a PR review, remote images wait behind a placeholder until the reviewer loads them", async () => {
     const el = await mountAdded(REMOTE_DOC, {
@@ -471,7 +482,7 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
       "",
     ].join("\n");
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root!.render(
@@ -505,7 +516,7 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     });
     await settle(60);
     expect(host.querySelector("[data-diagram-block]")).toBeNull();
-    const fences = Array.from(host.querySelectorAll("pre > code")).map(
+    const fences = [...host.querySelectorAll("pre > code")].map(
       (code) => code.textContent
     );
     expect(fences).toEqual(["flowchart LR\n  A --> B", "digraph { a -> b }"]);

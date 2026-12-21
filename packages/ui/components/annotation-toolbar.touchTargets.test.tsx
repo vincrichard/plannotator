@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { AnnotationType } from "../types";
 import { AnnotationToolbar } from "./annotation-toolbar";
@@ -20,28 +21,34 @@ let host: HTMLElement | null = null;
 let anchor: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
   anchor?.remove();
   anchor = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe.if(hasDom)("AnnotationToolbar touch targets", () => {
   test("every action carries the icon touch-target markers", async () => {
     anchor = document.createElement("p");
     anchor.textContent = "annotated paragraph";
-    document.body.appendChild(anchor);
+    document.body.append(anchor);
 
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(
         <AnnotationToolbar
-          element={anchor!}
+          element={anchor}
           positionMode="center-above"
           onAnnotate={() => {}}
           onClose={() => {}}
@@ -52,11 +59,11 @@ describe.if(hasDom)("AnnotationToolbar touch targets", () => {
     });
 
     const toolbar = document.querySelector<HTMLElement>(".annotation-toolbar");
-    if (!toolbar) throw new Error("annotation toolbar did not render");
+    if (!toolbar) {
+      throw new Error("annotation toolbar did not render");
+    }
 
-    const buttons = Array.from(
-      toolbar.querySelectorAll<HTMLButtonElement>("button")
-    );
+    const buttons = [...toolbar.querySelectorAll<HTMLButtonElement>("button")];
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
       expect(button.getAttribute("data-pn-touch-target")).toBe("true");
@@ -72,17 +79,17 @@ describe.if(hasDom)("AnnotationToolbar touch targets", () => {
   test("the actions still fire", async () => {
     anchor = document.createElement("p");
     anchor.textContent = "annotated paragraph";
-    document.body.appendChild(anchor);
+    document.body.append(anchor);
 
     const annotated: AnnotationType[] = [];
     let closes = 0;
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(
         <AnnotationToolbar
-          element={anchor!}
+          element={anchor}
           positionMode="center-above"
           onAnnotate={(type) => {
             annotated.push(type);
@@ -99,8 +106,12 @@ describe.if(hasDom)("AnnotationToolbar touch targets", () => {
         `.annotation-toolbar button[title="${label}"]`
       );
 
-    await act(async () => find("Delete")?.click());
-    await act(async () => find("Cancel")?.click());
+    await act(async () => {
+      find("Delete")?.click();
+    });
+    await act(async () => {
+      find("Cancel")?.click();
+    });
     expect(annotated).toEqual([AnnotationType.DELETION]);
     expect(closes).toBe(1);
   });

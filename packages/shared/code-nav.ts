@@ -5,13 +5,12 @@
  * CodeNavRuntime implementation to run subprocess commands.
  */
 
-import {
-  quoteSourceLine,
-  type SourceLineQuote,
-} from "@plannotator/core/source-line";
+import { quoteSourceLine } from "@plannotator/core/source-line";
+import type { SourceLineQuote } from "@plannotator/core/source-line";
 
 import { readPatchSectionFiles, readPatchSections } from "./patch-backing";
-import { shownLines, type PatchSection } from "./patch-sections";
+import { shownLines } from "./patch-sections";
+import type { PatchSection } from "./patch-sections";
 import type { ReviewGitRuntime } from "./review-core";
 
 function validateFilePath(filePath: string): void {
@@ -346,13 +345,15 @@ const GENERIC_DEFINITION_PATTERNS: DefinitionPattern[] = [
 // ---------------------------------------------------------------------------
 
 function escapeRegex(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return str.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function sameDirectory(a: string, b: string): boolean {
   const dirA = a.lastIndexOf("/");
   const dirB = b.lastIndexOf("/");
-  if (dirA === -1 && dirB === -1) return true;
+  if (dirA === -1 && dirB === -1) {
+    return true;
+  }
   return a.slice(0, dirA) === b.slice(0, dirB);
 }
 
@@ -399,12 +400,16 @@ export function isCodeNavPathAllowed(
   const origin = originFilePath ? splitPath(originFilePath) : [];
   // Only directory segments can be excluded; the last segment is the file.
   for (let i = 0; i < segments.length - 1; i++) {
-    const name = segments[i]!;
+    const name = segments[i];
     const excluded =
       CODE_NAV_ALWAYS_IGNORED_DIRS.includes(name) ||
       (i === 0 && CODE_NAV_ROOT_ONLY_IGNORED_DIRS.includes(name));
-    if (!excluded) continue;
-    if (!isAncestorOfOrigin(segments, origin, i)) return false;
+    if (!excluded) {
+      continue;
+    }
+    if (!isAncestorOfOrigin(segments, origin, i)) {
+      return false;
+    }
   }
   return true;
 }
@@ -415,9 +420,13 @@ function isAncestorOfOrigin(
   origin: string[],
   i: number
 ): boolean {
-  if (origin.length <= i + 1) return false;
+  if (origin.length <= i + 1) {
+    return false;
+  }
   for (let j = 0; j <= i; j++) {
-    if (origin[j] !== segments[j]) return false;
+    if (origin[j] !== segments[j]) {
+      return false;
+    }
   }
   return true;
 }
@@ -460,12 +469,16 @@ export function buildRgArgs(
   const originRoot = originFilePath ? (splitPath(originFilePath)[0] ?? "") : "";
 
   for (const dir of CODE_NAV_ALWAYS_IGNORED_DIRS) {
-    if (originSegments.has(dir)) continue;
+    if (originSegments.has(dir)) {
+      continue;
+    }
     args.push("--glob", `!${dir}`);
   }
 
   for (const dir of CODE_NAV_ROOT_ONLY_IGNORED_DIRS) {
-    if (originRoot === dir) continue;
+    if (originRoot === dir) {
+      continue;
+    }
     // Leading slash anchors the glob to the search root, so only a top-level
     // `vendor/` (etc.) is pruned — not a same-named package deeper in the tree.
     args.push("--glob", `!/${dir}`);
@@ -473,12 +486,15 @@ export function buildRgArgs(
 
   if (language) {
     const rgType = RG_TYPE_MAP[language];
-    if (rgType) args.push("--type", rgType);
+    if (rgType) {
+      args.push("--type", rgType);
+    }
   }
 
   if (definitionsOnly) {
-    for (const { matcher } of definitionMatchers(symbol, language))
+    for (const { matcher } of definitionMatchers(symbol, language)) {
       args.push("--regexp", matcher.source);
+    }
     args.push("--", ".");
   } else {
     args.push("--word-regexp", "--", escapeRegex(symbol), ".");
@@ -533,7 +549,9 @@ function toLocation(
  * Windows path from a POSIX name with a backslash in it.
  */
 function repoPath(path: string): string {
-  if (path.startsWith(".\\")) return path.slice(2).replaceAll("\\", "/");
+  if (path.startsWith(".\\")) {
+    return path.slice(2).replaceAll("\\", "/");
+  }
   return path.startsWith("./") ? path.slice(2) : path;
 }
 
@@ -551,7 +569,9 @@ export function parseRgJsonOutput(
   const lines = stdout.split("\n");
 
   for (const line of lines) {
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      continue;
+    }
 
     let parsed: { type: string; data: RgMatchData };
     try {
@@ -560,19 +580,25 @@ export function parseRgJsonOutput(
       continue;
     }
 
-    if (parsed.type !== "match") continue;
+    if (parsed.type !== "match") {
+      continue;
+    }
 
     const d = parsed.data;
     // A name that is not UTF-8 cannot be asked for, here or by the browser.
-    if (!("text" in d.path)) continue;
+    if (!("text" in d.path)) {
+      continue;
+    }
     const filePath = repoPath(d.path.text);
 
-    if (!isWanted(filePath)) continue;
+    if (!isWanted(filePath)) {
+      continue;
+    }
     // Decoded as the file itself is when it is opened, so the line is found there.
     const text =
       "text" in d.lines
         ? d.lines.text
-        : Buffer.from(d.lines.bytes, "base64").toString("utf8");
+        : Buffer.from(d.lines.bytes, "base64").toString("utf-8");
     const { kind } = classifyMatchDetailed(text.trimEnd(), symbol, language);
     const file = perFile.get(filePath) ?? { definition: 0, reference: 0 };
     perFile.set(filePath, file);
@@ -615,12 +641,13 @@ function matchLine(line: string, symbol: string, language?: string) {
   for (const { matcher, kind } of definitionMatchers(symbol, language)) {
     const match = matcher.exec(line);
     // Patterns end in the symbol and at most a `=`, `:`, `(`, `<` or space, so its last occurrence is the name.
-    if (match)
+    if (match) {
       return {
         kind: "definition" as const,
         symbolKind: kind,
         column: match.index + match[0].lastIndexOf(symbol),
       };
+    }
   }
   const column =
     wordMatcher(symbol).exec(line)?.index ?? Math.max(0, line.indexOf(symbol));
@@ -700,14 +727,24 @@ export function rankLocations(
   function score(loc: CodeNavLocation): number {
     let s = 0;
 
-    if (loc.filePath === context.sourceFilePath) s += 1000;
-    else if (changedSet.has(loc.filePath)) s += 500;
-    else if (sameDirectory(loc.filePath, context.sourceFilePath)) s += 200;
+    if (loc.filePath === context.sourceFilePath) {
+      s += 1000;
+    } else if (changedSet.has(loc.filePath)) {
+      s += 500;
+    } else if (sameDirectory(loc.filePath, context.sourceFilePath)) {
+      s += 200;
+    }
 
-    if (isTestFile(loc.filePath) && !context.isTestFile) s -= 300;
+    if (isTestFile(loc.filePath) && !context.isTestFile) {
+      s -= 300;
+    }
 
-    if (loc.kind === "definition") s += 100;
-    if (loc.confidence === "likely") s += 50;
+    if (loc.kind === "definition") {
+      s += 100;
+    }
+    if (loc.confidence === "likely") {
+      s += 50;
+    }
 
     return s;
   }
@@ -728,7 +765,9 @@ export function rankLocations(
 // ---------------------------------------------------------------------------
 
 export function extractChangedFiles(patch: string | null): string[] {
-  if (!patch) return [];
+  if (!patch) {
+    return [];
+  }
   const set = new Set<string>();
   const re = /^diff --git a\/(.+?) b\/(.+)$/gm;
   let m: RegExpExecArray | null;
@@ -744,7 +783,9 @@ export function extractChangedFiles(patch: string | null): string[] {
 // ---------------------------------------------------------------------------
 
 export function validateCodeNavRequest(body: unknown): string | null {
-  if (!body || typeof body !== "object") return "Invalid request body";
+  if (!body || typeof body !== "object") {
+    return "Invalid request body";
+  }
   const b = body as Record<string, unknown>;
 
   if (typeof b.symbol !== "string" || !b.symbol.trim()) {
@@ -754,7 +795,7 @@ export function validateCodeNavRequest(body: unknown): string | null {
     return "Missing filePath";
   }
   try {
-    validateFilePath(b.filePath as string);
+    validateFilePath(b.filePath);
   } catch {
     return "Invalid filePath";
   }
@@ -791,12 +832,14 @@ async function searchCheckout(
       timeoutMs: 2000,
     });
     // A check that ran out of time is no answer to remember.
-    if (check.interrupted)
+    if (check.interrupted) {
       return { status: "failed", locations: [], capped: false };
+    }
     rgAvailable = check.exitCode === 0;
   }
-  if (!rgAvailable)
+  if (!rgAvailable) {
     return { status: "unavailable", locations: [], capped: false };
+  }
 
   const deadline = Date.now() + timeoutMs;
   const search = async (definitionsOnly: boolean) => {
@@ -811,7 +854,9 @@ async function searchCheckout(
       timeoutMs: Math.max(1, deadline - Date.now()),
     });
     // Exit code 1 = no matches (normal); anything above it is an error.
-    if (result.interrupted || result.exitCode > 1) return null;
+    if (result.interrupted || result.exitCode > 1) {
+      return null;
+    }
     return parseRgJsonOutput(
       result.stdout,
       request.symbol,
@@ -821,11 +866,17 @@ async function searchCheckout(
   };
 
   const found = await search(false);
-  if (!found) return { status: "failed", locations: [], capped: false };
+  if (!found) {
+    return { status: "failed", locations: [], capped: false };
+  }
   // Uses that were cut short may have hidden a definition after them.
-  if (!found.capped) return { status: "ok", ...found };
+  if (!found.capped) {
+    return { status: "ok", ...found };
+  }
   const definitions = await search(true);
-  if (!definitions) return { status: "failed", ...found };
+  if (!definitions) {
+    return { status: "failed", ...found };
+  }
   const key = (location: CodeNavLocation) =>
     `${location.line}:${location.filePath}`;
   const known = new Set(found.locations.map(key));
@@ -880,16 +931,19 @@ function searchText(
       let i = text.indexOf("\n", counted);
       i !== -1 && i < start;
       i = text.indexOf("\n", i + 1)
-    )
+    ) {
       line++;
+    }
     counted = start;
     const source = text.slice(start, end);
     if (word.test(source)) {
       const hit = toLocation(filePath, line, source, symbol, language);
       const kept = found[hit.kind];
-      if (kept.length < MAX_MATCHES_PER_FILE)
+      if (kept.length < MAX_MATCHES_PER_FILE) {
         kept.push({ ...hit, snippet: detached(hit.snippet) });
-      else capped = true;
+      } else {
+        capped = true;
+      }
     }
     at = text.indexOf(symbol, Math.max(end, at + 1));
   }
@@ -942,8 +996,9 @@ async function searchPatch(
     capped ||= found.capped;
   };
   const searchShown = (section: PatchSection) => {
-    for (const { start, lines } of shownLines(section))
+    for (const { start, lines } of shownLines(section)) {
       add(searchText(lines.join("\n"), start, section.file.path, request));
+    }
   };
 
   // Without ripgrep the patch's own lines are still a complete answer about the patch.
@@ -975,12 +1030,19 @@ async function searchPatch(
   let unsearchedFiles = 0;
   const searchUnread = (section: PatchSection) => {
     searchShown(section);
-    if (section.sameContent && !shownLines(section).length) unsearchedFiles++;
+    if (section.sameContent && !shownLines(section).length) {
+      unsearchedFiles++;
+    }
   };
-  if (!git) wanted.forEach(searchUnread);
+  if (!git) {
+    wanted.forEach(searchUnread);
+  }
   for await (const { section, file } of versions(wanted)) {
-    if (file.newContent === null) searchUnread(section);
-    else add(searchText(file.newContent, 1, section.file.path, request));
+    if (file.newContent === null) {
+      searchUnread(section);
+    } else {
+      add(searchText(file.newContent, 1, section.file.path, request));
+    }
   }
   add(onDisk);
 
@@ -993,11 +1055,14 @@ async function searchPatch(
     searchScope: "head",
     async linesAt(loc) {
       const section = sections.owners.get(loc.filePath);
-      if (!section) return diskLinesAt(runtime, loc, checkout);
+      if (!section) {
+        return await diskLinesAt(runtime, loc, checkout);
+      }
       // Read again rather than kept: only the chosen definition is ever needed.
       for await (const { file } of versions([section])) {
-        if (file.newContent !== null)
+        if (file.newContent !== null) {
           return { lines: file.newContent.split("\n"), index: loc.line - 1 };
+        }
       }
       return shownLinesAt(section, loc);
     },
@@ -1107,8 +1172,11 @@ const DOC_MAX_CHARS = 600;
 function parenBalance(text: string): number {
   let depth = 0;
   for (const ch of text) {
-    if (ch === "(") depth++;
-    else if (ch === ")") depth--;
+    if (ch === "(") {
+      depth++;
+    } else if (ch === ")") {
+      depth--;
+    }
   }
   return depth;
 }
@@ -1123,10 +1191,14 @@ export function buildSignature(
   defLineIdx: number
 ): { text: string; approximate: true } | null {
   const first = lines[defLineIdx];
-  if (first === undefined) return null;
+  if (first === undefined) {
+    return null;
+  }
 
   let text = first.trim();
-  if (!text) return null;
+  if (!text) {
+    return null;
+  }
 
   for (
     let ahead = 1;
@@ -1134,12 +1206,14 @@ export function buildSignature(
     ahead++
   ) {
     const next = lines[defLineIdx + ahead];
-    if (next === undefined) break;
+    if (next === undefined) {
+      break;
+    }
     text = `${text} ${next.trim()}`.trim();
   }
 
   if (text.length > SIGNATURE_MAX_CHARS) {
-    text = text.slice(0, SIGNATURE_MAX_CHARS).trimEnd() + "…";
+    text = `${text.slice(0, SIGNATURE_MAX_CHARS).trimEnd()}…`;
   }
   return { text, approximate: true };
 }
@@ -1152,14 +1226,18 @@ function scanLineCommentRun(
   skip: (trimmed: string) => boolean
 ): string[] {
   let i = defLineIdx - 1;
-  while (i >= 0 && skip(lines[i].trim())) i--;
+  while (i >= 0 && skip(lines[i].trim())) {
+    i--;
+  }
 
   const collected: string[] = [];
   while (i >= 0 && collected.length < DOC_MAX_LINES + 1) {
     const trimmed = lines[i].trim();
     const prefix = prefixes.find((p) => trimmed.startsWith(p));
     // A blank line (or anything that is not a comment) breaks the association.
-    if (!prefix) break;
+    if (!prefix) {
+      break;
+    }
     collected.unshift(trimmed.slice(prefix.length).trim());
     i--;
   }
@@ -1168,19 +1246,25 @@ function scanLineCommentRun(
 
 function scanJsDocComment(lines: string[], defLineIdx: number): string[] {
   const above = lines[defLineIdx - 1];
-  if (above === undefined) return [];
+  if (above === undefined) {
+    return [];
+  }
 
   if (above.trim().endsWith("*/")) {
     const block: string[] = [];
     let j = defLineIdx - 1;
     while (j >= 0 && block.length <= DOC_MAX_LINES + 2) {
       block.unshift(lines[j]);
-      if (lines[j].trim().startsWith("/*")) break;
+      if (lines[j].trim().startsWith("/*")) {
+        break;
+      }
       j--;
     }
     // Only a real doc block (`/** … */`) counts; a plain `/* … */` is as
     // likely to be commented-out code as documentation.
-    if (j < 0 || !block[0]?.trim().startsWith("/**")) return [];
+    if (j < 0 || !block[0]?.trim().startsWith("/**")) {
+      return [];
+    }
     return block.map((line) =>
       line
         .trim()
@@ -1198,7 +1282,9 @@ function scanPythonDocstring(lines: string[], defLineIdx: number): string[] {
   const defLine = lines[defLineIdx] ?? "";
   if (/^\s*(?:async\s+)?(?:def|class)\b/.test(defLine)) {
     let i = defLineIdx + 1;
-    while (i < lines.length && lines[i].trim() === "") i++;
+    while (i < lines.length && lines[i].trim() === "") {
+      i++;
+    }
     const opening = lines[i]?.trim() ?? "";
     const quote = opening.startsWith('"""')
       ? '"""'
@@ -1217,7 +1303,7 @@ function scanPythonDocstring(lines: string[], defLineIdx: number): string[] {
         j++
       ) {
         const closeAt = lines[j].indexOf(quote);
-        if (closeAt >= 0) {
+        if (closeAt !== -1) {
           collected.push(lines[j].slice(0, closeAt));
           break;
         }
@@ -1249,7 +1335,9 @@ const TOOLING_DIRECTIVE_PREFIXES = [
 ];
 
 function isToolingDirective(line: string): boolean {
-  if (TOOLING_DIRECTIVE_PREFIXES.some((p) => line.startsWith(p))) return true;
+  if (TOOLING_DIRECTIVE_PREFIXES.some((p) => line.startsWith(p))) {
+    return true;
+  }
   // Triple-slash directives survive `//` stripping as `/ <reference … />`.
   return /^\/*\s*<reference\b/.test(line);
 }
@@ -1270,10 +1358,14 @@ function stripEdgeDirectives(lines: string[]): string[] {
   };
 
   let start = 0;
-  while (start < lines.length && isDroppable(lines[start])) start++;
+  while (start < lines.length && isDroppable(lines[start])) {
+    start++;
+  }
 
   let end = lines.length;
-  while (end > start && isDroppable(lines[end - 1])) end--;
+  while (end > start && isDroppable(lines[end - 1])) {
+    end--;
+  }
 
   return lines.slice(start, end);
 }
@@ -1281,10 +1373,14 @@ function stripEdgeDirectives(lines: string[]): string[] {
 function finishDoc(collectedLines: string[]): string | null {
   const collected = stripEdgeDirectives(collectedLines);
   const kept = collected.map((l) => l.trim()).filter((l) => l.length > 0);
-  if (kept.length === 0) return null;
+  if (kept.length === 0) {
+    return null;
+  }
   // Rule bars, boxes and other decoration carry no letters. Returning nothing
   // always beats returning garbage.
-  if (!kept.some((l) => /[A-Za-z]/.test(l))) return null;
+  if (!kept.some((l) => /[A-Za-z]/.test(l))) {
+    return null;
+  }
 
   let truncated = kept.length > DOC_MAX_LINES;
   let text = kept.slice(0, DOC_MAX_LINES).join("\n");
@@ -1311,27 +1407,34 @@ export function scanDocComment(
   defLineIdx: number,
   language?: string
 ): string | null {
-  if (defLineIdx < 0 || defLineIdx >= lines.length) return null;
+  if (defLineIdx < 0 || defLineIdx >= lines.length) {
+    return null;
+  }
 
   switch (language) {
     case "typescript":
-    case "javascript":
+    case "javascript": {
       return finishDoc(scanJsDocComment(lines, defLineIdx));
-    case "python":
+    }
+    case "python": {
       return finishDoc(scanPythonDocstring(lines, defLineIdx));
-    case "go":
+    }
+    case "go": {
       // godoc convention: the comment run directly above the declaration.
       return finishDoc(
         scanLineCommentRun(lines, defLineIdx, ["//"], () => false)
       );
-    case "rust":
+    }
+    case "rust": {
       return finishDoc(
         scanLineCommentRun(lines, defLineIdx, ["///", "//!"], (t) =>
           t.startsWith("#[")
         )
       );
-    default:
+    }
+    default: {
       return null;
+    }
   }
 }
 
@@ -1340,7 +1443,9 @@ async function readSourceLines(
   filePath: string,
   cwd: string
 ): Promise<string[] | null> {
-  if (!runtime.readFile) return null;
+  if (!runtime.readFile) {
+    return null;
+  }
   try {
     validateFilePath(filePath);
   } catch {
@@ -1352,7 +1457,9 @@ async function readSourceLines(
   } catch {
     return null;
   }
-  if (content === null || content.length > CODE_NAV_MAX_FILE_BYTES) return null;
+  if (content === null || content.length > CODE_NAV_MAX_FILE_BYTES) {
+    return null;
+  }
   return content.split("\n");
 }
 

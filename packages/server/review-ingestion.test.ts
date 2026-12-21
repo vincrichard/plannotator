@@ -8,21 +8,18 @@ import {
   getAgentJobAnnotationContext,
   markJobReviewFailed,
   REVIEW_OUTPUT_FAILED,
-  type AgentJobInfo,
 } from "@plannotator/shared/agent-jobs";
+import type { AgentJobInfo } from "@plannotator/shared/agent-jobs";
 import { classifyFindingPlacement } from "@plannotator/shared/external-annotation";
 
 import {
   parseClaudeStreamOutput,
   transformClaudeFindings,
   CLAUDE_REVIEW_SCHEMA_JSON,
-  type ClaudeFinding,
 } from "./claude-review";
-import {
-  transformReviewFindings,
-  CODEX_REVIEW_SCHEMA,
-  type CodexFinding,
-} from "./codex-review";
+import type { ClaudeFinding } from "./claude-review";
+import { transformReviewFindings, CODEX_REVIEW_SCHEMA } from "./codex-review";
+import type { CodexFinding } from "./codex-review";
 
 describe("launch-time diff attribution", () => {
   test("stamps GitButler findings with the selector and exact launch snapshot", () => {
@@ -222,7 +219,9 @@ describe("Codex schema is OpenAI strict-mode compliant", () => {
   // (e.g. line_range) from `required` makes codex exec fail with a 400 before
   // the review runs.
   function assertStrict(node: any, path: string): void {
-    if (!node || typeof node !== "object") return;
+    if (!node || typeof node !== "object") {
+      return;
+    }
     const types = Array.isArray(node.type)
       ? node.type
       : node.type
@@ -243,8 +242,9 @@ describe("Codex schema is OpenAI strict-mode compliant", () => {
         assertStrict(node.properties[p], `${path}.${p}`);
       }
     }
-    if (types.includes("array") && node.items)
+    if (types.includes("array") && node.items) {
       assertStrict(node.items, `${path}[]`);
+    }
   }
 
   test("Codex schema: every object property is required (nullable, never omitted)", () => {

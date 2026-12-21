@@ -34,8 +34,9 @@ export interface HookThread {
 
 /** T3 preserves Claude's native tool-use ID in the public activity item ID. */
 export function claudeToolItemId(toolId: string): string {
-  if (!/^toolu_[A-Za-z0-9_-]+$/.test(toolId) || toolId.length > 256)
+  if (!/^toolu_[A-Za-z0-9_-]+$/.test(toolId) || toolId.length > 256) {
     throw new Error("Invalid Claude tool-call identity.");
+  }
   return `turn-item:provider:claudeAgent:native-item:${encodeURIComponent(toolId)}`;
 }
 
@@ -94,7 +95,9 @@ export async function findHookThread(
               signal
             );
           } catch (error) {
-            if (signal?.aborted) throw error;
+            if (signal?.aborted) {
+              throw error;
+            }
             continue;
           }
           const activity = activityPage.parse(raw);
@@ -102,8 +105,9 @@ export async function findHookThread(
             activity.thread.threadId !== candidate.threadId ||
             activity.thread.projectId !== project.id ||
             activity.thread.archived
-          )
+          ) {
             continue;
+          }
           const ownsCall = activity.items.some(
             (item) =>
               item.itemId === itemId &&
@@ -111,26 +115,34 @@ export async function findHookThread(
               item.visibility === "local" &&
               item.status === "running"
           );
-          if (ownsCall)
+          if (ownsCall) {
             matches.push({
               thread: candidate.threadId,
               cwd: activity.thread.worktreePath ?? project.workspaceRoot,
             });
+          }
         }
-        if (threads.nextCursor === null) break;
-        if (threads.nextCursor === threadCursor || threadPages === 99)
+        if (threads.nextCursor === null) {
+          break;
+        }
+        if (threads.nextCursor === threadCursor || threadPages === 99) {
           throw new Error("T3 thread discovery did not settle.");
+        }
         threadCursor = threads.nextCursor;
       }
     }
-    if (projects.nextCursor === null) break;
-    if (projects.nextCursor === projectCursor || projectPages === 99)
+    if (projects.nextCursor === null) {
+      break;
+    }
+    if (projects.nextCursor === projectCursor || projectPages === 99) {
       throw new Error("T3 project discovery did not settle.");
+    }
     projectCursor = projects.nextCursor;
   }
-  if (matches.length > 1)
+  if (matches.length > 1) {
     throw new Error(
       "More than one T3 conversation owns this tool call; automatic connection was refused."
     );
+  }
   return matches[0];
 }

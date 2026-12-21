@@ -11,9 +11,9 @@
  */
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const realResolveSyntaxTheme = (
   await import("@plannotator/ui/utils/syntax-theme")
@@ -31,9 +31,7 @@ mock.module("../hooks/use-pierre-theme", () => ({
 }));
 
 mock.module("./toolbar-host", () => ({
-  ToolbarHost: React.forwardRef(function MockToolbarHost() {
-    return null;
-  }),
+  ToolbarHost: React.forwardRef(() => null),
 }));
 
 const { DiffViewer } = await import("./diff-viewer");
@@ -79,8 +77,12 @@ async function waitFor<T>(
   const start = Date.now();
   for (;;) {
     const value = read();
-    if (value) return value;
-    if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");
+    if (value) {
+      return value;
+    }
+    if (Date.now() - start > timeoutMs) {
+      throw new Error("waitFor timed out");
+    }
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
@@ -105,7 +107,7 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
       })) as typeof fetch;
 
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root!.render(node);
@@ -116,7 +118,9 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
 
   afterEach(async () => {
     if (root) {
-      await act(async () => root!.unmount());
+      await act(async () => {
+        root!.unmount();
+      });
       root = null;
     }
     host?.remove();
@@ -157,21 +161,25 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
     const viewedBtn = el.querySelector<HTMLButtonElement>(VIEWED_BUTTON);
     expect(viewedBtn).not.toBeNull();
     expect(el.querySelector(STAGE_BUTTON)).not.toBeNull();
-    await act(async () => viewedBtn!.click());
+    await act(async () => {
+      viewedBtn!.click();
+    });
     expect(toggled).toBe(1);
   });
 
   test("an unsent file comment stays with the diff it was typed on", async () => {
     const open = async (fileOccurrence: number) => {
-      if (root) await act(async () => root!.unmount());
+      if (root) {
+        await act(async () => {
+          root!.unmount();
+        });
+      }
       const el = await render(view({ fileOccurrence }, () => {}));
-      await act(async () =>
-        el
-          .querySelector<HTMLButtonElement>(
-            'button[title="Add file-scoped comment"]'
-          )!
-          .click()
-      );
+      await act(async () => {
+        el.querySelector<HTMLButtonElement>(
+          'button[title="Add file-scoped comment"]'
+        )!.click();
+      });
       return document.querySelector("textarea")!;
     };
     const box = await open(1);
@@ -210,13 +218,17 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
     const menuButton = () =>
       el.querySelector<HTMLButtonElement>("[data-markdown-view-menu]")!;
     const choose = async (view: string) => {
-      await act(async () => menuButton().click());
+      await act(async () => {
+        menuButton().click();
+      });
       const option = await waitFor(() =>
         document.querySelector<HTMLElement>(
           `[data-markdown-view-option="${view}"]`
         )
       );
-      await act(async () => option.click());
+      await act(async () => {
+        option.click();
+      });
     };
     expect(menuButton().getAttribute("data-markdown-view")).toBe("source");
     await choose("changes");
@@ -230,9 +242,9 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
 
     // The whole new version, no diff marks; the header menu is the file's only view control.
     await choose("read");
-    expect(
-      Array.from(el.querySelectorAll("h1")).map((h) => h.textContent)
-    ).toEqual(["New"]);
+    expect([...el.querySelectorAll("h1")].map((h) => h.textContent)).toEqual([
+      "New",
+    ]);
     expect(el.querySelector(".plan-diff-removed, .plan-diff-added")).toBeNull();
     expect(el.querySelectorAll("[data-markdown-view-menu]").length).toBe(1);
 

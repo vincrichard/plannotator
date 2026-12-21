@@ -101,7 +101,9 @@ export const ReviewHeaderMenu: React.FC<ReviewHeaderMenuProps> = ({
           data-pn-touch-target
           data-pn-touch-target-icon
           onClick={() => {
-            if (!isOpen && showUpdateDot) updateInfo?.dismiss();
+            if (!isOpen && showUpdateDot) {
+              updateInfo?.dismiss();
+            }
             toggleMenu();
           }}
           className={`relative flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium transition-colors lg:px-2.5 ${
@@ -147,9 +149,9 @@ export const ReviewHeaderMenu: React.FC<ReviewHeaderMenuProps> = ({
                             type="button"
                             key={destination}
                             aria-pressed={selected}
-                            onClick={() =>
-                              compactDestination.onChange(destination)
-                            }
+                            onClick={() => {
+                              compactDestination.onChange(destination);
+                            }}
                             className={`flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
                               selected
                                 ? "bg-background text-foreground shadow-sm"
@@ -521,6 +523,8 @@ const CompactReviewActionIcon: React.FC<{
       </svg>
     );
   }
-  if (kind === "copy") return <ExportIcon />;
+  if (kind === "copy") {
+    return <ExportIcon />;
+  }
   return <CloseIcon />;
 };

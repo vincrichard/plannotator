@@ -2,21 +2,15 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { compress, decompress } from "@plannotator/core/compress";
 import { decrypt, encrypt } from "@plannotator/core/crypto";
-import React, { useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { ExportModal } from "../components/export-modal";
-import {
-  AnnotationType,
-  type Annotation,
-  type ImageAttachment,
-} from "../types";
-import {
-  fromShareable,
-  loadFromPasteId,
-  type SharePayload,
-} from "../utils/sharing";
+import { AnnotationType } from "../types";
+import type { Annotation, ImageAttachment } from "../types";
+import { fromShareable, loadFromPasteId } from "../utils/sharing";
+import type { SharePayload } from "../utils/sharing";
 import { useSharing } from "./use-sharing";
 
 const hasDom = typeof document !== "undefined";
@@ -27,7 +21,9 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   originalFetch = globalThis.fetch;
   originalUrl = window.location.href;
   originalHistoryState = window.history.state;
@@ -36,8 +32,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (!hasDom) return;
-  act(() => root?.unmount());
+  if (!hasDom) {
+    return;
+  }
+  act(() => {
+    root?.unmount();
+  });
   root = null;
   host?.remove();
   host = null;
@@ -161,7 +161,7 @@ async function waitForSharedPayload(
     });
   }
   expect(lastPayload ? predicate(lastPayload) : false).toBe(true);
-  return lastPayload!;
+  return lastPayload;
 }
 
 async function installIncomingPaste(
@@ -186,7 +186,7 @@ async function mountHarness(
   modal?: ModalOptions
 ): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     renderHarness(contentRevision, capture, modal);
@@ -238,7 +238,7 @@ function installPasteService(initial: Record<string, string> = {}) {
       rejectedMutations.push(`${request.method} ${request.url}`);
       return Response.json({ error: "Immutable paste" }, { status: 405 });
     }
-    const id = url.pathname.match(/^\/api\/paste\/([A-Za-z0-9]+)$/)?.[1];
+    const id = /^\/api\/paste\/([A-Za-z0-9]+)$/.exec(url.pathname)?.[1];
     const data =
       url.origin === "https://paste.example.test" && id
         ? pastes.get(id)
@@ -252,7 +252,7 @@ function installPasteService(initial: Record<string, string> = {}) {
 
 function createShortLinkButton(): HTMLButtonElement | undefined {
   // Deliberately select the user-facing action, not the surrounding explanatory copy.
-  return Array.from(host?.querySelectorAll("button") ?? []).find(
+  return [...(host?.querySelectorAll("button") ?? [])].find(
     (button) => button.textContent?.trim() === "Create short link"
   );
 }
@@ -282,7 +282,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
 
     expect(displayedShortUrl()).toBe(incoming.incomingUrl);
     expect(service.uploads).toEqual([]);
-    const hydratedShareUrl = capture.result!.shareUrl;
+    const hydratedShareUrl = capture.result.shareUrl;
     expect(hydratedShareUrl.length).toBeLessThan(2048);
     await act(async () => {
       renderHarness(0, capture, modal);
@@ -302,8 +302,8 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
       ]);
     }
     await act(async () => {
-      capture.controls!.setMarkdown(editedMarkdown);
-      capture.controls!.setAnnotations((current) =>
+      capture.controls.setMarkdown(editedMarkdown);
+      capture.controls.setAnnotations((current) =>
         current.map((annotation) => ({
           ...annotation,
           text: "Updated feedback",
@@ -315,7 +315,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
       () => capture.result?.shareUrl,
       (payload) => payload.p === editedMarkdown
     );
-    const fullUrl = host!.querySelector("textarea")!.value;
+    const fullUrl = host.querySelector("textarea").value;
     expect(fullUrl.length).toBeLessThan(2048);
     expectEditedDocument(
       (await decompress(new URL(fullUrl).hash.slice(1))) as SharePayload
@@ -328,23 +328,23 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     });
     expect(service.uploads).toEqual([]);
     await act(async () => {
-      createShortLinkButton()!.click();
+      createShortLinkButton().click();
     });
     await waitFor(() => displayedShortUrl() !== "");
     const newUrl = new URL(displayedShortUrl());
     expect(newUrl.href).not.toBe(incoming.incomingUrl);
     expect(newUrl.pathname).toBe("/p/Local001");
     expect(service.uploads).toHaveLength(1);
-    const newCiphertext = service.pastes.get("Local001")!;
+    const newCiphertext = service.pastes.get("Local001");
     expect(newCiphertext).not.toBe(originalCiphertext);
-    const newKey = new URLSearchParams(newUrl.hash.slice(1)).get("key")!;
+    const newKey = new URLSearchParams(newUrl.hash.slice(1)).get("key");
     expectEditedDocument(
       (await decompress(await decrypt(newCiphertext, newKey))) as SharePayload
     );
 
     const originalKey = new URLSearchParams(
       new URL(incoming.incomingUrl).hash.slice(1)
-    ).get("key")!;
+    ).get("key");
     expect(
       await loadFromPasteId(
         "AbCd1234",
@@ -367,9 +367,9 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
         capture.result?.isLoadingShared === false &&
         Boolean(capture.result?.shareUrl)
     );
-    const emptyPlanUrl = capture.result!.shareUrl;
+    const emptyPlanUrl = capture.result.shareUrl;
     await act(async () => {
-      capture.controls!.setMarkdown("# Fresh small plan");
+      capture.controls.setMarkdown("# Fresh small plan");
     });
     await waitFor(
       () =>
@@ -378,7 +378,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     );
     expect(capture.result?.isSharedSession).toBe(false);
     expect(displayedShortUrl()).toBe("");
-    const fullUrl = host!.querySelector("textarea")!.value;
+    const fullUrl = host.querySelector("textarea").value;
     expect(fullUrl.length).toBeLessThan(2048);
     expect(await decompress(new URL(fullUrl).hash.slice(1))).toEqual({
       p: "# Fresh small plan",
@@ -391,15 +391,15 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     expect(service.uploads).toEqual([]);
 
     await act(async () => {
-      createShortLinkButton()!.click();
+      createShortLinkButton().click();
     });
     await waitFor(() => displayedShortUrl() !== "");
     expect(service.uploads).toHaveLength(1);
     const url = new URL(displayedShortUrl());
-    const key = new URLSearchParams(url.hash.slice(1)).get("key")!;
+    const key = new URLSearchParams(url.hash.slice(1)).get("key");
     expect(
       await loadFromPasteId(
-        url.pathname.split("/").pop()!,
+        url.pathname.split("/").pop(),
         "https://paste.example.test",
         key
       )
@@ -416,9 +416,9 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
         capture.result?.isLoadingShared === false &&
         Boolean(capture.result?.shareUrl)
     );
-    const emptyPlanUrl = capture.result!.shareUrl;
+    const emptyPlanUrl = capture.result.shareUrl;
     await act(async () => {
-      capture.controls!.setMarkdown("# Private plan");
+      capture.controls.setMarkdown("# Private plan");
     });
     await waitFor(
       () =>
@@ -431,7 +431,7 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
       renderHarness(0, capture, { shortLinksSupported: false });
     });
     // Full URL sharing still works on a surface that has no paste-generation callback.
-    const fullUrl = host!.querySelector("textarea")!.value;
+    const fullUrl = host.querySelector("textarea").value;
     expect(await decompress(new URL(fullUrl).hash.slice(1))).toEqual({
       p: "# Private plan",
       a: [],
@@ -452,8 +452,9 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     // SAFETY: This boundary fake implements the fetch calls exercised by useSharing and returns real Response values.
     globalThis.fetch = (async (input, init) => {
       const url = String(input);
-      if (url.endsWith("/api/paste/AbCd1234"))
+      if (url.endsWith("/api/paste/AbCd1234")) {
         return incoming.getPasteResponse.clone();
+      }
       if (url.endsWith("/api/paste") && init?.method === "POST") {
         postCount += 1;
         return Response.json({ id: `Local00${postCount}` }, { status: 201 });
@@ -600,8 +601,9 @@ describe.if(hasDom)("useSharing short URL lifecycle", () => {
     const incoming = await installIncomingPaste(payload, "Html1234");
     // SAFETY: This boundary fake implements the single paste fetch exercised by the hydrated HTML share.
     globalThis.fetch = (async (input) => {
-      if (String(input).endsWith("/api/paste/Html1234"))
+      if (String(input).endsWith("/api/paste/Html1234")) {
         return incoming.getPasteResponse.clone();
+      }
       return Response.json({ error: "Unexpected request" }, { status: 500 });
     }) as typeof fetch;
 

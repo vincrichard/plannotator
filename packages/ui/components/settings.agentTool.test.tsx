@@ -11,12 +11,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  withSavedAgentTool,
-  type AgentToolSetting,
-} from "../utils/agent-tool-setting";
+import { withSavedAgentTool } from "../utils/agent-tool-setting";
+import type { AgentToolSetting } from "../utils/agent-tool-setting";
 import { Settings } from "./settings";
 
 const hasDom = typeof document !== "undefined";
@@ -61,7 +60,7 @@ function Harness({
 
 async function mount(props: React.ComponentProps<typeof Harness>) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<Harness {...props} />);
@@ -83,11 +82,17 @@ const PI_OFF: AgentToolSetting = {
 describe("Settings agent tool switch", () => {
   afterEach(async () => {
     const mounted = root;
-    if (mounted) await act(async () => mounted.unmount());
+    if (mounted) {
+      await act(async () => {
+        mounted.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
-    if (hasDom) document.body.replaceChildren();
+    if (hasDom) {
+      document.body.replaceChildren();
+    }
   });
 
   for (const mode of ["plan", "annotate", "review"] as const) {
@@ -105,7 +110,9 @@ describe("Settings agent tool switch", () => {
         ).toBe("pi");
         expect(toggle()?.getAttribute("aria-checked")).toBe("false");
 
-        await act(async () => toggle()?.click());
+        await act(async () => {
+          toggle()?.click();
+        });
 
         expect(saved).toEqual([true]);
         expect(toggle()?.getAttribute("aria-checked")).toBe("true");
@@ -126,7 +133,9 @@ describe("Settings agent tool switch", () => {
         expect(document.querySelector(ROW)?.textContent).toContain(
           "PLANNOTATOR_AGENT_TOOL"
         );
-        await act(async () => toggle()?.click());
+        await act(async () => {
+          toggle()?.click();
+        });
         expect(saved).toEqual([]);
       }
     );
@@ -136,7 +145,9 @@ describe("Settings agent tool switch", () => {
       async () => {
         await mount({ mode, initial: undefined, save: async () => {} });
         expect(document.querySelector(ROW)).toBeNull();
-        await act(async () => root?.unmount());
+        await act(async () => {
+          root?.unmount();
+        });
         root = null;
         // A @plannotator/ui host that passes the setting but no writer gets nothing either.
         await mount({ mode, initial: PI_OFF });
@@ -155,7 +166,9 @@ describe("Settings agent tool switch", () => {
           throw new Error("Could not save the setting to config.json.");
         },
       });
-      await act(async () => toggle()?.click());
+      await act(async () => {
+        toggle()?.click();
+      });
       expect(toggle()?.getAttribute("aria-checked")).toBe("false");
       expect(
         document.querySelector(`${ROW} [data-agent-tool-setting-error]`)
@@ -177,7 +190,9 @@ describe("Settings agent tool switch", () => {
       expect(document.querySelector(ROW)?.textContent).toContain(
         "next time Claude Code starts"
       );
-      await act(async () => root?.unmount());
+      await act(async () => {
+        root?.unmount();
+      });
       root = null;
       await mount({ mode: "plan", initial: PI_OFF, save: async () => {} });
       expect(document.querySelector(ROW)?.textContent).toContain("780");

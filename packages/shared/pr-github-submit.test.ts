@@ -110,9 +110,15 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
 
   test("builds one review: pending with line comments, a FILE thread per comment, then submit", async () => {
     const { runtime, calls } = ghRuntime((c) => {
-      if (isCreate(c)) return PENDING;
-      if (isGraphql(c)) return THREAD_OK;
-      if (isSubmit(c)) return ok("{}");
+      if (isCreate(c)) {
+        return PENDING;
+      }
+      if (isGraphql(c)) {
+        return THREAD_OK;
+      }
+      if (isSubmit(c)) {
+        return ok("{}");
+      }
     });
     await expect(
       submitGhPRReview(
@@ -145,7 +151,9 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
 
   test("a file comment GitHub rejects is posted in the review body instead of lost", async () => {
     const { runtime, calls } = ghRuntime((c) => {
-      if (isCreate(c)) return PENDING;
+      if (isCreate(c)) {
+        return PENDING;
+      }
       if (isGraphql(c)) {
         return c.input.variables.path === FILE_GONE.path
           ? ok(
@@ -156,7 +164,9 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
             )
           : THREAD_OK;
       }
-      if (isSubmit(c)) return ok("{}");
+      if (isSubmit(c)) {
+        return ok("{}");
+      }
     });
     await submitGhPRReview(
       runtime,
@@ -175,9 +185,12 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
 
   test("when the pending review cannot be created, it falls back to the single call with comments in the body", async () => {
     const { runtime, calls } = ghRuntime((c) => {
-      if (isCreate(c) && c.input.event === undefined)
+      if (isCreate(c) && c.input.event === undefined) {
         return fail("HTTP 422: User can only have one pending review");
-      if (isCreate(c)) return ok("{}");
+      }
+      if (isCreate(c)) {
+        return ok("{}");
+      }
     });
     await expect(
       submitGhPRReview(runtime, REF, "sha", "comment", "Body", [LINE], [FILE_A])
@@ -193,11 +206,18 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
 
   test("a failed submit discards the pending review and reports the failure", async () => {
     const { runtime, calls } = ghRuntime((c) => {
-      if (isCreate(c)) return PENDING;
-      if (isGraphql(c)) return THREAD_OK;
-      if (isSubmit(c))
+      if (isCreate(c)) {
+        return PENDING;
+      }
+      if (isGraphql(c)) {
+        return THREAD_OK;
+      }
+      if (isSubmit(c)) {
         return fail("HTTP 422: Can not approve your own pull request");
-      if (isDelete(c)) return ok("{}");
+      }
+      if (isDelete(c)) {
+        return ok("{}");
+      }
     });
     await expect(
       submitGhPRReview(runtime, REF, "sha", "approve", "", [], [FILE_A])
@@ -207,10 +227,18 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
 
   test("if the pending review cannot be discarded either, the error says so", async () => {
     const { runtime } = ghRuntime((c) => {
-      if (isCreate(c)) return PENDING;
-      if (isGraphql(c)) return THREAD_OK;
-      if (isSubmit(c)) return fail("HTTP 502");
-      if (isDelete(c)) return fail("HTTP 502");
+      if (isCreate(c)) {
+        return PENDING;
+      }
+      if (isGraphql(c)) {
+        return THREAD_OK;
+      }
+      if (isSubmit(c)) {
+        return fail("HTTP 502");
+      }
+      if (isDelete(c)) {
+        return fail("HTTP 502");
+      }
     });
     await expect(
       submitGhPRReview(runtime, REF, "sha", "comment", "Body", [], [FILE_A])
@@ -233,9 +261,15 @@ describe("submitGhPRReview file-level edge cases", () => {
 
   test("a COMMENT with an empty body gets the placeholder body GitHub requires", async () => {
     const { runtime, calls } = ghRuntime((c) => {
-      if (isCreate(c)) return PENDING;
-      if (isGraphql(c)) return THREAD_OK;
-      if (isSubmit(c)) return ok("{}");
+      if (isCreate(c)) {
+        return PENDING;
+      }
+      if (isGraphql(c)) {
+        return THREAD_OK;
+      }
+      if (isSubmit(c)) {
+        return ok("{}");
+      }
     });
     await submitGhPRReview(runtime, REF, "sha", "comment", "  ", [], [FILE_A]);
     expect(calls.find(isSubmit)!.input).toEqual({
@@ -246,10 +280,18 @@ describe("submitGhPRReview file-level edge cases", () => {
 
   test("a submit whose response was lost but which GitHub shows as submitted is a success", async () => {
     const { runtime, calls } = ghRuntime((c) => {
-      if (isCreate(c)) return PENDING;
-      if (isGraphql(c)) return THREAD_OK;
-      if (isSubmit(c)) return fail("connection reset");
-      if (isGet(c)) return ok(JSON.stringify({ id: 99, state: "COMMENTED" }));
+      if (isCreate(c)) {
+        return PENDING;
+      }
+      if (isGraphql(c)) {
+        return THREAD_OK;
+      }
+      if (isSubmit(c)) {
+        return fail("connection reset");
+      }
+      if (isGet(c)) {
+        return ok(JSON.stringify({ id: 99, state: "COMMENTED" }));
+      }
     });
     await expect(
       submitGhPRReview(runtime, REF, "sha", "comment", "Body", [], [FILE_A])
@@ -305,7 +347,7 @@ describe("GitHub refusal reasons reach the error", () => {
     );
     const error = await submitGhPRReview(runtime, REF, "sha", "approve", "", [
       LINE,
-    ]).catch((e: Error) => e);
+    ]).catch((error_: Error) => error_);
     expect((error as Error).message).toBe(
       "Failed to submit PR review: gh: Unprocessable Entity (HTTP 422): Can not approve your own pull request"
     );
@@ -322,11 +364,21 @@ describe("GitHub refusal reasons reach the error", () => {
 
   test("a refused final submit reports GitHub's reason", async () => {
     const { runtime } = ghRuntime((c) => {
-      if (isCreate(c)) return PENDING;
-      if (isGraphql(c)) return THREAD_OK;
-      if (isSubmit(c)) return SELF_APPROVE;
-      if (isGet(c)) return ok(JSON.stringify({ id: 99, state: "PENDING" }));
-      if (isDelete(c)) return ok("{}");
+      if (isCreate(c)) {
+        return PENDING;
+      }
+      if (isGraphql(c)) {
+        return THREAD_OK;
+      }
+      if (isSubmit(c)) {
+        return SELF_APPROVE;
+      }
+      if (isGet(c)) {
+        return ok(JSON.stringify({ id: 99, state: "PENDING" }));
+      }
+      if (isDelete(c)) {
+        return ok("{}");
+      }
     });
     const error = await submitGhPRReview(
       runtime,
@@ -336,7 +388,7 @@ describe("GitHub refusal reasons reach the error", () => {
       "",
       [],
       [FILE_A]
-    ).catch((e: Error) => e);
+    ).catch((error_: Error) => error_);
     expect((error as Error).message).toContain(
       "Can not approve your own pull request"
     );
@@ -367,7 +419,9 @@ describe("GitHub refusal reasons reach the error", () => {
 
   test("a GraphQL error on a file thread is logged by its message, not as JSON", async () => {
     const { runtime } = ghRuntime((c) => {
-      if (isCreate(c)) return PENDING;
+      if (isCreate(c)) {
+        return PENDING;
+      }
       if (isGraphql(c)) {
         return ok(
           JSON.stringify({
@@ -382,7 +436,9 @@ describe("GitHub refusal reasons reach the error", () => {
           })
         );
       }
-      if (isSubmit(c)) return ok("{}");
+      if (isSubmit(c)) {
+        return ok("{}");
+      }
     });
     await submitGhPRReview(
       runtime,
@@ -459,9 +515,15 @@ describe("request_changes review event (#1611)", () => {
 
   test("pending review path: submits REQUEST_CHANGES, with the placeholder body GitHub requires when empty", async () => {
     const { runtime, calls } = ghRuntime((c) => {
-      if (isCreate(c)) return PENDING;
-      if (isGraphql(c)) return THREAD_OK;
-      if (isSubmit(c)) return ok("{}");
+      if (isCreate(c)) {
+        return PENDING;
+      }
+      if (isGraphql(c)) {
+        return THREAD_OK;
+      }
+      if (isSubmit(c)) {
+        return ok("{}");
+      }
     });
     await submitGhPRReview(
       runtime,
@@ -481,8 +543,12 @@ describe("request_changes review event (#1611)", () => {
 
   test("the pending-create fallback keeps REQUEST_CHANGES", async () => {
     const { runtime, calls } = ghRuntime((c) => {
-      if (isCreate(c) && c.input.event === undefined) return ONE_PENDING;
-      if (isCreate(c)) return ok("{}");
+      if (isCreate(c) && c.input.event === undefined) {
+        return ONE_PENDING;
+      }
+      if (isCreate(c)) {
+        return ok("{}");
+      }
     });
     await submitGhPRReview(
       runtime,

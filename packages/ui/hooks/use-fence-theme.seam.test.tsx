@@ -17,15 +17,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { configurePlannotatorUI } from "../configure";
 import * as syntaxTheme from "../utils/syntax-theme";
 import { useFenceTheme } from "./use-fence-theme";
 
-const resolveFenceTheme = syntaxTheme.resolveFenceTheme;
-const setFenceThemeResolver = syntaxTheme.setFenceThemeResolver;
-const resetFenceThemeResolver = syntaxTheme.resetFenceThemeResolver;
+const { resolveFenceTheme } = syntaxTheme;
+const { setFenceThemeResolver } = syntaxTheme;
+const { resetFenceThemeResolver } = syntaxTheme;
 
 const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
@@ -33,10 +34,14 @@ let root: Root | null = null;
 afterEach(() => {
   resetFenceThemeResolver();
   if (root) {
-    act(() => root!.unmount());
+    act(() => {
+      root.unmount();
+    });
     root = null;
   }
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 function renderFenceTheme(): string {
@@ -46,9 +51,11 @@ function renderFenceTheme(): string {
     return null;
   }
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(<Probe />));
+  act(() => {
+    root.render(<Probe />);
+  });
   return seen;
 }
 
@@ -73,10 +80,12 @@ describe("fence theme seam", () => {
       // Outside a ThemeProvider the default context is the plannotator palette, dark.
       expect(renderFenceTheme()).toBe("pierre-dark");
       if (root) {
-        act(() => root!.unmount());
+        act(() => {
+          root.unmount();
+        });
         root = null;
       }
-      const calls: Array<[string, string]> = [];
+      const calls: [string, string][] = [];
       configurePlannotatorUI({
         fenceTheme: (colorTheme, mode) => {
           calls.push([colorTheme, mode]);

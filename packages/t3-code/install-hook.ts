@@ -27,14 +27,18 @@ function readSettings(file: string): {
   original?: string;
   mode: number;
 } {
-  if (!existsSync(file)) return { settings: {}, mode: 0o600 };
+  if (!existsSync(file)) {
+    return { settings: {}, mode: 0o600 };
+  }
   const stat = lstatSync(file);
-  if (!stat.isFile() || stat.isSymbolicLink())
+  if (!stat.isFile() || stat.isSymbolicLink()) {
     throw new Error(`Claude settings must be a regular JSON file: ${file}`);
-  const original = readFileSync(file, "utf8");
+  }
+  const original = readFileSync(file, "utf-8");
   const settings = record(JSON.parse(original) as unknown);
-  if (!settings)
+  if (!settings) {
     throw new Error(`Claude settings must contain a JSON object: ${file}`);
+  }
   return { settings, original, mode: stat.mode & 0o777 };
 }
 
@@ -55,15 +59,17 @@ export function configureT3Hook(
 ): boolean {
   const { settings, original, mode } = readSettings(file);
   const hooks = settings.hooks === undefined ? {} : record(settings.hooks);
-  if (!hooks)
+  if (!hooks) {
     throw new Error(
       "Claude hooks must be an object; existing settings were preserved."
     );
+  }
   const entries = hooks.PreToolUse === undefined ? [] : hooks.PreToolUse;
-  if (!Array.isArray(entries))
-    throw new Error(
+  if (!Array.isArray(entries)) {
+    throw new TypeError(
       "Claude PreToolUse hooks must be an array; existing settings were preserved."
     );
+  }
   let removed = false;
   const nextEntries: unknown[] = [];
   for (const value of entries) {
@@ -72,10 +78,11 @@ export function configureT3Hook(
       nextEntries.push(value);
       continue;
     }
-    if (!Array.isArray(entry.hooks))
-      throw new Error(
+    if (!Array.isArray(entry.hooks)) {
+      throw new TypeError(
         "Claude Bash hooks must be an array; existing settings were preserved."
       );
+    }
     const retained = entry.hooks.filter((hook) => !ownedHook(hook));
     if (retained.length === entry.hooks.length) {
       nextEntries.push(value);
@@ -85,11 +92,14 @@ export function configureT3Hook(
     const hasCustomFields = Object.keys(entry).some(
       (key) => key !== "matcher" && key !== "hooks"
     );
-    if (retained.length || hasCustomFields)
+    if (retained.length || hasCustomFields) {
       nextEntries.push({ ...entry, hooks: retained });
+    }
   }
-  if (!enabled && !removed) return false;
-  if (enabled)
+  if (!enabled && !removed) {
+    return false;
+  }
+  if (enabled) {
     nextEntries.push({
       matcher: "Bash",
       hooks: [
@@ -100,12 +110,21 @@ export function configureT3Hook(
         },
       ],
     });
-  if (nextEntries.length) hooks.PreToolUse = nextEntries;
-  else delete hooks.PreToolUse;
-  if (Object.keys(hooks).length) settings.hooks = hooks;
-  else delete settings.hooks;
-  const next = JSON.stringify(settings, null, 2) + "\n";
-  if (next === original) return false;
+  }
+  if (nextEntries.length) {
+    hooks.PreToolUse = nextEntries;
+  } else {
+    delete hooks.PreToolUse;
+  }
+  if (Object.keys(hooks).length) {
+    settings.hooks = hooks;
+  } else {
+    delete settings.hooks;
+  }
+  const next = `${JSON.stringify(settings, null, 2)}\n`;
+  if (next === original) {
+    return false;
+  }
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   if (original !== undefined) {
     try {
@@ -118,18 +137,20 @@ export function configureT3Hook(
         error instanceof Error &&
         "code" in error &&
         error.code === "EEXIST"
-      ))
+      )) {
         throw error;
+      }
     }
   }
-  const temporary = file + "." + randomUUID() + ".tmp";
+  const temporary = `${file}.${randomUUID()}.tmp`;
   try {
     writeFileSync(temporary, next, { flag: "wx", mode });
-    const current = existsSync(file) ? readFileSync(file, "utf8") : undefined;
-    if (current !== original)
+    const current = existsSync(file) ? readFileSync(file, "utf-8") : undefined;
+    if (current !== original) {
       throw new Error(
         "Claude settings changed during installation; retry without overwriting them."
       );
+    }
     renameSync(temporary, file);
   } finally {
     rmSync(temporary, { force: true });
@@ -140,16 +161,22 @@ export function configureT3Hook(
 export function hasPlanHookOverlap(file: string): boolean {
   const { settings } = readSettings(file);
   const hooks = record(settings.hooks);
-  if (!hooks) return false;
+  if (!hooks) {
+    return false;
+  }
   for (const [event, matcher] of [
     ["PermissionRequest", "ExitPlanMode"],
     ["PreToolUse", "EnterPlanMode"],
   ]) {
-    const entries = hooks[event!];
-    if (!Array.isArray(entries)) continue;
+    const entries = hooks[event];
+    if (!Array.isArray(entries)) {
+      continue;
+    }
     for (const value of entries) {
       const entry = record(value);
-      if (entry?.matcher !== matcher || !Array.isArray(entry.hooks)) continue;
+      if (entry?.matcher !== matcher || !Array.isArray(entry.hooks)) {
+        continue;
+      }
       if (
         entry.hooks.some((value) => {
           const hook = record(value);
@@ -159,8 +186,9 @@ export function hasPlanHookOverlap(file: string): boolean {
             /\bplannotator(?:\.exe)?\b/.test(hook.command)
           );
         })
-      )
+      ) {
         return true;
+      }
     }
   }
   return false;

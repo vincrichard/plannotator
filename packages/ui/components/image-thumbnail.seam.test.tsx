@@ -18,15 +18,17 @@ import * as ImageThumbnailModule from "./image-thumbnail";
 
 // Capture real function references at import time (before configure.test.ts's
 // mock.module() runs and replaces setImageSrcResolver with a no-op spy).
-const setImageSrcResolver = ImageThumbnailModule.setImageSrcResolver;
-const resetImageSrcResolver = ImageThumbnailModule.resetImageSrcResolver;
-const getImageSrc = ImageThumbnailModule.getImageSrc;
+const { setImageSrcResolver } = ImageThumbnailModule;
+const { resetImageSrcResolver } = ImageThumbnailModule;
+const { getImageSrc } = ImageThumbnailModule;
 
 const hasDom = typeof document !== "undefined";
 
 afterEach(() => {
   resetImageSrcResolver();
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 describe("ImageSrcResolver seam", () => {
@@ -47,7 +49,7 @@ describe("ImageSrcResolver seam", () => {
   });
 
   test("fake resolver receives the base parameter when provided", () => {
-    const calls: Array<{ path: string; base?: string }> = [];
+    const calls: { path: string; base?: string }[] = [];
     const fake = (p: string, b?: string) => {
       calls.push({ path: p, base: b });
       return `https://cdn.example.com/${p}`;
@@ -94,7 +96,7 @@ describe("ImageSrcResolver seam", () => {
       });
 
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       await act(async () => {
         const root = createRoot(host);
         root.render(

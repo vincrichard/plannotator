@@ -12,7 +12,7 @@ export interface EventSubscription {
 }
 
 export class EventEmitter<Events extends Record<string, unknown>> {
-  private handlers = new Map<keyof Events, Set<EventHandler<any>>>();
+  private readonly handlers = new Map<keyof Events, Set<EventHandler<any>>>();
 
   /**
    * Subscribe to an event. Returns a subscription object with unsubscribe().
@@ -55,7 +55,9 @@ export class EventEmitter<Events extends Record<string, unknown>> {
    */
   async emit<K extends keyof Events>(event: K, data: Events[K]): Promise<void> {
     const handlers = this.handlers.get(event);
-    if (!handlers) return;
+    if (!handlers) {
+      return;
+    }
 
     for (const handler of handlers) {
       await handler(data);

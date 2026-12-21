@@ -28,8 +28,9 @@ import {
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  for (const d of tempDirs.splice(0))
+  for (const d of tempDirs.splice(0)) {
     rmSync(d, { recursive: true, force: true });
+  }
 });
 
 function makeVibeHome(): string {
@@ -59,7 +60,9 @@ function writeSession(
       })
     );
   }
-  if (mtimeSec !== undefined) utimesSync(messagesPath, mtimeSec, mtimeSec);
+  if (mtimeSec !== undefined) {
+    utimesSync(messagesPath, mtimeSec, mtimeSec);
+  }
   return messagesPath;
 }
 

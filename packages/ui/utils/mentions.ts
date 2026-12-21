@@ -87,8 +87,8 @@ export const MENTION_QUERY_RE = /@[\w .-]*$/;
  */
 export function sanitizeMentionLabel(label: string): string {
   return label
-    .replace(/[[\]|\n\r]/gu, " ")
-    .replace(/\s+/gu, " ")
+    .replaceAll(/[[\]|\n\r]/gu, " ")
+    .replaceAll(/\s+/gu, " ")
     .trim();
 }
 
@@ -112,11 +112,15 @@ export function mentionTrigger(
 ): MentionTrigger | null {
   const before = text.slice(0, caret);
   const match = MENTION_QUERY_RE.exec(before);
-  if (match === null) return null;
+  if (match === null) {
+    return null;
+  }
   const from = match.index;
   if (from > 0) {
     const prior = before.charAt(from - 1);
-    if (!/\s/u.test(prior)) return null;
+    if (!/\s/u.test(prior)) {
+      return null;
+    }
   }
   return { query: match[0].slice(1).trim().toLowerCase(), from, to: caret };
 }
@@ -133,10 +137,16 @@ export function mentionMatches(
 ): readonly MentionPerson[] {
   const seen = new Set<string>();
   return people.filter((person) => {
-    if (person.kind !== "user") return false;
-    if (alreadyTagged.has(person.id) || seen.has(person.id)) return false;
+    if (person.kind !== "user") {
+      return false;
+    }
+    if (alreadyTagged.has(person.id) || seen.has(person.id)) {
+      return false;
+    }
     seen.add(person.id);
-    if (trigger.query === "") return true;
+    if (trigger.query === "") {
+      return true;
+    }
     return (
       person.label.toLowerCase().includes(trigger.query) ||
       (person.detail ?? "").toLowerCase().includes(trigger.query)

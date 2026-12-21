@@ -20,7 +20,7 @@ import { normalizeSource } from "../../../tests/helpers/source-text";
 
 const UI = join(import.meta.dir, "..");
 const REPO = join(UI, "..", "..");
-const read = (path: string) => readFileSync(path, "utf8");
+const read = (path: string) => readFileSync(path, "utf-8");
 
 describe("iframe isolation", () => {
   test('the srcdoc iframe keeps sandbox="allow-scripts" and neither iframe delegates tools', () => {
@@ -47,7 +47,9 @@ describe("iframe isolation", () => {
   test("nothing under components/html-viewer imports the engine", () => {
     const dir = join(UI, "components/html-viewer");
     for (const name of readdirSync(dir)) {
-      if (!/\.(ts|tsx)$/.test(name)) continue;
+      if (!/\.(ts|tsx)$/.test(name)) {
+        continue;
+      }
       const source = read(join(dir, name));
       expect(source).not.toMatch(/from ['"][^'"]*webmcp/);
     }
@@ -56,7 +58,9 @@ describe("iframe isolation", () => {
   test("document.modelContext is spelled in exactly one engine file", () => {
     const dir = join(UI, "webmcp");
     const offenders = readdirSync(dir).filter((name) => {
-      if (!/\.tsx?$/.test(name) || /\.test\.tsx?$/.test(name)) return false;
+      if (!/\.tsx?$/.test(name) || /\.test\.tsx?$/.test(name)) {
+        return false;
+      }
       return /(['"])modelContext\1/.test(read(join(dir, name)));
     });
     expect(offenders).toEqual(["model-context.ts"]);

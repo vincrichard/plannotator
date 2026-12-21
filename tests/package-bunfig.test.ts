@@ -20,11 +20,14 @@ function readPreload(bunfigPath: string): string[] {
 
 function hasTestFiles(dir: string): boolean {
   for (const entry of readdirSync(dir)) {
-    if (entry === "node_modules" || entry === "dist" || entry.startsWith("."))
+    if (entry === "node_modules" || entry === "dist" || entry.startsWith(".")) {
       continue;
+    }
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) {
-      if (hasTestFiles(full)) return true;
+      if (hasTestFiles(full)) {
+        return true;
+      }
     } else if (/\.test\.tsx?$/.test(entry)) {
       return true;
     }

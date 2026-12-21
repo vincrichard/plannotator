@@ -18,7 +18,7 @@ describe.skipIf(!hasDom)("document scroll viewport", () => {
     expect(documentViewport).not.toBeNull();
     expect(isDocumentScrollViewport(documentViewport)).toBe(true);
     expect(isDocumentScrollViewport(elementViewport)).toBe(false);
-    expect(getScrollViewportIntersectionRoot(documentViewport!)).toBeNull();
+    expect(getScrollViewportIntersectionRoot(documentViewport)).toBeNull();
     expect(getScrollViewportIntersectionRoot(elementViewport)).toBe(
       elementViewport
     );
@@ -47,7 +47,7 @@ describe.skipIf(!hasDom)("document scroll viewport", () => {
     });
 
     try {
-      const rect = getScrollViewportRect(documentViewport!);
+      const rect = getScrollViewportRect(documentViewport);
       expect({
         left: rect.left,
         top: rect.top,
@@ -60,10 +60,12 @@ describe.skipIf(!hasDom)("document scroll viewport", () => {
         height: 510,
       });
     } finally {
-      if (previous) Object.defineProperty(window, "visualViewport", previous);
-      else
+      if (previous) {
+        Object.defineProperty(window, "visualViewport", previous);
+      } else {
         delete (window as Window & { visualViewport?: VisualViewport })
           .visualViewport;
+      }
     }
   });
 
@@ -72,7 +74,7 @@ describe.skipIf(!hasDom)("document scroll viewport", () => {
     expect(documentViewport).not.toBeNull();
 
     let calls = 0;
-    const remove = addScrollViewportListener(documentViewport!, () => {
+    const remove = addScrollViewportListener(documentViewport, () => {
       calls += 1;
     });
     window.dispatchEvent(new Event("scroll"));

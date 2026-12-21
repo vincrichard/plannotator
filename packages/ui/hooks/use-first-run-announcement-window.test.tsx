@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useFirstRunAnnouncementWindow } from "./use-first-run-announcement-window";
 
@@ -37,10 +38,12 @@ function Probe({
 async function render(props: Props) {
   if (!root) {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
   }
-  await act(async () => root?.render(<Probe {...props} />));
+  await act(async () => {
+    root?.render(<Probe {...props} />);
+  });
 }
 
 const state = () =>
@@ -52,11 +55,17 @@ const wait = (ms: number) =>
 
 describe("useFirstRunAnnouncementWindow", () => {
   afterEach(async () => {
-    if (root) await act(async () => root?.unmount());
+    if (root) {
+      await act(async () => {
+        root?.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
-    if (hasDom) document.body.replaceChildren();
+    if (hasDom) {
+      document.body.replaceChildren();
+    }
   });
 
   test.skipIf(!hasDom)(
@@ -82,7 +91,11 @@ describe("useFirstRunAnnouncementWindow", () => {
         });
         await render({ eligible: true });
         expect(state()).toBe("hidden");
-        if (root) await act(async () => root?.unmount());
+        if (root) {
+          await act(async () => {
+            root?.unmount();
+          });
+        }
         root = null;
       }
     }
@@ -92,18 +105,26 @@ describe("useFirstRunAnnouncementWindow", () => {
     "focus into a text field closes the window; focus on a button does not",
     async () => {
       const button = document.createElement("button");
-      document.body.appendChild(button);
+      document.body.append(button);
       await render({ eligible: false });
-      await act(async () => button.focus());
+      await act(async () => {
+        button.focus();
+      });
       await render({ eligible: true });
       expect(state()).toBe("shown");
-      if (root) await act(async () => root?.unmount());
+      if (root) {
+        await act(async () => {
+          root?.unmount();
+        });
+      }
       root = null;
 
       const textarea = document.createElement("textarea");
-      document.body.appendChild(textarea);
+      document.body.append(textarea);
       await render({ eligible: false });
-      await act(async () => textarea.focus());
+      await act(async () => {
+        textarea.focus();
+      });
       await render({ eligible: true });
       expect(state()).toBe("hidden");
     }
@@ -114,7 +135,7 @@ describe("useFirstRunAnnouncementWindow", () => {
     async () => {
       // e.g. a comment composer that took focus before the window could close.
       const textarea = document.createElement("textarea");
-      document.body.appendChild(textarea);
+      document.body.append(textarea);
       textarea.focus();
       await render({ eligible: true });
       expect(state()).toBe("hidden");
@@ -128,7 +149,7 @@ describe("useFirstRunAnnouncementWindow", () => {
       // document, and the iframe is what the parent sees as focused.
       const frame = document.createElement("iframe");
       frame.tabIndex = 0;
-      document.body.appendChild(frame);
+      document.body.append(frame);
       frame.focus();
       expect(document.activeElement).toBe(frame);
       await render({ eligible: true });

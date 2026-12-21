@@ -10,8 +10,8 @@ import type { Block, Annotation } from "../types";
 import {
   buildTocHierarchy,
   getAnnotationCountBySection,
-  type TocItem,
 } from "../utils/annotation-helpers";
+import type { TocItem } from "../utils/annotation-helpers";
 
 interface TableOfContentsProps {
   blocks: Block[];
@@ -33,7 +33,9 @@ function flattenToc(items: TocItem[]): TocItem[] {
   const walk = (list: TocItem[]) => {
     for (const it of list) {
       out.push(it);
-      if (it.children.length) walk(it.children);
+      if (it.children.length) {
+        walk(it.children);
+      }
     }
   };
   walk(items);
@@ -169,7 +171,9 @@ export function TableOfContents({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleNavigate(item.id)}
+                onClick={() => {
+                  handleNavigate(item.id);
+                }}
                 aria-current={isActive ? "location" : undefined}
                 className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] leading-snug font-medium transition-colors ${itemClasses(
                   item.level,

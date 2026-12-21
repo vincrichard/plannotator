@@ -41,7 +41,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { InboxApp } = (
@@ -62,11 +63,11 @@ const SERVER_SCRIPT = resolve(
   "../../tests/helpers/inbox-dom-server.ts"
 );
 
-type Theme = {
+interface Theme {
   mode?: "light" | "dark" | "system";
   light?: string;
   dark?: string;
-};
+}
 
 let child: ReturnType<typeof Bun.spawn> | null = null;
 let port = 0;
@@ -102,16 +103,18 @@ function loopback(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () =>
+        res.on("end", () => {
           done({
             status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf8"),
-          })
-        );
+            text: Buffer.concat(chunks).toString("utf-8"),
+          });
+        });
       }
     );
     req.on("error", fail);
-    if (body) req.write(body);
+    if (body) {
+      req.write(body);
+    }
     req.end();
   });
 }
@@ -120,21 +123,26 @@ const configPath = () => join(dir!, "data", "config.json");
 
 /** config.json `theme` on disk, the value plan review reads. */
 function themeOnDisk(): Theme | undefined {
-  if (!existsSync(configPath())) return undefined;
-  return (JSON.parse(readFileSync(configPath(), "utf8")) as { theme?: Theme })
+  if (!existsSync(configPath())) {
+    return undefined;
+  }
+  return (JSON.parse(readFileSync(configPath(), "utf-8")) as { theme?: Theme })
     .theme;
 }
 
 /** Put config.json `theme` on disk as another Plannotator window would, keeping the file's other keys. */
 function writeThemeOnDisk(theme: Theme | undefined) {
   const current = existsSync(configPath())
-    ? (JSON.parse(readFileSync(configPath(), "utf8")) as Record<
+    ? (JSON.parse(readFileSync(configPath(), "utf-8")) as Record<
         string,
         unknown
       >)
     : {};
-  if (theme) current.theme = theme;
-  else delete current.theme;
+  if (theme) {
+    current.theme = theme;
+  } else {
+    delete current.theme;
+  }
   writeFileSync(configPath(), JSON.stringify(current, null, 2));
 }
 
@@ -151,7 +159,9 @@ function startPage(mode: "light" | "dark" | "system") {
 }
 
 beforeAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   // A page on localhost, as the Inbox is served: about:blank keeps no readable cookies.
   (
     window as unknown as { happyDOM: { setURL: (url: string) => void } }
@@ -180,7 +190,9 @@ beforeAll(async () => {
   let line = "";
   while (!line.includes("\n")) {
     const { value, done } = await reader.read();
-    if (done) throw new Error("the Inbox did not start");
+    if (done) {
+      throw new Error("the Inbox did not start");
+    }
     line += new TextDecoder().decode(value);
   }
   reader.releaseLock();
@@ -188,16 +200,22 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   child?.kill();
   await child?.exited;
   child = null;
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) {
+    rmSync(dir, { recursive: true, force: true });
+  }
   dir = null;
 });
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   osLight = false;
   reducedMotion = false;
   settingsGate = null;
@@ -205,8 +223,9 @@ beforeEach(() => {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
     const method = init?.method ?? "GET";
-    if (path === "/api/inbox/settings" && method === "GET" && settingsGate)
+    if (path === "/api/inbox/settings" && method === "GET" && settingsGate) {
       await settingsGate;
+    }
     const answer = await loopback(
       path,
       method,
@@ -223,7 +242,7 @@ beforeEach(() => {
     close() {}
   };
   savedMatchMedia = window.matchMedia;
-  window.matchMedia = ((query: string) => ({
+  window.matchMedia = (query: string) => ({
     media: query,
     matches: query.includes("prefers-color-scheme: light")
       ? osLight
@@ -236,12 +255,14 @@ beforeEach(() => {
     addListener() {},
     removeListener() {},
     dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia;
+  });
   window.location.hash = "";
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -261,7 +282,9 @@ async function settle(ms = 40) {
 
 async function until(check: () => boolean | Promise<boolean>, what: string) {
   for (let i = 0; i < 100; i++) {
-    if (await check()) return;
+    if (await check()) {
+      return;
+    }
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
@@ -272,7 +295,7 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 async function renderApp(hash = "") {
   window.location.hash = hash;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(<InboxApp />);
@@ -285,7 +308,7 @@ async function renderApp(hash = "") {
 async function reload(hash = "") {
   act(() => root?.unmount());
   host?.remove();
-  return renderApp(hash);
+  return await renderApp(hash);
 }
 
 const shownLight = () => document.documentElement.classList.contains("light");
@@ -315,7 +338,9 @@ test.skipIf(!hasDom)(
     expect(shownLight()).toBe(false);
     expect(toggle(el).getAttribute("aria-label")).toBe("Switch to light mode");
 
-    act(() => toggle(el).click());
+    act(() => {
+      toggle(el).click();
+    });
     expect(shownLight()).toBe(true);
     // Under reduced motion the switch lands without the colour crossfade.
     expect(
@@ -333,7 +358,9 @@ test.skipIf(!hasDom)(
 
     const again = await reload();
     expect(shownLight()).toBe(true);
-    act(() => toggle(again).click());
+    act(() => {
+      toggle(again).click();
+    });
     expect(shownLight()).toBe(false);
     expect(window.location.hash).toBe("");
     await until(
@@ -341,7 +368,9 @@ test.skipIf(!hasDom)(
       "config.json to say dark"
     );
 
-    act(() => settingsRow(again).click());
+    act(() => {
+      settingsRow(again).click();
+    });
     await until(
       () => window.location.hash === "#settings",
       "the Settings page"
@@ -368,7 +397,9 @@ test.skipIf(!hasDom)(
         '[data-settings-theme] input[type="radio"]'
       ),
     ].find((r) => r.value === "system")!;
-    act(() => system.click());
+    act(() => {
+      system.click();
+    });
     // This computer prefers light, so light it is, and the choice is "system", not light.
     expect(shownLight()).toBe(true);
     expect(
@@ -399,7 +430,9 @@ test.skipIf(!hasDom)(
     // Meanwhile, in plan review, the person picks palettes; this tab still holds the old pair.
     writeThemeOnDisk({ mode: "dark", light: "adwaita", dark: "tokyo-night" });
 
-    act(() => toggle(el).click());
+    act(() => {
+      toggle(el).click();
+    });
     expect(shownLight()).toBe(true);
     await until(
       () => themeOnDisk()?.mode === "light",
@@ -423,7 +456,9 @@ test.skipIf(!hasDom)(
     const el = await renderApp();
     expect(shownLight()).toBe(true);
 
-    act(() => toggle(el).click());
+    act(() => {
+      toggle(el).click();
+    });
     expect(shownLight()).toBe(false);
     // The settings read answers only now, still saying light: the click stands.
     release();

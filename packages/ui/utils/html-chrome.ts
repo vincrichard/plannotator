@@ -54,15 +54,18 @@ export function resolveHtmlChromeState(
   raw: string | null,
   now: number = Date.now()
 ): HtmlChromeState {
-  if (!raw) return DEFAULT_HTML_CHROME_STATE;
+  if (!raw) {
+    return DEFAULT_HTML_CHROME_STATE;
+  }
   try {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) {
       return DEFAULT_HTML_CHROME_STATE;
     }
     const record = parsed as Record<string, unknown>;
-    if (isStalePreference(record.savedAt, now))
+    if (isStalePreference(record.savedAt, now)) {
       return DEFAULT_HTML_CHROME_STATE;
+    }
     return {
       sidebarOpen:
         typeof record.sidebarOpen === "boolean"
@@ -109,8 +112,12 @@ export interface HtmlChromeRestoreConditions {
 export function shouldRestoreHtmlChrome(
   conditions: HtmlChromeRestoreConditions
 ): boolean {
-  if (!conditions.isHtmlSurface) return false;
-  if (conditions.wasHtmlSurface) return false;
+  if (!conditions.isHtmlSurface) {
+    return false;
+  }
+  if (conditions.wasHtmlSurface) {
+    return false;
+  }
   return !conditions.suppressed;
 }
 
@@ -131,7 +138,9 @@ export function mergeHtmlChromeState(input: {
   live: HtmlChromeState;
   sideSurfacesOwned: boolean;
 }): HtmlChromeState {
-  if (!input.sideSurfacesOwned) return input.live;
+  if (!input.sideSurfacesOwned) {
+    return input.live;
+  }
   return {
     sidebarOpen: input.persisted.sidebarOpen,
     panelOpen: input.persisted.panelOpen,

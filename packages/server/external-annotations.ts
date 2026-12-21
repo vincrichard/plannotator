@@ -18,9 +18,11 @@ import {
   HEARTBEAT_INTERVAL_MS,
   validateReplyTarget,
   validateAnnotationPatch,
-  type AnnotationStore,
-  type StorableAnnotation,
-  type ExternalAnnotationEvent,
+} from "@plannotator/shared/external-annotation";
+import type {
+  AnnotationStore,
+  StorableAnnotation,
+  ExternalAnnotationEvent,
 } from "@plannotator/shared/external-annotation";
 
 export type { ExternalAnnotationEvent } from "@plannotator/shared/external-annotation";
@@ -80,7 +82,9 @@ export function createExternalAnnotationHandler(
 
     addAnnotations(body: unknown): { ids: string[] } | { error: string } {
       const parsed = transform(body);
-      if ("error" in parsed) return { error: parsed.error };
+      if ("error" in parsed) {
+        return { error: parsed.error };
+      }
       const created = store.add(parsed.annotations);
       return { ids: created.map((a) => a.id) };
     },
@@ -116,13 +120,17 @@ export function createExternalAnnotationHandler(
                 controller.enqueue(encoder.encode(HEARTBEAT_COMMENT));
               } catch {
                 // Stream closed
-                if (heartbeatTimer) clearInterval(heartbeatTimer);
+                if (heartbeatTimer) {
+                  clearInterval(heartbeatTimer);
+                }
                 subscribers.delete(controller);
               }
             }, HEARTBEAT_INTERVAL_MS);
           },
           cancel() {
-            if (heartbeatTimer) clearInterval(heartbeatTimer);
+            if (heartbeatTimer) {
+              clearInterval(heartbeatTimer);
+            }
             subscribers.delete(ctrl);
           },
         });
@@ -140,7 +148,7 @@ export function createExternalAnnotationHandler(
       if (url.pathname === BASE && req.method === "GET") {
         const since = url.searchParams.get("since");
         if (since !== null) {
-          const sinceVersion = parseInt(since, 10);
+          const sinceVersion = Number.parseInt(since, 10);
           if (!isNaN(sinceVersion) && sinceVersion === store.version) {
             return new Response(null, { status: 304 });
           }
@@ -204,13 +212,11 @@ export function createExternalAnnotationHandler(
             id,
             patch.fields.inReplyTo
           );
-          if (problem)
+          if (problem) {
             return Response.json({ error: problem }, { status: 400 });
+          }
         }
-        const updated = store.update(
-          id,
-          patch.fields as Partial<StorableAnnotation>
-        );
+        const updated = store.update(id, patch.fields);
         if (!updated) {
           return Response.json({ error: "Not found" }, { status: 404 });
         }

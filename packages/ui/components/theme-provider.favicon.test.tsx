@@ -5,7 +5,8 @@ import {
   FAVICON_PNG_DATA_URL,
 } from "@plannotator/core/favicon";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { configStore } from "../config/config-store";
 import { resetStorageBackend, setStorageBackend } from "../utils/storage";
@@ -18,17 +19,21 @@ let host: HTMLElement | null = null;
 const stored = new Map<string, string>();
 
 function getFaviconLink(): HTMLLinkElement | null {
-  if (!hasDom) return null;
+  if (!hasDom) {
+    return null;
+  }
   return document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
 }
 
 async function mount(manageFavicon = true): Promise<void> {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(
+    root.render(
       <ThemeProvider manageFavicon={manageFavicon}>
         <div>App</div>
       </ThemeProvider>
@@ -39,7 +44,7 @@ async function mount(manageFavicon = true): Promise<void> {
 async function unmount(): Promise<void> {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
   }
   root = null;
@@ -61,7 +66,9 @@ describe("ThemeProvider favicon synchronization", () => {
     });
     if (hasDom) {
       const existing = getFaviconLink();
-      if (existing) existing.remove();
+      if (existing) {
+        existing.remove();
+      }
     }
   });
 
@@ -69,7 +76,9 @@ describe("ThemeProvider favicon synchronization", () => {
     if (hasDom) {
       await unmount();
       const existing = getFaviconLink();
-      if (existing) existing.remove();
+      if (existing) {
+        existing.remove();
+      }
     }
     resetStorageBackend();
   });
@@ -144,16 +153,18 @@ describe("ThemeProvider favicon ownership is opt-in", () => {
       },
     });
     if (hasDom) {
-      for (const link of document.head.querySelectorAll('link[rel="icon"]'))
+      for (const link of document.head.querySelectorAll('link[rel="icon"]')) {
         link.remove();
+      }
     }
   });
 
   afterEach(async () => {
     if (hasDom) {
       await unmount();
-      for (const link of document.head.querySelectorAll('link[rel="icon"]'))
+      for (const link of document.head.querySelectorAll('link[rel="icon"]')) {
         link.remove();
+      }
     }
     resetStorageBackend();
   });
@@ -174,7 +185,7 @@ describe("ThemeProvider favicon ownership is opt-in", () => {
       hostLink.rel = "icon";
       hostLink.type = "image/png";
       hostLink.href = "https://host.example/brand.png";
-      document.head.appendChild(hostLink);
+      document.head.append(hostLink);
 
       stored.set("plannotator-favicon", "classic");
       configStore.loadFromBackend();
@@ -199,7 +210,7 @@ describe("ThemeProvider favicon ownership is opt-in", () => {
       hostLink.rel = "icon";
       hostLink.type = "image/png";
       hostLink.href = "https://host.example/brand.png";
-      document.head.appendChild(hostLink);
+      document.head.append(hostLink);
 
       stored.set("plannotator-favicon", "classic");
       configStore.loadFromBackend();

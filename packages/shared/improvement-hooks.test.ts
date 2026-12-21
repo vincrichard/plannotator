@@ -37,7 +37,9 @@ beforeEach(() => {
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
 });
 
-afterEach(() => env.restore());
+afterEach(() => {
+  env.restore();
+});
 
 describe("readImprovementHook", () => {
   test("returns content from new path when file exists", () => {

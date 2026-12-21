@@ -21,7 +21,7 @@ import {
 
 describe("unknown subcommand", () => {
   test("the known command registry matches the dispatcher", () => {
-    const source = readFileSync(resolve(import.meta.dir, "index.ts"), "utf8");
+    const source = readFileSync(resolve(import.meta.dir, "index.ts"), "utf-8");
     const dispatched = new Set(
       [...source.matchAll(/args\[0\] === "([^"]+)"/g)].map((match) => match[1])
     );

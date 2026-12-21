@@ -9,8 +9,9 @@ import { createReviewDiscussions } from "./review-discussions";
 const roots: string[] = [];
 afterEach(() => {
   setSystemTime();
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 function setup(provider: "codex" | "claude" | "opencode" = "codex") {
   const root = mkdtempSync(join(tmpdir(), "plannotator-discussion-test-"));
@@ -57,7 +58,9 @@ function setup(provider: "codex" | "claude" | "opencode" = "codex") {
             signal,
             sessionId,
             activity: () => onActivity?.(),
-            complete: (text) => resolve({ sessionId: "private-fork", text }),
+            complete: (text) => {
+              resolve({ sessionId: "private-fork", text });
+            },
           });
         }),
       dispose() {},
@@ -73,7 +76,7 @@ function setup(provider: "codex" | "claude" | "opencode" = "codex") {
           ? {
               body: JSON.stringify({
                 serverSession: "review-session",
-                ...(body as object),
+                ...body,
               }),
             }
           : {}),
@@ -160,23 +163,24 @@ describe("review discussions", () => {
     f.store.dispose();
   });
 
-  for (const provider of ["codex", "claude", "opencode"] as const)
+  for (const provider of ["codex", "claude", "opencode"] as const) {
     test(`${provider} receives selected lines and guide context without the repository diff`, async () => {
       const f = setup(provider);
       const original = f.options.getContext();
       f.options.getContext = () => ({
         ...original,
-        patch:
-          original.patch +
-          "\ndiff --git a/huge.ts b/huge.ts\n--- a/huge.ts\n+++ b/huge.ts\n@@ -0,0 +1,10000 @@\n" +
-          "+UNRELATED_CONTEXT\n".repeat(10000),
+        patch: `${
+          original.patch
+        }\ndiff --git a/huge.ts b/huge.ts\n--- a/huge.ts\n+++ b/huge.ts\n@@ -0,0 +1,10000 @@\n${"+UNRELATED_CONTEXT\n".repeat(
+          10_000
+        )}`,
       });
       await f.request("POST", "", {
         ...f.question,
         guideContext:
           "Guide: lifecycle\nSection: Shutdown\nBlock: Close the worker",
       });
-      const prompt = f.calls[0].prompt;
+      const { prompt } = f.calls[0];
       expect(prompt).toContain("other.ts:12-14 (old)");
       expect(prompt).toContain("12 - | -removed code");
       expect(prompt).toContain("- 12 | +new");
@@ -192,6 +196,7 @@ describe("review discussions", () => {
       );
       f.store.dispose();
     });
+  }
 
   describe("a caller-supplied patch", () => {
     const anchor = {
@@ -478,8 +483,9 @@ describe("review discussions", () => {
       f.store.dispose();
       const { prompt } = f.calls[0];
       expect(prompt).toContain("+a.ts after");
-      for (const other of ["second message", "2.43.0", "b.ts |"])
+      for (const other of ["second message", "2.43.0", "b.ts |"]) {
         expect(prompt).not.toContain(other);
+      }
     });
 
     test("a question about the whole review carries the patch, and a repository review carries neither note nor patch", async () => {
@@ -503,10 +509,10 @@ describe("review discussions", () => {
     const f = setup();
     await f.request("POST", "", f.question);
     f.store.dispose();
-    const saved = JSON.parse(readFileSync(f.options.file, "utf8"));
-    saved.threads[0].context =
-      "Snapshot: review-one\nSelected code from the review:\nremoved code\nReviewed patch (truncated):\n" +
-      "UNRELATED_CONTEXT".repeat(15000);
+    const saved = JSON.parse(readFileSync(f.options.file, "utf-8"));
+    saved.threads[0].context = `Snapshot: review-one\nSelected code from the review:\nremoved code\nReviewed patch (truncated):\n${"UNRELATED_CONTEXT".repeat(
+      15_000
+    )}`;
     writeFileSync(f.options.file, JSON.stringify(saved));
     const restored = createReviewDiscussions(f.options);
     await restored.handle(
@@ -627,10 +633,11 @@ describe("review discussions", () => {
 
   test("agent openings preserve role validation, session, snapshot and origin checks", async () => {
     const f = setup();
-    for (const role of ["system", null, 1, {}])
+    for (const role of ["system", null, 1, {}]) {
       expect(
         (await f.request("POST", "", { ...f.question, role }))!.status
       ).toBe(400);
+    }
     const opening = { ...f.question, role: "assistant" };
     expect(
       (await f.request("POST", "", opening, {
@@ -674,7 +681,7 @@ describe("review discussions", () => {
       "Final explanation"
     );
     expect(
-      JSON.parse(readFileSync(f.options.file, "utf8")).threads[0].forkId
+      JSON.parse(readFileSync(f.options.file, "utf-8")).threads[0].forkId
     ).toBe("private-fork");
     expect(
       (await f.request("POST", "/question-1/messages", {
@@ -734,7 +741,7 @@ describe("review discussions", () => {
     });
     setSystemTime(start + 1000);
     f.calls[0].activity();
-    const version = f.store.snapshot().version;
+    const { version } = f.store.snapshot();
     f.calls[0].activity();
     expect(f.store.snapshot().version).toBe(version);
     setSystemTime(start + 20 * 60_000);

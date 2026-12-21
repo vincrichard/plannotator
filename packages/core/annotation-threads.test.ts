@@ -74,8 +74,9 @@ describe("resolveReplyParents", () => {
     const items = [
       { id: "0", inReplyTo: undefined as string | undefined, createdA: 0 },
     ];
-    for (let i = 1; i < 5000; i++)
+    for (let i = 1; i < 5000; i++) {
       items.push({ id: String(i), inReplyTo: String(i - 1), createdA: i });
+    }
     const start = performance.now();
     const parents = resolveReplyParents(items);
     const rootTs = resolveThreadRootTimestamps(items, parents);

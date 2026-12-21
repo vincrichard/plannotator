@@ -109,7 +109,9 @@ export type AllPiThinkingLevelsAccepted = AcceptedThinkingLevel<ThinkingLevel>;
 
 function getAgentConfigDir(): string {
   const envDir = process.env.PI_CODING_AGENT_DIR;
-  if (envDir) return envDir;
+  if (envDir) {
+    return envDir;
+  }
   return join(
     process.env.HOME || process.env.USERPROFILE || homedir(),
     ".pi",
@@ -122,7 +124,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function readJsonFile(path: string): { data?: unknown; error?: string } {
-  if (!existsSync(path)) return {};
+  if (!existsSync(path)) {
+    return {};
+  }
 
   try {
     return { data: JSON.parse(readFileSync(path, "utf-8")) };
@@ -134,13 +138,19 @@ function readJsonFile(path: string): { data?: unknown; error?: string } {
 }
 
 function normalizeModel(value: unknown): PhaseModelRef | null | undefined {
-  if (value === null) return null;
-  if (!isRecord(value)) return undefined;
+  if (value === null) {
+    return null;
+  }
+  if (!isRecord(value)) {
+    return undefined;
+  }
 
   const provider =
     typeof value.provider === "string" ? value.provider.trim() : "";
   const id = typeof value.id === "string" ? value.id.trim() : "";
-  if (!provider || !id) return undefined;
+  if (!provider || !id) {
+    return undefined;
+  }
   return { provider, id };
 }
 
@@ -160,12 +170,17 @@ function normalizeThinking(
   key: string,
   ctx: ProfileContext
 ): ConfiguredThinkingLevel | null | undefined {
-  if (value === null) return null;
+  if (value === null) {
+    return null;
+  }
   if (typeof value === "string") {
     const trimmed = value.trim();
-    if (!trimmed) return null;
-    if (THINKING_LEVEL_SET.has(trimmed))
+    if (!trimmed) {
+      return null;
+    }
+    if (THINKING_LEVEL_SET.has(trimmed)) {
       return trimmed as ConfiguredThinkingLevel;
+    }
   }
 
   // An unrecognized level falls through to the inherited one, which looks
@@ -177,9 +192,15 @@ function normalizeThinking(
 }
 
 function normalizeTools(value: unknown): string[] | null | undefined {
-  if (value === null) return null;
-  if (!Array.isArray(value)) return undefined;
-  if (value.length === 0) return [];
+  if (value === null) {
+    return null;
+  }
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  if (value.length === 0) {
+    return [];
+  }
 
   const tools = value.filter(
     (tool): tool is string => typeof tool === "string" && tool.trim().length > 0
@@ -188,15 +209,23 @@ function normalizeTools(value: unknown): string[] | null | undefined {
 }
 
 function normalizeLabel(value: unknown): string | null | undefined {
-  if (value === null) return null;
-  if (typeof value !== "string") return undefined;
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== "string") {
+    return undefined;
+  }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
 
 function normalizePrompt(value: unknown): string | null | undefined {
-  if (value === null) return null;
-  if (typeof value !== "string") return undefined;
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== "string") {
+    return undefined;
+  }
   return value.length > 0 ? value : null;
 }
 
@@ -204,14 +233,21 @@ function normalizeProfile(
   raw: unknown,
   ctx: ProfileContext
 ): PhaseProfile | null | undefined {
-  if (raw === null) return null;
-  if (!isRecord(raw)) return undefined;
+  if (raw === null) {
+    return null;
+  }
+  if (!isRecord(raw)) {
+    return undefined;
+  }
 
   const profile: PhaseProfile = {};
 
-  if ("model" in raw) profile.model = normalizeModel(raw.model);
-  if ("thinking" in raw)
+  if ("model" in raw) {
+    profile.model = normalizeModel(raw.model);
+  }
+  if ("thinking" in raw) {
     profile.thinking = normalizeThinking(raw.thinking, "thinking", ctx);
+  }
   if ("thinkingLevel" in raw && profile.thinking === undefined) {
     profile.thinking = normalizeThinking(
       raw.thinkingLevel,
@@ -219,12 +255,15 @@ function normalizeProfile(
       ctx
     );
   }
-  if ("activeTools" in raw)
+  if ("activeTools" in raw) {
     profile.activeTools = normalizeTools(raw.activeTools);
-  if ("statusLabel" in raw)
+  }
+  if ("statusLabel" in raw) {
     profile.statusLabel = normalizeLabel(raw.statusLabel);
-  if ("instructions" in raw)
+  }
+  if ("instructions" in raw) {
     profile.instructions = normalizePrompt(raw.instructions);
+  }
 
   return profile;
 }
@@ -232,7 +271,9 @@ function normalizeProfile(
 function cloneProfile(
   profile: PhaseProfile | null | undefined
 ): PhaseProfile | null | undefined {
-  if (profile === null || profile === undefined) return profile;
+  if (profile === null || profile === undefined) {
+    return profile;
+  }
   return {
     ...profile,
     activeTools: profile.activeTools
@@ -245,26 +286,32 @@ function mergeProfile(
   base: PhaseProfile | null | undefined,
   override: PhaseProfile | null | undefined
 ): PhaseProfile | null | undefined {
-  if (override === null) return null;
-  if (override === undefined) return cloneProfile(base);
-  if (base === null || base === undefined) return cloneProfile(override);
+  if (override === null) {
+    return null;
+  }
+  if (override === undefined) {
+    return cloneProfile(base);
+  }
+  if (base === null || base === undefined) {
+    return cloneProfile(override);
+  }
 
   const merged: PhaseProfile = {
-    model: override.model !== undefined ? override.model : base.model,
+    model: override.model === undefined ? base.model : override.model,
     thinking:
-      override.thinking !== undefined ? override.thinking : base.thinking,
+      override.thinking === undefined ? base.thinking : override.thinking,
     activeTools:
-      override.activeTools !== undefined
-        ? override.activeTools
-        : base.activeTools,
+      override.activeTools === undefined
+        ? base.activeTools
+        : override.activeTools,
     statusLabel:
-      override.statusLabel !== undefined
-        ? override.statusLabel
-        : base.statusLabel,
+      override.statusLabel === undefined
+        ? base.statusLabel
+        : override.statusLabel,
     instructions:
-      override.instructions !== undefined
-        ? override.instructions
-        : base.instructions,
+      override.instructions === undefined
+        ? base.instructions
+        : override.instructions,
   };
 
   return merged;
@@ -277,14 +324,16 @@ function mergeConfig(
   const phases: Partial<Record<PhaseName, PhaseProfile | null>> = {};
   for (const phase of PHASES) {
     const merged = mergeProfile(base.phases?.[phase], override.phases?.[phase]);
-    if (merged !== undefined) phases[phase] = merged;
+    if (merged !== undefined) {
+      phases[phase] = merged;
+    }
   }
 
   return {
     executionMode:
-      override.executionMode !== undefined
-        ? override.executionMode
-        : base.executionMode,
+      override.executionMode === undefined
+        ? base.executionMode
+        : override.executionMode,
     defaults: mergeProfile(base.defaults, override.defaults),
     phases: Object.keys(phases).length > 0 ? phases : undefined,
   };
@@ -300,7 +349,9 @@ function loadConfigSource(path: string): {
   }
 
   const raw = parsed.data;
-  if (!isRecord(raw)) return { config: {}, warnings: [] };
+  if (!isRecord(raw)) {
+    return { config: {}, warnings: [] };
+  }
 
   const warnings: string[] = [];
   const config: PlannotatorConfig = {};
@@ -317,12 +368,13 @@ function loadConfigSource(path: string): {
       `Ignoring unknown executionMode ${JSON.stringify(raw.executionMode)} in ${path}: expected "automatic" or "external". Falling back to automatic.`
     );
   }
-  if ("defaults" in raw)
+  if ("defaults" in raw) {
     config.defaults = normalizeProfile(raw.defaults, {
       path,
       scope: "defaults",
       warnings,
     });
+  }
 
   if ("phases" in raw && isRecord(raw.phases)) {
     const phases: Partial<Record<PhaseName, PhaseProfile | null>> = {};
@@ -332,21 +384,27 @@ function loadConfigSource(path: string): {
         scope: `phases.${phase}`,
         warnings,
       });
-      if (normalized !== undefined) phases[phase] = normalized;
+      if (normalized !== undefined) {
+        phases[phase] = normalized;
+      }
     }
-    if (Object.keys(phases).length > 0) config.phases = phases;
+    if (Object.keys(phases).length > 0) {
+      config.phases = phases;
+    }
   }
 
   // Plannotator no longer modifies Pi's system prompt (#922). The old
   // systemPrompt key is ignored; say so once instead of silently dropping it.
   const obsoleteScopes: string[] = [];
-  if (isRecord(raw.defaults) && "systemPrompt" in raw.defaults)
+  if (isRecord(raw.defaults) && "systemPrompt" in raw.defaults) {
     obsoleteScopes.push("defaults");
+  }
   if (isRecord(raw.phases)) {
     for (const phase of PHASES) {
       const phaseRaw = raw.phases[phase];
-      if (isRecord(phaseRaw) && "systemPrompt" in phaseRaw)
+      if (isRecord(phaseRaw) && "systemPrompt" in phaseRaw) {
         obsoleteScopes.push(`phases.${phase}`);
+      }
     }
   }
   if (obsoleteScopes.length > 0) {
@@ -442,10 +500,14 @@ function resolveTools(
   override: string[] | null | undefined
 ): string[] | undefined {
   if (override !== undefined) {
-    if (override === null) return [];
+    if (override === null) {
+      return [];
+    }
     return [...override];
   }
-  if (base === null) return [];
+  if (base === null) {
+    return [];
+  }
   return base ? [...base] : undefined;
 }
 
@@ -454,7 +516,9 @@ function resolveString(
   override: string | null | undefined
 ): string | undefined {
   if (override !== undefined) {
-    if (override === null || override === "") return undefined;
+    if (override === null || override === "") {
+      return undefined;
+    }
     return override;
   }
   return base ?? undefined;
@@ -468,8 +532,8 @@ export function buildPromptVariables(options: {
   remainingCount?: number;
   todoList?: string;
 }): PromptVariables {
-  const totalCount = options.totalCount;
-  const completedCount = options.completedCount;
+  const { totalCount } = options;
+  const { completedCount } = options;
   const remainingCount =
     options.remainingCount ?? Math.max(totalCount - completedCount, 0);
 
@@ -488,7 +552,7 @@ export function renderTemplate(
   vars: PromptVariables
 ): PromptRenderResult {
   const unknownVariables = new Set<string>();
-  const text = template.replace(
+  const text = template.replaceAll(
     /\$\{([a-zA-Z0-9_]+)\}/g,
     (_match, key: string) => {
       if (key in vars) {
@@ -504,7 +568,7 @@ export function renderTemplate(
 }
 
 export function formatTodoList(
-  items: Array<{ step: number; text: string; completed: boolean }>
+  items: { step: number; text: string; completed: boolean }[]
 ): {
   todoList: string;
   completedCount: number;

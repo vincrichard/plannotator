@@ -14,7 +14,7 @@ import type { InboxListRow } from "@plannotator/core/inbox-types";
 import { agentName, plural } from "./format";
 
 /** How long the Undo toast stays (the server's set-aside note waits a little longer). */
-export const MARK_READ_UNDO_MS = 7_000;
+export const MARK_READ_UNDO_MS = 7000;
 
 /** Something here waits on the person: a question, or news they have not looked at. */
 export function waitsOnPerson(
@@ -45,8 +45,9 @@ export function canToggleRead(
     | "agent_after_archive"
   >
 ): boolean {
-  if (row.resolved_at !== null && row.agent_after_archive !== true)
+  if (row.resolved_at !== null && row.agent_after_archive !== true) {
     return false;
+  }
   return (row.read_at ?? null) !== null || waitsOnPerson(row);
 }
 
@@ -106,13 +107,14 @@ export function markReadToast(
     : deferred
       ? "Read. Will move to Quiet."
       : "Read. Moved to Quiet.";
-  if (before.questions.stopped)
+  if (before.questions.stopped) {
     return {
       text,
       short,
       sub: `${agent} was stopped on it. ${told}`.trim(),
       warn: true,
     };
+  }
   if (before.questions.holds_up.length > 0) {
     return {
       text,

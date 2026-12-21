@@ -8,14 +8,18 @@ export class SingleFlight<T> {
   /** Run an operation or join the currently running operation for the same key. */
   async run(key: string, operation: () => Promise<T>): Promise<T> {
     const existing = this.active;
-    if (existing?.key === key) return existing.promise;
+    if (existing?.key === key) {
+      return await existing.promise;
+    }
 
     const promise = operation();
     this.active = { key, promise };
     try {
       return await promise;
     } finally {
-      if (this.active?.promise === promise) this.active = null;
+      if (this.active?.promise === promise) {
+        this.active = null;
+      }
     }
   }
 

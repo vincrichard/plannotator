@@ -5,10 +5,10 @@
  * the words are pure; the key rule reads the DOM the event came from.
  */
 
-import {
-  inboxAttachmentKindLabel,
-  type InboxAttachmentState,
-  type InboxMessageWire,
+import { inboxAttachmentKindLabel } from "@plannotator/core/inbox-types";
+import type {
+  InboxAttachmentState,
+  InboxMessageWire,
 } from "@plannotator/core/inbox-types";
 
 import { agentName, whenTime } from "./format";
@@ -36,8 +36,9 @@ export function attachmentSequence(
   const placed = new Set<string>();
   for (const message of messages) {
     for (const attachment of attachments) {
-      if (attachment.message_id !== message.id || placed.has(attachment.id))
+      if (attachment.message_id !== message.id || placed.has(attachment.id)) {
         continue;
+      }
       placed.add(attachment.id);
       steps.push({
         attachment,
@@ -48,7 +49,9 @@ export function attachmentSequence(
     }
   }
   for (const attachment of attachments) {
-    if (placed.has(attachment.id)) continue;
+    if (placed.has(attachment.id)) {
+      continue;
+    }
     steps.push({
       attachment,
       messageId: attachment.message_id,
@@ -68,7 +71,9 @@ export function stepAnnouncement(
   index: number
 ): string {
   const step = steps[index];
-  if (!step) return "";
+  if (!step) {
+    return "";
+  }
   const { attachment } = step;
   const kind = inboxAttachmentKindLabel(
     attachment.kind,
@@ -86,14 +91,21 @@ export function stepAnnouncement(
 
 /** Where focus is a place to type: `[` `]` and the arrows are text there. */
 export function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
+  if (!(target instanceof Element)) {
+    return false;
+  }
   const el = target as HTMLElement;
-  if (el.isContentEditable) return true;
-  if (el.closest('[contenteditable]:not([contenteditable="false"])'))
+  if (el.isContentEditable) {
     return true;
+  }
+  if (el.closest('[contenteditable]:not([contenteditable="false"])')) {
+    return true;
+  }
   const tag = el.tagName;
-  if (tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (tag === "INPUT")
+  if (tag === "TEXTAREA" || tag === "SELECT") {
+    return true;
+  }
+  if (tag === "INPUT") {
     return ![
       "button",
       "checkbox",
@@ -105,6 +117,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
       "file",
       "image",
     ].includes((el as HTMLInputElement).type);
+  }
   return false;
 }
 
@@ -121,11 +134,16 @@ function scrollsSideways(event: KeyboardEvent): boolean {
       !(node instanceof Element) ||
       node === document.documentElement ||
       node === document.body
-    )
+    ) {
       continue;
-    if (node.scrollWidth <= node.clientWidth + 1) continue;
+    }
+    if (node.scrollWidth <= node.clientWidth + 1) {
+      continue;
+    }
     const overflow = getComputedStyle(node).overflowX;
-    if (overflow === "auto" || overflow === "scroll") return true;
+    if (overflow === "auto" || overflow === "scroll") {
+      return true;
+    }
   }
   return false;
 }
@@ -153,46 +171,67 @@ export function stepKeyIntent(
   event: KeyboardEvent,
   context: StepKeyContext
 ): 1 | -1 | null {
-  const key = event.key;
+  const { key } = event;
   const bracket = key === "]" || key === "[";
   const arrow = key === "ArrowRight" || key === "ArrowLeft";
-  if (!bracket && !arrow) return null;
-  if (event.isComposing || event.repeat) return null;
-  if (event.metaKey || event.ctrlKey || event.altKey) return null;
-  if (context.blocked) return null;
+  if (!bracket && !arrow) {
+    return null;
+  }
+  if (event.isComposing || event.repeat) {
+    return null;
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey) {
+    return null;
+  }
+  if (context.blocked) {
+    return null;
+  }
   const target = event.target instanceof Element ? event.target : null;
-  if (isEditableTarget(target)) return null;
+  if (isEditableTarget(target)) {
+    return null;
+  }
   // A dialog or popover over the window (the image annotator, a composer) keeps its keys.
   if (
     target?.closest(
       '[role="dialog"], [role="alertdialog"], [data-popover-layer], [data-pn-image-annotator-stage]'
     )
-  )
+  ) {
     return null;
+  }
   if (
     typeof document !== "undefined" &&
     document.querySelector("[data-pn-image-annotator-stage]")
-  )
+  ) {
     return null;
+  }
   if (!context.full) {
-    const pane = context.pane;
+    const { pane } = context;
     const inside =
       !!pane && !!target && (pane === target || pane.contains(target));
-    if (!inside) return null;
+    if (!inside) {
+      return null;
+    }
   }
   if (arrow) {
-    if (event.shiftKey || event.defaultPrevented) return null;
-    if (target?.closest(ARROW_OWNERS)) return null;
+    if (event.shiftKey || event.defaultPrevented) {
+      return null;
+    }
+    if (target?.closest(ARROW_OWNERS)) {
+      return null;
+    }
     // A block that scrolls sideways (a wide code line, a table), Pierre's code scroller in its shadow root included.
-    if (scrollsSideways(event)) return null;
+    if (scrollsSideways(event)) {
+      return null;
+    }
     const selection =
-      typeof window !== "undefined" ? window.getSelection() : null;
+      typeof window === "undefined" ? null : window.getSelection();
     if (
       selection &&
       !selection.isCollapsed &&
       selection.toString().trim() !== ""
-    )
+    ) {
       return null;
+    }
   }
   return key === "]" || key === "ArrowRight" ? 1 : -1;
 }

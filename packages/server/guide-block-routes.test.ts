@@ -64,7 +64,9 @@ async function finished(url: string, id: string) {
   for (let i = 0; i < 300; i++) {
     const body = await (await fetch(`${url}/api/agents/jobs`)).json();
     const job = body.jobs.find((job: { id: string }) => job.id === id);
-    if (job && !["starting", "running"].includes(job.status)) return job;
+    if (job && !["starting", "running"].includes(job.status)) {
+      return job;
+    }
     await Bun.sleep(20);
   }
   throw new Error("Guide job did not settle");
@@ -76,8 +78,9 @@ function snapshot(html: string) {
   ).exec(html);
   expect(match).not.toBeNull();
   const parsed = parseGuideSnapshotJson(match![1]);
-  if (!parsed.ok)
+  if (!parsed.ok) {
     throw new Error(`${parsed.error.path}: ${parsed.error.message}`);
+  }
   return parsed.value;
 }
 
@@ -113,7 +116,7 @@ for (const [host, start] of [
           markSaving!();
           await saveGate;
         }
-        return save(...args);
+        await save(...args);
       };
       return store;
     });
@@ -321,7 +324,9 @@ for (const [host, start] of [
           { method: "PATCH", headers: { "content-type": "application/json" } },
           (response) => {
             response.resume();
-            response.on("end", () => resolve(response.statusCode!));
+            response.on("end", () => {
+              resolve(response.statusCode!);
+            });
           }
         );
         delayed.on("error", reject);
@@ -352,8 +357,11 @@ for (const [host, start] of [
       server?.stop();
       process.chdir(previousCwd);
       for (const key of envKeys) {
-        if (previous[key] === undefined) delete process.env[key];
-        else process.env[key] = previous[key];
+        if (previous[key] === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = previous[key];
+        }
       }
       rmSync(directory, { recursive: true, force: true });
     }

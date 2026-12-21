@@ -16,7 +16,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import {
   exportAnnotations,
   exportLinkedDocAnnotations,
@@ -44,7 +45,7 @@ function comment(
     type: AnnotationType.COMMENT,
     text,
     originalText: "Paragraph",
-    createdA: Number(id.replace(/\D/g, "")) || 1,
+    createdA: Number(id.replaceAll(/\D/g, "")) || 1,
     ...extra,
   };
 }
@@ -61,7 +62,7 @@ const ANNOTATIONS: Annotation[] = [
   comment("q1", "block-7", "Needs tests", {
     isQuickLabel: true,
     quickLabelTip: "Add a test for this.",
-  } as Partial<Annotation>),
+  }),
 ];
 
 function linked(annotations: Annotation[], withBlocks = true): string {
@@ -136,7 +137,7 @@ describe("linked-document export fidelity", () => {
       out.indexOf("### 1. "),
       out.indexOf("### Label Summary")
     );
-    expect(linkedEntries).toBe(rootEntries.replace(/^## /gm, "### "));
+    expect(linkedEntries).toBe(rootEntries.replaceAll(/^## /gm, "### "));
   });
 
   test("plain comments, deletions and globals keep the format main shipped", () => {

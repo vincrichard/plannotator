@@ -26,8 +26,8 @@ const BACKTICK_SPAN = /`([^`\n]+)`/g;
  */
 export function extractCandidateCodePaths(markdown: string): string[] {
   const stripped = markdown
-    .replace(FENCED_CODE_BLOCK, "")
-    .replace(HTML_COMMENT, "");
+    .replaceAll(FENCED_CODE_BLOCK, "")
+    .replaceAll(HTML_COMMENT, "");
 
   const candidates = new Set<string>();
 
@@ -41,7 +41,7 @@ export function extractCandidateCodePaths(markdown: string): string[] {
   }
 
   for (const line of stripped.split("\n")) {
-    const urlRanges: Array<[number, number]> = [];
+    const urlRanges: [number, number][] = [];
     const urlRe = new RegExp(URL_REGEX.source, "g");
     while ((m = urlRe.exec(line)) !== null) {
       urlRanges.push([m.index, m.index + m[0].length]);
@@ -52,13 +52,19 @@ export function extractCandidateCodePaths(markdown: string): string[] {
       const start = m.index;
       const end = start + m[0].length;
       const prev = start === 0 ? "" : line[start - 1];
-      if (/\w/.test(prev)) continue;
+      if (/\w/.test(prev)) {
+        continue;
+      }
       const overlapsUrl = urlRanges.some(([s, e]) => start < e && end > s);
-      if (overlapsUrl) continue;
-      if (!isCodeFilePathStrict(m[0])) continue;
+      if (overlapsUrl) {
+        continue;
+      }
+      if (!isCodeFilePathStrict(m[0])) {
+        continue;
+      }
       candidates.add(m[0].replace(/#.*$/, ""));
     }
   }
 
-  return Array.from(candidates);
+  return [...candidates];
 }

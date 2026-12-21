@@ -28,9 +28,8 @@ import {
   runAutoUpdateCheck,
   runInstallerForeground,
   startManualUpdate,
-  type AutoUpdateDeps,
-  type InstallerLaunch,
 } from "./auto-update";
+import type { AutoUpdateDeps, InstallerLaunch } from "./auto-update";
 import type { SessionInfo } from "./sessions";
 
 const NOW = 1_800_000_000_000;
@@ -333,8 +332,9 @@ describe("installer command", () => {
 });
 
 describe("remembered install flags", () => {
-  const writeFlags = (body: string) =>
+  const writeFlags = (body: string) => {
     writeFileSync(autoUpdatePaths(dataDir).installFlags, body);
+  };
 
   test("a well-formed file yields its flags in a stable order", () => {
     writeFlags('{"v":1,"flags":["skip-skills","minimal","skip-codex"]}\n');
@@ -431,9 +431,9 @@ describe("remembered install flags", () => {
   });
 
   test("T3 hook choices survive updates only on the Bash installer platforms", () => {
-    const flags = parseInstallFlags({
+    const { flags } = parseInstallFlags({
       flags: ["with-t3", "skip-skills"],
-    }).flags;
+    });
     expect(installerFlagArgs(flags, "darwin")).toEqual([
       "--with-t3",
       "--skip-skills",
@@ -631,13 +631,14 @@ describe("Update now (the person asked)", () => {
       },
       ...overrides,
     });
-  const seed = () =>
+  const seed = () => {
     writeFileSync(
       autoUpdatePaths(dataDir).state,
       JSON.stringify({
         latestRelease: { tag: "0.28.0", fetchedAt: NOW - 1000 },
       })
     );
+  };
 
   test("runs the installer once: a second press while it runs finds the lock", () => {
     seed();
@@ -744,13 +745,19 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
           },
         });
         let out = "";
-        child.stdout!.on("data", (c) => (out += c));
+        child.stdout.on("data", (c) => (out += c));
         const exited = new Promise<number | null>((r) =>
-          child.on("close", (code) => r(code))
+          child.on("close", (code) => {
+            r(code);
+          })
         );
         const deadline = Date.now() + 20_000;
-        while (!out.includes("fake installer started") && Date.now() < deadline)
+        while (
+          !out.includes("fake installer started") &&
+          Date.now() < deadline
+        ) {
           await Bun.sleep(20);
+        }
         process.kill(-child.pid!, "SIGINT");
         expect(await exited).toBe(130);
         expect(existsSync(paths.lock)).toBe(false);
@@ -788,8 +795,9 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
                 while (
                   !out.includes("fake installer started") &&
                   Date.now() < deadline
-                )
+                ) {
                   await Bun.sleep(20);
+                }
                 child.kill("SIGKILL");
               })();
             },
@@ -801,9 +809,11 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
           -1
         );
       } finally {
-        if (saved === undefined)
+        if (saved === undefined) {
           delete process.env.PLANNOTATOR_INSTALL_SCRIPT_URL;
-        else process.env.PLANNOTATOR_INSTALL_SCRIPT_URL = saved;
+        } else {
+          process.env.PLANNOTATOR_INSTALL_SCRIPT_URL = saved;
+        }
         server.stop(true);
       }
     }, 30_000);

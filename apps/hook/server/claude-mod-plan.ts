@@ -26,13 +26,15 @@ export function parseModPlanInput(raw: string): ModPlanInput | null {
   } catch {
     return null;
   }
-  if (!value || typeof value !== "object") return null;
+  if (!value || typeof value !== "object") {
+    return null;
+  }
   const record = value as Record<string, unknown>;
-  if (typeof record.plan !== "string" || !record.plan.trim()) return null;
+  if (typeof record.plan !== "string" || !record.plan.trim()) {
+    return null;
+  }
   const text = (key: string) =>
-    typeof record[key] === "string" && record[key]
-      ? (record[key] as string)
-      : undefined;
+    typeof record[key] === "string" && record[key] ? record[key] : undefined;
   return {
     plan: record.plan,
     planFilePath: text("planFilePath"),
@@ -54,17 +56,22 @@ export function readModPlanRevision(
   path: string,
   afterSeq: number
 ): ModPlanRevision | null {
-  if (!existsSync(path)) return null;
+  if (!existsSync(path)) {
+    return null;
+  }
   try {
-    const value = JSON.parse(readFileSync(path, "utf8")) as Record<
+    const value = JSON.parse(readFileSync(path, "utf-8")) as Record<
       string,
       unknown
     >;
-    const seq = value.seq;
-    const plan = value.plan;
-    if (typeof seq !== "number" || !Number.isInteger(seq) || seq <= afterSeq)
+    const { seq } = value;
+    const { plan } = value;
+    if (typeof seq !== "number" || !Number.isInteger(seq) || seq <= afterSeq) {
       return null;
-    if (typeof plan !== "string" || !plan.trim()) return null;
+    }
+    if (typeof plan !== "string" || !plan.trim()) {
+      return null;
+    }
     return { seq, plan };
   } catch {
     return null;
@@ -87,7 +94,7 @@ export function writeModPlanRevisionAck(
   const path = `${revisionFile}.ack`;
   const temp = `${path}.tmp`;
   try {
-    writeFileSync(temp, JSON.stringify(ack), "utf8");
+    writeFileSync(temp, JSON.stringify(ack), "utf-8");
     renameSync(temp, path);
   } catch {
     // The mod times out waiting and tells Claude the review is still open.

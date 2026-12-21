@@ -6,8 +6,8 @@ import {
   composeSessionDraft,
   documentDraftAdditions,
   planDocumentDraftWrites,
-  type DocumentDraftState,
 } from "./document-drafts";
+import type { DocumentDraftState } from "./document-drafts";
 
 const ann = (id: string) => ({ id, text: id }) as unknown as Annotation;
 const state = (...ids: string[]): DocumentDraftState => ({
@@ -49,11 +49,11 @@ describe("planDocumentDraftWrites", () => {
 
   test("clears a document whose comments were all deleted, but never sends an untouched one empty", () => {
     const loaded = new Set(["/d/a.md", "/d/b.md"]);
-    const sent = planDocumentDraftWrites({
+    const { sent } = planDocumentDraftWrites({
       documents: new Map([["/d/a.md", state("c1")]]),
       lastSent: new Map(),
       loaded,
-    }).sent;
+    });
     const { writes } = planDocumentDraftWrites({
       documents: new Map([
         ["/d/a.md", state()],

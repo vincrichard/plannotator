@@ -22,8 +22,7 @@ import {
   test,
 } from "bun:test";
 
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { Annotation } from "../../types";
@@ -37,12 +36,16 @@ const bridgeModule = hasDom ? await import("./bridge-script") : null;
 const LIVE_ORIGIN = "http://127.0.0.1:4567";
 const LIVE_TOKEN = "live-token-1234";
 
-const mountedRoots: Array<{ unmount: () => void }> = [];
+const mountedRoots: { unmount: () => void }[] = [];
 
 afterEach(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   await act(async () => {
-    for (const root of mountedRoots.splice(0)) root.unmount();
+    for (const root of mountedRoots.splice(0)) {
+      root.unmount();
+    }
   });
   document.body.replaceChildren();
 });
@@ -50,7 +53,7 @@ afterEach(async () => {
 describe.if(hasDom)("page-change message validation (trust boundary)", () => {
   test("accepts a bounded pageUrl string", () => {
     expect(
-      hookModule!.parseBridgeMessage({
+      hookModule.parseBridgeMessage({
         type: "plannotator-bridge-page-change",
         pageUrl: "/settings?tab=git",
       })
@@ -59,34 +62,34 @@ describe.if(hasDom)("page-change message validation (trust boundary)", () => {
       pageUrl: "/settings?tab=git",
     });
     expect(
-      hookModule!.parseBridgeMessage({
+      hookModule.parseBridgeMessage({
         type: "plannotator-bridge-page-change",
-        pageUrl: "x".repeat(hookModule!.MAX_PAGE_URL_LENGTH),
+        pageUrl: "x".repeat(hookModule.MAX_PAGE_URL_LENGTH),
       })
     ).not.toBeNull();
   });
 
   test("rejects oversize, empty, and non-string pageUrls", () => {
     expect(
-      hookModule!.parseBridgeMessage({
+      hookModule.parseBridgeMessage({
         type: "plannotator-bridge-page-change",
-        pageUrl: "x".repeat(hookModule!.MAX_PAGE_URL_LENGTH + 1),
+        pageUrl: "x".repeat(hookModule.MAX_PAGE_URL_LENGTH + 1),
       })
     ).toBeNull();
     expect(
-      hookModule!.parseBridgeMessage({
+      hookModule.parseBridgeMessage({
         type: "plannotator-bridge-page-change",
         pageUrl: "",
       })
     ).toBeNull();
     expect(
-      hookModule!.parseBridgeMessage({
+      hookModule.parseBridgeMessage({
         type: "plannotator-bridge-page-change",
         pageUrl: 42,
       })
     ).toBeNull();
     expect(
-      hookModule!.parseBridgeMessage({
+      hookModule.parseBridgeMessage({
         type: "plannotator-bridge-page-change",
       })
     ).toBeNull();
@@ -95,18 +98,18 @@ describe.if(hasDom)("page-change message validation (trust boundary)", () => {
   test("rejectsLiveMessage keys on exact origin and token", () => {
     const live = { origin: LIVE_ORIGIN, token: LIVE_TOKEN };
     expect(
-      hookModule!.rejectsLiveMessage(live, LIVE_ORIGIN, { token: LIVE_TOKEN })
+      hookModule.rejectsLiveMessage(live, LIVE_ORIGIN, { token: LIVE_TOKEN })
     ).toBe(false);
     expect(
-      hookModule!.rejectsLiveMessage(live, "http://evil.example", {
+      hookModule.rejectsLiveMessage(live, "http://evil.example", {
         token: LIVE_TOKEN,
       })
     ).toBe(true);
     expect(
-      hookModule!.rejectsLiveMessage(live, LIVE_ORIGIN, { token: "wrong" })
+      hookModule.rejectsLiveMessage(live, LIVE_ORIGIN, { token: "wrong" })
     ).toBe(true);
-    expect(hookModule!.rejectsLiveMessage(live, LIVE_ORIGIN, {})).toBe(true);
-    expect(hookModule!.rejectsLiveMessage(live, LIVE_ORIGIN, null)).toBe(true);
+    expect(hookModule.rejectsLiveMessage(live, LIVE_ORIGIN, {})).toBe(true);
+    expect(hookModule.rejectsLiveMessage(live, LIVE_ORIGIN, null)).toBe(true);
   });
 });
 
@@ -124,11 +127,12 @@ describe.if(hasDom)(
         onAnnotateModeToggle?: () => void;
       } = {}
     ) {
-      if (!htmlViewerModule)
+      if (!htmlViewerModule) {
         throw new Error("DOM test environment is not registered");
-      const HtmlViewer = htmlViewerModule.HtmlViewer;
+      }
+      const { HtmlViewer } = htmlViewerModule;
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       mountedRoots.push(root);
       await act(async () => {
@@ -153,11 +157,13 @@ describe.if(hasDom)(
         );
       });
       const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) throw new Error("live iframe missing");
-      const postedToIframe: Array<{
+      if (!iframe?.contentWindow) {
+        throw new Error("live iframe missing");
+      }
+      const postedToIframe: {
         data: Record<string, unknown>;
         targetOrigin: unknown;
-      }> = [];
+      }[] = [];
       const realPost = iframe.contentWindow.postMessage.bind(
         iframe.contentWindow
       );
@@ -165,7 +171,7 @@ describe.if(hasDom)(
         iframe.contentWindow as unknown as {
           postMessage: (data: unknown, origin?: unknown) => void;
         }
-      ).postMessage = ((
+      ).postMessage = (
         data: unknown,
         targetOrigin?: unknown,
         ...rest: unknown[]
@@ -181,7 +187,7 @@ describe.if(hasDom)(
           targetOrigin,
           ...rest
         );
-      }) as typeof iframe.contentWindow.postMessage;
+      };
       const post = async (
         data: Record<string, unknown>,
         origin: string = LIVE_ORIGIN
@@ -306,18 +312,17 @@ describe.if(hasDom)(
     });
 
     test("restore filters to the current page; other pages annotations are held back", async () => {
-      const pageAnn = (id: string, pageUrl: string): Annotation =>
-        ({
-          id,
-          blockId: "",
-          startOffset: 0,
-          endOffset: 0,
-          type: "COMMENT" as Annotation["type"],
-          text: "c",
-          originalText: "o",
-          createdA: 1,
-          pageUrl,
-        }) as Annotation;
+      const pageAnn = (id: string, pageUrl: string): Annotation => ({
+        id,
+        blockId: "",
+        startOffset: 0,
+        endOffset: 0,
+        type: "COMMENT" as Annotation["type"],
+        text: "c",
+        originalText: "o",
+        createdA: 1,
+        pageUrl,
+      });
       const { post, postedToIframe } = await mountLiveViewer({
         annotations: [pageAnn("on-home", "/"), pageAnn("on-about", "/about")],
         currentPageUrl: "/",
@@ -338,9 +343,7 @@ describe.if(hasDom)(
       );
       expect(syncs.length).toBeGreaterThan(0);
       expect(
-        (syncs.at(-1)!.data.annotations as Array<{ id: string }>).map(
-          (a) => a.id
-        )
+        (syncs.at(-1).data.annotations as { id: string }[]).map((a) => a.id)
       ).toEqual(["on-home", "on-about"]);
     });
 
@@ -348,27 +351,27 @@ describe.if(hasDom)(
       // Between the page change and the bridge's answer to the parent's
       // report request, a prop-side change must not deliver a union computed
       // against the previous page's bridge report.
-      if (!htmlViewerModule)
+      if (!htmlViewerModule) {
         throw new Error("DOM test environment is not registered");
-      const HtmlViewer = htmlViewerModule.HtmlViewer;
+      }
+      const { HtmlViewer } = htmlViewerModule;
       const row = (
         id: string,
         overrides: Partial<Annotation> = {}
-      ): Annotation =>
-        ({
-          id,
-          blockId: "",
-          startOffset: 0,
-          endOffset: 0,
-          type: "COMMENT" as Annotation["type"],
-          text: "c",
-          originalText: "o",
-          createdA: 1,
-          ...overrides,
-        }) as Annotation;
+      ): Annotation => ({
+        id,
+        blockId: "",
+        startOffset: 0,
+        endOffset: 0,
+        type: "COMMENT" as Annotation["type"],
+        text: "c",
+        originalText: "o",
+        createdA: 1,
+        ...overrides,
+      });
       const received: string[][] = [];
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       mountedRoots.push(root);
       const render = async (
@@ -396,8 +399,10 @@ describe.if(hasDom)(
       };
       await render("/", [row("home-1", { pageUrl: "/" })]);
       const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) throw new Error("live iframe missing");
-      const posted: Array<Record<string, unknown>> = [];
+      if (!iframe?.contentWindow) {
+        throw new Error("live iframe missing");
+      }
+      const posted: Record<string, unknown>[] = [];
       const realPost = iframe.contentWindow.postMessage.bind(
         iframe.contentWindow
       );
@@ -405,19 +410,20 @@ describe.if(hasDom)(
         iframe.contentWindow as unknown as {
           postMessage: (data: unknown, origin?: unknown) => void;
         }
-      ).postMessage = ((
+      ).postMessage = (
         data: unknown,
         targetOrigin?: unknown,
         ...rest: unknown[]
       ) => {
-        if (data && typeof data === "object")
+        if (data && typeof data === "object") {
           posted.push(data as Record<string, unknown>);
+        }
         return (realPost as (...args: unknown[]) => unknown)(
           data,
           targetOrigin,
           ...rest
         );
-      }) as typeof iframe.contentWindow.postMessage;
+      };
       const post = async (data: Record<string, unknown>) => {
         await act(async () => {
           window.dispatchEvent(
@@ -469,7 +475,7 @@ describe.if(hasDom)(
           (p) => p.data.type === "plannotator-bridge-set-annotate-mode"
         );
       expect(modePosts().length).toBe(1);
-      expect(modePosts()[0]!.data.active).toBe(false);
+      expect(modePosts()[0].data.active).toBe(false);
       // A live navigation / HMR reload re-injects the bridge and posts ready
       // again from a FRESH document: the mode must be re-established, not lost
       // to the fresh bridge's default.
@@ -481,7 +487,7 @@ describe.if(hasDom)(
         token: LIVE_TOKEN,
       });
       expect(modePosts().length).toBe(1);
-      expect(modePosts()[0]!.data.active).toBe(false);
+      expect(modePosts()[0].data.active).toBe(false);
     });
 
     test("annotate-exit and annotate-toggle reach the parent callbacks only when authenticated", async () => {
@@ -524,7 +530,10 @@ describe.if(hasDom)(
 describe.if(hasDom)(
   "live bridge gate (composed body in the eval harness)",
   () => {
-    type ParentPost = { data: Record<string, unknown>; targetOrigin: unknown };
+    interface ParentPost {
+      data: Record<string, unknown>;
+      targetOrigin: unknown;
+    }
     const parentPosts: ParentPost[] = [];
     const fakeParent = {
       postMessage(data: unknown, targetOrigin?: unknown) {
@@ -581,11 +590,11 @@ describe.if(hasDom)(
       bridgeFrame = document.createElement("iframe");
       // documentElement, not body: the file-level afterEach clears body
       // children between tests and must not tear the harness frame down.
-      document.documentElement.appendChild(bridgeFrame);
+      document.documentElement.append(bridgeFrame);
       if (!bridgeFrame.contentWindow || !bridgeFrame.contentDocument) {
         throw new Error("bridge harness iframe missing contentWindow");
       }
-      bridgeWindow = bridgeFrame.contentWindow as typeof bridgeWindow;
+      bridgeWindow = bridgeFrame.contentWindow;
       bridgeDocument = bridgeFrame.contentDocument;
       const config = {
         live: true,
@@ -594,10 +603,9 @@ describe.if(hasDom)(
         css: ".pn-live-probe { color: red; }",
       };
       bridgeWindow.__plannotatorLiveConfig = config;
-      const body =
-        bridgeModule!.LIVE_BRIDGE_BOOTSTRAP +
-        "\n" +
-        bridgeModule!.BRIDGE_SCRIPT;
+      const body = `${bridgeModule.LIVE_BRIDGE_BOOTSTRAP}\n${
+        bridgeModule.BRIDGE_SCRIPT
+      }`;
       // Rebind the globals the bridge reads: its window/document/location/
       // history are the iframe's, and parent/top are the fake editor pair so
       // the frame gate passes (window !== parent, parent === top).
@@ -633,7 +641,7 @@ describe.if(hasDom)(
         "style[data-plannotator-live-css]"
       );
       expect(style).not.toBeNull();
-      expect(style!.textContent).toContain(".pn-live-probe");
+      expect(style.textContent).toContain(".pn-live-probe");
     });
 
     test("ready carries the current pageUrl and token, posted once per listed editor origin", () => {
@@ -702,12 +710,12 @@ describe.if(hasDom)(
     }
 
     function probeButton(): HTMLElement {
-      let btn = bridgeDocument.getElementById("live-probe-button");
+      let btn = bridgeDocument.querySelector("#live-probe-button");
       if (!btn) {
         btn = bridgeDocument.createElement("button");
         btn.id = "live-probe-button";
         btn.textContent = "Register a click";
-        bridgeDocument.body.appendChild(btn);
+        bridgeDocument.body.append(btn);
       }
       return btn as HTMLElement;
     }
@@ -718,7 +726,7 @@ describe.if(hasDom)(
     async function dragSelectContents(el: HTMLElement) {
       const range = bridgeDocument.createRange();
       range.selectNodeContents(el);
-      const sel = bridgeWindow.getSelection()!;
+      const sel = bridgeWindow.getSelection();
       sel.removeAllRanges();
       sel.addRange(range);
       el.dispatchEvent(
@@ -752,12 +760,12 @@ describe.if(hasDom)(
     }
 
     function dragProbeParagraph(): HTMLElement {
-      let p = bridgeDocument.getElementById("live-drag-probe");
+      let p = bridgeDocument.querySelector("#live-drag-probe");
       if (!p) {
         p = bridgeDocument.createElement("p");
         p.id = "live-drag-probe";
         p.textContent = "Draggable live copy";
-        bridgeDocument.body.appendChild(p);
+        bridgeDocument.body.append(p);
       }
       return p as HTMLElement;
     }
@@ -771,7 +779,7 @@ describe.if(hasDom)(
       const probe = clickProbe(probeButton());
       expect(probe.prevented).toBe(true);
       expect(probe.selections).toBe(1);
-      expect(selectionPosts().at(-1)!.data.pinpoint).toBe(true);
+      expect(selectionPosts().at(-1).data.pinpoint).toBe(true);
       postToBridge({
         type: "plannotator-bridge-cancel-selection",
         token: bridgeToken,
@@ -819,7 +827,7 @@ describe.if(hasDom)(
       const probe = clickProbe(probeButton());
       expect(probe.prevented).toBe(true);
       expect(probe.selections).toBe(1);
-      expect(selectionPosts().at(-1)!.data.pinpoint).toBe(true);
+      expect(selectionPosts().at(-1).data.pinpoint).toBe(true);
       postToBridge({
         type: "plannotator-bridge-cancel-selection",
         token: bridgeToken,
@@ -832,8 +840,8 @@ describe.if(hasDom)(
       await dragSelectContents(p);
       const posts = selectionPosts();
       expect(posts.length).toBe(before + 1);
-      expect(posts.at(-1)!.data.text).toBe("Draggable live copy");
-      expect(posts.at(-1)!.data.pinpoint).toBeFalsy();
+      expect(posts.at(-1).data.text).toBe("Draggable live copy");
+      expect(posts.at(-1).data.pinpoint).toBeFalsy();
       // The click event that follows a completed drag must not clobber the
       // drag selection with a pinpoint pin.
       const trailing = clickProbe(p);
@@ -843,7 +851,7 @@ describe.if(hasDom)(
         type: "plannotator-bridge-cancel-selection",
         token: bridgeToken,
       });
-      bridgeWindow.getSelection()!.removeAllRanges();
+      bridgeWindow.getSelection().removeAllRanges();
     });
 
     test("ARMED: a drifted click (>4px travel, no selection) still pinpoint-pins and never reaches the page", async () => {
@@ -852,7 +860,7 @@ describe.if(hasDom)(
       // suppression — that regression both swallowed the pin AND let the
       // unprevented click through to the page.
       const btn = probeButton();
-      bridgeWindow.getSelection()!.removeAllRanges();
+      bridgeWindow.getSelection().removeAllRanges();
       let pageClicks = 0;
       const pageListener = () => {
         pageClicks += 1;
@@ -897,7 +905,7 @@ describe.if(hasDom)(
         // The click pinned the element under the pointer...
         expect(click.defaultPrevented).toBe(true);
         expect(selectionPosts().length).toBe(before + 1);
-        expect(selectionPosts().at(-1)!.data.pinpoint).toBe(true);
+        expect(selectionPosts().at(-1).data.pinpoint).toBe(true);
         // ...and the page's own handler never saw it (capture-phase stop).
         expect(pageClicks).toBe(0);
         // No trailing drag-selection pass runs to clear the draft just opened.
@@ -911,7 +919,7 @@ describe.if(hasDom)(
         type: "plannotator-bridge-cancel-selection",
         token: bridgeToken,
       });
-      bridgeWindow.getSelection()!.removeAllRanges();
+      bridgeWindow.getSelection().removeAllRanges();
     });
 
     test("Esc with only a hover outline: hover clears AND annotate-exit posts on the SAME press", () => {
@@ -929,7 +937,9 @@ describe.if(hasDom)(
       const box = bridgeDocument.querySelector<HTMLElement>(
         "[data-plannotator-pinpoint-box]"
       );
-      if (!box) throw new Error("pinpoint hover box missing");
+      if (!box) {
+        throw new Error("pinpoint hover box missing");
+      }
       expect(box.style.display).toBe("block");
       const exitsBefore = primaryPosts("annotate-exit").length;
       const clearsBefore = primaryPosts("selection-clear").length;
@@ -988,7 +998,7 @@ describe.if(hasDom)(
       await dragSelectContents(p);
       const posts = selectionPosts();
       expect(posts.length).toBe(before + 1);
-      expect(posts.at(-1)!.data.text).toBe("Draggable live copy");
+      expect(posts.at(-1).data.text).toBe("Draggable live copy");
       // Esc with the drag draft open closes the draft — and ONLY the draft:
       // there is no armed mode to exit, so no annotate-exit ever posts.
       const clearsBefore = primaryPosts("selection-clear").length;
@@ -1008,7 +1018,7 @@ describe.if(hasDom)(
       // Same trackpad drift as the armed test above, but in Interact the click
       // belongs to the page: nothing is prevented, nothing posts.
       const btn = probeButton();
-      bridgeWindow.getSelection()!.removeAllRanges();
+      bridgeWindow.getSelection().removeAllRanges();
       let pageClicks = 0;
       const pageListener = () => {
         pageClicks += 1;
@@ -1109,7 +1119,7 @@ describe.if(hasDom)(
       const host = bridgeDocument.createElement("div");
       host.id = "interact-marker-host";
       host.textContent = "Marker host content";
-      bridgeDocument.body.appendChild(host);
+      bridgeDocument.body.append(host);
       postToBridge({
         type: "plannotator-bridge-find-and-mark",
         id: "interact-pin",
@@ -1126,7 +1136,9 @@ describe.if(hasDom)(
       const marker = root?.querySelector<HTMLElement>(
         'button[data-plannotator-marker][data-annotation-id="interact-pin"]'
       );
-      if (!marker) throw new Error("placed marker missing");
+      if (!marker) {
+        throw new Error("placed marker missing");
+      }
       expect(marker.style.display).not.toBe("none");
       const clicksBefore = primaryPosts("mark-click").length;
       marker.dispatchEvent(
@@ -1134,7 +1146,7 @@ describe.if(hasDom)(
       );
       const clicks = primaryPosts("mark-click");
       expect(clicks.length).toBe(clicksBefore + 1);
-      expect(clicks.at(-1)!.data.id).toBe("interact-pin");
+      expect(clicks.at(-1).data.id).toBe("interact-pin");
       // The page element UNDER the annotation is still natively clickable.
       const probe = clickProbe(host);
       expect(probe.prevented).toBe(false);
@@ -1182,7 +1194,7 @@ describe.if(hasDom)(
       expect(changesFor("http://127.0.0.1:4100").length).toBe(
         beforeAlternate + 1
       );
-      const last = primary.at(-1)!;
+      const last = primary.at(-1);
       // The reported page is whatever location the environment resolved the
       // pushState to (happy-dom keeps about:blank-relative paths); the CONTRACT
       // is that it always mirrors the live location, capped at 2048.
@@ -1215,7 +1227,7 @@ describe.if(hasDom)(
           p.data.id === "late-pin"
       );
       expect(applied.length).toBeGreaterThan(0);
-      expect(applied[0]!.data.success).toBe(false);
+      expect(applied[0].data.success).toBe(false);
       // Let the queued overlay pass run (and fail its first dead search).
       await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -1223,7 +1235,7 @@ describe.if(hasDom)(
       const late = bridgeDocument.createElement("div");
       late.id = "late-target";
       late.textContent = "late content";
-      bridgeDocument.body.appendChild(late);
+      bridgeDocument.body.append(late);
       // Jump the wall-clock backoff a failed dead search installs, and bump
       // the re-search generation deterministically via a settle event (the
       // harness cannot rely on MutationObserver delivery timing).
@@ -1275,7 +1287,7 @@ describe.if(hasDom)(
         );
       }
       expect(reports.length).toBeGreaterThan(0);
-      const latest = reports[reports.length - 1]!;
+      const latest = reports[reports.length - 1];
       expect(latest.data.ids as string[]).toContain("ghost-pin");
       expect(latest.data.token).toBe(bridgeToken);
       const reportOrigins = reports.map((p) => p.targetOrigin);

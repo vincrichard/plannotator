@@ -13,16 +13,13 @@ import type React from "react";
 import type { DiffFile } from "../types";
 import { isContentConsistentWithPatch } from "../utils/patch-consistency";
 import { cloneFileDiff } from "./clone-diff";
-import {
-  deriveSuggestionHunks,
-  type SuggestionHunk,
-} from "./derive-suggestions";
-import {
-  createPierreEditor,
-  loadPierreEdit,
-  type PierreEditorInstance,
-  type PierreEditorOptions,
-  type PierreSelectionActionContext,
+import { deriveSuggestionHunks } from "./derive-suggestions";
+import type { SuggestionHunk } from "./derive-suggestions";
+import { createPierreEditor, loadPierreEdit } from "./pierre-edit-adapter";
+import type {
+  PierreEditorInstance,
+  PierreEditorOptions,
+  PierreSelectionActionContext,
 } from "./pierre-edit-adapter";
 import { buildSelectionActionElement } from "./selection-action-popover";
 import {
@@ -215,7 +212,9 @@ export function recoverDirtySessionHunks(session: {
   latestContents: { contents: string } | null;
 }): SuggestionHunk[] {
   const latest = session.latestContents;
-  if (!latest) return [];
+  if (!latest) {
+    return [];
+  }
   let edited: string;
   try {
     edited = String(latest.contents);
@@ -254,9 +253,13 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
   const changeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const publishChangeCount = (count: number) => {
-    if (changeCountRef.current === count) return;
+    if (changeCountRef.current === count) {
+      return;
+    }
     changeCountRef.current = count;
-    for (const listener of changeListenersRef.current) listener();
+    for (const listener of changeListenersRef.current) {
+      listener();
+    }
   };
 
   const resetChangeCount = () => {
@@ -295,10 +298,14 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
   const writeRestore = useStableCallback((session: ActiveEditSession) => {
     // Only touch the item if the diff generation it belongs to is still on
     // screen — after a diff switch the remounted items are already pristine.
-    if (fileSetKeyRef.current !== session.generation) return;
+    if (fileSetKeyRef.current !== session.generation) {
+      return;
+    }
     const handle = viewerRef.current;
     const item = handle?.getItem(session.itemId);
-    if (handle == null || item == null || item.type !== "diff") return;
+    if (handle == null || item == null || item.type !== "diff") {
+      return;
+    }
     const restored = session.pristine;
     session.seq += 1;
     restored.cacheKey = `${session.generation}::${session.itemId}#edit-restore${session.seq}`;
@@ -355,7 +362,9 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
    * suggestion derivation needs. */
   const endSession = useStableCallback((suppress: boolean) => {
     const session = sessionRef.current;
-    if (!session) return;
+    if (!session) {
+      return;
+    }
     session.suppressSuggestions = suppress;
     session.ending = true;
     // The write republishes the header slot synchronously, so the editing ref
@@ -368,11 +377,17 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
     resetChangeCount();
   });
 
-  const completeEdit = useStableCallback(() => endSession(false));
-  const cancelEdit = useStableCallback(() => endSession(true));
+  const completeEdit = useStableCallback(() => {
+    endSession(false);
+  });
+  const cancelEdit = useStableCallback(() => {
+    endSession(true);
+  });
 
   const finishIfEditing = useStableCallback((itemId: string) => {
-    if (sessionRef.current?.itemId === itemId) endSession(false);
+    if (sessionRef.current?.itemId === itemId) {
+      endSession(false);
+    }
   });
 
   const handleFileSetChange = useStableCallback(() => {
@@ -395,7 +410,9 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
           const keep = window.confirm(
             `The file view changed and ended your edit session on ${session.filePath}. Keep your changes there as suggestions?`
           );
-          if (keep) onAddSuggestionsRef.current?.(session.filePath, hunks);
+          if (keep) {
+            onAddSuggestionsRef.current?.(session.filePath, hunks);
+          }
         }
       }
     }
@@ -416,15 +433,23 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       if (handle == null || item == null || item.type !== "diff") {
         return { ok: false, reason: "File is not available" };
       }
-      if (item.fileDiff.isPartial !== true) return { ok: true };
+      if (item.fileDiff.isPartial !== true) {
+        return { ok: true };
+      }
 
       const generation = fileSetKeyRef.current;
       const params = new URLSearchParams({ path: file.path });
-      if (file.oldPath) params.set("oldPath", file.oldPath);
+      if (file.oldPath) {
+        params.set("oldPath", file.oldPath);
+      }
       const base = reviewBaseRef.current;
-      if (base) params.set("base", base);
+      if (base) {
+        params.set("base", base);
+      }
       const snapshot = reviewSnapshotIdRef.current;
-      if (snapshot) params.set("snapshot", snapshot);
+      if (snapshot) {
+        params.set("snapshot", snapshot);
+      }
 
       let data: {
         oldContent: string | null;
@@ -436,8 +461,9 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       } catch {
         data = null;
       }
-      if (fileSetKeyRef.current !== generation)
+      if (fileSetKeyRef.current !== generation) {
         return { ok: false, reason: "Diff changed" };
+      }
       if (!data || data.newContent == null) {
         return { ok: false, reason: "Full file content unavailable" };
       }
@@ -458,17 +484,20 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       try {
         const result = processFile(displayPatch(file.patch), {
           oldFile:
-            data.oldContent != null
-              ? { name: file.oldPath || file.path, contents: data.oldContent }
-              : undefined,
+            data.oldContent == null
+              ? undefined
+              : { name: file.oldPath || file.path, contents: data.oldContent },
           newFile: { name: file.path, contents: data.newContent },
         });
-        if (result && !result.isPartial) augmented = result;
+        if (result && !result.isPartial) {
+          augmented = result;
+        }
       } catch {
         augmented = null;
       }
-      if (!augmented)
+      if (!augmented) {
         return { ok: false, reason: "Full file content unavailable" };
+      }
 
       const liveHandle = viewerRef.current;
       const liveItem = liveHandle?.getItem(itemId);
@@ -484,15 +513,21 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
   );
 
   const startEdit = useStableCallback((itemId: string) => {
-    if (!enabled) return;
-    const current = sessionRef.current;
-    if (current?.itemId === itemId) return;
+    if (!enabled) {
+      return;
+    }
+    const { current } = sessionRef;
+    if (current?.itemId === itemId) {
+      return;
+    }
     if (current) {
       if (current.dirty) {
         const proceed = window.confirm(
           `Finish editing ${current.filePath} first? Your changes there will become suggestions.`
         );
-        if (!proceed) return;
+        if (!proceed) {
+          return;
+        }
         endSession(false);
       } else {
         endSession(true);
@@ -500,7 +535,9 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
     }
 
     const file = itemIdToFileRef.current.get(itemId);
-    if (!file) return;
+    if (!file) {
+      return;
+    }
     if (file.status === "deleted") {
       markUnavailable(file.path, "Deleted files have no content to edit");
       refreshItem(itemId);
@@ -517,17 +554,23 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         return;
       }
       const hydrated = await ensureFullContent(itemId, file);
-      if (fileSetKeyRef.current !== generation) return;
+      if (fileSetKeyRef.current !== generation) {
+        return;
+      }
       if (!hydrated.ok) {
         markUnavailable(file.path, hydrated.reason);
         refreshItem(itemId);
         return;
       }
       // A session may have been started elsewhere while we were loading.
-      if (sessionRef.current) return;
+      if (sessionRef.current) {
+        return;
+      }
       const handle = viewerRef.current;
       const item = handle?.getItem(itemId);
-      if (handle == null || item == null || item.type !== "diff") return;
+      if (handle == null || item == null || item.type !== "diff") {
+        return;
+      }
 
       let pristine: FileDiffMetadata;
       try {
@@ -574,16 +617,21 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         // lazy, so holding it costs nothing per keystroke and the document
         // stays readable even after an unrouted teardown (see
         // recoverDirtySessionHunks).
-        if (file) session.latestContents = file;
+        if (file) {
+          session.latestContents = file;
+        }
         // Refresh the HUD's net change count on a short debounce: the count is
         // a full-content line diff, so once per pause rather than per
         // keystroke. Guarded against the session ending before the timer fires.
-        if (changeTimerRef.current != null)
+        if (changeTimerRef.current != null) {
           clearTimeout(changeTimerRef.current);
+        }
         changeTimerRef.current = setTimeout(() => {
           changeTimerRef.current = null;
           const live = sessionRef.current;
-          if (!live || live.itemId !== item.id) return;
+          if (!live || live.itemId !== item.id) {
+            return;
+          }
           publishChangeCount(recoverDirtySessionHunks(live).length);
         }, 250);
       }
@@ -596,14 +644,17 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
       file: { contents: string }
     ) => {
       const session = sessionRef.current;
-      if (!session || session.itemId !== item.id) return;
+      if (!session || session.itemId !== item.id) {
+        return;
+      }
       if (!session.suppressSuggestions) {
         // Copy immediately: `contents` is a live getter over the (already
         // cleaned-up) session document.
         const edited = String(file.contents);
         const hunks = deriveSuggestionHunks(session.preEditContent, edited);
-        if (hunks.length > 0)
+        if (hunks.length > 0) {
           onAddSuggestionsRef.current?.(session.filePath, hunks);
+        }
       }
       // External session end (a Pierre-initiated teardown we didn't route
       // through endSession, e.g. an unrouted collapse): restore on a fresh
@@ -615,7 +666,9 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
         editingItemIdRef.current = null;
         setEditingItemId(null);
         resetChangeCount();
-        setTimeout(() => writeRestore(session), 0);
+        setTimeout(() => {
+          writeRestore(session);
+        }, 0);
       }
     }
   );
@@ -639,10 +692,14 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
    * see EditSessionApi.collapseSelection). Best-effort, never throws. */
   const collapseSelection = useStableCallback(() => {
     const editor = sessionRef.current?.editor;
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     try {
       const sel = editor.getState().selections?.at(-1);
-      if (!sel) return;
+      if (!sel) {
+        return;
+      }
       editor.setSelections([
         { start: sel.end, end: sel.end, direction: "none" },
       ]);
@@ -659,7 +716,9 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
     (context: PierreSelectionActionContext, anchorRect: DOMRect) => {
       const session = sessionRef.current;
       const sink = onSelectionAnnotationRef.current;
-      if (!session || !sink) return;
+      if (!session || !sink) {
+        return;
+      }
       let selectedText = "";
       try {
         selectedText = context.getSelectionText();
@@ -715,12 +774,14 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
     () => ({
       enabledSelectionAction: true,
       renderSelectionAction: (context: PierreSelectionActionContext) =>
-        buildSelectionActionElement((anchorRect) =>
-          handleMakeAnnotation(context, anchorRect)
-        ),
+        buildSelectionActionElement((anchorRect) => {
+          handleMakeAnnotation(context, anchorRect);
+        }),
       onAttach: (editor: unknown) => {
         const session = sessionRef.current;
-        if (!session) return;
+        if (!session) {
+          return;
+        }
         // Stash the instance for selection collapse after annotation submit.
         session.editor = editor as PierreEditorInstance;
         // Annotation markers are intentionally not projected; see refreshMarkers.

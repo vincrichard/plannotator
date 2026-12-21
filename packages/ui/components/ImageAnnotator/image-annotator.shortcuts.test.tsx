@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { ImageAnnotator } from "./index";
 
@@ -13,13 +14,17 @@ function selectedTool(title: string): boolean {
   const button = host?.querySelector<HTMLButtonElement>(
     `button[title="${title}"]`
   );
-  if (!button) throw new Error(`missing ${title} tool button`);
+  if (!button) {
+    throw new Error(`missing ${title} tool button`);
+  }
   return button.className.includes("bg-primary");
 }
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(async () => {
+      root?.unmount();
+    });
   }
   root = null;
   host?.remove();
@@ -48,7 +53,9 @@ describe("ImageAnnotator shortcut ownership", () => {
       const input = host.querySelector<HTMLInputElement>(
         'input[placeholder="Image name..."]'
       );
-      if (!input) throw new Error("image name input did not render");
+      if (!input) {
+        throw new Error("image name input did not render");
+      }
       expect(selectedTool("Pen (1)")).toBe(true);
 
       await act(async () => {

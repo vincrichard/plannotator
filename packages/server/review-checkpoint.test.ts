@@ -34,7 +34,9 @@ test("durable review checkpoints restore exact text, drafts, viewed identity and
     delete process.env.PLANNOTATOR_PORT;
     const git = (...args: string[]) => {
       const result = Bun.spawnSync(["git", ...args], { cwd: root });
-      if (result.exitCode) throw new Error(result.stderr.toString());
+      if (result.exitCode) {
+        throw new Error(result.stderr.toString());
+      }
       return result.stdout.toString();
     };
     git("init", "-q");
@@ -54,7 +56,7 @@ test("durable review checkpoints restore exact text, drafts, viewed identity and
       process.env.PLANNOTATOR_REVIEW_CONTROL_TOKEN = "c".repeat(64);
       const context = await getVcsContext(root, "git");
       const diff = await runVcsDiff("uncommitted", "HEAD", root);
-      return startReviewServer({
+      return await startReviewServer({
         rawPatch: diff.patch,
         gitRef: "HEAD",
         diffType: "uncommitted",
@@ -207,7 +209,7 @@ test("durable review checkpoints restore exact text, drafts, viewed identity and
     server = undefined;
     // A later review overwrites the shared file record; the saved review keeps its own marks.
     const checkpoint = JSON.parse(
-      readFileSync(join(root, "checkpoint.json"), "utf8")
+      readFileSync(join(root, "checkpoint.json"), "utf-8")
     );
     checkpoint.payload.gitContext.diffOptions.push({
       id: `commit:${"f".repeat(40)}`,
@@ -291,7 +293,7 @@ test("durable review checkpoints restore exact text, drafts, viewed identity and
       ).status
     ).toBe(200);
     expect(
-      JSON.parse(readFileSync(join(root, "checkpoint.json"), "utf8"))
+      JSON.parse(readFileSync(join(root, "checkpoint.json"), "utf-8"))
         .viewedState
     ).toEqual({ viewedFiles: [], suppressedFiles: ["a.txt"] });
     expect(
@@ -415,8 +417,11 @@ test("durable review checkpoints restore exact text, drafts, viewed identity and
     ).toBe(409);
   } finally {
     server?.stop();
-    for (const key of Object.keys(process.env))
-      if (!(key in before)) delete process.env[key];
+    for (const key of Object.keys(process.env)) {
+      if (!(key in before)) {
+        delete process.env[key];
+      }
+    }
     Object.assign(process.env, before);
     rmSync(root, { recursive: true, force: true });
   }

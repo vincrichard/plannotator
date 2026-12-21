@@ -27,7 +27,7 @@ const FILES = ["src/a.ts", "src/b.ts", "src/c.ts"];
 const PI_FIXTURE_NONCE = "pn0123456789ab";
 const piInsufficientCreditsStdout = readFileSync(
   new URL("../fixtures/pi-insufficient-credits.ndjson", import.meta.url),
-  "utf8"
+  "utf-8"
 );
 
 function guideJson(
@@ -115,7 +115,7 @@ describe("parseGuideStreamOutput", () => {
     ]);
     // Simulate the NDJSON result event cut off mid-stream: valid prefix,
     // then the structured_output value truncated before its closing braces.
-    const truncatedLine = `{"type":"result","structured_output":${guide.slice(0, guide.length - 20)}`;
+    const truncatedLine = `{"type":"result","structured_output":${guide.slice(0, -20)}`;
     const out = parseGuideStreamOutput(truncatedLine);
     expect(out).not.toBeNull();
     expect(Array.isArray(out?.sections)).toBe(true);
@@ -154,7 +154,7 @@ describe("parseGuideStreamOutput", () => {
       { title: "S", overview: "o", diffs: [{ file: "f" }] },
     ]);
     const stream = [
-      `{"type":"result","structured_output":${guide.slice(0, guide.length - 20)}`,
+      `{"type":"result","structured_output":${guide.slice(0, -20)}`,
       JSON.stringify({ type: "result", is_error: false, num_turns: 0 }),
     ].join("\n");
     expect(Array.isArray(parseGuideStreamOutput(stream)?.sections)).toBe(true);
@@ -195,7 +195,7 @@ describe("guide extra instructions (#1265)", () => {
   });
 
   it("truncates instructions past the length cap", () => {
-    const long = "A".repeat(GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS) + "OVERFLOW";
+    const long = `${"A".repeat(GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS)}OVERFLOW`;
     const composed = composeGuideMethodology(long);
     expect(composed).toContain("A".repeat(GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS));
     expect(composed).not.toContain("OVERFLOW");
@@ -204,11 +204,9 @@ describe("guide extra instructions (#1265)", () => {
   it("marker prompt without instructions keeps the exact pre-feature byte layout", () => {
     const nonce = PI_FIXTURE_NONCE;
     const expected =
-      GUIDE_REVIEW_PROMPT +
-      "\n\n" +
-      buildGuideMarkerOutputContract(nonce) +
-      "\n\n---\n\n" +
-      "msg";
+      `${GUIDE_REVIEW_PROMPT}\n\n${buildGuideMarkerOutputContract(
+        nonce
+      )}\n\n---\n\n` + `msg`;
     expect(composeGuideMarkerPrompt("msg", nonce)).toBe(expected);
     expect(composeGuideMarkerPrompt("msg", nonce, "  ")).toBe(expected);
   });
@@ -245,18 +243,18 @@ describe("guide extra instructions (#1265)", () => {
     const built = await session.buildCommand({
       cwd: "/tmp",
       patch: "diff",
-      diffType: "uncommitted" as DiffType,
+      diffType: "uncommitted",
       config: { engine: "claude" },
     });
     const userMessage = buildGuideUserMessage(
       "diff",
-      "uncommitted" as DiffType,
+      "uncommitted",
       undefined,
       undefined,
       undefined
     );
     expect(built.prompt).toBe(
-      GUIDE_REVIEW_PROMPT + "\n\n---\n\n" + userMessage
+      `${GUIDE_REVIEW_PROMPT}\n\n---\n\n${userMessage}`
     );
     expect(built.stdinPrompt).toBe(built.prompt);
   });
@@ -266,7 +264,7 @@ describe("guide extra instructions (#1265)", () => {
     const built = await session.buildCommand({
       cwd: "/tmp",
       patch: "diff",
-      diffType: "uncommitted" as DiffType,
+      diffType: "uncommitted",
       config: { engine: "claude", instructions: "Use product names." },
     });
     expect(built.prompt).toContain("## Additional reviewer instructions");
@@ -279,7 +277,7 @@ describe("guide extra instructions (#1265)", () => {
     const built = await session.buildCommand({
       cwd: "/tmp",
       patch: "diff",
-      diffType: "uncommitted" as DiffType,
+      diffType: "uncommitted",
       config: { engine: "claude", instructions: "Use product names." },
       repair: { payload: "{}" },
     });

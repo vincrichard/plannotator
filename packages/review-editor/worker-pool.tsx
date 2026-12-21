@@ -10,7 +10,8 @@ import type {
 // asset URL to load a worker script from.
 // @ts-expect-error vite ?worker&inline virtual module (no ambient types here)
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker&inline";
-import React, { useEffect, useRef, useState, type ReactNode } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import { ReviewHighlightWorker } from "./utils/highlight-worker";
 
@@ -62,7 +63,7 @@ export function ReviewWorkerPoolProvider({
 // waiting and render anyway: Pierre paints code as plaintext immediately and
 // applies highlights asynchronously, so a dead pool degrades to unhighlighted
 // content — never a blank view.
-const POOL_READY_TIMEOUT_MS = 5_000;
+const POOL_READY_TIMEOUT_MS = 5000;
 
 /**
  * True once the pool finished initializing (or when no pool exists — callers
@@ -76,7 +77,9 @@ export function useIsWorkerPoolReadyOrDisabled(): boolean {
   );
   const isReadyRef = useRef(isReady);
   useEffect(() => {
-    if (workerPool == null) return;
+    if (workerPool == null) {
+      return;
+    }
     const timeout = setTimeout(() => {
       if (!isReadyRef.current) {
         console.warn(
@@ -116,17 +119,23 @@ export function useWorkerPoolThemeSync(
 ): void {
   const workerPool = useWorkerPool();
   useEffect(() => {
-    if (workerPool == null || theme == null) return;
+    if (workerPool == null || theme == null) {
+      return;
+    }
     const key = `${theme.dark}\0${theme.light}`;
-    if (key === lastSyncedTheme) return;
+    if (key === lastSyncedTheme) {
+      return;
+    }
     lastSyncedTheme = key;
-    workerPool.setRenderOptions({ theme }).catch((err) => {
+    workerPool.setRenderOptions({ theme }).catch((error) => {
       // Un-poison the dedup so a later render retries — otherwise one failed
       // round-trip would pin the pool to the wrong theme for the session.
-      if (lastSyncedTheme === key) lastSyncedTheme = "";
+      if (lastSyncedTheme === key) {
+        lastSyncedTheme = "";
+      }
       console.warn(
         "Plannotator: failed to sync highlight theme to worker pool",
-        err
+        error
       );
     });
   }, [workerPool, theme?.dark, theme?.light]); // eslint-disable-line react-hooks/exhaustive-deps

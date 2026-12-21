@@ -38,11 +38,13 @@ export function resolveCommitExitDiff(
   memo: CommitViewRestoreTarget | null,
   fallback: {
     preferredDefault: string | null | undefined;
-    diffOptions: ReadonlyArray<Pick<DiffOption, "id">>;
+    diffOptions: readonly Pick<DiffOption, "id">[];
     activeWorktreePath: string | null;
   }
 ): CommitViewRestoreTarget {
-  if (memo) return memo;
+  if (memo) {
+    return memo;
+  }
   const { preferredDefault, diffOptions, activeWorktreePath } = fallback;
   const resolved = diffOptions.some((o) => o.id === preferredDefault)
     ? (preferredDefault as string)

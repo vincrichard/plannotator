@@ -11,7 +11,8 @@ import type {
   InboxMessageWire,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   attachmentDeepLink,
@@ -158,7 +159,7 @@ function message(
 
 async function mount(node: React.ReactNode) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(node);
@@ -199,7 +200,7 @@ test.skipIf(!hasDom)(
           answers={new Map()}
           onPick={() => {}}
           footerFor={() => null}
-          recordingOf={() => undefined}
+          recordingOf={() => {}}
           onToggleDecision={() => {}}
           onOpenDecision={() => {}}
         />
@@ -220,7 +221,9 @@ test.skipIf(!hasDom)(
       expect(mock.getAttribute("title")).toBe(
         "Open design/mock.html beside the thread"
       );
-      await act(async () => mock.click());
+      await act(async () => {
+        mock.click();
+      });
       expect(opened).toEqual(["att_mock"]);
 
       // A raw-HTML link to the same attachment opens it too.
@@ -232,7 +235,9 @@ test.skipIf(!hasDom)(
       expect(rawMock.getAttribute("href")).toBe(
         "#thread=msg_01K7ZZZZZZZZZZZZZZZZZZZZZZ&file=att_mock"
       );
-      await act(async () => rawMock.click());
+      await act(async () => {
+        rawMock.click();
+      });
       expect(opened).toEqual(["att_mock", "att_mock"]);
 
       // A Cmd/Ctrl click is the browser's (a new tab at the deep link), never the pane.

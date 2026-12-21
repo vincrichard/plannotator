@@ -32,7 +32,8 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { INBOX_RECENT_SEARCHES_FILE } from "./inbox-search";
 
 type Json = Record<string, any>;
@@ -42,10 +43,15 @@ const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 async function setup(extra: Parameters<typeof startInboxServer>[0] = {}) {
@@ -94,7 +100,9 @@ async function setup(extra: Parameters<typeof startInboxServer>[0] = {}) {
   const searchSettled = async (query: string) => {
     for (let i = 0; i < 200; i++) {
       const answer = await get(query);
-      if (answer.status !== 200 || !answer.body.indexing) return answer;
+      if (answer.status !== 200 || !answer.body.indexing) {
+        return answer;
+      }
       await new Promise((r) => setTimeout(r, 25));
     }
     throw new Error("the index never finished");
@@ -113,7 +121,7 @@ async function setup(extra: Parameters<typeof startInboxServer>[0] = {}) {
     get,
     searchSettled,
     post,
-    project: () => server.store.listProjects()[0]!.id,
+    project: () => server.store.listProjects()[0].id,
   };
 }
 
@@ -183,8 +191,9 @@ describe("GET /api/inbox/search", () => {
         yieldNow: () => new Promise((r) => setTimeout(r, 30)),
       },
     });
-    for (let i = 0; i < 60; i++)
+    for (let i = 0; i < 60; i++) {
       await w.send(`Thread ${i}`, `Notes number ${i} about the relay.`);
+    }
     const first = await w.get("q=relay");
     expect(first.status).toBe(200);
     expect(first.body).toMatchObject({
@@ -268,19 +277,21 @@ describe("GET /api/inbox/search", () => {
 
   test("many searches at once agree", async () => {
     const w = await setup();
-    for (let i = 0; i < 30; i++)
+    for (let i = 0; i < 30; i++) {
       await w.send(`Deploy ${i}`, `The deploy number ${i} went out.`);
+    }
     await w.searchSettled("q=deploy");
     const answers = await Promise.all(
       Array.from({ length: 20 }, () =>
         w.get("q=deploy&group=messages&limit=50")
       )
     );
-    for (const answer of answers)
+    for (const answer of answers) {
       expect(answer.body.groups.messages.map((m: Json) => m.id)).toEqual(
-        answers[0]!.body.groups.messages.map((m: Json) => m.id)
+        answers[0].body.groups.messages.map((m: Json) => m.id)
       );
-    expect(answers[0]!.body.groups.messages).toHaveLength(30);
+    }
+    expect(answers[0].body.groups.messages).toHaveLength(30);
   });
 });
 
@@ -318,7 +329,7 @@ describe("recent searches", () => {
     ]);
     expect(empty.body.groups).toBeNull();
     expect(Array.isArray(empty.body.recent)).toBe(true);
-    expect(JSON.parse(readFileSync(file, "utf8")).searches).toHaveLength(6);
+    expect(JSON.parse(readFileSync(file, "utf-8")).searches).toHaveLength(6);
     const cleared = await w.post({
       clear: true,
       serverSession: w.server.serverSession,

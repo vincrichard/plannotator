@@ -36,19 +36,23 @@ export interface ReviewCheckpoint {
 export function reviewCheckpointStore() {
   const path = process.env.PLANNOTATOR_REVIEW_CHECKPOINT;
   const id = process.env.PLANNOTATOR_REVIEW_ID;
-  if (!path && !id) return null;
-  if (!path || !isAbsolute(path) || !id || !/^[a-f0-9]{32}$/.test(id))
+  if (!path && !id) {
+    return null;
+  }
+  if (!path || !isAbsolute(path) || !id || !/^[a-f0-9]{32}$/.test(id)) {
     throw new Error("Invalid durable review identity");
+  }
   const directory = dirname(path);
   const stat = lstatSync(directory);
   if (
     !stat.isDirectory() ||
     (stat.mode & 0o077) !== 0 ||
     (process.getuid && stat.uid !== process.getuid())
-  )
+  ) {
     throw new Error(
       "Review checkpoint directory must be private and owned by this user"
     );
+  }
   const read = (file: string): any => {
     try {
       const stat = lstatSync(file);
@@ -57,11 +61,14 @@ export function reviewCheckpointStore() {
         (stat.mode & 0o077) !== 0 ||
         (process.getuid && stat.uid !== process.getuid()) ||
         stat.size > 64 * 1024 * 1024
-      )
+      ) {
         throw new Error("Unsafe review checkpoint file");
-      return JSON.parse(readFileSync(file, "utf8"));
+      }
+      return JSON.parse(readFileSync(file, "utf-8"));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return null;
+      }
       throw error;
     }
   };
@@ -94,24 +101,28 @@ export function reviewCheckpointStore() {
       typeof saved.files !== "object" ||
       !Array.isArray(saved.viewedState?.viewedFiles) ||
       !Array.isArray(saved.viewedState?.suppressedFiles))
-  )
+  ) {
     throw new Error("Invalid review checkpoint");
+  }
   return {
     id,
     saved,
     save(value: Omit<ReviewCheckpoint, "v" | "id">) {
       const record = { v: 1, id, ...value };
-      if (Buffer.byteLength(JSON.stringify(record)) > 64 * 1024 * 1024)
+      if (Buffer.byteLength(JSON.stringify(record)) > 64 * 1024 * 1024) {
         throw new Error(
           "Review checkpoint exceeds 64 MiB; keep the review running"
         );
+      }
       write(path, record);
     },
     clear() {
       try {
         unlinkSync(path);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          throw error;
+        }
       }
     },
     drafts() {

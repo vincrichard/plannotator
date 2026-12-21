@@ -38,9 +38,10 @@ import {
   statSync,
   unlinkSync,
   writeFileSync,
-  type Stats,
 } from "node:fs";
-import { open, type FileHandle } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { open } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 
 import {
@@ -50,10 +51,12 @@ import {
   inboxAttachmentNameRefusal,
   isInboxTextKind,
   readInboxAttachmentKind,
-  type InboxAttachment,
-  type InboxAttachmentKind,
-  type InboxAttachmentState,
-  type InboxAttachmentUnavailable,
+} from "@plannotator/core/inbox-types";
+import type {
+  InboxAttachment,
+  InboxAttachmentKind,
+  InboxAttachmentState,
+  InboxAttachmentUnavailable,
 } from "@plannotator/core/inbox-types";
 
 import {
@@ -85,8 +88,9 @@ export function inboxBlobsDir(inboxDirPath: string): string {
 }
 
 export function inboxBlobPath(inboxDirPath: string, sha256: string): string {
-  if (!SHA256_RE.test(sha256))
+  if (!SHA256_RE.test(sha256)) {
     throw new InboxError("validation_error", "Not a blob hash.");
+  }
   return join(inboxBlobsDir(inboxDirPath), sha256);
 }
 
@@ -99,7 +103,9 @@ export function writeBlob(
   const dir = inboxBlobsDir(inboxDirPath);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = inboxBlobPath(inboxDirPath, sha256);
-  if (existsSync(path)) return;
+  if (existsSync(path)) {
+    return;
+  }
   const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(temp, bytes, { mode: 0o600 });
   renameSync(temp, path);
@@ -136,8 +142,9 @@ export function decideInboxAttachmentKind(
 ): InboxAttachmentKindDecision {
   const byName = inboxAttachmentKind(name);
   const fitsView = size <= INBOX_VIEW_MAX_BYTES;
-  if (byName !== "code" && byName !== "file")
+  if (byName !== "code" && byName !== "file") {
     return isText && fitsView ? { kind: byName } : { kind: "file" };
+  }
   const image = isLfsPointer(head) ? null : sniffImageContentType(head);
   if (image) {
     const dims = readImageDimensions(head, image);
@@ -147,8 +154,12 @@ export function decideInboxAttachmentKind(
       ...(dims ? { width: dims.width, height: dims.height } : {}),
     };
   }
-  if (isPdfHead(head)) return { kind: "pdf", media_type: "application/pdf" };
-  if (isText && fitsView) return { kind: "code" };
+  if (isPdfHead(head)) {
+    return { kind: "pdf", media_type: "application/pdf" };
+  }
+  if (isText && fitsView) {
+    return { kind: "code" };
+  }
   return { kind: "file" };
 }
 
@@ -178,10 +189,14 @@ async function scanHandle(
   for (;;) {
     const buffer = Buffer.allocUnsafe(CHUNK_BYTES);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, size);
-    if (bytesRead === 0) break;
+    if (bytesRead === 0) {
+      break;
+    }
     const chunk = buffer.subarray(0, bytesRead);
     hash.update(chunk);
-    if (sink) await sink(chunk);
+    if (sink) {
+      await sink(chunk);
+    }
     size += bytesRead;
     if (headSize < INBOX_ATTACHMENT_HEAD_BYTES) {
       const part = Buffer.from(
@@ -191,8 +206,9 @@ async function scanHandle(
       headSize += part.length;
     }
     if (text) {
-      if (chunk.includes(0)) text = false;
-      else {
+      if (chunk.includes(0)) {
+        text = false;
+      } else {
         try {
           decoder.decode(chunk, { stream: true });
         } catch {
@@ -227,7 +243,9 @@ async function readHead(handle: FileHandle): Promise<Buffer> {
       buffer.length - total,
       total
     );
-    if (bytesRead === 0) break;
+    if (bytesRead === 0) {
+      break;
+    }
     total += bytesRead;
   }
   return buffer.subarray(0, total);
@@ -242,12 +260,18 @@ async function readAll(
   let total = 0;
   for (;;) {
     const buffer = Buffer.allocUnsafe(Math.min(CHUNK_BYTES, max + 1 - total));
-    if (buffer.length === 0) return null;
+    if (buffer.length === 0) {
+      return null;
+    }
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, total);
-    if (bytesRead === 0) break;
+    if (bytesRead === 0) {
+      break;
+    }
     parts.push(buffer.subarray(0, bytesRead));
     total += bytesRead;
-    if (total > max) return null;
+    if (total > max) {
+      return null;
+    }
   }
   return Buffer.concat(parts, total);
 }
@@ -265,10 +289,14 @@ export function sweepStaleInboxSendTemps(
     return;
   }
   for (const name of names) {
-    if (!SEND_TEMP_RE.test(name)) continue;
+    if (!SEND_TEMP_RE.test(name)) {
+      continue;
+    }
     try {
       const path = join(dir, name);
-      if (now - statSync(path).mtimeMs > STALE_SEND_TEMP_MS) unlinkSync(path);
+      if (now - statSync(path).mtimeMs > STALE_SEND_TEMP_MS) {
+        unlinkSync(path);
+      }
     } catch {
       // Gone already.
     }
@@ -297,13 +325,16 @@ export async function recordInboxAttachments(
         field,
       });
     };
-    if (typeof value !== "string" || value.trim() === "")
+    if (typeof value !== "string" || value.trim() === "") {
       refuse("a file path is required.");
+    }
     const named = isAbsolute(value as string)
       ? resolve(value as string)
       : resolve(options.base, value as string);
     const nameRefusal = inboxAttachmentNameRefusal(named);
-    if (nameRefusal) refuse(`${basename(named)}: ${nameRefusal}`);
+    if (nameRefusal) {
+      refuse(`${basename(named)}: ${nameRefusal}`);
+    }
     let real: string;
     try {
       real = realpathSync(named);
@@ -311,19 +342,23 @@ export async function recordInboxAttachments(
       return refuse(`${named}: no such file.`);
     }
     const realRefusal = inboxAttachmentNameRefusal(real);
-    if (realRefusal)
+    if (realRefusal) {
       refuse(
         `${basename(named)} resolves to ${basename(real)}: ${realRefusal}`
       );
+    }
     let stat: Stats;
     try {
       stat = statSync(real);
     } catch {
       return refuse(`${named}: no such file.`);
     }
-    if (stat.isDirectory())
+    if (stat.isDirectory()) {
       refuse(`${named}: a folder. Attach the files in it, or a zip of them.`);
-    if (!stat.isFile()) refuse(`${named}: not a regular file.`);
+    }
+    if (!stat.isFile()) {
+      refuse(`${named}: not a regular file.`);
+    }
     checked.push({ named, real, stat, field });
   });
 
@@ -371,8 +406,9 @@ export async function recordInboxAttachments(
         !opened.isFile() ||
         opened.dev !== stat.dev ||
         opened.ino !== stat.ino
-      )
+      ) {
         refuse(`${named}: changed while it was read.`);
+      }
       out = await open(
         temp,
         constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
@@ -381,14 +417,17 @@ export async function recordInboxAttachments(
       const target = out;
       const scan = await scanHandle(handle, async (chunk) => {
         let written = 0;
-        while (written < chunk.length)
+        while (written < chunk.length) {
           written += (
             await target.write(chunk, written, chunk.length - written)
           ).bytesWritten;
+        }
       });
       read.push({ named, real, scan, stat: opened, temp });
     } catch (error) {
-      if (error instanceof InboxError) throw error;
+      if (error instanceof InboxError) {
+        throw error;
+      }
       try {
         unlinkSync(temp);
       } catch {
@@ -397,14 +436,19 @@ export async function recordInboxAttachments(
       return refuse(`${named}: could not be read.`);
     } finally {
       await handle.close().catch(() => {});
-      if (out) await out.close().catch(() => {});
+      if (out) {
+        await out.close().catch(() => {});
+      }
     }
   }
 
   return read.map(({ named, real, scan, stat, temp }) => {
     const path = inboxBlobPath(inboxDirPath, scan.sha256);
-    if (existsSync(path)) unlinkSync(temp);
-    else renameSync(temp, path);
+    if (existsSync(path)) {
+      unlinkSync(temp);
+    } else {
+      renameSync(temp, path);
+    }
     const decided = decideInboxAttachmentKind(
       real,
       scan.head,
@@ -467,10 +511,11 @@ function checkCurrent(attachment: InboxAttachment): CurrentCheck {
   } catch {
     return missing(`${attachment.name} is no longer on disk.`);
   }
-  if (real !== attachment.path)
+  if (real !== attachment.path) {
     return changedType(
       `${attachment.path} now leads somewhere else (${real}).`
     );
+  }
   if (attachment.named_path) {
     let target: string;
     try {
@@ -478,10 +523,11 @@ function checkCurrent(attachment: InboxAttachment): CurrentCheck {
     } catch {
       return missing(`${attachment.named_path} is no longer on disk.`);
     }
-    if (target !== attachment.path)
+    if (target !== attachment.path) {
       return changedType(
         `${attachment.named_path} now points somewhere else (${target}).`
       );
+    }
   }
   let stat: Stats;
   try {
@@ -489,10 +535,13 @@ function checkCurrent(attachment: InboxAttachment): CurrentCheck {
   } catch {
     return missing(`${attachment.name} is no longer on disk.`);
   }
-  if (!stat.isFile())
+  if (!stat.isFile()) {
     return changedType(`${attachment.path} is no longer a regular file.`);
+  }
   const refusal = inboxAttachmentNameRefusal(attachment.path);
-  if (refusal) return changedType(refusal);
+  if (refusal) {
+    return changedType(refusal);
+  }
   return { ok: true, stat };
 }
 
@@ -502,10 +551,15 @@ function headMatchesKind(
   head: Uint8Array
 ): string | null {
   const kind = readInboxAttachmentKind(attachment.kind);
-  if (kind === "image" && (isLfsPointer(head) || !sniffImageContentType(head)))
+  if (
+    kind === "image" &&
+    (isLfsPointer(head) || !sniffImageContentType(head))
+  ) {
     return `${attachment.name} is no longer an image.`;
-  if (kind === "pdf" && !isPdfHead(head))
+  }
+  if (kind === "pdf" && !isPdfHead(head)) {
     return `${attachment.name} is no longer a PDF.`;
+  }
   return null;
 }
 
@@ -521,7 +575,9 @@ async function openCurrent(
   | { ok: false; unavailable: InboxAttachmentUnavailable }
 > {
   const check = checkCurrent(attachment);
-  if (!check.ok) return check;
+  if (!check.ok) {
+    return check;
+  }
   let handle: FileHandle;
   try {
     handle = await open(attachment.path, OPEN_FLAGS);
@@ -573,8 +629,9 @@ function primeCurrentInfo(
   stat: Stats,
   result: CurrentResult
 ): void {
-  if (currentInfoCache.size >= CURRENT_INFO_CACHE_MAX)
+  if (currentInfoCache.size >= CURRENT_INFO_CACHE_MAX) {
     currentInfoCache.delete(currentInfoCache.keys().next().value!);
+  }
   currentInfoCache.set(attachment.path, {
     key: cacheKey(attachment, stat),
     result,
@@ -593,10 +650,14 @@ export async function inboxAttachmentCurrentInfo(
   options: { hash?: "always" | "small" } = {}
 ): Promise<CurrentResult> {
   const check = checkCurrent(attachment);
-  if (!check.ok) return check;
+  if (!check.ok) {
+    return check;
+  }
   const key = cacheKey(attachment, check.stat);
   const cached = currentInfoCache.get(attachment.path);
-  if (cached && cached.key === key) return cached.result;
+  if (cached && cached.key === key) {
+    return cached.result;
+  }
   if (
     options.hash === "small" &&
     check.stat.size > INBOX_LISTING_HASH_MAX_BYTES
@@ -615,10 +676,14 @@ export async function inboxAttachmentCurrentInfo(
     };
   }
   const inFlight = currentInfoReads.get(`${attachment.path}\0${key}`);
-  if (inFlight) return inFlight;
+  if (inFlight) {
+    return await inFlight;
+  }
   const run = (async (): Promise<CurrentResult> => {
     const opened = await openCurrent(attachment);
-    if (!opened.ok) return opened;
+    if (!opened.ok) {
+      return opened;
+    }
     try {
       const scan = await scanHandle(opened.handle);
       const wrong = headMatchesKind(attachment, scan.head);
@@ -670,16 +735,22 @@ export async function readInboxAttachmentText(
     version,
     { hash: "none" }
   );
-  if (!opened.ok) return opened;
+  if (!opened.ok) {
+    return opened;
+  }
   try {
     const tooLarge = (): InboxAttachmentRead => ({
       ok: false,
       code: "attachment_too_large",
       message: `${attachment.name} is too large to show here (over ${Math.round(INBOX_VIEW_MAX_BYTES / 1024 / 1024)} MB). Download it instead.`,
     });
-    if (opened.size > INBOX_VIEW_MAX_BYTES) return tooLarge();
+    if (opened.size > INBOX_VIEW_MAX_BYTES) {
+      return tooLarge();
+    }
     const bytes = await readAll(opened.handle, INBOX_VIEW_MAX_BYTES);
-    if (!bytes) return tooLarge();
+    if (!bytes) {
+      return tooLarge();
+    }
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     return { ok: true, bytes, sha256, size: bytes.length, mtime: opened.mtime };
   } finally {
@@ -761,12 +832,15 @@ export async function openInboxAttachmentVersion(
   let sha256: string | null = null;
   if (options.hash === "always") {
     const info = await inboxAttachmentCurrentInfo(attachment);
-    if (!info.ok) return fail(info.unavailable.code, info.unavailable.message);
+    if (!info.ok) {
+      return fail(info.unavailable.code, info.unavailable.message);
+    }
     sha256 = info.sha256;
   }
   const opened = await openCurrent(attachment);
-  if (!opened.ok)
+  if (!opened.ok) {
     return fail(opened.unavailable.code, opened.unavailable.message);
+  }
   try {
     const head = await readHead(opened.handle);
     const wrong = headMatchesKind(attachment, head);
@@ -824,7 +898,9 @@ export function inboxBlobSizes(inboxDirPath: string): Map<string, number> {
     return sizes;
   }
   for (const name of names) {
-    if (!SHA256_RE.test(name)) continue;
+    if (!SHA256_RE.test(name)) {
+      continue;
+    }
     try {
       sizes.set(name, statSync(join(dir, name)).size);
     } catch {
@@ -840,7 +916,9 @@ export function removeUnusedInboxBlobs(
   used: ReadonlySet<string>
 ): void {
   for (const sha256 of inboxBlobSizes(inboxDirPath).keys()) {
-    if (used.has(sha256)) continue;
+    if (used.has(sha256)) {
+      continue;
+    }
     try {
       unlinkSync(inboxBlobPath(inboxDirPath, sha256));
     } catch {

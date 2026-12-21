@@ -2,9 +2,11 @@ import "../test-setup/happy-dom";
 import { afterEach, describe, expect, it } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { useUndoHistory, type UndoHistoryApi } from "../hooks/use-undo-history";
+import { useUndoHistory } from "../hooks/use-undo-history";
+import type { UndoHistoryApi } from "../hooks/use-undo-history";
 import {
   dispatchShortcutEvent,
   historyShortcuts,
@@ -19,12 +21,16 @@ let host: HTMLDivElement | null = null;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await act(async () => {
+      root?.unmount();
+    });
   }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 function keyboardEvent(
@@ -45,8 +51,9 @@ function nativeOwner(target: Element): boolean {
   target.addEventListener(
     "keydown",
     (event) => {
-      if (event instanceof KeyboardEvent)
+      if (event instanceof KeyboardEvent) {
         ownsHistory = isNativeHistoryOwner(event);
+      }
     },
     { once: true }
   );
@@ -244,7 +251,9 @@ describe("undo shortcut ownership", () => {
         );
       });
       const api = historyApi;
-      if (!api) throw new Error("undo history did not mount");
+      if (!api) {
+        throw new Error("undo history did not mount");
+      }
       const rendersAfterMount = renderCount;
 
       api.record("add");
@@ -260,7 +269,9 @@ describe("undo shortcut ownership", () => {
         );
       });
       const nextApi = historyApi;
-      if (!nextApi) throw new Error("undo history did not update");
+      if (!nextApi) {
+        throw new Error("undo history did not update");
+      }
       expect(nextApi.canUndo).toBe(false);
       expect(nextApi.canRedo).toBe(false);
 

@@ -1,4 +1,4 @@
-import { dirname } from "path";
+import { dirname } from "node:path";
 
 export function applyAnnotateDocSessionParams(
   requestUrl: string,

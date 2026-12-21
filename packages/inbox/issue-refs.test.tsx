@@ -11,7 +11,8 @@ import type {
   InboxProjectRepo,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
@@ -57,7 +58,7 @@ async function render(
   author: InboxMessageWire["author"] = AGENT
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(
@@ -70,7 +71,7 @@ async function render(
         answers={new Map()}
         onPick={() => {}}
         footerFor={() => null}
-        recordingOf={() => undefined}
+        recordingOf={() => {}}
         onToggleDecision={() => {}}
         onOpenDecision={() => {}}
       />

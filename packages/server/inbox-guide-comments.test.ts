@@ -27,7 +27,8 @@ import { FIXTURE_V1_FOCUSED } from "@plannotator/core/guide-format-fixtures";
 import type { InboxAnnotationRecord } from "@plannotator/core/inbox-types";
 
 import { attachmentFeedback } from "../inbox/attachments";
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { GUIDE_BRIEF_EXAMPLE } from "./inbox-guides";
 
 const roots: string[] = [];
@@ -35,10 +36,15 @@ const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function world() {
@@ -90,7 +96,9 @@ async function call(
     content: { text: string }[];
     structuredContent: Record<string, any>;
   };
-  if (result.isError) throw new Error(result.content[0]!.text);
+  if (result.isError) {
+    throw new TypeError(result.content[0].text);
+  }
   return result.structuredContent;
 }
 
@@ -137,7 +145,7 @@ function comment(overrides: Record<string, unknown> = {}) {
 }
 
 async function sendGuide(client: Client, project: string) {
-  return call(client, "submit_guide", {
+  return await call(client, "submit_guide", {
     project_path: project,
     ...GUIDE_BRIEF_EXAMPLE,
     agent_session: "ses_guide",
@@ -195,9 +203,9 @@ test("a comment on a guide's diff is kept with the thread's annotations, edits i
     dataDir,
     "inbox",
     "projects",
-    readdirSync(join(dataDir, "inbox", "projects"))[0]!
+    readdirSync(join(dataDir, "inbox", "projects"))[0]
   );
-  const lines = readFileSync(join(projectDir, "annotations.jsonl"), "utf8")
+  const lines = readFileSync(join(projectDir, "annotations.jsonl"), "utf-8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
@@ -260,7 +268,7 @@ test("a comment is refused on a file not in the guide, a bad side or range, a me
   await refused(route, comment({ scope: "file" }), 422, "validation_error");
   // Lines the guide's patch does not show: the brief's src/auth.ts hunk is new line 1 only.
   const outside = await post(server, route, {
-    annotation: comment({ lineStart: 9999, lineEnd: 100000 }),
+    annotation: comment({ lineStart: 9999, lineEnd: 100_000 }),
   });
   expect(outside.status).toBe(422);
   expect(((await outside.json()) as { error: string }).error).toContain(
@@ -416,7 +424,7 @@ test("Send carries the comments as the review app's export under the guided revi
     }
   );
   expect(reply.status).toBe(200);
-  const body = ((await reply.json()) as { reply: { body: string } }).reply.body;
+  const { body } = ((await reply.json()) as { reply: { body: string } }).reply;
   expect(body.indexOf("Two notes on the diff.")).toBeLessThan(
     body.indexOf("# Feedback on the guided review")
   );
@@ -498,7 +506,7 @@ test("focused guide comments attach to captured context, including unchanged lin
     { lineStart: 79, lineEnd: 81 },
     { side: "old", lineStart: 80, lineEnd: 81 },
   ];
-  for (const fields of refused)
+  for (const fields of refused) {
     expect(
       (
         await post(server, route, {
@@ -506,6 +514,7 @@ test("focused guide comments attach to captured context, including unchanged lin
         })
       ).status
     ).toBe(422);
+  }
   const annotations = await pending(server, sent.thread_id);
   expect(annotations).toHaveLength(2);
   expect(annotations[0].guide).toMatchObject({

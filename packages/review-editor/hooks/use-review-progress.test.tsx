@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import React, { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useReviewProgress } from "./use-review-progress";
 
@@ -12,7 +13,7 @@ let originalFetch: typeof fetch;
 let api: ReturnType<typeof useReviewProgress>;
 let viewed: Set<string>;
 let suppressed: Set<string>;
-const restoreMocks: Array<() => void> = [];
+const restoreMocks: (() => void)[] = [];
 
 function Harness({ id }: { id: string }) {
   const [files, setViewedFiles] = useState(new Set<string>());
@@ -32,7 +33,7 @@ function Harness({ id }: { id: string }) {
 async function render(id: string) {
   if (!host) {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
@@ -49,12 +50,20 @@ const payload = (viewedFiles: string[] = []) => ({
 });
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root!.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (originalFetch) globalThis.fetch = originalFetch;
-  for (const restore of restoreMocks.splice(0)) restore();
+  if (originalFetch) {
+    globalThis.fetch = originalFetch;
+  }
+  for (const restore of restoreMocks.splice(0)) {
+    restore();
+  }
 });
 
 describe.if(hasDom)("durable review progress binding", () => {
@@ -67,12 +76,14 @@ describe.if(hasDom)("durable review progress binding", () => {
         requests.push(JSON.parse(String(options.body)));
         return Response.json({ ok: true });
       }
-      return new Promise<Response>((resolve) => {
+      return await new Promise<Response>((resolve) => {
         resolveLoad = resolve;
       });
     }) as typeof fetch;
     await render("one");
-    act(() => api.persistViewed(["a.ts"], false));
+    act(() => {
+      api.persistViewed(["a.ts"], false);
+    });
     await act(async () => {
       resolveLoad(Response.json(payload(["a.ts", "b.ts"])));
       await api.flush();
@@ -90,7 +101,7 @@ describe.if(hasDom)("durable review progress binding", () => {
     originalFetch = globalThis.fetch;
     const loads = new Map<string, (response: Response) => void>();
     globalThis.fetch = (async (url: string) =>
-      new Promise<Response>((resolve) =>
+      await new Promise<Response>((resolve) =>
         loads.set(url, resolve)
       )) as typeof fetch;
     await render("one");
@@ -113,12 +124,15 @@ describe.if(hasDom)("durable review progress binding", () => {
     let finishFirst!: (response: Response) => void;
     const written: boolean[] = [];
     globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
-      if (options?.method !== "POST") return Response.json(payload());
+      if (options?.method !== "POST") {
+        return Response.json(payload());
+      }
       written.push(JSON.parse(String(options.body)).changes[0].viewed);
-      if (written.length === 1)
-        return new Promise<Response>((resolve) => {
+      if (written.length === 1) {
+        return await new Promise<Response>((resolve) => {
           finishFirst = resolve;
         });
+      }
       return Response.json({ ok: true });
     }) as typeof fetch;
     await render("one");
@@ -143,8 +157,12 @@ describe.if(hasDom)("durable review progress binding", () => {
         writes.push(JSON.parse(String(options.body)).changes[0].viewed);
         return Response.json({ ok: true });
       }
-      if (outcome === "error") return new Response("", { status: 500 });
-      if (outcome === "unsupported") return Response.json({ available: false });
+      if (outcome === "error") {
+        return new Response("", { status: 500 });
+      }
+      if (outcome === "unsupported") {
+        return Response.json({ available: false });
+      }
       return Response.json(payload(["a.ts"]));
     }) as typeof fetch;
     await render("one");
@@ -173,7 +191,9 @@ describe.if(hasDom)("durable review progress binding", () => {
     originalFetch = globalThis.fetch;
     const writes: boolean[] = [];
     globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
-      if (options?.method !== "POST") return Response.json(payload());
+      if (options?.method !== "POST") {
+        return Response.json(payload());
+      }
       writes.push(JSON.parse(String(options.body)).changes[0].viewed);
       return new Response("", { status: writes.length === 1 ? 500 : 200 });
     }) as typeof fetch;
@@ -213,15 +233,21 @@ describe.if(hasDom)("durable review progress binding", () => {
       restoreMocks.push(() => timeout.mockRestore());
       let stalled = false;
       globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
-        if (!stalled) return Response.json(payload(["a.ts"]));
+        if (!stalled) {
+          return Response.json(payload(["a.ts"]));
+        }
         const pending = new Promise<Response>((_resolve, reject) => {
           options!.signal!.addEventListener(
             "abort",
-            () => reject(options!.signal!.reason),
+            () => {
+              reject(options!.signal!.reason);
+            },
             { once: true }
           );
         });
-        if (stalledAt === "headers") return pending;
+        if (stalledAt === "headers") {
+          return await pending;
+        }
         return {
           ok: true,
           status: 200,
@@ -268,21 +294,28 @@ describe.if(hasDom)("durable review progress binding", () => {
     let abortRequest: (() => void) | undefined;
     const timeout = spyOn(AbortSignal, "timeout").mockImplementation(() => {
       const controller = new AbortController();
-      abortRequest = () =>
+      abortRequest = () => {
         controller.abort(new DOMException("Timed out", "TimeoutError"));
+      };
       return controller.signal;
     });
     restoreMocks.push(() => timeout.mockRestore());
     let stalled = true;
     const writes: boolean[] = [];
     globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
-      if (options?.method !== "POST") return Response.json(payload());
+      if (options?.method !== "POST") {
+        return Response.json(payload());
+      }
       writes.push(JSON.parse(String(options.body)).changes[0].viewed);
-      if (!stalled) return Response.json({ ok: true });
-      return new Promise<Response>((_resolve, reject) => {
+      if (!stalled) {
+        return Response.json({ ok: true });
+      }
+      return await new Promise<Response>((_resolve, reject) => {
         options.signal!.addEventListener(
           "abort",
-          () => reject(options.signal!.reason),
+          () => {
+            reject(options.signal!.reason);
+          },
           { once: true }
         );
       });
@@ -335,7 +368,9 @@ describe.if(hasDom)("durable review progress binding", () => {
     originalFetch = globalThis.fetch;
     let posts = 0;
     globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
-      if (options?.method !== "POST") return Response.json(payload());
+      if (options?.method !== "POST") {
+        return Response.json(payload());
+      }
       posts++;
       return Response.json(
         { error: "Invalid viewed-file update" },
@@ -362,7 +397,9 @@ describe.if(hasDom)("durable review progress binding", () => {
     restoreMocks.push(() => errors.mockRestore());
     const outcomes = [500, 200, 500];
     globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
-      if (options?.method !== "POST") return Response.json(payload());
+      if (options?.method !== "POST") {
+        return Response.json(payload());
+      }
       return new Response("{}", { status: outcomes.shift() ?? 200 });
     }) as typeof fetch;
     await render("one");

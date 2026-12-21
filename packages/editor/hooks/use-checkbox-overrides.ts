@@ -6,13 +6,12 @@
  * to the original state removes the override and deletes the annotation.
  */
 
-import { Annotation, AnnotationType, Block } from "@plannotator/ui/types";
+import type { Annotation, Block } from "@plannotator/ui/types";
+import { AnnotationType } from "@plannotator/ui/types";
 import { useState, useEffect, useCallback, useRef } from "react";
 
 /** Serializable checkbox override entries used by history replay. */
-export type CheckboxOverrideSnapshot = ReadonlyArray<
-  readonly [string, boolean]
->;
+export type CheckboxOverrideSnapshot = readonly (readonly [string, boolean])[];
 
 /** Checkbox annotation plus its exact position in the document collection. */
 export interface IndexedCheckboxAnnotation {
@@ -69,7 +68,9 @@ export function useCheckboxOverrides({
 
   // Clean up stale overrides when blocks change (e.g. markdown reloaded)
   useEffect(() => {
-    if (overrides.size === 0) return;
+    if (overrides.size === 0) {
+      return;
+    }
     const blockIds = new Set(blocks.map((b) => b.id));
     const stale = [...overrides.keys()].filter((id) => !blockIds.has(id));
     if (stale.length > 0) {
@@ -107,7 +108,9 @@ export function useCheckboxOverrides({
         const toDelete = annotations.filter(
           (a) => a.blockId === blockId && a.id.startsWith("ann-checkbox-")
         );
-        toDelete.forEach((a) => removeAnnotation(a.id));
+        toDelete.forEach((a) => {
+          removeAnnotation(a.id);
+        });
         onToggleMutationRef.current?.({
           blockId,
           beforeOverrides,
@@ -120,7 +123,9 @@ export function useCheckboxOverrides({
         const existing = annotations.filter(
           (a) => a.blockId === blockId && a.id.startsWith("ann-checkbox-")
         );
-        existing.forEach((a) => removeAnnotation(a.id));
+        existing.forEach((a) => {
+          removeAnnotation(a.id);
+        });
 
         setOverrides((prev) => {
           const next = new Map(prev);

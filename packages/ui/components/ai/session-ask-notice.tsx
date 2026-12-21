@@ -13,7 +13,9 @@ export type SessionAskAction = "wait" | "interrupt";
 export const SessionAskStatus: React.FC<{ response: AIResponse }> = ({
   response,
 }) => {
-  if (!response.status) return null;
+  if (!response.status) {
+    return null;
+  }
   return (
     <span
       className="text-muted-foreground text-xs"
@@ -54,10 +56,14 @@ export const SessionAskActions: React.FC<{
   onAction?: (action: SessionAskAction) => void;
   canInterrupt?: boolean;
 }> = ({ response, onAction, canInterrupt = true }) => {
-  if (!response.errorCode) return null;
+  if (!response.errorCode) {
+    return null;
+  }
 
   if (response.errorCode === SESSION_ASK_ERROR_CODES.agentBusy) {
-    if (!onAction) return null;
+    if (!onAction) {
+      return null;
+    }
     return (
       <div
         className="mt-2 flex flex-wrap gap-1.5"
@@ -65,7 +71,9 @@ export const SessionAskActions: React.FC<{
       >
         <button
           type="button"
-          onClick={() => onAction("wait")}
+          onClick={() => {
+            onAction("wait");
+          }}
           className={`${buttonClass} bg-primary text-primary-foreground hover:opacity-90`}
         >
           Ask when it finishes
@@ -73,7 +81,9 @@ export const SessionAskActions: React.FC<{
         {canInterrupt && (
           <button
             type="button"
-            onClick={() => onAction("interrupt")}
+            onClick={() => {
+              onAction("interrupt");
+            }}
             className={`${buttonClass} bg-muted text-foreground hover:bg-muted/80`}
             title="Stops the session's current work, then asks your question"
           >
@@ -113,7 +123,9 @@ export const SessionAskActions: React.FC<{
 export const SessionAskNote: React.FC<{
   response: Pick<AIResponse, "notice">;
 }> = ({ response }) => {
-  if (!response.notice) return null;
+  if (!response.notice) {
+    return null;
+  }
   return (
     <p
       className="text-muted-foreground mt-1.5 text-[11px]"

@@ -7,8 +7,11 @@ export function fileOccurrences(
   const byPath = new Map<string, DiffFile[]>();
   for (const file of files) {
     const same = byPath.get(file.path);
-    if (same) same.push(file);
-    else byPath.set(file.path, [file]);
+    if (same) {
+      same.push(file);
+    } else {
+      byPath.set(file.path, [file]);
+    }
   }
   return new Map(
     [...byPath.values()]

@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
-import { spawnSync } from "child_process";
+import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
   rmSync,
   writeFileSync,
-} from "fs";
-import { tmpdir } from "os";
-import path from "path";
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { getReviewDeniedSuffix } from "@plannotator/shared/prompts";
 
@@ -84,7 +84,9 @@ function git(cwd: string, args: string[]): void {
 function initGitRepo(name?: string): string {
   const root = makeTempDir();
   const repoDir = name ? path.join(root, name) : root;
-  if (name) mkdirSync(repoDir);
+  if (name) {
+    mkdirSync(repoDir);
+  }
   git(repoDir, ["init", "-q"]);
   git(repoDir, ["branch", "-M", "main"]);
   git(repoDir, ["config", "user.email", "test@example.com"]);
@@ -99,8 +101,11 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
   const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
 
   afterEach(() => {
-    if (originalDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-    else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+    if (originalDataDir === undefined) {
+      delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+    }
   });
 
   test("forwards the flag base into the diff AND the server options", async () => {
@@ -340,9 +345,11 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
         "Pull request reviewed on GitHub: https://github.com/o/r/pull/1";
       expect(await runWith({ feedback: status, platform: true })).toBe(status);
     } finally {
-      if (previousDataDir === undefined)
+      if (previousDataDir === undefined) {
         delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+      }
     }
   });
 });
@@ -794,9 +801,9 @@ describe("embedded commands toast the session URL", () => {
   /** Call the server's ready hook the way the real server does, in remote mode. */
   function readyThenDecide(decision: Record<string, unknown>) {
     return mock(async (options: any) => {
-      await options.onReady(REMOTE_URL, true, 19432);
+      await options.onReady(REMOTE_URL, true, 19_432);
       return {
-        port: 19432,
+        port: 19_432,
         url: REMOTE_URL,
         isRemote: true,
         waitForDecision: async () => ({ annotations: [], ...decision }),
@@ -823,12 +830,19 @@ describe("embedded commands toast the session URL", () => {
     try {
       await run();
     } finally {
-      if (skip === undefined) delete process.env.PLANNOTATOR_SKIP_BROWSER_OPEN;
-      else process.env.PLANNOTATOR_SKIP_BROWSER_OPEN = skip;
-      if (readyFile !== undefined)
+      if (skip === undefined) {
+        delete process.env.PLANNOTATOR_SKIP_BROWSER_OPEN;
+      } else {
+        process.env.PLANNOTATOR_SKIP_BROWSER_OPEN = skip;
+      }
+      if (readyFile !== undefined) {
         process.env.PLANNOTATOR_READY_FILE = readyFile;
-      if (dataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = dataDir;
+      }
+      if (dataDir === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = dataDir;
+      }
     }
   }
 

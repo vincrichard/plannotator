@@ -4,7 +4,7 @@ export type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement>;
 
 const fieldSizing = { fieldSizing: "content" } as React.CSSProperties;
 
-function cx(...classes: Array<string | false | null | undefined>): string {
+function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(" ");
 }
 

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useRef, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { EditorMode } from "../types";
 
@@ -24,7 +24,9 @@ function VimHarness({
   scrollViewport,
   onRange,
 }: VimHarnessProps) {
-  if (!hookModule) throw new Error("DOM test environment is not registered");
+  if (!hookModule) {
+    throw new Error("DOM test environment is not registered");
+  }
   const articleRef = useRef<HTMLElement | null>(null);
   const vim = hookModule.useVimSelection({
     containerRef: articleRef,
@@ -33,11 +35,15 @@ function VimHarness({
     hudEnabled,
     blocked,
     activeMode: "selection",
-    onHighlightRange: (range, mode) => onRange(range.toString(), mode),
-    onCodeBlockAction: (_blockId, element, mode) =>
-      onRange(element.textContent?.trim() ?? "", mode),
-    onMathAction: (element, mode) =>
-      onRange(element.textContent?.trim() ?? "", mode),
+    onHighlightRange: (range, mode) => {
+      onRange(range.toString(), mode);
+    },
+    onCodeBlockAction: (_blockId, element, mode) => {
+      onRange(element.textContent?.trim() ?? "", mode);
+    },
+    onMathAction: (element, mode) => {
+      onRange(element.textContent?.trim() ?? "", mode);
+    },
   });
 
   return (
@@ -99,13 +105,15 @@ function mountHarness(props: VimHarnessProps): {
   host: HTMLElement;
 } {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const root = createRoot(host);
   act(() => {
     root.render(<VimHarness {...props} />);
   });
   const article = host.querySelector<HTMLElement>("article");
-  if (!article) throw new Error("Vim harness did not render");
+  if (!article) {
+    throw new Error("Vim harness did not render");
+  }
   return { article, root, host };
 }
 
@@ -132,7 +140,9 @@ describe.if(hasDom)("useVimSelection", () => {
     expect(deleteAction.defaultPrevented).toBe(false);
     expect(article.dataset.phase).toBe("inactive");
     expect(actions).toEqual([]);
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 
   test("does not retain handled commands when the optional HUD is disabled", () => {
@@ -142,23 +152,29 @@ describe.if(hasDom)("useVimSelection", () => {
       onRange: () => {},
     });
 
-    act(() => article.focus());
+    act(() => {
+      article.focus();
+    });
     act(() => {
       keydown(article, "j");
     });
     expect(article.dataset.phase).toBe("block");
     expect(article.dataset.hudKey).toBe("");
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 
   test("creates a Visual range and routes an action through the shared range callback", () => {
-    const actions: Array<{ text: string; mode?: EditorMode }> = [];
+    const actions: { text: string; mode?: EditorMode }[] = [];
     const { article, root } = mountHarness({
       enabled: true,
       onRange: (text, mode) => actions.push({ text, mode }),
     });
 
-    act(() => article.focus());
+    act(() => {
+      article.focus();
+    });
     act(() => {
       keydown(article, "v");
     });
@@ -175,18 +191,22 @@ describe.if(hasDom)("useVimSelection", () => {
     expect(actionEvent?.defaultPrevented).toBe(true);
     expect(actions).toEqual([{ text: "Alpha ", mode: "redline" }]);
     expect(article.dataset.phase).toBe("text");
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 
   test("enters Action state for the existing annotation toolbar without stealing its keys", () => {
-    const actions: Array<{ text: string; mode?: EditorMode }> = [];
+    const actions: { text: string; mode?: EditorMode }[] = [];
     const props: VimHarnessProps = {
       enabled: true,
       onRange: (text, mode) => actions.push({ text, mode }),
     };
     const { article, root } = mountHarness(props);
 
-    act(() => article.focus());
+    act(() => {
+      article.focus();
+    });
     act(() => {
       keydown(article, "v");
     });
@@ -208,21 +228,29 @@ describe.if(hasDom)("useVimSelection", () => {
     expect(escape.defaultPrevented).toBe(false);
     expect(article.dataset.phase).toBe("action");
 
-    act(() => root.render(<VimHarness {...props} blocked />));
-    act(() => root.render(<VimHarness {...props} />));
+    act(() => {
+      root.render(<VimHarness {...props} blocked />);
+    });
+    act(() => {
+      root.render(<VimHarness {...props} />);
+    });
     expect(article.dataset.phase).toBe("visual");
     expect(window.getSelection()?.toString()).toBe("Alpha ");
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 
   test("opens the annotation toolbar with both m and Space overrides", () => {
-    const actions: Array<{ text: string; mode?: EditorMode }> = [];
+    const actions: { text: string; mode?: EditorMode }[] = [];
     const first = mountHarness({
       enabled: true,
       onRange: (text, mode) => actions.push({ text, mode }),
     });
 
-    act(() => first.article.focus());
+    act(() => {
+      first.article.focus();
+    });
     let markupEvent: KeyboardEvent | null = null;
     act(() => {
       markupEvent = keydown(first.article, "m");
@@ -232,14 +260,18 @@ describe.if(hasDom)("useVimSelection", () => {
       { text: "Alpha bravo charlie", mode: "selection" },
     ]);
     expect(first.article.dataset.phase).toBe("action");
-    act(() => first.root.unmount());
+    act(() => {
+      first.root.unmount();
+    });
     first.host.remove();
 
     const second = mountHarness({
       enabled: true,
       onRange: (text, mode) => actions.push({ text, mode }),
     });
-    act(() => second.article.focus());
+    act(() => {
+      second.article.focus();
+    });
     let menuEvent: KeyboardEvent | null = null;
     act(() => {
       menuEvent = keydown(second.article, " ");
@@ -250,7 +282,9 @@ describe.if(hasDom)("useVimSelection", () => {
       { text: "Alpha bravo charlie", mode: "selection" },
     ]);
     expect(second.article.dataset.phase).toBe("action");
-    act(() => second.root.unmount());
+    act(() => {
+      second.root.unmount();
+    });
   });
 
   test("copies a Visual selection, collapses it, and keeps document focus", async () => {
@@ -273,7 +307,9 @@ describe.if(hasDom)("useVimSelection", () => {
     });
 
     try {
-      act(() => article.focus());
+      act(() => {
+        article.focus();
+      });
       act(() => {
         keydown(article, "v");
       });
@@ -294,7 +330,9 @@ describe.if(hasDom)("useVimSelection", () => {
       expect(document.activeElement).toBe(article);
       expect(window.getSelection()?.isCollapsed).toBe(true);
     } finally {
-      act(() => root.unmount());
+      act(() => {
+        root.unmount();
+      });
       if (clipboardDescriptor) {
         Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
       } else {
@@ -310,9 +348,11 @@ describe.if(hasDom)("useVimSelection", () => {
     };
     const { article, root } = mountHarness(props);
     const outside = document.createElement("button");
-    document.body.appendChild(outside);
+    document.body.append(outside);
 
-    act(() => article.focus());
+    act(() => {
+      article.focus();
+    });
     act(() => {
       keydown(article, "v");
     });
@@ -324,25 +364,39 @@ describe.if(hasDom)("useVimSelection", () => {
     });
     expect(article.dataset.phase).toBe("action");
 
-    act(() => root.render(<VimHarness {...props} blocked />));
-    act(() => outside.focus());
-    act(() => root.render(<VimHarness {...props} />));
+    act(() => {
+      root.render(<VimHarness {...props} blocked />);
+    });
+    act(() => {
+      outside.focus();
+    });
+    act(() => {
+      root.render(<VimHarness {...props} />);
+    });
     expect(document.activeElement).toBe(outside);
 
     // A later, unrelated blocked transition must not consume the old action's
     // focus-restoration request after focus has intentionally moved elsewhere.
-    act(() => outside.blur());
-    act(() => root.render(<VimHarness {...props} blocked />));
-    act(() => root.render(<VimHarness {...props} />));
+    act(() => {
+      outside.blur();
+    });
+    act(() => {
+      root.render(<VimHarness {...props} blocked />);
+    });
+    act(() => {
+      root.render(<VimHarness {...props} />);
+    });
     expect(document.activeElement).not.toBe(article);
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
     outside.remove();
   });
 
   test("preserves the native viewport position when document focus returns", () => {
     const viewport = document.createElement("main");
-    document.body.appendChild(viewport);
+    document.body.append(viewport);
     Object.defineProperty(viewport, "clientHeight", {
       configurable: true,
       value: 400,
@@ -362,33 +416,42 @@ describe.if(hasDom)("useVimSelection", () => {
       '[data-block-id="matrix"] table'
     );
     const code = host.querySelector<HTMLElement>('[data-block-id="code"]');
-    if (!intro || !matrix || !code)
+    if (!intro || !matrix || !code) {
       throw new Error("Missing semantic target fixture");
+    }
     intro.getBoundingClientRect = () => new DOMRect(0, -300, 400, 40);
     matrix.getBoundingClientRect = () => new DOMRect(0, 180, 400, 40);
     code.getBoundingClientRect = () => new DOMRect(0, 800, 400, 40);
 
     const outside = document.createElement("button");
-    document.body.appendChild(outside);
-    act(() => outside.focus());
-    act(() => article.focus());
+    document.body.append(outside);
+    act(() => {
+      outside.focus();
+    });
+    act(() => {
+      article.focus();
+    });
 
     expect(article.dataset.targetKey).toBe("matrix:table");
     expect(viewport.scrollTop).toBe(320);
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
     outside.remove();
     viewport.remove();
   });
 
   test("starts with block focus, refines through inline to text, and preserves controls", () => {
-    const actions: Array<{ text: string; mode?: EditorMode }> = [];
+    const actions: { text: string; mode?: EditorMode }[] = [];
     const { article, root, host } = mountHarness({
       enabled: true,
       onRange: (text, mode) => actions.push({ text, mode }),
     });
 
-    act(() => article.focus());
+    act(() => {
+      article.focus();
+    });
     expect(article.dataset.phase).toBe("block");
     expect(article.dataset.targetKey).toBe("intro:block");
     const tab = keydown(article, "Tab");
@@ -416,7 +479,9 @@ describe.if(hasDom)("useVimSelection", () => {
     const input = host.querySelector<HTMLInputElement>(
       '[data-testid="native-input"]'
     );
-    if (!input) throw new Error("Missing native input");
+    if (!input) {
+      throw new Error("Missing native input");
+    }
     input.focus();
     const inputEvent = keydown(input, "d");
     expect(inputEvent.defaultPrevented).toBe(false);
@@ -425,23 +490,29 @@ describe.if(hasDom)("useVimSelection", () => {
     const link = host.querySelector<HTMLAnchorElement>(
       '[data-testid="native-link"]'
     );
-    if (!link) throw new Error("Missing native link");
+    if (!link) {
+      throw new Error("Missing native link");
+    }
     link.focus();
     const linkEvent = keydown(link, "Enter");
     expect(linkEvent.defaultPrevented).toBe(false);
     expect(actions).toHaveLength(1);
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 
   test("walks blocks with j/k and extends a whole-block Visual selection", () => {
-    const actions: Array<{ text: string; mode?: EditorMode }> = [];
+    const actions: { text: string; mode?: EditorMode }[] = [];
     const { article, root } = mountHarness({
       enabled: true,
       hudEnabled: true,
       onRange: (text, mode) => actions.push({ text, mode }),
     });
 
-    act(() => article.focus());
+    act(() => {
+      article.focus();
+    });
     expect(article.dataset.targetKey).toBe("intro:block");
     act(() => {
       keydown(article, "j");
@@ -484,7 +555,9 @@ describe.if(hasDom)("useVimSelection", () => {
     expect(actions[0]?.mode).toBe("redline");
     expect(actions[0]?.text).toContain("Alpha");
     expect(actions[0]?.text).toContain("B2");
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 
   test("moves through semantic siblings before refining or returning to block order", () => {
@@ -493,7 +566,9 @@ describe.if(hasDom)("useVimSelection", () => {
       onRange: () => {},
     });
 
-    act(() => article.focus());
+    act(() => {
+      article.focus();
+    });
     act(() => {
       keydown(article, "j");
     });
@@ -531,7 +606,9 @@ describe.if(hasDom)("useVimSelection", () => {
       keydown(article, "h");
     });
     expect(article.dataset.targetKey).toBe("matrix:row:1");
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 
   test("does not action a collapsed text cursor and does not consume Escape when inactive", () => {
@@ -541,7 +618,9 @@ describe.if(hasDom)("useVimSelection", () => {
       onRange: (text) => actions.push(text),
     });
 
-    act(() => article.focus());
+    act(() => {
+      article.focus();
+    });
     act(() => {
       keydown(article, "l");
     });
@@ -567,6 +646,8 @@ describe.if(hasDom)("useVimSelection", () => {
     expect(article.dataset.phase).toBe("inactive");
     const inactiveEscape = keydown(article, "Escape");
     expect(inactiveEscape.defaultPrevented).toBe(false);
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 });

@@ -1,6 +1,6 @@
-import * as fs from "fs";
-import * as os from "os";
-import * as path from "path";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 
 import * as vscode from "vscode";
 
@@ -75,7 +75,9 @@ export async function activate(
     setActiveProxyPort(proxy.port);
 
     // Auto-close this specific panel when plannotator signals completion
-    proxy.events.on("close", () => panel.dispose());
+    proxy.events.on("close", () => {
+      panel.dispose();
+    });
 
     // Clean up proxy server and editor annotations state when the panel is closed
     panel.onDidDispose(() => {
@@ -90,9 +92,9 @@ export async function activate(
   // Reuse the last port so restored terminals still have a valid PLANNOTATOR_VSCODE_PORT.
   const lastPort = context.workspaceState.get<number>("ipcPort");
   const { server, port } = await createIpcServer((url) => {
-    openInPanel(url).catch((err) => {
-      log.error(`[open] failed: ${err}`);
-      vscode.window.showErrorMessage(`Plannotator: ${err}`);
+    openInPanel(url).catch((error) => {
+      log.error(`[open] failed: ${error}`);
+      vscode.window.showErrorMessage(`Plannotator: ${error}`);
     });
   }, lastPort);
   context.workspaceState.update("ipcPort", port);
@@ -105,7 +107,9 @@ export async function activate(
   if (workspacePath) {
     registerIpcPort(workspacePath, port);
     context.subscriptions.push({
-      dispose: () => unregisterIpcPort(workspacePath),
+      dispose: () => {
+        unregisterIpcPort(workspacePath);
+      },
     });
   }
 
@@ -139,9 +143,9 @@ export async function activate(
         placeHolder: "http://localhost:3000",
       });
       if (url) {
-        openInPanel(url).catch((err) => {
-          log.error(`[open] failed: ${err}`);
-          vscode.window.showErrorMessage(`Plannotator: ${err}`);
+        openInPanel(url).catch((error) => {
+          log.error(`[open] failed: ${error}`);
+          vscode.window.showErrorMessage(`Plannotator: ${error}`);
         });
       }
     }

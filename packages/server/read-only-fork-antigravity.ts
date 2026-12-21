@@ -62,27 +62,30 @@ export const antigravityAnswer: ForkAnswer = async (
         hint: HINT,
         signal,
         conversation: true,
-        input:
-          JSON.stringify(
-            rpc(1, "initialize", { protocolVersion: 1, clientCapabilities: {} })
-          ) + "\n",
+        input: `${JSON.stringify(
+          rpc(1, "initialize", { protocolVersion: 1, clientCapabilities: {} })
+        )}\n`,
         onLine: (message, write) => {
           if (message.method !== undefined) {
-            if (message.id !== undefined)
+            if (message.id !== undefined) {
               write({
                 jsonrpc: "2.0",
                 id: message.id,
-                error: { code: -32601, message: "Not supported" },
+                error: { code: -32_601, message: "Not supported" },
               });
+            }
             return;
           }
-          if (message.id === 3) return forked; // Closing saves the fork; a refused close does not undo it.
-          if (message.error)
+          if (message.id === 3) {
+            return forked;
+          } // Closing saves the fork; a refused close does not undo it.
+          if (message.error) {
             throw new Error(
               message.error.message ||
                 "Antigravity refused to fork the conversation"
             );
-          if (message.id === 1)
+          }
+          if (message.id === 1) {
             write(
               rpc(2, "session/fork", {
                 sessionId: parent.sessionId,
@@ -90,7 +93,7 @@ export const antigravityAnswer: ForkAnswer = async (
                 mcpServers: [],
               })
             );
-          else if (message.id === 2) {
+          } else if (message.id === 2) {
             forked = message.result?.sessionId;
             write(rpc(3, "session/close", { sessionId: forked }));
           }
@@ -117,15 +120,16 @@ export const antigravityAnswer: ForkAnswer = async (
       "--output-format",
       "stream-json",
     ],
-    input:
-      JSON.stringify({
-        event: "user",
-        message: { role: "user", content: prompt },
-      }) + "\n",
+    input: `${JSON.stringify({
+      event: "user",
+      message: { role: "user", content: prompt },
+    })}\n`,
     onLine: (message) => {
-      if (message.event === "init") remember(message.conversation_id);
-      else if (message.event === "step_update") onActivity?.();
-      else if (message.event === "result") {
+      if (message.event === "init") {
+        remember(message.conversation_id);
+      } else if (message.event === "step_update") {
+        onActivity?.();
+      } else if (message.event === "result") {
         remember(message.result?.conversation_id);
         if (
           message.result?.status !== "SUCCESS" ||

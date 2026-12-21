@@ -40,7 +40,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { InboxApp } = (
@@ -101,16 +102,18 @@ function call(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () =>
+        res.on("end", () => {
           done({
             status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf8"),
-          })
-        );
+            text: Buffer.concat(chunks).toString("utf-8"),
+          });
+        });
       }
     );
     req.on("error", fail);
-    if (body) req.write(body);
+    if (body) {
+      req.write(body);
+    }
     req.end();
   });
 }
@@ -143,7 +146,9 @@ async function spawnServer(name: string, extra: string[]): Promise<Server> {
   let line = "";
   while (!line.includes("\n")) {
     const { value, done } = await reader.read();
-    if (done) throw new Error("the Inbox did not start");
+    if (done) {
+      throw new Error("the Inbox did not start");
+    }
     line += new TextDecoder().decode(value);
   }
   reader.releaseLock();
@@ -155,7 +160,7 @@ async function spawnServer(name: string, extra: string[]): Promise<Server> {
     child,
     port: started.port,
     dataDir,
-    thread: started.worlds[0]!.waiting,
+    thread: started.worlds[0].waiting,
   };
 }
 
@@ -168,7 +173,9 @@ function machine(state: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   (
     window as unknown as { happyDOM: { setURL: (url: string) => void } }
   ).happyDOM.setURL("http://localhost:4000/");
@@ -182,17 +189,23 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   for (const server of [phonesServer, plainServer]) {
     server?.child.kill();
     await server?.child.exited;
   }
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) {
+    rmSync(dir, { recursive: true, force: true });
+  }
   dir = null;
 });
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   phone = false;
   current = phonesServer;
   machine({});
@@ -218,7 +231,7 @@ beforeEach(() => {
     close() {}
   };
   savedMatchMedia = window.matchMedia;
-  window.matchMedia = ((query: string) => ({
+  window.matchMedia = (query: string) => ({
     media: query,
     matches: query === PHONE_QUERY ? phone : false,
     onchange: null,
@@ -227,12 +240,14 @@ beforeEach(() => {
     addListener() {},
     removeListener() {},
     dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia;
+  });
   window.location.hash = "";
 });
 
 afterEach(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -251,19 +266,22 @@ afterEach(async () => {
     const { devices } = JSON.parse(
       (await call(phonesServer.port, "/api/inbox/devices")).text
     ) as { devices: { id: string }[] };
-    for (const device of devices)
+    for (const device of devices) {
       await call(
         phonesServer.port,
         `/api/inbox/devices/${device.id}/revoke`,
         "POST",
         "{}"
       );
+    }
   }
 });
 
 async function until(check: () => boolean | Promise<boolean>, what: string) {
   for (let i = 0; i < 120; i++) {
-    if (await check()) return;
+    if (await check()) {
+      return;
+    }
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
@@ -274,7 +292,7 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 async function renderApp(hash: string) {
   window.location.hash = hash;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(<InboxApp />);
@@ -340,7 +358,9 @@ test.skipIf(!hasDom)(
       "about",
       "general",
     ] as const) {
-      act(() => navLink(el, section).click());
+      act(() => {
+        navLink(el, section).click();
+      });
       await until(
         () => window.location.hash === `#settings/${section}`,
         `#settings/${section}`
@@ -367,18 +387,20 @@ test.skipIf(!hasDom)(
   async () => {
     const el = await renderApp(`#thread=${current!.thread}`);
     await until(() => sidebarState(el) === "expanded", "the sidebar open");
-    act(() =>
-      (el.querySelector(".ib-setrow .ib-nav") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (el.querySelector(".ib-setrow .ib-nav") as HTMLButtonElement).click();
+    });
     await until(() => heading(el) === "General", "Settings");
     expect(sidebarState(el)).toBe("collapsed");
     expect(storage.getItem(SIDEBAR_COOKIE)).toBeNull();
     // Moving between sections keeps it closed and keeps where Back goes.
-    act(() => navLink(el, "storage").click());
+    act(() => {
+      navLink(el, "storage").click();
+    });
     await until(() => heading(el) === "Storage", "Storage");
-    act(() =>
-      (el.querySelector("[data-settings-back]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (el.querySelector("[data-settings-back]") as HTMLButtonElement).click();
+    });
     await until(
       () => window.location.hash === `#thread=${current!.thread}`,
       "back to the thread"
@@ -393,11 +415,11 @@ test.skipIf(!hasDom)(
     const closed = await renderApp("#settings/about");
     await until(() => heading(closed) === "About", "About");
     expect(sidebarState(closed)).toBe("collapsed");
-    act(() =>
+    act(() => {
       (
         closed.querySelector("[data-settings-back]") as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     await until(
       () => !window.location.hash.startsWith("#settings"),
       "the list"
@@ -429,7 +451,9 @@ test.skipIf(!hasDom)(
     ).not.toBeNull();
     expect(el.querySelector("[data-settings-tailscale]")).toBeNull();
 
-    act(() => navLink(el, "agents").click());
+    act(() => {
+      navLink(el, "agents").click();
+    });
     // Settings → Agents (components/agents-settings.tsx; agents-settings.test.tsx covers its rows).
     await until(
       () => el.querySelector("[data-settings-agents]") !== null,
@@ -444,7 +468,9 @@ test.skipIf(!hasDom)(
       )
     ).toBe(true);
 
-    act(() => navLink(el, "devices").click());
+    act(() => {
+      navLink(el, "devices").click();
+    });
     await until(
       () => el.querySelector("[data-settings-phones]") !== null,
       "Devices"
@@ -463,18 +489,24 @@ test.skipIf(!hasDom)(
       el.querySelector("[data-settings-tailscale]")?.textContent
     ).toContain("Your phone's app does not need this.");
 
-    act(() => navLink(el, "archived").click());
+    act(() => {
+      navLink(el, "archived").click();
+    });
     await until(
       () => el.querySelector("[data-settings-archived]") !== null,
       "Archived"
     );
-    act(() => navLink(el, "storage").click());
+    act(() => {
+      navLink(el, "storage").click();
+    });
     await until(
       () => el.querySelector("[data-store-bytes]") !== null,
       "Storage"
     );
     expect(el.querySelector("[data-store-project]")).not.toBeNull();
-    act(() => navLink(el, "about").click());
+    act(() => {
+      navLink(el, "about").click();
+    });
     await until(() => buttonText(el, "Check now") !== null, "About");
     expect(switchNamed(el, "Tell me when a new version is out")).not.toBeNull();
     expect(switchNamed(el, "Keep Plannotator up to date")).not.toBeNull();
@@ -488,7 +520,9 @@ test.skipIf(!hasDom)(
   async () => {
     const el = await renderApp("#settings/devices");
     await until(() => buttonText(el, "Pair a phone") !== null, "Devices");
-    act(() => buttonText(el, "Pair a phone")!.click());
+    act(() => {
+      buttonText(el, "Pair a phone")!.click();
+    });
     await until(
       () => window.location.hash === "#settings/devices/pair",
       "the pairing address"
@@ -516,7 +550,9 @@ test.skipIf(!hasDom)(
     // Deliberate pin: the button's two action labels are the design's decision (shots 11 and 12), not incidental copy.
     expect(show().textContent).toBe("Show the code");
     expect(show().getAttribute("aria-disabled")).toBe("true");
-    act(() => show().click());
+    act(() => {
+      show().click();
+    });
     await until(
       () =>
         el.querySelector("[data-pair-hint]")?.getAttribute("data-pair-hint") ===
@@ -528,11 +564,11 @@ test.skipIf(!hasDom)(
       JSON.parse((await call(current!.port, "/api/inbox/pairing")).text).offer
     ).toBeNull();
 
-    act(() =>
+    act(() => {
       (
         el.querySelector('[data-turn-on="tailscale"]') as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     await until(
       () =>
         el
@@ -573,7 +609,7 @@ test.skipIf(!hasDom)(
     // A phone over the tailnet types the wrong digits: the code's screen says so.
     const doorPort = (
       JSON.parse(
-        readFileSync(join(current!.dataDir, "inbox", "inbox.json"), "utf8")
+        readFileSync(join(current!.dataDir, "inbox", "inbox.json"), "utf-8")
       ) as { tailnet: { door_port: number } }
     ).tailnet.door_port;
     const wrong = code === "000000" ? "000001" : "000000";
@@ -619,9 +655,9 @@ test.skipIf(!hasDom)(
     expect(el.querySelector("[data-pair-done]")?.textContent).toContain(
       "over Tailscale"
     );
-    act(() =>
-      (el.querySelector("[data-pair-finish]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (el.querySelector("[data-pair-finish]") as HTMLButtonElement).click();
+    });
     await until(
       () => window.location.hash === "#settings/devices",
       "back to Devices"
@@ -688,7 +724,9 @@ test.skipIf(!hasDom)(
     expect(show.textContent).toBe("Continue to the code");
     expect(show.getAttribute("aria-disabled")).toBe("false");
     expect(show.disabled).toBe(false);
-    act(() => show.click());
+    act(() => {
+      show.click();
+    });
     await until(
       () => el.querySelector("[data-pair-code]") !== null,
       "the code, checks notwithstanding"
@@ -712,7 +750,9 @@ test.skipIf(!hasDom)(
     ).toBe(200);
     const el = await renderApp("#settings/devices");
     await until(() => buttonText(el, "Pair a phone") !== null, "Devices");
-    act(() => buttonText(el, "Pair a phone")!.click());
+    act(() => {
+      buttonText(el, "Pair a phone")!.click();
+    });
     await until(
       () => el.querySelector('[data-pair-step="reach"]') !== null,
       "step 1"
@@ -751,9 +791,9 @@ test.skipIf(!hasDom)(
         none.querySelector(`[data-pair-way="${way}"] [data-turn-on]`)
       ).not.toBeNull();
     }
-    act(() =>
-      (none.querySelector("[data-show-code]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (none.querySelector("[data-show-code]") as HTMLButtonElement).click();
+    });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 200));
     });
@@ -782,9 +822,9 @@ test.skipIf(!hasDom)(
         )?.getAttribute("aria-disabled") === "false",
       "a way on"
     );
-    act(() =>
-      (el.querySelector("[data-show-code]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (el.querySelector("[data-show-code]") as HTMLButtonElement).click();
+    });
     await until(
       () =>
         el.querySelector("[data-pair-offer]")?.getAttribute("data-expired") ===
@@ -852,16 +892,18 @@ test.skipIf(!hasDom)(
       "storage",
       "about",
     ]);
-    act(() =>
+    act(() => {
       links
         .find((a) => a.getAttribute("data-settings-link") === "devices")!
-        .click()
-    );
+        .click();
+    });
     await until(() => heading(el) === "Devices", "Devices");
     expect(window.location.hash).toBe("#settings/devices");
     const back = el.querySelector(".ib-sphead .ib-pback") as HTMLAnchorElement;
     expect(back.textContent).toContain("Settings");
-    act(() => back.click());
+    act(() => {
+      back.click();
+    });
     await until(
       () => el.querySelector("[data-settings-list]") !== null,
       "the list again"

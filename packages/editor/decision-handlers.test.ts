@@ -9,10 +9,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import {
-  buildDecisionSpec,
-  type DecisionSpecInput,
-} from "@plannotator/ui/utils/decision-spec";
+import { buildDecisionSpec } from "@plannotator/ui/utils/decision-spec";
+import type { DecisionSpecInput } from "@plannotator/ui/utils/decision-spec";
 
 import {
   compactPrimaryIdForDecision,
@@ -23,10 +21,10 @@ import {
 /** Every input combination the annotate app can hand the spec builder. */
 function annotateInputs(): DecisionSpecInput[] {
   const inputs: DecisionSpecInput[] = [];
-  for (const gate of [false, true])
-    for (const hasFeedback of [false, true])
-      for (const approvalNotesSupported of [false, true])
-        for (const count of [0, 1, 3])
+  for (const gate of [false, true]) {
+    for (const hasFeedback of [false, true]) {
+      for (const approvalNotesSupported of [false, true]) {
+        for (const count of [0, 1, 3]) {
           inputs.push({
             app: "annotate",
             gate,
@@ -34,6 +32,10 @@ function annotateInputs(): DecisionSpecInput[] {
             hasFeedback,
             approvalNotesSupported,
           });
+        }
+      }
+    }
+  }
   return inputs;
 }
 
@@ -53,8 +55,12 @@ describe("annotate decision handler exhaustiveness", () => {
         expect(route).toBeDefined();
         // A composer item routed anywhere but the note flow would drop the
         // typed note on the floor; a confirm item must be the discard flow.
-        if (item.composer) expect(route.kind).toBe("note");
-        if (item.confirm) expect(route.kind).toBe("discard");
+        if (item.composer) {
+          expect(route.kind).toBe("note");
+        }
+        if (item.confirm) {
+          expect(route.kind).toBe("discard");
+        }
       }
     }
   });
@@ -75,7 +81,9 @@ describe("annotate decision handler exhaustiveness", () => {
     // collapse. Assert the unreachability itself (so this pin cannot pass
     // vacuously over a route the spec quietly resurrects)…
     for (const input of annotateInputs()) {
-      if (input.gate) continue;
+      if (input.gate) {
+        continue;
+      }
       expect(
         buildDecisionSpec(input).items.map((item) => item.id)
       ).not.toContain("note-with-approval");
@@ -116,7 +124,9 @@ describe("annotate decision handler exhaustiveness", () => {
         compactPrimaryIdForDecision(spec.primary),
         ...spec.items.map((item) => compactRowIdForDecisionItem(item.id)),
       ];
-      for (const id of ids) expect(id).toBeDefined();
+      for (const id of ids) {
+        expect(id).toBeDefined();
+      }
       expect(new Set(ids).size).toBe(ids.length);
     }
   });

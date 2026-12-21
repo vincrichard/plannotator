@@ -30,15 +30,16 @@ import { join } from "node:path";
 
 import type { TailscaleRunner } from "@plannotator/shared/tailscale";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { createInboxDevices } from "./inbox-devices";
 import {
   parseFirewallState,
   parseIpconfigSsid,
   parseTailscaleBackend,
   runQuietly,
-  type PairingProbes,
 } from "./inbox-pairing-checks";
+import type { PairingProbes } from "./inbox-pairing-checks";
 import { resetServedHostnamesForTests } from "./request-host-guard";
 
 type Json = Record<string, any>;
@@ -51,20 +52,31 @@ const servers: InboxServer[] = [];
 const restoreEnv: (() => void)[] = [];
 
 afterEach(() => {
-  for (const server of servers.splice(0)) server.stop();
-  for (const restore of restoreEnv.splice(0)) restore();
-  for (const root of roots.splice(0))
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const restore of restoreEnv.splice(0)) {
+    restore();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
   resetServedHostnamesForTests();
 });
 
 function setEnv(name: string, value: string | undefined): void {
   const previous = process.env[name];
-  if (value === undefined) delete process.env[name];
-  else process.env[name] = value;
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
   restoreEnv.push(() => {
-    if (previous === undefined) delete process.env[name];
-    else process.env[name] = previous;
+    if (previous === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = previous;
+    }
   });
 }
 
@@ -110,7 +122,7 @@ function fakeTailscale(
   const run: TailscaleRunner = (args) => {
     calls.push(args);
     const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
-    if (state.missing)
+    if (state.missing) {
       return {
         error: Object.assign(new Error("spawn tailscale ENOENT"), {
           code: "ENOENT",
@@ -119,7 +131,8 @@ function fakeTailscale(
         stdout: "",
         stderr: "",
       };
-    if (state.timeout)
+    }
+    if (state.timeout) {
       return {
         error: Object.assign(new Error("tailscale did not answer in time"), {
           code: "ETIMEDOUT",
@@ -128,8 +141,11 @@ function fakeTailscale(
         stdout: "",
         stderr: "",
       };
+    }
     if (args[0] === "status") {
-      if (state.stderr) return { status: 1, stdout: "", stderr: state.stderr };
+      if (state.stderr) {
+        return { status: 1, stdout: "", stderr: state.stderr };
+      }
       return ok(
         JSON.stringify({
           BackendState: state.backend ?? "Running",
@@ -140,7 +156,9 @@ function fakeTailscale(
       );
     }
     if (args[1] === "status") {
-      if (serve.size === 0) return ok("{}");
+      if (serve.size === 0) {
+        return ok("{}");
+      }
       const TCP = Object.fromEntries(
         [...serve.keys()].map((p) => [String(p), { HTTPS: true }])
       );
@@ -390,7 +408,9 @@ describe("GET /api/inbox/pairing/checks", () => {
     let statusRuns = 0;
     // An asynchronous runner that answers only when released: what a slow `tailscale` looks like to the Inbox.
     const slow = async (args: string[], timeout: number) => {
-      if (args[0] === "status") statusRuns += 1;
+      if (args[0] === "status") {
+        statusRuns += 1;
+      }
       await gate;
       return ts.run(args, timeout);
     };
@@ -449,14 +469,10 @@ describe("GET /api/inbox/pairing/checks", () => {
       [],
       1000
     );
-    expect((missing.error as NodeJS.ErrnoException | undefined)?.code).toBe(
-      "ENOENT"
-    );
+    expect(missing.error?.code).toBe("ENOENT");
     const started = performance.now();
     const slow = await runQuietly("sleep", ["5"], 200);
-    expect((slow.error as NodeJS.ErrnoException | undefined)?.code).toBe(
-      "ETIMEDOUT"
-    );
+    expect(slow.error?.code).toBe("ETIMEDOUT");
     expect(performance.now() - started).toBeLessThan(2000);
   });
 
@@ -476,11 +492,9 @@ describe("GET /api/inbox/pairing/checks", () => {
     const started = performance.now();
     const result = await runQuietly(wrapper, ["status"], 500);
     const took = performance.now() - started;
-    expect((result.error as NodeJS.ErrnoException | undefined)?.code).toBe(
-      "ETIMEDOUT"
-    );
+    expect(result.error?.code).toBe("ETIMEDOUT");
     expect(took).toBeLessThan(2000);
-    const child = Number(readFileSync(pidFile, "utf8").trim());
+    const child = Number(readFileSync(pidFile, "utf-8").trim());
     expect(child).toBeGreaterThan(0);
     // The whole process group was killed: the grandchild is gone too.
     let alive = true;
@@ -500,7 +514,9 @@ describe("GET /api/inbox/pairing/checks", () => {
     const ts = fakeTailscale();
     let statusRuns = 0;
     const hung = (args: string[]) => {
-      if (args[0] === "status") statusRuns += 1;
+      if (args[0] === "status") {
+        statusRuns += 1;
+      }
       return new Promise<never>(() => {});
     };
     const devices = createInboxDevices({
@@ -673,8 +689,9 @@ describe("GET /api/inbox/pairing: what reached the door while the code showed", 
     });
     const made = (await post(inbox, "/api/inbox/pairing")).body;
     const wrong = made.offer.code === "000000" ? "000001" : "000000";
-    for (let i = 0; i < 5; i++)
+    for (let i = 0; i < 5; i++) {
       await redeem(inbox, { code: wrong, name: "iPhone", platform: "ios" });
+    }
     expect((await get(inbox, "/api/inbox/pairing")).body.offer).toMatchObject({
       state: "closed",
       tries_left: 0,

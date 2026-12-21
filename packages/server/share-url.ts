@@ -32,7 +32,7 @@ export async function generateRemoteShareUrl(
   if (options.rawHtml) {
     // Callers that start from a local file should pass self-contained HTML
     // so sibling assets keep working after the payload leaves the machine.
-    return generateRemotePasteShareUrl(
+    return await generateRemotePasteShareUrl(
       { p: plan, a: [], h: options.rawHtml, r: "html" },
       base,
       options.pasteApiUrl,
@@ -56,7 +56,7 @@ async function generateRemotePasteShareUrl(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ data: ciphertext }),
-    signal: AbortSignal.timeout(5_000),
+    signal: AbortSignal.timeout(5000),
   });
 
   if (!response.ok) {
@@ -74,14 +74,17 @@ async function generateRemotePasteShareUrl(
   }
 
   const pasteParam =
-    pasteApiUrl !== DEFAULT_PASTE_API
-      ? `&paste=${base64UrlEncode(pasteApiUrl)}`
-      : "";
+    pasteApiUrl === DEFAULT_PASTE_API
+      ? ""
+      : `&paste=${base64UrlEncode(pasteApiUrl)}`;
   return `${shareBaseUrl}/p/${result.id}#key=${key}${pasteParam}`;
 }
 
 function base64UrlEncode(value: string): string {
-  return btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+  return btoa(value)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
 }
 
 async function readPasteError(
@@ -102,7 +105,9 @@ async function readPasteError(
  * Format byte size as human-readable string
  */
 export function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
   const kb = bytes / 1024;
   return kb < 100 ? `${kb.toFixed(1)} KB` : `${Math.round(kb)} KB`;
 }

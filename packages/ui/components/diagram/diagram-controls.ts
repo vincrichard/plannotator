@@ -35,12 +35,13 @@ export function isDiagramControlEvent(event: {
   const path =
     typeof native?.composedPath === "function" ? native.composedPath() : [];
   for (const entry of path) {
-    if (isElement(entry) && entry.matches(DIAGRAM_CONTROL_SELECTOR))
+    if (isElement(entry) && entry.matches(DIAGRAM_CONTROL_SELECTOR)) {
       return true;
+    }
   }
   // `composedPath()` is empty once dispatch has finished, and jsdom-class
   // DOMs may not implement it at all: the target's own ancestry is the same
   // answer for everything but a shadow root.
-  const target = event.target;
+  const { target } = event;
   return isElement(target) && target.closest(DIAGRAM_CONTROL_SELECTOR) !== null;
 }

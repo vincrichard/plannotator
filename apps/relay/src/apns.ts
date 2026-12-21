@@ -46,10 +46,12 @@ export function apnsBody(envelope: string): string {
 
 function base64url(bytes: Uint8Array): string {
   let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
   return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
 
@@ -63,10 +65,11 @@ async function providerToken(apns: ApnsKey, now: number): Promise<string> {
     cached &&
     cached.signer === signer &&
     now - cached.madeAt < TOKEN_LIFETIME_MS
-  )
+  ) {
     return cached.token;
+  }
   const der = Uint8Array.from(
-    atob(apns.key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")),
+    atob(apns.key.replaceAll(/-----[^-]+-----/g, "").replaceAll(/\s+/g, "")),
     (c) => c.charCodeAt(0)
   );
   const key = await crypto.subtle.importKey(
@@ -149,7 +152,9 @@ export async function sendPush(input: {
   if (answer.status !== 200 && answer.body) {
     try {
       const parsed = JSON.parse(answer.body) as { reason?: unknown };
-      if (typeof parsed.reason === "string") reason = parsed.reason;
+      if (typeof parsed.reason === "string") {
+        reason = parsed.reason;
+      }
     } catch {
       // Not JSON: no reason.
     }

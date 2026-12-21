@@ -8,7 +8,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const headerModule = hasDom ? await import("./app-header") : null;
@@ -92,7 +93,7 @@ async function render(extra: {
   globalThis.fetch = (async () =>
     new Response("{}", { status: 200 })) as typeof fetch;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const { AppHeader } = headerModule!;
   await act(async () => {
     root = createRoot(host!);
@@ -102,10 +103,11 @@ async function render(extra: {
 }
 
 afterEach(async () => {
-  if (root)
+  if (root) {
     await act(async () => {
       root!.unmount();
     });
+  }
   host?.remove();
   root = null;
   host = null;

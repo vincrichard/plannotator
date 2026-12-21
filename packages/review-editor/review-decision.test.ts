@@ -9,10 +9,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import {
-  buildDecisionSpec,
-  type DecisionSpecInput,
-} from "@plannotator/ui/utils/decision-spec";
+import { buildDecisionSpec } from "@plannotator/ui/utils/decision-spec";
+import type { DecisionSpecInput } from "@plannotator/ui/utils/decision-spec";
 
 import {
   buildReviewApprovalBody,
@@ -31,8 +29,8 @@ import { annotationMatchesPrScope } from "./utils/annotation-scope";
  *  id. */
 function reviewInputs(): DecisionSpecInput[] {
   const inputs: DecisionSpecInput[] = [];
-  for (const approvalNotesSupported of [false, true])
-    for (const count of [0, 1, 3])
+  for (const approvalNotesSupported of [false, true]) {
+    for (const count of [0, 1, 3]) {
       inputs.push({
         app: "review",
         gate: true,
@@ -40,6 +38,8 @@ function reviewInputs(): DecisionSpecInput[] {
         hasFeedback: count > 0,
         approvalNotesSupported,
       });
+    }
+  }
   return inputs;
 }
 
@@ -50,9 +50,9 @@ function platformInputs(): DecisionSpecInput[] {
   for (const [label, requestChangesSupported] of [
     ["GitHub", true],
     ["GitLab", false],
-  ] as const)
-    for (const selfAuthored of [false, true])
-      for (const count of [0, 1, 3])
+  ] as const) {
+    for (const selfAuthored of [false, true]) {
+      for (const count of [0, 1, 3]) {
         inputs.push({
           app: "review",
           gate: true,
@@ -66,6 +66,9 @@ function platformInputs(): DecisionSpecInput[] {
             requestChangesSupported,
           },
         });
+      }
+    }
+  }
   return inputs;
 }
 
@@ -85,7 +88,9 @@ describe("review decision handler exhaustiveness", () => {
         if (item.composer) {
           expect(["note", "approve-with-notes"]).toContain(route.kind);
         }
-        if (item.confirm) expect(route.kind).toBe("discard");
+        if (item.confirm) {
+          expect(route.kind).toBe("discard");
+        }
       }
     }
   });
@@ -140,7 +145,9 @@ describe("review decision handler exhaustiveness", () => {
       expect(approveCarrying.length).toBeGreaterThan(0);
       for (const item of approveCarrying) {
         const route = resolveReviewDecisionAction(item.id);
-        if (route.kind !== "approve-with-notes") throw new Error("unreachable");
+        if (route.kind !== "approve-with-notes") {
+          throw new Error("unreachable");
+        }
         const body = buildReviewApprovalBody({
           draftGeneration: 1,
           note: item.composer ? "ship it, but rename the flag" : undefined,
@@ -238,7 +245,9 @@ describe("review decision handler exhaustiveness", () => {
         compactPrimaryIdForReviewDecision(spec.primary),
         ...spec.items.map((item) => rowId(item.id)),
       ];
-      for (const id of ids) expect(id).toBeDefined();
+      for (const id of ids) {
+        expect(id).toBeDefined();
+      }
       expect(new Set(ids).size).toBe(ids.length);
     }
   });

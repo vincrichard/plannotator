@@ -61,7 +61,9 @@ function parseNonNegativeInteger(value: unknown): number | null {
 }
 
 function parseRetainedTarget(value: unknown): RetainedSubmissionTarget | null {
-  if (!isRecord(value)) return null;
+  if (!isRecord(value)) {
+    return null;
+  }
   const prNumber = parseNonNegativeInteger(value.prNumber);
   const fileCount = parseNonNegativeInteger(value.fileCount);
   const annotationCount = parseNonNegativeInteger(value.annotationCount);
@@ -84,18 +86,24 @@ function parseRetainedTarget(value: unknown): RetainedSubmissionTarget | null {
     fileCount,
     annotationCount,
   };
-  if (value.status === "success") return { ...base, status: "success" };
+  if (value.status === "success") {
+    return { ...base, status: "success" };
+  }
   if (value.status === "blocked" && typeof value.error === "string") {
     if (value.partial === undefined) {
       return { ...base, status: "blocked", error: value.error };
     }
-    if (!isRecord(value.partial)) return null;
+    if (!isRecord(value.partial)) {
+      return null;
+    }
     const partial = parsePRReviewSubmissionPartial(value.partial);
     return partial
       ? { ...base, status: "blocked", error: value.error, partial }
       : null;
   }
-  if (value.status !== "partial" || !isRecord(value.partial)) return null;
+  if (value.status !== "partial" || !isRecord(value.partial)) {
+    return null;
+  }
   const partial = parsePRReviewSubmissionPartial(value.partial);
   if (
     !partial ||
@@ -122,7 +130,9 @@ function parseRecovery(value: unknown): ReviewSubmissionRecovery | null {
     return null;
   }
   const targets = value.targets.map(parseRetainedTarget);
-  if (targets.some((target) => target === null)) return null;
+  if (targets.some((target) => target === null)) {
+    return null;
+  }
   return {
     action,
     generalComment: value.generalComment,
@@ -163,7 +173,9 @@ export function loadReviewSubmissionRecovery(
 ): ReviewSubmissionRecovery | null {
   try {
     const raw = storage.getItem(storageKey(rootPrUrl));
-    if (!raw) return null;
+    if (!raw) {
+      return null;
+    }
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed) || parsed.version !== 1) {
       return blockedCorruptRecovery(rootPrUrl);
@@ -219,7 +231,9 @@ export function buildReviewSubmissionRecovery(
         fileCount: target.fileCount,
         annotationCount: target.annotationCount,
       };
-      if (target.status === "success") return [{ ...base, status: "success" }];
+      if (target.status === "success") {
+        return [{ ...base, status: "success" }];
+      }
       if (target.status === "blocked") {
         return [
           {

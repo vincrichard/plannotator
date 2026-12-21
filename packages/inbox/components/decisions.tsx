@@ -1,12 +1,12 @@
 import type { InboxDecision } from "@plannotator/core/inbox-types";
 import { useEffect, useId, useState } from "react";
 
-import {
-  InboxApiError,
-  type DecisionProjectCounts,
-  type DecisionsModel,
-  type ProjectFolder,
-  type WaitingDecision,
+import { InboxApiError } from "../api";
+import type {
+  DecisionProjectCounts,
+  DecisionsModel,
+  ProjectFolder,
+  WaitingDecision,
 } from "../api";
 import {
   agentName,
@@ -68,15 +68,18 @@ function sourceWords(decision: InboxDecision): { who: string; how: string } {
     decision.source.agent ? { kind: "agent", ...decision.source.agent } : null
   );
   switch (decision.source.kind) {
-    case "answer":
+    case "answer": {
       return { who: `From your answer to ${agent}`, how: "Recorded at Send" };
-    case "agent":
+    }
+    case "agent": {
       return { who: `Recorded by ${agent}`, how: "record_decision" };
-    case "person":
+    }
+    case "person": {
       return {
         who: "Written by you",
         how: decision.replaces_id ? "Replace" : "Written",
       };
+    }
   }
 }
 
@@ -223,10 +226,10 @@ function DecisionPane({
     setError(null);
     try {
       await action();
-    } catch (cause) {
+    } catch (error_) {
       setError(
-        cause instanceof InboxApiError || cause instanceof Error
-          ? cause.message
+        error_ instanceof InboxApiError || error_ instanceof Error
+          ? error_.message
           : "Nothing changed."
       );
     } finally {
@@ -303,7 +306,9 @@ function DecisionPane({
               <button
                 type="button"
                 className="ib-link"
-                onClick={() => onOpenThread(decision.source.thread_id!)}
+                onClick={() => {
+                  onOpenThread(decision.source.thread_id!);
+                }}
               >
                 Open the thread
               </button>
@@ -318,7 +323,9 @@ function DecisionPane({
                 <button
                   type="button"
                   className="ib-link"
-                  onClick={() => onOpen(replaces.id)}
+                  onClick={() => {
+                    onOpen(replaces.id);
+                  }}
                 >
                   {replaces.text}
                 </button>
@@ -336,7 +343,9 @@ function DecisionPane({
                     <button
                       type="button"
                       className="ib-link"
-                      onClick={() => onOpen(replacement.id)}
+                      onClick={() => {
+                        onOpen(replacement.id);
+                      }}
                     >
                       {replacement.text}
                     </button>
@@ -376,7 +385,9 @@ function DecisionPane({
                 rows={2}
                 value={text}
                 autoFocus
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => {
+                  setText(event.target.value);
+                }}
               />
               <label htmlFor={`${id}-reason`}>
                 Why <span>(optional)</span>
@@ -386,7 +397,9 @@ function DecisionPane({
                 className="ib-ta"
                 rows={2}
                 value={reason}
-                onChange={(event) => setReason(event.target.value)}
+                onChange={(event) => {
+                  setReason(event.target.value);
+                }}
               />
               <div className="ib-acts">
                 <button type="submit" className="ib-btn ib-pri" disabled={busy}>
@@ -395,7 +408,9 @@ function DecisionPane({
                 <button
                   type="button"
                   className="ib-btn ib-ghost"
-                  onClick={() => setReplacing(false)}
+                  onClick={() => {
+                    setReplacing(false);
+                  }}
                 >
                   Cancel
                 </button>
@@ -406,7 +421,9 @@ function DecisionPane({
               <button
                 type="button"
                 className="ib-btn"
-                onClick={() => setReplacing(true)}
+                onClick={() => {
+                  setReplacing(true);
+                }}
               >
                 Replace
               </button>
@@ -446,10 +463,7 @@ export function DecisionsPage(props: DecisionsPageProps) {
   // The five columns need a desktop's width: a page narrower than that (an
   // iPad, a laptop beside a wide sidebar) draws the two-line rows, as a phone
   // always does. Measured on the page itself, not the window.
-  const [pageRef, narrowPage] = useNarrowerThan<HTMLElement>(
-    DECISION_ROWS_MIN_WIDTH,
-    false
-  );
+  const [pageRef, narrowPage] = useNarrowerThan(DECISION_ROWS_MIN_WIDTH, false);
   const narrowRows = narrow || props.phone === true || narrowPage;
 
   return (
@@ -495,7 +509,9 @@ export function DecisionsPage(props: DecisionsPageProps) {
                     key={item.question_id}
                     item={item}
                     narrow={narrowRows}
-                    onOpenThread={() => props.onOpenThread(item.thread_id)}
+                    onOpenThread={() => {
+                      props.onOpenThread(item.thread_id);
+                    }}
                   />
                 ))}
               </div>
@@ -521,7 +537,9 @@ export function DecisionsPage(props: DecisionsPageProps) {
                   decision={decision}
                   narrow={narrowRows}
                   selected={decision.id === props.openId}
-                  onOpen={() => props.onOpen(decision.id)}
+                  onOpen={() => {
+                    props.onOpen(decision.id);
+                  }}
                 />
               ))}
             </div>
@@ -535,7 +553,9 @@ export function DecisionsPage(props: DecisionsPageProps) {
                 <button
                   type="button"
                   className="ib-band"
-                  onClick={() => setFoldOpen(!showEnded)}
+                  onClick={() => {
+                    setFoldOpen(!showEnded);
+                  }}
                   aria-expanded={showEnded}
                 >
                   Replaced or retired{" "}
@@ -549,7 +569,9 @@ export function DecisionsPage(props: DecisionsPageProps) {
                       decision={decision}
                       narrow={narrowRows}
                       selected={decision.id === props.openId}
-                      onOpen={() => props.onOpen(decision.id)}
+                      onOpen={() => {
+                        props.onOpen(decision.id);
+                      }}
                     />
                   ))}
               </div>
@@ -561,8 +583,12 @@ export function DecisionsPage(props: DecisionsPageProps) {
         <DecisionPane
           decision={open}
           all={decisions}
-          onClose={() => props.onOpen(null)}
-          onOpen={(id) => props.onOpen(id)}
+          onClose={() => {
+            props.onOpen(null);
+          }}
+          onOpen={(id) => {
+            props.onOpen(id);
+          }}
           onOpenThread={props.onOpenThread}
           onRetire={props.onRetire}
           onReplace={props.onReplace}

@@ -18,17 +18,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { CodeViewItem, FileDiffMetadata } from "@pierre/diffs";
 import type { CodeViewHandle } from "@pierre/diffs/react";
 import type { DiffAnnotationMetadata } from "@plannotator/ui/types";
-import React, { useRef } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useRef, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { DiffFile } from "../types";
 import type { SuggestionHunk } from "./derive-suggestions";
-import {
-  recoverDirtySessionHunks,
-  useEditSession,
-  type EditSessionApi,
-} from "./use-edit-session";
+import { recoverDirtySessionHunks, useEditSession } from "./use-edit-session";
+import type { EditSessionApi } from "./use-edit-session";
 
 const hasDom = typeof document !== "undefined";
 
@@ -103,19 +100,23 @@ describe.if(hasDom)(
 
     afterEach(async () => {
       if (root) {
-        await act(async () => root!.unmount());
+        await act(async () => {
+          root!.unmount();
+        });
         root = null;
       }
       host?.remove();
       host = null;
-      if (hasDom && realConfirm) window.confirm = realConfirm;
+      if (hasDom && realConfirm) {
+        window.confirm = realConfirm;
+      }
     });
 
     interface Harness {
       api: EditSessionApi;
       item: CodeViewItem<DiffAnnotationMetadata>;
       fileSetKeyRef: { current: string };
-      added: Array<{ filePath: string; hunks: SuggestionHunk[] }>;
+      added: { filePath: string; hunks: SuggestionHunk[] }[];
     }
 
     async function mountHarness(): Promise<Harness> {
@@ -141,9 +142,9 @@ describe.if(hasDom)(
         additions: 1,
         deletions: 1,
         patch: "@@ -1 +1 @@\n-a\n+b\n",
-      } as DiffFile;
+      };
 
-      const added: Array<{ filePath: string; hunks: SuggestionHunk[] }> = [];
+      const added: { filePath: string; hunks: SuggestionHunk[] }[] = [];
       const fileSetKeyRef = { current: "gen-1" };
       let api: EditSessionApi | null = null;
 
@@ -171,7 +172,7 @@ describe.if(hasDom)(
       }
 
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root!.render(<HookHost />);

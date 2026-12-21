@@ -56,7 +56,7 @@ interface CompletionOverlayProps {
    * in a new tab by a real click, so no popup blocker applies) — e.g. the PR
    * a platform review was just posted to. Omitted or empty renders nothing.
    */
-  links?: ReadonlyArray<{ href: string; label: string }>;
+  links?: readonly { href: string; label: string }[];
 }
 
 export function CompletionOverlay({
@@ -68,7 +68,9 @@ export function CompletionOverlay({
 }: CompletionOverlayProps) {
   const { state, enableAndStart } = useAutoClose(!!submitted);
 
-  if (!submitted) return null;
+  if (!submitted) {
+    return null;
+  }
 
   const isApproved = submitted === "approved";
   const isDone = submitted === "done";
@@ -122,7 +124,7 @@ export function CompletionOverlay({
                   {state.remaining}
                 </span>{" "}
                 second
-                {state.remaining !== 1 ? "s" : ""}...
+                {state.remaining === 1 ? "" : "s"}...
               </p>
               <p className="text-muted-foreground/60 text-xs">
                 You can change this in Settings.

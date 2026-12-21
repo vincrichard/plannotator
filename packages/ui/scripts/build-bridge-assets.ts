@@ -69,8 +69,8 @@ export function writeBridgeAssets(dir: string = BRIDGE_ASSET_DIR): string[] {
   mkdirSync(dir, { recursive: true });
   const asset = join(dir, BRIDGE_ASSET_FILENAME);
   const lite = join(dir, BRIDGE_LITE_FILENAME);
-  writeFileSync(asset, renderBridgeAsset(), "utf8");
-  writeFileSync(lite, renderBridgeLiteModule(), "utf8");
+  writeFileSync(asset, renderBridgeAsset(), "utf-8");
+  writeFileSync(lite, renderBridgeLiteModule(), "utf-8");
   return [asset, lite];
 }
 

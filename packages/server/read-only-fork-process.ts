@@ -40,22 +40,27 @@ export function runJsonLines(run: JsonLinesRun): Promise<unknown> {
     let stopped = false;
     let failure: Error | undefined;
     const kill = () => {
-      if (!killWindowsProcessTree(child.pid)) child.kill("SIGKILL");
+      if (!killWindowsProcessTree(child.pid)) {
+        child.kill("SIGKILL");
+      }
     };
     const fail = (error: Error) => {
       failure ??= error;
       kill();
     };
-    const startupTimer = setTimeout(
-      () => fail(new Error(`${run.label} did not start within 2 minutes`)),
-      STARTUP_TIMEOUT_MS
-    );
+    const startupTimer = setTimeout(() => {
+      fail(new Error(`${run.label} did not start within 2 minutes`));
+    }, STARTUP_TIMEOUT_MS);
     startupTimer.unref?.();
-    const abort = () => fail(new Error("Answer cancelled"));
+    const abort = () => {
+      fail(new Error("Answer cancelled"));
+    };
     run.signal.addEventListener("abort", abort, { once: true });
     const send = (line: string) => {
       const error = writeChildLine(child, line, run.label, fail);
-      if (error) fail(error);
+      if (error) {
+        fail(error);
+      }
     };
     guardChildStreams(child, run.label, fail);
     child.on("error", (error) => {
@@ -63,7 +68,7 @@ export function runJsonLines(run: JsonLinesRun): Promise<unknown> {
       run.signal.removeEventListener("abort", abort);
       reject(error);
     });
-    child.stdout.setEncoding("utf8");
+    child.stdout.setEncoding("utf-8");
     child.stdout.on("data", (chunk: string) => {
       buffer += chunk;
       if (buffer.length > 4 * 1024 * 1024) {
@@ -74,12 +79,14 @@ export function runJsonLines(run: JsonLinesRun): Promise<unknown> {
       while ((boundary = buffer.indexOf("\n")) >= 0) {
         const line = buffer.slice(0, boundary);
         buffer = buffer.slice(boundary + 1);
-        if (!line.trim() || result !== undefined) continue;
+        if (!line.trim() || result !== undefined) {
+          continue;
+        }
         try {
           clearTimeout(startupTimer);
-          result = run.onLine(JSON.parse(line), (message) =>
-            send(JSON.stringify(message) + "\n")
-          );
+          result = run.onLine(JSON.parse(line), (message) => {
+            send(`${JSON.stringify(message)}\n`);
+          });
           if (result !== undefined && run.conversation) {
             stopped = true;
             kill();
@@ -92,15 +99,22 @@ export function runJsonLines(run: JsonLinesRun): Promise<unknown> {
     child.on("close", (code) => {
       clearTimeout(startupTimer);
       run.signal.removeEventListener("abort", abort);
-      if (failure) reject(failure);
-      else if (result !== undefined && (code === 0 || stopped)) resolve(result);
-      else
+      if (failure) {
+        reject(failure);
+      } else if (result !== undefined && (code === 0 || stopped)) {
+        resolve(result);
+      } else {
         reject(
           new Error(`${run.label} exited with status ${code}; ${run.hint}`)
         );
+      }
     });
     send(run.input);
-    if (!run.conversation) child.stdin.end();
-    if (run.signal.aborted) abort();
+    if (!run.conversation) {
+      child.stdin.end();
+    }
+    if (run.signal.aborted) {
+      abort();
+    }
   });
 }

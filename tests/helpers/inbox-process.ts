@@ -41,18 +41,22 @@ export interface InboxEntry {
 /** The entry an `inbox.json` holds, or null when it is missing or malformed. */
 export function readInboxEntry(file: string): InboxEntry | null {
   try {
-    const value = JSON.parse(readFileSync(file, "utf8")) as Partial<InboxEntry>;
+    const value = JSON.parse(
+      readFileSync(file, "utf-8")
+    ) as Partial<InboxEntry>;
     if (
       typeof value.pid !== "number" ||
       !Number.isSafeInteger(value.pid) ||
       value.pid <= 1
-    )
+    ) {
       return null;
+    }
     if (
       typeof value.port !== "number" ||
       typeof value.serverSession !== "string"
-    )
+    ) {
       return null;
+    }
     return {
       pid: value.pid,
       port: value.port,
@@ -65,10 +69,11 @@ export function readInboxEntry(file: string): InboxEntry | null {
 
 /** The entry in `<dataDir>/inbox/inbox.json`. Refuses the real data directory outright. */
 export function inboxEntryOf(dataDir: string): InboxEntry | null {
-  if (!isScratchDataDir(dataDir))
+  if (!isScratchDataDir(dataDir)) {
     throw new Error(
       `refusing to read ${dataDir}: not a scratch data dir (it may be a real Inbox)`
     );
+  }
   return readInboxEntry(join(dataDir, "inbox", "inbox.json"));
 }
 
@@ -84,7 +89,7 @@ export function isAlive(pid: number): boolean {
 /** The command line runs the Inbox server, never `inbox mcp`. */
 function runsInbox(pid: number): boolean {
   const args =
-    spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" })
+    spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf-8" })
       .stdout ?? "";
   return (
     /(?:^|[\s/])(?:plannotator|index\.ts) inbox(?:\s|$)/.test(args) &&
@@ -123,7 +128,7 @@ function cwdOf(pid: number): string | null {
   }
   const out =
     spawnSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], {
-      encoding: "utf8",
+      encoding: "utf-8",
     }).stdout ?? "";
   const line = out.split("\n").find((l) => l.startsWith("n"));
   return line ? line.slice(1).replace(/ \(deleted\)$/, "") : null;
@@ -146,20 +151,32 @@ export async function provenInbox(
   root: string
 ): Promise<boolean> {
   // The test's own folder: a scratch folder, never the person's data dir or a folder holding it.
-  if (!isScratchDataDir(root)) return false;
-  if (entry.pid === process.pid || !isAlive(entry.pid) || !runsInbox(entry.pid))
+  if (!isScratchDataDir(root)) {
     return false;
+  }
+  if (
+    entry.pid === process.pid ||
+    !isAlive(entry.pid) ||
+    !runsInbox(entry.pid)
+  ) {
+    return false;
+  }
   const answer = await health(entry.port);
-  if (answer === "other") return false;
+  if (answer === "other") {
+    return false;
+  }
   if (
     answer !== "nothing" &&
     (answer.pid !== entry.pid || answer.serverSession !== entry.serverSession)
-  )
+  ) {
     return false;
+  }
   // Its working directory, whenever it can be read, must be inside the test's folder; with nothing
   // answering on the port it is the only evidence left, so it must be readable then.
   const cwd = cwdOf(entry.pid);
-  if (cwd === null) return answer !== "nothing";
+  if (cwd === null) {
+    return answer !== "nothing";
+  }
   const realRoot = realOrResolved(root);
   return inside(cwd, realRoot) || inside(realOrResolved(cwd), realRoot);
 }
@@ -174,7 +191,9 @@ export async function signalProvenInbox(
   root: string,
   signal: NodeJS.Signals
 ): Promise<boolean> {
-  if (!entry || !(await provenInbox(entry, root))) return false;
+  if (!entry || !(await provenInbox(entry, root))) {
+    return false;
+  }
   try {
     process.kill(entry.pid, signal);
     return true;
@@ -189,7 +208,9 @@ export async function mustSignalInbox(
   root: string,
   signal: NodeJS.Signals
 ): Promise<InboxEntry> {
-  if (!entry) throw new Error(`no Inbox entry to ${signal}`);
+  if (!entry) {
+    throw new Error(`no Inbox entry to ${signal}`);
+  }
   if (!(await signalProvenInbox(entry, root, signal))) {
     throw new Error(
       `pid ${entry.pid} is not provably the Inbox started under ${root}; not sending ${signal}`
@@ -222,8 +243,9 @@ export async function stopProvenInboxes(
     if (
       !proven.has(target.entry.pid) &&
       (await provenInbox(target.entry, target.root))
-    )
+    ) {
       proven.set(target.entry.pid, target);
+    }
   }
   const pids = [...proven.keys()];
   const first = options.signal ?? "SIGTERM";
@@ -235,10 +257,12 @@ export async function stopProvenInboxes(
     }
   }
   if (first === "SIGTERM") {
-    for (const pid of await waitGone(pids, options.graceMs ?? 5_000)) {
+    for (const pid of await waitGone(pids, options.graceMs ?? 5000)) {
       // Proven again, so a pid reused meanwhile is never killed.
       const { entry, root } = proven.get(pid)!;
-      if (!(await provenInbox(entry, root))) continue;
+      if (!(await provenInbox(entry, root))) {
+        continue;
+      }
       try {
         process.kill(pid, "SIGKILL");
       } catch {
@@ -246,5 +270,5 @@ export async function stopProvenInboxes(
       }
     }
   }
-  await waitGone(pids, 2_000);
+  await waitGone(pids, 2000);
 }

@@ -55,14 +55,18 @@ export const CompactAnnotationControls: React.FC<
         label="Select text"
         description="Drag over text"
         icon={<SelectIcon />}
-        onClick={() => choose("drag")}
+        onClick={() => {
+          choose("drag");
+        }}
       />
       <MethodButton
         selected={inputMethod === "pinpoint"}
         label="Pinpoint"
         description="Tap one block"
         icon={<PinpointIcon />}
-        onClick={() => choose("pinpoint")}
+        onClick={() => {
+          choose("pinpoint");
+        }}
       />
     </div>
   );

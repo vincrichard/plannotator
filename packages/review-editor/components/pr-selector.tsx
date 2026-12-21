@@ -75,15 +75,21 @@ export function PRSelector({
         setLoading(true);
         fetch("/api/pr-list")
           .then((res) => {
-            if (!res.ok) throw new Error("Failed to fetch");
+            if (!res.ok) {
+              throw new Error("Failed to fetch");
+            }
             return res.json();
           })
           .then((data: { prs?: PRItem[] }) => {
             setPrs(data.prs ?? []);
             setFetched(true);
           })
-          .catch(() => setPrs([]))
-          .finally(() => setLoading(false));
+          .catch(() => {
+            setPrs([]);
+          })
+          .finally(() => {
+            setLoading(false);
+          });
       }
     },
     [fetched]

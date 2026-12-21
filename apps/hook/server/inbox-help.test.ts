@@ -153,9 +153,11 @@ describe("the guide against what it describes", () => {
       await client.close();
       server.stop();
       process.env.PATH = savedPath;
-      if (savedTailscale === undefined)
+      if (savedTailscale === undefined) {
         delete process.env.PLANNOTATOR_INBOX_TAILSCALE;
-      else process.env.PLANNOTATOR_INBOX_TAILSCALE = savedTailscale;
+      } else {
+        process.env.PLANNOTATOR_INBOX_TAILSCALE = savedTailscale;
+      }
     }
   });
 
@@ -187,8 +189,9 @@ describe("the guide against what it describes", () => {
       const command =
         panel.artefacts.find((artefact) => artefact.kind === "code") ??
         panel.another?.body;
-      if (command?.kind === "code" && !command.text.includes("\n"))
+      if (command?.kind === "code" && !command.text.includes("\n")) {
         expect(line).toContain(command.text);
+      }
     }
     // The stdio entry names this binary, quoted for a shell.
     expect(help).toContain(shellLine([...COMMAND, "inbox", "mcp"]));
@@ -216,16 +219,18 @@ describe("the guide against what it describes", () => {
       "utf-8"
     );
     const flags = [...parser.matchAll(/arg === "(--[a-z][a-z0-9-]*)"/g)].map(
-      (m) => m[1]!
+      (m) => m[1]
     );
     const subcommands = [
       ...parser.matchAll(/args\[0\] === "([a-z][a-z0-9-]*)"/g),
-    ].map((m) => m[1]!);
+    ].map((m) => m[1]);
     expect(flags.length).toBeGreaterThan(0);
-    for (const flag of flags)
+    for (const flag of flags) {
       expect(help).toContain(`plannotator inbox ${flag}`);
-    for (const sub of subcommands)
+    }
+    for (const sub of subcommands) {
       expect(help).toContain(`plannotator inbox ${sub}`);
+    }
   });
 
   test("names the data dir it was given", () => {
@@ -239,23 +244,23 @@ describe("the guide against what it describes", () => {
       INBOX_QUESTION_EXAMPLE
     );
     expect(rest).toEqual([]);
-    expect(question!.prompt).toBe(
+    expect(question.prompt).toBe(
       "Which queue should failed webhook deliveries retry on?"
     );
-    expect(question!.stopped).toBe(
+    expect(question.stopped).toBe(
       "the retry worker cannot start until this is settled"
     );
-    expect(question!.holds_up).toEqual([
+    expect(question.holds_up).toEqual([
       "webhook-retries",
       "delivery-dashboard",
     ]);
-    expect(question!.decision_on_answer).toBe(true);
-    expect(question!.parsed.choices.map((choice) => choice.label)).toEqual([
+    expect(question.decision_on_answer).toBe(true);
+    expect(question.parsed.choices.map((choice) => choice.label)).toEqual([
       "The existing jobs queue",
       "A dedicated retries queue",
     ]);
     // The example models the context rule: what the choice affects, plus a link to an attached file.
-    expect(question!.parsed.context).toContain(
+    expect(question.parsed.context).toContain(
       "[The load test](load-test.html)"
     );
   });
@@ -266,12 +271,12 @@ describe("the guide against what it describes", () => {
       INBOX_REPLACES_EXAMPLE
     );
     expect(rest).toEqual([]);
-    expect(question!.prompt).toBe(
+    expect(question.prompt).toBe(
       "How many times should the jobs queue retry a webhook before it gives up?"
     );
-    expect(question!.replaces).toHaveLength(1);
-    expect(parseInboxSupersedeRef(question!.replaces[0])).not.toBeNull();
-    expect(question!.parsed.context ?? "").not.toContain("Replaces");
+    expect(question.replaces).toHaveLength(1);
+    expect(parseInboxSupersedeRef(question.replaces[0])).not.toBeNull();
+    expect(question.parsed.context ?? "").not.toContain("Replaces");
   });
 
   // Deliberate: the top-level help is where an agent learns this guide exists.

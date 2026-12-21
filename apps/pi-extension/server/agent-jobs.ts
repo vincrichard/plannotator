@@ -7,27 +7,25 @@
  * Mirrors packages/server/agent-jobs.ts but uses node:http primitives.
  */
 
-import {
-  spawn,
-  execFileSync,
-  execFile,
-  type ChildProcess,
-} from "node:child_process";
+import { spawn, execFileSync, execFile } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve as resolvePath } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 import {
-  type AgentJobInfo,
-  type AgentJobEvent,
-  type AgentCapability,
-  type AgentCapabilities,
   isTerminalStatus,
   jobSource,
   serializeAgentSSEEvent,
   AGENT_HEARTBEAT_COMMENT,
   AGENT_HEARTBEAT_INTERVAL_MS,
+} from "../generated/agent-jobs.ts";
+import type {
+  AgentJobInfo,
+  AgentJobEvent,
+  AgentCapability,
+  AgentCapabilities,
 } from "../generated/agent-jobs.ts";
 import {
   allowedToolsOf,
@@ -41,9 +39,11 @@ import { resolveGuideLaunchInstructions } from "../generated/guide-instructions-
 import {
   MARKER_ENGINES,
   formatMarkerLogEvent,
-  type MarkerEngine,
-  type MarkerEngineId,
-  type MarkerModel,
+} from "../generated/marker-review.ts";
+import type {
+  MarkerEngine,
+  MarkerEngineId,
+  MarkerModel,
 } from "../generated/marker-review.ts";
 import { gitColorFreeEnvironment } from "../generated/review-core.ts";
 import { json, parseBody } from "./helpers.ts";
@@ -181,7 +181,7 @@ async function discoverMarkerModels(
   try {
     const { stdout } = await execFileAsync(engine.binary, engine.modelsArgv, {
       timeout: 5000,
-      encoding: "utf8",
+      encoding: "utf-8",
     });
     return engine.parseModels(stdout);
   } catch {
@@ -244,7 +244,9 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
     const providers = await Promise.all(
       capabilities.map(async (c) => {
         const engine = MARKER_ENGINES[c.id as MarkerEngineId];
-        if (!engine || !c.available) return c;
+        if (!engine || !c.available) {
+          return c;
+        }
         let models = markerModelsCache.get(engine.id);
         if (!models) {
           models = await discoverMarkerModels(engine);
@@ -365,20 +367,28 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
 
       // Write prompt to stdin and close (for providers that read prompt from stdin)
       if (hasStdinPrompt && proc.stdin) {
-        proc.stdin.write(spawnOptions!.stdinPrompt!);
+        proc.stdin.write(spawnOptions.stdinPrompt!);
         proc.stdin.end();
       }
 
       info.status = "running";
       info.cwd = spawnCwd;
-      if (spawnOptions?.prompt) info.prompt = spawnOptions.prompt;
+      if (spawnOptions?.prompt) {
+        info.prompt = spawnOptions.prompt;
+      }
       jobs.set(id, { info, proc });
-      if (outputPath) jobOutputPaths.set(id, outputPath);
-      if (spawnOptions?.cwd) jobOutputPaths.set(`${id}:cwd`, spawnOptions.cwd);
-      if (spawnOptions?.changedFilesSnapshot)
+      if (outputPath) {
+        jobOutputPaths.set(id, outputPath);
+      }
+      if (spawnOptions?.cwd) {
+        jobOutputPaths.set(`${id}:cwd`, spawnOptions.cwd);
+      }
+      if (spawnOptions?.changedFilesSnapshot) {
         jobChangedFilesSnapshots.set(id, spawnOptions.changedFilesSnapshot);
-      if (spawnOptions?.launchReview)
+      }
+      if (spawnOptions?.launchReview) {
         jobLaunchReviews.set(id, spawnOptions.launchReview);
+      }
       broadcast({ type: "job:started", job: { ...info } });
 
       // --- Stdout capture (Claude/Cursor stream-json) ---
@@ -387,16 +397,19 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
         // Format one complete JSONL line into a live-log delta (skip result
         // events — handled in onJobComplete).
         const emitLogLine = (line: string) => {
-          if (!line.trim()) return;
+          if (!line.trim()) {
+            return;
+          }
           // Tour jobs with the Claude engine also stream Claude JSONL.
           if (provider === "claude" || spawnOptions?.engine === "claude") {
             const formatted = formatClaudeLogEvent(line);
-            if (formatted !== null)
+            if (formatted !== null) {
               broadcast({
                 type: "job:log",
                 jobId: id,
-                delta: formatted + "\n",
+                delta: `${formatted}\n`,
               });
+            }
             return;
           }
           // Marker engines (Cursor, OpenCode, Pi): map their NDJSON stream events
@@ -413,21 +426,24 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
               : undefined);
           if (markerEngine) {
             const formatted = formatMarkerLogEvent(line, markerEngine);
-            if (formatted !== null)
+            if (formatted !== null) {
               broadcast({
                 type: "job:log",
                 jobId: id,
-                delta: formatted + "\n",
+                delta: `${formatted}\n`,
               });
+            }
             return;
           }
           try {
             const event = JSON.parse(line);
-            if (event.type === "result") return;
+            if (event.type === "result") {
+              return;
+            }
           } catch {
             /* not JSON — forward as raw log */
           }
-          broadcast({ type: "job:log", jobId: id, delta: line + "\n" });
+          broadcast({ type: "job:log", jobId: id, delta: `${line}\n` });
         };
         // stream-json output is NDJSON and chunk boundaries are arbitrary —
         // carry the trailing partial line until a later chunk completes it,
@@ -438,10 +454,14 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
           stdoutBuf += text;
           const lines = (logLineCarry + text).split("\n");
           logLineCarry = lines.pop() ?? "";
-          for (const line of lines) emitLogLine(line);
+          for (const line of lines) {
+            emitLogLine(line);
+          }
         });
         proc.stdout.on("end", () => {
-          if (logLineCarry) emitLogLine(logLineCarry);
+          if (logLineCarry) {
+            emitLogLine(logLineCarry);
+          }
         });
       }
 
@@ -482,7 +502,9 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
         }
 
         const entry = jobs.get(id);
-        if (!entry || isTerminalStatus(entry.info.status)) return;
+        if (!entry || isTerminalStatus(entry.info.status)) {
+          return;
+        }
 
         entry.info.endedAt = Date.now();
         entry.info.exitCode = exitCode ?? undefined;
@@ -520,7 +542,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
               changedFilesSnapshot,
               launchReview,
             });
-          } catch (err) {
+          } catch (error) {
             // Claude/Codex REVIEW jobs stay fail-open by design: annotations may
             // already be partially ingested by the time something throws, and
             // flipping the job to "failed" would hide a review the user can
@@ -534,12 +556,12 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
             if (MARKER_ENGINES[provider as MarkerEngineId]) {
               entry.info.status = "failed";
               entry.info.error =
-                err instanceof Error
-                  ? err.message
+                error instanceof Error
+                  ? error.message
                   : `${provider} result ingestion failed`;
             } else if (provider === "tour" || provider === "guide") {
               entry.info.status = "failed";
-              entry.info.error = `Result ingestion failed: ${err instanceof Error ? err.message : String(err)}`;
+              entry.info.error = `Result ingestion failed: ${error instanceof Error ? error.message : String(error)}`;
             }
           }
         }
@@ -553,20 +575,22 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
       // Handle spawn errors after process starts
       proc.on("error", (err) => {
         const entry = jobs.get(id);
-        if (!entry || isTerminalStatus(entry.info.status)) return;
+        if (!entry || isTerminalStatus(entry.info.status)) {
+          return;
+        }
 
         entry.info.status = "failed";
         entry.info.endedAt = Date.now();
         entry.info.error = err.message;
         broadcast({ type: "job:completed", job: { ...entry.info } });
       });
-    } catch (err) {
+    } catch (error) {
       jobs.set(id, { info, proc: null });
       broadcast({ type: "job:started", job: { ...info } });
 
       info.status = "failed";
       info.endedAt = Date.now();
-      info.error = err instanceof Error ? err.message : String(err);
+      info.error = error instanceof Error ? error.message : String(error);
       broadcast({ type: "job:completed", job: { ...info } });
     }
 
@@ -575,7 +599,9 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
 
   function killJob(id: string): boolean {
     const entry = jobs.get(id);
-    if (!entry || isTerminalStatus(entry.info.status)) return false;
+    if (!entry || isTerminalStatus(entry.info.status)) {
+      return false;
+    }
 
     if (entry.proc) {
       try {
@@ -607,7 +633,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
   }
 
   function getAllJobs(): AgentJobInfo[] {
-    return Array.from(jobs.values()).map((e) => ({ ...e.info }));
+    return [...jobs.values()].map((e) => ({ ...e.info }));
   }
 
   function getJob(id: string): AgentJobInfo | undefined {
@@ -620,9 +646,12 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
     summary: AgentJobInfo["summary"]
   ): boolean {
     const entry = jobs.get(id);
-    if (!entry) return false;
-    if (entry.info.status !== "failed" && entry.info.status !== "killed")
+    if (!entry) {
       return false;
+    }
+    if (entry.info.status !== "failed" && entry.info.status !== "killed") {
+      return false;
+    }
 
     entry.info.status = "done";
     entry.info.error = undefined;
@@ -695,7 +724,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
       if (url.pathname === JOBS && req.method === "GET") {
         const since = url.searchParams.get("since");
         if (since !== null) {
-          const sinceVersion = parseInt(since, 10);
+          const sinceVersion = Number.parseInt(since, 10);
           if (!isNaN(sinceVersion) && sinceVersion === version) {
             res.writeHead(304);
             res.end();
@@ -743,7 +772,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
 
           const provider =
             typeof body.provider === "string" ? body.provider : "";
-          let rawCommand = Array.isArray(body.command) ? body.command : [];
+          const rawCommand = Array.isArray(body.command) ? body.command : [];
           let command = rawCommand.filter(
             (c: unknown): c is string => typeof c === "string"
           );
@@ -802,18 +831,30 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
           if (options.buildCommand) {
             // Thread config from POST body to buildCommand
             const config: Record<string, unknown> = {};
-            if (typeof body.engine === "string") config.engine = body.engine;
-            if (typeof body.model === "string") config.model = body.model;
-            if (typeof body.reasoningEffort === "string")
+            if (typeof body.engine === "string") {
+              config.engine = body.engine;
+            }
+            if (typeof body.model === "string") {
+              config.model = body.model;
+            }
+            if (typeof body.reasoningEffort === "string") {
               config.reasoningEffort = body.reasoningEffort;
-            if (typeof body.effort === "string") config.effort = body.effort;
-            if (typeof body.thinking === "string")
+            }
+            if (typeof body.effort === "string") {
+              config.effort = body.effort;
+            }
+            if (typeof body.thinking === "string") {
               config.thinking = body.thinking;
-            if (body.fastMode === true) config.fastMode = true;
-            if (typeof body.reviewProfileId === "string")
+            }
+            if (body.fastMode === true) {
+              config.fastMode = true;
+            }
+            if (typeof body.reviewProfileId === "string") {
               config.reviewProfileId = body.reviewProfileId;
-            if (typeof body.repairOf === "string")
+            }
+            if (typeof body.repairOf === "string") {
               config.repairOf = body.repairOf;
+            }
             // Guide extra instructions (#1265): explicit launch text wins,
             // else the server-stored standing instructions apply; neither
             // yields text and launches build the exact same prompts as before.
@@ -821,8 +862,9 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
               provider === "guide"
                 ? resolveGuideLaunchInstructions(body.instructions)
                 : undefined;
-            if (launchInstructions !== undefined)
+            if (launchInstructions !== undefined) {
               config.instructions = launchInstructions;
+            }
             const built = await options.buildCommand(
               provider,
               Object.keys(config).length > 0 ? config : undefined
@@ -834,7 +876,9 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
               stdinPrompt = built.stdinPrompt;
               spawnCwd = built.cwd;
               promptText = built.prompt;
-              if (built.label) label = built.label;
+              if (built.label) {
+                label = built.label;
+              }
               jobEngine = built.engine;
               jobModel = built.model;
               jobEffort = built.effort;
@@ -878,17 +922,19 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
             launchReview: jobLaunchReview,
           });
           json(res, { job }, 201);
-        } catch (err) {
+        } catch (error) {
           // buildCommand can refuse a launch (e.g. PR checkout unavailable) —
           // surface its message instead of mislabeling it a JSON error.
-          if (err instanceof SyntaxError) {
+          if (error instanceof SyntaxError) {
             json(res, { error: "Invalid JSON" }, 400);
           } else {
             json(
               res,
               {
                 error:
-                  err instanceof Error ? err.message : "Failed to launch agent",
+                  error instanceof Error
+                    ? error.message
+                    : "Failed to launch agent",
               },
               503
             );
@@ -899,7 +945,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
 
       // --- DELETE /api/agents/jobs/:id (kill one) ---
       if (
-        url.pathname.startsWith(JOBS + "/") &&
+        url.pathname.startsWith(`${JOBS}/`) &&
         url.pathname !== JOBS_STREAM &&
         req.method === "DELETE"
       ) {

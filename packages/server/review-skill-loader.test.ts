@@ -9,11 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BUILTIN_DEFAULT_ID } from "@plannotator/shared/review-profiles";
 import {
+  BUILTIN_DEFAULT_ID,
   BUILTIN_DEFAULT_PROFILE,
-  type ResolvedReviewProfile,
 } from "@plannotator/shared/review-profiles";
+import type { ResolvedReviewProfile } from "@plannotator/shared/review-profiles";
 
 import {
   discoverCuratedSkills,
@@ -77,9 +77,14 @@ let dataDir: string;
 const savedEnv: Record<string, string | undefined> = {};
 
 function setEnv(key: string, value: string | undefined) {
-  if (!(key in savedEnv)) savedEnv[key] = process.env[key];
-  if (value === undefined) delete process.env[key];
-  else process.env[key] = value;
+  if (!(key in savedEnv)) {
+    savedEnv[key] = process.env[key];
+  }
+  if (value === undefined) {
+    delete process.env[key];
+  } else {
+    process.env[key] = value;
+  }
 }
 
 /** Create a skill dir `<root>/<name>/SKILL.md` with the given body. */
@@ -120,10 +125,15 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
   }
-  for (const key of Object.keys(savedEnv)) delete savedEnv[key];
+  for (const key of Object.keys(savedEnv)) {
+    delete savedEnv[key];
+  }
   rmSync(join(home, ".."), { recursive: true, force: true });
 });
 
@@ -792,7 +802,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
       ".",
       "legit/../../secret.md",
       "legit/SKILL.md",
-      `${join(home, "secret.md")}`,
+      join(home, "secret.md"),
       "",
     ]) {
       expect(readReferenceSkillContent(name)).toBeNull();
@@ -813,7 +823,9 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
   });
 
   test("every discovered skill name is servable — catalog and content endpoint agree", () => {
-    if (process.platform === "win32") return; // backslash dirs are separators there
+    if (process.platform === "win32") {
+      return;
+    } // backslash dirs are separators there
     // A POSIX directory name containing a backslash is legal; discovery
     // normalizes it (basename past either separator) and whatever name the
     // catalog advertises, the content endpoint must serve — the old guard
@@ -831,7 +843,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     // 8MB of body. The endpoint must not materialize the whole file per
     // request (the read is head-bounded), and the visible behavior must be
     // identical to the old read-then-slice: first cap chars, truncated: true.
-    const line = "y".repeat(99) + "\n";
+    const line = `${"y".repeat(99)}\n`;
     const body = line.repeat(80_000); // 8MB
     writeContentSkill("mega", body);
     const result = readReferenceSkillContent("mega")!;
@@ -872,7 +884,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     mkdirSync(dir, { recursive: true });
     const bodyText = "# Real body";
     const prefix = "---\nname: exact-boundary\npadding: ";
-    const suffix = "\n---\n" + bodyText;
+    const suffix = `\n---\n${bodyText}`;
     const padLen = SKILL_CONTENT_HEAD_BYTES - prefix.length - suffix.length;
     writeFileSync(join(dir, "SKILL.md"), prefix + "y".repeat(padLen) + suffix);
 
@@ -888,7 +900,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     mkdirSync(dir, { recursive: true });
     const bodyText = "# Real body";
     const prefix = "---\nname: boundary-plus-one\npadding: ";
-    const suffix = "\n---\n" + bodyText;
+    const suffix = `\n---\n${bodyText}`;
     const padLen = SKILL_CONTENT_HEAD_BYTES - prefix.length - suffix.length + 1;
     writeFileSync(join(dir, "SKILL.md"), prefix + "y".repeat(padLen) + suffix);
 

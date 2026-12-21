@@ -147,8 +147,8 @@ describe.if(hasDom)("scrollVimTargetIntoView", () => {
     });
     viewportEl.scrollTop = 0;
     const target = document.createElement("p");
-    viewportEl.appendChild(target);
-    document.body.appendChild(viewportEl);
+    viewportEl.append(target);
+    document.body.append(viewportEl);
     return { viewport: viewportEl, target };
   }
 
@@ -164,7 +164,7 @@ describe.if(hasDom)("scrollVimTargetIntoView", () => {
       hud.setAttribute("data-expanded", expanded ? "true" : "false");
     }
     stubRect(hud, rect);
-    document.body.appendChild(hud);
+    document.body.append(hud);
   }
 
   test("falls back to the ratio band when no HUD is mounted yet", () => {
@@ -253,7 +253,7 @@ describe.if(hasDom)("scrollVimTargetIntoView", () => {
     stubRect(viewportEl, { top: 0, height: 200 });
     const sticky = document.createElement("div");
     sticky.setAttribute("data-sticky-actions", "");
-    viewportEl.appendChild(sticky);
+    viewportEl.append(sticky);
     stubRect(sticky, { top: 0, bottom: 44, height: 44 });
     // Target at 46..66 sits under the sticky-derived margin (44 + 8 = 52) but
     // below the 40px ratio band. Start scrolled down so the upward delta stays
@@ -269,7 +269,7 @@ describe.if(hasDom)("scrollVimTargetIntoView", () => {
 
   test("falls back to scrollIntoView when there is no scroll viewport", () => {
     const orphan = document.createElement("p");
-    document.body.appendChild(orphan);
+    document.body.append(orphan);
     let called = false;
     orphan.scrollIntoView = () => {
       called = true;

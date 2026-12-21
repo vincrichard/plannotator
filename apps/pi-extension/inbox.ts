@@ -55,8 +55,8 @@ import {
 import {
   INBOX_REMINDER_TEXT,
   inboxAgentTool,
-  type InboxReplyCommand,
 } from "./generated/inbox/connection.ts";
+import type { InboxReplyCommand } from "./generated/inbox/connection.ts";
 import { PI_INBOX_REMINDER_CUSTOM_TYPE } from "./pi-session-bridge.ts";
 
 /**
@@ -95,13 +95,19 @@ export function setupPiInbox(
   options: PiInboxOptions
 ): Promise<void> | undefined {
   const config = loadConfig();
-  if (!resolveInboxTool(config, process.env, "pi")) return undefined;
+  if (!resolveInboxTool(config, process.env, "pi")) {
+    return undefined;
+  }
   const dataDir = getPlannotatorDataDir();
-  if (!existsSync(inboxRegistryFileOf(dataDir))) return undefined;
+  if (!existsSync(inboxRegistryFileOf(dataDir))) {
+    return undefined;
+  }
   // Decided with the tool, once per extension instance (each session, /reload).
   const reminder = resolveInboxReminder(config, process.env, "pi");
   return discoverInboxTools(dataDir).then((tools) => {
-    if (!tools) return;
+    if (!tools) {
+      return;
+    }
     registerPiInbox(
       pi,
       new InboxAgentConnection({
@@ -115,12 +121,12 @@ export function setupPiInbox(
   });
 }
 
-type BranchEntry = {
+interface BranchEntry {
   id?: string;
   type?: string;
   customType?: string;
   firstKeptEntryId?: string;
-};
+}
 
 /**
  * Whether the context the model reads on this path already carries the
@@ -132,12 +138,14 @@ export function entriesCarryReminder(entries: readonly BranchEntry[]): boolean {
   let from = 0;
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i];
-    if (entry?.type !== "compaction") continue;
+    if (entry?.type !== "compaction") {
+      continue;
+    }
     const kept = entries.findIndex(
       (candidate) =>
         candidate?.id !== undefined && candidate.id === entry.firstKeptEntryId
     );
-    from = kept >= 0 ? kept : i;
+    from = kept === -1 ? i : kept;
     break;
   }
   return entries
@@ -151,9 +159,7 @@ export function entriesCarryReminder(entries: readonly BranchEntry[]): boolean {
 
 function branchHasReminder(ctx: ExtensionContext): boolean {
   try {
-    return entriesCarryReminder(
-      ctx.sessionManager.getBranch() as BranchEntry[]
-    );
+    return entriesCarryReminder(ctx.sessionManager.getBranch());
   } catch {
     // Unknown: say nothing rather than twice.
     return true;
@@ -162,8 +168,12 @@ function branchHasReminder(ctx: ExtensionContext): boolean {
 
 function userText(message: { content?: unknown } | undefined): string {
   const content = message?.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
+  if (typeof content === "string") {
+    return content;
+  }
+  if (!Array.isArray(content)) {
+    return "";
+  }
   return content
     .map((part: { type?: string; text?: unknown } | null) =>
       part?.type === "text" && typeof part.text === "string" ? part.text : ""
@@ -177,7 +187,9 @@ function registerPiInbox(
   options: PiInboxOptions & { reminder: boolean }
 ): void {
   const spec = inboxAgentTool(connection.tools);
-  if (!spec) return;
+  if (!spec) {
+    return;
+  }
 
   pi.registerTool({
     name: spec.name,
@@ -193,7 +205,9 @@ function registerPiInbox(
         cwd: ctx.cwd,
         wakes: wake !== null,
       });
-      if (result.isError) throw new Error(result.text);
+      if (result.isError) {
+        throw new TypeError(result.text);
+      }
       return { content: [{ type: "text", text: result.text }], details: {} };
     },
   });
@@ -218,11 +232,16 @@ function registerPiInbox(
 
   const endWaiting = (error?: Error) => {
     const entry = waiting;
-    if (!entry) return;
+    if (!entry) {
+      return;
+    }
     waiting = null;
     clearTimeout(entry.timer);
-    if (error) entry.reject(error);
-    else entry.resolve();
+    if (error) {
+      entry.reject(error);
+    } else {
+      entry.resolve();
+    }
   };
 
   const idleNow = (current: ExtensionContext): boolean => {
@@ -236,15 +255,21 @@ function registerPiInbox(
   const target = {
     isBusy: () => {
       const current = ctx;
-      if (!current || !isCtxAlive(current) || !idleNow(current)) return true;
-      if (options.isAskActive()) return true;
+      if (!current || !isCtxAlive(current) || !idleNow(current)) {
+        return true;
+      }
+      if (options.isAskActive()) {
+        return true;
+      }
       return settleEvents && runOpen;
     },
     deliver: (text: string, command: InboxReplyCommand) =>
       new Promise<void>((resolve, reject) => {
         const current = ctx;
         const watchdog = () => {
-          if (waiting?.id !== command.id) return;
+          if (waiting?.id !== command.id) {
+            return;
+          }
           // Still busy (Pi preparing the run, or the person's run first): look again later.
           if (current && isCtxAlive(current) && !idleNow(current)) {
             waiting.timer = setTimeout(watchdog, DELIVERY_WATCHDOG_MS);
@@ -279,10 +304,11 @@ function registerPiInbox(
       activationSettled = true;
       const active = pi.getActiveTools();
       const isActive = active.includes(spec.name);
-      if (startCtx.hasUI && !isActive)
+      if (startCtx.hasUI && !isActive) {
         pi.setActiveTools([...active, spec.name]);
-      else if (!startCtx.hasUI && isActive)
+      } else if (!startCtx.hasUI && isActive) {
         pi.setActiveTools(active.filter((tool) => tool !== spec.name));
+      }
       toolActive = startCtx.hasUI;
     }
     reminderDelivered = branchHasReminder(startCtx);
@@ -305,7 +331,9 @@ function registerPiInbox(
   // (which has invalidated the cache anyway, the plan framing's rule).
   if (options.reminder) {
     pi.on("before_agent_start", () => {
-      if (!toolActive || reminderDelivered) return undefined;
+      if (!toolActive || reminderDelivered) {
+        return;
+      }
       reminderDelivered = true;
       return {
         message: {
@@ -333,7 +361,9 @@ function registerPiInbox(
   // The person submitted something: their turn goes first, and replies follow them to this process.
   pi.on("input", (event) => {
     wake?.onForeignPrompt();
-    if (event?.source !== "extension") wake?.touch();
+    if (event?.source !== "extension") {
+      wake?.touch();
+    }
   });
   pi.on("agent_start", () => {
     runOpen = true;
@@ -346,12 +376,15 @@ function registerPiInbox(
     const message = event?.message as
       | { role?: string; content?: unknown }
       | undefined;
-    if (message?.role !== "user" || !waiting) return;
+    if (message?.role !== "user" || !waiting) {
+      return;
+    }
     const firstLine = userText(message).split("\n", 1)[0] ?? "";
     if (
       firstLine.startsWith("Plannotator Inbox: ") &&
       firstLine.endsWith(`(${waiting.id})`)
-    )
+    ) {
       endWaiting();
+    }
   });
 }

@@ -28,9 +28,12 @@ describe("stopArgv (TERM for a CLI without host close)", () => {
   const children: ReturnType<typeof Bun.spawn>[] = [];
   const dirs: string[] = [];
   afterEach(() => {
-    for (const child of children.splice(0)) child.kill("SIGKILL");
-    for (const dir of dirs.splice(0))
+    for (const child of children.splice(0)) {
+      child.kill("SIGKILL");
+    }
+    for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   function spawn(script: string) {
@@ -112,8 +115,9 @@ describe("stopArgv (TERM for a CLI without host close)", () => {
 describe("the scripts several Claude Code processes share", () => {
   const dirs: string[] = [];
   afterEach(() => {
-    for (const dir of dirs.splice(0))
+    for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   function tempDir(): string {
@@ -141,8 +145,9 @@ describe("the scripts several Claude Code processes share", () => {
     files: Record<string, string>
   ): string {
     mkdirSync(join(root, name));
-    for (const [file, text] of Object.entries(files))
+    for (const [file, text] of Object.entries(files)) {
       writeFileSync(join(root, name, file), text);
+    }
     return join(root, name);
   }
 
@@ -160,7 +165,7 @@ describe("the scripts several Claude Code processes share", () => {
       CLAIM_EXIT.won,
       CLAIM_EXIT.lost,
     ]);
-    const winner = readFileSync(join(dir, "settled", "by"), "utf8");
+    const winner = readFileSync(join(dir, "settled", "by"), "utf-8");
     // A timed-out call whose claim was made: the same claimant wins again, the other still loses.
     expect((await run(claimArgv(dir, winner))).code).toBe(CLAIM_EXIT.won);
     expect(
@@ -293,7 +298,7 @@ describe("the scripts several Claude Code processes share", () => {
       run(debugAppendArgv(log), "two\n"),
     ]);
     await run(debugAppendArgv(log), "three\n");
-    const lines = readFileSync(log, "utf8").split("\n").filter(Boolean);
+    const lines = readFileSync(log, "utf-8").split("\n").filter(Boolean);
     expect(lines.sort()).toEqual(["one", "three", "two"]);
   });
 
@@ -306,19 +311,19 @@ describe("the scripts several Claude Code processes share", () => {
     mkdirSync(dir);
     const log = join(dir, "debug.log");
     const old = `${"x".repeat(99)}\n`.repeat(
-      Math.ceil((DEBUG_LOG_MAX_BYTES + 1_000) / 100)
+      Math.ceil((DEBUG_LOG_MAX_BYTES + 1000) / 100)
     );
     writeFileSync(log, old);
     await Promise.all([
       run(debugAppendArgv(log), "one\n"),
       run(debugAppendArgv(log), "two\n"),
     ]);
-    const rotated = readFileSync(`${log}.1`, "utf8");
+    const rotated = readFileSync(`${log}.1`, "utf-8");
     expect(rotated.startsWith(old)).toBe(true);
     // A line appended while the other writer rotated lands in either file; none is lost.
     const fresh = [
       ...rotated.slice(old.length).split("\n"),
-      ...readFileSync(log, "utf8").split("\n"),
+      ...readFileSync(log, "utf-8").split("\n"),
     ].filter(Boolean);
     expect(fresh.sort()).toEqual(["one", "two"]);
     expect(existsSync(`${log}.rotating`)).toBe(false);

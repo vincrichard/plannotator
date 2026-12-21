@@ -27,6 +27,8 @@ export function isDiagramShadow(value: unknown): value is number {
 
 /** The 0..1 amount `buildMermaidThemeVariables` takes. */
 export function diagramShadowAmount(percent: number): number {
-  if (!Number.isFinite(percent)) return DEFAULT_DIAGRAM_SHADOW / 100;
+  if (!Number.isFinite(percent)) {
+    return DEFAULT_DIAGRAM_SHADOW / 100;
+  }
   return Math.min(100, Math.max(0, percent)) / 100;
 }

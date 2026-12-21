@@ -23,14 +23,19 @@ export function useCodeNavPreview(
   });
   // A file moved, copied or given another mode has nothing in its patch to show either.
   const wholeFile = useMemo(() => {
-    if (changedFile && parsePatchHunks(changedFile.patch).length) return null;
+    if (changedFile && parsePatchHunks(changedFile.patch).length) {
+      return null;
+    }
     if (
       !fileContents ||
       fileContents.new == null ||
       fileContents.old !== fileContents.new
-    )
+    ) {
       return null;
-    if (fileContents.new.includes("\0")) return null;
+    }
+    if (fileContents.new.includes("\0")) {
+      return null;
+    }
     return unchangedReferenceFile(filePath, fileContents.new);
   }, [filePath, changedFile, fileContents]);
   const file = wholeFile ?? changedFile ?? null;
@@ -39,7 +44,9 @@ export function useCodeNavPreview(
     file,
     /** `file` is every line of the file as context, not a change. */
     isWholeFile: !!wholeFile,
-    retry: () => setReloadToken((token) => token + 1),
+    retry: () => {
+      setReloadToken((token) => token + 1);
+    },
     fileContents,
     loading,
     error: stale

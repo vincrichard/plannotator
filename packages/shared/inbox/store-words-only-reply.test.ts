@@ -18,8 +18,9 @@ import { InboxStore } from "./store";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 const AGENT: Extract<InboxAuthor, { kind: "agent" }> = {
@@ -65,7 +66,7 @@ function setup(body = THREE) {
     author: AGENT,
     body,
   }).message;
-  const questions = store.questionsOf(asked.id) as InboxQuestion[];
+  const questions = store.questionsOf(asked.id);
   return { store, project, asked, questions };
 }
 
@@ -156,9 +157,9 @@ describe("a reply that answers nothing", () => {
     const { store, asked, questions } = setup();
     store.savePicks(asked.id, [
       {
-        key: questions[0]!.key,
+        key: questions[0].key,
         revision: 0,
-        answer: pickFor(questions[0]!, "Cards"),
+        answer: pickFor(questions[0], "Cards"),
       },
     ]);
     const result = store.sendReply(asked.id, {
@@ -179,9 +180,9 @@ describe("a reply that answers nothing", () => {
       idempotency_key: "k-1",
       questions: [
         {
-          key: questions[0]!.key,
+          key: questions[0].key,
           revision: 0,
-          answer: pickFor(questions[0]!, "Cards"),
+          answer: pickFor(questions[0], "Cards"),
         },
       ],
     });
@@ -292,7 +293,7 @@ describe("a session asked, then posted a plain update (the words go to the updat
       reply_to: asked.id,
       body: question("Deploy tonight?", ["Yes", "No"]),
     }).message;
-    const q = store.questionsOf(update.id)[0]!;
+    const q = store.questionsOf(update.id)[0];
     const result = store.sendReply(update.id, {
       words: "Yes.",
       idempotency_key: "k-1",
@@ -315,14 +316,14 @@ describe("a reply that answers at least one question is unchanged", () => {
       idempotency_key: "k-1",
       questions: [
         {
-          key: questions[0]!.key,
+          key: questions[0].key,
           revision: 0,
-          answer: pickFor(questions[0]!, "A dense table"),
+          answer: pickFor(questions[0], "A dense table"),
         },
       ],
       skip_unanswered: true,
     });
-    const body = result.reply.body;
+    const { body } = result.reply;
     expect(body.split("\n\n").slice(0, 2)).toEqual([
       "Answered 1 question, skipped 2.",
       "Table, please.",
@@ -344,9 +345,9 @@ describe("a reply that answers at least one question is unchanged", () => {
       idempotency_key: "k-1",
       questions: [
         {
-          key: questions[0]!.key,
+          key: questions[0].key,
           revision: 0,
-          answer: pickFor(questions[0]!, "Cards"),
+          answer: pickFor(questions[0], "Cards"),
         },
       ],
       skip_unanswered: false,

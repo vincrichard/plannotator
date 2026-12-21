@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { EditModeAnnouncementDialog } from "./edit-mode-announcement-dialog";
 
@@ -43,7 +44,7 @@ function Harness({
 
 async function mountDialog(props: HarnessProps = {}): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<Harness {...props} />);
@@ -51,21 +52,29 @@ async function mountDialog(props: HarnessProps = {}): Promise<void> {
 }
 
 function buttonWithText(text: string): HTMLButtonElement {
-  const button = Array.from(
-    document.querySelectorAll<HTMLButtonElement>("button")
-  ).find((candidate) => candidate.textContent?.includes(text));
-  if (!button) throw new Error(`Button containing "${text}" did not render`);
+  const button = [
+    ...document.querySelectorAll<HTMLButtonElement>("button"),
+  ].find((candidate) => candidate.textContent?.includes(text));
+  if (!button) {
+    throw new Error(`Button containing "${text}" did not render`);
+  }
   return button;
 }
 
 describe("EditModeAnnouncementDialog", () => {
   afterEach(async () => {
     const mountedRoot = root;
-    if (mountedRoot) await act(async () => mountedRoot.unmount());
+    if (mountedRoot) {
+      await act(async () => {
+        mountedRoot.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
-    if (hasDom) document.body.replaceChildren();
+    if (hasDom) {
+      document.body.replaceChildren();
+    }
   });
 
   test.skipIf(!hasDom)(
@@ -154,7 +163,9 @@ describe("EditModeAnnouncementDialog", () => {
       // blind keeps the feature off.
       expect(document.activeElement?.textContent).toContain("Done");
 
-      await act(async () => buttonWithText("Done").click());
+      await act(async () => {
+        buttonWithText("Done").click();
+      });
 
       expect(onDismiss).toHaveBeenCalledTimes(1);
       expect(onEnable).not.toHaveBeenCalled();
@@ -174,10 +185,14 @@ describe("EditModeAnnouncementDialog", () => {
       const enableSwitch =
         document.querySelector<HTMLButtonElement>('[role="switch"]');
       expect(enableSwitch).not.toBeNull();
-      await act(async () => enableSwitch!.click());
+      await act(async () => {
+        enableSwitch!.click();
+      });
       expect(enableSwitch!.getAttribute("aria-checked")).toBe("true");
 
-      await act(async () => buttonWithText("Done").click());
+      await act(async () => {
+        buttonWithText("Done").click();
+      });
 
       expect(onEnable).toHaveBeenCalledTimes(1);
       expect(onDismiss).not.toHaveBeenCalled();
@@ -196,11 +211,17 @@ describe("EditModeAnnouncementDialog", () => {
 
       const enableSwitch =
         document.querySelector<HTMLButtonElement>('[role="switch"]');
-      await act(async () => enableSwitch!.click());
-      await act(async () => enableSwitch!.click());
+      await act(async () => {
+        enableSwitch!.click();
+      });
+      await act(async () => {
+        enableSwitch!.click();
+      });
       expect(enableSwitch!.getAttribute("aria-checked")).toBe("false");
 
-      await act(async () => buttonWithText("Done").click());
+      await act(async () => {
+        buttonWithText("Done").click();
+      });
 
       expect(onDismiss).toHaveBeenCalledTimes(1);
       expect(onEnable).not.toHaveBeenCalled();
@@ -212,7 +233,7 @@ describe("EditModeAnnouncementDialog", () => {
     async () => {
       const priorButton = document.createElement("button");
       priorButton.textContent = "Prior focus";
-      document.body.appendChild(priorButton);
+      document.body.append(priorButton);
       priorButton.focus();
       const onEnable = mock(() => {});
       const onDismiss = mock(() => {});

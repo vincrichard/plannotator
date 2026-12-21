@@ -20,23 +20,21 @@ import {
   CLASSIC_FAVICON_SVG,
   FAVICON_PNG_BYTES,
 } from "../generated/favicon.ts";
-import {
-  type createReviewDraftSession,
-  type ReviewDraftKeys,
+import type {
+  createReviewDraftSession,
+  ReviewDraftKeys,
 } from "../generated/review-draft.ts";
 import {
   listReferenceSkills,
   readReferenceSkillContent,
 } from "../generated/review-skill-loader.ts";
 import { json, parseBody, send, toWebRequest } from "./helpers.ts";
-import {
-  type BearConfig,
-  type IntegrationResult,
-  type ObsidianConfig,
-  type OctarineConfig,
-  saveToBear,
-  saveToObsidian,
-  saveToOctarine,
+import { saveToBear, saveToObsidian, saveToOctarine } from "./integrations.ts";
+import type {
+  BearConfig,
+  IntegrationResult,
+  ObsidianConfig,
+  OctarineConfig,
 } from "./integrations.ts";
 
 type Res = import("node:http").ServerResponse;
@@ -73,7 +71,9 @@ const UPLOAD_DIR = join(tmpdir(), "plannotator");
 
 function getExtension(filePath: string): string {
   const lastDot = filePath.lastIndexOf(".");
-  if (lastDot === -1) return "";
+  if (lastDot === -1) {
+    return "";
+  }
   return filePath.slice(lastDot + 1).toLowerCase();
 }
 
@@ -128,9 +128,13 @@ export function handleImageRequest(res: Res, url: URL): void {
 
   const tryServePath = (candidate: string): boolean => {
     const validation = validateImagePath(candidate);
-    if (!validation.valid) return false;
+    if (!validation.valid) {
+      return false;
+    }
     try {
-      if (!existsSync(validation.resolved)) return false;
+      if (!existsSync(validation.resolved)) {
+        return false;
+      }
       const data = readFileSync(validation.resolved);
       send(res, data, 200, {
         "Content-Type": getImageContentType(validation.resolved),
@@ -141,7 +145,9 @@ export function handleImageRequest(res: Res, url: URL): void {
     }
   };
 
-  if (tryServePath(imagePath)) return;
+  if (tryServePath(imagePath)) {
+    return;
+  }
 
   const base = url.searchParams.get("base");
   if (
@@ -181,7 +187,7 @@ export async function handleUploadRequest(
       return;
     }
 
-    const upload = file as File;
+    const upload = file;
     const extResult = validateUploadExtension(upload.name);
     if (!extResult.valid) {
       json(res, { error: extResult.error }, 400);
@@ -193,8 +199,8 @@ export async function handleUploadRequest(
     const bytes = Buffer.from(await upload.arrayBuffer());
     writeFileSync(tempPath, bytes);
     json(res, { path: tempPath, originalName: upload.name });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Upload failed";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Upload failed";
     json(res, { error: message }, 500);
   }
 }
@@ -210,9 +216,9 @@ export function handleDraftRequest(
         saveDraft(draftKey, body);
         json(res, { ok: true });
       })
-      .catch((err: unknown) => {
+      .catch((error: unknown) => {
         const message =
-          err instanceof Error ? err.message : "Failed to save draft";
+          error instanceof Error ? error.message : "Failed to save draft";
         console.error(`[draft] save failed: ${message}`);
         json(res, { error: message }, 500);
       });
@@ -227,7 +233,7 @@ export function handleDraftRequest(
         res,
         {
           found: false,
-          ...(draftGeneration !== null ? { draftGeneration } : {}),
+          ...(draftGeneration === null ? {} : { draftGeneration }),
         },
         404
       );
@@ -268,9 +274,9 @@ export function handleReviewDraftRequest(
         }
         json(res, { ok: true });
       })
-      .catch((err: unknown) => {
+      .catch((error: unknown) => {
         const message =
-          err instanceof Error ? err.message : "Failed to save draft";
+          error instanceof Error ? error.message : "Failed to save draft";
         console.error(`[draft] save failed: ${message}`);
         json(res, { error: message }, 500);
       });
@@ -287,9 +293,9 @@ export function handleReviewDraftRequest(
       res,
       {
         found: false,
-        ...(loaded.draftGeneration !== null
-          ? { draftGeneration: loaded.draftGeneration }
-          : {}),
+        ...(loaded.draftGeneration === null
+          ? {}
+          : { draftGeneration: loaded.draftGeneration }),
       },
       404
     );
@@ -301,13 +307,17 @@ function readDraftGenerationFromUrl(req: IncomingMessage): number | undefined {
   const raw =
     url.searchParams.get("generation") ??
     url.searchParams.get("draftGeneration");
-  if (raw === null) return undefined;
+  if (raw === null) {
+    return undefined;
+  }
   const value = Number(raw);
   return Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
 export function readDraftGenerationFromBody(body: unknown): number | undefined {
-  if (!body || typeof body !== "object") return undefined;
+  if (!body || typeof body !== "object") {
+    return undefined;
+  }
   const value = (body as { draftGeneration?: unknown }).draftGeneration;
   return typeof value === "number" && Number.isInteger(value) && value >= 0
     ? value
@@ -344,9 +354,9 @@ export function handleFavicon(res: Res): void {
 export function handleReferenceSkillsRequest(res: Res): void {
   try {
     json(res, { skills: listReferenceSkills() });
-  } catch (err) {
+  } catch (error) {
     console.error(
-      `[plannotator] Skill catalog failed: ${err instanceof Error ? err.message : String(err)}`
+      `[plannotator] Skill catalog failed: ${error instanceof Error ? error.message : String(error)}`
     );
     json(res, { skills: [] });
   }
@@ -367,9 +377,9 @@ export function handleReferenceSkillContentRequest(res: Res, url: URL): void {
       return;
     }
     json(res, { skill });
-  } catch (err) {
+  } catch (error) {
     console.error(
-      `[plannotator] Skill content failed: ${err instanceof Error ? err.message : String(err)}`
+      `[plannotator] Skill content failed: ${error instanceof Error ? error.message : String(error)}`
     );
     json(res, { error: "Skill content failed" }, 500);
   }
@@ -414,11 +424,12 @@ export async function handleSaveNotesRequest(
     }
     await Promise.allSettled(promises);
     for (const [name, result] of Object.entries(results)) {
-      if (!result?.success && result)
+      if (!result?.success && result) {
         console.error(`[${name}] Save failed: ${result.error}`);
+      }
     }
-  } catch (err) {
-    console.error(`[Save Notes] Error:`, err);
+  } catch (error) {
+    console.error(`[Save Notes] Error:`, error);
     json(res, { error: "Save failed" }, 500);
     return;
   }

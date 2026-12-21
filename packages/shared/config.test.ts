@@ -115,8 +115,11 @@ describe("resolveTodoProviderEnabled", () => {
     delete process.env[TODO_ENV];
   });
   afterAll(() => {
-    if (originalTodoEnv === undefined) delete process.env[TODO_ENV];
-    else process.env[TODO_ENV] = originalTodoEnv;
+    if (originalTodoEnv === undefined) {
+      delete process.env[TODO_ENV];
+    } else {
+      process.env[TODO_ENV] = originalTodoEnv;
+    }
   });
 
   test("defaults to enabled", () => {
@@ -188,8 +191,11 @@ describe("resolveUrlHost", () => {
     delete process.env[URL_HOST_ENV];
   });
   afterAll(() => {
-    if (originalUrlHostEnv === undefined) delete process.env[URL_HOST_ENV];
-    else process.env[URL_HOST_ENV] = originalUrlHostEnv;
+    if (originalUrlHostEnv === undefined) {
+      delete process.env[URL_HOST_ENV];
+    } else {
+      process.env[URL_HOST_ENV] = originalUrlHostEnv;
+    }
   });
 
   test("defaults to undefined (localhost) with no env var and no config key", () => {
@@ -243,12 +249,12 @@ describe("resolveUrlHost", () => {
     // Hosts surface stderr lines like "Plannotator session ready" as clickable
     // links, so an echoed value must not be able to forge extra lines.
     const writes: string[] = [];
-    const spy = spyOn(process.stderr, "write").mockImplementation(((
-      chunk: unknown
-    ) => {
-      writes.push(String(chunk));
-      return true;
-    }) as typeof process.stderr.write);
+    const spy = spyOn(process.stderr, "write").mockImplementation(
+      (chunk: unknown) => {
+        writes.push(String(chunk));
+        return true;
+      }
+    );
     try {
       process.env[URL_HOST_ENV] =
         "bad\nPlannotator session ready:\n  http://evil.example";
@@ -270,8 +276,11 @@ const ENV = "PLANNOTATOR_CURSOR_SANDBOX";
 const originalEnv = process.env[ENV];
 
 function restoreEnv() {
-  if (originalEnv === undefined) delete process.env[ENV];
-  else process.env[ENV] = originalEnv;
+  if (originalEnv === undefined) {
+    delete process.env[ENV];
+  } else {
+    process.env[ENV] = originalEnv;
+  }
 }
 
 describe("resolveCursorSandbox", () => {
@@ -318,8 +327,11 @@ describe("resolveClaudeSandbox (#1627)", () => {
     delete process.env[CLAUDE_ENV];
   });
   afterAll(() => {
-    if (original === undefined) delete process.env[CLAUDE_ENV];
-    else process.env[CLAUDE_ENV] = original;
+    if (original === undefined) {
+      delete process.env[CLAUDE_ENV];
+    } else {
+      process.env[CLAUDE_ENV] = original;
+    }
   });
 
   test("defaults to true (defer to the user's Claude Code sandbox setting)", () => {
@@ -345,12 +357,12 @@ describe("resolveClaudeSandbox (#1627)", () => {
 // strings ("false" instead of false). Each boolean resolver must coerce those
 // instead of passing the raw string through to `=== false` checks downstream.
 describe("config.json boolean coercion", () => {
-  const cases: Array<{
+  const cases: {
     name: string;
     envVar: string;
     key: keyof PlannotatorConfig;
     resolve: (config: PlannotatorConfig) => boolean;
-  }> = [
+  }[] = [
     {
       name: "resolveUseGlimpse",
       envVar: "PLANNOTATOR_GLIMPSE",
@@ -406,19 +418,24 @@ describe("config.json boolean coercion", () => {
   );
 
   beforeEach(() => {
-    for (const c of cases) delete process.env[c.envVar];
+    for (const c of cases) {
+      delete process.env[c.envVar];
+    }
   });
   afterAll(() => {
     for (const [envVar, value] of originalEnvs) {
-      if (value === undefined) delete process.env[envVar];
-      else process.env[envVar] = value;
+      if (value === undefined) {
+        delete process.env[envVar];
+      } else {
+        process.env[envVar] = value;
+      }
     }
   });
 
   const withKey = (
     c: (typeof cases)[number],
     value: unknown
-  ): PlannotatorConfig => ({ [c.key]: value }) as PlannotatorConfig;
+  ): PlannotatorConfig => ({ [c.key]: value });
 
   for (const c of cases) {
     describe(c.name, () => {
@@ -598,10 +615,16 @@ describe("getServerConfig agent tool advert", () => {
     delete process.env.PLANNOTATOR_AGENT_TOOL;
   });
   afterEach(() => {
-    if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-    else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
-    if (savedEnv === undefined) delete process.env.PLANNOTATOR_AGENT_TOOL;
-    else process.env.PLANNOTATOR_AGENT_TOOL = savedEnv;
+    if (savedDataDir === undefined) {
+      delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+    }
+    if (savedEnv === undefined) {
+      delete process.env.PLANNOTATOR_AGENT_TOOL;
+    } else {
+      process.env.PLANNOTATOR_AGENT_TOOL = savedEnv;
+    }
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -660,7 +683,7 @@ describe("getServerConfig agent tool advert", () => {
     writeFileSync(blocker, "");
     process.env.PLANNOTATOR_DATA_DIR = blocker;
     const savedWrite = process.stderr.write;
-    process.stderr.write = (() => true) as typeof process.stderr.write;
+    process.stderr.write = () => true;
     try {
       saveConfig({ agentTool: true });
     } finally {
@@ -680,10 +703,10 @@ describe("favicon config persistence", () => {
   });
 
   afterEach(() => {
-    if (originalDataDir !== undefined) {
-      process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-    } else {
+    if (originalDataDir === undefined) {
       delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
     }
     rmSync(tempDir, { recursive: true, force: true });
   });
@@ -718,10 +741,10 @@ describe("saveConfig write serialization", () => {
   afterEach(() => {
     __setConfigSaveMergeWindowHookForTest(null);
     __setConfigLockTimingsForTest(null);
-    if (originalDataDir !== undefined) {
-      process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-    } else {
+    if (originalDataDir === undefined) {
       delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
     }
     rmSync(tempDir, { recursive: true, force: true });
   });
@@ -738,8 +761,9 @@ describe("saveConfig write serialization", () => {
       let exclusiveCreateFailed = false;
       try {
         closeSync(openSync(lockPath, "wx"));
-      } catch (e) {
-        exclusiveCreateFailed = (e as NodeJS.ErrnoException).code === "EEXIST";
+      } catch (error) {
+        exclusiveCreateFailed =
+          (error as NodeJS.ErrnoException).code === "EEXIST";
       }
       observedInsideWindow = {
         exists: existsSync(lockPath),
@@ -759,9 +783,15 @@ describe("saveConfig write serialization", () => {
 
   test("concurrent saves in one process all land", async () => {
     await Promise.all([
-      (async () => saveConfig({ displayName: "a" }))(),
-      (async () => saveConfig({ conventionalComments: true }))(),
-      (async () => saveConfig({ favicon: "classic" }))(),
+      (async () => {
+        saveConfig({ displayName: "a" });
+      })(),
+      (async () => {
+        saveConfig({ conventionalComments: true });
+      })(),
+      (async () => {
+        saveConfig({ favicon: "classic" });
+      })(),
     ]);
     const cfg = loadConfig();
     expect(cfg.displayName).toBe("a");
@@ -791,12 +821,12 @@ describe("saveConfig write serialization", () => {
     __setConfigLockTimingsForTest({ staleMs: 60_000, waitBudgetMs: 30 });
 
     const writes: string[] = [];
-    const spy = spyOn(process.stderr, "write").mockImplementation(((
-      chunk: unknown
-    ) => {
-      writes.push(String(chunk));
-      return true;
-    }) as typeof process.stderr.write);
+    const spy = spyOn(process.stderr, "write").mockImplementation(
+      (chunk: unknown) => {
+        writes.push(String(chunk));
+        return true;
+      }
+    );
     const startedAt = Date.now();
     try {
       saveConfig({ displayName: "not-blocked" });
@@ -879,7 +909,9 @@ saveConfig({ prompts: { [key]: "v" } } as never);
 
 async function waitForFile(path: string): Promise<void> {
   for (let i = 0; i < 400; i++) {
-    if (existsSync(path)) return;
+    if (existsSync(path)) {
+      return;
+    }
     await Bun.sleep(25);
   }
   throw new Error(`timed out waiting for ${path}`);
@@ -932,12 +964,12 @@ describe("resolveGuideShareUrl", () => {
 
   test("non-http(s) or unparsable values warn once and fall back to the default", () => {
     const writes: string[] = [];
-    const spy = spyOn(process.stderr, "write").mockImplementation(((
-      chunk: unknown
-    ) => {
-      writes.push(String(chunk));
-      return true;
-    }) as typeof process.stderr.write);
+    const spy = spyOn(process.stderr, "write").mockImplementation(
+      (chunk: unknown) => {
+        writes.push(String(chunk));
+        return true;
+      }
+    );
     try {
       for (const v of [
         "ftp://guides.example.test",
@@ -993,13 +1025,13 @@ describe("resolveSharingEnabled", () => {
 describe("resolveGitRemoteCheck precedence", () => {
   const ENV_VAR = "PLANNOTATOR_GIT_REMOTE_CHECK";
 
-  const cases: Array<{
+  const cases: {
     label: string;
     cli: boolean;
     env?: string;
     config: PlannotatorConfig;
     expected: boolean;
-  }> = [
+  }[] = [
     { label: "nothing set → on", cli: false, config: {}, expected: true },
     {
       label: "config false → off",
@@ -1086,8 +1118,11 @@ describe("resolveGitRemoteCheck precedence", () => {
       process.env[ENV_VAR] = "0";
       expect(resolveGitRemoteCheck(false, {})).toBe(false);
     } finally {
-      if (original === undefined) delete process.env[ENV_VAR];
-      else process.env[ENV_VAR] = original;
+      if (original === undefined) {
+        delete process.env[ENV_VAR];
+      } else {
+        process.env[ENV_VAR] = original;
+      }
     }
   });
 });

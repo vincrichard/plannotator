@@ -24,13 +24,22 @@ const SEEN_KEY = "plannotator-auto-update-notice-seen";
 export function parseAutoUpdateNotice(
   value: unknown
 ): AutoUpdateNotice | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const v = value as Record<string, unknown>;
-  if (typeof v.id !== "string" || !v.id) return undefined;
-  if (v.kind !== "updated" && v.kind !== "failed") return undefined;
-  if (typeof v.version !== "string" || typeof v.releaseUrl !== "string")
+  if (!value || typeof value !== "object") {
     return undefined;
-  if (!/^https:\/\/github\.com\//.test(v.releaseUrl)) return undefined;
+  }
+  const v = value as Record<string, unknown>;
+  if (typeof v.id !== "string" || !v.id) {
+    return undefined;
+  }
+  if (v.kind !== "updated" && v.kind !== "failed") {
+    return undefined;
+  }
+  if (typeof v.version !== "string" || typeof v.releaseUrl !== "string") {
+    return undefined;
+  }
+  if (!v.releaseUrl.startsWith("https://github.com/")) {
+    return undefined;
+  }
   return {
     id: v.id,
     kind: v.kind,
@@ -45,7 +54,9 @@ export function parseAutoUpdateNotice(
  * Claiming marks it seen, so a caller shows the toast only when this is true.
  */
 export function claimAutoUpdateNotice(notice: AutoUpdateNotice): boolean {
-  if (getItem(SEEN_KEY) === notice.id) return false;
+  if (getItem(SEEN_KEY) === notice.id) {
+    return false;
+  }
   setItem(SEEN_KEY, notice.id);
   return true;
 }

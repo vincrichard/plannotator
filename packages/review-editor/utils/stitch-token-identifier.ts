@@ -59,7 +59,9 @@ const KEYWORD_STOPLIST = new Set([
 
 function readCharOffset(element: Element | null): number | null {
   const raw = element?.getAttribute("data-char");
-  if (raw == null) return null;
+  if (raw == null) {
+    return null;
+  }
   const offset = Number.parseInt(raw, 10);
   return Number.isNaN(offset) ? null : offset;
 }
@@ -74,10 +76,14 @@ export function stitchTokenIdentifier(
   tokenElement: HTMLElement
 ): StitchedToken | null {
   const charStart = readCharOffset(tokenElement);
-  if (charStart == null) return null;
+  if (charStart == null) {
+    return null;
+  }
 
   const text = tokenElement.textContent ?? "";
-  if (!FRAGMENT.test(text)) return null;
+  if (!FRAGMENT.test(text)) {
+    return null;
+  }
 
   let symbol = text;
   let start = charStart;
@@ -90,8 +96,12 @@ export function stitchTokenIdentifier(
   ) {
     const offset = readCharOffset(sibling);
     const siblingText = sibling.textContent ?? "";
-    if (offset == null || !FRAGMENT.test(siblingText)) break;
-    if (offset + siblingText.length !== start) break;
+    if (offset == null || !FRAGMENT.test(siblingText)) {
+      break;
+    }
+    if (offset + siblingText.length !== start) {
+      break;
+    }
     symbol = siblingText + symbol;
     start = offset;
   }
@@ -103,15 +113,25 @@ export function stitchTokenIdentifier(
   ) {
     const offset = readCharOffset(sibling);
     const siblingText = sibling.textContent ?? "";
-    if (offset == null || !FRAGMENT.test(siblingText)) break;
-    if (offset !== end) break;
+    if (offset == null || !FRAGMENT.test(siblingText)) {
+      break;
+    }
+    if (offset !== end) {
+      break;
+    }
     symbol += siblingText;
     end = offset + siblingText.length;
   }
 
-  if (!IDENTIFIER.test(symbol)) return null;
-  if (symbol.length < MIN_SYMBOL_LENGTH) return null;
-  if (KEYWORD_STOPLIST.has(symbol)) return null;
+  if (!IDENTIFIER.test(symbol)) {
+    return null;
+  }
+  if (symbol.length < MIN_SYMBOL_LENGTH) {
+    return null;
+  }
+  if (KEYWORD_STOPLIST.has(symbol)) {
+    return null;
+  }
 
   return { symbol, charStart: start };
 }

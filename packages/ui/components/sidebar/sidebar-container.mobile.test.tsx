@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SidebarContainer } from "./sidebar-container";
@@ -40,11 +41,17 @@ const baseProps: React.ComponentProps<typeof SidebarContainer> = {
 };
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe("SidebarContainer compact presentation", () => {
@@ -94,7 +101,7 @@ describe("SidebarContainer compact presentation", () => {
 
     const theme = readFileSync(
       resolve(import.meta.dir, "../../theme.css"),
-      "utf8"
+      "utf-8"
     );
     expect(theme).toContain(".pn-visible-viewport-stage");
     expect(theme).toContain("top: var(--pn-viewport-offset-top, 0px)");
@@ -134,7 +141,7 @@ describe("SidebarContainer compact presentation", () => {
       const onClose = mock(() => {});
       const onTabChange = mock(() => {});
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
 
       await act(async () => {
@@ -152,12 +159,14 @@ describe("SidebarContainer compact presentation", () => {
       const close = document.querySelector<HTMLButtonElement>(
         '[aria-label="Close navigator"]'
       );
-      const files = Array.from(
-        document.querySelectorAll<HTMLButtonElement>("button")
-      ).find((button) => button.textContent?.trim() === "Files");
+      const files = [
+        ...document.querySelectorAll<HTMLButtonElement>("button"),
+      ].find((button) => button.textContent?.trim() === "Files");
 
       expect(document.activeElement).toBe(close);
-      await act(async () => files?.click());
+      await act(async () => {
+        files?.click();
+      });
       expect(onTabChange).toHaveBeenCalledWith("files");
 
       const reverseTab = new KeyboardEvent("keydown", {
@@ -179,7 +188,9 @@ describe("SidebarContainer compact presentation", () => {
       expect(escape.defaultPrevented).toBe(true);
       expect(onClose).toHaveBeenCalledTimes(1);
 
-      await act(async () => close?.click());
+      await act(async () => {
+        close?.click();
+      });
       expect(onClose).toHaveBeenCalledTimes(2);
     }
   );

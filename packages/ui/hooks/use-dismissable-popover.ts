@@ -26,16 +26,22 @@ export function useDismissablePopover({
   dismissOnIframeFocus?: boolean;
 }) {
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
 
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
-      if (target && ref.current && ref.current.contains(target)) return;
+      if (target && ref.current && ref.current.contains(target)) {
+        return;
+      }
       onDismiss();
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented) {
+        return;
+      }
       // Fail closed: an Escape that dismisses the popover is consumed here
       // (document bubbles before window), so the host apps' window-level
       // Escape ladders never also act on it — one Escape, one rung.
@@ -47,20 +53,27 @@ export function useDismissablePopover({
     let blurTimer: ReturnType<typeof setTimeout> | undefined;
     const handleWindowBlur = () => {
       blurTimer = setTimeout(() => {
-        if (document.activeElement?.tagName === "IFRAME") onDismiss();
+        if (document.activeElement?.tagName === "IFRAME") {
+          onDismiss();
+        }
       }, 0);
     };
 
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
-    if (dismissOnIframeFocus) window.addEventListener("blur", handleWindowBlur);
+    if (dismissOnIframeFocus) {
+      window.addEventListener("blur", handleWindowBlur);
+    }
 
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
-      if (dismissOnIframeFocus)
+      if (dismissOnIframeFocus) {
         window.removeEventListener("blur", handleWindowBlur);
-      if (blurTimer !== undefined) clearTimeout(blurTimer);
+      }
+      if (blurTimer !== undefined) {
+        clearTimeout(blurTimer);
+      }
     };
   }, [enabled, ref, onDismiss, dismissOnIframeFocus]);
 }

@@ -45,18 +45,24 @@ export function ListColumnEdge({ controls }: { controls?: string }) {
     side: "left",
     apply: (w) => {
       const column = columnOf();
-      if (column) column.style.width = `${w}px`;
+      if (column) {
+        column.style.width = `${w}px`;
+      }
     },
   });
 
   useLayoutEffect(() => {
     const column = columnOf();
-    if (column) column.style.width = `${resize.width}px`;
+    if (column) {
+      column.style.width = `${resize.width}px`;
+    }
   }, [resize.width]);
   useLayoutEffect(() => {
     const column = columnOf();
     return () => {
-      if (column) column.style.width = "";
+      if (column) {
+        column.style.width = "";
+      }
     };
   }, []);
 

@@ -87,8 +87,9 @@ describe("the checks", () => {
       ...tailscaleCheckLines(failingTailscale),
       ...more,
     ]) {
-      if (line.status === "fail" || line.status === "warn")
+      if (line.status === "fail" || line.status === "warn") {
         expect(line.fix?.length ?? 0).toBeGreaterThan(0);
+      }
     }
   });
 

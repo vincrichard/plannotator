@@ -2,7 +2,8 @@ import {
   diagramTargetName,
   diagramTargetText,
 } from "@plannotator/core/diagram-anchor";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 
 import { cn } from "../../lib/utils";
 import type { ScreenRect } from "../../utils/diagram-projection";
@@ -68,10 +69,12 @@ export function DiagramComposer({
   // enabled again (it is disabled while the question is pending).
   const [refocus, setRefocus] = useState(0);
   useEffect(() => {
-    if (refocus > 0) textareaRef.current?.focus();
+    if (refocus > 0) {
+      textareaRef.current?.focus();
+    }
   }, [refocus]);
 
-  const target = draft.primary.target;
+  const { target } = draft.primary;
   const unsavedPart = draft.sourceLine === null && sourceDirty;
   const canWrite = disabledReason === undefined && !unsavedPart;
   const rightFits =
@@ -97,7 +100,9 @@ export function DiagramComposer({
     } finally {
       setAsking(false);
     }
-    if (!accepted) setRefocus((n) => n + 1);
+    if (!accepted) {
+      setRefocus((n) => n + 1);
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -115,7 +120,9 @@ export function DiagramComposer({
       !event.nativeEvent.isComposing
     ) {
       event.preventDefault();
-      if (canWrite && !asking && text.trim() !== "") onSubmit(text);
+      if (canWrite && !asking && text.trim() !== "") {
+        onSubmit(text);
+      }
     }
   };
 
@@ -126,8 +133,12 @@ export function DiagramComposer({
       aria-label={`Comment on ${diagramTargetText(target)}`}
       className="border-border bg-card pointer-events-auto absolute z-10 flex w-72 flex-col gap-1.5 rounded-md border p-2 shadow-lg"
       style={{ left, top: Math.max(0, anchorRect.top) }}
-      onPointerDown={(event) => event.stopPropagation()}
-      onPointerUp={(event) => event.stopPropagation()}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+      }}
+      onPointerUp={(event) => {
+        event.stopPropagation();
+      }}
       onKeyDown={(event) => {
         // Keys inside the composer never reach the canvas's zoom keys.
         event.stopPropagation();
@@ -153,7 +164,9 @@ export function DiagramComposer({
           <textarea
             ref={textareaRef}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              setText(event.target.value);
+            }}
             onKeyDown={onKeyDown}
             placeholder="Add a comment..."
             rows={3}
@@ -193,7 +206,9 @@ export function DiagramComposer({
               type="button"
               size="xs"
               disabled={!canWrite || submitting || asking || text.trim() === ""}
-              onClick={() => onSubmit(text)}
+              onClick={() => {
+                onSubmit(text);
+              }}
             >
               Comment
             </Button>

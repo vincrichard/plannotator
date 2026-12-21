@@ -2,11 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { runPRFullStackDiff, runPRLayerLocalDiff } from "./pr-stack";
 import type { PRMetadata } from "./pr-types";
-import {
-  MAX_REVIEW_FILE_CONTENT_BYTES,
-  type GitCommandResult,
-  type ReviewGitRuntime,
-} from "./review-core";
+import { MAX_REVIEW_FILE_CONTENT_BYTES } from "./review-core";
+import type { GitCommandResult, ReviewGitRuntime } from "./review-core";
 
 function result(stdout = "", stderr = "", exitCode = 0): GitCommandResult {
   return { stdout, stderr, exitCode };
@@ -133,7 +130,9 @@ describe("runPRFullStackDiff", () => {
       ...unavailableFileMethods,
       async runGit(args, options) {
         calls.push(args);
-        if (args[0] === "show-ref") return result();
+        if (args[0] === "show-ref") {
+          return result();
+        }
         if (
           args[0] === "cat-file" &&
           args.some((arg) => arg.startsWith("--batch-check"))
@@ -161,8 +160,9 @@ describe("runPRFullStackDiff", () => {
         ) {
           return result();
         }
-        if (args[0] === "diff")
+        if (args[0] === "diff") {
           return result("x".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1));
+        }
         return result("", "unexpected", 1);
       },
       async readTextFile() {
@@ -172,7 +172,7 @@ describe("runPRFullStackDiff", () => {
 
     const diff = await runPRFullStackDiff(runtime, metadata, "/repo");
 
-    expect(diff.patch.length).toBeLessThan(2_000);
+    expect(diff.patch.length).toBeLessThan(2000);
     expect(diff.patch).toContain("Binary files");
     expect(diff.patch).not.toContain("xxxxxxxxxx");
     expect(
@@ -221,7 +221,9 @@ describe("runPRLayerLocalDiff", () => {
           }
           if (args[0] === "fetch") {
             const sha = args.at(-1)!;
-            if (opts.fetchable?.has(sha)) missing.delete(sha);
+            if (opts.fetchable?.has(sha)) {
+              missing.delete(sha);
+            }
             return result();
           }
           if (args[0] === "diff" && args.includes("--raw")) {
@@ -379,7 +381,9 @@ describe("runPRLayerLocalDiff", () => {
       ...unavailableFileMethods,
       async runGit(args, options) {
         calls.push(args);
-        if (args[0] === "cat-file" && args[1] === "-t") return result();
+        if (args[0] === "cat-file" && args[1] === "-t") {
+          return result();
+        }
         if (args[0] === "cat-file" && args[1] === "-s") {
           return result(`${MAX_REVIEW_FILE_CONTENT_BYTES + 1}\n`);
         }
@@ -410,8 +414,9 @@ describe("runPRLayerLocalDiff", () => {
         ) {
           return result();
         }
-        if (args[0] === "diff")
+        if (args[0] === "diff") {
           return result("x".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1));
+        }
         return result("", "unexpected", 1);
       },
       async readTextFile() {
@@ -421,7 +426,7 @@ describe("runPRLayerLocalDiff", () => {
 
     const diff = await runPRLayerLocalDiff(runtime, layerMetadata, "/repo");
 
-    expect(diff.patch.length).toBeLessThan(2_000);
+    expect(diff.patch.length).toBeLessThan(2000);
     expect(diff.patch).toContain("Binary files");
     expect(diff.patch).not.toContain("xxxxxxxxxx");
     expect(

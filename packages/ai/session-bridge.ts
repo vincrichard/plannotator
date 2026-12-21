@@ -186,14 +186,17 @@ export const SESSION_ASK_TRANSIENT_NOTE =
 
 function describeSurface(context: AIContext): string | null {
   switch (context.mode) {
-    case "code-review":
+    case "code-review": {
       return "Surface: code review";
-    case "plan-review":
+    }
+    case "plan-review": {
       return "Surface: plan review";
+    }
     case "annotate": {
       const { filePath, sourceInfo, bundlePosition } = context.annotate;
-      if (filePath === "last-message")
+      if (filePath === "last-message") {
         return "Surface: annotating your last message";
+      }
       const where =
         sourceInfo && /^https?:\/\//i.test(sourceInfo) ? sourceInfo : filePath;
       // A review of several files names the open file's place in it.
@@ -204,8 +207,9 @@ function describeSurface(context: AIContext): string | null {
         ? `Surface: annotating ${where}${position}`
         : "Surface: annotating a document";
     }
-    default:
+    default: {
       return null;
+    }
   }
 }
 
@@ -233,13 +237,17 @@ const DRAFTS_END_LOOKALIKE =
   /\[\s*end\s+of\s+(?:the\s+)?draft\s+annotations?\b[^\]\n]*\]/gi;
 
 function formatDraftBlock(draftAnnotations: string | undefined): string | null {
-  if (draftAnnotations === undefined) return null;
+  if (draftAnnotations === undefined) {
+    return null;
+  }
   // The list's own text cannot close the frame early, in any spelling a
   // reader would take for the end marker (case, spacing, a suffix).
   let list = draftAnnotations
-    .replace(DRAFTS_END_LOOKALIKE, "(quoted: end of draft annotations)")
+    .replaceAll(DRAFTS_END_LOOKALIKE, "(quoted: end of draft annotations)")
     .trim();
-  if (!list) return SESSION_ASK_DRAFTS_CLEARED;
+  if (!list) {
+    return SESSION_ASK_DRAFTS_CLEARED;
+  }
   if (list.length > MAX_SESSION_ASK_DRAFTS_CHARS) {
     list = `${list.slice(0, MAX_SESSION_ASK_DRAFTS_CHARS)}\n… (the rest of the draft list was cut)`;
   }
@@ -342,14 +350,18 @@ export class SessionBridgeProvider implements AIProvider {
 
   /** @internal one question at a time across every session of this provider. */
   claim(session: SessionBridgeSession): boolean {
-    if (this.inFlight && this.inFlight !== session) return false;
+    if (this.inFlight && this.inFlight !== session) {
+      return false;
+    }
     this.inFlight = session;
     return true;
   }
 
   /** @internal */
   release(session: SessionBridgeSession): void {
-    if (this.inFlight === session) this.inFlight = null;
+    if (this.inFlight === session) {
+      this.inFlight = null;
+    }
   }
 
   /** @internal */
@@ -410,22 +422,30 @@ function waitUntilReady(
   return new Promise((resolve) => {
     let timer: ReturnType<typeof setInterval> | null = null;
     const finish = (outcome: WaitOutcome) => {
-      if (timer) clearInterval(timer);
+      if (timer) {
+        clearInterval(timer);
+      }
       signal.removeEventListener("abort", onAbort);
       resolve(outcome);
     };
-    const onAbort = () => finish("aborted");
+    const onAbort = () => {
+      finish("aborted");
+    };
     const check = (): boolean => {
       if (signal.aborted) {
         finish("aborted");
         return true;
       }
       const status = readStatus(bridge);
-      if (status === "busy") return false;
+      if (status === "busy") {
+        return false;
+      }
       finish(status);
       return true;
     };
-    if (check()) return;
+    if (check()) {
+      return;
+    }
     signal.addEventListener("abort", onAbort, { once: true });
     timer = setInterval(check, pollMs);
   });
@@ -433,12 +453,14 @@ function waitUntilReady(
 
 /** A tiny single-consumer async queue that also closes on abort. */
 class MessageQueue {
-  private items: AIMessage[] = [];
+  private readonly items: AIMessage[] = [];
   private waiter: (() => void) | null = null;
   private closed = false;
 
   push(message: AIMessage): void {
-    if (this.closed) return;
+    if (this.closed) {
+      return;
+    }
     this.items.push(message);
     this.wake();
   }
@@ -449,7 +471,7 @@ class MessageQueue {
   }
 
   private wake(): void {
-    const waiter = this.waiter;
+    const { waiter } = this;
     this.waiter = null;
     waiter?.();
   }
@@ -460,7 +482,9 @@ class MessageQueue {
         yield this.items.shift()!;
         continue;
       }
-      if (this.closed) return;
+      if (this.closed) {
+        return;
+      }
       await new Promise<void>((resolve) => {
         this.waiter = resolve;
       });
@@ -499,7 +523,7 @@ export class SessionBridgeSession extends BaseSession {
     }
     const { gen, signal } = started;
     const { provider } = this;
-    const bridge = provider.bridge;
+    const { bridge } = provider;
 
     if (!provider.claim(this)) {
       this.endQuery(gen);
@@ -537,10 +561,10 @@ export class SessionBridgeSession extends BaseSession {
           yield { type: "status", status: "interrupting" };
           try {
             await bridge.interrupt!();
-          } catch (err) {
+          } catch (error) {
             yield errorMessage(
               SESSION_BRIDGE_ERROR.failed,
-              `Could not interrupt the session: ${err instanceof Error ? err.message : String(err)}`
+              `Could not interrupt the session: ${error instanceof Error ? error.message : String(error)}`
             );
             return;
           }
@@ -552,7 +576,9 @@ export class SessionBridgeSession extends BaseSession {
           signal,
           provider.pollIntervalMs
         );
-        if (outcome === "aborted") return;
+        if (outcome === "aborted") {
+          return;
+        }
         if (outcome === "gone") {
           yield errorMessage(SESSION_BRIDGE_ERROR.gone, GONE_TEXT);
           return;
@@ -565,23 +591,31 @@ export class SessionBridgeSession extends BaseSession {
         status = "ready";
       }
 
-      if (signal.aborted) return;
+      if (signal.aborted) {
+        return;
+      }
 
       const queue = new MessageQueue();
       let settled = false;
       let toolCount = 0;
       const settle = (message: AIMessage) => {
-        if (settled) return;
+        if (settled) {
+          return;
+        }
         settled = true;
         queue.push(message);
         queue.close();
       };
       const sink: SessionBridgeSink = {
         delta: (text) => {
-          if (!settled && text) queue.push({ type: "text_delta", delta: text });
+          if (!settled && text) {
+            queue.push({ type: "text_delta", delta: text });
+          }
         },
         tool: (name) => {
-          if (settled) return;
+          if (settled) {
+            return;
+          }
           toolCount += 1;
           queue.push({
             type: "tool_use",
@@ -590,13 +624,14 @@ export class SessionBridgeSession extends BaseSession {
             toolUseId: `${this.id}:${gen}-tool-${toolCount}`,
           });
         },
-        done: (answer) =>
+        done: (answer) => {
           settle({
             type: "result",
             sessionId: this.id,
             success: true,
             result: answer,
-          }),
+          });
+        },
         error: (code, message) => {
           if (code === "aborted") {
             settled = true;
@@ -641,7 +676,9 @@ export class SessionBridgeSession extends BaseSession {
       signal.addEventListener(
         "abort",
         () => {
-          if (!provider.isClosing) hostAbort.abort();
+          if (!provider.isClosing) {
+            hostAbort.abort();
+          }
         },
         { once: true }
       );
@@ -661,12 +698,17 @@ export class SessionBridgeSession extends BaseSession {
           sink,
           hostAbort.signal
         );
-      } catch (err) {
-        sink.error("failed", err instanceof Error ? err.message : String(err));
+      } catch (error) {
+        sink.error(
+          "failed",
+          error instanceof Error ? error.message : String(error)
+        );
       }
 
       try {
-        for await (const message of queue.drain()) yield message;
+        for await (const message of queue.drain()) {
+          yield message;
+        }
       } finally {
         signal.removeEventListener("abort", onAbort);
       }

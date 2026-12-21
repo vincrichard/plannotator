@@ -7,11 +7,8 @@
 
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 
-import {
-  computePlanDiff,
-  type PlanDiffBlock,
-  type PlanDiffStats,
-} from "../utils/plan-diff-engine";
+import { computePlanDiff } from "../utils/plan-diff-engine";
+import type { PlanDiffBlock, PlanDiffStats } from "../utils/plan-diff-engine";
 
 export interface VersionInfo {
   version: number;
@@ -159,7 +156,9 @@ export function usePlanDiff(
   // hydration — byte-identical to before this seam existed.
   const prevDocKeyRef = useRef(docKey);
   useEffect(() => {
-    if (prevDocKeyRef.current === docKey) return;
+    if (prevDocKeyRef.current === docKey) {
+      return;
+    }
 
     // Persist the outgoing document's current selection before switching, so
     // coming back to it later (even after other documents were visited in
@@ -199,7 +198,9 @@ export function usePlanDiff(
 
   // Compute diff whenever currentPlan or diffBasePlan changes
   const diffResult = useMemo(() => {
-    if (!diffBasePlan) return null;
+    if (!diffBasePlan) {
+      return null;
+    }
     return computePlanDiff(diffBasePlan, currentPlan);
   }, [currentPlan, diffBasePlan]);
 

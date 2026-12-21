@@ -69,15 +69,20 @@ export function DestinationSpotlight({
         e.key === "Control" ||
         e.key === "Alt" ||
         e.key === "Meta"
-      )
+      ) {
         return;
+      }
       onDismiss();
     };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+    };
   }, [onDismiss]);
 
-  if (!rect || typeof document === "undefined") return null;
+  if (!rect || typeof document === "undefined") {
+    return null;
+  }
 
   const kbd = (label: string) => (
     <kbd className="bg-muted border-border/60 text-foreground/70 inline-flex h-[16px] min-w-[18px] items-center justify-center rounded border border-b-[2px] px-1 font-mono text-[9px] leading-none shadow-sm">
@@ -110,7 +115,9 @@ export function DestinationSpotlight({
             aria-modal="true"
             aria-label="Review destination"
             className="border-border bg-popover pointer-events-auto max-h-full w-full overflow-y-auto rounded-xl border p-4 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+            }}
           >
             <div className="text-foreground text-base font-semibold">
               Choose where reviews go
@@ -140,7 +147,9 @@ export function DestinationSpotlight({
             top: rect.bottom + PAD + 12,
             right: Math.max(12, window.innerWidth - rect.right - PAD),
           }}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+          }}
         >
           <div className="text-foreground text-sm font-semibold">
             Where should your review go?

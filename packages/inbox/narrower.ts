@@ -22,10 +22,14 @@ export function useNarrowerThan<T extends HTMLElement = HTMLElement>(
   const focused = useRef<{ attr: string; id: string } | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const read = (width: number) => {
       const next = width > 0 ? width < min : unmeasured;
-      if (next === current.current) return;
+      if (next === current.current) {
+        return;
+      }
       const active = document.activeElement;
       focused.current = null;
       if (active instanceof HTMLElement && el.contains(active)) {
@@ -41,22 +45,28 @@ export function useNarrowerThan<T extends HTMLElement = HTMLElement>(
       setNarrower(next);
     };
     read(el.getBoundingClientRect().width);
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
     // The border box, as getBoundingClientRect reads it: contentRect leaves out
     // the column's 1px border, so a 900px column would read 899 here.
-    const observer = new ResizeObserver((entries) =>
+    const observer = new ResizeObserver((entries) => {
       read(
         entries[0]?.borderBoxSize?.[0]?.inlineSize ??
           el.getBoundingClientRect().width
-      )
-    );
+      );
+    });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [min, unmeasured]);
   useLayoutEffect(() => {
     const target = focused.current;
     focused.current = null;
-    if (!target || !ref.current) return;
+    if (!target || !ref.current) {
+      return;
+    }
     const row = [
       ...ref.current.querySelectorAll<HTMLElement>(`[${target.attr}]`),
     ].find((r) => r.getAttribute(target.attr) === target.id);

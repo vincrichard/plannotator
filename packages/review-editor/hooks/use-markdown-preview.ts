@@ -9,8 +9,8 @@ import {
   nextMarkdownView,
   parseMarkdownFileView,
   resolveMarkdownView,
-  type MarkdownFileView,
 } from "../utils/markdown-preview";
+import type { MarkdownFileView } from "../utils/markdown-preview";
 import { isTypingTarget } from "./use-review-search";
 
 export type { MarkdownFileView } from "../utils/markdown-preview";
@@ -34,9 +34,13 @@ export function readStartingMarkdownView(): MarkdownFileView {
   const remembered = parseMarkdownFileView(
     storage.getItem(MARKDOWN_VIEW_COOKIE)
   );
-  if (remembered) return remembered;
+  if (remembered) {
+    return remembered;
+  }
   const legacy = storage.getItem(LEGACY_MARKDOWN_PREVIEW_ALL_COOKIE);
-  if (legacy === null) return "source";
+  if (legacy === null) {
+    return "source";
+  }
   const migrated: MarkdownFileView = legacy === "true" ? "changes" : "source";
   writeStartingMarkdownView(migrated);
   return migrated;
@@ -160,8 +164,9 @@ export function useMarkdownPreview(options: {
   const markdownFiles = useMemo(() => {
     const map = new Map<string, DiffFile>();
     for (const file of files) {
-      if (!map.has(file.path) && isMarkdownPreviewFile(file))
+      if (!map.has(file.path) && isMarkdownPreviewFile(file)) {
         map.set(file.path, file);
+      }
     }
     return map;
   }, [files]);
@@ -169,7 +174,9 @@ export function useMarkdownPreview(options: {
   const viewOf = useCallback(
     (path: string): MarkdownFileView => {
       const file = markdownFiles.get(path);
-      if (!file) return "source";
+      if (!file) {
+        return "source";
+      }
       return resolveMarkdownView(
         overrides.get(path) ?? startingView,
         markdownViewsFor(file)
@@ -187,7 +194,9 @@ export function useMarkdownPreview(options: {
       if (path !== null && markdownFiles.has(path)) {
         const pinned = viewOfRef.current(path);
         setOverrides((current) => {
-          if (current.get(path) === pinned) return current;
+          if (current.get(path) === pinned) {
+            return current;
+          }
           const next = new Map(current);
           next.set(path, pinned);
           return next;
@@ -200,9 +209,13 @@ export function useMarkdownPreview(options: {
 
   const setOverride = useCallback(
     (path: string, view: MarkdownFileView) => {
-      if (lockReason(path)) return;
+      if (lockReason(path)) {
+        return;
+      }
       setOverrides((current) => {
-        if (current.get(path) === view) return current;
+        if (current.get(path) === view) {
+          return current;
+        }
         const next = new Map(current);
         next.set(path, view);
         return next;
@@ -213,7 +226,9 @@ export function useMarkdownPreview(options: {
 
   const choose = useCallback(
     (path: string, view: MarkdownFileView) => {
-      if (lockReason(path)) return;
+      if (lockReason(path)) {
+        return;
+      }
       setOverride(path, view);
       setStartingView(view);
       writeStartingMarkdownView(view);
@@ -235,7 +250,9 @@ export function useMarkdownPreview(options: {
   const cycle = useCallback(
     (path: string) => {
       const file = markdownFiles.get(path);
-      if (!file) return;
+      if (!file) {
+        return;
+      }
       choose(path, nextMarkdownView(viewOf(path), markdownViewsFor(file)));
     },
     [markdownFiles, viewOf, choose]
@@ -244,7 +261,9 @@ export function useMarkdownPreview(options: {
   const previewedPaths = useMemo(() => {
     const set = new Set<string>();
     for (const path of markdownFiles.keys()) {
-      if (viewOf(path) !== "source") set.add(path);
+      if (viewOf(path) !== "source") {
+        set.add(path);
+      }
     }
     return set;
   }, [markdownFiles, viewOf]);
@@ -324,11 +343,14 @@ export function useMarkdownPreviewKeys(options: {
             !enabled ||
             event.defaultPrevented ||
             isTypingKeyEvent(event)
-          )
+          ) {
             return false;
+          }
           const path =
             typeof targetPath === "function" ? targetPath() : targetPath;
-          if (!path) return false;
+          if (!path) {
+            return false;
+          }
           const file = files.find((candidate) => candidate.path === path);
           return !!file && controller.isPreviewable(file);
         },
@@ -336,10 +358,15 @@ export function useMarkdownPreviewKeys(options: {
           event.preventDefault();
           const path =
             typeof targetPath === "function" ? targetPath() : targetPath;
-          if (!path || !controller) return;
+          if (!path || !controller) {
+            return;
+          }
           const locked = controller.lockReason(path);
-          if (locked) onLocked?.(locked);
-          else controller.cycle(path);
+          if (locked) {
+            onLocked?.(locked);
+          } else {
+            controller.cycle(path);
+          }
         },
       },
     },

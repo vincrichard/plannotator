@@ -1,5 +1,5 @@
-import { realpathSync } from "fs";
-import { dirname } from "path";
+import { realpathSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { resolveUserPath } from "./resolve-file";
 
@@ -22,12 +22,18 @@ export function getAnnotateReferenceRootPaths(
 ): string[] {
   const roots: string[] = [];
   const addRoot = (root: string | null | undefined) => {
-    if (!root) return;
+    if (!root) {
+      return;
+    }
     const resolved = resolveUserPath(root);
-    if (!roots.includes(resolved)) roots.push(resolved);
+    if (!roots.includes(resolved)) {
+      roots.push(resolved);
+    }
     try {
       const real = realpathSync(resolved);
-      if (!roots.includes(real)) roots.push(real);
+      if (!roots.includes(real)) {
+        roots.push(real);
+      }
     } catch {
       /* Missing source paths still contribute their lexical parent. */
     }

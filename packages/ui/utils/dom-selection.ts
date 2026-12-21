@@ -48,7 +48,9 @@ export function getAnnotatableTextNodes(element: Element): Text[] {
 
   let node = walker.nextNode();
   while (node) {
-    if (node instanceof Text) nodes.push(node);
+    if (node instanceof Text) {
+      nodes.push(node);
+    }
     node = walker.nextNode();
   }
   return nodes;
@@ -59,7 +61,9 @@ export function getAnnotatableTextNodes(element: Element): Text[] {
  * control that must retain ownership of ordinary typing keys.
  */
 export function isDocumentKeyboardControl(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
+  if (!(target instanceof Element)) {
+    return false;
+  }
   return (
     target.matches(DOCUMENT_KEYBOARD_CONTROL_SELECTOR) ||
     target.closest(DOCUMENT_KEYBOARD_CONTROL_SELECTOR) !== null ||
@@ -77,7 +81,9 @@ export function createTextRange(element: HTMLElement): Range | null {
   const firstNode = nodes[0];
   const lastNode = nodes[nodes.length - 1];
 
-  if (!firstNode || !lastNode) return null;
+  if (!firstNode || !lastNode) {
+    return null;
+  }
 
   const range = document.createRange();
   range.setStart(firstNode, 0);

@@ -35,7 +35,7 @@ export async function deliverOpenCodePrompt(input: {
 }): Promise<void> {
   try {
     if (typeof input.client.session?.prompt !== "function") {
-      throw new Error("OpenCode session prompt API is unavailable.");
+      throw new TypeError("OpenCode session prompt API is unavailable.");
     }
     await input.client.session.prompt(input.prompt);
   } catch (error) {

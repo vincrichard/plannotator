@@ -24,15 +24,25 @@ interface VersionBrowserProps {
 }
 
 function relativeTime(timestamp: string): string {
-  if (!timestamp) return "";
+  if (!timestamp) {
+    return "";
+  }
   const now = Date.now();
   const then = new Date(timestamp).getTime();
   const diff = now - then;
 
-  if (diff < 60_000) return "just now";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-  if (diff < 604_800_000) return `${Math.floor(diff / 86_400_000)}d ago`;
+  if (diff < 60_000) {
+    return "just now";
+  }
+  if (diff < 3_600_000) {
+    return `${Math.floor(diff / 60_000)}m ago`;
+  }
+  if (diff < 86_400_000) {
+    return `${Math.floor(diff / 3_600_000)}h ago`;
+  }
+  if (diff < 604_800_000) {
+    return `${Math.floor(diff / 86_400_000)}d ago`;
+  }
   return new Date(timestamp).toLocaleDateString();
 }
 
@@ -65,7 +75,7 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
   }
 
   const currentVersion = versionInfo.version;
-  const totalVersions = versionInfo.totalVersions;
+  const { totalVersions } = versionInfo;
 
   return (
     <div className="p-3">
@@ -110,7 +120,9 @@ export const VersionBrowser: React.FC<VersionBrowserProps> = ({
                   return (
                     <button
                       key={v.version}
-                      onClick={() => onSelectBaseVersion(v.version)}
+                      onClick={() => {
+                        onSelectBaseVersion(v.version);
+                      }}
                       className={`w-full rounded px-2 py-1.5 text-left text-xs transition-colors ${
                         isSelected
                           ? "bg-primary/10 text-primary border-primary/30 border"

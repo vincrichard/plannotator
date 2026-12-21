@@ -33,13 +33,15 @@ export function htmlAssetContext(
 ): { root: string; basePath: string; docDir: string | null } {
   const directory = dirname(resolvePath(htmlFilePath));
   const ownFolder = { root: directory, basePath: "", docDir: null };
-  if (!folderPath || !isWithinDirectory(htmlFilePath, folderPath))
+  if (!folderPath || !isWithinDirectory(htmlFilePath, folderPath)) {
     return ownFolder;
+  }
   const root = realpathSync(folderPath);
   const documentDirectory = dirname(realpathSync(htmlFilePath));
   const basePath = relative(root, documentDirectory).split(sep).join("/");
-  if (basePath.split("/").some((segment) => segment.startsWith(".")))
+  if (basePath.split("/").some((segment) => segment.startsWith("."))) {
     return ownFolder;
+  }
   return { root, basePath, docDir: documentDirectory };
 }
 
@@ -57,7 +59,9 @@ export function folderSessionAssetAllowed(
   docDir: string,
   assetPath: string
 ): boolean {
-  if (isWithinDirectory(resolvePath(root, assetPath), docDir)) return true;
+  if (isWithinDirectory(resolvePath(root, assetPath), docDir)) {
+    return true;
+  }
   return !htmlAssetPathRefused(root, assetPath, refusesHiddenHtmlAssetPath);
 }
 
@@ -72,7 +76,9 @@ export function htmlAssetPathRefused(
   assetPath: string,
   refuse: (relativePath: string) => boolean
 ): boolean {
-  if (refuse(assetPath)) return true;
+  if (refuse(assetPath)) {
+    return true;
+  }
   let real = resolvePath(root, assetPath);
   let realRoot = resolvePath(root);
   try {
@@ -89,7 +95,9 @@ export function inlineHtmlLocalAssets(
   htmlFilePath: string,
   folderPath?: string
 ): string {
-  if (/^https?:\/\//i.test(htmlFilePath)) return html;
+  if (/^https?:\/\//i.test(htmlFilePath)) {
+    return html;
+  }
 
   try {
     const { root, basePath, docDir } = htmlAssetContext(
@@ -101,16 +109,25 @@ export function inlineHtmlLocalAssets(
     const dataUrlFor = (assetPath: string): string | null => {
       try {
         const contentType = htmlAssetContentType(assetPath);
-        if (!contentType) return null;
+        if (!contentType) {
+          return null;
+        }
 
         const resolved = resolvePath(root, assetPath);
-        if (!isWithinDirectory(resolved, root)) return null;
-        if (docDir && !folderSessionAssetAllowed(root, docDir, assetPath))
+        if (!isWithinDirectory(resolved, root)) {
           return null;
-        if (!existsSync(resolved)) return null;
+        }
+        if (docDir && !folderSessionAssetAllowed(root, docDir, assetPath)) {
+          return null;
+        }
+        if (!existsSync(resolved)) {
+          return null;
+        }
 
         const stat = statSync(resolved);
-        if (!stat.isFile() || stat.size > MAX_HTML_ASSET_BYTES) return null;
+        if (!stat.isFile() || stat.size > MAX_HTML_ASSET_BYTES) {
+          return null;
+        }
 
         let bytes = readFileSync(resolved);
         if (contentType.startsWith("text/css") && !activeCss.has(assetPath)) {
@@ -128,7 +145,7 @@ export function inlineHtmlLocalAssets(
           }
         }
 
-        return `data:${contentType.replace(/;\s*/g, ";")};base64,${Buffer.from(bytes).toString("base64")}`;
+        return `data:${contentType.replaceAll(/;\s*/g, ";")};base64,${Buffer.from(bytes).toString("base64")}`;
       } catch {
         return null;
       }
@@ -218,7 +235,9 @@ export function resolveOpenInTarget(
   // duplicate-basename trap of resolving only against roots[0].
   for (const root of roots) {
     const abs = resolvePath(root, filePath);
-    if (isWithinDirectory(abs, root)) return abs;
+    if (isWithinDirectory(abs, root)) {
+      return abs;
+    }
   }
   return null;
 }

@@ -8,8 +8,8 @@ import {
   semanticDiffCacheKey,
   semanticDiffFileExtsFromSearchParams,
   SemanticDiffResponseCache,
-  type SemanticDiffRuntime,
 } from "./semantic-diff";
+import type { SemanticDiffRuntime } from "./semantic-diff";
 import type { SemanticDiffResponse } from "./semantic-diff-types";
 
 interface MockCommand {
@@ -29,9 +29,9 @@ function makeRuntime(
     platform?: NodeJS.Platform;
   } = {}
 ): SemanticDiffRuntime & {
-  calls: Array<{ command: string; args: string[]; input?: string }>;
+  calls: { command: string; args: string[]; input?: string }[];
 } {
-  const calls: Array<{ command: string; args: string[]; input?: string }> = [];
+  const calls: { command: string; args: string[]; input?: string }[] = [];
   const files = new Set(options.files ?? []);
   const commands = options.commands ?? {};
 
@@ -48,13 +48,14 @@ function makeRuntime(
     async runCommand(command, args, runOptions) {
       calls.push({ command, args, input: runOptions?.input });
       const mock = commands[command];
-      if (!mock)
+      if (!mock) {
         return {
           stdout: "",
           stderr: "not found",
           exitCode: 1,
           error: "not found",
         };
+      }
       if (args.includes("--version")) {
         return {
           stdout: mock.version ?? "",

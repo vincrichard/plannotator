@@ -8,8 +8,8 @@ import {
   modelLabel,
   modelSelectOptions,
   PI_THINKING_LEVELS,
-  type CatalogModel,
 } from "@plannotator/core/model-catalog";
+import type { CatalogModel } from "@plannotator/core/model-catalog";
 import {
   Bot,
   Play,
@@ -39,10 +39,8 @@ import type {
   AgentMode,
   ReviewEngine,
 } from "../hooks/use-agent-settings";
-import {
-  useModelCatalogs,
-  type ModelCatalogs,
-} from "../hooks/use-model-catalogs";
+import { useModelCatalogs } from "../hooks/use-model-catalogs";
+import type { ModelCatalogs } from "../hooks/use-model-catalogs";
 import { cn } from "../lib/utils";
 import type { AgentJobInfo, AgentCapabilities } from "../types";
 import {
@@ -81,26 +79,26 @@ export function modelSupportsFast(
 // capability; the component prefers that and only falls back to this when the
 // server reports no models (e.g. unauthenticated CLI). Used by formatModel for
 // job-card labels where the live list isn't threaded.
-const CURSOR_MODELS: Array<{ value: string; label: string }> = [
+const CURSOR_MODELS: { value: string; label: string }[] = [
   { value: "auto", label: "Auto" },
 ];
 
 // Fallback OpenCode model catalog. The real list is discovered server-side via
 // `opencode models` and delivered on the opencode capability; empty value means
 // "use OpenCode's configured default".
-const OPENCODE_MODELS: Array<{ value: string; label: string }> = [
+const OPENCODE_MODELS: { value: string; label: string }[] = [
   { value: "", label: "Default" },
 ];
 
 // Fallback Pi model catalog. The real list is discovered server-side and
 // delivered on the pi capability; empty value means "use Pi's own default".
-const PI_MODELS: Array<{ value: string; label: string }> = [
+const PI_MODELS: { value: string; label: string }[] = [
   { value: "", label: "Default" },
 ];
 
 // Fallback Copilot model catalog. The real list is discovered server-side via
 // `copilot help config`; empty value means "let Copilot pick".
-const COPILOT_MODELS: Array<{ value: string; label: string }> = [
+const COPILOT_MODELS: { value: string; label: string }[] = [
   { value: "", label: "Default" },
 ];
 
@@ -113,7 +111,7 @@ const PI_THINKING_SHORT_LABELS: Record<string, string> = {
   minimal: "Min",
   medium: "Med",
 };
-export const PI_THINKING: Array<{ value: string; label: string }> =
+export const PI_THINKING: { value: string; label: string }[] =
   PI_THINKING_LEVELS.filter((level) => level !== "max").map((level) => ({
     value: level,
     label: PI_THINKING_SHORT_LABELS[level] ?? EFFORT_LABELS[level] ?? level,
@@ -165,7 +163,7 @@ interface AgentsTabProps {
   ) => AgentLaunchResult | Promise<AgentLaunchResult>;
   onKillJob: (id: string) => void;
   onKillAll: () => void;
-  externalAnnotations: Array<{ source?: string }>;
+  externalAnnotations: { source?: string }[];
   onOpenJobDetail?: (jobId: string) => void;
   onOpenGuide?: (jobId: string) => void;
   /** Whether the current diff has any files a guide could reference — mirrors
@@ -191,7 +189,9 @@ interface AgentsTabProps {
 
 export function formatDuration(ms: number): string {
   const seconds = Math.floor(ms / 1000);
-  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
   return `${minutes}m ${remainingSeconds}s`;
@@ -200,8 +200,12 @@ export function formatDuration(ms: number): string {
 export function ElapsedTime({ startedAt }: { startedAt: number }) {
   const [, setTick] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => setTick((t) => t + 1), 1000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      setTick((t) => t + 1);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
   }, []);
   return <>{formatDuration(Date.now() - startedAt)}</>;
 }
@@ -247,7 +251,7 @@ function StatusSquare({ status }: { status: AgentJobInfo["status"] }) {
 
 // Lookup a human label from the catalogs; fall back to the raw id.
 function catalogLabel(
-  list: Array<{ value: string; label: string }>,
+  list: { value: string; label: string }[],
   value: string
 ): string {
   return list.find((o) => o.value === value)?.label ?? value;
@@ -267,17 +271,31 @@ function formatModel(
     modelLabel([...catalogs.claude.models, ...CLAUDE_FALLBACK_MODELS], model);
   const codexLabel = () =>
     modelLabel([...catalogs.codex.models, ...CODEX_FALLBACK_MODELS], model);
-  if (provider === "cursor") return catalogLabel(CURSOR_MODELS, model);
-  if (provider === "opencode") return model ? model : "Default";
-  if (provider === "pi") return model || "Default";
-  if (provider === "copilot") return model || "Default";
-  if (provider === "codex" || engine === "codex") return codexLabel();
-  if ((provider === "tour" || provider === "guide") && engine === "claude")
+  if (provider === "cursor") {
+    return catalogLabel(CURSOR_MODELS, model);
+  }
+  if (provider === "opencode") {
+    return model ? model : "Default";
+  }
+  if (provider === "pi") {
+    return model || "Default";
+  }
+  if (provider === "copilot") {
+    return model || "Default";
+  }
+  if (provider === "codex" || engine === "codex") {
+    return codexLabel();
+  }
+  if ((provider === "tour" || provider === "guide") && engine === "claude") {
     return claudeLabel();
+  }
   if (provider === "tour" || provider === "guide") {
-    if (engine === "cursor") return catalogLabel(CURSOR_MODELS, model);
-    if (engine === "opencode" || engine === "pi" || engine === "copilot")
+    if (engine === "cursor") {
+      return catalogLabel(CURSOR_MODELS, model);
+    }
+    if (engine === "opencode" || engine === "pi" || engine === "copilot") {
       return model || "Default";
+    }
   }
   return claudeLabel();
 }
@@ -316,10 +334,14 @@ function AddReviewDialog({
     fetch("/api/agents/skills")
       .then((r) => r.json())
       .then((d) => {
-        if (alive) setSkills(Array.isArray(d.skills) ? d.skills : []);
+        if (alive) {
+          setSkills(Array.isArray(d.skills) ? d.skills : []);
+        }
       })
       .catch(() => {
-        if (alive) setSkills([]);
+        if (alive) {
+          setSkills([]);
+        }
       });
     return () => {
       alive = false;
@@ -347,8 +369,10 @@ function AddReviewDialog({
         throw new Error(d.error ?? "Could not add review.");
       }
       onEnabled(name);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not add review.");
+    } catch (error_) {
+      setError(
+        error_ instanceof Error ? error_.message : "Could not add review."
+      );
       setBusy(null);
     }
   };
@@ -380,7 +404,9 @@ function AddReviewDialog({
             <input
               autoFocus
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+              }}
               placeholder="Filter your skills"
               className="text-foreground/90 placeholder:text-muted-foreground/40 min-w-0 flex-1 bg-transparent text-[12px] outline-none"
             />
@@ -465,7 +491,9 @@ function JobCard({
       )}
       onClick={
         onViewDetails
-          ? () => onViewDetails()
+          ? () => {
+              onViewDetails();
+            }
           : isTerminal
             ? onToggle
             : undefined
@@ -526,7 +554,7 @@ function JobCard({
               <>
                 <span className="text-muted-foreground/30">·</span>
                 <span className="tabular-nums">
-                  {annotationCount} finding{annotationCount !== 1 ? "s" : ""}
+                  {annotationCount} finding{annotationCount === 1 ? "" : "s"}
                 </span>
               </>
             )}
@@ -716,13 +744,15 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
         : guideEngine;
   const loadCatalog = catalogs.load;
   useEffect(() => {
-    if (!forkGuide) loadCatalog(activeEngine);
+    if (!forkGuide) {
+      loadCatalog(activeEngine);
+    }
   }, [loadCatalog, activeEngine, forkGuide]);
 
   // Review profiles (built-in default plus the user's enabled skills). Loaded
   // from the discovery endpoint and refreshed after a skill is added.
   const [reviewProfiles, setReviewProfiles] = useState<
-    Array<{ id: string; label: string; default?: boolean }>
+    { id: string; label: string; default?: boolean }[]
   >([{ id: "builtin:default", label: "Default", default: true }]);
   // Until the list has loaded we can't tell a saved custom pick from a removed
   // one, so a launch in that window would silently fall back to Default. Gate
@@ -734,11 +764,14 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     fetch("/api/agents/review-profiles")
       .then((r) => r.json())
       .then((d) => {
-        if (Array.isArray(d.profiles) && d.profiles.length > 0)
+        if (Array.isArray(d.profiles) && d.profiles.length > 0) {
           setReviewProfiles(d.profiles);
+        }
       })
       .catch(() => {})
-      .finally(() => setProfilesLoaded(true));
+      .finally(() => {
+        setProfilesLoaded(true);
+      });
   }, []);
 
   useEffect(() => {
@@ -772,7 +805,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   // Cursor's model catalog is account-specific and discovered server-side, so
   // prefer the live list from the capability; fall back to `auto`-only when the
   // server reports none (e.g. unauthenticated CLI).
-  const cursorModels = useMemo<Array<{ value: string; label: string }>>(() => {
+  const cursorModels = useMemo<{ value: string; label: string }[]>(() => {
     const discovered =
       capabilities?.providers.find((p) => p.id === "cursor")?.models ?? [];
     const opts = discovered.map((m) => ({ value: m.id, label: m.label }));
@@ -781,9 +814,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
 
   // OpenCode models discovered server-side via `opencode models`; prepend the
   // "Default" option so the user can leave the model to OpenCode's config.
-  const opencodeModels = useMemo<
-    Array<{ value: string; label: string }>
-  >(() => {
+  const opencodeModels = useMemo<{ value: string; label: string }[]>(() => {
     const discovered =
       capabilities?.providers.find((p) => p.id === "opencode")?.models ?? [];
     const opts = discovered.map((m) => ({ value: m.id, label: m.label }));
@@ -792,7 +823,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
 
   // Pi models discovered server-side; prepend the "Default" option so the user
   // can leave the model to Pi's own default (same convention as OpenCode).
-  const piModels = useMemo<Array<{ value: string; label: string }>>(() => {
+  const piModels = useMemo<{ value: string; label: string }[]>(() => {
     const discovered =
       capabilities?.providers.find((p) => p.id === "pi")?.models ?? [];
     const opts = discovered.map((m) => ({ value: m.id, label: m.label }));
@@ -801,7 +832,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
 
   // Copilot models discovered server-side via `copilot help config`; prepend
   // the "Default" option so the user can leave the model to Copilot's own pick.
-  const copilotModels = useMemo<Array<{ value: string; label: string }>>(() => {
+  const copilotModels = useMemo<{ value: string; label: string }[]>(() => {
     const discovered =
       capabilities?.providers.find((p) => p.id === "copilot")?.models ?? [];
     const opts = discovered.map((m) => ({ value: m.id, label: m.label }));
@@ -811,18 +842,30 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   // Tour engines (narrow union). Cursor is NOT included here — it is review-only.
   const availableEngines = useMemo<AgentEngine[]>(() => {
     const engines: AgentEngine[] = [];
-    if (claudeAvailable) engines.push("claude");
-    if (codexAvailable) engines.push("codex");
+    if (claudeAvailable) {
+      engines.push("claude");
+    }
+    if (codexAvailable) {
+      engines.push("codex");
+    }
     return engines;
   }, [claudeAvailable, codexAvailable]);
 
   // Review engines (wide union) = tour engines + cursor/opencode when available.
   const availableReviewEngines = useMemo<ReviewEngine[]>(() => {
     const engines: ReviewEngine[] = [...availableEngines];
-    if (cursorAvailable) engines.push("cursor");
-    if (opencodeAvailable) engines.push("opencode");
-    if (piAvailable) engines.push("pi");
-    if (copilotAvailable) engines.push("copilot");
+    if (cursorAvailable) {
+      engines.push("cursor");
+    }
+    if (opencodeAvailable) {
+      engines.push("opencode");
+    }
+    if (piAvailable) {
+      engines.push("pi");
+    }
+    if (copilotAvailable) {
+      engines.push("copilot");
+    }
     return engines;
   }, [
     availableEngines,
@@ -834,14 +877,23 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
 
   const availableModes = useMemo<AgentMode[]>(() => {
     const modes: AgentMode[] = [];
-    if (availableReviewEngines.length > 0) modes.push("review");
-    if (tourAvailable && availableEngines.length > 0) modes.push("tour");
+    if (availableReviewEngines.length > 0) {
+      modes.push("review");
+    }
+    if (tourAvailable && availableEngines.length > 0) {
+      modes.push("tour");
+    }
     // Guide runs on the wide union — marker engines generate guides too.
     // Also gated on guideLaunchable: a guide organizes changed files into
     // chapters, so it has nothing to do against a diff with no files (same
     // gate the review-editor header applies to the "Guide" badge/shortcut).
-    if (guideAvailable && availableReviewEngines.length > 0 && guideLaunchable)
+    if (
+      guideAvailable &&
+      availableReviewEngines.length > 0 &&
+      guideLaunchable
+    ) {
       modes.push("guide");
+    }
     return modes;
   }, [
     availableReviewEngines.length,
@@ -870,7 +922,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   // Reconcile mode + engine choices against live capabilities. Runs when
   // capabilities change or the stored selection becomes invalid.
   useEffect(() => {
-    if (!capabilities || availableModes.length === 0) return;
+    if (!capabilities || availableModes.length === 0) {
+      return;
+    }
     if (!selectedMode || !availableModes.includes(selectedMode)) {
       setSelectedMode(availableModes[0]);
     }
@@ -909,7 +963,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     // Only once the engine is actually available — before capabilities load,
     // cursorModels is just the fallback, and reconciling here would wipe a valid
     // saved model before the live catalog arrives.
-    if (!cursorAvailable) return;
+    if (!cursorAvailable) {
+      return;
+    }
     if (!cursorModels.some((m) => m.value === cursorModel)) {
       setCursorModel(cursorModels[0]?.value ?? "auto");
     }
@@ -925,7 +981,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     setGuideCursorModel,
   ]);
   useEffect(() => {
-    if (!opencodeAvailable) return;
+    if (!opencodeAvailable) {
+      return;
+    }
     if (!opencodeModels.some((m) => m.value === opencodeModel)) {
       setOpencodeModel(opencodeModels[0]?.value ?? "");
     }
@@ -941,7 +999,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     setGuideOpencodeModel,
   ]);
   useEffect(() => {
-    if (!piAvailable) return;
+    if (!piAvailable) {
+      return;
+    }
     if (!piModels.some((m) => m.value === piModel)) {
       setPiModel(piModels[0]?.value ?? "");
     }
@@ -957,7 +1017,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     setGuidePiModel,
   ]);
   useEffect(() => {
-    if (!copilotAvailable) return;
+    if (!copilotAvailable) {
+      return;
+    }
     if (!copilotModels.some((m) => m.value === copilotModel)) {
       setCopilotModel(copilotModels[0]?.value ?? "");
     }
@@ -985,14 +1047,18 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   }, [externalAnnotations]);
 
   // Sort: running first, then by startedAt descending
-  const sortedJobs = useMemo(() => {
-    return [...jobs].sort((a, b) => {
-      const aRunning = !isTerminalStatus(a.status);
-      const bRunning = !isTerminalStatus(b.status);
-      if (aRunning !== bRunning) return aRunning ? -1 : 1;
-      return b.startedAt - a.startedAt;
-    });
-  }, [jobs]);
+  const sortedJobs = useMemo(
+    () =>
+      [...jobs].sort((a, b) => {
+        const aRunning = !isTerminalStatus(a.status);
+        const bRunning = !isTerminalStatus(b.status);
+        if (aRunning !== bRunning) {
+          return aRunning ? -1 : 1;
+        }
+        return b.startedAt - a.startedAt;
+      }),
+    [jobs]
+  );
 
   const runningCount = useMemo(
     () => jobs.filter((j) => !isTerminalStatus(j.status)).length,
@@ -1013,9 +1079,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     // Carry the chosen review only when it is a custom one. Absent → the server
     // resolves to the built-in default.
     const review =
-      effectiveReviewProfileId !== "builtin:default"
-        ? { reviewProfileId: effectiveReviewProfileId }
-        : {};
+      effectiveReviewProfileId === "builtin:default"
+        ? {}
+        : { reviewProfileId: effectiveReviewProfileId };
     if (engine === "claude") {
       return {
         provider: "claude",
@@ -1169,7 +1235,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
           : false;
 
   const handleLaunch = async () => {
-    if (!canLaunch || launchingRef.current) return;
+    if (!canLaunch || launchingRef.current) {
+      return;
+    }
     const params =
       selectedMode === "review"
         ? buildReviewLaunch(reviewEngine)
@@ -1235,7 +1303,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
                 <button
                   key={engine}
                   type="button"
-                  onClick={() => onChange(engine)}
+                  onClick={() => {
+                    onChange(engine);
+                  }}
                   title={labelMap[engine]}
                   aria-label={labelMap[engine]}
                   aria-pressed={selected}
@@ -1301,7 +1371,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
     onChange: (value: string) => void
   ) => {
     const options = effortSelectOptions(models, model);
-    if (options.length === 0) return null;
+    if (options.length === 0) {
+      return null;
+    }
     return (
       <ConfigRow label={label} stacked>
         <SegmentedPicker options={options} value={value} onChange={onChange} />
@@ -1313,7 +1385,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   // a single model picker driven by their live (or fallback) catalog.
   const renderMarkerEngineConfig = (
     model: string,
-    models: Array<{ value: string; label: string }>,
+    models: { value: string; label: string }[],
     setModel: (value: string) => void
   ) => (
     <>
@@ -1349,7 +1421,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
               <SelectMenu
                 value={selectedMode ?? ""}
                 options={modeOptions}
-                onChange={(next) => setSelectedMode(next as AgentMode)}
+                onChange={(next) => {
+                  setSelectedMode(next as AgentMode);
+                }}
                 icon={
                   <Bot
                     className="text-muted-foreground/50 shrink-0"
@@ -1387,7 +1461,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
                     onChange={setReviewProfileId}
                     footerAction={{
                       label: "Add new review",
-                      onClick: () => setAddReviewOpen(true),
+                      onClick: () => {
+                        setAddReviewOpen(true);
+                      },
                     }}
                   />
                 </ConfigRow>
@@ -1520,7 +1596,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
 
             {forkGuide && (
               <p className="text-muted-foreground text-xs">
-                Uses a fork of your {REVIEW_ENGINE_LABEL[guideForkProvider!]}{" "}
+                Uses a fork of your {REVIEW_ENGINE_LABEL[guideForkProvider]}{" "}
                 session with its conversation context.
               </p>
             )}
@@ -1658,17 +1734,25 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
               job={job}
               catalogs={catalogs}
               annotationCount={annotationCounts.get(job.source) ?? 0}
-              onKill={() => onKillJob(job.id)}
+              onKill={() => {
+                onKillJob(job.id);
+              }}
               expanded={expandedJobId === job.id}
-              onToggle={() =>
-                setExpandedJobId(expandedJobId === job.id ? null : job.id)
-              }
+              onToggle={() => {
+                setExpandedJobId(expandedJobId === job.id ? null : job.id);
+              }}
               onViewDetails={
-                onOpenJobDetail ? () => onOpenJobDetail(job.id) : undefined
+                onOpenJobDetail
+                  ? () => {
+                      onOpenJobDetail(job.id);
+                    }
+                  : undefined
               }
               onOpenGuide={
                 onOpenGuide && (canOpenGuideJob?.(job) ?? true)
-                  ? () => onOpenGuide(job.id)
+                  ? () => {
+                      onOpenGuide(job.id);
+                    }
                   : undefined
               }
             />
@@ -1691,7 +1775,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
 
       {addReviewOpen && (
         <AddReviewDialog
-          onClose={() => setAddReviewOpen(false)}
+          onClose={() => {
+            setAddReviewOpen(false);
+          }}
           onEnabled={(name) => {
             const id = `skill:${name}`;
             // Add optimistically so the dropdown can select it immediately; the

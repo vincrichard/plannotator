@@ -1,7 +1,5 @@
-import {
-  CALL_FLOW_CORE_LANGUAGE_ID,
-  type CallFlowLanguageId,
-} from "@plannotator/shared/call-flow-languages";
+import { CALL_FLOW_CORE_LANGUAGE_ID } from "@plannotator/shared/call-flow-languages";
+import type { CallFlowLanguageId } from "@plannotator/shared/call-flow-languages";
 import type { CallFlowAdvert } from "@plannotator/shared/call-flow-types";
 import { useEffect, useRef } from "react";
 
@@ -24,7 +22,9 @@ export function useCallFlowAutoInstall(
   const attempted = useRef<Set<CallFlowLanguageId>>(new Set());
 
   useEffect(() => {
-    if (!enabled || !consentAcknowledged) return;
+    if (!enabled || !consentAcknowledged) {
+      return;
+    }
 
     // The server executes a multi-target flight in order. If an optional pack
     // fails, every target after currentLanguageId was queued but never
@@ -41,7 +41,7 @@ export function useCallFlowAutoInstall(
       const failedIndex = install.status.languageIds.indexOf(
         install.status.currentLanguageId
       );
-      if (failedIndex >= 0) {
+      if (failedIndex !== -1) {
         for (const languageId of install.status.languageIds.slice(
           failedIndex + 1
         )) {
@@ -62,9 +62,13 @@ export function useCallFlowAutoInstall(
     const nextTargets = advert.installPlan.languageIds.filter(
       (languageId) => !attempted.current.has(languageId)
     );
-    if (nextTargets.length === 0) return;
+    if (nextTargets.length === 0) {
+      return;
+    }
 
-    for (const languageId of nextTargets) attempted.current.add(languageId);
+    for (const languageId of nextTargets) {
+      attempted.current.add(languageId);
+    }
     install.start(nextTargets);
   }, [
     advert.enabled,

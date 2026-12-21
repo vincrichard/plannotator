@@ -15,8 +15,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import { InlineMarkdown } from "./inline-markdown";
@@ -24,12 +23,14 @@ import { InlineMarkdown } from "./inline-markdown";
 const hasDom = typeof document !== "undefined";
 
 afterEach(() => {
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 async function render(element: React.ReactElement): Promise<HTMLElement> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const root = createRoot(host);
   await act(async () => {
     root.render(element);

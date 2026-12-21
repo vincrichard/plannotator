@@ -35,9 +35,10 @@ export function resolveAnnotateDecisionAction(
   ctx: { gate: boolean }
 ): AnnotateDecisionRoute {
   switch (id) {
-    case "primary":
+    case "primary": {
       return { kind: "primary" };
-    case "note-with-approval":
+    }
+    case "note-with-approval": {
       // Gate: the note rides the approval body (/api/approve). The non-gate
       // arm is UNREACHABLE from the spec since the empty-menu collapse
       // (maintainer ruling: the non-gate menu's one composer is
@@ -48,16 +49,20 @@ export function resolveAnnotateDecisionAction(
       return ctx.gate
         ? { kind: "note", route: "approve", approvalFraming: false }
         : { kind: "note", route: "feedback", approvalFraming: false };
+    }
     case "request-changes":
-    case "note-with-feedback":
+    case "note-with-feedback": {
       // The two differ only by state (empty vs feedback), never by transport.
       return { kind: "note", route: "feedback", approvalFraming: false };
-    case "approve-with-notes":
+    }
+    case "approve-with-notes": {
       return { kind: "approve-with-notes" };
-    case "discard-and-finish":
+    }
+    case "discard-and-finish": {
       return ctx.gate
         ? { kind: "discard", route: "approve" }
         : { kind: "discard", route: "feedback" };
+    }
   }
 }
 
@@ -76,14 +81,18 @@ export function compactRowIdForDecisionItem(
 > {
   switch (id) {
     case "note-with-approval":
-    case "note-with-feedback":
+    case "note-with-feedback": {
       return "note";
-    case "request-changes":
+    }
+    case "request-changes": {
       return "feedback";
-    case "approve-with-notes":
+    }
+    case "approve-with-notes": {
       return "approve";
-    case "discard-and-finish":
+    }
+    case "discard-and-finish": {
       return "discard-finish";
+    }
   }
 }
 

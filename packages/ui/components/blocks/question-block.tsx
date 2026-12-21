@@ -4,10 +4,12 @@ import {
   isQuestionAnswerEmpty,
   questionStatus,
   recommendedQuestionAnswer,
-  type IndexedQuestion,
-  type ParsedQuestion,
-  type QuestionAnswer,
-  type QuestionStatus,
+} from "@plannotator/core/question-block";
+import type {
+  IndexedQuestion,
+  ParsedQuestion,
+  QuestionAnswer,
+  QuestionStatus,
 } from "@plannotator/core/question-block";
 import React, { useId, useMemo, useRef, useState } from "react";
 
@@ -55,9 +57,9 @@ const DRAG_THRESHOLD_TOUCH = 10;
 const DOUBLE_CLICK_REVERT_MS = 800;
 
 const now = (): number =>
-  typeof performance !== "undefined" ? performance.now() : Date.now();
+  typeof performance === "undefined" ? Date.now() : performance.now();
 
-const cx = (...parts: Array<string | false | null | undefined>) =>
+const cx = (...parts: (string | false | null | undefined)[]) =>
   parts.filter(Boolean).join(" ");
 
 /** The box every pill in the eyebrow shares (the status tags, the decision
@@ -304,13 +306,16 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
   // A draft edited back to the saved answer is dropped, so a later host
   // update to `answer` shows instead of a stale copy.
   const onAnswer = onSaveAnswer
-    ? (_blockId: string, next: QuestionAnswer | null) =>
-        setDraft(sameAnswer(next, savedAnswer) ? null : { answer: next })
+    ? (_blockId: string, next: QuestionAnswer | null) => {
+        setDraft(sameAnswer(next, savedAnswer) ? null : { answer: next });
+      }
     : onLiveAnswer;
   const readOnly = !onAnswer;
 
   const save = () => {
-    if (!onSaveAnswer || !draft || saving) return;
+    if (!onSaveAnswer || !draft || saving) {
+      return;
+    }
     const next =
       draft.answer && !isQuestionAnswerEmpty(draft.answer)
         ? draft.answer
@@ -326,7 +331,9 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
           setDraft((current) => (current === submitted ? null : current));
         },
         // A failed save keeps the draft; the host reports the error.
-        () => setSaving(false)
+        () => {
+          setSaving(false);
+        }
       );
     } else {
       setDraft(null);
@@ -339,7 +346,7 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
   const hostFooter = renderFooter?.(indexed, savedAnswer);
   const hasHostFooter =
     hostFooter !== null && hostFooter !== undefined && hostFooter !== false;
-  const uid = useId().replace(/:/g, "");
+  const uid = useId().replaceAll(":", "");
   const promptId = `q-prompt-${uid}`;
   const contextId = `q-context-${uid}`;
   const suggestId = `q-suggest-${uid}`;
@@ -387,7 +394,9 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
   const base = answer ?? emptyQuestionAnswer(indexed);
 
   const commit = (next: QuestionAnswer) => {
-    if (!onAnswer) return;
+    if (!onAnswer) {
+      return;
+    }
     onAnswer(blockId, isQuestionAnswerEmpty(next) ? null : next, question.key);
   };
 
@@ -441,13 +450,19 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
 
   const acceptRecommended = () => {
     const next = recommendedQuestionAnswer(indexed, base);
-    if (next) commit(next);
+    if (next) {
+      commit(next);
+    }
   };
 
   const toggleNote = () => {
     const opening = !noteOpen;
     setNotePinned(opening);
-    if (opening) requestAnimationFrame(() => noteRef.current?.focus());
+    if (opening) {
+      requestAnimationFrame(() => {
+        noteRef.current?.focus();
+      });
+    }
   };
 
   // Drag-vs-pick guard. A native <label> forwards its click to the input, so
@@ -463,7 +478,9 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
   const onRowClick = (event: React.MouseEvent, label: string) => {
     const press = pressRef.current;
     pressRef.current = null;
-    if (event.target instanceof HTMLInputElement) return;
+    if (event.target instanceof HTMLInputElement) {
+      return;
+    }
     // A double-click selects a word to annotate, never picks: the second
     // click is cancelled, and the pick the first click made (if any, on this
     // choice, just now) is taken back.
@@ -477,7 +494,7 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
         last.label === label &&
         now() - last.at <= DOUBLE_CLICK_REVERT_MS
       ) {
-        const before = last.before;
+        const { before } = last;
         onAnswer(
           blockId,
           before && !isQuestionAnswerEmpty(before) ? before : null,
@@ -491,12 +508,14 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
       !!press &&
       Math.hypot(event.clientX - press.x, event.clientY - press.y) > limit;
     const selection =
-      typeof window !== "undefined" ? window.getSelection() : null;
+      typeof window === "undefined" ? null : window.getSelection();
     const selecting =
       !!selection &&
       !selection.isCollapsed &&
       selection.toString().trim() !== "";
-    if (moved || selecting) event.preventDefault();
+    if (moved || selecting) {
+      event.preventDefault();
+    }
   };
 
   const eyebrow =
@@ -630,9 +649,9 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
                       aria-pressed={recordingOn}
                       aria-label="Record as a decision"
                       title="Record as a decision"
-                      onClick={() =>
-                        onToggleDecisionRecording!(question.key, !recordingOn)
-                      }
+                      onClick={() => {
+                        onToggleDecisionRecording!(question.key, !recordingOn);
+                      }}
                       className="focus-visible:ring-primary relative inline-flex cursor-pointer items-center rounded pr-0.5 pl-1.5 before:absolute before:-inset-1.5 before:content-[''] focus-visible:ring-2 focus-visible:outline-none"
                       data-question-decision-toggle=""
                     >
@@ -646,9 +665,9 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
                   <button
                     type="button"
                     aria-haspopup="dialog"
-                    onClick={(event) =>
-                      onOpenDecision!(question.key, event.currentTarget)
-                    }
+                    onClick={(event) => {
+                      onOpenDecision!(question.key, event.currentTarget);
+                    }}
                     className="focus-visible:ring-primary relative cursor-pointer rounded pr-1.5 pl-0.5 underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
                     data-question-decision-open=""
                   >
@@ -663,9 +682,9 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
                 <button
                   type="button"
                   aria-pressed={recordingOn}
-                  onClick={() =>
-                    onToggleDecisionRecording!(question.key, !recordingOn)
-                  }
+                  onClick={() => {
+                    onToggleDecisionRecording!(question.key, !recordingOn);
+                  }}
                   className={cx(
                     PILL,
                     "cursor-pointer border-transparent bg-primary/15 text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -781,7 +800,9 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
             aria-labelledby={promptId}
             placeholder={readOnly ? "" : "Type your answer…"}
             value={answer?.text ?? ""}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+            }}
             disabled={readOnly}
           />
         </>
@@ -807,13 +828,17 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
                   )}
                   data-question-option=""
                   onPointerDown={onRowPointerDown}
-                  onClickCapture={(event) => onRowClick(event, choice.label)}
+                  onClickCapture={(event) => {
+                    onRowClick(event, choice.label);
+                  }}
                 >
                   <input
                     type={inputType}
                     name={groupName}
                     checked={checked}
-                    onChange={(e) => pick(choice.label, e.target.checked)}
+                    onChange={(e) => {
+                      pick(choice.label, e.target.checked);
+                    }}
                     className="accent-primary mt-[3px] h-[15px] w-[15px] shrink-0 cursor-pointer disabled:cursor-default"
                     disabled={readOnly}
                   />
@@ -858,7 +883,9 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
                 <input
                   type="text"
                   value={other}
-                  onChange={(e) => setOther(e.target.value)}
+                  onChange={(e) => {
+                    setOther(e.target.value);
+                  }}
                   disabled={readOnly}
                   placeholder={readOnly ? "" : "Other…"}
                   aria-label={
@@ -888,7 +915,9 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
             aria-labelledby={noteLabelId}
             placeholder="Context for the agent…"
             value={answer?.note ?? ""}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => {
+              setNote(e.target.value);
+            }}
             disabled={readOnly}
           />
         </div>

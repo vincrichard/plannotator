@@ -19,7 +19,7 @@ import {
 
 // --- Fixture Helpers ---
 
-let tempDirs: string[] = [];
+const tempDirs: string[] = [];
 
 function makeSessionStateDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-copilot-test-"));
@@ -219,8 +219,11 @@ describe("findCopilotSessionByAncestorPids", () => {
       });
       expect(result).toBe(session);
     } finally {
-      if (prev === undefined) delete process.env.COPILOT_HOME;
-      else process.env.COPILOT_HOME = prev;
+      if (prev === undefined) {
+        delete process.env.COPILOT_HOME;
+      } else {
+        process.env.COPILOT_HOME = prev;
+      }
     }
   });
 });

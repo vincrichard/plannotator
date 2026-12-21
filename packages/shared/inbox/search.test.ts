@@ -12,30 +12,33 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  inboxId,
-  type InboxAuthor,
-  type InboxDecision,
+import { inboxId } from "@plannotator/core/inbox-types";
+import type {
+  InboxAuthor,
+  InboxDecision,
+  InboxAttachment,
 } from "@plannotator/core/inbox-types";
-import type { InboxAttachment } from "@plannotator/core/inbox-types";
 
 import {
   InboxSearchIndex,
   inboxSearchBodyText,
   inboxSearchReplyText,
-  type InboxSearchAnswer,
-  type InboxSearchFileRow,
-  type InboxSearchMessageRow,
-  type InboxSearchQuery,
-  type InboxSearchThreadRow,
+} from "./search";
+import type {
+  InboxSearchAnswer,
+  InboxSearchFileRow,
+  InboxSearchMessageRow,
+  InboxSearchQuery,
+  InboxSearchThreadRow,
 } from "./search";
 import { fnvString, ID_BUCKETS } from "./search-vocabulary";
 import { InboxStore } from "./store";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function open() {
@@ -252,7 +255,7 @@ describe("groups and rows", () => {
       subject: "Retry storm",
       body: `Phones reconnect at once.${ASK("Add jitter?", ["Yes", "No"])}`,
     }).message;
-    const q = store.questionsOf(root.id)[0]!;
+    const q = store.questionsOf(root.id)[0];
     store.savePicks(root.id, [
       {
         key: q.key,
@@ -263,14 +266,14 @@ describe("groups and rows", () => {
           kind: q.kind,
           prompt: q.prompt,
           selected: ["Yes"],
-        } as never,
+        },
       },
     ]);
-    const reply = store.sendReply(root.id, {
+    const { reply } = store.sendReply(root.id, {
       idempotency_key: "k1",
       words: "Spread the first retry over five seconds.",
       questions: [{ key: q.key, revision: 1 }],
-    }).reply;
+    });
     const index = await built(store);
     const answer = search(index, "spread retry");
     const row = answer.groups!.messages!.find(
@@ -291,13 +294,13 @@ describe("groups and rows", () => {
       (_, k) => `${1_760_000_000_000 + k} INFO worker heartbeat ok`
     );
     lines[5200] = "1760000005200 ERROR worker Replica-Lag exceeded on db-7";
-    const message = store.sendMessage({
+    const { message } = store.sendMessage({
       project_id: project.id,
       author: CLAUDE,
       subject: "Worker log",
       thread: "log",
-      body: "```\n" + lines.join("\n") + "\n```",
-    }).message;
+      body: `\`\`\`\n${lines.join("\n")}\n\`\`\``,
+    });
     const index = await built(store);
     for (const q of ["replica lag", "REPLICA-LAG exceeded"]) {
       const row = search(index, q).groups!
@@ -323,13 +326,13 @@ describe("groups and rows", () => {
       (_, k) => `${1_760_000_000_000 + k} INFO there is nothing to see here`
     );
     lines[5200] = "1760000005200 WARN Retry storm after the deploy";
-    const message = store.sendMessage({
+    const { message } = store.sendMessage({
       project_id: project.id,
       author: CLAUDE,
       subject: "Worker log",
       thread: "log",
-      body: "```\n" + lines.join("\n") + "\n```",
-    }).message;
+      body: `\`\`\`\n${lines.join("\n")}\n\`\`\``,
+    });
     const index = await built(store);
     const row = search(index, "re").groups!.messages!.find(
       (m) => m.id === message.id
@@ -341,7 +344,7 @@ describe("groups and rows", () => {
   test("Show all: one group from an offset; totals stay whole", async () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
-    for (let i = 0; i < 23; i++)
+    for (let i = 0; i < 23; i++) {
       store.sendMessage({
         project_id: project.id,
         author: CLAUDE,
@@ -349,6 +352,7 @@ describe("groups and rows", () => {
         thread: `t${i}`,
         body: `The deploy number ${i} went out.`,
       });
+    }
     const index = await built(store);
     const first = search(index, "deploy");
     expect(first.totals!.messages).toBe(23);
@@ -367,7 +371,7 @@ describe("groups and rows", () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
     const ids: string[] = [];
-    for (let i = 0; i < 8; i++)
+    for (let i = 0; i < 8; i++) {
       ids.push(
         store.sendMessage({
           project_id: project.id,
@@ -377,7 +381,10 @@ describe("groups and rows", () => {
           body: "x y",
         }).message.id
       );
-    for (const id of [ids[2]!, ids[5]!, ids[0]!]) store.markSeen(id);
+    }
+    for (const id of [ids[2], ids[5], ids[0]]) {
+      store.markSeen(id);
+    }
     const index = await built(store);
     const empty = search(index, "");
     expect(empty.groups).toBeNull();
@@ -550,7 +557,9 @@ describe("identifiers", () => {
       const id = hex40(`c${i}`);
       const hash = fnvString(id);
       const other = seen.get(hash % ID_BUCKETS);
-      if (other !== undefined && fnvString(other) !== hash) return [other, id];
+      if (other !== undefined && fnvString(other) !== hash) {
+        return [other, id];
+      }
       seen.set(hash % ID_BUCKETS, id);
     }
   }
@@ -568,24 +577,26 @@ describe("identifiers", () => {
         );
       const stamp = String(1_760_000_000_000 + i * 7919);
       const uuid = `${hash.slice(0, 8)}-1a2b-4c3d-8e9f-${hash.slice(8, 20)}`;
-      const message = store.sendMessage({
+      const { message } = store.sendMessage({
         project_id: project.id,
         author: CLAUDE,
         subject: `Run ${i}`,
         thread: `t${i}`,
         body: `Commit ${hash} ran as ${ulid} at ${stamp}, request ${uuid}.`,
-      }).message;
-      for (const id of [hash, ulid, stamp, uuid])
+      });
+      for (const id of [hash, ulid, stamp, uuid]) {
         ids.push({ id, message: message.id });
+      }
     }
     const index = await built(store);
     expect(index.lastBuildStats()!.idBuckets).toBeLessThanOrEqual(
       2 * ID_BUCKETS
     );
-    for (const { id, message } of ids.filter((_, i) => i % 7 === 0))
+    for (const { id, message } of ids.filter((_, i) => i % 7 === 0)) {
       expect([id, messageIds(search(index, id))]).toEqual([id, [message]]);
+    }
     // With other words, in either order, and upper or lower case.
-    const { id, message } = ids[40]!;
+    const { id, message } = ids[40];
     expect(messageIds(search(index, `commit ${id.toLowerCase()}`))).toEqual([
       message,
     ]);
@@ -656,11 +667,11 @@ describe("identifiers", () => {
       ["1760137283784", "1760462493357"],
       ["01m4v7jerhr00000000000014g", "01m4v7jerhr0000000000008gb"],
     ];
-    expect(fnvString(pairs[0]![0])).toBe(fnvString(pairs[0]![1]));
-    expect(fnvString(pairs[1]![0]) >>> 11).toBe(fnvString(pairs[1]![1]) >>> 11);
+    expect(fnvString(pairs[0][0])).toBe(fnvString(pairs[0][1]));
+    expect(fnvString(pairs[1][0]) >>> 11).toBe(fnvString(pairs[1][1]) >>> 11);
     const ids = new Map<string, string>();
     for (const [i, pair] of pairs.entries()) {
-      for (const [k, id] of pair.entries())
+      for (const [k, id] of pair.entries()) {
         ids.set(
           id,
           store.sendMessage({
@@ -671,6 +682,7 @@ describe("identifiers", () => {
             body: `Request ${id.toUpperCase()} failed.`,
           }).message.id
         );
+      }
     }
     const index = await built(store);
     for (const [id, message] of ids) {
@@ -710,7 +722,9 @@ describe("identifiers", () => {
       const lines: string[] = [];
       for (let k = 0; k < 500; k++) {
         const sha = hex40(`l${i}-${k}`).slice(0, 12);
-        if (i === 3 && k === 5) sample = sha;
+        if (i === 3 && k === 5) {
+          sample = sha;
+        }
         lines.push(
           `${1_760_000_000_000 + i * 1_000_000 + k * 37} INFO worker request ${sha} done`
         );
@@ -720,7 +734,7 @@ describe("identifiers", () => {
         author: CLAUDE,
         subject: `Log ${i}`,
         thread: `t${i}`,
-        body: "```\n" + lines.join("\n") + "\n```",
+        body: `\`\`\`\n${lines.join("\n")}\n\`\`\``,
       });
     }
     const index = await built(store);
@@ -951,7 +965,7 @@ describe("the index follows the store", () => {
     }).message;
     expect(messageIds(search(index, "jitter"))).toEqual([root.id]);
     // A pick makes the answer searchable on the question.
-    const q = store.questionsOf(root.id)[0]!;
+    const q = store.questionsOf(root.id)[0];
     store.savePicks(root.id, [
       {
         key: q.key,
@@ -963,7 +977,7 @@ describe("the index follows the store", () => {
           prompt: q.prompt,
           selected: [],
           text: "spread over five seconds",
-        } as never,
+        },
       },
     ]);
     expect(messageIds(search(index, "five seconds"))).toEqual([root.id]);
@@ -1023,7 +1037,7 @@ describe("the index follows the store", () => {
     }).message;
     const index = await built(store);
     expect(threadIds(search(index, "queue backend"))).toEqual([root.id]);
-    const q = store.questionsOf(root.id)[0]!;
+    const q = store.questionsOf(root.id)[0];
     store.sendMessage({
       project_id: project.id,
       author: CLAUDE,
@@ -1038,7 +1052,7 @@ describe("the index follows the store", () => {
   test("the build runs in slices that yield, and a search and a write during the build are both answered", async () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
-    for (let i = 0; i < 300; i++)
+    for (let i = 0; i < 300; i++) {
       store.sendMessage({
         project_id: project.id,
         author: CLAUDE,
@@ -1046,6 +1060,7 @@ describe("the index follows the store", () => {
         thread: `t${i}`,
         body: `Message ${i} about the relay.`,
       });
+    }
     let yields = 0;
     let fake = 0;
     // A clock that moves 1 ms per read: every 2 ms of "work" is a slice.
@@ -1083,7 +1098,7 @@ describe("the index follows the store", () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
     const ids: string[] = [];
-    for (let i = 0; i < 50; i++)
+    for (let i = 0; i < 50; i++) {
       ids.push(
         store.sendMessage({
           project_id: project.id,
@@ -1093,13 +1108,14 @@ describe("the index follows the store", () => {
           body: "Relay notes.",
         }).message.id
       );
+    }
     let fake = 0;
     const index = new InboxSearchIndex(store, {
       sliceMs: 1,
       now: () => fake++,
     });
     const building = index.ensureBuilt();
-    store.deleteThread(ids[0]!);
+    store.deleteThread(ids[0]);
     await building;
     await index.ensureBuilt();
     expect(index.ready()).toBe(true);

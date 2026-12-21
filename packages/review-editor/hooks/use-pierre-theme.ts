@@ -11,6 +11,7 @@ import { resolveSyntaxTheme } from "@plannotator/ui/utils/syntax-theme";
 import { useState, useEffect } from "react";
 
 import { tokenHoverUnderlineCss } from "../components/token-hover-styles";
+
 export {
   SHIKI_THEME_MAP,
   resolveSyntaxTheme,
@@ -244,12 +245,13 @@ export function usePierreTheme(options?: {
     const styles = getComputedStyle(document.documentElement);
     const bg = styles.getPropertyValue("--background").trim();
     const fg = styles.getPropertyValue("--foreground").trim();
-    if (!bg || !fg)
+    if (!bg || !fg) {
       return {
         type: resolvedMode ?? "dark",
         css: "",
         syntaxTheme: resolveSyntaxTheme(colorTheme, resolvedMode ?? "dark"),
       };
+    }
     return {
       type: resolvedMode ?? "dark",
       syntaxTheme: resolveSyntaxTheme(colorTheme, resolvedMode ?? "dark"),
@@ -278,7 +280,9 @@ export function usePierreTheme(options?: {
       const mutedFg = styles.getPropertyValue("--muted-foreground").trim();
       const border = styles.getPropertyValue("--border").trim();
       const primary = styles.getPropertyValue("--primary").trim();
-      if (!bg || !fg) return;
+      if (!bg || !fg) {
+        return;
+      }
 
       const fontCSS =
         fontFamily || fontSize

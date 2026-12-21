@@ -138,16 +138,20 @@ export function getMermaidRetryDelayMs(): number {
  * fresh `import()` instead of replaying the cached rejection.
  */
 export function loadMermaidRuntime(): Promise<Mermaid> {
-  if (runtime) return Promise.resolve(runtime);
+  if (runtime) {
+    return Promise.resolve(runtime);
+  }
   if (!pending) {
     const attempt = loader().then(
       (loaded) => {
         setMermaidRuntime(loaded, "loader");
         return loaded;
       },
-      (err: unknown) => {
-        if (pending === attempt) pending = null;
-        throw err;
+      (error: unknown) => {
+        if (pending === attempt) {
+          pending = null;
+        }
+        throw error;
       }
     );
     pending = attempt;

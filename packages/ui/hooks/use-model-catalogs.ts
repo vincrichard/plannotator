@@ -1,8 +1,10 @@
 import {
   CLAUDE_FALLBACK_MODELS,
   CODEX_FALLBACK_MODELS,
-  type CatalogModel,
-  type ModelsSource,
+} from "@plannotator/core/model-catalog";
+import type {
+  CatalogModel,
+  ModelsSource,
 } from "@plannotator/core/model-catalog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -87,11 +89,15 @@ function loadCatalogEntry(engine: CatalogEngine): Promise<LoadedCatalog> {
           data?.providers?.find(matches) ??
           data?.catalogProviders?.find(matches);
         const models = provider?.models;
-        if (!Array.isArray(models) || models.length === 0) return failed();
+        if (!Array.isArray(models) || models.length === 0) {
+          return failed();
+        }
         // The server answers 200 with its static fallback when discovery
         // failed; show it, but forget it so the next load retries (the
         // server's own cooldown bounds how often that spawns the CLI).
-        if (provider.modelsSource === "fallback") loads.delete(engine);
+        if (provider.modelsSource === "fallback") {
+          loads.delete(engine);
+        }
         return {
           models: models as CatalogModel[],
           ...(provider.modelsSource === "fallback" ||
@@ -140,13 +146,18 @@ export function useModelCatalogs(
 
   const load = useCallback(
     (engine: string | null | undefined) => {
-      if (!isCatalogEngine(engine)) return;
-      if (!(engine === "claude" ? claudeOn : codexOn)) return;
+      if (!isCatalogEngine(engine)) {
+        return;
+      }
+      if (!(engine === "claude" ? claudeOn : codexOn)) {
+        return;
+      }
       void loadCatalogEntry(engine).then((entry) => {
-        if (mounted.current)
+        if (mounted.current) {
           setLoaded((prev) =>
             prev[engine] === entry ? prev : { ...prev, [engine]: entry }
           );
+        }
       });
     },
     [claudeOn, codexOn]

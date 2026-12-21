@@ -5,8 +5,8 @@ import { useDismissablePopover } from "../hooks/use-dismissable-popover";
 import {
   getAgentSwitchSettings,
   saveAgentSwitchSettings,
-  type AgentSwitchSettings,
 } from "../utils/agent-switch";
+import type { AgentSwitchSettings } from "../utils/agent-switch";
 
 interface ApproveDropdownProps {
   onApprove: () => void;
@@ -19,7 +19,9 @@ function getSelectedLabel(
   setting: AgentSwitchSettings,
   agents: Agent[]
 ): string | null {
-  if (setting.switchTo === "disabled") return null;
+  if (setting.switchTo === "disabled") {
+    return null;
+  }
   if (setting.switchTo === "custom" && setting.customName) {
     return setting.customName;
   }
@@ -30,8 +32,12 @@ function getSelectedLabel(
 }
 
 function isSelected(agentId: string, setting: AgentSwitchSettings): boolean {
-  if (setting.switchTo === "custom") return false;
-  if (setting.switchTo === "disabled") return false;
+  if (setting.switchTo === "custom") {
+    return false;
+  }
+  if (setting.switchTo === "disabled") {
+    return false;
+  }
   return agentId.toLowerCase() === setting.switchTo.toLowerCase();
 }
 
@@ -62,7 +68,9 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
   // Shared dismissal (outside pointerdown + Escape), active only while open —
   // the old always-on listeners were no-ops when closed. The hook consumes the
   // dismissing Escape so it cannot double as a host-ladder Escape.
-  const dismiss = useCallback(() => setIsOpen(false), []);
+  const dismiss = useCallback(() => {
+    setIsOpen(false);
+  }, []);
   useDismissablePopover({
     enabled: isOpen,
     ref: dropdownRef,
@@ -125,7 +133,9 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
           )}
         </button>
         <button
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={() => {
+            setIsOpen(!isOpen);
+          }}
           disabled={disabled}
           className={`border-success-foreground/20 rounded-r-md border-l px-1.5 py-1 text-xs transition-all ${baseClasses}`}
         >
@@ -159,7 +169,9 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
             return (
               <button
                 key={agent.id}
-                onClick={() => handleSelect({ switchTo: agent.id })}
+                onClick={() => {
+                  handleSelect({ switchTo: agent.id });
+                }}
                 className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
                   selected
                     ? "text-primary bg-primary/10 font-medium"
@@ -175,7 +187,9 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
           })}
           {isCustom && setting.customName && (
             <button
-              onClick={() => setIsOpen(false)}
+              onClick={() => {
+                setIsOpen(false);
+              }}
               className="text-primary bg-primary/10 flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs font-medium transition-colors"
             >
               <span className="w-4 flex-shrink-0">
@@ -189,7 +203,9 @@ export const ApproveDropdown: React.FC<ApproveDropdownProps> = ({
           )}
           <div className="border-border my-1 border-t" />
           <button
-            onClick={() => handleSelect({ switchTo: "disabled" })}
+            onClick={() => {
+              handleSelect({ switchTo: "disabled" });
+            }}
             className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
               isNoSwitch
                 ? "text-primary bg-primary/10 font-medium"

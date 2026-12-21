@@ -7,8 +7,9 @@ import { pathToFileURL } from "node:url";
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("handlePiAIRequest client disconnect", () => {

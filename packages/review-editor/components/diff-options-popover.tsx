@@ -23,7 +23,9 @@ function CompactSegmented<T extends string>({
       {options.map((opt) => (
         <button
           key={opt.value}
-          onClick={() => onChange(opt.value)}
+          onClick={() => {
+            onChange(opt.value);
+          }}
           className={`flex-1 rounded-[5px] px-2 py-1 text-[11px] transition-colors ${
             value === opt.value
               ? "bg-background text-foreground font-medium shadow-sm"
@@ -56,7 +58,9 @@ function CompactStepper({
       <span className="text-muted-foreground text-[11px]">{label}</span>
       <div className="bg-muted/60 flex items-center gap-px rounded-md p-px">
         <button
-          onClick={() => onChange(clamp(value - 1))}
+          onClick={() => {
+            onChange(clamp(value - 1));
+          }}
           disabled={value <= min}
           className="text-muted-foreground hover:text-foreground hover:bg-background rounded-[5px] px-1.5 py-0.5 text-[11px] disabled:opacity-40 disabled:hover:bg-transparent"
           aria-label={`Decrease ${label}`}
@@ -67,7 +71,9 @@ function CompactStepper({
           {value}
         </span>
         <button
-          onClick={() => onChange(clamp(value + 1))}
+          onClick={() => {
+            onChange(clamp(value + 1));
+          }}
           disabled={value >= max}
           className="text-muted-foreground hover:text-foreground hover:bg-background rounded-[5px] px-1.5 py-0.5 text-[11px] disabled:opacity-40 disabled:hover:bg-transparent"
           aria-label={`Increase ${label}`}
@@ -92,7 +98,9 @@ function CompactToggle({
     <button
       role="switch"
       aria-checked={checked}
-      onClick={() => onChange(!checked)}
+      onClick={() => {
+        onChange(!checked);
+      }}
       className="group flex w-full items-center justify-between py-1"
     >
       <span className="text-muted-foreground group-hover:text-foreground text-[11px] transition-colors">
@@ -186,7 +194,9 @@ export const DiffOptionsPopover: React.FC<DiffOptionsPopoverProps> = ({
                         value={diffStyle}
                         onChange={
                           onDiffStyleChange ??
-                          ((value) => configStore.set("diffStyle", value))
+                          ((value) => {
+                            configStore.set("diffStyle", value);
+                          })
                         }
                       />
                     </div>
@@ -195,7 +205,9 @@ export const DiffOptionsPopover: React.FC<DiffOptionsPopoverProps> = ({
                       <CompactSegmented
                         options={OVERFLOW_OPTIONS}
                         value={diffOverflow}
-                        onChange={(v) => configStore.set("diffOverflow", v)}
+                        onChange={(v) => {
+                          configStore.set("diffOverflow", v);
+                        }}
                       />
                     </div>
                   </div>
@@ -207,7 +219,9 @@ export const DiffOptionsPopover: React.FC<DiffOptionsPopoverProps> = ({
                   <CompactSegmented
                     options={INDICATOR_OPTIONS}
                     value={diffIndicators}
-                    onChange={(v) => configStore.set("diffIndicators", v)}
+                    onChange={(v) => {
+                      configStore.set("diffIndicators", v);
+                    }}
                   />
                 </div>
                 <div>
@@ -217,7 +231,9 @@ export const DiffOptionsPopover: React.FC<DiffOptionsPopoverProps> = ({
                   <CompactSegmented
                     options={LINE_DIFF_OPTIONS}
                     value={diffLineDiffType}
-                    onChange={(v) => configStore.set("diffLineDiffType", v)}
+                    onChange={(v) => {
+                      configStore.set("diffLineDiffType", v);
+                    }}
                   />
                 </div>
               </div>
@@ -227,12 +243,16 @@ export const DiffOptionsPopover: React.FC<DiffOptionsPopoverProps> = ({
               <div>
                 <CompactToggle
                   checked={diffShowLineNumbers}
-                  onChange={(v) => configStore.set("diffShowLineNumbers", v)}
+                  onChange={(v) => {
+                    configStore.set("diffShowLineNumbers", v);
+                  }}
                   label="Line numbers"
                 />
                 <CompactToggle
                   checked={diffShowBackground}
-                  onChange={(v) => configStore.set("diffShowBackground", v)}
+                  onChange={(v) => {
+                    configStore.set("diffShowBackground", v);
+                  }}
                   label="Diff background"
                 />
                 {diffShowBackground && (
@@ -240,20 +260,24 @@ export const DiffOptionsPopover: React.FC<DiffOptionsPopoverProps> = ({
                     <CompactSegmented
                       options={LINE_BG_INTENSITY_OPTIONS}
                       value={diffLineBgIntensity}
-                      onChange={(v) =>
-                        configStore.set("diffLineBgIntensity", v)
-                      }
+                      onChange={(v) => {
+                        configStore.set("diffLineBgIntensity", v);
+                      }}
                     />
                   </div>
                 )}
                 <CompactToggle
                   checked={diffExpandUnchanged}
-                  onChange={(v) => configStore.set("diffExpandUnchanged", v)}
+                  onChange={(v) => {
+                    configStore.set("diffExpandUnchanged", v);
+                  }}
                   label="Full file context"
                 />
                 <CompactToggle
                   checked={diffHideWhitespace}
-                  onChange={(v) => configStore.set("diffHideWhitespace", v)}
+                  onChange={(v) => {
+                    configStore.set("diffHideWhitespace", v);
+                  }}
                   label="Hide whitespace"
                 />
                 <CompactStepper
@@ -261,7 +285,9 @@ export const DiffOptionsPopover: React.FC<DiffOptionsPopoverProps> = ({
                   value={diffTabSize}
                   min={1}
                   max={8}
-                  onChange={(v) => configStore.set("diffTabSize", v)}
+                  onChange={(v) => {
+                    configStore.set("diffTabSize", v);
+                  }}
                 />
               </div>
             </div>

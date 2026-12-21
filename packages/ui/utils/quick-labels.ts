@@ -104,7 +104,9 @@ export const DEFAULT_QUICK_LABELS: QuickLabel[] = [
 
 export function getQuickLabels(): QuickLabel[] {
   const raw = storage.getItem(STORAGE_KEY);
-  if (!raw) return DEFAULT_QUICK_LABELS;
+  if (!raw) {
+    return DEFAULT_QUICK_LABELS;
+  }
   try {
     const parsed = JSON.parse(raw) as QuickLabel[];
     return parsed.length > 0 ? parsed : DEFAULT_QUICK_LABELS;
@@ -128,7 +130,9 @@ export function resetQuickLabels(): void {
  * from here, so reordering the list (Settings → Labels) is what remaps keys.
  */
 export function quickLabelShortcutDigit(index: number): string | null {
-  if (!Number.isInteger(index) || index < 0 || index > 9) return null;
+  if (!Number.isInteger(index) || index < 0 || index > 9) {
+    return null;
+  }
   return index === 9 ? "0" : String(index + 1);
 }
 
@@ -147,15 +151,16 @@ export function moveQuickLabel<T>(
   from: number,
   to: number
 ): T[] {
-  const next = labels.slice();
+  const next = [...labels];
   if (
     from === to ||
     from < 0 ||
     to < 0 ||
     from >= next.length ||
     to >= next.length
-  )
+  ) {
     return next;
+  }
   const [moved] = next.splice(from, 1);
   next.splice(to, 0, moved);
   return next;
@@ -169,7 +174,7 @@ const KEYCAP = /^[0-9#*]️?⃣$/u;
 const WHITESPACE_OR_CONTROL = /[\s\p{Cc}]/u;
 
 function splitGraphemes(value: string): string[] {
-  const Segmenter = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
+  const { Segmenter } = Intl as { Segmenter?: typeof Intl.Segmenter };
   if (Segmenter) {
     return Array.from(
       new Segmenter(undefined, { granularity: "grapheme" }).segment(value),
@@ -189,12 +194,20 @@ function splitGraphemes(value: string): string[] {
  */
 export function parseQuickLabelEmoji(input: string): string | null {
   const value = input.trim();
-  if (!value || value.length > MAX_EMOJI_LENGTH) return null;
+  if (!value || value.length > MAX_EMOJI_LENGTH) {
+    return null;
+  }
   const graphemes = splitGraphemes(value);
-  if (graphemes.length !== 1) return null;
+  if (graphemes.length !== 1) {
+    return null;
+  }
   const [g] = graphemes;
-  if (WHITESPACE_OR_CONTROL.test(g)) return null;
-  if (FLAG.test(g) || KEYCAP.test(g) || PICTOGRAPHIC.test(g)) return g;
+  if (WHITESPACE_OR_CONTROL.test(g)) {
+    return null;
+  }
+  if (FLAG.test(g) || KEYCAP.test(g) || PICTOGRAPHIC.test(g)) {
+    return g;
+  }
   return null;
 }
 
@@ -212,10 +225,14 @@ export function emojiFromFieldInput(
   const graphemes = splitGraphemes(value.trim()).filter(
     (g) => !/^\s+$/u.test(g)
   );
-  if (graphemes.length === 1) return parseQuickLabelEmoji(graphemes[0]);
+  if (graphemes.length === 1) {
+    return parseQuickLabelEmoji(graphemes[0]);
+  }
   if (graphemes.length === 2) {
     const at = graphemes.indexOf(current);
-    if (at >= 0) return parseQuickLabelEmoji(graphemes[1 - at]);
+    if (at !== -1) {
+      return parseQuickLabelEmoji(graphemes[1 - at]);
+    }
   }
   return null;
 }
@@ -232,7 +249,9 @@ export function findLabelByText(
 /** Get color styles for a label, respecting dark mode */
 export function getLabelColors(color: string): { bg: string; text: string } {
   const colors = LABEL_COLOR_MAP[color];
-  if (!colors) return { bg: "rgba(128,128,128,0.15)", text: "#666" };
+  if (!colors) {
+    return { bg: "rgba(128,128,128,0.15)", text: "#666" };
+  }
   const isDark = document.documentElement.classList.contains("dark");
   return { bg: colors.bg, text: isDark ? colors.darkText : colors.text };
 }

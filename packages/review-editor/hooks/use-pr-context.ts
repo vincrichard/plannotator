@@ -1,6 +1,5 @@
 import type { PRContextStreamEvent } from "@plannotator/shared/pr-context-live";
-import type { PRContext } from "@plannotator/shared/pr-types";
-import type { PRMetadata } from "@plannotator/shared/pr-types";
+import type { PRContext, PRMetadata } from "@plannotator/shared/pr-types";
 import { useState, useRef, useCallback, useEffect } from "react";
 
 const STREAM_URL = "/api/pr-context/stream";
@@ -30,13 +29,17 @@ export function usePRContext(prMetadata: PRMetadata | null) {
   }, [prUrl]);
 
   const fetchContext = useCallback(async (): Promise<void> => {
-    if (!prUrl) return;
+    if (!prUrl) {
+      return;
+    }
     const requestUrl = prUrl;
     setIsLoading(true);
 
     try {
       const res = await fetch(SNAPSHOT_URL);
-      if (requestUrl !== lastUrl.current) return;
+      if (requestUrl !== lastUrl.current) {
+        return;
+      }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         const responseError =
@@ -50,23 +53,33 @@ export function usePRContext(prMetadata: PRMetadata | null) {
       }
       const data: unknown = await res.json();
       const context = parsePRContext(data);
-      if (!context) throw new Error("Invalid PR context response");
-      if (requestUrl !== lastUrl.current) return;
+      if (!context) {
+        throw new Error("Invalid PR context response");
+      }
+      if (requestUrl !== lastUrl.current) {
+        return;
+      }
       contextRef.current = context;
       setPRContext(context);
       setError(null);
-    } catch (err) {
-      if (requestUrl !== lastUrl.current) return;
+    } catch (error_) {
+      if (requestUrl !== lastUrl.current) {
+        return;
+      }
       const message =
-        err instanceof Error ? err.message : "Failed to load PR context";
+        error_ instanceof Error ? error_.message : "Failed to load PR context";
       setError(message);
     } finally {
-      if (requestUrl === lastUrl.current) setIsLoading(false);
+      if (requestUrl === lastUrl.current) {
+        setIsLoading(false);
+      }
     }
   }, [prUrl]);
 
   useEffect(() => {
-    if (!prUrl) return;
+    if (!prUrl) {
+      return;
+    }
 
     const requestUrl = prUrl;
     let cancelled = false;
@@ -89,7 +102,7 @@ export function usePRContext(prMetadata: PRMetadata | null) {
       }
 
       switch (parsed.type) {
-        case "snapshot":
+        case "snapshot": {
           receivedSnapshotRef.current = true;
           if (parsed.context) {
             contextRef.current = parsed.context;
@@ -98,24 +111,30 @@ export function usePRContext(prMetadata: PRMetadata | null) {
           setIsLoading(parsed.loading && !parsed.context);
           setError(parsed.error);
           break;
-        case "loading":
+        }
+        case "loading": {
           setIsLoading(contextRef.current === null);
           break;
-        case "updated":
+        }
+        case "updated": {
           contextRef.current = parsed.context;
           setPRContext(parsed.context);
           setIsLoading(false);
           setError(null);
           break;
-        case "error":
+        }
+        case "error": {
           setIsLoading(false);
           setError(parsed.error);
           break;
+        }
       }
     };
 
     const startPolling = () => {
-      if (cancelled || pollTimerRef.current) return;
+      if (cancelled || pollTimerRef.current) {
+        return;
+      }
       void fetchContext();
       pollTimerRef.current = setInterval(() => {
         void fetchContext();
@@ -135,7 +154,9 @@ export function usePRContext(prMetadata: PRMetadata | null) {
       try {
         const raw: unknown = JSON.parse(event.data);
         const parsed = parsePRContextStreamEvent(raw);
-        if (parsed) applyEvent(parsed);
+        if (parsed) {
+          applyEvent(parsed);
+        }
       } catch {
         // Ignore malformed events and heartbeat comments.
       }
@@ -170,20 +191,32 @@ export function usePRContext(prMetadata: PRMetadata | null) {
 function parsePRContextStreamEvent(
   value: unknown
 ): PRContextStreamEvent | null {
-  if (!isRecord(value) || typeof value.type !== "string") return null;
-  if (typeof value.url !== "string" || typeof value.version !== "number")
+  if (!isRecord(value) || typeof value.type !== "string") {
     return null;
+  }
+  if (typeof value.url !== "string" || typeof value.version !== "number") {
+    return null;
+  }
 
   switch (value.type) {
     case "snapshot": {
       const context =
         value.context === null ? null : parsePRContext(value.context);
-      if (value.context !== null && !context) return null;
-      if (typeof value.loading !== "boolean") return null;
-      if (value.error !== null && typeof value.error !== "string") return null;
-      if (typeof value.stale !== "boolean") return null;
-      if (value.retryAt !== undefined && typeof value.retryAt !== "number")
+      if (value.context !== null && !context) {
         return null;
+      }
+      if (typeof value.loading !== "boolean") {
+        return null;
+      }
+      if (value.error !== null && typeof value.error !== "string") {
+        return null;
+      }
+      if (typeof value.stale !== "boolean") {
+        return null;
+      }
+      if (value.retryAt !== undefined && typeof value.retryAt !== "number") {
+        return null;
+      }
       return {
         type: "snapshot",
         url: value.url,
@@ -192,12 +225,14 @@ function parsePRContextStreamEvent(
         loading: value.loading,
         error: value.error,
         stale: value.stale,
-        ...(value.retryAt !== undefined ? { retryAt: value.retryAt } : {}),
+        ...(value.retryAt === undefined ? {} : { retryAt: value.retryAt }),
       };
     }
     case "updated": {
       const context = parsePRContext(value.context);
-      if (!context || value.stale !== false) return null;
+      if (!context || value.stale !== false) {
+        return null;
+      }
       return {
         type: "updated",
         url: value.url,
@@ -206,28 +241,38 @@ function parsePRContextStreamEvent(
         stale: false,
       };
     }
-    case "loading":
+    case "loading": {
       return { type: "loading", url: value.url, version: value.version };
-    case "error":
-      if (typeof value.error !== "string") return null;
-      if (typeof value.stale !== "boolean") return null;
-      if (value.retryAt !== undefined && typeof value.retryAt !== "number")
+    }
+    case "error": {
+      if (typeof value.error !== "string") {
         return null;
+      }
+      if (typeof value.stale !== "boolean") {
+        return null;
+      }
+      if (value.retryAt !== undefined && typeof value.retryAt !== "number") {
+        return null;
+      }
       return {
         type: "error",
         url: value.url,
         version: value.version,
         error: value.error,
         stale: value.stale,
-        ...(value.retryAt !== undefined ? { retryAt: value.retryAt } : {}),
+        ...(value.retryAt === undefined ? {} : { retryAt: value.retryAt }),
       };
-    default:
+    }
+    default: {
       return null;
+    }
   }
 }
 
 function parsePRContext(value: unknown): PRContext | null {
-  if (!isRecord(value)) return null;
+  if (!isRecord(value)) {
+    return null;
+  }
   if (
     typeof value.body !== "string" ||
     typeof value.state !== "string" ||

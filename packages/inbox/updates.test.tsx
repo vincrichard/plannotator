@@ -8,7 +8,8 @@ import { afterEach, expect, test } from "bun:test";
 
 import type { InboxUpdate } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { UpdateDetails } from "./api";
 
@@ -29,7 +30,7 @@ afterEach(() => {
 
 function render(node: React.ReactNode) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(node);
@@ -98,7 +99,7 @@ test.skipIf(!hasDom)(
       />
     );
     expect(el.querySelector("button")).toBeNull();
-    act(() =>
+    act(() => {
       root!.render(
         <UpdateButton
           update={null}
@@ -107,8 +108,8 @@ test.skipIf(!hasDom)(
           onPress={() => {}}
           onWhatsNew={() => {}}
         />
-      )
-    );
+      );
+    });
     expect(
       el.querySelector('[data-whats-new-link="0.28.12"]')?.textContent
     ).toContain("What's new in 0.28.12");
@@ -138,7 +139,9 @@ test.skipIf(!hasDom)(
     expect(el.querySelector("#ib-upd-tip")?.textContent).toBe(
       "Plannotator 0.28.12 is available"
     );
-    act(() => button.click());
+    act(() => {
+      button.click();
+    });
     expect(pressed).toBe(1);
   }
 );
@@ -158,7 +161,7 @@ test.skipIf(!hasDom)(
     const button = () => el.querySelector(".ib-upd-btn") as HTMLButtonElement;
     expect(button().disabled).toBe(true);
     expect(button().textContent).toBe("Updating…");
-    act(() =>
+    act(() => {
       root!.render(
         <UpdateButton
           update={update("ready")}
@@ -167,11 +170,11 @@ test.skipIf(!hasDom)(
           onPress={() => {}}
           onWhatsNew={() => {}}
         />
-      )
-    );
+      );
+    });
     expect(button().textContent).toBe("Restarting…");
     expect(button().disabled).toBe(true);
-    act(() =>
+    act(() => {
       root!.render(
         <UpdateButton
           update={update("failed")}
@@ -180,8 +183,8 @@ test.skipIf(!hasDom)(
           onPress={() => {}}
           onWhatsNew={() => {}}
         />
-      )
-    );
+      );
+    });
     expect(button().textContent).toBe("Update failed");
     expect(button().classList.contains("ib-outline")).toBe(true);
   }
@@ -207,9 +210,9 @@ test.skipIf(!hasDom)(
     expect(el.textContent).toContain("Update to Plannotator 0.28.12");
     expect(el.textContent).toContain("--skip-gemini");
     expect(el.textContent).toContain("billing-svc · code review");
-    act(() =>
-      (el.querySelector("[data-update-now]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (el.querySelector("[data-update-now]") as HTMLButtonElement).click();
+    });
     expect(now).toBe(1);
   }
 );
@@ -235,9 +238,11 @@ test.skipIf(!hasDom)(
       "[data-auto-update-checkbox]"
     ) as HTMLInputElement;
     expect(box.checked).toBe(false);
-    act(() => box.click());
+    act(() => {
+      box.click();
+    });
     expect(changes).toEqual([true]);
-    act(() =>
+    act(() => {
       root!.render(
         <UpdateDialog
           details={details({
@@ -252,8 +257,8 @@ test.skipIf(!hasDom)(
           onWhatsNew={() => {}}
           onAutoUpdate={(next) => changes.push(next)}
         />
-      )
-    );
+      );
+    });
     expect(
       (el.querySelector("[data-auto-update-checkbox]") as HTMLInputElement)
         .disabled
@@ -305,7 +310,9 @@ test.skipIf(!hasDom)(
     const retry = [...el.querySelectorAll("button")].find(
       (b) => b.textContent === "Try Again"
     ) as HTMLButtonElement;
-    act(() => retry.click());
+    act(() => {
+      retry.click();
+    });
     expect(retried).toBe(1);
   }
 );

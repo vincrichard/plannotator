@@ -10,10 +10,10 @@ import { startPlannotatorServer } from "./index";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 
-type StartedServer = {
+interface StartedServer {
   readonly url: string;
   stop(): void;
-};
+}
 
 type ReadyCallback = (url: string, isRemote: boolean, port: number) => void;
 
@@ -22,7 +22,9 @@ function observeWarmState(projectRoot: string): Promise<"ready" | "warm"> {
     () => "warm" as const
   );
   const ready = new Promise<"ready">((resolve) => {
-    queueMicrotask(() => resolve("ready"));
+    queueMicrotask(() => {
+      resolve("ready");
+    });
   });
   return Promise.race([warm, ready]);
 }
@@ -68,12 +70,21 @@ async function expectReadyBeforeWarm(
   } finally {
     server?.stop();
     process.chdir(previousCwd);
-    if (previousPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = previousPort;
-    if (previousRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = previousRemote;
-    if (previousDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-    else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+    if (previousPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = previousPort;
+    }
+    if (previousRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = previousRemote;
+    }
+    if (previousDataDir === undefined) {
+      delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+    }
     if (previousLimit === undefined) {
       delete process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES;
     } else {

@@ -34,7 +34,9 @@ export const ImageLightbox: React.FC<{
     const handleKeyDown = (e: KeyboardEvent) => {
       // Tab stays native: the overlay is the only focusable thing that matters
       // here, and trapping it buys nothing for a click-to-close surface.
-      if (e.key === "Tab") return;
+      if (e.key === "Tab") {
+        return;
+      }
       e.stopImmediatePropagation();
       if (
         e.key === "Escape" ||
@@ -42,13 +44,16 @@ export const ImageLightbox: React.FC<{
       ) {
         e.preventDefault();
       }
-      if (e.key === "Escape") onCloseRef.current();
+      if (e.key === "Escape") {
+        onCloseRef.current();
+      }
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => {
       window.removeEventListener("keydown", handleKeyDown, true);
-      if (previous && previous.isConnected)
+      if (previous && previous.isConnected) {
         previous.focus({ preventScroll: true });
+      }
     };
   }, []);
 
@@ -67,7 +72,9 @@ export const ImageLightbox: React.FC<{
         src={src}
         alt={alt}
         className="max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+        }}
       />
       {alt && (
         <div className="mt-3 max-w-[90vw] truncate text-center text-sm text-white/70">

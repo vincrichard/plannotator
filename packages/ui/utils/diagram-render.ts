@@ -35,21 +35,16 @@ import type { DiagramKind } from "@plannotator/core/diagram-anchor";
  */
 import DOMPurify from "dompurify";
 
-import { MERMAID_FINDER, type DiagramFinder } from "./diagram-anchor";
+import { MERMAID_FINDER } from "./diagram-anchor";
+import type { DiagramFinder } from "./diagram-anchor";
 import { GRAPHVIZ_FINDER } from "./diagram-anchor-graphviz";
-import {
-  getGraphvizRetryDelayMs,
-  loadGraphvizRuntime,
-  type GraphvizRuntime,
-} from "./graphviz";
+import { getGraphvizRetryDelayMs, loadGraphvizRuntime } from "./graphviz";
+import type { GraphvizRuntime } from "./graphviz";
 import { loadMathRenderer } from "./math";
 import { getMermaidRetryDelayMs, loadMermaidRuntime } from "./mermaid";
 import { hasMermaidMath } from "./mermaid-math-slot";
-import {
-  applyMermaidTheme,
-  mermaidThemeKey,
-  type MermaidThemeMode,
-} from "./mermaid-theme";
+import { applyMermaidTheme, mermaidThemeKey } from "./mermaid-theme";
+import type { MermaidThemeMode } from "./mermaid-theme";
 
 export type { DiagramKind } from "@plannotator/core/diagram-anchor";
 
@@ -74,14 +69,14 @@ export interface DiagramTheme {
   readonly shadowAmount?: number;
 }
 
-export type DiagramRenderError = {
+export interface DiagramRenderError {
   readonly ok: false;
   readonly message: string;
   readonly line: number | null;
   /** The engine could not be loaded (as opposed to the source not
    * parsing): the one failure a Retry can change. */
   readonly runtimeUnavailable: boolean;
-};
+}
 
 export type DiagramRenderResult =
   | {
@@ -123,7 +118,9 @@ const FORBIDDEN_ELEMENTS = "script, iframe, object, embed, link, meta";
  */
 export function sanitizeDiagramSvg(svg: string): SVGSVGElement | null {
   const root = parseSvg(svg);
-  if (root === null) return null;
+  if (root === null) {
+    return null;
+  }
   scrubDiagramSvg(root);
   return root;
 }
@@ -136,7 +133,9 @@ export function sanitizeDiagramSvg(svg: string): SVGSVGElement | null {
  * document, or when the fragment cannot be adopted.
  */
 export function parseDiagramSvg(svg: string): SVGSVGElement | null {
-  if (typeof document === "undefined") return null;
+  if (typeof document === "undefined") {
+    return null;
+  }
   const fragment = DOMPurify.sanitize(svg, {
     USE_PROFILES: { svg: true, svgFilters: true, html: true },
     ADD_TAGS: ["foreignobject"],
@@ -145,7 +144,9 @@ export function parseDiagramSvg(svg: string): SVGSVGElement | null {
     RETURN_DOM_FRAGMENT: true,
   });
   const root = fragment.querySelector("svg");
-  if (root === null) return null;
+  if (root === null) {
+    return null;
+  }
   try {
     return document.adoptNode(root) as SVGSVGElement;
   } catch {
@@ -163,19 +164,23 @@ export function parseDiagramSvg(svg: string): SVGSVGElement | null {
  * attribute keeps only a fragment or an http(s) URL.
  */
 export function scrubDiagramSvg(root: SVGSVGElement): void {
-  for (const el of Array.from(root.querySelectorAll(FORBIDDEN_ELEMENTS)))
+  for (const el of [...root.querySelectorAll(FORBIDDEN_ELEMENTS)]) {
     el.remove();
+  }
   // A `<style>` inside the svg is a page stylesheet once mounted: it can
   // restyle elements OUTSIDE the diagram and fetch (`@import`, `url(`).
   // Mermaid needs its own scoped sheet, so style elements are not dropped
   // wholesale; each keeps only rules scoped under the svg's root id.
   const rootId = root.getAttribute("id") ?? "";
-  for (const style of Array.from(root.querySelectorAll("style"))) {
+  for (const style of [...root.querySelectorAll("style")]) {
     const kept = scopeDiagramCss(style.textContent ?? "", rootId);
-    if (kept === "") style.remove();
-    else style.textContent = kept;
+    if (kept === "") {
+      style.remove();
+    } else {
+      style.textContent = kept;
+    }
   }
-  for (const anchor of Array.from(root.querySelectorAll("a"))) {
+  for (const anchor of [...root.querySelectorAll("a")]) {
     anchor.removeAttribute("href");
     anchor.removeAttribute("xlink:href");
   }
@@ -190,7 +195,7 @@ export function scrubDiagramSvg(root: SVGSVGElement): void {
 }
 
 function scrubAttributes(el: Element): void {
-  for (const attribute of Array.from(el.attributes)) {
+  for (const attribute of [...el.attributes]) {
     const name = attribute.name.toLowerCase();
     const value = attribute.value.trim().toLowerCase();
     if (name.startsWith("on")) {
@@ -262,8 +267,9 @@ function transformToRoot(el: Element, root: Element): string {
     node = node.parentElement
   ) {
     const transform = node.getAttribute("transform");
-    if (transform !== null && transform.trim() !== "")
+    if (transform !== null && transform.trim() !== "") {
       parts.unshift(transform.trim());
+    }
   }
   return parts.join(" ");
 }
@@ -286,10 +292,10 @@ function transformToRoot(el: Element, root: Element): string {
 export function widenEdgeHitAreas(svg: SVGSVGElement): void {
   const doc = svg.ownerDocument;
   svg.querySelector(`:scope > [${DIAGRAM_HIT_LAYER_ATTR}]`)?.remove();
-  const edges = Array.from(
-    new Set(Array.from(svg.querySelectorAll(EDGE_SELECTOR)))
-  );
-  if (edges.length === 0) return;
+  const edges = [...new Set(svg.querySelectorAll(EDGE_SELECTOR))];
+  if (edges.length === 0) {
+    return;
+  }
   const layer = doc.createElementNS("http://www.w3.org/2000/svg", "g");
   layer.setAttribute(DIAGRAM_HIT_LAYER_ATTR, "");
   layer.setAttribute("aria-hidden", "true");
@@ -297,19 +303,23 @@ export function widenEdgeHitAreas(svg: SVGSVGElement): void {
     const hit = doc.createElementNS(
       "http://www.w3.org/2000/svg",
       edge.tagName.toLowerCase()
-    ) as SVGElement;
+    );
     for (const name of HIT_GEOMETRY_ATTRS) {
       const value = edge.getAttribute(name);
-      if (value !== null) hit.setAttribute(name, value);
+      if (value !== null) {
+        hit.setAttribute(name, value);
+      }
     }
     const transform = transformToRoot(edge, svg);
-    if (transform !== "") hit.setAttribute("transform", transform);
+    if (transform !== "") {
+      hit.setAttribute("transform", transform);
+    }
     hit.setAttribute(DIAGRAM_HIT_ATTR, String(index));
     hit.setAttribute("fill", "none");
     hit.setAttribute("stroke", "transparent");
     hit.setAttribute("stroke-width", String(EDGE_HIT_STROKE_WIDTH));
     hit.setAttribute("pointer-events", "stroke");
-    const style = hit.style;
+    const { style } = hit;
     if (style) {
       style.setProperty("fill", "none", "important");
       style.setProperty("stroke", "transparent", "important");
@@ -324,9 +334,9 @@ export function widenEdgeHitAreas(svg: SVGSVGElement): void {
       style.setProperty("pointer-events", "stroke", "important");
     }
     hitSources.set(hit, edge);
-    layer.appendChild(hit);
+    layer.append(hit);
   });
-  svg.appendChild(layer);
+  svg.append(layer);
 }
 
 /** CSS functions that fetch. `url(#fragment)` is the one reference kept. */
@@ -336,21 +346,25 @@ const CSS_FETCHERS =
 /** Resolve CSS escapes (`u\72l(` IS `url(` to a browser) so the checks
  * below read what the engine would. */
 function decodeCssEscapes(css: string): string {
-  return css.replace(
+  return css.replaceAll(
     /\\([0-9a-f]{1,6})\s?|\\(.)/giu,
     (_m, hex: string | undefined, ch: string | undefined) =>
-      hex !== undefined
-        ? String.fromCodePoint(
-            Math.min(Number.parseInt(hex, 16) || 0xfffd, 0x10ffff)
+      hex === undefined
+        ? (ch ?? "")
+        : String.fromCodePoint(
+            Math.min(Number.parseInt(hex, 16) || 0xff_fd, 0x10_ff_ff)
           )
-        : (ch ?? "")
   );
 }
 
 function cssFetches(block: string): boolean {
   const decoded = decodeCssEscapes(block).toLowerCase();
-  if (decoded.includes("@import")) return true;
-  if (CSS_FETCHERS.test(decoded)) return true;
+  if (decoded.includes("@import")) {
+    return true;
+  }
+  if (CSS_FETCHERS.test(decoded)) {
+    return true;
+  }
   for (
     let at = decoded.indexOf("url(");
     at !== -1;
@@ -360,7 +374,9 @@ function cssFetches(block: string): boolean {
       .slice(at + 4)
       .trimStart()
       .replace(/^["']/u, "");
-    if (!arg.startsWith("#")) return true;
+    if (!arg.startsWith("#")) {
+      return true;
+    }
   }
   return false;
 }
@@ -373,18 +389,25 @@ function splitSelectors(list: string): string[] {
   let current = "";
   for (const ch of list) {
     if (quote !== "") {
-      if (ch === quote) quote = "";
-    } else if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === "(" || ch === "[") depth += 1;
-    else if (ch === ")" || ch === "]") depth = Math.max(0, depth - 1);
-    else if (ch === "," && depth === 0) {
+      if (ch === quote) {
+        quote = "";
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === "(" || ch === "[") {
+      depth += 1;
+    } else if (ch === ")" || ch === "]") {
+      depth = Math.max(0, depth - 1);
+    } else if (ch === "," && depth === 0) {
       out.push(current.trim());
       current = "";
       continue;
     }
     current += ch;
   }
-  if (current.trim() !== "") out.push(current.trim());
+  if (current.trim() !== "") {
+    out.push(current.trim());
+  }
   return out;
 }
 
@@ -399,11 +422,15 @@ function splitSelectors(list: string): string[] {
  * pass over the text: a detached `<style>` has no CSSOM to ask.
  */
 export function scopeDiagramCss(css: string, rootId: string): string {
-  const text = css.replace(/\/\*[\s\S]*?\*\//gu, "");
+  const text = css.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
   const scoped = (selector: string): boolean => {
-    if (rootId === "") return false;
+    if (rootId === "") {
+      return false;
+    }
     const decoded = decodeCssEscapes(selector).trim();
-    if (!decoded.startsWith(`#${rootId}`)) return false;
+    if (!decoded.startsWith(`#${rootId}`)) {
+      return false;
+    }
     const next = decoded[rootId.length + 1];
     return next === undefined || !/[\w-]/u.test(next);
   };
@@ -414,16 +441,24 @@ export function scopeDiagramCss(css: string, rootId: string): string {
     let j = i;
     let quote = "";
     while (j < text.length) {
-      const ch = text[j] as string;
+      const ch = text[j];
       if (quote !== "") {
-        if (ch === "\\") j += 1;
-        else if (ch === quote) quote = "";
-      } else if (ch === '"' || ch === "'") quote = ch;
-      else if (ch === "{" || ch === ";") break;
+        if (ch === "\\") {
+          j += 1;
+        } else if (ch === quote) {
+          quote = "";
+        }
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === "{" || ch === ";") {
+        break;
+      }
       j += 1;
     }
     const prelude = text.slice(i, j).trim();
-    if (j >= text.length) break;
+    if (j >= text.length) {
+      break;
+    }
     if (text[j] === ";") {
       // A statement at-rule (`@import …;`, `@charset`, `@namespace`): dropped.
       i = j + 1;
@@ -434,40 +469,58 @@ export function scopeDiagramCss(css: string, rootId: string): string {
     let k = j;
     quote = "";
     for (; k < text.length; k += 1) {
-      const ch = text[k] as string;
+      const ch = text[k];
       if (quote !== "") {
-        if (ch === "\\") k += 1;
-        else if (ch === quote) quote = "";
-      } else if (ch === '"' || ch === "'") quote = ch;
-      else if (ch === "{") depth += 1;
-      else if (ch === "}") {
+        if (ch === "\\") {
+          k += 1;
+        } else if (ch === quote) {
+          quote = "";
+        }
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === "{") {
+        depth += 1;
+      } else if (ch === "}") {
         depth -= 1;
-        if (depth === 0) break;
+        if (depth === 0) {
+          break;
+        }
       }
     }
     const body = text.slice(j + 1, k);
     i = k + 1;
-    if (prelude === "") continue;
+    if (prelude === "") {
+      continue;
+    }
     if (prelude.startsWith("@")) {
       const name = /^@([\w-]+)/u.exec(prelude)?.[1]?.toLowerCase() ?? "";
       if (/^(?:-\w+-)?keyframes$/u.test(name)) {
-        if (!cssFetches(prelude) && !cssFetches(body))
+        if (!cssFetches(prelude) && !cssFetches(body)) {
           out += `${prelude}{${body}}`;
+        }
       } else if (
         name === "media" ||
         name === "supports" ||
         name === "container" ||
         name === "layer"
       ) {
-        if (cssFetches(prelude)) continue;
+        if (cssFetches(prelude)) {
+          continue;
+        }
         const inner = scopeDiagramCss(body, rootId);
-        if (inner !== "") out += `${prelude}{${inner}}`;
+        if (inner !== "") {
+          out += `${prelude}{${inner}}`;
+        }
       }
       continue;
     }
-    if (cssFetches(body)) continue;
+    if (cssFetches(body)) {
+      continue;
+    }
     const selectors = splitSelectors(prelude);
-    if (selectors.length === 0 || !selectors.every(scoped)) continue;
+    if (selectors.length === 0 || !selectors.every(scoped)) {
+      continue;
+    }
     out += `${prelude}{${body}}`;
   }
   return out;
@@ -494,11 +547,13 @@ export function __setDiagramSvgParserForTests(
  * in line N near '...'". */
 function errorLine(error: unknown): number | null {
   if (typeof error === "object" && error !== null) {
-    const hash = (
-      error as { hash?: { line?: unknown; loc?: { first_line?: unknown } } }
-    ).hash;
+    const { hash } = error as {
+      hash?: { line?: unknown; loc?: { first_line?: unknown } };
+    };
     const line = hash?.line ?? hash?.loc?.first_line;
-    if (typeof line === "number" && Number.isFinite(line)) return line + 1;
+    if (typeof line === "number" && Number.isFinite(line)) {
+      return line + 1;
+    }
   }
   const message = error instanceof Error ? error.message : String(error);
   const m = /line (\d+)/iu.exec(message);
@@ -529,7 +584,7 @@ async function loadWithRetry<T>(
     return await load();
   } catch {
     await wait(delayMs);
-    return load();
+    return await load();
   }
 }
 
@@ -600,7 +655,7 @@ const mermaidRenderer: DiagramRenderer = {
       runtime,
       mermaidThemeKey(theme.colorTheme, theme.mode, theme.shadowAmount)
     );
-    return renderMermaid(runtime, renderId, source);
+    return await renderMermaid(runtime, renderId, source);
   },
 };
 
@@ -608,7 +663,9 @@ const mermaidRenderer: DiagramRenderer = {
  * hex spelling. An author's hex spelling of the same default is
  * indistinguishable from the default and is themed with it. */
 function isGraphvizDefault(value: string | null, ...names: string[]): boolean {
-  if (value === null) return false;
+  if (value === null) {
+    return false;
+  }
   const bare = value.trim().toLowerCase();
   return names.includes(bare.startsWith("#") ? bare.slice(1) : bare);
 }
@@ -642,13 +699,13 @@ export function themeGraphvizSvg(svg: SVGSVGElement): void {
     page.remove();
   }
   const shapes = "polygon, ellipse, circle, path, polyline, rect";
-  for (const group of Array.from(svg.querySelectorAll("g.node, g.cluster"))) {
+  for (const group of [...svg.querySelectorAll("g.node, g.cluster")]) {
     const cluster = group.classList.contains("cluster");
-    for (const shape of Array.from(
-      group.querySelectorAll(
+    for (const shape of [
+      ...group.querySelectorAll(
         `:scope > ${shapes.replaceAll(", ", ", :scope > ")}`
-      )
-    )) {
+      ),
+    ]) {
       const fill = shape.getAttribute("fill");
       if (isGraphvizDefault(fill, "none", "transparent")) {
         shape.setAttribute("fill", "var(--card)");
@@ -663,9 +720,11 @@ export function themeGraphvizSvg(svg: SVGSVGElement): void {
       }
     }
   }
-  for (const part of Array.from(
-    svg.querySelectorAll("g.edge > path, g.edge > polygon, g.edge > ellipse")
-  )) {
+  for (const part of [
+    ...svg.querySelectorAll(
+      "g.edge > path, g.edge > polygon, g.edge > ellipse"
+    ),
+  ]) {
     if (isGraphvizDefault(part.getAttribute("stroke"), ...BLACK)) {
       part.setAttribute("stroke", "var(--foreground)");
     }
@@ -673,7 +732,7 @@ export function themeGraphvizSvg(svg: SVGSVGElement): void {
       part.setAttribute("fill", "var(--foreground)");
     }
   }
-  for (const text of Array.from(svg.querySelectorAll("text"))) {
+  for (const text of [...svg.querySelectorAll("text")]) {
     const fill = text.getAttribute("fill");
     if (fill === null || isGraphvizDefault(fill, ...BLACK)) {
       text.setAttribute("fill", "var(--foreground)");

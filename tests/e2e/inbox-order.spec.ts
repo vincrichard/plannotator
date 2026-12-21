@@ -17,13 +17,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -56,7 +51,7 @@ interface World {
 let world: World;
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
@@ -70,7 +65,7 @@ async function shot(name: string): Promise<void> {
 
 /** A section's thread ids, top to bottom. */
 async function sectionOrder(page: Page, section: string): Promise<string[]> {
-  return page
+  return await page
     .locator(`[data-section-id="${section}"] [data-thread-id]`)
     .evaluateAll((rows) =>
       rows.map((row) => row.getAttribute("data-thread-id") ?? "")
@@ -93,7 +88,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -106,7 +101,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   const ledger = scratchProject(join(root, "src"), "ledger");
   const pi = await SimAgent.connect({ binary, env, name: "Pi", host: "pi" });
@@ -156,7 +153,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
     await world.context.close();
   } finally {
@@ -214,7 +213,7 @@ test('a newer agent message waits behind "N new"; shown, its row is first in its
   const { page, threads } = world;
   const [, opencode] = world.agents;
   const before = await sectionOrder(page, "waiting");
-  await opencode!.send({
+  await opencode.send({
     project_path: world.ledger,
     reply_to: world.opencodeMessage,
     body: question("Also gzip the file?"),

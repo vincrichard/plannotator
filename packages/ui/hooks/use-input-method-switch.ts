@@ -33,17 +33,22 @@ export function useInputMethodSwitch(
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Alt" || e.repeat) return;
+      if (e.key !== "Alt" || e.repeat) {
+        return;
+      }
       // Don't interfere when user is typing
       const tag = (e.target as HTMLElement)?.tagName;
       if (
         tag === "INPUT" ||
         tag === "TEXTAREA" ||
         (e.target as HTMLElement)?.isContentEditable
-      )
+      ) {
         return;
+      }
       // Don't interfere when a quick label picker is open (it uses Alt+N shortcuts)
-      if (document.querySelector("[data-quick-label-picker]")) return;
+      if (document.querySelector("[data-quick-label-picker]")) {
+        return;
+      }
 
       if (stateRef.current === "idle") {
         // First press — switch immediately
@@ -61,7 +66,9 @@ export function useInputMethodSwitch(
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.key !== "Alt") return;
+      if (e.key !== "Alt") {
+        return;
+      }
 
       if (stateRef.current === "held") {
         const holdDuration = Date.now() - downTimestampRef.current;

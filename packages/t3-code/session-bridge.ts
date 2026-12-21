@@ -5,17 +5,23 @@ import type {
   SessionBridgeStatus,
 } from "@plannotator/ai/session-bridge";
 
-import { T3_TERMINAL, T3Thread, pause, type T3ThreadRead } from "./t3-client";
+import { T3_TERMINAL, pause } from "./t3-client";
+import type { T3Thread, T3ThreadRead } from "./t3-client";
 
 function snapshotStatus(snapshot: T3ThreadRead): SessionBridgeStatus {
-  if (snapshot.thread.archived) return "gone";
-  if (snapshot.thread.pendingRequestCount > 0) return "blocked";
+  if (snapshot.thread.archived) {
+    return "gone";
+  }
+  if (snapshot.thread.pendingRequestCount > 0) {
+    return "blocked";
+  }
   if (
     snapshot.thread.activeRunId ||
     (!T3_TERMINAL.has(snapshot.thread.status) &&
       snapshot.thread.status !== "idle")
-  )
+  ) {
     return "busy";
+  }
   return "ready";
 }
 
@@ -64,9 +70,13 @@ export class T3SessionBridge implements SessionBridge {
     const controller = new AbortController();
     this.active = controller;
     const generation = ++this.generation;
-    const abort = () => controller.abort();
+    const abort = () => {
+      controller.abort();
+    };
     signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) abort();
+    if (signal.aborted) {
+      abort();
+    }
     void this.answer(request, sink, controller.signal)
       .catch((error: unknown) => {
         sink.error(
@@ -80,7 +90,9 @@ export class T3SessionBridge implements SessionBridge {
       })
       .finally(() => {
         signal.removeEventListener("abort", abort);
-        if (generation === this.generation) this.active = undefined;
+        if (generation === this.generation) {
+          this.active = undefined;
+        }
         void this.refresh();
       });
   }
@@ -149,7 +161,9 @@ export class T3SessionBridge implements SessionBridge {
           .map((item) => item.text)
           .filter(Boolean)
           .join("\n\n");
-        if (partial) sink.delta(partial);
+        if (partial) {
+          sink.delta(partial);
+        }
         sink.error("taken_over");
         return;
       }
@@ -166,10 +180,11 @@ export class T3SessionBridge implements SessionBridge {
           position = undefined;
           continue;
         }
-        if (!ours)
+        if (!ours) {
           throw new Error(
             "T3 completed the run without its correlated question."
           );
+        }
         const answer = (
           await Promise.all(
             answerItems.map((item) => this.thread.fullText(item, signal))
@@ -177,10 +192,11 @@ export class T3SessionBridge implements SessionBridge {
         )
           .filter(Boolean)
           .join("\n\n");
-        if (!answer)
+        if (!answer) {
           throw new Error(
             "T3 completed the question without an assistant answer."
           );
+        }
         sink.done(answer);
         return;
       }

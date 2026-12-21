@@ -1,6 +1,8 @@
 export function getLineNumberFromNode(node: Node | null): number | null {
   let current: Node | null = node;
-  if (current?.nodeType === Node.TEXT_NODE) current = current.parentNode;
+  if (current?.nodeType === Node.TEXT_NODE) {
+    current = current.parentNode;
+  }
   while (current) {
     if (current instanceof HTMLElement) {
       const line = current.closest("[data-line]")?.getAttribute("data-line");
@@ -16,13 +18,23 @@ export function getLineNumberFromNode(node: Node | null): number | null {
 
 export function getSideFromNode(node: Node | null): "additions" | "deletions" {
   let current: Node | null = node;
-  if (current?.nodeType === Node.TEXT_NODE) current = current.parentNode;
+  if (current?.nodeType === Node.TEXT_NODE) {
+    current = current.parentNode;
+  }
   while (current) {
     if (current instanceof HTMLElement) {
-      if (current.dataset.lineType === "change-deletion") return "deletions";
-      if (current.dataset.lineType === "change-addition") return "additions";
-      if (current.hasAttribute("data-deletions")) return "deletions";
-      if (current.hasAttribute("data-additions")) return "additions";
+      if (current.dataset.lineType === "change-deletion") {
+        return "deletions";
+      }
+      if (current.dataset.lineType === "change-addition") {
+        return "additions";
+      }
+      if (current.hasAttribute("data-deletions")) {
+        return "deletions";
+      }
+      if (current.hasAttribute("data-additions")) {
+        return "additions";
+      }
     }
     current = current.parentNode;
   }
@@ -30,15 +42,21 @@ export function getSideFromNode(node: Node | null): "additions" | "deletions" {
 }
 
 export function getDiffSelection(root: HTMLElement | null): Selection | null {
-  if (!root) return window.getSelection();
+  if (!root) {
+    return window.getSelection();
+  }
   const containers = root.querySelectorAll("diffs-container");
   for (const container of containers) {
     const sr = container.shadowRoot;
-    if (!sr) continue;
+    if (!sr) {
+      continue;
+    }
     const sel = (
       sr as ShadowRoot & { getSelection?: () => Selection | null }
     ).getSelection?.();
-    if (sel && !sel.isCollapsed) return sel;
+    if (sel && !sel.isCollapsed) {
+      return sel;
+    }
   }
   return window.getSelection();
 }

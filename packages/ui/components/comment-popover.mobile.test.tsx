@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import React, { useRef, useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useRef, useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const popoverModule = hasDom ? await import("./comment-popover") : null;
-const CommentPopover =
-  popoverModule?.CommentPopover as (typeof import("./comment-popover"))["CommentPopover"];
+const CommentPopover = popoverModule?.CommentPopover;
 
 let host: HTMLElement | null = null;
 let root: Root | null = null;
@@ -28,10 +27,14 @@ function coarseMatchMedia(query: string): MediaQueryList {
 
 async function mount(ui: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () => root?.render(ui));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  await act(async () => {
+    root?.render(ui);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 async function enterText(
@@ -43,26 +46,37 @@ async function enterText(
     "value"
   )?.set;
   await act(async () => {
-    if (setter) setter.call(textarea, value);
-    else textarea.value = value;
+    if (setter) {
+      setter.call(textarea, value);
+    } else {
+      textarea.value = value;
+    }
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   originalMatchMedia = window.matchMedia;
   window.matchMedia = coarseMatchMedia;
 });
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
   if (hasDom) {
     document.body.replaceChildren();
-    if (originalMatchMedia) window.matchMedia = originalMatchMedia;
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    }
   }
 });
 
@@ -72,7 +86,7 @@ describe("CommentPopover mobile composition", () => {
     async () => {
       const trigger = document.createElement("button");
       trigger.textContent = "Comment";
-      document.body.appendChild(trigger);
+      document.body.append(trigger);
       trigger.focus();
       let closes = 0;
 
@@ -145,7 +159,12 @@ describe("CommentPopover mobile composition", () => {
         const [open, setOpen] = useState(false);
         return (
           <>
-            <button ref={triggerRef} onClick={() => setOpen(true)}>
+            <button
+              ref={triggerRef}
+              onClick={() => {
+                setOpen(true);
+              }}
+            >
               Open
             </button>
             {open && (
@@ -155,7 +174,9 @@ describe("CommentPopover mobile composition", () => {
                 isGlobal={false}
                 draftKey="mobile-draft-test"
                 onSubmit={() => {}}
-                onClose={() => setOpen(false)}
+                onClose={() => {
+                  setOpen(false);
+                }}
               />
             )}
           </>
@@ -163,25 +184,34 @@ describe("CommentPopover mobile composition", () => {
       }
 
       await mount(<Harness />);
-      const trigger = document.querySelector<HTMLButtonElement>("button")!;
-      await act(async () => trigger.click());
+      const trigger = document.querySelector<HTMLButtonElement>("button");
+      await act(async () => {
+        trigger.click();
+      });
       const textarea = document.querySelector<HTMLTextAreaElement>(
         "[data-pn-mobile-editable]"
-      )!;
+      );
       await enterText(textarea, "Keep this draft");
 
       const backdrop = document.querySelector<HTMLButtonElement>(
         'button[aria-label="Dismiss comment"]'
-      )!;
-      await act(async () => backdrop.click());
-      await act(
-        async () =>
-          new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
       );
+      await act(async () => {
+        backdrop.click();
+      });
+      await act(async () => {
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => {
+            resolve();
+          })
+        );
+      });
       expect(document.querySelector("[data-comment-popover]")).toBeNull();
       expect(document.activeElement).toBe(trigger);
 
-      await act(async () => trigger.click());
+      await act(async () => {
+        trigger.click();
+      });
       expect(
         document.querySelector<HTMLTextAreaElement>("[data-pn-mobile-editable]")
           ?.value
@@ -193,17 +223,22 @@ describe("CommentPopover mobile composition", () => {
     "keeps focus on a newly tapped outside target",
     async () => {
       // SAFETY: The test double implements the MediaQueryList surface consumed by the component.
-      window.matchMedia = ((query: string): MediaQueryList => ({
+      window.matchMedia = (query: string): MediaQueryList => ({
         ...coarseMatchMedia(query),
         matches: false,
-      })) as typeof window.matchMedia;
+      });
 
       function Harness() {
         const triggerRef = useRef<HTMLButtonElement>(null);
         const [open, setOpen] = useState(false);
         return (
           <>
-            <button ref={triggerRef} onClick={() => setOpen(true)}>
+            <button
+              ref={triggerRef}
+              onClick={() => {
+                setOpen(true);
+              }}
+            >
               Open
             </button>
             <button>Next target</button>
@@ -214,7 +249,9 @@ describe("CommentPopover mobile composition", () => {
                 contextText="selected text"
                 isGlobal={false}
                 onSubmit={() => {}}
-                onClose={() => setOpen(false)}
+                onClose={() => {
+                  setOpen(false);
+                }}
               />
             )}
           </>
@@ -222,9 +259,9 @@ describe("CommentPopover mobile composition", () => {
       }
 
       await mount(<Harness />);
-      const buttons = Array.from(
-        document.querySelectorAll<HTMLButtonElement>("button")
-      );
+      const buttons = [
+        ...document.querySelectorAll<HTMLButtonElement>("button"),
+      ];
       const trigger = buttons.find((button) => button.textContent === "Open");
       const nextTarget = buttons.find(
         (button) => button.textContent === "Next target"
@@ -232,7 +269,9 @@ describe("CommentPopover mobile composition", () => {
       expect(trigger).not.toBeUndefined();
       expect(nextTarget).not.toBeUndefined();
 
-      await act(async () => trigger?.click());
+      await act(async () => {
+        trigger?.click();
+      });
       await act(async () => {
         nextTarget?.dispatchEvent(
           new PointerEvent("pointerdown", { bubbles: true })
@@ -240,10 +279,13 @@ describe("CommentPopover mobile composition", () => {
         nextTarget?.focus();
         nextTarget?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
-      await act(
-        async () =>
-          new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      );
+      await act(async () => {
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => {
+            resolve();
+          })
+        );
+      });
 
       expect(document.querySelector("[data-comment-popover]")).toBeNull();
       expect(document.activeElement).toBe(nextTarget);

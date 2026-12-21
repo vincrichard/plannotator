@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { ConfirmDialog } from "./confirm-dialog";
 
@@ -39,18 +40,28 @@ function Harness({ onClose, onConfirm, showCancel = false }: HarnessProps) {
 
 async function mount(ui: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () => root?.render(ui));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  await act(async () => {
+    root?.render(ui);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe("ConfirmDialog mobile foundation", () => {
@@ -65,11 +76,11 @@ describe("ConfirmDialog mobile foundation", () => {
       const overlay = document.querySelector<HTMLElement>(
         ".pn-visible-viewport-overlay"
       );
-      const actions = Array.from(
-        document.querySelectorAll<HTMLButtonElement>(
+      const actions = [
+        ...document.querySelectorAll<HTMLButtonElement>(
           '[data-pn-touch-target="true"]'
-        )
-      );
+        ),
+      ];
 
       expect(popup?.getAttribute("role")).toBe("dialog");
       expect(overlay).not.toBeNull();
@@ -86,7 +97,7 @@ describe("ConfirmDialog mobile foundation", () => {
     async () => {
       const prior = document.createElement("button");
       prior.textContent = "Open warning";
-      document.body.appendChild(prior);
+      document.body.append(prior);
       prior.focus();
       const onClose = mock(() => {});
 

@@ -24,21 +24,25 @@ let cached: boolean | null = null;
 
 /** Whether the tools are enabled for this browser (default true; only an explicit opt-out disables). */
 export function getWebMcpToolsEnabled(): boolean {
-  if (cached === null)
+  if (cached === null) {
     cached = storage.getItem(WEBMCP_TOOLS_COOKIE) !== "false";
+  }
   return cached;
 }
 
 /** Persist the opt-out. `true` removes the cookie so the default stays cookie-free. */
 export function setWebMcpToolsEnabled(enabled: boolean): void {
   if (enabled) {
-    if (storage.getItem(WEBMCP_TOOLS_COOKIE) !== null)
+    if (storage.getItem(WEBMCP_TOOLS_COOKIE) !== null) {
       storage.removeItem(WEBMCP_TOOLS_COOKIE);
+    }
   } else {
     storage.setItem(WEBMCP_TOOLS_COOKIE, "false");
   }
   cached = enabled;
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    listener();
+  }
 }
 
 export function subscribeWebMcpToolsEnabled(listener: () => void): () => void {

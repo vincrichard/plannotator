@@ -42,7 +42,9 @@ export class ReviewHighlightWorker extends EventTarget {
 
   postMessage(request: WorkerRequest) {
     this.queue.push(request);
-    if (this.queue.length === 1) this.run();
+    if (this.queue.length === 1) {
+      this.run();
+    }
   }
 
   terminate() {
@@ -63,7 +65,9 @@ export class ReviewHighlightWorker extends EventTarget {
     const request = this.queue[0];
     if (!request) {
       // Reclaim the worker heap even for a visible review left open for days.
-      this.timer = setTimeout(() => this.stop(), this.idleMs);
+      this.timer = setTimeout(() => {
+        this.stop();
+      }, this.idleMs);
       return;
     }
     const render = request.type === "diff" || request.type === "file";
@@ -71,7 +75,9 @@ export class ReviewHighlightWorker extends EventTarget {
       this.stop();
       // Only an outstanding render needs a wakeup. The host may resume
       // without a visibilitychange event.
-      this.timer = setTimeout(() => this.run(), 500);
+      this.timer = setTimeout(() => {
+        this.run();
+      }, 500);
       return;
     }
     if (!this.worker) {
@@ -83,17 +89,24 @@ export class ReviewHighlightWorker extends EventTarget {
         return;
       }
       worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
-        if (worker !== this.worker) return;
+        if (worker !== this.worker) {
+          return;
+        }
         if (this.restoring) {
           this.restoring = false;
-          if (data.type === "error") this.fail(data.error);
-          else this.run();
+          if (data.type === "error") {
+            this.fail(data.error);
+          } else {
+            this.run();
+          }
         } else if (data.id === this.queue[0]?.id) {
           this.finish(data);
         }
       };
       worker.onerror = (event) => {
-        if (this.worker === worker) this.fail(event.message);
+        if (this.worker === worker) {
+          this.fail(event.message);
+        }
       };
       if (this.setup) {
         this.restoring = true;
@@ -108,8 +121,9 @@ export class ReviewHighlightWorker extends EventTarget {
       this.setup = { ...request };
     } else if (this.setup && request.type === "set-render-options") {
       this.setup.renderOptions = request.renderOptions;
-      if (request.resolvedThemes.length)
+      if (request.resolvedThemes.length) {
         this.setup.resolvedThemes = request.resolvedThemes;
+      }
     } else if (this.setup && render) {
       if (!this.plain && request.resolvedLanguages?.length) {
         this.setup.resolvedLanguages = [
@@ -141,7 +155,10 @@ export class ReviewHighlightWorker extends EventTarget {
       !this.plain && (request.type === "diff" || request.type === "file");
     this.timer = setTimeout(
       () => {
-        if (!canRetry) return this.fail("Highlight worker did not respond");
+        if (!canRetry) {
+          this.fail("Highlight worker did not respond");
+          return;
+        }
         this.stop();
         this.plain = true;
         this.run();
@@ -166,6 +183,8 @@ export class ReviewHighlightWorker extends EventTarget {
     // A listener may synchronously enqueue work or terminate the pool.
     this.dispatchEvent(new MessageEvent("message", { data }));
     this.queue.shift();
-    if (this.setup || this.queue.length) this.run();
+    if (this.setup || this.queue.length) {
+      this.run();
+    }
   }
 }

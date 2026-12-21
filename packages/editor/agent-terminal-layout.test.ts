@@ -2,10 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import type { AnnotateAgentTerminalSide } from "@plannotator/ui/utils/annotate-agent-terminal";
 
-import {
-  getAgentTerminalLayout,
-  type AgentTerminalLayoutOptions,
-} from "./agent-terminal-layout";
+import { getAgentTerminalLayout } from "./agent-terminal-layout";
+import type { AgentTerminalLayoutOptions } from "./agent-terminal-layout";
 
 const SIDES: AnnotateAgentTerminalSide[] = ["left", "right", "hidden"];
 const BOOLS = [false, true];
@@ -54,7 +52,9 @@ describe("getAgentTerminalLayout — invariants across the full option table", (
     // Otherwise the shell reserves a dock slot for a component it never mounts.
     for (const o of everyCase()) {
       const l = getAgentTerminalLayout(o);
-      if (l.isVisible) expect(l.shouldRender, label(o)).toBe(true);
+      if (l.isVisible) {
+        expect(l.shouldRender, label(o)).toBe(true);
+      }
     }
   });
 
@@ -62,14 +62,18 @@ describe("getAgentTerminalLayout — invariants across the full option table", (
     // The panel itself is `hidden lg:flex`; a visible dock would reserve width
     // for a box the browser refuses to paint.
     for (const o of everyCase()) {
-      if (!o.isWideMode && !o.isBelowBreakpoint) continue;
+      if (!o.isWideMode && !o.isBelowBreakpoint) {
+        continue;
+      }
       expect(getAgentTerminalLayout(o).isVisible, label(o)).toBe(false);
     }
   });
 
   test("a closed, idle terminal is not rendered on any side", () => {
     for (const o of everyCase()) {
-      if (o.isOpen || o.isRunning) continue;
+      if (o.isOpen || o.isRunning) {
+        continue;
+      }
       const l = getAgentTerminalLayout(o);
       expect(l.shouldRender, label(o)).toBe(false);
       expect(l.showOnLeft || l.showOnRight, label(o)).toBe(false);
@@ -81,7 +85,9 @@ describe("getAgentTerminalLayout — invariants across the full option table", (
     // with, so a collapsed-but-running terminal must render zero-width.
     for (const o of everyCase()) {
       const l = getAgentTerminalLayout(o);
-      if (!l.shouldRender || l.isVisible) continue;
+      if (!l.shouldRender || l.isVisible) {
+        continue;
+      }
       expect(l.dockClassName, label(o)).toContain("w-0");
       expect(l.dockClassName, label(o)).toContain("pointer-events-none");
     }
@@ -90,7 +96,9 @@ describe("getAgentTerminalLayout — invariants across the full option table", (
   test("the off-layout mount sits on the same edge it would dock against", () => {
     for (const o of everyCase()) {
       const l = getAgentTerminalLayout(o);
-      if (l.isVisible) continue;
+      if (l.isVisible) {
+        continue;
+      }
       expect(l.dockClassName, label(o)).toContain(
         l.placement === "left" ? "left-0" : "right-0"
       );
@@ -132,7 +140,9 @@ describe("getAgentTerminalLayout — invariants across the full option table", (
 describe("getAgentTerminalLayout — the hidden preference", () => {
   test("hidden owns no dock slot, so it never docks on the right", () => {
     for (const o of everyCase()) {
-      if (o.side !== "hidden") continue;
+      if (o.side !== "hidden") {
+        continue;
+      }
       const l = getAgentTerminalLayout(o);
       expect(l.showOnRight, label(o)).toBe(false);
       expect(l.placement, label(o)).toBe("left");
@@ -159,7 +169,9 @@ describe("getAgentTerminalLayout — the hidden preference", () => {
 
   test("hidden lays out identically to left once open (it falls back to the historic edge)", () => {
     for (const o of everyCase()) {
-      if (o.side !== "hidden") continue;
+      if (o.side !== "hidden") {
+        continue;
+      }
       const hidden = getAgentTerminalLayout(o);
       const left = getAgentTerminalLayout({ ...o, side: "left" });
       expect({ ...hidden, isHidden: false }, label(o)).toEqual(left);

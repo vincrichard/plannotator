@@ -42,13 +42,13 @@ import {
   resolveInboxTailscale,
   resolveInboxTailscaleAllow,
   saveConfig,
-  type InboxTailscaleSource,
 } from "@plannotator/shared/config";
+import type { InboxTailscaleSource } from "@plannotator/shared/config";
 import {
   readInboxRegistry,
   updateOwnInboxRegistry,
-  type InboxRegistryEntry,
 } from "@plannotator/shared/inbox/registry";
+import type { InboxRegistryEntry } from "@plannotator/shared/inbox/registry";
 import { InboxError } from "@plannotator/shared/inbox/schema";
 import {
   checkTailnetIdentity,
@@ -64,8 +64,8 @@ import {
   serveTargetIsLoopbackPort,
   TAILSCALE_CLI_TIMEOUT_MS,
   TAILSCALE_SERVE_TIMEOUT_MS,
-  type TailscaleRunner,
 } from "@plannotator/shared/tailscale";
+import type { TailscaleRunner } from "@plannotator/shared/tailscale";
 
 import { INBOX_TAILNET_HTTPS_PORT } from "./inbox-devices";
 import {
@@ -206,8 +206,11 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
    */
   const save = (value: InboxRegistryEntry["tailscale"] | undefined) => {
     const apply = (target: InboxRegistryEntry) => {
-      if (value) target.tailscale = { ...value };
-      else delete target.tailscale;
+      if (value) {
+        target.tailscale = { ...value };
+      } else {
+        delete target.tailscale;
+      }
     };
     apply(context.registry());
     updateOwnInboxRegistry(
@@ -257,8 +260,9 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
       );
     }
     const identity = checkTailnetIdentity(req.headers, state.allowed);
-    if (!identity.ok)
+    if (!identity.ok) {
       return refusal(path, identity.status, identity.code, identity.message);
+    }
     if (!tailnetFetchSiteAllowed(req.method, path, req.headers)) {
       return refusal(
         path,
@@ -267,18 +271,20 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
         "Requests from other sites are not accepted."
       );
     }
-    return context.dispatch(req);
+    return await context.dispatch(req);
   };
 
   const openListener = (): number => {
-    if (listener) return listener.port as number;
+    if (listener) {
+      return listener.port as number;
+    }
     listener = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
       idleTimeout: 0,
       maxRequestBodySize: context.maxRequestBodySize,
       fetch: listenerFetch,
-    } as Parameters<typeof Bun.serve>[0]);
+    });
     return listener.port as number;
   };
 
@@ -291,9 +297,14 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
     const closing = listener;
     listener = null;
     servedHostname = null;
-    if (!closing) return;
-    if (later) setTimeout(() => closing.stop(true), 250);
-    else closing.stop(true);
+    if (!closing) {
+      return;
+    }
+    if (later) {
+      setTimeout(() => closing.stop(true), 250);
+    } else {
+      closing.stop(true);
+    }
   };
 
   // ── Process exit and terminal close while published ──
@@ -304,12 +315,16 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
   // otherwise (the `--tailscale` rule, tailscale-serve.ts). While published,
   // `nohup plannotator inbox --tailscale &` therefore ends with the terminal.
   const onExit = () => {
-    if (httpsPort !== null)
+    if (httpsPort !== null) {
       takeDownOwnServeMapping(run, httpsPort, ownTargets());
+    }
   };
   const onHangup = () => {
-    if (context.onHangup) context.onHangup();
-    else process.exit(129);
+    if (context.onHangup) {
+      context.onHangup();
+    } else {
+      process.exit(129);
+    }
   };
   const guardProcess = (on: boolean) => {
     process.removeListener("exit", onExit);
@@ -328,9 +343,13 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
       ["serve", "status", "--json"],
       TAILSCALE_SERVE_TIMEOUT_MS
     );
-    if (status.error || status.status !== 0) return undefined;
+    if (status.error || status.status !== 0) {
+      return undefined;
+    }
     const routes = serveStatusRoutes(status.stdout);
-    if (!routes) return undefined;
+    if (!routes) {
+      return undefined;
+    }
     const port = context.port();
     const seen = new Set<number>();
     const exposed: InboxTailnetExposure[] = [];
@@ -338,8 +357,9 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
       if (
         !serveTargetIsLoopbackPort(route.target, port) ||
         seen.has(route.port)
-      )
+      ) {
         continue;
+      }
       seen.add(route.port);
       exposed.push({ https_port: route.port, target: route.target });
     }
@@ -347,7 +367,9 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
   };
 
   const warnExposure = () => {
-    if (warnedExposure || state.exposed.length === 0) return;
+    if (warnedExposure || state.exposed.length === 0) {
+      return;
+    }
     warnedExposure = true;
     process.stderr.write(
       `[plannotator] ${exposureWarning(state.exposed)} Settings > Over your tailnet offers it.\n`
@@ -359,7 +381,9 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
    * points at it. Find which (serve status) and say so once.
    */
   const noteServedRequest = () => {
-    if (state.exposed.length > 0) return;
+    if (state.exposed.length > 0) {
+      return;
+    }
     const found = scanExposure();
     state.exposed =
       found && found.length > 0 ? found : [{ https_port: null, target: null }];
@@ -380,10 +404,13 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
   /** Who may use the published Inbox: the owner of this machine plus the allowlist. Throws the reason when nobody may. */
   const readAllowed = (): { owner: string | null; allowed: string[] } => {
     const status = run(["status", "--json"], TAILSCALE_CLI_TIMEOUT_MS);
-    if (status.error || status.status !== 0)
+    if (status.error || status.status !== 0) {
       throw new Error(describeTailscaleFailure(status));
+    }
     const identity = parseTailscaleSelfIdentity(status.stdout);
-    if (!identity) throw new Error("Could not read `tailscale status --json`.");
+    if (!identity) {
+      throw new Error("Could not read `tailscale status --json`.");
+    }
     const owner = identity.login ? normalizeTailnetLogin(identity.login) : null;
     const extra = resolveInboxTailscaleAllow(loadConfig());
     const allowed = owner
@@ -410,8 +437,9 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
       !kept?.https_port ||
       !kept.proxy_port ||
       kept.proxy_port === listener?.port
-    )
+    ) {
       return true;
+    }
     const result = takeDownOwnServeMapping(run, kept.https_port, [
       `http://127.0.0.1:${kept.proxy_port}`,
     ]);
@@ -427,17 +455,21 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
   /** Publish the mapping. Never throws: a failure is kept as `error`. */
   const publish = (): boolean => {
     const port = context.port();
-    if (!reconcile()) return false;
+    if (!reconcile()) {
+      return false;
+    }
     try {
-      if (port === PHONES_TAILNET_HTTPS_PORT)
+      if (port === PHONES_TAILNET_HTTPS_PORT) {
         throw new Error(`Port ${port} is kept for phones.`);
+      }
       const who = readAllowed();
       state.owner = who.owner;
       state.allowed = who.allowed;
       state.exposed = scanExposure() ?? state.exposed;
       warnExposure();
-      if (state.exposed.some((e) => e.https_port === port))
+      if (state.exposed.some((e) => e.https_port === port)) {
         throw new Error(exposureWarning(state.exposed));
+      }
       const proxyPort = openListener();
       // Recorded before it exists, so a crash between here and a clean stop always leaves a record to take down.
       save({ url: null, error: null, https_port: port, proxy_port: proxyPort });
@@ -469,8 +501,11 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
       const taken = record()?.https_port
         ? takeDownOwnServeMapping(run, port, targets)
         : "none";
-      if (taken === "failed") keepRecord(state.error);
-      else save({ url: null, error: state.error });
+      if (taken === "failed") {
+        keepRecord(state.error);
+      } else {
+        save({ url: null, error: state.error });
+      }
       return false;
     }
   };
@@ -480,7 +515,9 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
     const port = httpsPort ?? record()?.https_port ?? null;
     const result =
       port === null ? "none" : takeDownOwnServeMapping(run, port, ownTargets());
-    if (result === "failed") return result;
+    if (result === "failed") {
+      return result;
+    }
     closeListener(later);
     httpsPort = null;
     guardProcess(false);
@@ -494,9 +531,14 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
    * record (never forgotten), and nothing is published over it this run.
    */
   const start = () => {
-    if (!reconcile()) return;
-    if (resolve().on) publish();
-    else if (record()) save(undefined);
+    if (!reconcile()) {
+      return;
+    }
+    if (resolve().on) {
+      publish();
+    } else if (record()) {
+      save(undefined);
+    }
   };
 
   /**
@@ -507,8 +549,9 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
    * caller with nobody else to tell can print the manual command.
    */
   const stop = (): { failedPort: number | null } => {
-    if (httpsPort === null && !listener && !record())
+    if (httpsPort === null && !listener && !record()) {
       return { failedPort: null };
+    }
     const port = httpsPort ?? record()?.https_port ?? null;
     if (unpublish() === "failed") {
       keepRecord(
@@ -520,7 +563,9 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
       state.url = null;
       return { failedPort: port };
     }
-    if (record()) save(undefined);
+    if (record()) {
+      save(undefined);
+    }
     return { failedPort: null };
   };
 
@@ -548,11 +593,12 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
     if (on && options.replaceExposed) {
       // Only routes that still point at the window's own port, and only because the person asked.
       const exposed = scanExposure();
-      if (!exposed)
+      if (!exposed) {
         throw new InboxError(
           "tailscale_unavailable",
           "Tailscale could not say which mapping to replace. Try again."
         );
+      }
       for (const route of exposed) {
         if (
           route.https_port !== null &&
@@ -568,22 +614,28 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
       warnedExposure = false;
     }
     saveConfig({ inboxTailscale: on });
-    if (loadConfig().inboxTailscale !== on)
+    if (loadConfig().inboxTailscale !== on) {
       throw new InboxError(
         "config_not_saved",
         "config.json could not be written; nothing changed."
       );
+    }
     // The saved switch decides from now on, not this run's flag.
     runFlag = false;
-    if (on) publish();
-    else save(undefined);
+    if (on) {
+      publish();
+    } else {
+      save(undefined);
+    }
     return snapshot();
   };
 
   /** `plannotator inbox --tailscale` against a running Inbox: on for this run, unless the env var keeps it off. */
   const enableForRun = (): InboxTailscaleState => {
     runFlag = true;
-    if (resolve().on && !state.url) publish();
+    if (resolve().on && !state.url) {
+      publish();
+    }
     return snapshot();
   };
 
@@ -613,7 +665,9 @@ export function takeDownInboxTailscale(
   run: TailscaleRunner = runTailscale
 ): "removed" | "none" | "failed" {
   const kept = readInboxRegistry(dataDir)?.tailscale;
-  if (!kept?.https_port || !kept.proxy_port) return "none";
+  if (!kept?.https_port || !kept.proxy_port) {
+    return "none";
+  }
   return takeDownOwnServeMapping(run, kept.https_port, [
     `http://127.0.0.1:${kept.proxy_port}`,
   ]);

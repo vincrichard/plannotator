@@ -1,9 +1,9 @@
-import {
-  getPRPlatformCapabilities,
-  type Platform,
-  type PRReviewAction,
-  type PRReviewFileLevelComment,
-  type PRReviewSubmissionPartial,
+import { getPRPlatformCapabilities } from "@plannotator/shared/pr-types";
+import type {
+  Platform,
+  PRReviewAction,
+  PRReviewFileLevelComment,
+  PRReviewSubmissionPartial,
 } from "@plannotator/shared/pr-types";
 import {
   Dialog,
@@ -34,14 +34,14 @@ export interface SubmissionTarget {
   prNumber: number;
   prTitle: string;
   prRepo: string;
-  fileComments: Array<{
+  fileComments: {
     path: string;
     line: number;
     side: "LEFT" | "RIGHT";
     body: string;
     start_line?: number;
     start_side?: "LEFT" | "RIGHT";
-  }>;
+  }[];
   /** GitHub only (#1599): file-scoped comments posted as file-level threads.
    *  On any other platform they stay in `fileScopedBody`. */
   fileLevelComments: PRReviewFileLevelComment[];
@@ -207,9 +207,9 @@ function buildFileScopedBody(
       // The code the comment was written on, so the PR reader can find it
       // even though the line numbers no longer point there.
       const commentedOn =
-        a.anchorText !== undefined
-          ? `\n\nCommented on:\n\`\`\`\n${a.anchorText}\n\`\`\``
-          : "";
+        a.anchorText === undefined
+          ? ""
+          : `\n\nCommented on:\n\`\`\`\n${a.anchorText}\n\`\`\``;
       // The Outdated label only for a comment an anchor check marked outdated.
       const label = a.outdated ? `${OUTDATED_ANNOTATION_LABEL} ` : "";
       parts.push(
@@ -252,16 +252,20 @@ export function describePartialRetry(
       `the ${retry.fileComments.length} unposted inline comment${retry.fileComments.length === 1 ? "" : "s"}`
     );
   }
-  if (retry.body !== undefined) parts.push("the unposted general comment");
-  if (partial.approval === "failed") parts.push(`the ${mrLabel} decision`);
+  if (retry.body !== undefined) {
+    parts.push("the unposted general comment");
+  }
+  if (partial.approval === "failed") {
+    parts.push(`the ${mrLabel} decision`);
+  }
   const what =
     parts.length > 1
       ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`
       : (parts[0] ?? "nothing");
   const notAgain =
-    retry.body !== undefined
-      ? "posted comments are not sent again."
-      : "posted comments and the general note are not sent again.";
+    retry.body === undefined
+      ? "posted comments and the general note are not sent again."
+      : "posted comments are not sent again.";
   return `Retry sends only ${what}; ${notAgain}`;
 }
 
@@ -273,10 +277,16 @@ export function buildPlatformReviewBody(
     Partial<Pick<SubmissionTarget, "fileLevelComments">>
 ): string {
   const parts: string[] = [];
-  if (generalComment?.trim()) parts.push(generalComment);
-  if (target.fileScopedBody.trim()) parts.push(target.fileScopedBody);
+  if (generalComment?.trim()) {
+    parts.push(generalComment);
+  }
+  if (target.fileScopedBody.trim()) {
+    parts.push(target.fileScopedBody);
+  }
 
-  if (parts.length > 0) return parts.join("\n\n");
+  if (parts.length > 0) {
+    return parts.join("\n\n");
+  }
   const threadCount =
     target.fileComments.length + (target.fileLevelComments?.length ?? 0);
   // GitHub requires a body on COMMENT and REQUEST_CHANGES reviews alike.
@@ -319,13 +329,13 @@ export function buildPRActionRequest(
 
 export function buildReviewSubmission(
   allAnnotations: CodeAnnotation[],
-  editorAnnotations: Array<{
+  editorAnnotations: {
     filePath: string;
     lineStart: number;
     lineEnd: number;
     comment?: string;
     selectedText?: string;
-  }>,
+  }[],
   currentPrUrl: string | undefined,
   currentDiffPaths: Set<string>,
   currentPrMeta?: { number: number; title: string; repo: string },
@@ -377,26 +387,28 @@ export function buildReviewSubmission(
   // Build editor file comments (always attached to the current PR)
   const editorFileComments: SubmissionTarget["fileComments"] = [];
   const editorFiles = new Set<string>();
-  if (editorAnnotations.length > 0) {
-    for (const ea of editorAnnotations) {
-      if (!currentDiffPaths.has(ea.filePath)) continue;
-      const body = ea.comment
-        ? `> ${ea.selectedText}\n\n${ea.comment}`
-        : `> ${ea.selectedText}`;
-      if (!body.trim()) continue;
-      const isMultiLine = ea.lineStart !== ea.lineEnd;
-      editorFileComments.push({
-        path: ea.filePath,
-        line: ea.lineEnd,
-        side: "RIGHT" as const,
-        body,
-        ...(isMultiLine && {
-          start_line: ea.lineStart,
-          start_side: "RIGHT" as const,
-        }),
-      });
-      editorFiles.add(ea.filePath);
+  for (const ea of editorAnnotations) {
+    if (!currentDiffPaths.has(ea.filePath)) {
+      continue;
     }
+    const body = ea.comment
+      ? `> ${ea.selectedText}\n\n${ea.comment}`
+      : `> ${ea.selectedText}`;
+    if (!body.trim()) {
+      continue;
+    }
+    const isMultiLine = ea.lineStart !== ea.lineEnd;
+    editorFileComments.push({
+      path: ea.filePath,
+      line: ea.lineEnd,
+      side: "RIGHT" as const,
+      body,
+      ...(isMultiLine && {
+        start_line: ea.lineStart,
+        start_side: "RIGHT" as const,
+      }),
+    });
+    editorFiles.add(ea.filePath);
   }
 
   // Build targets from PR groups
@@ -432,7 +444,9 @@ export function buildReviewSubmission(
 
     if (prUrl === currentKey && editorFileComments.length > 0) {
       fileComments.push(...editorFileComments);
-      for (const f of editorFiles) uniqueFiles.add(f);
+      for (const f of editorFiles) {
+        uniqueFiles.add(f);
+      }
       editorCommentsAttached = true;
     }
 
@@ -516,7 +530,9 @@ export function ReviewSubmissionDialog({
 }: ReviewSubmissionDialogProps) {
   const isCompactTouchLayout = useCompactTouchLayout();
   const generalCommentRef = useRef<HTMLTextAreaElement>(null);
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   const isApprove = action === "approve";
   const totalOrphans = submission.orphans.reduce(
@@ -545,11 +561,11 @@ export function ReviewSubmissionDialog({
         t.status === "partial" ||
         t.status === "blocked"
     );
-  const eventOptions: Array<{
+  const eventOptions: {
     value: "comment" | "request_changes";
     label: string;
     disabled: boolean;
-  }> = [
+  }[] = [
     { value: "comment", label: "Comment", disabled: eventChoiceLocked },
     {
       value: "request_changes",
@@ -564,7 +580,9 @@ export function ReviewSubmissionDialog({
       open={isOpen}
       disablePointerDismissal
       onOpenChange={(open) => {
-        if (!open && !isSubmitting) onCancel();
+        if (!open && !isSubmitting) {
+          onCancel();
+        }
       }}
     >
       <DialogContent
@@ -622,7 +640,9 @@ export function ReviewSubmissionDialog({
                             ? "review-request-changes-reason"
                             : undefined
                         }
-                        onChange={() => onActionChange?.(option.value)}
+                        onChange={() => {
+                          onActionChange?.(option.value);
+                        }}
                         className="shrink-0"
                       />
                       {option.label}
@@ -646,7 +666,9 @@ export function ReviewSubmissionDialog({
             ref={generalCommentRef}
             data-pn-mobile-editable
             value={generalComment}
-            onChange={(e) => onGeneralCommentChange(e.target.value)}
+            onChange={(e) => {
+              onGeneralCommentChange(e.target.value);
+            }}
             placeholder="Leave a comment..."
             rows={3}
             disabled={bodyLocked}
@@ -755,9 +777,9 @@ export function ReviewSubmissionDialog({
                       </div>
                       <div className="text-muted-foreground text-xs">
                         {target.annotationCount} comment
-                        {target.annotationCount !== 1 ? "s" : ""} across{" "}
+                        {target.annotationCount === 1 ? "" : "s"} across{" "}
                         {target.fileCount} file
-                        {target.fileCount !== 1 ? "s" : ""}
+                        {target.fileCount === 1 ? "" : "s"}
                       </div>
                       {(target.status === "failed" ||
                         target.status === "partial") &&
@@ -909,8 +931,8 @@ export function ReviewSubmissionDialog({
                   className="text-muted-foreground mb-2 text-xs"
                 >
                   {group.reason === "full-stack"
-                    ? `${group.annotations.length} finding${group.annotations.length !== 1 ? "s" : ""} from full-stack view — line numbers don't map to a single ${mrLabel}'s diff.`
-                    : `${group.annotations.length} annotation${group.annotations.length !== 1 ? "s" : ""} not attributed to a specific ${mrLabel}.`}
+                    ? `${group.annotations.length} finding${group.annotations.length === 1 ? "" : "s"} from full-stack view — line numbers don't map to a single ${mrLabel}'s diff.`
+                    : `${group.annotations.length} annotation${group.annotations.length === 1 ? "" : "s"} not attributed to a specific ${mrLabel}.`}
                 </div>
               ))}
               <div className="flex gap-2">
@@ -938,7 +960,9 @@ export function ReviewSubmissionDialog({
             <input
               type="checkbox"
               checked={platformOpenPR}
-              onChange={(e) => onPlatformOpenPRChange(e.target.checked)}
+              onChange={(e) => {
+                onPlatformOpenPRChange(e.target.checked);
+              }}
               className="border-border rounded"
             />
             View on {platformLabel} after submitting

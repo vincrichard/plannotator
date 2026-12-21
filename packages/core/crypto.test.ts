@@ -27,11 +27,14 @@ function compress(data: unknown): string {
   for (let i = 0; i < compressed.length; i++) {
     binary += String.fromCharCode(compressed[i]);
   }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+  return btoa(binary)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
 }
 
 function decompress(b64: string): unknown {
-  const base64 = b64.replace(/-/g, "+").replace(/_/g, "/");
+  const base64 = b64.replaceAll("-", "+").replaceAll("_", "/");
   const binary = atob(base64);
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
   const decompressed = inflateSync(bytes);
@@ -266,7 +269,7 @@ describe("the Inbox relay's vectors", () => {
     );
     expect(pushes).toHaveLength(1);
     expect(
-      JSON.parse(await decryptWithKey(pushes[0]!.envelope, vectors.derived.key))
+      JSON.parse(await decryptWithKey(pushes[0].envelope, vectors.derived.key))
     ).toMatchObject({
       v: 1,
       type: "push",
@@ -275,20 +278,21 @@ describe("the Inbox relay's vectors", () => {
   });
 
   test("each direction has its own key: a down envelope does not open as a command, nor a command as a down item", async () => {
-    for (const { plaintext, envelope } of vectors.up_envelopes)
+    for (const { plaintext, envelope } of vectors.up_envelopes) {
       expect(await decryptWithKey(envelope, vectors.derived.up_key)).toBe(
         plaintext
       );
+    }
     await expect(
-      decryptWithKey(vectors.envelopes[0]!.envelope, vectors.derived.up_key)
+      decryptWithKey(vectors.envelopes[0].envelope, vectors.derived.up_key)
     ).rejects.toThrow();
     await expect(
-      decryptWithKey(vectors.up_envelopes[0]!.envelope, vectors.derived.key)
+      decryptWithKey(vectors.up_envelopes[0].envelope, vectors.derived.key)
     ).rejects.toThrow();
   });
 
   test("encryptWithKey makes a fresh IV each time, and a wrong key or a changed byte does not open", async () => {
-    const plaintext = vectors.envelopes[0]!.plaintext;
+    const { plaintext } = vectors.envelopes[0];
     const a = await encryptWithKey(plaintext, vectors.derived.key);
     const b = await encryptWithKey(plaintext, vectors.derived.key);
     expect(a).not.toBe(b);

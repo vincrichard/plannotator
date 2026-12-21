@@ -31,10 +31,16 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
   });
 
   afterEach(() => {
-    if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-    else process.env.PLANNOTATOR_PORT = savedPort;
-    if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-    else process.env.PLANNOTATOR_REMOTE = savedRemote;
+    if (savedPort === undefined) {
+      delete process.env.PLANNOTATOR_PORT;
+    } else {
+      process.env.PLANNOTATOR_PORT = savedPort;
+    }
+    if (savedRemote === undefined) {
+      delete process.env.PLANNOTATOR_REMOTE;
+    } else {
+      process.env.PLANNOTATOR_REMOTE = savedRemote;
+    }
   });
 
   function startFakeApp() {
@@ -52,7 +58,7 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
   }
 
   async function startLiveServer(targetUrl: string) {
-    return startAnnotateServer({
+    return await startAnnotateServer({
       markdown: "",
       filePath: targetUrl,
       htmlContent: MINIMAL_HTML,
@@ -218,8 +224,11 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
     });
 
     afterEach(() => {
-      if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+      if (savedDataDir === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+      }
       rmSync(draftDataDir, { recursive: true, force: true });
     });
 
@@ -239,7 +248,9 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
       url: string;
     }): Promise<{ feedback?: string } | null> {
       const res = await fetch(`${server.url}/api/draft`);
-      if (res.status === 404) return null;
+      if (res.status === 404) {
+        return null;
+      }
       expect(res.status).toBe(200);
       return (await res.json()) as { feedback?: string };
     }

@@ -6,7 +6,5 @@ import React from "react";
  * without touching the app's own import graph.
  */
 export const ToolbarHost = React.forwardRef<unknown, Record<string, unknown>>(
-  function StubToolbarHost() {
-    return null;
-  }
+  () => null
 );

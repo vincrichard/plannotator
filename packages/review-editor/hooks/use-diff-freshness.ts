@@ -70,12 +70,16 @@ export function useDiffFreshness({
   }, [resetKey, snapshotId]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const schedule = () => {
-      if (!cancelled) timer = setTimeout(tick, POLL_INTERVAL_MS);
+      if (!cancelled) {
+        timer = setTimeout(tick, POLL_INTERVAL_MS);
+      }
     };
 
     const tick = async () => {
@@ -105,8 +109,9 @@ export function useDiffFreshness({
           );
           // PR mode re-advertises the live local checkout each probe; non-PR
           // probes omit the field entirely (leave agentCwd untouched).
-          if ("agentCwd" in data)
+          if ("agentCwd" in data) {
             onAgentCwdRef.current?.(data.agentCwd ?? null);
+          }
           // Baseline-behind flag: emitted as true or omitted (= false).
           onBaseBehindRemoteRef.current?.(data.baseBehindRemote === true);
         }
@@ -119,7 +124,9 @@ export function useDiffFreshness({
     schedule();
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
     };
   }, [enabled, resetKey, snapshotId]);
 

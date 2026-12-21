@@ -9,16 +9,6 @@ import { lstat, open, readlink, realpath } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
 
 import {
-  type DiffOption,
-  type DiffResult,
-  type DiffType,
-  type GitBytesCommandResult,
-  type GitCommandResult,
-  type GitCommandOptions,
-  type GitContext,
-  type GitDiffOptions,
-  type ReviewGitRuntime,
-  type WorktreeInfo,
   getCurrentBranch as getCurrentBranchCore,
   getDefaultBranch as getDefaultBranchCore,
   getWorktrees as getWorktreesCore,
@@ -31,6 +21,18 @@ import {
   runGitDiff as runGitDiffCore,
   runGitDiffWithContext as runGitDiffWithContextCore,
   validateFilePath,
+} from "@plannotator/shared/review-core";
+import type {
+  DiffOption,
+  DiffResult,
+  DiffType,
+  GitBytesCommandResult,
+  GitCommandResult,
+  GitCommandOptions,
+  GitContext,
+  GitDiffOptions,
+  ReviewGitRuntime,
+  WorktreeInfo,
 } from "@plannotator/shared/review-core";
 
 export type {
@@ -69,7 +71,9 @@ function reapIsolatedGitGroups(): void {
 }
 
 function trackIsolatedGitGroup(pid: number): () => void {
-  if (process.platform === "win32") return () => {};
+  if (process.platform === "win32") {
+    return () => {};
+  }
   if (!isolatedGitExitHookInstalled) {
     isolatedGitExitHookInstalled = true;
     // "exit" only: it runs on every process.exit(), which is where this
@@ -124,7 +128,9 @@ async function runGit(
             windowsHide: true,
           }
         );
-        if (killed.exitCode === 0) return;
+        if (killed.exitCode === 0) {
+          return;
+        }
       }
       proc.kill("SIGKILL");
     }, options.timeoutMs);
@@ -142,7 +148,9 @@ async function runGit(
     ]);
     return { stdout, stderr, exitCode };
   } finally {
-    if (timer) clearTimeout(timer);
+    if (timer) {
+      clearTimeout(timer);
+    }
     untrack?.();
   }
 }
@@ -163,7 +171,9 @@ export async function readCappedBytes(
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       total += value.byteLength;
       if (maxBytes !== undefined && total > maxBytes) {
         truncated = true;
@@ -177,7 +187,9 @@ export async function readCappedBytes(
       kill();
     }
   }
-  if (truncated) return { bytes: new Uint8Array(0), truncated };
+  if (truncated) {
+    return { bytes: new Uint8Array(0), truncated };
+  }
   const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) {
@@ -205,13 +217,18 @@ async function runGitBytes(
     windowsHide: true,
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  if (options?.timeoutMs)
-    timer = setTimeout(() => proc.kill("SIGKILL"), options.timeoutMs);
+  if (options?.timeoutMs) {
+    timer = setTimeout(() => {
+      proc.kill("SIGKILL");
+    }, options.timeoutMs);
+  }
   try {
     const [captured, stderr, exitCode] = await Promise.all([
       readCappedBytes(
         proc.stdout,
-        () => proc.kill("SIGKILL"),
+        () => {
+          proc.kill("SIGKILL");
+        },
         options?.maxOutputBytes
       ),
       new Response(proc.stderr).text(),
@@ -221,7 +238,9 @@ async function runGitBytes(
       ? { stdout: captured.bytes, stderr, exitCode, truncated: true }
       : { stdout: captured.bytes, stderr, exitCode };
   } finally {
-    if (timer) clearTimeout(timer);
+    if (timer) {
+      clearTimeout(timer);
+    }
   }
 }
 
@@ -243,7 +262,9 @@ export async function readFileBytesCapped(
         buffer.byteLength - offset,
         null
       );
-      if (bytesRead === 0) break;
+      if (bytesRead === 0) {
+        break;
+      }
       offset += bytesRead;
     }
     return buffer.subarray(0, offset);

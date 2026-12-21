@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   buildAnnotatableDocRegex,
@@ -165,8 +165,11 @@ describe("config-file integration (sandboxed data dir)", () => {
       resetMarkdownExtensionsCache();
       expect(getExtraMarkdownExtensions()).toEqual([".qmd"]);
     } finally {
-      if (prevDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = prevDataDir;
+      if (prevDataDir === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = prevDataDir;
+      }
       resetMarkdownExtensionsCache();
       rmSync(dataDir, { recursive: true, force: true });
     }

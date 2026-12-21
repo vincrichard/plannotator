@@ -51,10 +51,14 @@ export function isPlanWritePathAllowed(
   inputPath: string,
   cwd: string
 ): boolean {
-  if (!inputPath) return false;
+  if (!inputPath) {
+    return false;
+  }
   const targetAbs = resolve(cwd, inputPath);
   const rel = relative(resolve(cwd), targetAbs);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return false;
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
+    return false;
+  }
   const ext = extname(targetAbs).toLowerCase();
   return ALLOWED_PLAN_EXTENSIONS.has(ext);
 }

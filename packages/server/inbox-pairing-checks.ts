@@ -22,7 +22,8 @@
  * state.
  */
 
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -32,8 +33,8 @@ import {
   serveStatusProxy,
   TAILSCALE_CLI_TIMEOUT_MS,
   TAILSCALE_SERVE_TIMEOUT_MS,
-  type TailscaleRunResult,
 } from "@plannotator/shared/tailscale";
+import type { TailscaleRunResult } from "@plannotator/shared/tailscale";
 
 import { inboxTlsDir, lanAddress } from "./inbox-lan";
 
@@ -98,7 +99,7 @@ export type PairingTailscaleRunner = (
   timeoutMs: number
 ) => TailscaleRunResult | Promise<TailscaleRunResult>;
 
-const PROBE_TIMEOUT_MS = 2_000;
+const PROBE_TIMEOUT_MS = 2000;
 const SOCKETFILTERFW = "/usr/libexec/ApplicationFirewall/socketfilterfw";
 
 /**
@@ -124,7 +125,7 @@ export function runQuietly(
       ? command
       : null
     : Bun.which(command);
-  if (!path)
+  if (!path) {
     return Promise.resolve({
       error: Object.assign(new Error(`${command}: not found on PATH`), {
         code: "ENOENT",
@@ -133,6 +134,7 @@ export function runQuietly(
       stdout: "",
       stderr: "",
     });
+  }
   const group = process.platform !== "win32";
   return new Promise((resolve) => {
     let stdout = "";
@@ -141,7 +143,9 @@ export function runQuietly(
     let child: ChildProcess;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (result: TailscaleRunResult) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
       clearTimeout(timer);
       resolve(result);
@@ -152,27 +156,32 @@ export function runQuietly(
         detached: group,
         windowsHide: true,
       });
-    } catch (cause) {
+    } catch (error) {
       finish({
-        error: cause instanceof Error ? cause : new Error(String(cause)),
+        error: error instanceof Error ? error : new Error(String(error)),
         status: null,
         stdout: "",
         stderr: "",
       });
       return;
     }
-    child.stdout?.setEncoding("utf8");
-    child.stderr?.setEncoding("utf8");
+    child.stdout?.setEncoding("utf-8");
+    child.stderr?.setEncoding("utf-8");
     child.stdout?.on("data", (chunk: string) => (stdout += chunk));
     child.stderr?.on("data", (chunk: string) => (stderr += chunk));
-    child.on("error", (error) =>
-      finish({ error, status: null, stdout, stderr })
-    );
-    child.on("close", (status) => finish({ status, stdout, stderr }));
+    child.on("error", (error) => {
+      finish({ error, status: null, stdout, stderr });
+    });
+    child.on("close", (status) => {
+      finish({ status, stdout, stderr });
+    });
     timer = setTimeout(() => {
       try {
-        if (group && child.pid) process.kill(-child.pid, "SIGKILL");
-        else child.kill("SIGKILL");
+        if (group && child.pid) {
+          process.kill(-child.pid, "SIGKILL");
+        } else {
+          child.kill("SIGKILL");
+        }
       } catch {
         // Already gone.
       }
@@ -200,7 +209,9 @@ function withDeadline<T>(
   fallback: T
 ): Promise<T> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(fallback), ms);
+    const timer = setTimeout(() => {
+      resolve(fallback);
+    }, ms);
     Promise.resolve(value).then(
       (answer) => {
         clearTimeout(timer);
@@ -231,12 +242,19 @@ export function parseFirewallState(
   blockAll: string
 ): FirewallState {
   const global = globalState.toLowerCase();
-  if (/disabled|state = 0/.test(global)) return "off";
-  if (!/enabled|state = [12]/.test(global)) return "unknown";
+  if (/disabled|state = 0/.test(global)) {
+    return "off";
+  }
+  if (!/enabled|state = [12]/.test(global)) {
+    return "unknown";
+  }
   const block = blockAll.toLowerCase();
-  if (/disabled/.test(block)) return "on";
-  if (/enabled|block all/.test(block) || /state = 2/.test(global))
+  if (block.includes("disabled")) {
+    return "on";
+  }
+  if (/enabled|block all/.test(block) || global.includes("state = 2")) {
     return "block_all";
+  }
   return "on";
 }
 
@@ -244,7 +262,9 @@ export function parseFirewallState(
 export function parseIpconfigSsid(summary: string): string | null {
   const match = /^\s*SSID\s*:\s*(.+?)\s*$/m.exec(summary);
   const name = match?.[1] ?? "";
-  if (!name || /^<redacted>$/i.test(name)) return null;
+  if (!name || /^<redacted>$/i.test(name)) {
+    return null;
+  }
   return name;
 }
 
@@ -264,8 +284,9 @@ export function parseTailscaleBackend(stdout: string): {
   } catch {
     return { state: "unknown", login: null, https_certs: null };
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return { state: "unknown", login: null, https_certs: null };
+  }
   const backend = (parsed as { BackendState?: unknown }).BackendState;
   const state: TailscaleBackend =
     backend === "Running"
@@ -295,7 +316,9 @@ export function parseTailscaleBackend(stdout: string): {
 /** The interface that holds `address` (en0 for the Wi-Fi on most Macs). */
 function interfaceOf(address: string): string | null {
   for (const [name, entries] of Object.entries(networkInterfaces())) {
-    if ((entries ?? []).some((entry) => entry.address === address)) return name;
+    if ((entries ?? []).some((entry) => entry.address === address)) {
+      return name;
+    }
   }
   return null;
 }
@@ -311,10 +334,14 @@ async function stdoutOf(
 export const defaultPairingProbes: PairingProbes = {
   lanAddress,
   network: async (address) => {
-    if (!address) return null;
+    if (!address) {
+      return null;
+    }
     if (process.platform === "darwin") {
       const iface = interfaceOf(address);
-      if (!iface) return null;
+      if (!iface) {
+        return null;
+      }
       const summary = await stdoutOf("/usr/sbin/ipconfig", [
         "getsummary",
         iface,
@@ -329,13 +356,16 @@ export const defaultPairingProbes: PairingProbes = {
   },
   which: (command) => Bun.which(command),
   firewall: async () => {
-    if (process.platform !== "darwin" || !existsSync(SOCKETFILTERFW))
+    if (process.platform !== "darwin" || !existsSync(SOCKETFILTERFW)) {
       return "unknown";
+    }
     const [global, blockAll] = await Promise.all([
       stdoutOf(SOCKETFILTERFW, ["--getglobalstate"]),
       stdoutOf(SOCKETFILTERFW, ["--getblockall"]),
     ]);
-    if (global === null) return "unknown";
+    if (global === null) {
+      return "unknown";
+    }
     return parseFirewallState(global, blockAll ?? "");
   },
 };
@@ -368,10 +398,14 @@ async function tailscaleChecks(
     TAILSCALE_CLI_TIMEOUT_MS
   );
   if (status.error) {
-    const code = (status.error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") tailscale.state = "cli_missing";
-    else if (code === "ETIMEDOUT") tailscale.state = "no_answer";
-    else tailscale.error = status.error.message;
+    const { code } = status.error as NodeJS.ErrnoException;
+    if (code === "ENOENT") {
+      tailscale.state = "cli_missing";
+    } else if (code === "ETIMEDOUT") {
+      tailscale.state = "no_answer";
+    } else {
+      tailscale.error = status.error.message;
+    }
     return tailscale;
   }
   const parsed = parseTailscaleBackend(status.stdout);
@@ -383,9 +417,11 @@ async function tailscaleChecks(
       /failed to connect|is tailscale(d)? running|not running|connection refused/i.test(
         said
       )
-    )
+    ) {
       tailscale.state = "stopped";
-    else tailscale.error = said.split("\n")[0] || null;
+    } else {
+      tailscale.error = said.split("\n")[0] || null;
+    }
   }
   if (tailscale.state === "running") {
     const serve = await context.tailscale(
@@ -394,9 +430,11 @@ async function tailscaleChecks(
     );
     if (!serve.error && serve.status === 0) {
       const mapped = serveStatusProxy(serve.stdout, context.httpsPort);
-      if (mapped.state === "free") tailscale.port_free = true;
-      else if (mapped.state === "mapped")
+      if (mapped.state === "free") {
+        tailscale.port_free = true;
+      } else if (mapped.state === "mapped") {
         tailscale.port_free = context.ownTargets().includes(mapped.proxy);
+      }
     }
   }
   return tailscale;

@@ -15,17 +15,28 @@ const changeSymbols: Record<string, string> = {
 };
 
 export function getChangeSymbol(changeType: string): string {
-  if (changeType.includes("renamed") || changeType.includes("moved"))
+  if (changeType.includes("renamed") || changeType.includes("moved")) {
     return "↻";
+  }
   return changeSymbols[changeType] ?? "∆";
 }
 
 export function getChangeClass(changeType: string): string {
-  if (changeType.includes("added")) return "added";
-  if (changeType.includes("deleted")) return "deleted";
-  if (changeType.includes("renamed")) return "renamed";
-  if (changeType.includes("moved")) return "moved";
-  if (changeType.includes("reordered")) return "reordered";
+  if (changeType.includes("added")) {
+    return "added";
+  }
+  if (changeType.includes("deleted")) {
+    return "deleted";
+  }
+  if (changeType.includes("renamed")) {
+    return "renamed";
+  }
+  if (changeType.includes("moved")) {
+    return "moved";
+  }
+  if (changeType.includes("reordered")) {
+    return "reordered";
+  }
   return "modified";
 }
 
@@ -53,7 +64,9 @@ export function lineSelectionForChange(
   const deleted = change.changeType === "deleted";
   const start = deleted ? change.oldStartLine : change.startLine;
   const end = deleted ? change.oldEndLine : change.endLine;
-  if (!start || start < 1) return null;
+  if (!start || start < 1) {
+    return null;
+  }
 
   return {
     start,
@@ -85,7 +98,9 @@ export function groupSemanticChangesByFile(
   const byPath = new Map<string, SemanticDiffGroup>();
   const getGroup = (filePath: string) => {
     const existing = byPath.get(filePath);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
 
     const next: SemanticDiffGroup = {
       filePath,
@@ -98,7 +113,9 @@ export function groupSemanticChangesByFile(
   };
 
   for (const change of changes) {
-    if (isOrphanChange(change)) continue;
+    if (isOrphanChange(change)) {
+      continue;
+    }
     getGroup(change.filePath).changes.push(change);
   }
   for (const change of binaryChanges) {
@@ -130,7 +147,9 @@ export function SemanticDiffRows({
             change.entityId ??
             `${change.filePath}:${change.entityType}:${change.entityName}:${index}`
           }
-          onClick={() => onOpenChange(change)}
+          onClick={() => {
+            onOpenChange(change);
+          }}
           title={`${change.filePath}${change.startLine ? `:${change.startLine}` : ""}`}
         >
           <span
@@ -150,7 +169,9 @@ export function SemanticDiffRows({
             type="button"
             className="semantic-diff-row"
             key={`${change.filePath}:binary:${index}`}
-            onClick={() => onOpenBinary(change)}
+            onClick={() => {
+              onOpenBinary(change);
+            }}
             title={change.filePath}
           >
             <span

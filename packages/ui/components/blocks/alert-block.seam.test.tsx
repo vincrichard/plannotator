@@ -16,16 +16,16 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { configurePlannotatorUI } from "../../configure";
 import * as AlertBlockModule from "./alert-block";
 
-const setAlertIconRenderer = AlertBlockModule.setAlertIconRenderer;
-const resetAlertIconRenderer = AlertBlockModule.resetAlertIconRenderer;
-const AlertBlock = AlertBlockModule.AlertBlock;
+const { setAlertIconRenderer } = AlertBlockModule;
+const { resetAlertIconRenderer } = AlertBlockModule;
+const { AlertBlock } = AlertBlockModule;
 
 const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
@@ -33,20 +33,24 @@ let root: Root | null = null;
 afterEach(() => {
   resetAlertIconRenderer();
   if (root) {
-    act(() => root!.unmount());
+    act(() => {
+      root.unmount();
+    });
     root = null;
   }
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 async function render(body: string): Promise<HTMLElement> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host);
     root.render(<AlertBlock blockId="b1" kind="tip" body={body} />);
   });
-  return host.querySelector<HTMLElement>(".alert-title")!;
+  return host.querySelector<HTMLElement>(".alert-title");
 }
 
 const TITLED = "**Browser quirks** <!-- icon: compass -->\n\nprose";

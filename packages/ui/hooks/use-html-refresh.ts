@@ -106,7 +106,9 @@ export function useHtmlRefresh<Extra extends object = object>({
   }, [activeKey]);
 
   const refresh = useCallback(async () => {
-    if (!canRefresh) return;
+    if (!canRefresh) {
+      return;
+    }
 
     const requestKey = activeKey;
     const requestId = ++requestRef.current;
@@ -124,8 +126,9 @@ export function useHtmlRefresh<Extra extends object = object>({
       if (
         requestId !== requestRef.current ||
         activeKeyRef.current !== requestKey
-      )
+      ) {
         return;
+      }
 
       if (result.status === "missing" || result.status === "unavailable") {
         onResultRef.current?.(result.status);
@@ -147,7 +150,9 @@ export function useHtmlRefresh<Extra extends object = object>({
       setReloadGeneration(nextGeneration);
       onResultRef.current?.("refreshed");
     } finally {
-      if (requestId === requestRef.current) setIsRefreshing(false);
+      if (requestId === requestRef.current) {
+        setIsRefreshing(false);
+      }
     }
   }, [activeKey, canRefresh, fetchSnapshot, onSnapshot]);
 
@@ -157,8 +162,9 @@ export function useHtmlRefresh<Extra extends object = object>({
       !pending ||
       pending.key !== activeKeyRef.current ||
       pending.generation !== reloadGenerationRef.current
-    )
+    ) {
       return;
+    }
 
     restorePendingRef.current = null;
     onUnanchoredRef.current?.(missingIds);

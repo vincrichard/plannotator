@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { SourceSaveCapability } from "@plannotator/core/source-save";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -97,8 +98,10 @@ function configureNotesApps(): void {
 }
 
 function useCompactTouchMedia(): void {
-  if (!hasDom) return;
-  window.matchMedia = ((query: string): MediaQueryList => ({
+  if (!hasDom) {
+    return;
+  }
+  window.matchMedia = (query: string): MediaQueryList => ({
     matches: query.includes("max-width") || query.includes("pointer: coarse"),
     media: query,
     onchange: null,
@@ -107,7 +110,7 @@ function useCompactTouchMedia(): void {
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true,
-  })) as typeof window.matchMedia;
+  });
 }
 
 function useSingleFileTree(): void {
@@ -118,18 +121,18 @@ function useSingleFileTree(): void {
       }),
     loadVaultTree: async () =>
       Response.json({ error: "Unavailable" }, { status: 404 }),
-    watchTrees: () => undefined,
+    watchTrees: () => {},
   });
 }
 
 function findButton(label: string): HTMLButtonElement | undefined {
-  return Array.from(document.querySelectorAll("button")).find(
+  return [...document.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === label
   );
 }
 
 function findButtonContaining(label: string): HTMLButtonElement | undefined {
-  return Array.from(document.querySelectorAll("button")).find((button) =>
+  return [...document.querySelectorAll("button")].find((button) =>
     button.textContent?.includes(label)
   );
 }
@@ -145,7 +148,9 @@ function responseFor(planResponse: PlanResponse): typeof fetch {
 
     const url = new URL(rawUrl, "http://localhost");
     requestedRoutes.push(`${method} ${url.pathname}`);
-    if (url.pathname === "/api/plan") return Response.json(planResponse);
+    if (url.pathname === "/api/plan") {
+      return Response.json(planResponse);
+    }
     if (url.pathname === "/api/archive/plans") {
       return Response.json({ plans: planResponse.archivePlans ?? [] });
     }
@@ -209,16 +214,16 @@ async function mountApp(planResponse: PlanResponse): Promise<void> {
   globalThis.fetch = responseFor(planResponse);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close;
   // this test double implements those browser-facing members without I/O.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
   });
 
   const expectedTitle =
-    planResponse.plan.match(/^#\s+(.+)$/m)?.[1] ?? planResponse.plan;
+    /^#\s+(.+)$/m.exec(planResponse.plan)?.[1] ?? planResponse.plan;
   for (
     let attempt = 0;
     attempt < 20 && !document.body.textContent?.includes(expectedTitle);
@@ -231,19 +236,25 @@ async function mountApp(planResponse: PlanResponse): Promise<void> {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   globalThis.fetch = originalFetch;
   globalThis.EventSource = originalEventSource;
-  if (hasDom && originalMatchMedia) window.matchMedia = originalMatchMedia;
+  if (hasDom && originalMatchMedia) {
+    window.matchMedia = originalMatchMedia;
+  }
   noteSettings.clear();
   aiCapabilitiesAvailable = false;
   documentLoadGate = null;
   storageModule?.resetStorageBackend();
   fileTreeModule?.resetFileTreeBackend();
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe.if(hasDom)("App document permissions", () => {
@@ -275,8 +286,9 @@ describe.if(hasDom)("App document permissions", () => {
       .querySelector<HTMLElement>("pre")
       ?.closest<HTMLElement>("[data-block-id]");
     const code = codeBlock?.querySelector("code");
-    if (!codeBlock || !code)
+    if (!codeBlock || !code) {
       throw new Error("Archived fenced code block did not render");
+    }
     // Text, NOT innerHTML: `applyHighlight` writes plain text first and swaps in
     // Shiki markup once the grammar attaches, so the fence's MARKUP legitimately
     // changes on its own schedule and an innerHTML comparison races that swap.
@@ -298,8 +310,12 @@ describe.if(hasDom)("App document permissions", () => {
     const optionsButton = document.querySelector<HTMLButtonElement>(
       'button[title="Options"]'
     );
-    if (!optionsButton) throw new Error("Options menu trigger did not render");
-    await act(async () => optionsButton.click());
+    if (!optionsButton) {
+      throw new Error("Options menu trigger did not render");
+    }
+    await act(async () => {
+      optionsButton.click();
+    });
     expect(findButton("Save to Obsidian")).toBeUndefined();
     expect(findButton("Save to Bear")).toBeUndefined();
     expect(findButton("Save to Octarine")).toBeUndefined();
@@ -338,8 +354,12 @@ describe.if(hasDom)("App document permissions", () => {
     expect(requestedRoutes).not.toContain("POST /api/deny");
 
     const exportButton = findButton("Export");
-    if (!exportButton) throw new Error("Export menu item did not render");
-    await act(async () => exportButton.click());
+    if (!exportButton) {
+      throw new Error("Export menu item did not render");
+    }
+    await act(async () => {
+      exportButton.click();
+    });
     expect(findButton("Notes")).toBeUndefined();
   });
 
@@ -368,8 +388,12 @@ describe.if(hasDom)("App document permissions", () => {
     const optionsButton = document.querySelector<HTMLButtonElement>(
       'button[title="Options"]'
     );
-    if (!optionsButton) throw new Error("Options menu trigger did not render");
-    await act(async () => optionsButton.click());
+    if (!optionsButton) {
+      throw new Error("Options menu trigger did not render");
+    }
+    await act(async () => {
+      optionsButton.click();
+    });
     expect(findButton("Save to Obsidian")).not.toBeUndefined();
     expect(findButton("Save to Bear")).not.toBeUndefined();
     expect(findButton("Save to Octarine")).not.toBeUndefined();
@@ -405,7 +429,7 @@ describe.if(hasDom)("App document permissions", () => {
         basename: "mobile.md",
         language: "markdown",
         hash: "sha256:mobile",
-        mtimeMs: 1_000,
+        mtimeMs: 1000,
         size: 52,
         eol: "lf",
       },
@@ -435,9 +459,12 @@ describe.if(hasDom)("App document permissions", () => {
     const annotateEntry = document.querySelector<HTMLButtonElement>(
       "[data-pn-compact-annotate-entry]"
     );
-    if (!annotateEntry)
+    if (!annotateEntry) {
       throw new Error("Compact annotation entry did not render");
-    await act(async () => annotateEntry.click());
+    }
+    await act(async () => {
+      annotateEntry.click();
+    });
     expect(findButtonContaining("Select text")).not.toBeUndefined();
     expect(findButtonContaining("Pinpoint")).not.toBeUndefined();
 
@@ -450,14 +477,20 @@ describe.if(hasDom)("App document permissions", () => {
     const optionsButton = document.querySelector<HTMLButtonElement>(
       'button[aria-label="Options"]'
     );
-    if (!optionsButton) throw new Error("Options menu trigger did not render");
-    await act(async () => optionsButton.click());
+    if (!optionsButton) {
+      throw new Error("Options menu trigger did not render");
+    }
+    await act(async () => {
+      optionsButton.click();
+    });
     for (
       let attempt = 0;
       attempt < 20 && !findButtonContaining("Ask AI");
       attempt += 1
     ) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      await act(
+        async () => await new Promise((resolve) => setTimeout(resolve, 0))
+      );
     }
     expect(findButtonContaining("Annotations")).not.toBeUndefined();
     expect(findButtonContaining("Ask AI")).not.toBeUndefined();
@@ -476,14 +509,19 @@ describe.if(hasDom)("App document permissions", () => {
     const closeAnnotations = document.querySelector<HTMLButtonElement>(
       'button[aria-label="Close Annotations"]'
     );
-    if (!closeAnnotations)
+    if (!closeAnnotations) {
       throw new Error("Compact Annotations close control did not render");
-    await act(async () => closeAnnotations.click());
+    }
+    await act(async () => {
+      closeAnnotations.click();
+    });
     expect(
       document.querySelector('[data-pn-compact-plan-stage="true"]')
     ).toBeNull();
 
-    await act(async () => optionsButton.click());
+    await act(async () => {
+      optionsButton.click();
+    });
     await act(async () => findButtonContaining("Ask AI")?.click());
     expect(
       document
@@ -498,9 +536,12 @@ describe.if(hasDom)("App document permissions", () => {
     const closeAI = document.querySelector<HTMLButtonElement>(
       'button[aria-label="Close Ask AI"]'
     );
-    if (!closeAI)
+    if (!closeAI) {
       throw new Error("Compact Ask AI close control did not render");
-    await act(async () => closeAI.click());
+    }
+    await act(async () => {
+      closeAI.click();
+    });
 
     const completion = document.querySelector(
       "[data-pn-compact-plan-completion]"
@@ -509,9 +550,12 @@ describe.if(hasDom)("App document permissions", () => {
     const reviewTrigger = document.querySelector<HTMLButtonElement>(
       "#pn-compact-plan-review-trigger"
     );
-    if (!reviewTrigger)
+    if (!reviewTrigger) {
       throw new Error("End-of-document review trigger did not render");
-    await act(async () => reviewTrigger.click());
+    }
+    await act(async () => {
+      reviewTrigger.click();
+    });
     expect(
       document
         .querySelector('[data-pn-compact-plan-stage="true"]')
@@ -522,11 +566,16 @@ describe.if(hasDom)("App document permissions", () => {
     const closeReview = document.querySelector<HTMLButtonElement>(
       'button[aria-label="Close Review"]'
     );
-    if (!closeReview)
+    if (!closeReview) {
       throw new Error("Compact Review close control did not render");
-    await act(async () => closeReview.click());
+    }
+    await act(async () => {
+      closeReview.click();
+    });
 
-    await act(async () => optionsButton.click());
+    await act(async () => {
+      optionsButton.click();
+    });
     await act(async () => findButtonContaining("Edit document")?.click());
     const editControls = document.querySelector(
       "[data-pn-compact-edit-controls]"
@@ -555,11 +604,16 @@ describe.if(hasDom)("App document permissions", () => {
     const reviewTrigger = document.querySelector<HTMLButtonElement>(
       "#pn-compact-plan-review-trigger"
     );
-    if (!reviewTrigger)
+    if (!reviewTrigger) {
       throw new Error("Compact review trigger did not render");
-    await act(async () => reviewTrigger.click());
+    }
+    await act(async () => {
+      reviewTrigger.click();
+    });
     const approve = findButton("Approve");
-    if (!approve) throw new Error("Compact review did not expose Approve");
+    if (!approve) {
+      throw new Error("Compact review did not expose Approve");
+    }
     requestedRoutes = [];
     await act(async () => {
       approve.click();
@@ -587,22 +641,31 @@ describe.if(hasDom)("App document permissions", () => {
       attempt < 20 && !findButton("Choose a file");
       attempt += 1
     ) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      await act(
+        async () => await new Promise((resolve) => setTimeout(resolve, 0))
+      );
     }
     const chooseFile = findButton("Choose a file");
-    if (!chooseFile)
+    if (!chooseFile) {
       throw new Error("Folder arrival did not expose Choose a file");
-    await act(async () => chooseFile.click());
+    }
+    await act(async () => {
+      chooseFile.click();
+    });
 
     for (
       let attempt = 0;
       attempt < 20 && !findButtonContaining("alpha");
       attempt += 1
     ) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      await act(
+        async () => await new Promise((resolve) => setTimeout(resolve, 0))
+      );
     }
     const alphaFile = findButtonContaining("alpha");
-    if (!alphaFile) throw new Error("Folder tree did not load alpha.md");
+    if (!alphaFile) {
+      throw new Error("Folder tree did not load alpha.md");
+    }
     expect(document.querySelector("[data-pn-plan-navigator]")).not.toBeNull();
 
     let releaseDocumentLoad: (() => void) | undefined;

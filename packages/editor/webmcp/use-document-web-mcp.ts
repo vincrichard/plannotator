@@ -1,19 +1,15 @@
 import { getDocPreviewFetcher } from "@plannotator/ui/components/inline-markdown";
 import type { ViewerHandle } from "@plannotator/ui/components/viewer";
 import type { CachedDocState } from "@plannotator/ui/hooks/use-linked-doc";
-import {
-  AnnotationType,
-  type Annotation,
-  type Block,
-  type VaultNode,
-} from "@plannotator/ui/types";
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation, Block, VaultNode } from "@plannotator/ui/types";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import {
   getWebMcpPolicy,
   useToolset,
   useWebMcpToolsEnabled,
-  type DocumentSurface,
 } from "@plannotator/ui/webmcp";
+import type { DocumentSurface } from "@plannotator/ui/webmcp";
 /**
  * App-side wiring: builds the `DocumentToolAdapter` over App state (read
  * through one ref updated every render, the `headerHandlersRef` pattern) and
@@ -33,12 +29,14 @@ import {
   buildDocumentTools,
   createDocumentToolState,
   syncTrackers,
-  type DocumentSessionView,
-  type DocumentSnapshot,
-  type DocumentToolAdapter,
-  type SessionDecision,
-  type SessionMode,
-  type SiblingDocument,
+} from "./document-tools";
+import type {
+  DocumentSessionView,
+  DocumentSnapshot,
+  DocumentToolAdapter,
+  SessionDecision,
+  SessionMode,
+  SiblingDocument,
 } from "./document-tools";
 
 export interface DocumentWebMcpFileBrowserDir {
@@ -102,24 +100,30 @@ function firstHeading(blocks: readonly Block[]): string | null {
 }
 
 function isComposerOpen(): boolean {
-  if (typeof document === "undefined") return false;
+  if (typeof document === "undefined") {
+    return false;
+  }
   return !!document.querySelector('[data-comment-popover="true"]');
 }
 
 /** Every file in a directory tree as an absolute path (the file browser's own `${dir}/${node.path}` rule). */
 export function flattenFileBrowserDirs(
   dirs: readonly DocumentWebMcpFileBrowserDir[]
-): Array<{ path: string; title?: string }> {
-  const out: Array<{ path: string; title?: string }> = [];
+): { path: string; title?: string }[] {
+  const out: { path: string; title?: string }[] = [];
   const walk = (dirPath: string, nodes: readonly VaultNode[]) => {
     for (const node of nodes) {
-      if (node.type === "file")
+      if (node.type === "file") {
         out.push({ path: `${dirPath}/${node.path}`, title: node.name });
-      else if (node.children) walk(dirPath, node.children);
+      } else if (node.children) {
+        walk(dirPath, node.children);
+      }
     }
   };
   for (const dir of dirs) {
-    if (dir.isVault) continue;
+    if (dir.isVault) {
+      continue;
+    }
     walk(dir.path, dir.tree);
   }
   return out;
@@ -143,10 +147,16 @@ export function applyOverlay(
 ): Annotation[] {
   const ids = new Set(base.map((a) => a.id));
   // Reconcile: anything the committed list already reflects is done.
-  for (const id of overlay.added.keys())
-    if (ids.has(id)) overlay.added.delete(id);
-  for (const id of overlay.removed)
-    if (!ids.has(id)) overlay.removed.delete(id);
+  for (const id of overlay.added.keys()) {
+    if (ids.has(id)) {
+      overlay.added.delete(id);
+    }
+  }
+  for (const id of overlay.removed) {
+    if (!ids.has(id)) {
+      overlay.removed.delete(id);
+    }
+  }
   for (const [id, patch] of overlay.patched) {
     const live = base.find((a) => a.id === id);
     if (
@@ -154,21 +164,25 @@ export function applyOverlay(
       Object.entries(patch).every(
         ([k, v]) => (live as unknown as Record<string, unknown>)[k] === v
       )
-    )
+    ) {
       overlay.patched.delete(id);
+    }
   }
   if (
     overlay.added.size === 0 &&
     overlay.removed.size === 0 &&
     overlay.patched.size === 0
-  )
+  ) {
     return base as Annotation[];
+  }
   const merged = base
     .filter((a) => !overlay.removed.has(a.id))
     .map((a) =>
       overlay.patched.has(a.id) ? { ...a, ...overlay.patched.get(a.id) } : a
     );
-  for (const added of overlay.added.values()) merged.push(added);
+  for (const added of overlay.added.values()) {
+    merged.push(added);
+  }
   return merged;
 }
 
@@ -188,11 +202,11 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
   // Waiters for `reveal { path }`: resolved by the commit effect below once
   // the navigated document is the open one.
   const navigationWaitersRef = useRef<
-    Array<{
+    {
       path: string;
       resolve: (ok: boolean) => void;
       timer: ReturnType<typeof setTimeout>;
-    }>
+    }[]
   >([]);
   /** Resolve every waiter for `path` (or all when null) and clear their timers. */
   const settleWaiter = (path: string | null, ok: boolean) => {
@@ -242,8 +256,9 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
       if (
         annotation.type === AnnotationType.GLOBAL_COMMENT ||
         !annotation.originalText
-      )
+      ) {
         return;
+      }
       const viewer = current().viewerRef;
       setTimeout(() => {
         viewer.current?.applySharedAnnotations([annotation]);
@@ -260,11 +275,14 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
     /** Whether the session knows `path` at all (folder tree or linked-doc cache). */
     const knowsPath = (path: string): boolean => {
       const i = current();
-      if (i.linkedDoc.getDocAnnotations().has(path)) return true;
-      if (i.annotateSource === "folder")
+      if (i.linkedDoc.getDocAnnotations().has(path)) {
+        return true;
+      }
+      if (i.annotateSource === "folder") {
         return flattenFileBrowserDirs(i.fileBrowserDirs).some(
           (d) => d.path === path
         );
+      }
       return false;
     };
     const navigateTo = (path: string): Promise<boolean> => {
@@ -272,7 +290,9 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
       // A path the session cannot know never opens; answer at once instead
       // of waiting out the commit timeout (linkedDoc.open swallows fetch
       // failures into its error state).
-      if (!knowsPath(path)) return Promise.resolve(false);
+      if (!knowsPath(path)) {
+        return Promise.resolve(false);
+      }
       // Folder sessions open through the file browser's own selection path so
       // the browser's active file, the doc URL (base + doc=1) and the linked
       // document stay in step, exactly like a click in the sidebar.
@@ -282,13 +302,14 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
           ? () => i.openFolderFile!(path, dir)
           : () => i.linkedDoc.open(path);
       const commit = new Promise<boolean>((resolve) => {
-        const timer = setTimeout(
-          () => settleWaiter(path, false),
-          NAVIGATION_COMMIT_TIMEOUT_MS
-        );
+        const timer = setTimeout(() => {
+          settleWaiter(path, false);
+        }, NAVIGATION_COMMIT_TIMEOUT_MS);
         navigationWaitersRef.current.push({ path, resolve, timer });
       });
-      void open().catch(() => settleWaiter(path, false));
+      void open().catch(() => {
+        settleWaiter(path, false);
+      });
       return commit;
     };
     return {
@@ -348,7 +369,9 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
       getDocument,
       async readDocument(path) {
         const i = current();
-        if (!i.isApiMode) return null;
+        if (!i.isApiMode) {
+          return null;
+        }
         const cached = i.linkedDoc.getDocAnnotations().get(path);
         if (cached && typeof cached.markdown === "string") {
           return {
@@ -358,21 +381,25 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
             annotations: cached.annotations,
           };
         }
-        if (i.annotateSource !== "folder" && !cached) return null;
+        if (i.annotateSource !== "folder" && !cached) {
+          return null;
+        }
         try {
           // /api/doc answers `{ markdown }` for annotatable documents and
           // `{ contents }` for code files; a folder file is the former.
-          const result = (await getDocPreviewFetcher()(
+          const result = await getDocPreviewFetcher()(
             path,
             dirFor(path) ?? undefined
-          )) as { contents?: string; markdown?: string } | null;
+          );
           const text =
             typeof result?.markdown === "string"
               ? result.markdown
               : typeof result?.contents === "string"
                 ? result.contents
                 : null;
-          if (text === null) return null;
+          if (text === null) {
+            return null;
+          }
           return {
             path,
             text,
@@ -389,7 +416,9 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
         const siblings: SiblingDocument[] = [];
         const seen = new Set<string>();
         for (const [path, cached] of i.linkedDoc.getDocAnnotations()) {
-          if (path === open) continue;
+          if (path === open) {
+            continue;
+          }
           seen.add(path);
           siblings.push({
             path,
@@ -417,32 +446,42 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
       },
       listDocuments() {
         const i = current();
-        if (i.annotateSource !== "folder") return [];
+        if (i.annotateSource !== "folder") {
+          return [];
+        }
         return flattenFileBrowserDirs(i.fileBrowserDirs);
       },
       getComposer() {
         return { open: isComposerOpen() };
       },
       addAnnotation(annotation, path) {
-        if (!isOpen(path)) return false;
+        if (!isOpen(path)) {
+          return false;
+        }
         overlayRef.current.added.set(annotation.id, annotation);
         current().addAnnotation(annotation);
         paint(annotation);
         return true;
       },
       updateAnnotation(id, patch, path) {
-        if (!isOpen(path)) return false;
+        if (!isOpen(path)) {
+          return false;
+        }
         overlayRef.current.patched.set(id, {
-          ...(overlayRef.current.patched.get(id) ?? {}),
+          ...overlayRef.current.patched.get(id),
           ...patch,
         });
         const added = overlayRef.current.added.get(id);
-        if (added) overlayRef.current.added.set(id, { ...added, ...patch });
+        if (added) {
+          overlayRef.current.added.set(id, { ...added, ...patch });
+        }
         current().editAnnotation(id, patch);
         return true;
       },
       removeAnnotation(id, path) {
-        if (!isOpen(path)) return false;
+        if (!isOpen(path)) {
+          return false;
+        }
         overlayRef.current.removed.add(id);
         overlayRef.current.added.delete(id);
         current().deleteAnnotation(id);
@@ -451,23 +490,33 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
       async revealAnnotation(id, path) {
         if (path !== null && !isOpen(path)) {
           const committed = await navigateTo(path);
-          if (!committed) return false;
+          if (!committed) {
+            return false;
+          }
         }
         const exists = annotations().some((a) => a.id === id);
-        if (!exists) return false;
+        if (!exists) {
+          return false;
+        }
         current().selectAnnotation(id);
         return true;
       },
       async revealSection(blockId, path) {
         if (path !== null && !isOpen(path)) {
           const committed = await navigateTo(path);
-          if (!committed) return false;
+          if (!committed) {
+            return false;
+          }
         }
-        if (typeof document === "undefined") return false;
+        if (typeof document === "undefined") {
+          return false;
+        }
         const target = document.querySelector<HTMLElement>(
           `[data-block-id="${blockId}"]`
         );
-        if (!target) return false;
+        if (!target) {
+          return false;
+        }
         target.scrollIntoView({ behavior: "smooth", block: "start" });
         return true;
       },
@@ -503,7 +552,9 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
   // browser without WebMCP never runs the body.
   const annotations = inputs.allAnnotations;
   useEffect(() => {
-    if (!result.registered) return;
+    if (!result.registered) {
+      return;
+    }
     syncTrackers(adapter, state);
   }, [adapter, state, annotations, result.registered]);
 
@@ -511,13 +562,17 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
   // document the open one (the DOM for it is mounted by then).
   const openFilepath = inputs.linkedDoc.filepath;
   useEffect(() => {
-    if (openFilepath !== null) settleWaiter(openFilepath, true);
+    if (openFilepath !== null) {
+      settleWaiter(openFilepath, true);
+    }
   }, [openFilepath]);
   // A failed load never becomes the open document: linkedDoc.open swallows
   // the fetch failure into its error state, so that state fails the waiters.
   const openError = inputs.linkedDoc.error;
   useEffect(() => {
-    if (openError) settleWaiter(null, false);
+    if (openError) {
+      settleWaiter(null, false);
+    }
   }, [openError]);
   // Unmount: no commit can ever settle a waiter again, so fail them now and
   // clear their timers instead of leaving timeouts firing into a dead hook.

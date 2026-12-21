@@ -57,8 +57,8 @@ export function deriveAnnotateHistorySlug(resolvedFilePath: string): string {
   const base =
     (resolvedFilePath.split(/[\\/]/).pop() || "document")
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
+      .replaceAll(/[^a-z0-9]+/g, "-")
+      .replaceAll(/^-+|-+$/g, "")
       .slice(0, 60) || "document";
   return `annotate-${base}-${contentHash(resolvedFilePath).slice(0, 8)}`;
 }
@@ -148,7 +148,7 @@ export function persistAnnotateSubmission(
     // there is no text to fall back on (defensive — the UI always exports).
     const body = input.feedback.trim()
       ? input.feedback
-      : "```json\n" + JSON.stringify(input.annotations, null, 2) + "\n```";
+      : `\`\`\`json\n${JSON.stringify(input.annotations, null, 2)}\n\`\`\``;
     const content = [
       "# Annotate feedback",
       "",

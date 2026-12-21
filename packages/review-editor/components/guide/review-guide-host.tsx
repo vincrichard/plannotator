@@ -1,15 +1,13 @@
-import {
-  GuideHostProvider,
-  type GuideDiffRendererContext,
-  type GuideHostValue,
+import { GuideHostProvider } from "@plannotator/guide-viewer/host";
+import type {
+  GuideDiffRendererContext,
+  GuideHostValue,
 } from "@plannotator/guide-viewer/host";
 import React, { useCallback, useMemo } from "react";
 
 import { useReviewState } from "../../dock/review-state-context";
-import {
-  AllFilesCodeView,
-  type AllFilesCodeViewProps,
-} from "../all-files-code-view";
+import { AllFilesCodeView } from "../all-files-code-view";
+import type { AllFilesCodeViewProps } from "../all-files-code-view";
 import { DiscussionMarkdown } from "../discussion-response";
 import { AnnotationBadge, QuestionBadge } from "../file-row-bits";
 

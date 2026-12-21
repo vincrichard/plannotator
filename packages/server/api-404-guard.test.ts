@@ -16,10 +16,8 @@ import {
   startPlanReviewServer as startPiPlanServer,
   startReviewServer as startPiReviewServer,
 } from "../../apps/pi-extension/server";
-import {
-  handlePiAIRequest,
-  type PiAIRuntime,
-} from "../../apps/pi-extension/server/ai-runtime";
+import { handlePiAIRequest } from "../../apps/pi-extension/server/ai-runtime";
+import type { PiAIRuntime } from "../../apps/pi-extension/server/ai-runtime";
 import { CLASSIC_FAVICON_SVG, FAVICON_PNG_BYTES } from "../core/favicon";
 // Use a distinct module key so unrelated mock.module() tests cannot replace
 // the real server.
@@ -235,8 +233,11 @@ describe("API route 404 guards", () => {
 
   afterAll(() => {
     rmSync(archivePath, { recursive: true, force: true });
-    if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-    else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+    if (savedDataDir === undefined) {
+      delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+    }
     rmSync(dataDirPath, { recursive: true, force: true });
   });
 
@@ -351,7 +352,9 @@ describe("API route 404 guards", () => {
       expect(await response.json()).toEqual({ served: futurePath });
     } finally {
       await new Promise<void>((resolve, reject) => {
-        nodeServer.close((error) => (error ? reject(error) : resolve()));
+        nodeServer.close((error) => {
+          error ? reject(error) : resolve();
+        });
       });
     }
   });

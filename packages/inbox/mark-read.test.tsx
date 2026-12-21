@@ -39,7 +39,8 @@ import type {
   InboxQuestion,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { InboxApp } = (
@@ -55,7 +56,7 @@ const SERVER_SCRIPT = resolve(
 let child: ReturnType<typeof Bun.spawn> | null = null;
 let port = 0;
 /** One seeded project per test: the window keeps the first server session it saw, so every test shares one server. */
-type World = {
+interface World {
   project: string;
   stopped: string;
   waiting: string;
@@ -67,7 +68,7 @@ type World = {
   pickedUpdate: string;
   filed: string;
   attachment: string;
-};
+}
 let worlds: World[] = [];
 let ids: World = {
   project: "",
@@ -110,16 +111,18 @@ function loopback(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () =>
+        res.on("end", () => {
           done({
             status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf8"),
-          })
-        );
+            text: Buffer.concat(chunks).toString("utf-8"),
+          });
+        });
       }
     );
     req.on("error", fail);
-    if (body) req.write(body);
+    if (body) {
+      req.write(body);
+    }
     req.end();
   });
 }
@@ -151,7 +154,9 @@ async function serverSection(threadId: string): Promise<string | undefined> {
 const TESTS = 13;
 
 beforeAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   dir = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-markread-dom-"))
   );
@@ -183,7 +188,9 @@ beforeAll(async () => {
   let line = "";
   while (!line.includes("\n")) {
     const { value, done } = await reader.read();
-    if (done) throw new Error("the Inbox did not start");
+    if (done) {
+      throw new Error("the Inbox did not start");
+    }
     line += new TextDecoder().decode(value);
   }
   reader.releaseLock();
@@ -196,24 +203,31 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   child?.kill();
   await child?.exited;
   child = null;
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) {
+    rmSync(dir, { recursive: true, force: true });
+  }
   dir = null;
 });
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   ids = worlds.shift()!;
   savedFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
     const method = init?.method ?? "GET";
     const body = init?.body ? String(init.body) : undefined;
-    if (method === "POST")
+    if (method === "POST") {
       posted.push({ path, body: body ? JSON.parse(body) : {} });
+    }
     const answer = await loopback(path, method, body);
     return new Response(answer.text, {
       status: answer.status,
@@ -231,7 +245,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -251,7 +267,9 @@ async function settle(ms = 40) {
 /** Act until `check` holds (the window's reads go to another process), or fail after 5 s. */
 async function until(check: () => boolean | Promise<boolean>, what: string) {
   for (let i = 0; i < 100; i++) {
-    if (await check()) return;
+    if (await check()) {
+      return;
+    }
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
@@ -262,7 +280,7 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 async function renderApp(hash = "") {
   window.location.hash = hash;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(<InboxApp />);
@@ -273,13 +291,14 @@ async function renderApp(hash = "") {
 
 function button(el: ParentNode, text: string): HTMLButtonElement {
   const found = [...el.querySelectorAll("button")].find(
-    (b) => b.textContent?.replace(/\s+/g, " ").trim() === text
+    (b) => b.textContent?.replaceAll(/\s+/g, " ").trim() === text
   );
-  if (!found)
+  if (!found) {
     throw new Error(
       `no button "${text}" in ${[...el.querySelectorAll("button")].map((b) => b.textContent?.trim()).join(" | ")}`
     );
-  return found as HTMLButtonElement;
+  }
+  return found;
 }
 
 const sectionOfRow = (el: HTMLElement, threadId: string) =>
@@ -288,10 +307,11 @@ const sectionOfRow = (el: HTMLElement, threadId: string) =>
     ?.closest("[data-section-id]")
     ?.getAttribute("data-section-id") ?? null;
 
-const press = (key: string, target: EventTarget = document.body) =>
+const press = (key: string, target: EventTarget = document.body) => {
   act(() => {
     target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
   });
+};
 
 function type(el: HTMLElement, words: string) {
   const text = el.querySelector("textarea") as HTMLTextAreaElement;
@@ -309,31 +329,37 @@ test.skipIf(!hasDom)(
   "the reply box says what a Send does with the questions; switched to skip, a words-only Send skips them, and the row moves only after the thread is left",
   async () => {
     const el = await renderApp(`#thread=${ids.stopped}`);
-    act(() => button(el, "Reply").click());
+    act(() => {
+      button(el, "Reply").click();
+    });
     await settle();
     // No pick in this Send: the questions stay open unless the person says otherwise.
     const chip = el.querySelector("[data-skip-chip]") as HTMLElement;
     expect(chip.getAttribute("data-skip-chip")).toBe("keep");
     expect(chip.textContent).toContain("2 unanswered questions stay open");
-    act(() => button(chip, "Skip them").click());
+    act(() => {
+      button(chip, "Skip them").click();
+    });
     expect(el.querySelector("[data-skip-chip]")?.textContent).toContain(
       "2 unanswered questions will be skipped"
     );
-    act(() =>
-      button(el.querySelector("[data-skip-chip]")!, "Keep open").click()
-    );
+    act(() => {
+      button(el.querySelector("[data-skip-chip]")!, "Keep open").click();
+    });
     expect(
       el.querySelector("[data-skip-chip]")?.getAttribute("data-skip-chip")
     ).toBe("keep");
-    act(() =>
-      button(el.querySelector("[data-skip-chip]")!, "Skip them").click()
-    );
+    act(() => {
+      button(el.querySelector("[data-skip-chip]")!, "Skip them").click();
+    });
     expect(
       el.querySelector("[data-skip-chip]")?.getAttribute("data-skip-chip")
     ).toBe("skip");
 
     type(el, "Redo the design.");
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await until(() => el.querySelector("textarea") === null, "the Send");
     const reply = posted.find((p) => p.path.endsWith("/reply"))!;
     expect(reply.body).toMatchObject({
@@ -349,13 +375,13 @@ test.skipIf(!hasDom)(
     expect(await serverSection(ids.stopped)).toBe("sent");
     // While the thread stays open the row keeps its place; it moves when the person leaves.
     expect(sectionOfRow(el, ids.stopped)).toBe("stopped");
-    act(() =>
+    act(() => {
       (
         el.querySelector(
           '.ib-phead [aria-label="Close the thread"]'
         ) as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     await until(
       () => sectionOfRow(el, ids.stopped) === "sent",
       "the row in Sent"
@@ -372,13 +398,17 @@ test.skipIf(!hasDom)(
   "words only: Keep open by default; the Send leaves the questions open and tells the agent so",
   async () => {
     const el = await renderApp(`#thread=${ids.stopped}`);
-    act(() => button(el, "Reply").click());
+    act(() => {
+      button(el, "Reply").click();
+    });
     await settle();
     type(el, "Thinking about it.");
     expect(
       el.querySelector("[data-skip-chip]")?.getAttribute("data-skip-chip")
     ).toBe("keep");
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await until(() => el.querySelector("textarea") === null, "the Send");
     expect(
       posted.find((p) => p.path.endsWith("/reply"))!.body.skip_unanswered
@@ -400,19 +430,21 @@ test.skipIf(!hasDom)(
   "a pick in the Send turns the default to skip; the person can still keep the rest open",
   async () => {
     const el = await renderApp(`#thread=${ids.stopped}`);
-    act(() => button(el, "Reply").click());
+    act(() => {
+      button(el, "Reply").click();
+    });
     await settle();
     expect(
       el.querySelector("[data-skip-chip]")?.getAttribute("data-skip-chip")
     ).toBe("keep");
     // Pick the first question's first choice.
-    act(() =>
+    act(() => {
       (
         el.querySelector(
           "fieldset[data-question-key] [data-question-option] input"
         ) as HTMLInputElement
-      ).click()
-    );
+      ).click();
+    });
     await settle();
     await until(
       () =>
@@ -423,13 +455,15 @@ test.skipIf(!hasDom)(
     expect(el.querySelector("[data-skip-chip]")?.textContent).toContain(
       "1 unanswered question will be skipped"
     );
-    act(() =>
-      button(el.querySelector("[data-skip-chip]")!, "Keep open").click()
-    );
+    act(() => {
+      button(el.querySelector("[data-skip-chip]")!, "Keep open").click();
+    });
     expect(el.querySelector("[data-skip-chip]")?.textContent).toContain(
       "1 unanswered question stays open"
     );
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await until(() => el.querySelector("textarea") === null, "the Send");
     const reply = posted.find((p) => p.path.endsWith("/reply"))!;
     expect(reply.body.skip_unanswered).toBe(false);
@@ -474,13 +508,17 @@ test.skipIf(!hasDom)(
     // The row keeps its place while the thread is open.
     expect(sectionOfRow(el, ids.stopped)).toBe("stopped");
 
-    act(() => button(el, "Reply").click());
+    act(() => {
+      button(el, "Reply").click();
+    });
     await settle();
     const before = posted.length;
     press("e", el.querySelector("textarea")!);
     await settle();
     expect(posted.length).toBe(before);
-    act(() => button(el, "Cancel").click());
+    act(() => {
+      button(el, "Cancel").click();
+    });
 
     press("z");
     await until(
@@ -505,23 +543,31 @@ test.skipIf(!hasDom)(
     const el = await renderApp(`#thread=${ids.stopped}`);
     const head = () =>
       el.querySelector("[data-mark-read]") as HTMLButtonElement;
-    act(() => head().click());
+    act(() => {
+      head().click();
+    });
     await until(() => head().getAttribute("aria-pressed") === "true", "Read");
-    act(() => head().click());
+    act(() => {
+      head().click();
+    });
     await until(
       () => head().getAttribute("aria-pressed") === "false",
       "Mark read again"
     );
-    act(() => head().click());
+    act(() => {
+      head().click();
+    });
     await until(
       () =>
         document.querySelector("[data-toast-undo]") !== null &&
         head().getAttribute("aria-pressed") === "true",
       "the toast"
     );
-    act(() =>
-      (document.querySelector("[data-toast-undo]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (
+        document.querySelector("[data-toast-undo]") as HTMLButtonElement
+      ).click();
+    });
     await until(() => head().getAttribute("aria-pressed") === "false", "Undo");
     expect(await serverSection(ids.stopped)).toBe("stopped");
   }
@@ -535,7 +581,9 @@ test.skipIf(!hasDom)(
       `[data-row="${ids.waiting}"] [data-row-mark-read]`
     ) as HTMLButtonElement;
     expect(action.textContent).toContain("Mark read");
-    act(() => action.click());
+    act(() => {
+      action.click();
+    });
     await until(
       () => document.querySelector("[data-inbox-toast]") !== null,
       "the toast"
@@ -553,13 +601,13 @@ test.skipIf(!hasDom)(
     );
     expect(toast.querySelector("[data-toast-reply]")).toBeNull();
     // Quiet is folded: open it, and the row says why it is there, with no action of its own.
-    act(() =>
+    act(() => {
       (
         el.querySelector(
           '[data-section-id="quiet"] .ib-band'
         ) as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     expect(
       el.querySelector(`[data-row="${ids.waiting}"] .ib-c`)?.textContent
     ).toBe("Read");
@@ -575,16 +623,18 @@ test.skipIf(!hasDom)(
     const el = await renderApp(`#thread=${ids.stopped}`);
     const head = () =>
       el.querySelector("[data-mark-read]") as HTMLButtonElement;
-    act(() => head().click());
+    act(() => {
+      head().click();
+    });
     await until(
       () => document.querySelector("[data-toast-reply]") !== null,
       "the warning toast"
     );
-    act(() =>
+    act(() => {
       (
         document.querySelector("[data-toast-reply]") as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     await until(
       () =>
         el.querySelector("textarea") !== null &&
@@ -605,22 +655,28 @@ test.skipIf(!hasDom)(
   "session A asked, session B posted a later update: the skip goes to A, the words reach B",
   async () => {
     const el = await renderApp(`#thread=${ids.mixed}`);
-    act(() => button(el, "Reply").click());
+    act(() => {
+      button(el, "Reply").click();
+    });
     await settle();
-    act(() => button(el.querySelector("[data-skip-chip]")!, "Skip it").click());
+    act(() => {
+      button(el.querySelector("[data-skip-chip]")!, "Skip it").click();
+    });
     type(el, "Thanks, carry on.");
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await until(() => el.querySelector("textarea") === null, "the Send");
     const replies = posted.filter((p) => p.path.endsWith("/reply"));
     expect(replies.map((p) => p.path)).toEqual([
       `/api/inbox/messages/${ids.mixed}/reply`,
       `/api/inbox/messages/${ids.update}/reply`,
     ]);
-    expect(replies[0]!.body).toMatchObject({
+    expect(replies[0].body).toMatchObject({
       words: "",
       skip_unanswered: true,
     });
-    expect(replies[1]!.body).toMatchObject({
+    expect(replies[1].body).toMatchObject({
       words: "Thanks, carry on.",
       questions: [],
     });
@@ -644,7 +700,7 @@ test.skipIf(!hasDom)(
   }
 );
 
-type ThreadMessages = {
+interface ThreadMessages {
   thread: {
     messages: {
       id: string;
@@ -653,7 +709,7 @@ type ThreadMessages = {
       body: string;
     }[];
   };
-};
+}
 const personMessages = async (threadId: string) =>
   (
     await api<ThreadMessages>(`/api/inbox/threads/${threadId}`)
@@ -663,23 +719,29 @@ test.skipIf(!hasDom)(
   "one session asked, then posted a later update: a words-only Send switched to skip is ONE reply, carrying the skip and the words",
   async () => {
     const el = await renderApp(`#thread=${ids.same}`);
-    act(() => button(el, "Reply").click());
+    act(() => {
+      button(el, "Reply").click();
+    });
     await settle();
     expect(el.querySelector("[data-skip-chip]")?.textContent).toContain(
       "1 unanswered question stays open"
     );
-    act(() => button(el.querySelector("[data-skip-chip]")!, "Skip it").click());
+    act(() => {
+      button(el.querySelector("[data-skip-chip]")!, "Skip it").click();
+    });
     expect(el.querySelector("[data-skip-chip]")?.textContent).toContain(
       "1 unanswered question will be skipped"
     );
     type(el, "Ship it as it is.");
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await until(() => el.querySelector("textarea") === null, "the Send");
     const replies = posted.filter((p) => p.path.endsWith("/reply"));
     expect(replies.map((p) => p.path)).toEqual([
       `/api/inbox/messages/${ids.same}/reply`,
     ]);
-    expect(replies[0]!.body).toMatchObject({
+    expect(replies[0].body).toMatchObject({
       words: "Ship it as it is.",
       questions: [],
       skip_unanswered: true,
@@ -687,9 +749,9 @@ test.skipIf(!hasDom)(
     // On the server: one person message, the skip and the words together.
     const mine = await personMessages(ids.same);
     expect(mine).toHaveLength(1);
-    expect(mine[0]!.reply_to).toBe(ids.same);
-    expect(mine[0]!.body).toStartWith("Skipped 1 question.");
-    expect(mine[0]!.body).toContain("Ship it as it is.");
+    expect(mine[0].reply_to).toBe(ids.same);
+    expect(mine[0].body).toStartWith("Skipped 1 question.");
+    expect(mine[0].body).toContain("Ship it as it is.");
     expect((await questionStates(ids.same)).map((q) => q.state)).toEqual([
       "sent",
     ]);
@@ -700,9 +762,9 @@ test.skipIf(!hasDom)(
   "one session, a pick waiting: a picks-only Send is one reply to the message asked, with no words",
   async () => {
     const el = await renderApp(`#thread=${ids.picked}`);
-    act(() =>
-      button(el.querySelector(".ib-pfoot") as HTMLElement, "Send").click()
-    );
+    act(() => {
+      button(el.querySelector(".ib-pfoot") as HTMLElement, "Send").click();
+    });
     await until(
       () =>
         posted.some((p) => p.path.endsWith("/reply")) &&
@@ -714,11 +776,11 @@ test.skipIf(!hasDom)(
     expect(replies.map((p) => p.path)).toEqual([
       `/api/inbox/messages/${ids.picked}/reply`,
     ]);
-    expect(replies[0]!.body).toMatchObject({
+    expect(replies[0].body).toMatchObject({
       words: "",
       skip_unanswered: true,
     });
-    expect((replies[0]!.body.questions as unknown[]).length).toBe(1);
+    expect((replies[0].body.questions as unknown[]).length).toBe(1);
     expect(await personMessages(ids.picked)).toHaveLength(1);
     expect((await questionStates(ids.picked)).map((q) => q.state)).toEqual([
       "sent",
@@ -730,19 +792,23 @@ test.skipIf(!hasDom)(
   "one session, words only (Keep open by default): the words alone go to the latest message, the question stays open",
   async () => {
     const el = await renderApp(`#thread=${ids.same}`);
-    act(() => button(el, "Reply").click());
+    act(() => {
+      button(el, "Reply").click();
+    });
     await settle();
     expect(
       el.querySelector("[data-skip-chip]")?.getAttribute("data-skip-chip")
     ).toBe("keep");
     type(el, "Still deciding.");
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await until(() => el.querySelector("textarea") === null, "the Send");
     const replies = posted.filter((p) => p.path.endsWith("/reply"));
     expect(replies.map((p) => p.path)).toEqual([
       `/api/inbox/messages/${ids.sameUpdate}/reply`,
     ]);
-    expect(replies[0]!.body).toMatchObject({
+    expect(replies[0].body).toMatchObject({
       words: "Still deciding.",
       questions: [],
       skip_unanswered: false,
@@ -765,13 +831,17 @@ test.skipIf(!hasDom)(
   "two sessions, words only (Keep open by default): the words go to B, and B is told nothing about A's questions",
   async () => {
     const el = await renderApp(`#thread=${ids.mixed}`);
-    act(() => button(el, "Reply").click());
+    act(() => {
+      button(el, "Reply").click();
+    });
     await settle();
     expect(
       el.querySelector("[data-skip-chip]")?.getAttribute("data-skip-chip")
     ).toBe("keep");
     type(el, "Thanks, carry on.");
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await until(() => el.querySelector("textarea") === null, "the Send");
     const replies = posted.filter((p) => p.path.endsWith("/reply"));
     expect(replies.map((p) => p.path)).toEqual([

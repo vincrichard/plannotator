@@ -20,12 +20,20 @@ import { useEffect, useState } from "react";
 export function subscribePrintMedia(
   setPrinting: (printing: boolean) => void
 ): () => void {
-  if (typeof window === "undefined") return () => {};
+  if (typeof window === "undefined") {
+    return () => {};
+  }
 
-  const onBeforePrint = () => setPrinting(true);
-  const onAfterPrint = () => setPrinting(false);
+  const onBeforePrint = () => {
+    setPrinting(true);
+  };
+  const onAfterPrint = () => {
+    setPrinting(false);
+  };
   const onVisibilityChange = () => {
-    if (!document.hidden) setPrinting(false);
+    if (!document.hidden) {
+      setPrinting(false);
+    }
   };
 
   window.addEventListener("beforeprint", onBeforePrint);
@@ -34,10 +42,13 @@ export function subscribePrintMedia(
 
   const query =
     typeof window.matchMedia === "function" ? window.matchMedia("print") : null;
-  const onMediaChange = (event: MediaQueryListEvent) =>
+  const onMediaChange = (event: MediaQueryListEvent) => {
     setPrinting(event.matches);
+  };
   query?.addEventListener?.("change", onMediaChange);
-  if (query?.matches) setPrinting(true);
+  if (query?.matches) {
+    setPrinting(true);
+  }
 
   return () => {
     window.removeEventListener("beforeprint", onBeforePrint);
@@ -62,10 +73,15 @@ export function usePrintMedia(callbacks?: {
   useEffect(() => {
     let active = false;
     return subscribePrintMedia((next) => {
-      if (next === active) return;
+      if (next === active) {
+        return;
+      }
       active = next;
-      if (next) callbacks?.onEnter?.();
-      else callbacks?.onExit?.();
+      if (next) {
+        callbacks?.onEnter?.();
+      } else {
+        callbacks?.onExit?.();
+      }
       setPrinting(next);
     });
     // The callbacks are read through the closure on purpose: re-subscribing on

@@ -9,8 +9,8 @@ import { describe, expect, test } from "bun:test";
 import {
   agentToolAnnouncementEligible,
   agentToolOfferApplies,
-  type AgentToolAnnouncementGateState,
 } from "./agent-tool-announcement";
+import type { AgentToolAnnouncementGateState } from "./agent-tool-announcement";
 import {
   parseAgentToolSetting,
   saveAgentToolSetting,
@@ -61,7 +61,7 @@ describe("parseAgentToolSetting", () => {
 
 describe("saveAgentToolSetting", () => {
   test("posts { agentTool } and resolves on ok", async () => {
-    const calls: Array<{ url: string; body: unknown }> = [];
+    const calls: { url: string; body: unknown }[] = [];
     await saveAgentToolSetting(true, (async (
       url: string,
       init: RequestInit

@@ -52,25 +52,26 @@ function buildSearchableLinesForPatch(
         text,
         normalizedText: text.toLowerCase(),
       };
-      if (row[0] === " ")
+      if (row.startsWith(" ")) {
         searchableLines.push({
           ...line,
           side: "context",
           lineNumber: newLine++,
           altLineNumber: oldLine++,
         });
-      else if (row[0] === "-")
+      } else if (row.startsWith("-")) {
         searchableLines.push({
           ...line,
           side: "deletion",
           lineNumber: oldLine++,
         });
-      else
+      } else {
         searchableLines.push({
           ...line,
           side: "addition",
           lineNumber: newLine++,
         });
+      }
     }
   }
   return searchableLines;
@@ -95,7 +96,9 @@ export function findMatchesInIndex(
   query: string
 ): ReviewSearchMatch[] {
   const trimmedQuery = query.trim();
-  if (!trimmedQuery) return [];
+  if (!trimmedQuery) {
+    return [];
+  }
 
   const normalizedQuery = trimmedQuery.toLowerCase();
   const matches: ReviewSearchMatch[] = [];
@@ -109,7 +112,9 @@ export function findMatchesInIndex(
         normalizedQuery,
         fromIndex
       );
-      if (matchStart === -1) break;
+      if (matchStart === -1) {
+        break;
+      }
 
       const matchEnd = matchStart + normalizedQuery.length;
       matches.push({
@@ -175,7 +180,11 @@ export function groupReviewSearchMatches(
 }
 
 export function getReviewSearchSideLabel(side: ReviewSearchSide): string {
-  if (side === "addition") return "new";
-  if (side === "deletion") return "old";
+  if (side === "addition") {
+    return "new";
+  }
+  if (side === "deletion") {
+    return "old";
+  }
   return "ctx";
 }

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useCallFlowAnalysis } from "./use-call-flow-analysis";
 
@@ -47,7 +48,7 @@ function Harness({ snapshotId }: { snapshotId: string }) {
 async function render(snapshotId = "snapshot") {
   if (!host) {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
   }
   await act(async () => {
@@ -58,7 +59,9 @@ async function render(snapshotId = "snapshot") {
 
 afterEach(async () => {
   globalThis.fetch = originalFetch;
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -106,7 +109,9 @@ describe("useCallFlowAnalysis", () => {
       globalThis.fetch = (_input, init) => {
         const signal = init?.signal as AbortSignal;
         signals.push(signal);
-        if (signals.length === 1) return new Promise<Response>(() => {});
+        if (signals.length === 1) {
+          return new Promise<Response>(() => {});
+        }
         return Promise.resolve(new Response(JSON.stringify(okPayload)));
       };
 

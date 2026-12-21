@@ -10,10 +10,8 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import {
-  handleHostControlRequest,
-  type HostControl,
-} from "../generated/host-control.ts";
+import { handleHostControlRequest } from "../generated/host-control.ts";
+import type { HostControl } from "../generated/host-control.ts";
 import { json } from "./helpers.ts";
 import { isRemoteSession } from "./network.ts";
 
@@ -55,7 +53,9 @@ export function handleHostControl(
     },
     route
   );
-  if (!answer) return false;
+  if (!answer) {
+    return false;
+  }
   json(res, answer.body, answer.status);
   return true;
 }

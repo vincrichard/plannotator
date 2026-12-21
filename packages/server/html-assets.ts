@@ -1,4 +1,4 @@
-import { resolve as resolvePath } from "path";
+import { resolve as resolvePath } from "node:path";
 
 import {
   HTML_ASSET_ERROR_CSP,
@@ -34,7 +34,9 @@ function assetError(
   asDocument: boolean,
   name?: string
 ): Response {
-  if (!asDocument) return Response.json({ error: message }, { status });
+  if (!asDocument) {
+    return Response.json({ error: message }, { status });
+  }
   return new Response(buildHtmlAssetErrorDocument(status, message, name), {
     status,
     headers: htmlAssetDocumentHeaders(HTML_ASSET_ERROR_CSP),
@@ -97,7 +99,7 @@ export interface HtmlAssetRegistryOptions {
 export function createHtmlAssetRegistry(
   options: HtmlAssetRegistryOptions = {}
 ) {
-  const folderPath = options.folderPath;
+  const { folderPath } = options;
   const rootsByToken = new Map<string, string>();
   const tokensByScope = new Map<string, string>();
   /**
@@ -110,16 +112,22 @@ export function createHtmlAssetRegistry(
     const root = resolvePath(baseDir);
     const scope = docDir ? `${root}\0${docDir}` : root;
     const existing = tokensByScope.get(scope);
-    if (existing) return existing;
-    const token = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    if (existing) {
+      return existing;
+    }
+    const token = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
     tokensByScope.set(scope, token);
     rootsByToken.set(token, root);
-    if (docDir) docDirByToken.set(token, docDir);
+    if (docDir) {
+      docDirByToken.set(token, docDir);
+    }
     return token;
   }
 
   function rewriteHtml(html: string, htmlFilePath: string): string {
-    if (/^https?:\/\//i.test(htmlFilePath)) return html;
+    if (/^https?:\/\//i.test(htmlFilePath)) {
+      return html;
+    }
     try {
       const { root, basePath, docDir } = htmlAssetContext(
         htmlFilePath,
@@ -158,7 +166,9 @@ export function createHtmlAssetRegistry(
       },
       (token) => rootsByToken.get(token)
     );
-    if (decision.kind === "not-asset-route") return null;
+    if (decision.kind === "not-asset-route") {
+      return null;
+    }
     if (decision.kind === "error") {
       return assetError(
         decision.status,

@@ -20,7 +20,7 @@ import {
   resolveAutoHostCached,
 } from "../generated/tailscale.ts";
 
-const DEFAULT_REMOTE_PORT = 19432;
+const DEFAULT_REMOTE_PORT = 19_432;
 const LOOPBACK_HOST = "127.0.0.1";
 const NOOP_BROWSER_VALUES = new Set(["true", "false", "none", ":", "0", "1"]);
 
@@ -33,7 +33,9 @@ function isAddressInUseError(err: unknown): boolean {
 }
 
 export function isNoOpBrowserSentinel(value: string | undefined): boolean {
-  if (!value) return false;
+  if (!value) {
+    return false;
+  }
   return NOOP_BROWSER_VALUES.has(value.trim().toLowerCase());
 }
 
@@ -56,7 +58,9 @@ function isWindowsBrowserTarget(value: string): boolean {
  * which cannot resolve them (#1472).
  */
 export function isPosixBrowserTarget(value: string): boolean {
-  if (isWindowsBrowserTarget(value)) return false;
+  if (isWindowsBrowserTarget(value)) {
+    return false;
+  }
   if (
     value.startsWith("/") ||
     value.startsWith("./") ||
@@ -65,10 +69,14 @@ export function isPosixBrowserTarget(value: string): boolean {
     return true;
   }
   for (const entry of (process.env.PATH ?? "").split(delimiter)) {
-    if (!entry) continue;
+    if (!entry) {
+      continue;
+    }
     try {
       const stat = statSync(join(entry, value));
-      if (stat.isFile() && (stat.mode & 0o111) !== 0) return true;
+      if (stat.isFile() && (stat.mode & 0o111) !== 0) {
+        return true;
+      }
     } catch {
       // Not an executable on this PATH entry.
     }
@@ -168,9 +176,12 @@ export function getServerHostname(): string {
 /** True when the advertised-URL host is overridden away from localhost. */
 export function isUrlHostOverridden(): boolean {
   const host = resolveUrlHost(loadConfig());
-  if (host === undefined) return false;
-  if (isAutoUrlHost(host))
+  if (host === undefined) {
+    return false;
+  }
+  if (isAutoUrlHost(host)) {
     return isRemoteSession() && resolveAutoHostCached() !== undefined;
+  }
   return true;
 }
 
@@ -190,7 +201,9 @@ let warnedLocalUrlHost = false;
  */
 export function buildAdvertisedUrl(port: number): string {
   const host = resolveUrlHost(loadConfig());
-  if (host === undefined) return `http://localhost:${port}`;
+  if (host === undefined) {
+    return `http://localhost:${port}`;
+  }
   if (!isRemoteSession()) {
     if (!warnedLocalUrlHost) {
       warnedLocalUrlHost = true;
@@ -201,7 +214,9 @@ export function buildAdvertisedUrl(port: number): string {
     return `http://localhost:${port}`;
   }
   const resolved = isAutoUrlHost(host) ? resolveAutoHostCached() : host;
-  if (resolved === undefined) return `http://localhost:${port}`;
+  if (resolved === undefined) {
+    return `http://localhost:${port}`;
+  }
   return `http://${resolved}:${port}`;
 }
 
@@ -241,8 +256,8 @@ export async function listenOnPort(
       });
       const addr = server.address() as { port: number };
       return { port: addr.port, portSource };
-    } catch (err: unknown) {
-      const isAddressInUse = isAddressInUseError(err);
+    } catch (error: unknown) {
+      const isAddressInUse = isAddressInUseError(error);
       if (isAddressInUse && index < portsToTry.length - 1) {
         if (!isRange) {
           await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
@@ -255,7 +270,8 @@ export async function listenOnPort(
             ? " (set PLANNOTATOR_PORT to use a different port)"
             : "";
           throw new Error(
-            `Port ${port} in use after ${MAX_RETRIES} retries${hint}`
+            `Port ${port} in use after ${MAX_RETRIES} retries${hint}`,
+            { cause: error }
           );
         }
 
@@ -263,9 +279,11 @@ export async function listenOnPort(
         const hint = isRemoteSession()
           ? " (set PLANNOTATOR_PORT to use a different port or range)"
           : "";
-        throw new Error(`Port selection ${configured} exhausted${hint}`);
+        throw new Error(`Port selection ${configured} exhausted${hint}`, {
+          cause: error,
+        });
       }
-      throw err;
+      throw error;
     }
   }
 
@@ -282,10 +300,14 @@ function findCommandOnPath(command: string): string | null {
   const extensions =
     process.platform === "win32" ? [".cmd", ".exe", ".bat", ""] : [""];
   for (const dir of (process.env.PATH || "").split(delimiter)) {
-    if (!dir) continue;
+    if (!dir) {
+      continue;
+    }
     for (const ext of extensions) {
       const candidate = join(dir, `${command}${ext}`);
-      if (existsSync(candidate)) return candidate;
+      if (existsSync(candidate)) {
+        return candidate;
+      }
     }
   }
   return null;
@@ -313,7 +335,9 @@ function buildGlimpseHtml(url: string): string {
 
 async function openGlimpse(url: string): Promise<boolean> {
   const glimpseCli = findCommandOnPath("glimpseui");
-  if (!glimpseCli) return false;
+  if (!glimpseCli) {
+    return false;
+  }
 
   const args = [
     "--width",
@@ -330,9 +354,13 @@ async function openGlimpse(url: string): Promise<boolean> {
     let settled = false;
     let successTimer: ReturnType<typeof setTimeout> | undefined;
     const finish = (opened: boolean) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
-      if (successTimer) clearTimeout(successTimer);
+      if (successTimer) {
+        clearTimeout(successTimer);
+      }
       resolve(opened);
     };
 
@@ -345,9 +373,15 @@ async function openGlimpse(url: string): Promise<boolean> {
       finish(true);
     }, 750);
 
-    child.once("error", () => finish(false));
-    child.once("exit", () => finish(false));
-    child.stdin.once("error", () => finish(false));
+    child.once("error", () => {
+      finish(false);
+    });
+    child.once("exit", () => {
+      finish(false);
+    });
+    child.stdin.once("error", () => {
+      finish(false);
+    });
     child.stdin.end(html);
   });
 }
@@ -376,7 +410,7 @@ export async function openBrowser(url: string): Promise<{
   }
 
   try {
-    const platform = process.platform;
+    const { platform } = process;
     const wsl =
       platform === "linux" && os.release().toLowerCase().includes("microsoft");
     // Under WSL a Linux executable must run directly; cmd.exe only wins for
@@ -424,8 +458,12 @@ export async function openBrowser(url: string): Promise<{
     // A failed launch exists only as an async "error" event; reporting
     // opened: true unconditionally hides it (#1472).
     const spawnError = await new Promise<Error | undefined>((resolve) => {
-      child.once("spawn", () => resolve(undefined));
-      child.once("error", (error) => resolve(error));
+      child.once("spawn", () => {
+        resolve(undefined);
+      });
+      child.once("error", (error) => {
+        resolve(error);
+      });
     });
     if (spawnError) {
       if (plannotatorBrowser) {

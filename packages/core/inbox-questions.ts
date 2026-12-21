@@ -46,10 +46,12 @@ import {
   parseQuestionAnswer,
   parseQuestionBlock,
   questionChoicesNeedCanonicalLabels,
-  type QuestionAnswer,
-  type QuestionChoice,
-  type QuestionExportItem,
-  type QuestionKind,
+} from "./question-block";
+import type {
+  QuestionAnswer,
+  QuestionChoice,
+  QuestionExportItem,
+  QuestionKind,
 } from "./question-block";
 
 /** One question block of a message body, in block order. */
@@ -78,8 +80,9 @@ const CLOSE_RE = /^\s*:::\s*$/;
 export function parseInboxQuestionBlocks(
   markdown: string
 ): ParsedInboxQuestion[] {
-  if (typeof markdown !== "string" || !markdown.includes(":::question"))
+  if (typeof markdown !== "string" || !markdown.includes(":::question")) {
     return [];
+  }
   // Each block is read over the markdown with reference links resolved, as
   // the renderer reads it, so a prompt written with a reference link keeps
   // the key the card computes.
@@ -89,14 +92,16 @@ export function parseInboxQuestionBlocks(
     const lines = resolved
       .slice(location.startLine - 1, location.endLine)
       .join("\n")
-      .replace(/\r\n?/g, "\n")
+      .replaceAll(/\r\n?/g, "\n")
       .split("\n");
     const inner = lines.slice(
       1,
       CLOSE_RE.test(lines.at(-1) ?? "") && lines.length > 1 ? -1 : undefined
     );
     const parsed = parseQuestionBlock(location.directiveKind, inner.join("\n"));
-    if (parsed === null) continue;
+    if (parsed === null) {
+      continue;
+    }
     const context = parsed.context.trim();
     out.push({
       key: location.key,
@@ -165,7 +170,9 @@ function waitsOf(context: string): {
       if (match !== null) {
         sawStopped = true;
         const why = (match[1] ?? "").trim();
-        if (!isNegativeWaitValue(why)) stopped = why;
+        if (!isNegativeWaitValue(why)) {
+          stopped = why;
+        }
         continue;
       }
     }
@@ -194,11 +201,18 @@ export function inboxQuestionState(
   >,
   threadResolved: boolean
 ): InboxQuestionState {
-  if (record.superseded_by) return "superseded";
-  if (threadResolved || record.set_aside) return "closed";
-  if (record.answer === null) return "open";
-  if (record.revision > 0 && record.sent_revision === record.revision)
+  if (record.superseded_by) {
+    return "superseded";
+  }
+  if (threadResolved || record.set_aside) {
+    return "closed";
+  }
+  if (record.answer === null) {
+    return "open";
+  }
+  if (record.revision > 0 && record.sent_revision === record.revision) {
     return "sent";
+  }
   return "picked";
 }
 
@@ -212,9 +226,9 @@ function storedChoices(
       label: choice.label,
       settled: choice.settled,
       recommended: choice.recommended,
-      ...(choice.description !== null
-        ? { description: choice.description }
-        : {}),
+      ...(choice.description === null
+        ? {}
+        : { description: choice.description }),
       ...(aliases ? { aliases } : {}),
     };
   });
@@ -279,10 +293,14 @@ const SUPERSEDE_REF_RE =
 export function parseInboxSupersedeRef(
   value: unknown
 ): { message_id: string; key: string | null } | null {
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string") {
+    return null;
+  }
   const match = SUPERSEDE_REF_RE.exec(value.trim());
-  if (!match) return null;
-  return { message_id: match[1]!, key: match[2] ?? null };
+  if (!match) {
+    return null;
+  }
+  return { message_id: match[1], key: match[2] ?? null };
 }
 
 /** A question that can still be superseded: one the person has not answered and sent. */
@@ -302,14 +320,27 @@ export function summarizeInboxQuestions(
   const holdsUp: string[] = [];
   let prompt: string | null = null;
   for (const q of questions) {
-    if (q.orphaned) continue;
-    if (q.state === "picked") picked += 1;
-    if (q.state !== "open") continue;
+    if (q.orphaned) {
+      continue;
+    }
+    if (q.state === "picked") {
+      picked += 1;
+    }
+    if (q.state !== "open") {
+      continue;
+    }
     open += 1;
-    if (q.stopped !== null) stopped = true;
-    for (const name of q.holds_up)
-      if (!holdsUp.includes(name)) holdsUp.push(name);
-    if (prompt === null) prompt = q.prompt;
+    if (q.stopped !== null) {
+      stopped = true;
+    }
+    for (const name of q.holds_up) {
+      if (!holdsUp.includes(name)) {
+        holdsUp.push(name);
+      }
+    }
+    if (prompt === null) {
+      prompt = q.prompt;
+    }
   }
   return { open, picked, stopped, holds_up: holdsUp, prompt };
 }
@@ -348,11 +379,15 @@ export function checkInboxAnswer(
     ok: false as const,
     refusal: { code: "validation_error" as const, field, message },
   });
-  if (parsed === null) return invalid("not a valid QuestionAnswer v1 record");
-  if (parsed.key !== record.key)
+  if (parsed === null) {
+    return invalid("not a valid QuestionAnswer v1 record");
+  }
+  if (parsed.key !== record.key) {
     return invalid("key does not match the question");
-  if (parsed.kind !== record.kind)
+  }
+  if (parsed.kind !== record.kind) {
     return invalid("kind does not match the question");
+  }
   // The cut every build makes now, or the plain 400-unit cut a client from before it made (the phone app's, until it updates).
   if (
     parsed.prompt !== capQuestionPrompt(record.prompt) &&
@@ -364,14 +399,17 @@ export function checkInboxAnswer(
     { choices: storedChoices(record) },
     parsed
   );
-  if (record.kind === "text" && answer.selected.length > 0)
+  if (record.kind === "text" && answer.selected.length > 0) {
     return invalid("a text question takes no selected choices");
-  if (record.kind === "single" && answer.selected.length > 1)
+  }
+  if (record.kind === "single" && answer.selected.length > 1) {
     return invalid("a single-choice question takes one choice");
+  }
   const labels = new Set(record.parsed.choices.map((c) => c.label));
   for (const label of answer.selected) {
-    if (!labels.has(label))
+    if (!labels.has(label)) {
       return invalid(`"${label}" is not one of the question's choices`);
+    }
   }
   return { ok: true, answer };
 }
@@ -408,7 +446,7 @@ function exportItem(
           choices: record.parsed.choices.map((c, i) => ({
             label: c.label,
             ...(record.parsed.aliases[i]
-              ? { aliases: record.parsed.aliases[i]! }
+              ? { aliases: record.parsed.aliases[i] }
               : {}),
           })),
         }
@@ -450,10 +488,14 @@ export function composeInboxReplyBody(input: {
   let answered = 0;
   let skipped = 0;
   for (const a of input.sent) {
-    if (isQuestionAnswerEmpty(a)) continue;
-    if (isQuestionAnswered(a) || (settled.has(a.key) && !a.skipped))
+    if (isQuestionAnswerEmpty(a)) {
+      continue;
+    }
+    if (isQuestionAnswered(a) || (settled.has(a.key) && !a.skipped)) {
       answered += 1;
-    else if (a.skipped) skipped += 1;
+    } else if (a.skipped) {
+      skipped += 1;
+    }
   }
   const sentence = replySentence(answered, skipped);
   // A superseded question is neither answered nor "Unanswered": the agent
@@ -493,13 +535,16 @@ export function inboxStillOpenLine(
 ): string {
   const states = questions.map((q) => inboxQuestionState(q, false));
   const open = states.filter((s) => s === "open" || s === "picked").length;
-  if (open === 0) return "";
+  if (open === 0) {
+    return "";
+  }
   // Some were answered in an earlier reply: "No questions answered yet" would not be true.
   if (states.includes("sent")) {
     return `No new answers in this reply; ${questionsWord(open)} ${open === 1 ? "is" : "are"} still open. Don't re-ask ${open === 1 ? "it" : "them"}; the person will answer in the Inbox.`;
   }
-  if (open === 1)
+  if (open === 1) {
     return "No question answered yet; it is still open. Don't re-ask it; the person will answer in the Inbox.";
+  }
   return `No questions answered yet; all ${open} are still open. Don't re-ask them; the person will answer in the Inbox.`;
 }
 
@@ -516,10 +561,15 @@ const questionsWord = (n: number): string =>
  * skips alone never opens with "Answered".
  */
 function replySentence(answered: number, skipped: number): string {
-  if (answered > 0 && skipped > 0)
+  if (answered > 0 && skipped > 0) {
     return `Answered ${questionsWord(answered)}, skipped ${skipped}.`;
-  if (answered > 0) return `Answered ${questionsWord(answered)}.`;
-  if (skipped > 0) return `Skipped ${questionsWord(skipped)}.`;
+  }
+  if (answered > 0) {
+    return `Answered ${questionsWord(answered)}.`;
+  }
+  if (skipped > 0) {
+    return `Skipped ${questionsWord(skipped)}.`;
+  }
   return "";
 }
 
@@ -559,7 +609,7 @@ export function composeInboxSetAsideBody(
   const lines = [...questions]
     .sort((a, b) => a.position - b.position)
     .map(
-      (q) => `- Q${q.position + 1}. ${q.prompt.replace(/\s+/g, " ").trim()}`
+      (q) => `- Q${q.position + 1}. ${q.prompt.replaceAll(/\s+/g, " ").trim()}`
     );
   return [
     INBOX_SET_ASIDE_HEADING,
@@ -584,7 +634,7 @@ export function composeInboxReopenedBody(
   const lines = [...questions]
     .sort((a, b) => a.position - b.position)
     .map(
-      (q) => `- Q${q.position + 1}. ${q.prompt.replace(/\s+/g, " ").trim()}`
+      (q) => `- Q${q.position + 1}. ${q.prompt.replaceAll(/\s+/g, " ").trim()}`
     );
   return [
     INBOX_REOPENED_HEADING,
@@ -608,13 +658,17 @@ export function deriveInboxSubject(
   questions: readonly Pick<ParsedInboxQuestion, "prompt">[]
 ): string | null {
   const pick = questions[0]?.prompt ?? firstLine(body);
-  if (!pick) return null;
+  if (!pick) {
+    return null;
+  }
   const plain = pick
     .replace(/^#+\s*/, "")
-    .replace(/[*_`]/g, "")
-    .replace(/\s+/g, " ")
+    .replaceAll(/[*_`]/g, "")
+    .replaceAll(/\s+/g, " ")
     .trim();
-  if (!plain) return null;
+  if (!plain) {
+    return null;
+  }
   // Never inside a character: a cut mid-emoji drew "�…" (cutText keeps whole graphemes).
   return cutText(plain, SUBJECT_MAX);
 }
@@ -622,7 +676,9 @@ export function deriveInboxSubject(
 function firstLine(body: string): string | null {
   for (const raw of body.split("\n")) {
     const line = raw.trim();
-    if (line && !line.startsWith(":::") && !line.startsWith("```")) return line;
+    if (line && !line.startsWith(":::") && !line.startsWith("```")) {
+      return line;
+    }
   }
   return null;
 }
@@ -637,11 +693,13 @@ function firstLine(body: string): string | null {
 // Why line is "Asked by <agent>: <question>".
 
 const oneDecisionLine = (value: string): string =>
-  value.replace(/\s+/gu, " ").trim();
+  value.replaceAll(/\s+/gu, " ").trim();
 
 /** "A", "A and B", "A, B and C". */
 function joinWords(parts: readonly string[]): string {
-  if (parts.length <= 1) return parts.join("");
+  if (parts.length <= 1) {
+    return parts.join("");
+  }
   return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }
 
@@ -654,7 +712,9 @@ function joinWords(parts: readonly string[]): string {
 export function draftInboxDecisionText(
   answer: Pick<QuestionAnswer, "selected" | "other" | "text" | "skipped"> | null
 ): string | null {
-  if (!answer || answer.skipped) return null;
+  if (!answer || answer.skipped) {
+    return null;
+  }
   const parts = [
     ...answer.selected,
     ...(answer.other ? [answer.other] : []),
@@ -662,7 +722,9 @@ export function draftInboxDecisionText(
   ]
     .map(oneDecisionLine)
     .filter((part) => part !== "");
-  if (parts.length === 0) return null;
+  if (parts.length === 0) {
+    return null;
+  }
   const joined = joinWords(parts);
   const sentence = `${joined.charAt(0).toUpperCase()}${joined.slice(1)}`;
   return /[.!?…]$/u.test(sentence) ? sentence : `${sentence}.`;

@@ -111,9 +111,10 @@ export function GuideHostProvider<P extends object>({
 }
 
 /** Throws when no host is mounted — rendering the guide chain without one is always a wiring bug. */
-export function useGuideHost(): GuideHostValue<Record<string, unknown>> {
+export function useGuideHost(): GuideHostValue {
   const value = useContext(GuideHostContext);
-  if (!value)
+  if (!value) {
     throw new Error("GuideHostProvider is missing above the guide chain");
+  }
   return value;
 }

@@ -152,14 +152,18 @@ export const PermissionCard: React.FC<PermissionCardProps> = ({
       ) : (
         <div className="mt-2 flex gap-2">
           <button
-            onClick={() => handleDecision(true)}
+            onClick={() => {
+              handleDecision(true);
+            }}
             disabled={loading}
             className="review-toolbar-btn primary flex-1 text-[10px] disabled:opacity-50"
           >
             Allow
           </button>
           <button
-            onClick={() => handleDecision(false)}
+            onClick={() => {
+              handleDecision(false);
+            }}
             disabled={loading}
             className="review-toolbar-btn flex-1 text-[10px]"
           >

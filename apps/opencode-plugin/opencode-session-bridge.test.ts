@@ -3,8 +3,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   SESSION_ASK_TAKEN_OVER_INTERRUPT_TEXT,
   SESSION_ASK_TAKEN_OVER_TEXT,
-  type SessionBridgeErrorCode,
 } from "@plannotator/ai/session-bridge";
+import type { SessionBridgeErrorCode } from "@plannotator/ai/session-bridge";
 
 import {
   createOpenCodeMessageId,
@@ -13,8 +13,8 @@ import {
   readAnswerAfter,
   TAKEN_OVER_INTERRUPT_TEXT,
   TAKEN_OVER_TEXT,
-  type OpenCodeSessionBridge,
 } from "./opencode-session-bridge";
+import type { OpenCodeSessionBridge } from "./opencode-session-bridge";
 
 const SESSION = "ses_test";
 
@@ -25,17 +25,22 @@ function fakeHost(options: { events?: boolean; idle?: boolean } = {}) {
   const generates: any[] = [];
   let interrupts = 0;
   let idle = options.idle ?? true;
-  const idleWaiters: Array<() => void> = [];
+  const idleWaiters: (() => void)[] = [];
   let context: unknown[] = [];
   let generateResult: (value: unknown) => void = () => {};
 
   const emit = (type: string, data: Record<string, unknown> = {}) => {
-    for (const listener of listeners)
+    for (const listener of listeners) {
       listener({ type, data: { sessionID: SESSION, ...data } });
+    }
   };
   const setIdle = (value: boolean) => {
     idle = value;
-    if (value) for (const waiter of idleWaiters.splice(0)) waiter();
+    if (value) {
+      for (const waiter of idleWaiters.splice(0)) {
+        waiter();
+      }
+    }
   };
 
   const ctx: any = {
@@ -79,9 +84,15 @@ function fakeHost(options: { events?: boolean; idle?: boolean } = {}) {
                 }
                 await new Promise<void>((resolve) => {
                   wake = resolve;
-                  signal.addEventListener("abort", () => resolve(), {
-                    once: true,
-                  });
+                  signal.addEventListener(
+                    "abort",
+                    () => {
+                      resolve();
+                    },
+                    {
+                      once: true,
+                    }
+                  );
                 });
                 wake = null;
               }
@@ -145,16 +156,22 @@ async function waitFor(
 ): Promise<void> {
   const start = Date.now();
   while (!predicate()) {
-    if (Date.now() - start > timeoutMs) throw new Error("timed out waiting");
+    if (Date.now() - start > timeoutMs) {
+      throw new Error("timed out waiting");
+    }
     await new Promise((resolve) => setTimeout(resolve, 2));
   }
 }
 
 const bridges: OpenCodeSessionBridge[] = [];
-const releases: Array<() => void> = [];
+const releases: (() => void)[] = [];
 afterEach(() => {
-  for (const bridge of bridges.splice(0)) bridge.dispose();
-  for (const release of releases.splice(0)) release();
+  for (const bridge of bridges.splice(0)) {
+    bridge.dispose();
+  }
+  for (const release of releases.splice(0)) {
+    release();
+  }
 });
 
 function bridgeFor(
@@ -433,11 +450,12 @@ describe("OpenCode session bridge", () => {
         ordinal: 0,
         delta: "Because ",
       });
-      if (kind)
+      if (kind) {
         host.emit("session.inbox.enqueued", {
           inboxID: "msg_row",
           item: { type: kind, delivery: "steer", payload: {} },
         });
+      }
       host.emit("session.inbox.delivered", { inboxID: "msg_row" });
       host.emit("session.text.delta", {
         assistantMessageID: "m1",
@@ -610,7 +628,7 @@ describe("OpenCode session bridge", () => {
       new AbortController().signal
     );
     await waitFor(() => host.prompts.length === 1);
-    const id = host.prompts[0].id;
+    const { id } = host.prompts[0];
     host.setContext([
       {
         id: "msg_old",

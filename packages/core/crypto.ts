@@ -173,11 +173,14 @@ function bytesToBase64url(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i++) {
     binary += String.fromCharCode(bytes[i]);
   }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+  return btoa(binary)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
 }
 
 function base64urlToBytes(b64: string): Uint8Array {
-  const base64 = b64.replace(/-/g, "+").replace(/_/g, "/");
+  const base64 = b64.replaceAll("-", "+").replaceAll("_", "/");
   const binary = atob(base64);
   return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }

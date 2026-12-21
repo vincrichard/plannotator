@@ -18,8 +18,12 @@ export function buildReviewContextPreamble(
   opts: { changed: boolean }
 ): string {
   const ctx = reviewContext?.trim();
-  if (!ctx) return "";
-  if (opts.changed) return ctx;
+  if (!ctx) {
+    return "";
+  }
+  if (opts.changed) {
+    return ctx;
+  }
   // Unchanged follow-up. A pasted diff (fenced code block) must NOT be repeated
   // every turn; a command-based context is short, so restating it is fine.
   const isPasted = ctx.includes("```");

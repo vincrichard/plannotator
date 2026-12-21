@@ -5,8 +5,8 @@ import {
   buildGitHubEmailAvatarMap,
   classifyAvatarRemote,
   createCommitAvatarResolver,
-  type CommandResult,
 } from "./commit-avatars";
+import type { CommandResult } from "./commit-avatars";
 
 describe("classifyAvatarRemote", () => {
   test("recognises github.com over ssh and https", () => {
@@ -99,7 +99,7 @@ describe("createCommitAvatarResolver", () => {
   });
 
   function makeRunner(handler: (cmd: string, args: string[]) => CommandResult) {
-    const calls: Array<{ cmd: string; args: string[] }> = [];
+    const calls: { cmd: string; args: string[] }[] = [];
     return {
       calls,
       runner: {
@@ -113,7 +113,9 @@ describe("createCommitAvatarResolver", () => {
 
   test("resolves GitHub avatars by email with one commits-list fetch, memoized across pages", async () => {
     const { calls, runner } = makeRunner((cmd) => {
-      if (cmd === "git") return ok("git@github.com:owner/repo.git\n");
+      if (cmd === "git") {
+        return ok("git@github.com:owner/repo.git\n");
+      }
       if (cmd === "gh") {
         return ok(
           JSON.stringify([
@@ -147,7 +149,9 @@ describe("createCommitAvatarResolver", () => {
 
   test("a failing gh is memoized — never retried this session", async () => {
     const { calls, runner } = makeRunner((cmd) => {
-      if (cmd === "git") return ok("https://github.com/owner/repo.git\n");
+      if (cmd === "git") {
+        return ok("https://github.com/owner/repo.git\n");
+      }
       return fail("gh: not logged in");
     });
     const resolver = createCommitAvatarResolver(runner);
@@ -159,7 +163,9 @@ describe("createCommitAvatarResolver", () => {
 
   test("resolves GitLab avatars per unique email and absolutizes self-hosted paths", async () => {
     const { calls, runner } = makeRunner((cmd, args) => {
-      if (cmd === "git") return ok("git@gitlab.example.io:group/project.git\n");
+      if (cmd === "git") {
+        return ok("git@gitlab.example.io:group/project.git\n");
+      }
       if (cmd === "glab") {
         expect(args).toContain("--hostname");
         return ok(JSON.stringify({ avatar_url: "/uploads/u/dev.png" }));
@@ -180,9 +186,12 @@ describe("createCommitAvatarResolver", () => {
 
   test("the GitLab per-call cap does not memoize un-attempted emails as misses", async () => {
     const { calls, runner } = makeRunner((cmd) => {
-      if (cmd === "git") return ok("git@gitlab.com:group/project.git\n");
-      if (cmd === "glab")
+      if (cmd === "git") {
+        return ok("git@gitlab.com:group/project.git\n");
+      }
+      if (cmd === "glab") {
         return ok(JSON.stringify({ avatar_url: "https://grav.example/x" }));
+      }
       return fail();
     });
     const resolver = createCommitAvatarResolver(runner);
@@ -204,9 +213,11 @@ describe("createCommitAvatarResolver", () => {
     let releaseGh: (r: CommandResult) => void = () => {};
     const runner = {
       async runCommand(cmd: string): Promise<CommandResult> {
-        if (cmd === "git") return ok("git@github.com:owner/repo.git\n");
+        if (cmd === "git") {
+          return ok("git@github.com:owner/repo.git\n");
+        }
         // gh hangs until the test releases it — a black-holed network.
-        return new Promise<CommandResult>((res) => {
+        return await new Promise<CommandResult>((res) => {
           releaseGh = res;
         });
       },
@@ -237,7 +248,9 @@ describe("createCommitAvatarResolver", () => {
 
   test("an unqueryable forge resolves nothing without touching gh/glab", async () => {
     const { calls, runner } = makeRunner((cmd) => {
-      if (cmd === "git") return ok("git@git.internal.example:owner/repo.git\n");
+      if (cmd === "git") {
+        return ok("git@git.internal.example:owner/repo.git\n");
+      }
       return fail();
     });
     const resolver = createCommitAvatarResolver(runner);

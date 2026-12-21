@@ -1,6 +1,7 @@
 import React from "react";
 
-import { Annotation, AnnotationType, Block } from "../types";
+import type { Annotation, Block } from "../types";
+import { AnnotationType } from "../types";
 
 interface SidebarProps {
   annotations: Annotation[];
@@ -20,7 +21,9 @@ export const AnnotationSidebar: React.FC<SidebarProps> = ({
   const sortedAnnotations = [...annotations].sort((a, b) => {
     const blockA = blocks.findIndex((blk) => blk.id === a.blockId);
     const blockB = blocks.findIndex((blk) => blk.id === b.blockId);
-    if (blockA !== blockB) return blockA - blockB;
+    if (blockA !== blockB) {
+      return blockA - blockB;
+    }
     return a.startOffset - b.startOffset;
   });
 
@@ -45,7 +48,9 @@ export const AnnotationSidebar: React.FC<SidebarProps> = ({
           sortedAnnotations.map((ann) => (
             <div
               key={ann.id}
-              onClick={() => onSelect(ann.id)}
+              onClick={() => {
+                onSelect(ann.id);
+              }}
               className={`group relative cursor-pointer rounded-lg border p-3 transition-all ${
                 selectedId === ann.id
                   ? "bg-accent/20 border-accent shadow-sm"

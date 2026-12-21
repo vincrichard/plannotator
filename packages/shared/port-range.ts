@@ -17,7 +17,7 @@ export function parsePortSelection(value: string): ParsedPortSelection | null {
   if (rangeMatch) {
     const start = Number(rangeMatch[1]);
     const end = Number(rangeMatch[2]);
-    if (start < 1 || end > 65535 || start > end) {
+    if (start < 1 || end > 65_535 || start > end) {
       return null;
     }
 
@@ -35,5 +35,5 @@ export function parsePortSelection(value: string): ParsedPortSelection | null {
   }
 
   const port = Number(trimmed);
-  return port <= 65535 ? { kind: "fixed", ports: [port] } : null;
+  return port <= 65_535 ? { kind: "fixed", ports: [port] } : null;
 }

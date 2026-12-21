@@ -14,16 +14,17 @@ import type {
 import {
   buildWorkspacePromptContextLines,
   getLocalDiffInstruction,
-  type WorkspaceReviewPromptContext,
 } from "../agent-review-message";
+import type { WorkspaceReviewPromptContext } from "../agent-review-message";
 import {
   claudeJobIsolationArgs,
   claudeJobToolArgs,
   findClaudeStructuredOutput,
-  type ClaudeJobCommandOptions,
 } from "../claude-review";
+import type { ClaudeJobCommandOptions } from "../claude-review";
 import { loadConfig, resolveClaudeSandbox } from "../config";
-import { getPRPlatformCapabilities, type PRMetadata } from "../pr";
+import { getPRPlatformCapabilities } from "../pr";
+import type { PRMetadata } from "../pr";
 import type { DiffType } from "../vcs";
 
 export type {
@@ -530,12 +531,15 @@ export async function parseTourFileOutput(
     } catch {
       /* ignore */
     }
-    if (!text.trim()) return null;
+    if (!text.trim()) {
+      return null;
+    }
     const parsed = JSON.parse(text);
     // A tour with no stops isn't a tour — treat as invalid so the UI
     // error state fires instead of rendering an empty walkthrough.
-    if (!parsed || !Array.isArray(parsed.stops) || parsed.stops.length === 0)
+    if (!parsed || !Array.isArray(parsed.stops) || parsed.stops.length === 0) {
       return null;
+    }
     return parsed as CodeTourOutput;
   } catch {
     try {
@@ -637,7 +641,7 @@ export function createTourSession(): TourSession {
         options,
         prMetadata
       );
-      const prompt = TOUR_REVIEW_PROMPT + "\n\n---\n\n" + userMessage;
+      const prompt = `${TOUR_REVIEW_PROMPT}\n\n---\n\n${userMessage}`;
 
       if (engine === "codex") {
         const outputPath = generateTourOutputPath();
@@ -696,15 +700,17 @@ export function createTourSession(): TourSession {
       tourResults.set(job.id, output);
       const summary: TourSessionJobSummary = {
         correctness: "Tour Generated",
-        explanation: `${output.stops.length} stop${output.stops.length !== 1 ? "s" : ""}, ${output.qa_checklist.length} QA item${output.qa_checklist.length !== 1 ? "s" : ""}`,
-        confidence: 1.0,
+        explanation: `${output.stops.length} stop${output.stops.length === 1 ? "" : "s"}, ${output.qa_checklist.length} QA item${output.qa_checklist.length === 1 ? "" : "s"}`,
+        confidence: 1,
       };
       return { summary };
     },
 
     getTour(jobId) {
       const tour = tourResults.get(jobId);
-      if (!tour) return null;
+      if (!tour) {
+        return null;
+      }
       return { ...tour, checklist: tourChecklists.get(jobId) ?? [] };
     },
 

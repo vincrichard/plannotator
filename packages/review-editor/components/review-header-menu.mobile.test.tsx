@@ -2,7 +2,8 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import { ThemeProvider } from "@plannotator/ui/components/theme-provider";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { ReviewHeaderMenu } from "./review-header-menu";
 
@@ -11,7 +12,9 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -24,7 +27,7 @@ describe("ReviewHeaderMenu compact review actions", () => {
       const onDestinationChange = mock(() => {});
       const onFeedback = mock(() => {});
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
 
       await act(async () =>
@@ -77,20 +80,20 @@ describe("ReviewHeaderMenu compact review actions", () => {
       expect(host?.textContent).toContain("Post comments");
       expect(host?.textContent).toContain("2 annotations");
       expect(
-        Array.from(host?.querySelectorAll("button") ?? []).find((button) =>
+        [...(host?.querySelectorAll("button") ?? [])].find((button) =>
           button.textContent?.includes("Approve")
         )?.disabled
       ).toBe(true);
 
-      const agentButton = Array.from(
-        host?.querySelectorAll("button") ?? []
-      ).find((button) => button.textContent?.trim() === "Agent");
+      const agentButton = [...(host?.querySelectorAll("button") ?? [])].find(
+        (button) => button.textContent?.trim() === "Agent"
+      );
       await act(async () => agentButton?.click());
       expect(onDestinationChange).toHaveBeenCalledWith("agent");
 
-      const feedbackButton = Array.from(
-        host?.querySelectorAll("button") ?? []
-      ).find((button) => button.textContent?.includes("Post comments"));
+      const feedbackButton = [...(host?.querySelectorAll("button") ?? [])].find(
+        (button) => button.textContent?.includes("Post comments")
+      );
       await act(async () => feedbackButton?.click());
       expect(onFeedback).toHaveBeenCalledTimes(1);
       expect(host?.textContent).not.toContain("Post comments");

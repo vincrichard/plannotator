@@ -65,7 +65,9 @@ export function findSkillTrigger(
   text: string,
   caret: number
 ): SkillTriggerContext | null {
-  if (caret < 1 || caret > text.length) return null;
+  if (caret < 1 || caret > text.length) {
+    return null;
+  }
 
   // Walk back over query characters to the nearest candidate trigger.
   let start = caret - 1;
@@ -73,18 +75,28 @@ export function findSkillTrigger(
     start >= 0 &&
     !SKILL_TRIGGER_CHARS.includes(text[start] as SkillTriggerChar)
   ) {
-    if (caret - start > MAX_SKILL_QUERY_LEN) return null;
+    if (caret - start > MAX_SKILL_QUERY_LEN) {
+      return null;
+    }
     start--;
   }
-  if (start < 0) return null;
+  if (start < 0) {
+    return null;
+  }
 
   const trigger = text[start] as SkillTriggerChar;
   const before = start === 0 ? "" : text[start - 1];
-  if (before !== "" && !/[\s(]/.test(before)) return null;
+  if (before !== "" && !/[\s(]/.test(before)) {
+    return null;
+  }
 
   const query = text.slice(start + 1, caret);
-  if (query.length > MAX_SKILL_QUERY_LEN) return null;
-  if (!TOKEN_CHARS.test(query)) return null;
+  if (query.length > MAX_SKILL_QUERY_LEN) {
+    return null;
+  }
+  if (!TOKEN_CHARS.test(query)) {
+    return null;
+  }
 
   return { start, trigger, query };
 }
@@ -100,17 +112,22 @@ export function filterSkillCatalog(
   limit = 50
 ): SkillCatalogEntry[] {
   const q = query.toLowerCase();
-  if (!q) return catalog.slice(0, limit);
+  if (!q) {
+    return catalog.slice(0, limit);
+  }
 
   const prefix: SkillCatalogEntry[] = [];
   const substring: SkillCatalogEntry[] = [];
   const description: SkillCatalogEntry[] = [];
   for (const entry of catalog) {
     const name = entry.name.toLowerCase();
-    if (name.startsWith(q)) prefix.push(entry);
-    else if (name.includes(q)) substring.push(entry);
-    else if (entry.description?.toLowerCase().includes(q))
+    if (name.startsWith(q)) {
+      prefix.push(entry);
+    } else if (name.includes(q)) {
+      substring.push(entry);
+    } else if (entry.description?.toLowerCase().includes(q)) {
       description.push(entry);
+    }
   }
   return [...prefix, ...substring, ...description].slice(0, limit);
 }
@@ -264,7 +281,9 @@ export function findSkillReferenceTokens(
   text: string,
   catalog: SkillCatalogEntry[]
 ): SkillReferenceToken[] {
-  if (!text || catalog.length === 0) return [];
+  if (!text || catalog.length === 0) {
+    return [];
+  }
   // Exact-case entries win; the lowercase map is only a fallback, so two
   // skills differing only by case never collapse into one identity (an
   // explicit `$Write-Better` must never resolve to `write-better` — wrong
@@ -273,9 +292,13 @@ export function findSkillReferenceTokens(
   const byExactName = new Map<string, SkillCatalogEntry>();
   const byLowerName = new Map<string, SkillCatalogEntry>();
   for (const s of catalog) {
-    if (!byExactName.has(s.name)) byExactName.set(s.name, s);
+    if (!byExactName.has(s.name)) {
+      byExactName.set(s.name, s);
+    }
     const lower = s.name.toLowerCase();
-    if (!byLowerName.has(lower)) byLowerName.set(lower, s);
+    if (!byLowerName.has(lower)) {
+      byLowerName.set(lower, s);
+    }
   }
   const lookup = (n: string) =>
     byExactName.get(n) ?? byLowerName.get(n.toLowerCase());
@@ -285,9 +308,13 @@ export function findSkillReferenceTokens(
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     const after = text[m.index + m[0].length];
-    if (after === "/" || after === "\\") continue;
+    if (after === "/" || after === "\\") {
+      continue;
+    }
     // Markdown link destination: `[label](/name)` is a URL, not a reference.
-    if (m[1] === "(" && text[m.index - 1] === "]") continue;
+    if (m[1] === "(" && text[m.index - 1] === "]") {
+      continue;
+    }
     // Sentence-final dots are punctuation, not part of the name ("use $humanizer.").
     const name = m[3].toLowerCase();
     const trimmed = m[3].replace(/\.+$/, "");
@@ -297,15 +324,19 @@ export function findSkillReferenceTokens(
       m[2] === "/" &&
       (RESERVED_PATH_SEGMENTS.has(name) ||
         RESERVED_PATH_SEGMENTS.has(trimmedName))
-    )
+    ) {
       continue;
+    }
     // Prose guard (only for `/`): "GET /show" is a route, "could /simplify"
     // is an emphasized verb — never a skill reference.
-    if (m[2] === "/" && slashTokenReadsAsProse(text, m.index + m[1].length))
+    if (m[2] === "/" && slashTokenReadsAsProse(text, m.index + m[1].length)) {
       continue;
+    }
     const exact = lookup(m[3]);
     const entry = exact ?? lookup(trimmed);
-    if (!entry) continue;
+    if (!entry) {
+      continue;
+    }
     const start = m.index + m[1].length;
     const nameLen = exact ? m[3].length : trimmed.length;
     tokens.push({ start, end: start + 1 + nameLen, entry });
@@ -324,7 +355,9 @@ export function extractSkillReferences(
   const found: SkillCatalogEntry[] = [];
   const seen = new Set<string>();
   for (const token of findSkillReferenceTokens(text, catalog)) {
-    if (seen.has(token.entry.name)) continue;
+    if (seen.has(token.entry.name)) {
+      continue;
+    }
     seen.add(token.entry.name);
     found.push(token.entry);
   }
@@ -429,7 +462,7 @@ export function neutralizeSkillMarkerLines(body: string): string {
   return body
     .split("\n")
     .map((line) =>
-      MARKER_LOOKALIKE_RE.test(line.replace(INVISIBLE_FORMAT_CHARS_RE, ""))
+      MARKER_LOOKALIKE_RE.test(line.replaceAll(INVISIBLE_FORMAT_CHARS_RE, ""))
         ? NEUTRALIZED_LINE_PREFIX + line
         : line
     )
@@ -485,12 +518,16 @@ export function skillReferenceExportBlock(
   injectedNames?: Set<string>,
   options?: { external?: boolean }
 ): string {
-  if (!text) return "";
+  if (!text) {
+    return "";
+  }
   const refs = extractSkillReferences(text, exportCatalog);
-  if (refs.length === 0) return "";
+  if (refs.length === 0) {
+    return "";
+  }
 
   const external = options?.external === true;
-  const toInject: Array<{ name: string; body: SkillExportContent }> = [];
+  const toInject: { name: string; body: SkillExportContent }[] = [];
   let out = `**Skills referenced** (the reviewer is asking you to invoke these skills when acting on this feedback):\n`;
   for (const ref of refs) {
     if (!ref.humanOnly) {

@@ -32,9 +32,9 @@ export interface DiffFile {
 }
 
 /** ANSI CSI sequences (SGR color/bold `\x1b[1;31m`, the bare reset `\x1b[m`, …). */
-const ANSI_CSI = /\x1b\[[0-9;:?]*[A-Za-z]/g;
+const ANSI_CSI = /\u001B\[[0-9;:?]*[A-Za-z]/g;
 /** A file header line that a terminal color code was wrapped around. */
-const COLORED_DIFF_HEADER = /^(?:\x1b\[[0-9;:?]*[A-Za-z])+diff --git /m;
+const COLORED_DIFF_HEADER = /^(?:\u001B\[[0-9;:?]*[A-Za-z])+diff --git /m;
 
 /**
  * True when the patch's own headers carry ANSI color codes, the shape a VCS
@@ -45,7 +45,7 @@ const COLORED_DIFF_HEADER = /^(?:\x1b\[[0-9;:?]*[A-Za-z])+diff --git /m;
  */
 export function isColorizedPatch(rawPatch: string): boolean {
   return (
-    rawPatch.includes("\x1b[") &&
+    rawPatch.includes("\u001B[") &&
     !/^diff --git /m.test(rawPatch) &&
     COLORED_DIFF_HEADER.test(rawPatch)
   );
@@ -57,7 +57,9 @@ export function isColorizedPatch(rawPatch: string): boolean {
  * contains escape bytes is never altered.
  */
 export function stripPatchColor(rawPatch: string): string {
-  return isColorizedPatch(rawPatch) ? rawPatch.replace(ANSI_CSI, "") : rawPatch;
+  return isColorizedPatch(rawPatch)
+    ? rawPatch.replaceAll(ANSI_CSI, "")
+    : rawPatch;
 }
 
 function splitDiffChunks(rawPatch: string): string[] {
@@ -84,15 +86,21 @@ function deriveStatus(
       line.startsWith("@@") ||
       line.startsWith("--- ") ||
       line.startsWith("+++ ")
-    )
+    ) {
       break;
-    if (line.startsWith("new file mode")) return "added";
-    if (line.startsWith("deleted file mode")) return "deleted";
-    if (line.startsWith("rename from ") || line.startsWith("copy from "))
+    }
+    if (line.startsWith("new file mode")) {
+      return "added";
+    }
+    if (line.startsWith("deleted file mode")) {
+      return "deleted";
+    }
+    if (line.startsWith("rename from ") || line.startsWith("copy from ")) {
       return "renamed";
+    }
   }
   // Reconstructed/odd patches may carry distinct paths without rename lines.
-  return oldPath !== newPath ? "renamed" : "modified";
+  return oldPath === newPath ? "modified" : "renamed";
 }
 
 export function parseDiffToFiles(rawPatch: string): DiffFile[] {
@@ -118,19 +126,25 @@ export function parseDiffToFiles(rawPatch: string): DiffFile[] {
       fromFileLines.oldPath ??
       fromMetadata.newPath ??
       fromHeader.newPath;
-    if (!oldPath || !newPath) continue;
+    if (!oldPath || !newPath) {
+      continue;
+    }
 
     let additions = 0;
     let deletions = 0;
 
     for (const line of lines) {
-      if (line.startsWith("+") && !line.startsWith("+++")) additions += 1;
-      if (line.startsWith("-") && !line.startsWith("---")) deletions += 1;
+      if (line.startsWith("+") && !line.startsWith("+++")) {
+        additions += 1;
+      }
+      if (line.startsWith("-") && !line.startsWith("---")) {
+        deletions += 1;
+      }
     }
 
     files.push({
       path: newPath,
-      oldPath: oldPath !== newPath ? oldPath : undefined,
+      oldPath: oldPath === newPath ? undefined : oldPath,
       patch: chunk,
       additions,
       deletions,
@@ -222,31 +236,46 @@ function isNewestFirst(diffs: DiffFile[][], logged: boolean): boolean {
       const follows = connects(led, versions?.old);
       const precedes = connects(started, versions?.new);
       // A change and its revert fit both ways.
-      if (follows && !precedes) forward++;
-      if (precedes && !follows) backward++;
+      if (follows && !precedes) {
+        forward++;
+      }
+      if (precedes && !follows) {
+        backward++;
+      }
       // Without ids the content did not change: what is known of it goes along to its other name.
       return { file, from, ...(versions ?? { old: started, new: led }) };
     });
     // A name given up, or not there yet, tells nothing about another file that has it.
     for (const { file, from } of changes) {
-      if (from === file.path) continue;
+      if (from === file.path) {
+        continue;
+      }
       startedFrom.delete(file.path);
-      if (!isCopiedFile(file)) ledTo.delete(from);
+      if (!isCopiedFile(file)) {
+        ledTo.delete(from);
+      }
     }
     // Within one diff, a file that takes over a name speaks for it rather than the one that is created or deleted there.
-    for (const change of changes)
-      if (change.file.status === "added")
+    for (const change of changes) {
+      if (change.file.status === "added") {
         keep(startedFrom, change.from, change.old);
-    for (const change of changes)
-      if (change.file.status === "deleted")
+      }
+    }
+    for (const change of changes) {
+      if (change.file.status === "deleted") {
         keep(ledTo, change.file.path, change.new);
+      }
+    }
     for (const { file, from, ...version } of changes) {
       if (
         file.status !== "added" &&
         (version.old !== undefined || !isCopiedFile(file))
-      )
+      ) {
         keep(startedFrom, from, version.old);
-      if (file.status !== "deleted") keep(ledTo, file.path, version.new);
+      }
+      if (file.status !== "deleted") {
+        keep(ledTo, file.path, version.new);
+      }
     }
   }
   return backward === forward ? logged : backward > forward;
@@ -313,10 +342,14 @@ export function patchFileOwners<T extends DiffFile>(
     });
     for (const { file, entry } of changes) {
       entry.file = file;
-      if (!isCopiedFile(file)) owners.set(file.oldPath ?? file.path, entry);
+      if (!isCopiedFile(file)) {
+        owners.set(file.oldPath ?? file.path, entry);
+      }
     }
     // A file's own name outranks another file's former one.
-    for (const { file, entry } of changes) owners.set(file.path, entry);
+    for (const { file, entry } of changes) {
+      owners.set(file.path, entry);
+    }
   }
   return new Map([...owners].map(([path, { file }]) => [path, file]));
 }
@@ -338,11 +371,17 @@ export function isLineRangeInPatch(
   }
   for (const line of displayPatch(patch).split("\n")) {
     const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (!match) continue;
+    if (!match) {
+      continue;
+    }
     const start = Number(side === "old" ? match[1] : match[3]);
     const count = Number((side === "old" ? match[2] : match[4]) ?? "1");
-    if (count === 0) continue;
-    if (lineStart >= start && lineEnd <= start + count - 1) return true;
+    if (count === 0) {
+      continue;
+    }
+    if (lineStart >= start && lineEnd <= start + count - 1) {
+      return true;
+    }
   }
   return false;
 }

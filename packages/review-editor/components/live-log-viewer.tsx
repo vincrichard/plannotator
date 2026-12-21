@@ -38,13 +38,17 @@ export const LiveLogViewer: React.FC<LiveLogViewerProps> = ({
   // to the OverlayScrollbars viewport because React's onScroll doesn't
   // bubble across the library's wrapper layers.
   useEffect(() => {
-    if (!viewport) return;
+    if (!viewport) {
+      return;
+    }
     const handleScroll = () => {
       isAtBottomRef.current =
         viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 40;
     };
     viewport.addEventListener("scroll", handleScroll, { passive: true });
-    return () => viewport.removeEventListener("scroll", handleScroll);
+    return () => {
+      viewport.removeEventListener("scroll", handleScroll);
+    };
   }, [viewport]);
 
   // Auto-scroll on new content if user is at bottom
@@ -55,14 +59,13 @@ export const LiveLogViewer: React.FC<LiveLogViewerProps> = ({
   }, [content, viewport]);
 
   const displayText = useMemo(() => {
-    if (content.length <= maxRenderSize) return content;
+    if (content.length <= maxRenderSize) {
+      return content;
+    }
     const sliceFrom = content.indexOf("\n", content.length - maxRenderSize);
-    return (
-      "[earlier output truncated]\n" +
-      content.slice(
-        sliceFrom === -1 ? content.length - maxRenderSize : sliceFrom + 1
-      )
-    );
+    return `[earlier output truncated]\n${content.slice(
+      sliceFrom === -1 ? content.length - maxRenderSize : sliceFrom + 1
+    )}`;
   }, [content, maxRenderSize]);
 
   if (!content && !isLive) {

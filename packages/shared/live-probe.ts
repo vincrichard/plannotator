@@ -76,14 +76,16 @@ export async function probeLiveAppTarget(
         finalUrl.protocol === "http:" &&
         isLoopbackHostname(finalUrl.hostname) &&
         (finalUrl.port || "80") === (parsedUrl.port || "80");
-      if (!finalOnOrigin) probeRedirectedTo = probe.url;
+      if (!finalOnOrigin) {
+        probeRedirectedTo = probe.url;
+      }
     } catch {
       finalOnOrigin = false;
     }
     liveEligible =
       probe.status < 500 && contentType.includes("text/html") && finalOnOrigin;
-  } catch (err) {
-    probeError = err instanceof Error ? err.message : String(err);
+  } catch (error) {
+    probeError = error instanceof Error ? error.message : String(error);
   }
   return { liveEligible, probeError, probeRedirectedTo };
 }

@@ -31,7 +31,9 @@ const C_ESCAPES: Record<string, number> = {
  * untouched.
  */
 export function unquoteGitPath(value: string): string {
-  if (!value.startsWith('"') || !value.endsWith('"')) return value;
+  if (!value.startsWith('"') || !value.endsWith('"')) {
+    return value;
+  }
   const inner = value.slice(1, -1);
   const decoder = new TextDecoder();
   let out = "";
@@ -64,7 +66,7 @@ export function unquoteGitPath(value: string): string {
         oct += inner[j];
         j++;
       }
-      pendingBytes.push(parseInt(oct, 8) & 0xff);
+      pendingBytes.push(Number.parseInt(oct, 8) & 0xff);
       i = j - 1;
     } else if (next !== undefined && next in C_ESCAPES) {
       flush();
@@ -80,7 +82,9 @@ export function unquoteGitPath(value: string): string {
       // through here, so this must decode or the path keeps a literal
       // backslash and file access breaks.
       flush();
-      out += String.fromCharCode(parseInt(inner.slice(i + 2, i + 6), 16));
+      out += String.fromCharCode(
+        Number.parseInt(inner.slice(i + 2, i + 6), 16)
+      );
       i += 5;
     } else {
       // Unknown escape — keep the backslash literally.
@@ -93,12 +97,16 @@ export function unquoteGitPath(value: string): string {
 }
 
 export function quoteGitPath(value: string): string {
-  if (!/[\s"\\]/.test(value)) return value;
+  if (!/[\s"\\]/.test(value)) {
+    return value;
+  }
   return JSON.stringify(value);
 }
 
 function stripUnquotedPathMetadata(token: string): string {
-  if (token.startsWith('"')) return token;
+  if (token.startsWith('"')) {
+    return token;
+  }
   const tabIndex = token.indexOf("\t");
   return tabIndex === -1 ? token : token.slice(0, tabIndex);
 }
@@ -108,7 +116,9 @@ export function parsePatchPathToken(
   side: "a" | "b"
 ): string | null {
   const pathToken = stripUnquotedPathMetadata(token);
-  if (pathToken === "/dev/null") return "/dev/null";
+  if (pathToken === "/dev/null") {
+    return "/dev/null";
+  }
   const unquoted = unquoteGitPath(pathToken);
   const prefix = `${side}/`;
   return unquoted.startsWith(prefix) ? unquoted.slice(prefix.length) : null;
@@ -118,7 +128,9 @@ function scanHeaderToken(
   input: string
 ): { token: string; rest: string } | null {
   const trimmed = input.trimStart();
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return null;
+  }
 
   if (trimmed.startsWith('"')) {
     let escaped = false;
@@ -140,13 +152,17 @@ function scanHeaderToken(
   }
 
   const space = trimmed.indexOf(" ");
-  if (space === -1) return { token: trimmed, rest: "" };
+  if (space === -1) {
+    return { token: trimmed, rest: "" };
+  }
   return { token: trimmed.slice(0, space), rest: trimmed.slice(space + 1) };
 }
 
 export function parseDiffGitHeader(header: string): DiffPathPair {
   const prefix = "diff --git ";
-  if (!header.startsWith(prefix)) return {};
+  if (!header.startsWith(prefix)) {
+    return {};
+  }
 
   const rest = header.slice(prefix.length);
   if (rest.trimStart().startsWith('"')) {
@@ -162,8 +178,10 @@ export function parseDiffGitHeader(header: string): DiffPathPair {
     }
   }
 
-  const match = header.match(/^diff --git a\/(.+) b\/(.+)$/);
-  if (!match) return {};
+  const match = /^diff --git a\/(.+) b\/(.+)$/.exec(header);
+  if (!match) {
+    return {};
+  }
   return { oldPath: match[1], newPath: match[2] };
 }
 
@@ -171,17 +189,23 @@ export function formatPatchPathToken(
   side: "a" | "b",
   filePath: string
 ): string {
-  if (filePath === "/dev/null") return filePath;
+  if (filePath === "/dev/null") {
+    return filePath;
+  }
   return quoteGitPath(`${side}/${filePath}`);
 }
 
 export function parseDiffMetadataPathToken(token: string): string {
-  if (token === "/dev/null") return token;
+  if (token === "/dev/null") {
+    return token;
+  }
   return unquoteGitPath(token);
 }
 
 export function formatDiffMetadataPathToken(filePath: string): string {
-  if (filePath === "/dev/null") return filePath;
+  if (filePath === "/dev/null") {
+    return filePath;
+  }
   return quoteGitPath(filePath);
 }
 
@@ -190,13 +214,19 @@ export function parseDiffFilePathLines(lines: string[]): DiffPathPair {
   let newPath: string | undefined;
 
   for (const line of lines) {
-    if (line.startsWith("@@ ") || line === "GIT binary patch") break;
+    if (line.startsWith("@@ ") || line === "GIT binary patch") {
+      break;
+    }
     if (line.startsWith("--- ")) {
       const parsed = parsePatchPathToken(line.slice(4), "a");
-      if (parsed && parsed !== "/dev/null") oldPath = parsed;
+      if (parsed && parsed !== "/dev/null") {
+        oldPath = parsed;
+      }
     } else if (line.startsWith("+++ ")) {
       const parsed = parsePatchPathToken(line.slice(4), "b");
-      if (parsed && parsed !== "/dev/null") newPath = parsed;
+      if (parsed && parsed !== "/dev/null") {
+        newPath = parsed;
+      }
     }
   }
 
@@ -256,7 +286,9 @@ export function isOversizedReviewStubPatch(patch: string): boolean {
 export function isContentlessBinaryPatch(patch: string): boolean {
   let hasBinaryMarker = false;
   for (const line of patch.split("\n")) {
-    if (line.startsWith("@@ ")) return false;
+    if (line.startsWith("@@ ")) {
+      return false;
+    }
     if (line.startsWith("Binary files ") || line === "GIT binary patch") {
       hasBinaryMarker = true;
     }
@@ -291,10 +323,14 @@ export const MAX_REVIEW_IMAGE_PREVIEW_PIXELS = 50_000_000;
 
 /** Whether a path names a previewable image by its extension (case-insensitive). */
 export function isReviewImagePath(path: string | undefined | null): boolean {
-  if (!path) return false;
+  if (!path) {
+    return false;
+  }
   const name = path.slice(path.lastIndexOf("/") + 1);
   const dot = name.lastIndexOf(".");
-  if (dot < 0) return false;
+  if (dot === -1) {
+    return false;
+  }
   return REVIEW_IMAGE_PREVIEW_EXTENSIONS.includes(
     name.slice(dot + 1).toLowerCase()
   );
@@ -311,7 +347,9 @@ export function isImagePreviewCandidate(
   path: string,
   oldPath?: string
 ): boolean {
-  if (!isReviewImagePath(path) && !isReviewImagePath(oldPath)) return false;
+  if (!isReviewImagePath(path) && !isReviewImagePath(oldPath)) {
+    return false;
+  }
   return !patch.split("\n").some((line) => line.startsWith("@@ "));
 }
 
@@ -324,12 +362,16 @@ export function parseDiffMetadataPathLines(lines: string[]): DiffPathPair {
       const parsed = parseDiffMetadataPathToken(
         line.slice(line.indexOf(" from ") + " from ".length)
       );
-      if (parsed !== "/dev/null") oldPath = parsed;
+      if (parsed !== "/dev/null") {
+        oldPath = parsed;
+      }
     } else if (line.startsWith("rename to ") || line.startsWith("copy to ")) {
       const parsed = parseDiffMetadataPathToken(
         line.slice(line.indexOf(" to ") + " to ".length)
       );
-      if (parsed !== "/dev/null") newPath = parsed;
+      if (parsed !== "/dev/null") {
+        newPath = parsed;
+      }
     }
   }
 

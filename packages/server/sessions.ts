@@ -12,8 +12,8 @@ import {
   readdirSync,
   unlinkSync,
   existsSync,
-} from "fs";
-import { join } from "path";
+} from "node:fs";
+import { join } from "node:path";
 
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 
@@ -78,7 +78,9 @@ export function registerSession(info: SessionInfo): void {
 export function unregisterSession(pid: number = process.pid): void {
   try {
     const filePath = sessionPath(pid);
-    if (existsSync(filePath)) unlinkSync(filePath);
+    if (existsSync(filePath)) {
+      unlinkSync(filePath);
+    }
   } catch {
     // Ignore delete failures (including an unwritable sessions dir).
   }
@@ -100,7 +102,9 @@ export function listSessions(): SessionInfo[] {
   }
 
   for (const entry of entries) {
-    if (!entry.endsWith(".json")) continue;
+    if (!entry.endsWith(".json")) {
+      continue;
+    }
 
     const filePath = join(dir, entry);
     try {

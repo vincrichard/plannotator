@@ -57,14 +57,16 @@ function isLocalUrl(url: string): boolean {
       hostname === "[::1]" ||
       hostname === "0.0.0.0" ||
       hostname.endsWith(".local") ||
-      /^127\./.test(hostname) ||
+      hostname.startsWith("127.") ||
       PRIVATE_IPV4.test(hostname)
     ) {
       return true;
     }
     // IPv6 private ranges: link-local (fe80::), unique-local (fc00::/fd00::),
     // and IPv4-mapped (::ffff:) which embeds private IPv4 in hex notation
-    if (PRIVATE_IPV6.test(hostname)) return true;
+    if (PRIVATE_IPV6.test(hostname)) {
+      return true;
+    }
     return false;
   } catch {
     return false;
@@ -107,9 +109,9 @@ export async function urlToMarkdown(
     try {
       const markdown = await fetchViaJina(url);
       return { markdown, source: "jina" };
-    } catch (err) {
+    } catch (error) {
       process.stderr.write(
-        `[plannotator] Warning: Jina Reader failed (${err instanceof Error ? err.message : String(err)}), falling back to direct fetch...\n`
+        `[plannotator] Warning: Jina Reader failed (${error instanceof Error ? error.message : String(error)}), falling back to direct fetch...\n`
       );
     }
   }
@@ -122,7 +124,7 @@ export async function urlToMarkdown(
 async function readBodyWithLimit(res: Response): Promise<string> {
   const contentLength = res.headers.get("content-length");
   if (contentLength) {
-    const bytes = parseInt(contentLength, 10);
+    const bytes = Number.parseInt(contentLength, 10);
     if (bytes > MAX_BODY_BYTES) {
       res.body?.cancel();
       throw new Error(
@@ -147,7 +149,9 @@ async function readBodyWithLimit(res: Response): Promise<string> {
   let totalBytes = 0;
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) {
+      break;
+    }
     totalBytes += value.byteLength;
     if (totalBytes > MAX_BODY_BYTES) {
       reader.cancel();
@@ -170,7 +174,9 @@ async function readBodyWithLimit(res: Response): Promise<string> {
  */
 async function fetchRawText(url: string): Promise<string | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, FETCH_TIMEOUT_MS);
   const headers = {
     "User-Agent":
       "Mozilla/5.0 (compatible; Plannotator/1.0; +https://plannotator.ai)",
@@ -189,7 +195,9 @@ async function fetchRawText(url: string): Promise<string | null> {
       i++
     ) {
       const location = res.headers.get("location");
-      if (!location) break;
+      if (!location) {
+        break;
+      }
       currentUrl = new URL(location, currentUrl).href;
       if (isLocalUrl(currentUrl)) {
         throw new Error(`Redirect to private/local URL blocked: ${currentUrl}`);
@@ -218,11 +226,11 @@ async function fetchRawText(url: string): Promise<string | null> {
       return null;
     }
     return await readBodyWithLimit(res);
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(`Timed out fetching ${url}`);
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error(`Timed out fetching ${url}`, { cause: error });
     }
-    throw err;
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -234,11 +242,13 @@ async function fetchRawText(url: string): Promise<string | null> {
  * markdown directly, letting us skip Jina and Turndown entirely.
  * Returns null if the server doesn't serve markdown.
  */
-const NEGOTIATION_TIMEOUT_MS = 5_000; // Short timeout — this is a best-effort optimization
+const NEGOTIATION_TIMEOUT_MS = 5000; // Short timeout — this is a best-effort optimization
 
 async function fetchViaContentNegotiation(url: string): Promise<string | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), NEGOTIATION_TIMEOUT_MS);
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, NEGOTIATION_TIMEOUT_MS);
   const headers = {
     "User-Agent":
       "Mozilla/5.0 (compatible; Plannotator/1.0; +https://plannotator.ai)",
@@ -259,7 +269,9 @@ async function fetchViaContentNegotiation(url: string): Promise<string | null> {
       i++
     ) {
       const location = res.headers.get("location");
-      if (!location) break;
+      if (!location) {
+        break;
+      }
       currentUrl = new URL(location, currentUrl).href;
       if (isLocalUrl(currentUrl)) {
         res.body?.cancel();
@@ -307,7 +319,9 @@ async function fetchViaJina(url: string): Promise<string> {
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, FETCH_TIMEOUT_MS);
 
   try {
     const res = await fetch(jinaUrl, { headers, signal: controller.signal });
@@ -316,11 +330,11 @@ async function fetchViaJina(url: string): Promise<string> {
       throw new Error(`HTTP ${res.status} ${res.statusText}`);
     }
     return await readBodyWithLimit(res);
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error("timed out");
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error("timed out", { cause: error });
     }
-    throw err;
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -332,7 +346,9 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 /** Fetch raw HTML and convert via Turndown. Follows redirects manually to validate each hop. */
 async function fetchViaTurndown(url: string): Promise<string> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, FETCH_TIMEOUT_MS);
 
   const headers = {
     "User-Agent":
@@ -354,7 +370,9 @@ async function fetchViaTurndown(url: string): Promise<string> {
       i++
     ) {
       const location = res.headers.get("location");
-      if (!location) break;
+      if (!location) {
+        break;
+      }
 
       currentUrl = new URL(location, currentUrl).href;
       if (isLocalUrl(currentUrl)) {
@@ -386,11 +404,11 @@ async function fetchViaTurndown(url: string): Promise<string> {
     }
     const html = await readBodyWithLimit(res);
     return htmlToMarkdown(html);
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(`Timed out fetching ${url}`);
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error(`Timed out fetching ${url}`, { cause: error });
     }
-    throw err;
+    throw error;
   } finally {
     clearTimeout(timer);
   }

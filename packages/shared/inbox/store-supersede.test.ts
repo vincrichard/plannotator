@@ -17,8 +17,9 @@ import { InboxStore } from "./store";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function open(): { store: InboxStore; dir: string } {
@@ -116,15 +117,15 @@ describe("superseding a question", () => {
       reply_to: first.id,
       supersedes: [`${first.id}/${q1.key}`],
     });
-    const newKey = sent.message.questions![0]!.key;
+    const newKey = sent.message.questions![0].key;
     const [old1, old2] = store.questionsOf(first.id);
-    expect(old1!.state).toBe("superseded");
-    expect(old1!.superseded_by).toEqual({
+    expect(old1.state).toBe("superseded");
+    expect(old1.superseded_by).toEqual({
       message_id: sent.message.id,
       key: newKey,
     });
-    expect(old2!.state).toBe("open");
-    expect(old2!.superseded_by).toBeNull();
+    expect(old2.state).toBe("open");
+    expect(old2.superseded_by).toBeNull();
     expect(sent.message.supersedes).toEqual([`${first.id}/${q1.key}`]);
     expect(store.supersededBy(sent.message.id)).toEqual([
       `${first.id}/${q1.key}`,
@@ -158,13 +159,13 @@ describe("superseding a question", () => {
       body: queueBlock(`${first.id}/${q1.key}`),
       reply_to: first.id,
     });
-    const fresh = sent.message.questions![0]!;
+    const fresh = sent.message.questions![0];
     expect(fresh.prompt).toBe(
       "How many times should the jobs queue retry a Stripe 409?"
     );
     expect(fresh.context ?? "").not.toContain("Replaces");
     expect(fresh.stopped).toBe("the queue change cannot merge without this.");
-    expect(store.questionsOf(first.id)[0]!.superseded_by).toEqual({
+    expect(store.questionsOf(first.id)[0].superseded_by).toEqual({
       message_id: sent.message.id,
       key: fresh.key,
     });
@@ -192,11 +193,11 @@ describe("superseding a question", () => {
       supersedes: [first.id],
     });
     const [old1, old2] = store.questionsOf(first.id);
-    expect(old1!.superseded_by).toEqual({
+    expect(old1.superseded_by).toEqual({
       message_id: sent.message.id,
-      key: sent.message.questions![0]!.key,
+      key: sent.message.questions![0].key,
     });
-    expect(old2!.superseded_by).toEqual({
+    expect(old2.superseded_by).toEqual({
       message_id: sent.message.id,
       key: null,
     });
@@ -220,7 +221,7 @@ describe("superseding a question", () => {
     // Append-only: the supersede is one more question line, the first one untouched.
     const projects = join(dir, "inbox", "projects");
     const lines = readdirSync(projects).flatMap((key) =>
-      readFileSync(join(projects, key, "questions.jsonl"), "utf8")
+      readFileSync(join(projects, key, "questions.jsonl"), "utf-8")
         .split("\n")
         .map((raw) => parseInboxLine(raw))
         .filter((line) => line !== null && line.id === `${first.id}/${q1.key}`)
@@ -261,7 +262,9 @@ describe("refusals: one bad id refuses the whole send and lists the thread's ope
     try {
       run();
     } catch (error) {
-      if (error instanceof InboxError) return error;
+      if (error instanceof InboxError) {
+        return error;
+      }
       throw error;
     }
     throw new Error("expected a refusal");
@@ -379,7 +382,7 @@ describe("refusals: one bad id refuses the whole send and lists the thread's ope
     expect(error.code).toBe("invalid_supersedes");
     expect(error.message).toContain(`${ref} is named by two questions`);
     expect(store.cursor()).toBe(cursor);
-    expect(store.questionsOf(first.id)[0]!.state).toBe("open");
+    expect(store.questionsOf(first.id)[0].state).toBe("open");
   });
 
   test("a message that would start a new thread can supersede nothing", () => {
@@ -418,7 +421,7 @@ describe("picks, Send and decisions on a superseded question", () => {
       reply_to: first.id,
       supersedes: [`${first.id}/${q1.key}`],
     });
-    const old = store.questionsOf(first.id)[0]!;
+    const old = store.questionsOf(first.id)[0];
     expect(old.state).toBe("superseded");
     expect(old.answer?.selected).toEqual([
       "Fail the job and send it to the dead-letter queue",
@@ -453,7 +456,7 @@ describe("picks, Send and decisions on a superseded question", () => {
     expect(reply.reply.body).toContain("Ship the retry behind a flag?");
     expect(reply.reply.body).not.toContain("Which way should the worker go");
     expect(reply.reply.body).not.toContain("dead-letter");
-    expect(store.questionsOf(first.id)[0]!.state).toBe("superseded");
+    expect(store.questionsOf(first.id)[0].state).toBe("superseded");
   });
 
   test("a decision drafted on it is dropped when it is superseded", () => {
@@ -571,7 +574,7 @@ describe("the list and the subject", () => {
       body: WORKER,
       subject: "Stripe 409s",
     }).message;
-    const key = given.store.questionsOf(root.id)[0]!.key;
+    const { key } = given.store.questionsOf(root.id)[0];
     given.store.sendMessage({
       project_id: project.id,
       author: AGENT,
@@ -591,7 +594,7 @@ describe("the list and the subject", () => {
       reply_to: first.id,
       supersedes: [`${first.id}/${q1.key}`],
     }).message;
-    const secondKey = second.questions![0]!.key;
+    const secondKey = second.questions![0].key;
     store.sendMessage({
       project_id: first.project_id,
       author: AGENT,
@@ -614,10 +617,10 @@ describe("the window's thread (windowThread)", () => {
   test("each message carries the seq of its first line, a reply its sent annotations; thread() is unchanged", () => {
     const { store, first } = setup();
     store.markSeen(first.thread_id);
-    const reply = store.sendReply(first.id, {
+    const { reply } = store.sendReply(first.id, {
       idempotency_key: "k1",
       words: "Not yet.",
-    }).reply;
+    });
     const later = store.sendMessage({
       project_id: first.project_id,
       author: AGENT,
@@ -631,7 +634,7 @@ describe("the window's thread (windowThread)", () => {
       store.messageCursor(later.id)!,
     ]);
     // The look rewrote the root's line (up to the root itself); its seq stays the first line's.
-    expect(thread.messages[0]!.person_seen_seq).toBe(thread.messages[0]!.seq);
+    expect(thread.messages[0].person_seen_seq).toBe(thread.messages[0].seq);
     expect(thread.messages.map((m) => m.sent_annotations)).toEqual([
       undefined,
       0,

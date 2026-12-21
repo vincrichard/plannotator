@@ -15,13 +15,15 @@ import {
   isReviewImagePath,
 } from "./diff-paths";
 import {
-  type DiffSide,
-  type FileBytesRead,
-  type PatchFileEntry,
-  type ReviewGitRuntime,
   findPatchFileEntry,
   readDiffSideBytes,
   validateFilePath,
+} from "./review-core";
+import type {
+  DiffSide,
+  FileBytesRead,
+  PatchFileEntry,
+  ReviewGitRuntime,
 } from "./review-core";
 
 export const REVIEW_IMAGE_ENDPOINT = "/api/review-image";
@@ -72,14 +74,17 @@ function startsWith(
   signature: number[],
   offset = 0
 ): boolean {
-  if (bytes.byteLength < offset + signature.length) return false;
+  if (bytes.byteLength < offset + signature.length) {
+    return false;
+  }
   return signature.every((value, index) => bytes[offset + index] === value);
 }
 
 function ascii(bytes: Uint8Array, start: number, end: number): string {
   let out = "";
-  for (let i = start; i < Math.min(end, bytes.byteLength); i++)
+  for (let i = start; i < Math.min(end, bytes.byteLength); i++) {
     out += String.fromCharCode(bytes[i]);
+  }
   return out;
 }
 
@@ -89,15 +94,21 @@ export function isLfsPointer(bytes: Uint8Array): boolean {
 }
 
 function isIsoBmffAvif(bytes: Uint8Array): boolean {
-  if (ascii(bytes, 4, 8) !== "ftyp") return false;
+  if (ascii(bytes, 4, 8) !== "ftyp") {
+    return false;
+  }
   const boxSize =
     ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
   const end = Math.min(boxSize || 32, bytes.byteLength, 64);
   const major = ascii(bytes, 8, 12);
-  if (major === "avif" || major === "avis") return true;
+  if (major === "avif" || major === "avis") {
+    return true;
+  }
   for (let offset = 16; offset + 4 <= end; offset += 4) {
     const brand = ascii(bytes, offset, offset + 4);
-    if (brand === "avif" || brand === "avis") return true;
+    if (brand === "avif" || brand === "avis") {
+      return true;
+    }
   }
   return false;
 }
@@ -111,27 +122,41 @@ function isSvg(bytes: Uint8Array): boolean {
   let text = new TextDecoder("utf-8", { fatal: false }).decode(
     bytes.subarray(0, 64 * 1024)
   );
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  if (text.charCodeAt(0) === 0xfe_ff) {
+    text = text.slice(1);
+  }
   let i = 0;
   while (i < text.length) {
-    while (i < text.length && /\s/.test(text[i])) i++;
+    while (i < text.length && /\s/.test(text[i])) {
+      i++;
+    }
     if (text.startsWith("<?", i)) {
       const end = text.indexOf("?>", i + 2);
-      if (end === -1) return false;
+      if (end === -1) {
+        return false;
+      }
       i = end + 2;
     } else if (text.startsWith("<!--", i)) {
       const end = text.indexOf("-->", i + 4);
-      if (end === -1) return false;
+      if (end === -1) {
+        return false;
+      }
       i = end + 3;
     } else if (text.slice(i, i + 9).toUpperCase() === "<!DOCTYPE") {
       const bracket = text.indexOf("[", i);
       const close = text.indexOf(">", i);
-      if (close === -1) return false;
+      if (close === -1) {
+        return false;
+      }
       if (bracket !== -1 && bracket < close) {
         const subsetEnd = text.indexOf("]", bracket);
-        if (subsetEnd === -1) return false;
+        if (subsetEnd === -1) {
+          return false;
+        }
         const after = text.indexOf(">", subsetEnd);
-        if (after === -1) return false;
+        if (after === -1) {
+          return false;
+        }
         i = after + 1;
       } else {
         i = close + 1;
@@ -145,18 +170,31 @@ function isSvg(bytes: Uint8Array): boolean {
 
 /** The image content type from magic bytes, or null when it is not an image we serve. */
 export function sniffImageContentType(bytes: Uint8Array): string | null {
-  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
     return "image/png";
-  if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "image/jpeg";
+  }
+  if (startsWith(bytes, [0xff, 0xd8, 0xff])) {
+    return "image/jpeg";
+  }
   const head6 = ascii(bytes, 0, 6);
-  if (head6 === "GIF87a" || head6 === "GIF89a") return "image/gif";
-  if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 12) === "WEBP")
+  if (head6 === "GIF87a" || head6 === "GIF89a") {
+    return "image/gif";
+  }
+  if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 12) === "WEBP") {
     return "image/webp";
-  if (isIsoBmffAvif(bytes)) return "image/avif";
-  if (ascii(bytes, 0, 2) === "BM" && bytes.byteLength >= 26) return "image/bmp";
-  if (startsWith(bytes, [0x00, 0x00, 0x01, 0x00]) && bytes.byteLength >= 22)
+  }
+  if (isIsoBmffAvif(bytes)) {
+    return "image/avif";
+  }
+  if (ascii(bytes, 0, 2) === "BM" && bytes.byteLength >= 26) {
+    return "image/bmp";
+  }
+  if (startsWith(bytes, [0x00, 0x00, 0x01, 0x00]) && bytes.byteLength >= 22) {
     return "image/x-icon";
-  if (isSvg(bytes)) return "image/svg+xml";
+  }
+  if (isSvg(bytes)) {
+    return "image/svg+xml";
+  }
   return null;
 }
 
@@ -179,7 +217,9 @@ const i32le = (b: Uint8Array, o: number) =>
 function jpegDimensions(b: Uint8Array): ImageDimensions | null {
   let offset = 2;
   while (offset + 9 < b.byteLength) {
-    if (b[offset] !== 0xff) return null;
+    if (b[offset] !== 0xff) {
+      return null;
+    }
     const marker = b[offset + 1];
     if (marker === 0xff) {
       offset++;
@@ -195,15 +235,18 @@ function jpegDimensions(b: Uint8Array): ImageDimensions | null {
       continue;
     }
     const length = u16be(b, offset + 2);
-    if (length < 2) return null;
+    if (length < 2) {
+      return null;
+    }
     const isSof =
       marker >= 0xc0 &&
       marker <= 0xcf &&
       marker !== 0xc4 &&
       marker !== 0xc8 &&
       marker !== 0xcc;
-    if (isSof)
+    if (isSof) {
       return { height: u16be(b, offset + 5), width: u16be(b, offset + 7) };
+    }
     offset += 2 + length;
   }
   return null;
@@ -237,21 +280,29 @@ export function readImageDimensions(
   const b = bytes;
   let dims: ImageDimensions | null = null;
   switch (contentType) {
-    case "image/png":
-      if (b.byteLength >= 24 && ascii(b, 12, 16) === "IHDR")
+    case "image/png": {
+      if (b.byteLength >= 24 && ascii(b, 12, 16) === "IHDR") {
         dims = { width: u32be(b, 16), height: u32be(b, 20) };
+      }
       break;
-    case "image/gif":
-      if (b.byteLength >= 10)
+    }
+    case "image/gif": {
+      if (b.byteLength >= 10) {
         dims = { width: u16le(b, 6), height: u16le(b, 8) };
+      }
       break;
-    case "image/jpeg":
+    }
+    case "image/jpeg": {
       dims = jpegDimensions(b);
       break;
+    }
     case "image/webp": {
       const chunk = ascii(b, 12, 16);
       if (chunk === "VP8 " && b.byteLength >= 30) {
-        dims = { width: u16le(b, 26) & 0x3fff, height: u16le(b, 28) & 0x3fff };
+        dims = {
+          width: u16le(b, 26) & 0x3f_ff,
+          height: u16le(b, 28) & 0x3f_ff,
+        };
       } else if (chunk === "VP8L" && b.byteLength >= 25 && b[20] === 0x2f) {
         dims = {
           width: 1 + (((b[22] & 0x3f) << 8) | b[21]),
@@ -263,26 +314,31 @@ export function readImageDimensions(
       }
       break;
     }
-    case "image/avif":
+    case "image/avif": {
       dims = avifDimensions(b);
       break;
+    }
     case "image/bmp": {
       const headerSize =
         b.byteLength >= 18
           ? b[14] | (b[15] << 8) | (b[16] << 16) | (b[17] << 24)
           : 0;
-      if (headerSize === 12 && b.byteLength >= 22)
+      if (headerSize === 12 && b.byteLength >= 22) {
         dims = { width: u16le(b, 18), height: u16le(b, 20) };
-      else if (headerSize >= 40 && b.byteLength >= 26)
+      } else if (headerSize >= 40 && b.byteLength >= 26) {
         dims = {
           width: Math.abs(i32le(b, 18)),
           height: Math.abs(i32le(b, 22)),
         };
+      }
       break;
     }
-    case "image/x-icon":
-      if (b.byteLength >= 8) dims = { width: b[6] || 256, height: b[7] || 256 };
+    case "image/x-icon": {
+      if (b.byteLength >= 8) {
+        dims = { width: b[6] || 256, height: b[7] || 256 };
+      }
       break;
+    }
   }
   return dims && dims.width > 0 && dims.height > 0 ? dims : null;
 }
@@ -299,7 +355,9 @@ export class ReviewImageAbortError extends Error {
 
 /** Throw when the request that asked for this work is already gone. */
 export function throwIfReviewImageAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new ReviewImageAbortError();
+  if (signal?.aborted) {
+    throw new ReviewImageAbortError();
+  }
 }
 
 /**
@@ -310,16 +368,19 @@ export function throwIfReviewImageAborted(signal?: AbortSignal): void {
  */
 export function createConcurrencyLimiter(limit: number) {
   let active = 0;
-  const queue: Array<{
+  const queue: {
     start: () => void;
     cancel: () => void;
     signal?: AbortSignal;
-  }> = [];
+  }[] = [];
   const pump = () => {
     while (active < limit && queue.length > 0) {
       const entry = queue.shift()!;
-      if (entry.signal?.aborted) entry.cancel();
-      else entry.start();
+      if (entry.signal?.aborted) {
+        entry.cancel();
+      } else {
+        entry.start();
+      }
     }
   };
   return function run<T>(
@@ -399,10 +460,12 @@ export async function readPRImageSide(options: {
       options.maxBytes,
       options.poolCwd
     );
-    if (local.kind === "ok" || local.kind === "too-large") return local;
+    if (local.kind === "ok" || local.kind === "too-large") {
+      return local;
+    }
   }
   throwIfReviewImageAborted(options.signal);
-  return options.fetchBytes(sha, path, options.maxBytes);
+  return await options.fetchBytes(sha, path, options.maxBytes);
 }
 
 // --- The request -------------------------------------------------------------------
@@ -505,7 +568,9 @@ export async function handleReviewImageRequest(
   }
   try {
     validateFilePath(sidePath);
-    if (entry.newPath) validateFilePath(entry.newPath);
+    if (entry.newPath) {
+      validateFilePath(entry.newPath);
+    }
   } catch {
     return reviewImageErrorResponse(404, {
       reason: "not-in-diff",
@@ -553,25 +618,28 @@ export function reviewImageBytesResponse(
   ifNoneMatch?: string | null
 ): ReviewImageResponse {
   switch (read.kind) {
-    case "unavailable":
+    case "unavailable": {
       return reviewImageErrorResponse(400, {
         reason: "unavailable",
         error: "Image preview is unavailable for this review",
       });
-    case "missing":
+    }
+    case "missing": {
       return reviewImageErrorResponse(404, {
         reason: "missing",
         error: "The file could not be found at this version",
       });
-    case "too-large":
+    }
+    case "too-large": {
       return reviewImageErrorResponse(413, {
         reason: "too-large",
         error: `The file is larger than ${formatMegabytes(MAX_REVIEW_IMAGE_PREVIEW_BYTES)}`,
         bytes: read.size,
       });
+    }
   }
 
-  const bytes = read.bytes;
+  const { bytes } = read;
   if (bytes.byteLength > MAX_REVIEW_IMAGE_PREVIEW_BYTES) {
     return reviewImageErrorResponse(413, {
       reason: "too-large",

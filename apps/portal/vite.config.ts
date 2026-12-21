@@ -1,8 +1,9 @@
-import path from "path";
+import path from "node:path";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
+import type { Plugin } from "vite";
 
 import pkg from "../../package.json";
 import { FAVICON_PNG_BYTES } from "../../packages/core/favicon";
@@ -12,8 +13,11 @@ function faviconPlugin(): Plugin {
     name: "plannotator-favicon",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
-        if (pathname !== "/favicon.png") return next();
+        const { pathname } = new URL(req.url ?? "/", "http://localhost");
+        if (pathname !== "/favicon.png") {
+          next();
+          return;
+        }
 
         res.setHeader("Content-Type", "image/png");
         res.setHeader("Cache-Control", "no-cache");

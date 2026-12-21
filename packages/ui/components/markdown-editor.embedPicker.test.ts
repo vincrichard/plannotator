@@ -6,23 +6,17 @@ import { afterEach, describe, expect, test } from "bun:test";
  * Requires DOM_TESTS=1 (happy-dom preload). Run:
  *   DOM_TESTS=1 bun test packages/ui/components/markdown-editor.embedPicker.test.ts
  */
-import {
-  CompletionContext,
-  completionStatus,
-  type Completion,
-  type CompletionResult,
-  type CompletionSource,
+import { CompletionContext, completionStatus } from "@codemirror/autocomplete";
+import type {
+  Completion,
+  CompletionResult,
+  CompletionSource,
 } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
-import {
-  embedPicker,
-  embedSlashItem,
-  slashCommands,
-  type EmbedPickerConfig,
-  type EmbedTarget,
-} from "./markdown-editor";
+import { embedPicker, embedSlashItem, slashCommands } from "./markdown-editor";
+import type { EmbedPickerConfig, EmbedTarget } from "./markdown-editor";
 
 const hasDom = typeof document !== "undefined";
 const REPORT: EmbedTarget = {
@@ -57,7 +51,7 @@ function createView(
     extensions,
   });
   const parent = document.createElement("div");
-  document.body.appendChild(parent);
+  document.body.append(parent);
   const view = new EditorView({ state, parent });
   mountedViews.push(view);
   return view;
@@ -77,7 +71,9 @@ async function pickerResult(
     const result = await source(
       new CompletionContext(view.state, pos, true, view)
     );
-    if (result?.filter === false) return result;
+    if (result?.filter === false) {
+      return result;
+    }
   }
   return null;
 }
@@ -86,15 +82,17 @@ async function requirePickerResult(
   view: EditorView
 ): Promise<CompletionResult> {
   const result = await pickerResult(view);
-  if (result === null)
+  if (result === null) {
     throw new Error("Expected the embed picker to return completions");
+  }
   return result;
 }
 
 function requireOption(result: CompletionResult, label: string): Completion {
   const option = result.options.find((entry) => entry.label === label);
-  if (option === undefined)
+  if (option === undefined) {
     throw new Error(`Expected completion option: ${label}`);
+  }
   return option;
 }
 
@@ -104,7 +102,7 @@ function applyOption(
   option: Completion
 ): void {
   if (typeof option.apply !== "function") {
-    throw new Error(`Expected ${option.label} to have an apply function`);
+    throw new TypeError(`Expected ${option.label} to have an apply function`);
   }
   option.apply(
     view,
@@ -134,8 +132,9 @@ function deferred<T>(): {
   return {
     promise,
     resolve: (value) => {
-      if (resolvePromise === null)
+      if (resolvePromise === null) {
         throw new Error("Deferred promise was not initialized");
+      }
       resolvePromise(value);
     },
   };
@@ -156,8 +155,9 @@ describe("embed picker: two-stage completion flow", () => {
         true
       );
       const item = embedSlashItem();
-      if (item.apply === undefined)
+      if (item.apply === undefined) {
         throw new Error("Expected Embed HTML to define apply");
+      }
 
       item.apply(view, { label: item.label }, 0, view.state.doc.length);
       await Promise.resolve();
@@ -361,10 +361,10 @@ describe("embed picker: upload row availability", () => {
     "shows Upload HTML in populated and empty menus only when configured",
     async () => {
       const uploadTarget = async (): Promise<EmbedTarget | null> => null;
-      const cases: ReadonlyArray<{
+      const cases: readonly {
         readonly targets: readonly EmbedTarget[];
         readonly configured: boolean;
-      }> = [
+      }[] = [
         { targets: [REPORT], configured: true },
         { targets: [], configured: true },
         { targets: [REPORT], configured: false },
@@ -398,7 +398,9 @@ describe("embed picker: upload row availability", () => {
       const uploadRow = requireOption(result, "Upload HTML...");
 
       expect(hasSlashCommandIcon(uploadRow)).toBe(true);
-      if (!hasSlashCommandIcon(uploadRow)) return;
+      if (!hasSlashCommandIcon(uploadRow)) {
+        return;
+      }
       expect(uploadRow.slashCommandIcon).toContain('viewBox="0 0 16 16"');
       expect(uploadRow.slashCommandIcon).toContain('stroke-width="1.5"');
       expect(uploadRow.slashCommandIcon).toContain('stroke="currentColor"');

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act, useEffect } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { AgentCapabilities } from "../types";
 import type { ModelCatalogs } from "./use-model-catalogs";
@@ -19,8 +20,10 @@ const capabilities: AgentCapabilities = {
 };
 
 function Harness({ engine }: { engine: string }) {
-  const catalogs = hookModule!.useModelCatalogs(capabilities);
-  useEffect(() => catalogs.load(engine), [catalogs.load, engine]);
+  const catalogs = hookModule.useModelCatalogs(capabilities);
+  useEffect(() => {
+    catalogs.load(engine);
+  }, [catalogs.load, engine]);
   return null;
 }
 
@@ -28,7 +31,9 @@ const realFetch = globalThis.fetch;
 let root: Root | null = null;
 
 afterEach(() => {
-  act(() => root?.unmount());
+  act(() => {
+    root?.unmount();
+  });
   root = null;
   globalThis.fetch = realFetch;
   hookModule?.__resetModelCatalogsForTests();
@@ -45,17 +50,23 @@ describe.if(hasDom)("useModelCatalogs", () => {
     }) as typeof fetch;
 
     root = createRoot(document.createElement("div"));
-    await act(async () => root!.render(<Harness engine="claude" />));
-    await act(async () => root!.render(<Harness engine="cursor" />));
+    await act(async () => {
+      root.render(<Harness engine="claude" />);
+    });
+    await act(async () => {
+      root.render(<Harness engine="cursor" />);
+    });
     expect(urls).toEqual(["/api/ai/capabilities?activate=claude-agent-sdk"]);
   });
 
   test("carries the server's list source and tool version to the launchers' hint", async () => {
     const seen: ModelCatalogs[] = [];
     function Probe() {
-      const catalogs = hookModule!.useModelCatalogs(capabilities);
+      const catalogs = hookModule.useModelCatalogs(capabilities);
       seen.push(catalogs);
-      useEffect(() => catalogs.load("codex"), [catalogs.load]);
+      useEffect(() => {
+        catalogs.load("codex");
+      }, [catalogs.load]);
       return null;
     }
     globalThis.fetch = (async () =>
@@ -72,8 +83,10 @@ describe.if(hasDom)("useModelCatalogs", () => {
       })) as unknown as typeof fetch;
 
     root = createRoot(document.createElement("div"));
-    await act(async () => root!.render(<Probe />));
-    const codex = seen[seen.length - 1].codex;
+    await act(async () => {
+      root.render(<Probe />);
+    });
+    const { codex } = seen[seen.length - 1];
     expect(codex.settled).toBe(true);
     expect(codex.modelsSource).toBe("discovered");
     expect(codex.toolVersion).toBe("0.155.1");

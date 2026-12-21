@@ -1,7 +1,5 @@
-import {
-  WorkspaceReviewSession,
-  type WorkspaceReviewBuildOptions,
-} from "@plannotator/shared/review-workspace";
+import { WorkspaceReviewSession } from "@plannotator/shared/review-workspace";
+import type { WorkspaceReviewBuildOptions } from "@plannotator/shared/review-workspace";
 
 import {
   canStageFiles,
@@ -54,5 +52,5 @@ export async function buildLocalWorkspaceReview(
   root: string,
   options: WorkspaceReviewBuildOptions = {}
 ): Promise<WorkspaceReviewSession> {
-  return WorkspaceReviewSession.create(workspaceRuntime, root, options);
+  return await WorkspaceReviewSession.create(workspaceRuntime, root, options);
 }

@@ -15,7 +15,8 @@ import type {
   InboxAgentsModel,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { AgentsSettings } = (
@@ -135,9 +136,9 @@ function model(over: Partial<InboxAgentsModel> = {}): InboxAgentsModel {
 function mount(start: InboxAgentsModel) {
   host = document.createElement("div");
   host.className = "pn-inbox";
-  document.body.appendChild(host);
+  document.body.append(host);
   let current = start;
-  const render = () =>
+  const render = () => {
     root!.render(
       <AgentsSettings
         model={current}
@@ -152,6 +153,7 @@ function mount(start: InboxAgentsModel) {
         }}
       />
     );
+  };
   act(() => {
     root = createRoot(host!);
     render();
@@ -218,10 +220,10 @@ test.skipIf(!hasDom)(
         sub: null,
       },
     ]);
-    expect(rows(group(el, "pi"))[2]!.sub).toBe(
+    expect(rows(group(el, "pi"))[2].sub).toBe(
       "You edited this note, so Plannotator won't update it. Turning it off removes it as you left it."
     );
-    const opencode = rows(group(el, "opencode"))[2]!;
+    const opencode = rows(group(el, "opencode"))[2];
     expect(opencode.sw).toBeNull();
     expect(opencode.sub).toContain("OpenCode 1");
     expect(group(el, "cursor").querySelector(".ib-agstate")?.textContent).toBe(
@@ -257,7 +259,7 @@ test.skipIf(!hasDom)(
       const next = model();
       next.agents[2] = tool("pi", "Pi", {
         reminder: { on: false, locked: false, needs_tool: false },
-        note: next.agents[2]!.note,
+        note: next.agents[2].note,
       });
       return new Response(JSON.stringify({ ...next, error: null }), {
         status: 200,
@@ -274,7 +276,7 @@ test.skipIf(!hasDom)(
     expect(sent).toEqual([{ agent: "pi", reminder: false }]);
     expect(
       group(el, "pi")
-        .querySelectorAll('[role="switch"]')[1]!
+        .querySelectorAll('[role="switch"]')[1]
         .getAttribute("aria-checked")
     ).toBe("false");
     expect(group(el, "pi").querySelector(".ib-agpending")?.textContent).toBe(
@@ -284,7 +286,9 @@ test.skipIf(!hasDom)(
     const show = [...group(el, "codex").querySelectorAll("button")].find(
       (b) => b.textContent === "Show"
     )!;
-    act(() => show.click());
+    act(() => {
+      show.click();
+    });
     expect(group(el, "codex").querySelector("pre")?.textContent).toBe(
       "<!-- plannotator-inbox:start v1 -->\nnote\n<!-- plannotator-inbox:end -->"
     );
@@ -316,7 +320,7 @@ test.skipIf(!hasDom)(
     expect([...switches].map((s) => (s as HTMLButtonElement).disabled)).toEqual(
       [true, true]
     );
-    expect(rows(group(el, "claude-code"))[1]!.v).toBe("Needs the tool");
+    expect(rows(group(el, "claude-code"))[1].v).toBe("Needs the tool");
   }
 );
 
@@ -331,7 +335,9 @@ test.skipIf(!hasDom)(
       "Not found on this computer1 agent · connect one by hand"
     );
     expect(more.getAttribute("aria-expanded")).toBe("false");
-    act(() => more.click());
+    act(() => {
+      more.click();
+    });
     expect(
       [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent)
     ).toContain("VS Code");
@@ -361,7 +367,7 @@ test.skipIf(!hasDom)(
       tool: { on: false, locked: false },
       reminder: { on: false, locked: false, needs_tool: true },
     };
-    const el = mount({ ...base, agents: [base.agents[1]!, piCli, notFound] });
+    const el = mount({ ...base, agents: [base.agents[1], piCli, notFound] });
     expect(
       group(el, "opencode").querySelector(".ib-agstate")?.textContent
     ).toBe("Not found on this computer");
@@ -396,9 +402,13 @@ test.skipIf(!hasDom)(
     const sw = group(el, "codex").querySelector(
       '[role="switch"]'
     ) as HTMLButtonElement;
-    act(() => sw.click());
+    act(() => {
+      sw.click();
+    });
     expect(sw.getAttribute("aria-busy")).toBe("true");
-    act(() => sw.click());
+    act(() => {
+      sw.click();
+    });
     expect(calls).toBe(1);
     await act(async () => {
       release();
@@ -412,7 +422,7 @@ test.skipIf(!hasDom)(
   'OpenCode with no AGENTS.md says "no file yet", never "would create"; PLANNOTATOR_INBOX_NOTES=0 says notes are off',
   () => {
     const el = mount(model({ notes_env_off: true }));
-    expect(rows(group(el, "opencode"))[2]!.v).toBe(
+    expect(rows(group(el, "opencode"))[2].v).toBe(
       "~/.config/opencode/AGENTS.md · no file yetShow"
     );
     expect(

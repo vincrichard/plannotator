@@ -16,9 +16,9 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import { OVERSIZED_REVIEW_STUB_MARKER } from "@plannotator/shared/diff-paths";
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const realResolveSyntaxTheme = (
   await import("@plannotator/ui/utils/syntax-theme")
@@ -36,9 +36,7 @@ mock.module("../hooks/use-pierre-theme", () => ({
 }));
 
 mock.module("./toolbar-host", () => ({
-  ToolbarHost: React.forwardRef(function MockToolbarHost() {
-    return null;
-  }),
+  ToolbarHost: React.forwardRef(() => null),
 }));
 
 const { DiffViewer } = await import("./diff-viewer");
@@ -111,7 +109,7 @@ describe.if(hasDom)("oversized-file stub presentation (DOM)", () => {
       })) as typeof fetch;
 
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root!.render(view(patch, filePath));
@@ -122,7 +120,9 @@ describe.if(hasDom)("oversized-file stub presentation (DOM)", () => {
 
   afterEach(async () => {
     if (root) {
-      await act(async () => root!.unmount());
+      await act(async () => {
+        root!.unmount();
+      });
       root = null;
     }
     host?.remove();

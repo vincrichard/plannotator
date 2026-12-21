@@ -12,7 +12,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { indexQuestionBlocks } from "@plannotator/shared/question-block";
-import { AnnotationType, type Annotation } from "@plannotator/ui/types";
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation } from "@plannotator/ui/types";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import { questionAnswerToAnnotation } from "@plannotator/ui/utils/question-answers";
 

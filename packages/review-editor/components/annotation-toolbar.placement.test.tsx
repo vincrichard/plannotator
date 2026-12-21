@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const toolbarModule = hasDom ? await import("./annotation-toolbar") : null;
@@ -38,7 +39,9 @@ function finePointerMatchMedia(query: string): MediaQueryList {
 }
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   toolbarHeight = EXPANDED_TOOLBAR_HEIGHT;
   originalMatchMedia = window.matchMedia;
   window.matchMedia = finePointerMatchMedia;
@@ -51,14 +54,18 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   toolbarRef = null;
   if (hasDom) {
     document.body.replaceChildren();
-    if (originalMatchMedia) window.matchMedia = originalMatchMedia;
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    }
     if (originalScrollHeight) {
       Object.defineProperty(
         HTMLElement.prototype,
@@ -112,7 +119,9 @@ async function renderToolbar(
   });
 
   const toolbar = document.querySelector<HTMLElement>(".review-toolbar");
-  if (!toolbar) throw new Error("review annotation toolbar did not render");
+  if (!toolbar) {
+    throw new Error("review annotation toolbar did not render");
+  }
   return toolbar;
 }
 
@@ -122,10 +131,10 @@ async function mountToolbar(
   overrides: ToolbarOverrides = {}
 ): Promise<HTMLElement> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   toolbarRef = React.createRef<HTMLDivElement>();
-  return renderToolbar(positionLeft, askAIMode, overrides);
+  return await renderToolbar(positionLeft, askAIMode, overrides);
 }
 
 /** Simulates the pointer drag the toolbar header enables. */
@@ -134,7 +143,9 @@ async function dragToolbarTo(
   clientY: number
 ): Promise<void> {
   const handle = toolbar.firstElementChild?.firstElementChild;
-  if (!handle) throw new Error("annotation toolbar drag handle did not render");
+  if (!handle) {
+    throw new Error("annotation toolbar drag handle did not render");
+  }
 
   await act(async () => {
     handle.dispatchEvent(

@@ -34,10 +34,10 @@ describe("vendored config write path", () => {
   afterEach(() => {
     __setConfigSaveMergeWindowHookForTest(null);
     __setConfigLockTimingsForTest(null);
-    if (originalDataDir !== undefined) {
-      process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-    } else {
+    if (originalDataDir === undefined) {
       delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
     }
     rmSync(tempDir, { recursive: true, force: true });
   });

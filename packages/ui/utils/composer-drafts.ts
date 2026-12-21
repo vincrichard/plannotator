@@ -12,7 +12,11 @@ export function subscribeComposerRestore(listener: () => void) {
 }
 let restoring = false;
 function changed() {
-  if (!restoring) for (const listener of listeners) listener();
+  if (!restoring) {
+    for (const listener of listeners) {
+      listener();
+    }
+  }
 }
 
 export function createComposerDraftStore<T>(name: string): Map<string, T> {
@@ -24,13 +28,17 @@ export function createComposerDraftStore<T>(name: string): Map<string, T> {
     }
     delete(key: string) {
       const deleted = super.delete(key);
-      if (deleted) changed();
+      if (deleted) {
+        changed();
+      }
       return deleted;
     }
     clear() {
       const hadItems = this.size > 0;
       super.clear();
-      if (hadItems) changed();
+      if (hadItems) {
+        changed();
+      }
     }
   })();
   stores.set(name, store);
@@ -49,20 +57,26 @@ export function restoreComposerDrafts(drafts: Record<string, unknown>) {
     for (const [name, store] of stores) {
       store.clear();
       const entries = drafts[name];
-      if (!Array.isArray(entries)) continue;
-      for (const entry of entries)
+      if (!Array.isArray(entries)) {
+        continue;
+      }
+      for (const entry of entries) {
         if (
           Array.isArray(entry) &&
           entry.length === 2 &&
           typeof entry[0] === "string"
-        )
+        ) {
           store.set(entry[0], entry[1]);
+        }
+      }
     }
   } finally {
     restoring = false;
   }
   restoreVersion++;
-  for (const listener of restoreListeners) listener();
+  for (const listener of restoreListeners) {
+    listener();
+  }
 }
 
 export function subscribeComposerDrafts(listener: () => void) {

@@ -1,8 +1,10 @@
 import {
   describeVimSelectionAction,
   vimSelectionShortcuts,
-  type VimSelectionActionId,
-  type VimSelectionHudContext,
+} from "../shortcuts/plan-review/vim-selection.shortcuts";
+import type {
+  VimSelectionActionId,
+  VimSelectionHudContext,
 } from "../shortcuts/plan-review/vim-selection.shortcuts";
 
 /** Semantic label displayed in the Vim key HUD. */
@@ -124,11 +126,18 @@ function normalizeVimHudKey(
   actionId: VimSelectionActionId,
   rawKey: string
 ): string {
-  if (actionId === "documentStart") return "gg";
-  if (rawKey === "Escape") return "esc";
-  if (rawKey === "Enter") return "enter";
-  if (rawKey === " " || rawKey === "Space" || rawKey === "Spacebar")
+  if (actionId === "documentStart") {
+    return "gg";
+  }
+  if (rawKey === "Escape") {
+    return "esc";
+  }
+  if (rawKey === "Enter") {
+    return "enter";
+  }
+  if (rawKey === " " || rawKey === "Space" || rawKey === "Spacebar") {
     return "space";
+  }
   return rawKey;
 }
 
@@ -136,12 +145,24 @@ function formatVimLegendKey(
   actionId: VimSelectionActionId,
   binding: string
 ): string {
-  if (actionId === "documentStart") return "gg";
-  if (actionId === "documentEnd") return "G";
-  if (actionId === "visualBlock") return "V";
-  if (binding === "Escape") return "esc";
-  if (binding === "Enter") return "enter";
-  if (binding === "Space") return "space";
+  if (actionId === "documentStart") {
+    return "gg";
+  }
+  if (actionId === "documentEnd") {
+    return "G";
+  }
+  if (actionId === "visualBlock") {
+    return "V";
+  }
+  if (binding === "Escape") {
+    return "esc";
+  }
+  if (binding === "Enter") {
+    return "enter";
+  }
+  if (binding === "Space") {
+    return "space";
+  }
   return binding.length === 1 ? binding.toLowerCase() : binding;
 }
 
@@ -195,16 +216,20 @@ export function isVimHudLegendGroupActive(
 ): boolean {
   switch (phase) {
     case "BLOCK":
-    case "INLINE":
+    case "INLINE": {
       return groupId === "structure";
+    }
     case "LINE":
     case "WORD":
-    case "TEXT":
+    case "TEXT": {
       return groupId === "text";
-    case "VISUAL":
+    }
+    case "VISUAL": {
       return groupId === "selection";
-    case "ACTION":
+    }
+    case "ACTION": {
       return groupId === "annotation";
+    }
   }
 }
 
@@ -217,30 +242,37 @@ export function getVimHudPhase(
   actionId?: VimSelectionActionId
 ): VimHudPhase {
   switch (state) {
-    case "action":
+    case "action": {
       return "ACTION";
+    }
     case "visual":
-    case "visual-block":
+    case "visual-block": {
       return "VISUAL";
-    case "inline":
+    }
+    case "inline": {
       return "INLINE";
+    }
     case "block":
-    case "inactive":
+    case "inactive": {
       return "BLOCK";
-    case "text":
+    }
+    case "text": {
       switch (actionId) {
         case "moveDown":
         case "moveUp":
         case "lineStart":
-        case "lineEnd":
+        case "lineEnd": {
           return "LINE";
+        }
         case "wordForward":
         case "wordBackward":
-        case "wordEnd":
+        case "wordEnd": {
           return "WORD";
+        }
         case "previousTextBlock":
-        case "nextTextBlock":
+        case "nextTextBlock": {
           return "BLOCK";
+        }
         case "documentStart":
         case "documentEnd":
         case "moveOut":
@@ -257,8 +289,10 @@ export function getVimHudPhase(
         case "copy":
         case "cancel":
         case "help":
-        case undefined:
+        case undefined: {
           return "TEXT";
+        }
       }
+    }
   }
 }

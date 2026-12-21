@@ -18,7 +18,8 @@ import {
   tidyReason,
   whoLabel,
 } from "../agents";
-import { inboxApi, type InboxNoteResult } from "../api";
+import { inboxApi } from "../api";
+import type { InboxNoteResult } from "../api";
 import { HostMark, Icon } from "../icons";
 import { Modal } from "./updates";
 
@@ -69,7 +70,9 @@ export function AgentNoteDialog({
   // Try again that worked (its link is gone).
   const [focusDone, setFocusDone] = useState(0);
   useEffect(() => {
-    if (phase === "done") doneRef.current?.focus();
+    if (phase === "done") {
+      doneRef.current?.focus();
+    }
   }, [phase, focusDone]);
 
   const single = rows.length === 1;
@@ -80,13 +83,17 @@ export function AgentNoteDialog({
   const busy = phase === "busy";
 
   const close = () => {
-    if (closed.current) return;
+    if (closed.current) {
+      return;
+    }
     closed.current = true;
     onClosed();
   };
   /** Not now, Don't add a note, Escape, the backdrop: nothing is written; these agents are not asked again. */
   const decline = () => {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     close();
     inboxApi
       .answerNotes([], asked, report !== null)
@@ -96,8 +103,9 @@ export function AgentNoteDialog({
   const settle = (results: InboxNoteResult[]) => {
     setStatus((current) => {
       const next = { ...current };
-      for (const result of results)
+      for (const result of results) {
         next[result.agent] = { kind: "done", result };
+      }
       return next;
     });
     const ok = results
@@ -126,8 +134,13 @@ export function AgentNoteDialog({
       path: null,
     }));
   const add = async () => {
-    if (busy) return;
-    if (!primary.add) return decline();
+    if (busy) {
+      return;
+    }
+    if (!primary.add) {
+      decline();
+      return;
+    }
     const agents = picked.map((row) => row.id as InboxNoteAgentId);
     setPhase("busy");
     let results: InboxNoteResult[];
@@ -135,8 +148,8 @@ export function AgentNoteDialog({
       const next = await inboxApi.answerNotes(agents, asked, report !== null);
       results = next.results;
       onModel(next);
-    } catch (err) {
-      results = failedAll(agents, err);
+    } catch (error) {
+      results = failedAll(agents, error);
     }
     settle(results);
     setPhase("done");
@@ -148,11 +161,13 @@ export function AgentNoteDialog({
       const next = await inboxApi.answerNotes([agent], [agent], false);
       results = next.results;
       onModel(next);
-    } catch (err) {
-      results = failedAll([agent], err);
+    } catch (error) {
+      results = failedAll([agent], error);
     }
     settle(results);
-    if (results.every((result) => result.ok)) setFocusDone((n) => n + 1);
+    if (results.every((result) => result.ok)) {
+      setFocusDone((n) => n + 1);
+    }
   };
 
   const doneRows = rows.filter((row) => status[row.id]);
@@ -171,7 +186,7 @@ export function AgentNoteDialog({
       ? `Added the note to ${whoLabel(okRows.map((row) => row.label))}`
       : "The note was not added"
     : single
-      ? `Add the note to ${rows[0]!.label}?`
+      ? `Add the note to ${rows[0].label}?`
       : "Tell your agents about the Inbox";
   const desc = done
     ? null
@@ -184,7 +199,9 @@ export function AgentNoteDialog({
       labelledBy={`${id}-title`}
       describedBy={desc ? `${id}-desc` : undefined}
       testId="agent-note"
-      onClose={() => (done ? close() : decline())}
+      onClose={() => {
+        done ? close() : decline();
+      }}
       ownKeys
       fallbackFocus={pageHeading}
       className="ib-anote"
@@ -211,7 +228,9 @@ export function AgentNoteDialog({
                   <button
                     type="button"
                     className="ib-lnk"
-                    onClick={() => toSettings()}
+                    onClick={() => {
+                      toSettings();
+                    }}
                   >
                     Settings → Agents
                   </button>
@@ -226,7 +245,9 @@ export function AgentNoteDialog({
                   <button
                     type="button"
                     className="ib-lnk"
-                    onClick={() => toSettings()}
+                    onClick={() => {
+                      toSettings();
+                    }}
                   >
                     Settings → Agents
                   </button>
@@ -256,7 +277,7 @@ export function AgentNoteDialog({
           <>
             <ul className="ib-anote-table" aria-label="What was written">
               {doneRows.map((row) => {
-                const s = status[row.id]!;
+                const s = status[row.id];
                 return (
                   <li key={row.id}>
                     <div
@@ -333,12 +354,12 @@ export function AgentNoteDialog({
                         type="checkbox"
                         checked={picks[row.id] === true}
                         disabled={busy}
-                        onChange={(event) =>
+                        onChange={(event) => {
                           setPicks((current) => ({
                             ...current,
                             [row.id]: event.target.checked,
-                          }))
-                        }
+                          }));
+                        }}
                       />
                       <HostMark host={row.id} />
                       <RowMain row={row} />
@@ -355,7 +376,9 @@ export function AgentNoteDialog({
               className="ib-anote-fold"
               aria-expanded={preview}
               aria-controls={`${id}-note`}
-              onClick={() => setPreview((open) => !open)}
+              onClick={() => {
+                setPreview((open) => !open);
+              }}
             >
               <Icon name="chevR" />
               {preview ? "Hide the note" : "Show the note"}
@@ -422,8 +445,11 @@ export function AgentNoteDialog({
 
   /** The band's link: Settings → Agents, where a note can still be added. The dialog closes as Not now (nothing written). */
   function toSettings() {
-    if (done) close();
-    else decline();
+    if (done) {
+      close();
+    } else {
+      decline();
+    }
     onSettings();
   }
 }
@@ -445,7 +471,7 @@ function RowMain({
   failure?: string | null;
   onRetry?: () => void;
 }) {
-  const note = row.note;
+  const { note } = row;
   return (
     <span className="ib-anote-main">
       <span className="ib-anote-name" dir="auto" title={row.label}>
@@ -536,7 +562,8 @@ function NoteText({ text }: { text: string }) {
 /** Focus after the dialog when nothing focusable opened it: the page's heading. */
 function pageHeading(): HTMLElement | null {
   const heading = document.querySelector<HTMLElement>(".ib-main h1");
-  if (heading && !heading.hasAttribute("tabindex"))
+  if (heading && !heading.hasAttribute("tabindex")) {
     heading.setAttribute("tabindex", "-1");
+  }
   return heading;
 }

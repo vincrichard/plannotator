@@ -81,8 +81,12 @@ const SKIP_DIRS = new Set([
 
 /** A test or dev-script source: a *.test / *.spec file anywhere, or any script under tests/, scripts/ or a testing/ folder. */
 function isTestOrScript(rel: string): boolean {
-  if (!/\.(?:ts|tsx|mts|js|mjs)$/.test(rel)) return false;
-  if (/\.(?:test|spec)\.(?:ts|tsx|mts|js|mjs)$/.test(rel)) return true;
+  if (!/\.(?:ts|tsx|mts|js|mjs)$/.test(rel)) {
+    return false;
+  }
+  if (/\.(?:test|spec)\.(?:ts|tsx|mts|js|mjs)$/.test(rel)) {
+    return true;
+  }
   return (
     /^(?:tests|scripts)\//.test(rel) ||
     /(?:^|\/)(?:testing|test-setup|test-fixtures)\//.test(rel)
@@ -92,13 +96,17 @@ function isTestOrScript(rel: string): boolean {
 function sources(dir = repoRoot, found: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
+      if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) {
+        continue;
+      }
       sources(join(dir, entry.name), found);
     } else if (entry.isFile()) {
       const rel = relative(repoRoot, join(dir, entry.name))
         .split("\\")
         .join("/");
-      if (isTestOrScript(rel)) found.push(rel);
+      if (isTestOrScript(rel)) {
+        found.push(rel);
+      }
     }
   }
   return found;
@@ -128,7 +136,7 @@ const isStandaloneScript = (rel: string) =>
 
 describe("the source scan", () => {
   const files = sources();
-  const read = (file: string) => readFileSync(join(repoRoot, file), "utf8");
+  const read = (file: string) => readFileSync(join(repoRoot, file), "utf-8");
   const collect = (
     allowed: Set<string>,
     scan: (text: string, file: string) => string[]
@@ -320,9 +328,12 @@ describe("the source scan", () => {
 const temps: string[] = [];
 const children: { kill: (signal?: NodeJS.Signals) => boolean }[] = [];
 afterEach(() => {
-  for (const child of children.splice(0)) child.kill("SIGKILL");
-  for (const dir of temps.splice(0))
+  for (const child of children.splice(0)) {
+    child.kill("SIGKILL");
+  }
+  for (const dir of temps.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function scratch(prefix: string): string {
@@ -349,8 +360,9 @@ describe("the real data dir is refused however it is spelled", () => {
         /real Plannotator data directory/
       );
     }
-    if (process.platform === "darwin")
+    if (process.platform === "darwin") {
       expect(isRealDataDir(join(accountHome, ".Plannotator"))).toBe(true);
+    }
 
     const savedXdg = process.env.XDG_DATA_HOME;
     try {
@@ -360,8 +372,11 @@ describe("the real data dir is refused however it is spelled", () => {
       );
       expect(isRealDataDir("/srv/xdg-probe-data/plannotator")).toBe(true);
     } finally {
-      if (savedXdg === undefined) delete process.env.XDG_DATA_HOME;
-      else process.env.XDG_DATA_HOME = savedXdg;
+      if (savedXdg === undefined) {
+        delete process.env.XDG_DATA_HOME;
+      } else {
+        process.env.XDG_DATA_HOME = savedXdg;
+      }
     }
   });
 
@@ -397,12 +412,16 @@ function bun(
     });
     // A guard that let a server start would hang here: end it (our own child).
     const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
-    child.on("close", () => clearTimeout(timer));
+    child.on("close", () => {
+      clearTimeout(timer);
+    });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => (stdout += chunk));
     child.stderr.on("data", (chunk) => (stderr += chunk));
-    child.on("close", (code) => done({ code, stdout, stderr }));
+    child.on("close", (code) => {
+      done({ code, stdout, stderr });
+    });
   });
 }
 
@@ -553,7 +572,11 @@ describe("a pid is signalled only once it is proven to be the test's own Inbox",
     writeFileSync(script, "#!/bin/sh\nwhile :; do sleep 1; done\n");
     chmodSync(script, 0o755);
     const child = spawn(script, ["inbox"], { cwd, stdio: "ignore" });
-    const exited = new Promise<void>((done) => child.on("exit", () => done()));
+    const exited = new Promise<void>((done) =>
+      child.on("exit", () => {
+        done();
+      })
+    );
     const handle = {
       pid: child.pid!,
       kill: (signal?: NodeJS.Signals) => child.kill(signal ?? "SIGKILL"),

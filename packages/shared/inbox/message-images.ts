@@ -77,15 +77,15 @@ const NAMED_ENTITIES: Record<string, string> = {
 
 /** The attribute value as the browser reads it (getAttribute decodes character references). */
 function decodeAttribute(value: string): string {
-  return value.replace(
+  return value.replaceAll(
     /&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi,
     (whole, ref: string) => {
-      if (ref[0] === "#") {
+      if (ref.startsWith("#")) {
         const code =
           ref[1] === "x" || ref[1] === "X"
-            ? parseInt(ref.slice(2), 16)
-            : parseInt(ref.slice(1), 10);
-        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+            ? Number.parseInt(ref.slice(2), 16)
+            : Number.parseInt(ref.slice(1), 10);
+        return Number.isFinite(code) && code > 0 && code <= 0x10_ff_ff
           ? String.fromCodePoint(code)
           : whole;
       }
@@ -103,13 +103,20 @@ function decodeAttribute(value: string): string {
 export function inboxMessageImageRefs(body: string): Set<string> {
   const refs = new Set<string>();
   const add = (src: string | undefined) => {
-    if (!src) return;
-    if (/^(https?:|data:|blob:)/i.test(src)) return;
+    if (!src) {
+      return;
+    }
+    if (/^(https?:|data:|blob:)/i.test(src)) {
+      return;
+    }
     refs.add(src);
   };
-  for (const match of body.matchAll(MARKDOWN_IMAGE_RE)) add(match[1]);
-  for (const match of body.matchAll(HTML_IMG_SRC_RE))
+  for (const match of body.matchAll(MARKDOWN_IMAGE_RE)) {
+    add(match[1]);
+  }
+  for (const match of body.matchAll(HTML_IMG_SRC_RE)) {
     add(decodeAttribute(match[1] ?? match[2] ?? match[3] ?? ""));
+  }
   return refs;
 }
 
@@ -145,11 +152,15 @@ function isInside(path: string, root: string): boolean {
 function pathCandidates(src: string): string[] {
   const out = [src];
   const stripped = src.replace(/[?#].*$/s, "");
-  if (stripped && stripped !== src) out.push(stripped);
+  if (stripped && stripped !== src) {
+    out.push(stripped);
+  }
   if (stripped.includes("%")) {
     try {
       const decoded = decodeURIComponent(stripped);
-      if (decoded !== stripped) out.push(decoded);
+      if (decoded !== stripped) {
+        out.push(decoded);
+      }
     } catch {
       // Not percent-encoded after all.
     }
@@ -174,11 +185,12 @@ export function readInboxMessageImage(input: {
   path: string | null;
 }): InboxMessageImageResult {
   const src = input.path;
-  if (typeof src !== "string" || src === "")
+  if (typeof src !== "string" || src === "") {
     return refuse(400, "validation_error", "path: required.");
+  }
   if (
     src.length > INBOX_MESSAGE_IMAGE_PATH_MAX ||
-    /[\u0000-\u001f\u007f]/.test(src)
+    /[\u0000-\u001F\u007F]/.test(src)
   ) {
     return refuse(400, "validation_error", "path: not a usable image path.");
   }
@@ -189,8 +201,9 @@ export function readInboxMessageImage(input: {
       "This message does not show that image."
     );
   }
-  if (hasScheme(src))
+  if (hasScheme(src)) {
     return refuse(400, "validation_error", "path: not a file path.");
+  }
 
   let root: string;
   try {
@@ -206,7 +219,9 @@ export function readInboxMessageImage(input: {
   if (input.base) {
     try {
       const real = realpathSync(input.base);
-      if (isInside(real, root)) base = real;
+      if (isInside(real, root)) {
+        base = real;
+      }
     } catch {
       // The folder the agent sent from is gone: paths start at the root.
     }
@@ -215,12 +230,13 @@ export function readInboxMessageImage(input: {
   const candidates = pathCandidates(src).filter((candidate) =>
     isReviewImagePath(candidate)
   );
-  if (candidates.length === 0)
+  if (candidates.length === 0) {
     return refuse(
       415,
       "not_an_image",
       "Only png, jpg, gif, webp, svg, avif, bmp and ico images are shown."
     );
+  }
 
   for (const candidate of candidates) {
     const named = isAbsolute(candidate)
@@ -232,33 +248,39 @@ export function readInboxMessageImage(input: {
     } catch {
       // Not on disk under this spelling: one that leaves the project is
       // refused as such; otherwise the next spelling is tried.
-      if (!isInside(named, root))
+      if (!isInside(named, root)) {
         return refuse(
           403,
           "outside_project",
           "That image is outside the message's project."
         );
+      }
       continue;
     }
     // Judged by where the path really leads, never by its spelling.
-    if (!isInside(real, root))
+    if (!isInside(real, root)) {
       return refuse(
         403,
         "outside_project",
         "That image leads outside the message's project."
       );
+    }
     const read = readImageFile(real);
-    if (!read.ok) return read;
-    const bytes = read.bytes;
-    if (isLfsPointer(bytes))
+    if (!read.ok) {
+      return read;
+    }
+    const { bytes } = read;
+    if (isLfsPointer(bytes)) {
       return refuse(415, "not_an_image", "That image is stored in Git LFS.");
+    }
     const contentType = sniffImageContentType(bytes);
-    if (!contentType)
+    if (!contentType) {
       return refuse(
         415,
         "not_an_image",
         "That file is not a recognized image."
       );
+    }
     const dims = readImageDimensions(bytes, contentType);
     if (dims && dims.width * dims.height > MAX_REVIEW_IMAGE_PREVIEW_PIXELS) {
       return refuse(
@@ -305,16 +327,19 @@ function readImageFile(
     fd = openSync(real, OPEN_FLAGS);
   } catch (error) {
     // ELOOP: the last component became a symlink after it was resolved.
-    if ((error as NodeJS.ErrnoException).code === "ELOOP")
+    if ((error as NodeJS.ErrnoException).code === "ELOOP") {
       return fail(409, "image_changed", CHANGED);
+    }
     return fail(404, "image_missing", "That image could not be opened.");
   }
   try {
     const stat = fstatSync(fd);
-    if (!stat.isFile())
+    if (!stat.isFile()) {
       return fail(404, "image_missing", "That image is not a file.");
-    if (stat.size > MAX_REVIEW_IMAGE_PREVIEW_BYTES)
+    }
+    if (stat.size > MAX_REVIEW_IMAGE_PREVIEW_BYTES) {
       return fail(413, "image_too_large", TOO_LARGE);
+    }
     // One byte past what fstat said, so a file that grew meanwhile is seen.
     const buffer = Buffer.alloc(
       Math.min(stat.size, MAX_REVIEW_IMAGE_PREVIEW_BYTES) + 1
@@ -322,22 +347,30 @@ function readImageFile(
     let total = 0;
     while (total < buffer.length) {
       const n = readSync(fd, buffer, total, buffer.length - total, null);
-      if (n === 0) break;
+      if (n === 0) {
+        break;
+      }
       total += n;
     }
-    if (total > MAX_REVIEW_IMAGE_PREVIEW_BYTES)
+    if (total > MAX_REVIEW_IMAGE_PREVIEW_BYTES) {
       return fail(413, "image_too_large", TOO_LARGE);
-    if (total === buffer.length) return fail(409, "image_changed", CHANGED);
+    }
+    if (total === buffer.length) {
+      return fail(409, "image_changed", CHANGED);
+    }
     // The path must still lead to the file this descriptor read, so a parent
     // folder swapped for a symlink in between is caught.
     let again: ReturnType<typeof statSync> | null = null;
     try {
-      if (realpathSync(real) === real) again = statSync(real);
+      if (realpathSync(real) === real) {
+        again = statSync(real);
+      }
     } catch {
       again = null;
     }
-    if (!again || again.dev !== stat.dev || again.ino !== stat.ino)
+    if (!again || again.dev !== stat.dev || again.ino !== stat.ino) {
       return fail(409, "image_changed", CHANGED);
+    }
     return { ok: true, bytes: buffer.subarray(0, total) };
   } catch {
     return fail(404, "image_missing", "That image could not be read.");

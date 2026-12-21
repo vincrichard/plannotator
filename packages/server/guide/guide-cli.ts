@@ -34,17 +34,19 @@ import {
   parseGuideSnapshot,
   parseGuideSnapshotJson,
   resolveGuideViewerAssets,
-  type GuideSnapshot,
-  type GuideSnapshotGenerator,
-  type GuideSnapshotSource,
+} from "@plannotator/shared/guide-format";
+import type {
+  GuideSnapshot,
+  GuideSnapshotGenerator,
+  GuideSnapshotSource,
 } from "@plannotator/shared/guide-format";
 import {
   buildSavedGuideSnapshot,
   findSavedGuideById,
   listAllSavedGuides,
   updateGuideShare,
-  type SavedGuideShare,
 } from "@plannotator/shared/guide-store";
+import type { SavedGuideShare } from "@plannotator/shared/guide-store";
 import { GUIDE_VIEWER_MANIFEST } from "@plannotator/shared/guide-viewer-manifest";
 import { parseRemoteUrl } from "@plannotator/shared/repo";
 
@@ -107,10 +109,13 @@ function takeOption(
   name: string
 ): { value?: string; rest: string[] } | { error: string } {
   const i = args.indexOf(name);
-  if (i < 0) return { rest: args };
+  if (i === -1) {
+    return { rest: args };
+  }
   const value = args[i + 1];
-  if (value === undefined || value.startsWith("--"))
+  if (value === undefined || value.startsWith("--")) {
     return { error: `${name} requires a value` };
+  }
   return { value, rest: [...args.slice(0, i), ...args.slice(i + 2)] };
 }
 
@@ -119,7 +124,9 @@ function takeFlag(
   name: string
 ): { present: boolean; rest: string[] } {
   const i = args.indexOf(name);
-  if (i < 0) return { present: false, rest: args };
+  if (i === -1) {
+    return { present: false, rest: args };
+  }
   return { present: true, rest: [...args.slice(0, i), ...args.slice(i + 1)] };
 }
 
@@ -129,12 +136,16 @@ function takeFlag(
  */
 export function parseGuideShareTtl(text: string): number | null {
   const m = /^\s*(\d+)\s*([smhd]?)\s*$/i.exec(text);
-  if (!m) return null;
+  if (!m) {
+    return null;
+  }
   const n = Number(m[1]);
-  if (!Number.isSafeInteger(n) || n <= 0) return null;
+  if (!Number.isSafeInteger(n) || n <= 0) {
+    return null;
+  }
   const unit = m[2].toLowerCase();
   const factor =
-    unit === "d" ? 86_400 : unit === "h" ? 3_600 : unit === "m" ? 60 : 1;
+    unit === "d" ? 86_400 : unit === "h" ? 3600 : unit === "m" ? 60 : 1;
   const seconds = n * factor;
   return Number.isSafeInteger(seconds) ? seconds : null;
 }
@@ -148,7 +159,9 @@ export interface GuideCliIo {
 
 export function runGuideList(): GuideCliResult {
   const guides = listAllSavedGuides();
-  if (guides.length === 0) return { code: 0, stdout: "No saved guides.\n" };
+  if (guides.length === 0) {
+    return { code: 0, stdout: "No saved guides.\n" };
+  }
   const rows = guides.map(({ repoKey, id, envelope }) => ({
     id,
     when: new Date(envelope.savedAt)
@@ -171,7 +184,7 @@ export function runGuideList(): GuideCliResult {
     "",
     "EXPORT=no: the guide predates portable exports (its diff was not retained).",
   ];
-  return { code: 0, stdout: lines.join("\n") + "\n" };
+  return { code: 0, stdout: `${lines.join("\n")}\n` };
 }
 
 function git(args: string[], cwd: string): string | undefined {
@@ -225,29 +238,33 @@ export function buildAuthoredGuideSnapshot(
   let raw: unknown;
   try {
     raw = JSON.parse(guideJson);
-  } catch (e) {
+  } catch (error) {
     return {
       ok: false,
-      error: `Guide file is not valid JSON: ${e instanceof Error ? e.message : String(e)}`,
+      error: `Guide file is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { ok: false, error: "Guide file must be a JSON object." };
+  }
   const g = raw as Record<string, unknown>;
 
   const patchFiles = listGuidePatchFiles(rawPatch).map((f) => f.path);
-  if (patchFiles.length === 0)
+  if (patchFiles.length === 0) {
     return {
       ok: false,
       error:
         "The patch contains no file diffs. Expected unified diff output, e.g. `git diff <base>...HEAD`.",
     };
+  }
 
   const problems: string[] = [];
-  if (typeof g.title !== "string" || g.title.trim() === "")
+  if (typeof g.title !== "string" || g.title.trim() === "") {
     problems.push("`title` must be a non-empty string.");
-  if (typeof g.intent !== "string" || g.intent.trim() === "")
+  }
+  if (typeof g.intent !== "string" || g.intent.trim() === "") {
     problems.push("`intent` must be a non-empty string.");
+  }
   if (!Array.isArray(g.sections) || g.sections.length === 0) {
     problems.push("`sections` must be a non-empty array.");
   } else {
@@ -260,10 +277,12 @@ export function buildAuthoredGuideSnapshot(
         return;
       }
       const sec = section as Record<string, unknown>;
-      if (typeof sec.title !== "string" || sec.title.trim() === "")
+      if (typeof sec.title !== "string" || sec.title.trim() === "") {
         problems.push(`sections[${i}].title must be a non-empty string.`);
-      if (typeof sec.overview !== "string" || sec.overview.trim() === "")
+      }
+      if (typeof sec.overview !== "string" || sec.overview.trim() === "") {
         problems.push(`sections[${i}].overview must be a non-empty string.`);
+      }
       if (sec.diffs !== undefined && !Array.isArray(sec.diffs)) {
         problems.push(
           `sections[${i}].diffs must be an array of { file, summary }.`
@@ -283,19 +302,23 @@ export function buildAuthoredGuideSnapshot(
           );
           continue;
         }
-        if (typeof r.summary !== "string")
+        if (typeof r.summary !== "string") {
           problems.push(`sections[${i}].diffs[${j}].summary must be a string.`);
+        }
         if (
           !patchSet.has(r.file) &&
           !(g.focused === true && r.kind === "context")
-        )
+        ) {
           unknown.add(r.file);
+        }
         const first = seen.get(r.file);
-        if (first !== undefined && g.focused !== true)
+        if (first !== undefined && g.focused !== true) {
           problems.push(
             `${r.file} is placed twice (sections[${first}] and sections[${i}]); a file belongs to one section.`
           );
-        else seen.set(r.file, i);
+        } else {
+          seen.set(r.file, i);
+        }
       }
     });
     if (unknown.size > 0) {
@@ -307,22 +330,24 @@ export function buildAuthoredGuideSnapshot(
       if (
         !Array.isArray(g.unplacedFiles) ||
         g.unplacedFiles.some((f) => typeof f !== "string")
-      )
+      ) {
         problems.push("`unplacedFiles` must be an array of paths.");
-      else {
+      } else {
         const bad = (g.unplacedFiles as string[]).filter(
           (f) => !patchSet.has(f)
         );
-        if (bad.length > 0)
+        if (bad.length > 0) {
           problems.push(`unplacedFiles not in the patch: ${bad.join(", ")}.`);
+        }
       }
     }
   }
-  if (problems.length > 0)
+  if (problems.length > 0) {
     return {
       ok: false,
       error: `Guide is not valid:\n- ${problems.join("\n- ")}`,
     };
+  }
 
   const validated = validateGuideOutput(
     {
@@ -334,8 +359,9 @@ export function buildAuthoredGuideSnapshot(
     },
     patchFiles
   );
-  if ("error" in validated)
+  if ("error" in validated) {
     return { ok: false, error: `Guide is not valid: ${validated.error}` };
+  }
 
   if (validated.guide.focused) {
     validated.guide = hydrateGuideContext(
@@ -346,11 +372,12 @@ export function buildAuthoredGuideSnapshot(
       validated.guide,
       parseDiffToFiles(rawPatch)
     );
-    if (!coverage.complete)
+    if (!coverage.complete) {
       return {
         ok: false,
         error: `Guide incomplete:\n- ${coverage.issues.map((issue) => issue.message).join("\n- ")}`,
       };
+    }
   }
   const review = (
     g.review && typeof g.review === "object" ? g.review : {}
@@ -383,11 +410,12 @@ export function buildAuthoredGuideSnapshot(
   // `generator` / `review` shapes — round-trip so a bad field fails here, not
   // in someone's browser.
   const parsed = parseGuideSnapshot(JSON.parse(JSON.stringify(snapshot)));
-  if (!parsed.ok)
+  if (!parsed.ok) {
     return {
       ok: false,
       error: `Guide is not valid (${parsed.error.path}): ${parsed.error.message}`,
     };
+  }
   return { ok: true, snapshot: parsed.value };
 }
 
@@ -422,13 +450,21 @@ function parseSourceArgs(
     result: { code: 2 as const, stderr: `${msg}\n\n${GUIDE_CLI_USAGE}\n` },
   });
   const idOpt = takeOption(argv, "--id");
-  if ("error" in idOpt) return usage(idOpt.error);
+  if ("error" in idOpt) {
+    return usage(idOpt.error);
+  }
   const snapOpt = takeOption(idOpt.rest, "--snapshot");
-  if ("error" in snapOpt) return usage(snapOpt.error);
+  if ("error" in snapOpt) {
+    return usage(snapOpt.error);
+  }
   const guideOpt = takeOption(snapOpt.rest, "--guide");
-  if ("error" in guideOpt) return usage(guideOpt.error);
+  if ("error" in guideOpt) {
+    return usage(guideOpt.error);
+  }
   const patchOpt = takeOption(guideOpt.rest, "--patch");
-  if ("error" in patchOpt) return usage(patchOpt.error);
+  if ("error" in patchOpt) {
+    return usage(patchOpt.error);
+  }
   if (
     (idOpt.value ? 1 : 0) +
       (snapOpt.value ? 1 : 0) +
@@ -462,7 +498,7 @@ function loadSnapshotSource(
 ): SnapshotSource {
   if (args.id) {
     const found = findSavedGuideById(args.id);
-    if (!found)
+    if (!found) {
       return {
         ok: false,
         result: {
@@ -470,8 +506,9 @@ function loadSnapshotSource(
           stderr: `No saved guide with id ${args.id}. Run \`plannotator guide list\`.\n`,
         },
       };
+    }
     const built = buildSavedGuideSnapshot(found.repoKey, found.envelope);
-    if (!built)
+    if (!built) {
       return {
         ok: false,
         result: {
@@ -479,6 +516,7 @@ function loadSnapshotSource(
           stderr: `Guide ${args.id} cannot be exported: its diff was not retained (it predates portable exports).\n`,
         },
       };
+    }
     return {
       ok: true,
       snapshot: built,
@@ -491,21 +529,23 @@ function loadSnapshotSource(
   }
   if (args.guide) {
     const guideFile = resolve(cwd, args.guide);
-    if (!existsSync(guideFile))
+    if (!existsSync(guideFile)) {
       return {
         ok: false,
         result: { code: 1, stderr: `Guide file not found: ${guideFile}\n` },
       };
+    }
     let rawPatch: string;
     if (args.patch === "-") {
       rawPatch = io.stdin ? io.stdin() : readFileSync(0, "utf-8");
     } else {
       const patchFile = resolve(cwd, args.patch!);
-      if (!existsSync(patchFile))
+      if (!existsSync(patchFile)) {
         return {
           ok: false,
           result: { code: 1, stderr: `Patch file not found: ${patchFile}\n` },
         };
+      }
       rawPatch = readFileSync(patchFile, "utf-8");
     }
     const built = buildAuthoredGuideSnapshot(
@@ -513,18 +553,20 @@ function loadSnapshotSource(
       rawPatch,
       { cwd, now: io.now }
     );
-    if (!built.ok)
+    if (!built.ok) {
       return { ok: false, result: { code: 1, stderr: `${built.error}\n` } };
+    }
     return { ok: true, snapshot: built.snapshot };
   }
   const file = resolve(cwd, args.snapshot!);
-  if (!existsSync(file))
+  if (!existsSync(file)) {
     return {
       ok: false,
       result: { code: 1, stderr: `Snapshot file not found: ${file}\n` },
     };
+  }
   const parsed = parseGuideSnapshotJson(readFileSync(file, "utf-8"));
-  if (!parsed.ok)
+  if (!parsed.ok) {
     return {
       ok: false,
       result: {
@@ -532,6 +574,7 @@ function loadSnapshotSource(
         stderr: `Invalid guide snapshot (${parsed.error.path}): ${parsed.error.message}\n`,
       },
     };
+  }
   return { ok: true, snapshot: parsed.value };
 }
 
@@ -542,43 +585,52 @@ export function runGuideExport(
   io: GuideCliIo = {}
 ): GuideCliResult {
   const outOpt = takeOption(argv, "--out");
-  if ("error" in outOpt)
+  if ("error" in outOpt) {
     return { code: 2, stderr: `${outOpt.error}\n\n${GUIDE_CLI_USAGE}\n` };
+  }
   const viewerOpt = takeOption(outOpt.rest, "--viewer-url");
-  if ("error" in viewerOpt)
+  if ("error" in viewerOpt) {
     return { code: 2, stderr: `${viewerOpt.error}\n\n${GUIDE_CLI_USAGE}\n` };
+  }
   const parsedSource = parseSourceArgs(viewerOpt.rest);
-  if (!parsedSource.ok) return parsedSource.result;
-  if (parsedSource.args.rest.length > 0)
+  if (!parsedSource.ok) {
+    return parsedSource.result;
+  }
+  if (parsedSource.args.rest.length > 0) {
     return {
       code: 2,
       stderr: `Unknown argument: ${parsedSource.args.rest[0]}\n\n${GUIDE_CLI_USAGE}\n`,
     };
+  }
   const source = loadSnapshotSource(parsedSource.args, cwd, io);
-  if (!source.ok) return source.result;
+  if (!source.ok) {
+    return source.result;
+  }
   const { snapshot } = source;
 
   const viewer = resolveGuideViewerAssets(GUIDE_VIEWER_MANIFEST, {
     baseUrl: viewerOpt.value ?? env.PLANNOTATOR_GUIDE_VIEWER_URL,
   });
   const html = createGuideHtml(snapshot, { viewer });
-  if (outOpt.value === "-") return { code: 0, stdout: html };
+  if (outOpt.value === "-") {
+    return { code: 0, stdout: html };
+  }
   const outPath = resolve(
     cwd,
     outOpt.value ?? guideExportFilename(snapshot.guide.title)
   );
   try {
     writeFileSync(outPath, html, "utf-8");
-  } catch (e) {
+  } catch (error) {
     return {
       code: 1,
-      stderr: `Could not write ${outPath}: ${e instanceof Error ? e.message : String(e)}\n`,
+      stderr: `Could not write ${outPath}: ${error instanceof Error ? error.message : String(error)}\n`,
     };
   }
   return {
     code: 0,
     stdout: `${outPath}\n`,
-    stderr: `Exported ${snapshot.guide.title} (${(Buffer.byteLength(html, "utf8") / 1024).toFixed(0)} KB)\n`,
+    stderr: `Exported ${snapshot.guide.title} (${(Buffer.byteLength(html, "utf-8") / 1024).toFixed(0)} KB)\n`,
   };
 }
 
@@ -597,28 +649,33 @@ export async function runGuideShare(
   const publicFlag = takeFlag(argv, "--public");
   const jsonFlag = takeFlag(publicFlag.rest, "--json");
   const ttlOpt = takeOption(jsonFlag.rest, "--ttl");
-  if ("error" in ttlOpt)
+  if ("error" in ttlOpt) {
     return { code: 2, stderr: `${ttlOpt.error}\n\n${GUIDE_CLI_USAGE}\n` };
+  }
   let ttlSeconds: number | undefined;
   if (ttlOpt.value !== undefined) {
     const parsed = parseGuideShareTtl(ttlOpt.value);
-    if (parsed === null)
+    if (parsed === null) {
       return {
         code: 2,
         stderr: `--ttl must be a positive duration: seconds, or 30m / 24h / 7d (got ${JSON.stringify(ttlOpt.value)}).\n\n${GUIDE_CLI_USAGE}\n`,
       };
+    }
     ttlSeconds = parsed;
   }
 
   // Every argument is validated before the sharing gate so usage mistakes
   // still read as usage (exit 2), the same as `export`.
   const parsedSource = parseSourceArgs(ttlOpt.rest);
-  if (!parsedSource.ok) return parsedSource.result;
-  if (parsedSource.args.rest.length > 0)
+  if (!parsedSource.ok) {
+    return parsedSource.result;
+  }
+  if (parsedSource.args.rest.length > 0) {
     return {
       code: 2,
       stderr: `Unknown argument: ${parsedSource.args.rest[0]}\n\n${GUIDE_CLI_USAGE}\n`,
     };
+  }
 
   if (!resolveSharingEnabled(loadConfig(), env)) {
     return {
@@ -628,7 +685,9 @@ export async function runGuideShare(
     };
   }
   const source = loadSnapshotSource(parsedSource.args, cwd, io);
-  if (!source.ok) return source.result;
+  if (!source.ok) {
+    return source.result;
+  }
   // One link per saved guide: the envelope is the only place the delete token
   // lives, so a second upload would orphan the first on the host.
   const existing = source.saved?.share;
@@ -654,10 +713,11 @@ export async function runGuideShare(
       viewer: GUIDE_VIEWER_MANIFEST,
       fetch: io.fetch,
     });
-  } catch (e) {
-    if (e instanceof GuideShareError)
-      return { code: 1, stderr: `${e.message}\n` };
-    throw e;
+  } catch (error) {
+    if (error instanceof GuideShareError) {
+      return { code: 1, stderr: `${error.message}\n` };
+    }
+    throw error;
   }
   if (source.saved) {
     updateGuideShare(source.saved.repoKey, source.saved.id, {
@@ -702,24 +762,28 @@ export async function runGuideUnshare(
   io: GuideCliIo = {}
 ): Promise<GuideCliResult> {
   const tokenOpt = takeOption(argv, "--token");
-  if ("error" in tokenOpt)
+  if ("error" in tokenOpt) {
     return { code: 2, stderr: `${tokenOpt.error}\n\n${GUIDE_CLI_USAGE}\n` };
+  }
   const [id, ...extra] = tokenOpt.rest;
-  if (!id || id.startsWith("--"))
+  if (!id || id.startsWith("--")) {
     return {
       code: 2,
       stderr: `unshare needs the shared guide id.\n\n${GUIDE_CLI_USAGE}\n`,
     };
-  if (extra.length > 0)
+  }
+  if (extra.length > 0) {
     return {
       code: 2,
       stderr: `Unknown argument: ${extra[0]}\n\n${GUIDE_CLI_USAGE}\n`,
     };
-  if (!tokenOpt.value)
+  }
+  if (!tokenOpt.value) {
     return {
       code: 2,
       stderr: `unshare needs --token <deleteToken>.\n\n${GUIDE_CLI_USAGE}\n`,
     };
+  }
   const remembered = listAllSavedGuides().filter(
     ({ envelope }) => envelope.share?.id === id
   );
@@ -729,13 +793,15 @@ export async function runGuideUnshare(
 
   try {
     await unshareGuide(id, tokenOpt.value, { serviceUrl, fetch: io.fetch });
-  } catch (e) {
-    if (e instanceof GuideShareError)
-      return { code: 1, stderr: `${e.message}\n` };
-    throw e;
+  } catch (error) {
+    if (error instanceof GuideShareError) {
+      return { code: 1, stderr: `${error.message}\n` };
+    }
+    throw error;
   }
-  for (const { repoKey, id: savedId } of remembered)
+  for (const { repoKey, id: savedId } of remembered) {
     updateGuideShare(repoKey, savedId, null);
+  }
   return { code: 0, stdout: "Removed\n" };
 }
 
@@ -747,15 +813,22 @@ export async function runGuideCli(
 ): Promise<GuideCliResult> {
   const [sub, ...rest] = argv;
   if (sub === "list") {
-    if (rest.length > 0)
+    if (rest.length > 0) {
       return {
         code: 2,
         stderr: `Unknown argument: ${rest[0]}\n\n${GUIDE_CLI_USAGE}\n`,
       };
+    }
     return runGuideList();
   }
-  if (sub === "export") return runGuideExport(rest, env, cwd, io);
-  if (sub === "share") return runGuideShare(rest, env, cwd, io);
-  if (sub === "unshare") return runGuideUnshare(rest, env, io);
+  if (sub === "export") {
+    return runGuideExport(rest, env, cwd, io);
+  }
+  if (sub === "share") {
+    return await runGuideShare(rest, env, cwd, io);
+  }
+  if (sub === "unshare") {
+    return await runGuideUnshare(rest, env, io);
+  }
   return { code: 2, stderr: `${GUIDE_CLI_USAGE}\n` };
 }

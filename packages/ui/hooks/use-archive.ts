@@ -76,7 +76,9 @@ export function useArchive(options: UseArchiveOptions): UseArchiveReturn {
   );
 
   const currentInfo = useMemo(() => {
-    if (!selectedFile) return null;
+    if (!selectedFile) {
+      return null;
+    }
     const plan = plans.find((p) => p.filename === selectedFile);
     return plan
       ? { status: plan.status, timestamp: plan.timestamp, title: plan.title }
@@ -95,9 +97,13 @@ export function useArchive(options: UseArchiveOptions): UseArchiveReturn {
     async (filename: string) => {
       try {
         const params = new URLSearchParams({ filename });
-        if (customPath) params.set("customPath", customPath);
+        if (customPath) {
+          params.set("customPath", customPath);
+        }
         const res = await fetch(`/api/archive/plan?${params}`);
-        if (!res.ok) return;
+        if (!res.ok) {
+          return;
+        }
         const data = (await res.json()) as {
           markdown: string;
           filepath: string;
@@ -114,7 +120,9 @@ export function useArchive(options: UseArchiveOptions): UseArchiveReturn {
           // In-session: use linked doc overlay
           const buildUrl = (f: string) => {
             const p = new URLSearchParams({ filename: f });
-            if (customPath) p.set("customPath", customPath);
+            if (customPath) {
+              p.set("customPath", customPath);
+            }
             return `/api/archive/plan?${p}`;
           };
           linkedDocHook.open(filename, buildUrl, "archive");
@@ -136,15 +144,21 @@ export function useArchive(options: UseArchiveOptions): UseArchiveReturn {
   );
 
   const fetchPlans = useCallback(async () => {
-    if (hasFetched.current || isLoading) return;
+    if (hasFetched.current || isLoading) {
+      return;
+    }
     hasFetched.current = true;
     setIsLoading(true);
     try {
       const params = new URLSearchParams();
-      if (customPath) params.set("customPath", customPath);
+      if (customPath) {
+        params.set("customPath", customPath);
+      }
       const qs = params.toString();
       const res = await fetch(`/api/archive/plans${qs ? `?${qs}` : ""}`);
-      if (!res.ok) return;
+      if (!res.ok) {
+        return;
+      }
       const data = (await res.json()) as { plans: ArchivedPlan[] };
       setPlans(data.plans);
       // In standalone archive mode, auto-select and load the first plan
@@ -153,7 +167,9 @@ export function useArchive(options: UseArchiveOptions): UseArchiveReturn {
         const first = data.plans[0].filename;
         setSelectedFile(first);
         const fetchParams = new URLSearchParams({ filename: first });
-        if (customPath) fetchParams.set("customPath", customPath);
+        if (customPath) {
+          fetchParams.set("customPath", customPath);
+        }
         const planRes = await fetch(`/api/archive/plan?${fetchParams}`);
         if (planRes.ok) {
           const planData = (await planRes.json()) as { markdown: string };

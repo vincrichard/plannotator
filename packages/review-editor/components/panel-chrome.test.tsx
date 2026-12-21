@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { PanelControlsRow } from "./panel-chrome";
 
@@ -20,19 +21,27 @@ function Harness({ onCopy }: { onCopy: () => void }) {
       viewedCount={0}
       totalCount={22}
       hideViewedFiles={hideViewed}
-      onToggleHideViewed={() => setHideViewed((value) => !value)}
+      onToggleHideViewed={() => {
+        setHideViewed((value) => !value);
+      }}
       onCopyRawDiff={onCopy}
       canCopyRawDiff
       showViewedControls={showViewed}
-      onToggleShowViewedControls={() => setShowViewed((value) => !value)}
+      onToggleShowViewedControls={() => {
+        setShowViewed((value) => !value);
+      }}
       showStageControls={showStage}
-      onToggleShowStageControls={() => setShowStage((value) => !value)}
+      onToggleShowStageControls={() => {
+        setShowStage((value) => !value);
+      }}
     />
   );
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -44,7 +53,7 @@ describe("PanelControlsRow", () => {
     async () => {
       let copyCount = 0;
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root?.render(
@@ -111,7 +120,7 @@ describe("PanelControlsRow", () => {
       // halves: hosts that do not wire it keep exactly two rows (the prop is
       // optional), and wiring it produces a working third.
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       let autoViewed = true;
       const render = async () => {

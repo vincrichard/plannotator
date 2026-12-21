@@ -41,12 +41,16 @@ const REPO =
 
 function redact(s: string): string {
   let out = s;
-  if (TOKEN) out = out.split(TOKEN).join("[REDACTED]");
+  if (TOKEN) {
+    out = out.split(TOKEN).join("[REDACTED]");
+  }
   const basic = TOKEN ? btoa(`${EMAIL}:${TOKEN}`) : "";
-  if (basic) out = out.split(basic).join("[REDACTED]");
+  if (basic) {
+    out = out.split(basic).join("[REDACTED]");
+  }
   return out;
 }
-const log = (...parts: unknown[]) =>
+const log = (...parts: unknown[]) => {
   console.log(
     redact(
       parts
@@ -54,9 +58,12 @@ const log = (...parts: unknown[]) =>
         .join(" ")
     )
   );
+};
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
-  if (!ok) failures++;
+  if (!ok) {
+    failures++;
+  }
   log(
     `${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined && !ok ? `  ${JSON.stringify(detail)}` : ""}`
   );
@@ -78,15 +85,16 @@ async function bb(method: string, path: string, body?: unknown): Promise<any> {
     body:
       body instanceof FormData
         ? body
-        : body !== undefined
-          ? JSON.stringify(body)
-          : undefined,
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
   });
   const text = await res.text();
-  if (!res.ok)
+  if (!res.ok) {
     throw new Error(
       redact(`${method} ${path} -> HTTP ${res.status}: ${text.slice(0, 400)}`)
     );
+  }
   return text ? JSON.parse(text) : null;
 }
 
@@ -99,10 +107,15 @@ async function commit(
   const fd = new FormData();
   fd.append("message", message);
   fd.append("branch", branch);
-  if (parent) fd.append("parents", parent);
+  if (parent) {
+    fd.append("parents", parent);
+  }
   for (const [p, c] of Object.entries(files)) {
-    if (c === null) fd.append("files", p);
-    else fd.append(p, new Blob([c]), p.split("/").pop());
+    if (c === null) {
+      fd.append("files", p);
+    } else {
+      fd.append(p, new Blob([c]), p.split("/").pop());
+    }
   }
   await bb("POST", `/repositories/${WS}/${REPO}/src`, fd);
   const ref = await bb(
@@ -146,12 +159,16 @@ async function startReview(prUrl: string, local: boolean): Promise<Session> {
     }
   );
   (async () => {
-    for await (const c of proc.stderr as ReadableStream<Uint8Array>)
+    for await (const c of proc.stderr as ReadableStream<Uint8Array>) {
       stderr += new TextDecoder().decode(c);
+    }
   })();
-  for (let i = 0; i < 300 && !existsSync(ready); i++) await Bun.sleep(100);
-  if (!existsSync(ready))
+  for (let i = 0; i < 300 && !existsSync(ready); i++) {
+    await Bun.sleep(100);
+  }
+  if (!existsSync(ready)) {
     throw new Error(`review server did not start:\n${redact(stderr)}`);
+  }
   const url = (
     JSON.parse(readFileSync(ready, "utf-8")) as { url: string }
   ).url.replace(/\/$/, "");
@@ -169,7 +186,7 @@ async function prAction(s: Session, body: unknown) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  return { status: res.status, body: (await res.json()) as any };
+  return { status: res.status, body: await res.json() };
 }
 
 const png = Uint8Array.from(
@@ -242,7 +259,7 @@ try {
   log("==> Session 1: review, then approve with comments");
   const s1 = await startReview(prUrl, WITH_LOCAL);
   try {
-    const diff = (await (await fetch(`${s1.url}/api/diff`)).json()) as any;
+    const diff = await (await fetch(`${s1.url}/api/diff`)).json();
     check(
       "diff served for the Bitbucket PR",
       diff.prMetadata?.platform === "bitbucket" &&
@@ -257,7 +274,7 @@ try {
       "image file present as a binary stub",
       /Binary files \/dev\/null and b\/dot\.png differ/.test(diff.rawPatch)
     );
-    const ctx = (await (await fetch(`${s1.url}/api/pr-context`)).json()) as any;
+    const ctx = await (await fetch(`${s1.url}/api/pr-context`)).json();
     check(
       "existing general comment shown",
       ctx.comments?.some((c: any) => c.body === "Seeded general comment."),
@@ -271,9 +288,9 @@ try {
       thread?.line === 9 && thread?.comments?.length === 2,
       thread
     );
-    const fc = (await (
+    const fc = await (
       await fetch(`${s1.url}/api/file-content?path=src/math.ts`)
-    ).json()) as any;
+    ).json();
     check(
       "file content at merge base and head",
       !String(fc.oldContent).includes("mul") &&
@@ -295,16 +312,16 @@ try {
         await Bun.sleep(1000);
         cwd =
           (
-            (await (
+            await (
               await fetch(
                 `${s1.url}/api/diff/fresh?snapshot=${encodeURIComponent(diff.snapshotId)}`
               )
-            ).json()) as any
+            ).json()
           ).agentCwd ?? null;
       }
       check(
         "--local checkout became ready",
-        !!cwd && existsSync(join(cwd!, "src/greet.ts")),
+        !!cwd && existsSync(join(cwd, "src/greet.ts")),
         redact(s1.stderr()).slice(-600)
       );
     }
@@ -318,7 +335,7 @@ try {
           engine: process.env.BITBUCKET_SMOKE_GUIDE_ENGINE ?? "claude",
         }),
       });
-      const job = ((await launch.json()) as any).job;
+      const { job } = await launch.json();
       check(
         "guided review launched",
         launch.status === 201 || launch.status === 200,
@@ -327,18 +344,18 @@ try {
       let status = "";
       for (let i = 0; i < 600 && job; i++) {
         await Bun.sleep(1000);
-        const jobs = (
-          (await (await fetch(`${s1.url}/api/agents/jobs`)).json()) as any
-        ).jobs as any[];
+        const jobs = (await (await fetch(`${s1.url}/api/agents/jobs`)).json())
+          .jobs as any[];
         status = jobs.find((j) => j.id === job.id)?.status ?? "";
-        if (status === "done" || status === "failed" || status === "killed")
+        if (status === "done" || status === "failed" || status === "killed") {
           break;
+        }
       }
       check("guided review finished", status === "done", status);
       if (status === "done") {
-        const guide = (await (
+        const guide = await (
           await fetch(`${s1.url}/api/guide/${job.id}`)
-        ).json()) as any;
+        ).json();
         const files = new Set(
           (guide.sections ?? []).flatMap((s: any) =>
             (s.diffs ?? []).map(
@@ -460,18 +477,18 @@ try {
     p2?.state === "changes_requested",
     p2 && { state: p2.state }
   );
-} catch (err) {
+} catch (error) {
   failures++;
-  log(`ERROR ${err instanceof Error ? err.message : String(err)}`);
+  log(`ERROR ${error instanceof Error ? error.message : String(error)}`);
 } finally {
   if (created && !KEEP) {
     try {
       await bb("DELETE", `/repositories/${WS}/${REPO}`);
       log(`==> Deleted ${WS}/${REPO}`);
-    } catch (err) {
+    } catch (error) {
       failures++;
       log(
-        `FAIL  could not delete ${WS}/${REPO}: ${err instanceof Error ? err.message : String(err)}`
+        `FAIL  could not delete ${WS}/${REPO}: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   } else if (created) {

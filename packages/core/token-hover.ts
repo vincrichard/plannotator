@@ -81,8 +81,14 @@ export function resolveStoredTokenHoverTrigger(
   stored: string | null | undefined,
   legacyEnabled: string | null | undefined
 ): TokenHoverTrigger | undefined {
-  if (isTokenHoverTrigger(stored)) return stored;
-  if (legacyEnabled === "false") return "off";
-  if (legacyEnabled === "true") return "hover";
+  if (isTokenHoverTrigger(stored)) {
+    return stored;
+  }
+  if (legacyEnabled === "false") {
+    return "off";
+  }
+  if (legacyEnabled === "true") {
+    return "hover";
+  }
   return undefined;
 }

@@ -30,8 +30,8 @@ export async function openEditorDiff(
     }
 
     return { ok: true };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Failed to open diff";
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "Failed to open diff";
     if (msg.includes("ENOENT") || msg.includes("not found")) {
       return {
         error:

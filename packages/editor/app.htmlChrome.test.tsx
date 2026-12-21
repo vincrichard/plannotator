@@ -16,10 +16,11 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -48,7 +49,7 @@ function coarseMatchMedia(query: string): MediaQueryList {
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true,
-  } as unknown as MediaQueryList;
+  };
 }
 
 const RAW_HTML = "<h1>Rendered page</h1><p>Body copy.</p>";
@@ -113,15 +114,20 @@ const htmlAnnotatePlan = {
 
 const annotateFetch: typeof fetch = async (input) => {
   const rawUrl = input instanceof Request ? input.url : String(input);
-  if (rawUrl.startsWith("https://api.github.com/"))
+  if (rawUrl.startsWith("https://api.github.com/")) {
     return new Response(null, { status: 404 });
+  }
 
   const url = new URL(rawUrl, "http://localhost");
-  if (url.pathname === "/api/plan") return Response.json(htmlAnnotatePlan);
-  if (url.pathname === "/api/ai/capabilities")
+  if (url.pathname === "/api/plan") {
+    return Response.json(htmlAnnotatePlan);
+  }
+  if (url.pathname === "/api/ai/capabilities") {
     return Response.json({ available: false, providers: [] });
-  if (url.pathname === "/api/draft")
+  }
+  if (url.pathname === "/api/draft") {
     return Response.json({ error: "Not found" }, { status: 404 });
+  }
   return Response.json({});
 };
 
@@ -141,7 +147,9 @@ const versionedPlan = {
 const versionedFetch: typeof fetch = async (input) => {
   const rawUrl = input instanceof Request ? input.url : String(input);
   const url = new URL(rawUrl, "http://localhost");
-  if (url.pathname === "/api/plan") return Response.json(versionedPlan);
+  if (url.pathname === "/api/plan") {
+    return Response.json(versionedPlan);
+  }
   if (
     url.pathname === "/api/doc" &&
     url.searchParams.get("path") === htmlAnnotatePlan.filePath
@@ -155,7 +163,7 @@ const versionedFetch: typeof fetch = async (input) => {
       versionInfo: versionedPlan.versionInfo,
     });
   }
-  return annotateFetch(input);
+  return await annotateFetch(input);
 };
 
 // A folder annotate session that happens to be rendering an HTML document.
@@ -170,13 +178,15 @@ const folderAnnotatePlan = {
 const folderFetch: typeof fetch = async (input) => {
   const rawUrl = input instanceof Request ? input.url : String(input);
   const url = new URL(rawUrl, "http://localhost");
-  if (url.pathname === "/api/plan") return Response.json(folderAnnotatePlan);
-  return annotateFetch(input);
+  if (url.pathname === "/api/plan") {
+    return Response.json(folderAnnotatePlan);
+  }
+  return await annotateFetch(input);
 };
 
 function diffToggle(): HTMLButtonElement | undefined {
-  return Array.from(document.querySelectorAll("button")).find((button) =>
-    /changes vs previous version/.test(button.title)
+  return [...document.querySelectorAll("button")].find((button) =>
+    button.title.includes("changes vs previous version")
   );
 }
 
@@ -185,7 +195,7 @@ function refreshButton(): HTMLButtonElement | null {
 }
 
 function findButtonByText(label: string): HTMLButtonElement | undefined {
-  return Array.from(document.querySelectorAll("button")).find(
+  return [...document.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === label
   );
 }
@@ -223,9 +233,9 @@ async function mountHtmlAnnotate(
   globalThis.fetch = fetchImpl;
   // SAFETY: the App only uses EventSource's constructor, handlers, and close;
   // this test double implements those browser-facing members without I/O.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
@@ -233,10 +243,11 @@ async function mountHtmlAnnotate(
   for (let attempt = 0; attempt < 20 && !penToggle(); attempt += 1) {
     await settle();
   }
-  if (!penToggle())
+  if (!penToggle()) {
     throw new Error(
       "HTML surface did not finish mounting (pen toggle missing)"
     );
+  }
 }
 
 function armedRing(): HTMLElement | null {
@@ -250,9 +261,9 @@ async function mountCompactHtmlAnnotate(
 ): Promise<void> {
   globalThis.fetch = fetchImpl;
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
@@ -260,28 +271,35 @@ async function mountCompactHtmlAnnotate(
   for (let attempt = 0; attempt < 20 && !armedRing(); attempt += 1) {
     await settle();
   }
-  if (!armedRing())
+  if (!armedRing()) {
     throw new Error(
       "compact HTML surface did not finish mounting (armed ring missing)"
     );
+  }
 }
 
 async function openOptionsMenu(): Promise<void> {
   const trigger = document.querySelector<HTMLButtonElement>(
     'button[aria-label="Options"]'
   );
-  if (!trigger) throw new Error("Options menu trigger missing");
-  await act(async () => trigger.click());
+  if (!trigger) {
+    throw new Error("Options menu trigger missing");
+  }
+  await act(async () => {
+    trigger.click();
+  });
 }
 
 function findMenuItem(label: string): HTMLButtonElement | undefined {
-  return Array.from(document.querySelectorAll("button")).find((button) =>
+  return [...document.querySelectorAll("button")].find((button) =>
     button.textContent?.includes(label)
   );
 }
 
 async function unmountHtmlAnnotate(): Promise<void> {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -294,7 +312,9 @@ afterEach(async () => {
   memory.clear();
   resetStorageBackend();
   if (hasDom) {
-    if (originalMatchMedia) window.matchMedia = originalMatchMedia;
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    }
     document.body.replaceChildren();
   }
 });
@@ -322,14 +342,20 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
     await mountHtmlAnnotate();
 
     const toggle = toolsToggle();
-    if (!toggle) throw new Error("tools toggle missing");
-    await act(async () => toggle.click());
+    if (!toggle) {
+      throw new Error("tools toggle missing");
+    }
+    await act(async () => {
+      toggle.click();
+    });
 
     expect(sidebarTabs()).not.toBeNull();
     expect(floatingCluster()).not.toBeNull();
     expect(toolsToggle()!.getAttribute("aria-pressed")).toBe("false");
 
-    await act(async () => toolsToggle()!.click());
+    await act(async () => {
+      toolsToggle()!.click();
+    });
     expect(sidebarTabs()).toBeNull();
     expect(floatingCluster()).toBeNull();
     // No leftover pill/expander: the toggle in the header is the only way back.
@@ -376,14 +402,16 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
     const toggle = toolsToggle();
     expect(toggle).not.toBeNull();
     expect(toggle!.getAttribute("aria-pressed")).toBe("true");
-    await act(async () => toggle!.click());
+    await act(async () => {
+      toggle!.click();
+    });
     expect(sidebarTabs()).not.toBeNull();
   });
 
   test("compact touch layout: the hidden-by-default tools are undoable through the Options menu 'Show tools' action", async () => {
     setStorageBackend(memoryBackend);
     seedAnnouncementsSeen();
-    window.matchMedia = coarseMatchMedia as typeof window.matchMedia;
+    window.matchMedia = coarseMatchMedia;
     await mountCompactHtmlAnnotate();
 
     // Hidden applies on compact too (desktop parity), but compact is not
@@ -394,16 +422,19 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
 
     await openOptionsMenu();
     const show = findMenuItem("Show tools");
-    if (!show)
+    if (!show) {
       throw new Error('compact menu is missing the "Show tools" action');
-    await act(async () => show.click());
+    }
+    await act(async () => {
+      show.click();
+    });
     expect(floatingCluster()).not.toBeNull();
   });
 
   test("compact touch layout: annotate mode is disarmable through the Options menu (no pen, no keyboard needed)", async () => {
     setStorageBackend(memoryBackend);
     seedAnnouncementsSeen();
-    window.matchMedia = coarseMatchMedia as typeof window.matchMedia;
+    window.matchMedia = coarseMatchMedia;
     await mountCompactHtmlAnnotate();
 
     // Armed by default, and the desktop pen is absent on compact — without
@@ -413,26 +444,32 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
 
     await openOptionsMenu();
     const interact = findMenuItem("Interact with page");
-    if (!interact)
+    if (!interact) {
       throw new Error(
         'compact menu is missing the "Interact with page" action'
       );
-    await act(async () => interact.click());
+    }
+    await act(async () => {
+      interact.click();
+    });
     expect(armedRing()).toBeNull();
 
     // And back: the same slot re-arms.
     await openOptionsMenu();
     const annotate = findMenuItem("Annotate page");
-    if (!annotate)
+    if (!annotate) {
       throw new Error('compact menu is missing the "Annotate page" action');
-    await act(async () => annotate.click());
+    }
+    await act(async () => {
+      annotate.click();
+    });
     expect(armedRing()).not.toBeNull();
   });
 
   test("compact touch layout: Refresh from disk is offered through the Options menu (the header refresh is absent)", async () => {
     setStorageBackend(memoryBackend);
     seedAnnouncementsSeen();
-    window.matchMedia = coarseMatchMedia as typeof window.matchMedia;
+    window.matchMedia = coarseMatchMedia;
     await mountCompactHtmlAnnotate(versionedFetch);
 
     // The desktop-only header refresh is not rendered on compact, so the
@@ -441,10 +478,13 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
 
     await openOptionsMenu();
     const refresh = findMenuItem("Refresh from disk");
-    if (!refresh)
+    if (!refresh) {
       throw new Error('compact menu is missing the "Refresh from disk" action');
+    }
     expect(refresh.disabled).toBe(false);
-    await act(async () => refresh.click());
+    await act(async () => {
+      refresh.click();
+    });
     for (
       let attempt = 0;
       attempt < 20 && !document.querySelector('iframe[srcdoc*="edited"]');
@@ -471,7 +511,9 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
     setStorageBackend({
       getItem: (key) => memory.get(key) ?? null,
       setItem: (key, value) => {
-        if (key === "plannotator-html-chrome") chromeWrites.push(value);
+        if (key === "plannotator-html-chrome") {
+          chromeWrites.push(value);
+        }
         memory.set(key, value);
       },
       removeItem: (key) => void memory.delete(key),
@@ -574,12 +616,18 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
 
     // Enter the diff view, then refresh: the view returns to normal mode and
     // the toggle is still there (it used to disappear for the session).
-    await act(async () => diffToggle()!.click());
+    await act(async () => {
+      diffToggle()!.click();
+    });
     expect(diffToggle()!.title).toBe("Hide changes vs previous version");
 
     const refresh = refreshButton();
-    if (!refresh) throw new Error("refresh button missing");
-    await act(async () => refresh.click());
+    if (!refresh) {
+      throw new Error("refresh button missing");
+    }
+    await act(async () => {
+      refresh.click();
+    });
     for (
       let attempt = 0;
       attempt < 20 &&
@@ -592,7 +640,9 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
     expect(diffToggle()).not.toBeUndefined();
     expect(diffToggle()!.title).toBe("Show changes vs previous version");
     // And the recomputed diff is what a second toggle renders.
-    await act(async () => diffToggle()!.click());
+    await act(async () => {
+      diffToggle()!.click();
+    });
     await settle();
     const frame = document.querySelector<HTMLIFrameElement>("iframe[srcdoc]");
     expect(frame?.getAttribute("srcdoc")).toContain("<ins>, edited</ins>");
@@ -630,7 +680,7 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
           globalAttachments: [],
         });
       }
-      return versionedFetch(input);
+      return await versionedFetch(input);
     };
     await mountHtmlAnnotate(draftedFetch);
     await settle();
@@ -643,15 +693,23 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
       await settle();
     }
     const restore = findButtonByText("Restore");
-    if (!restore) throw new Error("draft restore dialog missing");
-    await act(async () => restore.click());
+    if (!restore) {
+      throw new Error("draft restore dialog missing");
+    }
+    await act(async () => {
+      restore.click();
+    });
     await settle();
     // The chip lives on the panel card; the HTML surface opens with the
     // panel collapsed, so open it.
     const showPanel = document.querySelector<HTMLButtonElement>(
       'button[title="Show annotations"]'
     );
-    if (showPanel) await act(async () => showPanel.click());
+    if (showPanel) {
+      await act(async () => {
+        showPanel.click();
+      });
+    }
     await settle();
     expect(document.querySelector('[data-annotation-id="X"]')).not.toBeNull();
     const chip = () => document.querySelector("[data-annotation-unanchored]");
@@ -659,7 +717,9 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
       document.querySelector<HTMLIFrameElement>("iframe[srcdoc]");
     const report = async (ids: string[]) => {
       const iframe = frame();
-      if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
+      if (!iframe?.contentWindow) {
+        throw new Error("HTML iframe missing");
+      }
       await act(async () => {
         window.dispatchEvent(
           new MessageEvent("message", {
@@ -671,8 +731,12 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
     };
     const refresh = async () => {
       const button = refreshButton();
-      if (!button) throw new Error("refresh button missing");
-      await act(async () => button.click());
+      if (!button) {
+        throw new Error("refresh button missing");
+      }
+      await act(async () => {
+        button.click();
+      });
       for (
         let attempt = 0;
         attempt < 20 &&
@@ -743,7 +807,9 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
     const pressInFrame = async () => {
       const iframe =
         document.querySelector<HTMLIFrameElement>("iframe[srcdoc]");
-      if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
+      if (!iframe?.contentWindow) {
+        throw new Error("HTML iframe missing");
+      }
       await act(async () => {
         window.dispatchEvent(
           new MessageEvent("message", {
@@ -770,13 +836,19 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
     await mountHtmlAnnotate();
 
     const pen = penToggle();
-    if (!pen) throw new Error("pen toggle missing");
+    if (!pen) {
+      throw new Error("pen toggle missing");
+    }
     expect(pen.getAttribute("aria-pressed")).toBe("true");
 
-    await act(async () => pen.click());
+    await act(async () => {
+      pen.click();
+    });
     expect(penToggle()!.getAttribute("aria-pressed")).toBe("false");
 
-    await act(async () => penToggle()!.click());
+    await act(async () => {
+      penToggle()!.click();
+    });
     expect(penToggle()!.getAttribute("aria-pressed")).toBe("true");
   });
 });
@@ -784,7 +856,9 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
 describe.if(hasDom)("HTML chrome in a folder annotate session", () => {
   function persistedChrome(): Record<string, unknown> {
     const raw = memory.get("plannotator-html-chrome");
-    if (!raw) throw new Error("no persisted chrome record");
+    if (!raw) {
+      throw new Error("no persisted chrome record");
+    }
     const { toolsHidden, sidebarOpen, panelOpen } = JSON.parse(raw) as Record<
       string,
       unknown
@@ -829,7 +903,9 @@ describe.if(hasDom)("HTML chrome in a folder annotate session", () => {
     await mountHtmlAnnotate(folderFetch);
     await settle();
 
-    await act(async () => toolsToggle()!.click());
+    await act(async () => {
+      toolsToggle()!.click();
+    });
     await settle();
 
     // The eye's own half is recorded; the two halves the folder file browser
@@ -863,15 +939,20 @@ describe.if(hasDom)("HTML chrome in a folder annotate session", () => {
     await settle();
 
     const commentButton = findButtonByText("Comment");
-    if (!commentButton)
+    if (!commentButton) {
       throw new Error("the floating cluster did not render its Comment button");
-    await act(async () => commentButton.click());
+    }
+    await act(async () => {
+      commentButton.click();
+    });
     await settle();
 
     const input = document.querySelector<HTMLTextAreaElement>(
       '[data-comment-popover="true"] textarea'
     );
-    if (!input) throw new Error("the global comment composer did not open");
+    if (!input) {
+      throw new Error("the global comment composer did not open");
+    }
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(
         HTMLTextAreaElement.prototype,
@@ -881,9 +962,12 @@ describe.if(hasDom)("HTML chrome in a folder annotate session", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     const submit = findButtonByText("Add");
-    if (!submit)
+    if (!submit) {
       throw new Error("the global comment composer has no submit control");
-    await act(async () => submit.click());
+    }
+    await act(async () => {
+      submit.click();
+    });
     await settle();
 
     expect(persistedChrome()).toEqual({

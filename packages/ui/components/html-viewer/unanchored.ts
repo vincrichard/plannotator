@@ -1,4 +1,5 @@
-import { AnnotationType, type Annotation } from "../../types";
+import { AnnotationType } from "../../types";
+import type { Annotation } from "../../types";
 
 /**
  * A page-anchored row the viewer can never post to the bridge: nothing to
@@ -7,9 +8,15 @@ import { AnnotationType, type Annotation } from "../../types";
  * GLOBAL_COMMENT has no page location by design and is not "unanchored".
  */
 export function isTextlessPageAnnotation(annotation: Annotation): boolean {
-  if (annotation.type === AnnotationType.GLOBAL_COMMENT) return false;
-  if (annotation.originalText) return false;
-  if (annotation.htmlAnchor) return false;
+  if (annotation.type === AnnotationType.GLOBAL_COMMENT) {
+    return false;
+  }
+  if (annotation.originalText) {
+    return false;
+  }
+  if (annotation.htmlAnchor) {
+    return false;
+  }
   return !(annotation.htmlAdditionalTargets ?? []).some(
     (target) => !!target.anchor
   );
@@ -36,14 +43,20 @@ export function mergeUnanchoredIds(input: {
   createdIds: ReadonlySet<string>;
 }): string[] {
   const known = new Set<string>();
-  for (const annotation of input.annotations) known.add(annotation.id);
+  for (const annotation of input.annotations) {
+    known.add(annotation.id);
+  }
   const out = new Set<string>();
   for (const id of input.bridgeIds) {
-    if (input.createdIds.has(id) && !known.has(id)) continue;
+    if (input.createdIds.has(id) && !known.has(id)) {
+      continue;
+    }
     out.add(id);
   }
   for (const annotation of input.annotations) {
-    if (isTextlessPageAnnotation(annotation)) out.add(annotation.id);
+    if (isTextlessPageAnnotation(annotation)) {
+      out.add(annotation.id);
+    }
   }
   return [...out].sort();
 }

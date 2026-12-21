@@ -25,7 +25,9 @@ function ipcRegistryPath(): string {
 const NOOP_BROWSER_VALUES = new Set(["true", "false", "none", ":", "0", "1"]);
 
 export function isNoOpBrowserSentinel(value: string | undefined): boolean {
-  if (!value) return false;
+  if (!value) {
+    return false;
+  }
   return NOOP_BROWSER_VALUES.has(value.trim().toLowerCase());
 }
 
@@ -48,7 +50,9 @@ export async function tryVscodeIpc(url: string): Promise<boolean> {
         bestPort = port;
       }
     }
-    if (!bestPort) return false;
+    if (!bestPort) {
+      return false;
+    }
     const ipcUrl = new URL("/open", `http://127.0.0.1:${bestPort}`);
     ipcUrl.searchParams.set("url", url);
     const resp = await fetch(ipcUrl.toString());
@@ -105,7 +109,9 @@ function isWindowsBrowserTarget(value: string): boolean {
  * cmd.exe under WSL instead (a .exe, C:\\..., /mnt/<drive>) (#1472).
  */
 export function resolvePosixBrowserTarget(value: string): string | null {
-  if (isWindowsBrowserTarget(value)) return null;
+  if (isWindowsBrowserTarget(value)) {
+    return null;
+  }
   if (
     value.startsWith("/") ||
     value.startsWith("./") ||
@@ -114,11 +120,15 @@ export function resolvePosixBrowserTarget(value: string): string | null {
     return value;
   }
   for (const entry of (process.env.PATH ?? "").split(path.delimiter)) {
-    if (!entry) continue;
+    if (!entry) {
+      continue;
+    }
     try {
       const candidate = path.join(entry, value);
       const stat = fs.statSync(candidate);
-      if (stat.isFile() && (stat.mode & 0o111) !== 0) return candidate;
+      if (stat.isFile() && (stat.mode & 0o111) !== 0) {
+        return candidate;
+      }
     } catch {
       // Not an executable on this PATH entry.
     }
@@ -145,7 +155,9 @@ export function isPosixBrowserTarget(value: string): boolean {
  * Fails silently if browser can't be opened
  */
 export function shouldTryRemoteBrowserFallback(isRemote: boolean): boolean {
-  if (!isRemote) return false;
+  if (!isRemote) {
+    return false;
+  }
   const plannotatorBrowser = process.env.PLANNOTATOR_BROWSER;
   const browser = process.env.BROWSER;
   // Treat headless sentinels (e.g. BROWSER=true from Claude Code's agent view)
@@ -178,7 +190,9 @@ function buildGlimpseHtml(url: string): string {
 
 async function openGlimpse(url: string): Promise<boolean> {
   const glimpseCli = Bun.which("glimpseui");
-  if (!glimpseCli) return false;
+  if (!glimpseCli) {
+    return false;
+  }
 
   const args = [
     "--width",
@@ -215,9 +229,13 @@ async function openGlimpse(url: string): Promise<boolean> {
     let settled = false;
     let successTimer: ReturnType<typeof setTimeout> | undefined;
     const finish = (opened: boolean) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
-      if (successTimer) clearTimeout(successTimer);
+      if (successTimer) {
+        clearTimeout(successTimer);
+      }
       resolve(opened);
     };
 
@@ -230,9 +248,15 @@ async function openGlimpse(url: string): Promise<boolean> {
       finish(true);
     }, 750);
 
-    child.once("error", () => finish(false));
-    child.once("exit", () => finish(false));
-    child.stdin.once("error", () => finish(false));
+    child.once("error", () => {
+      finish(false);
+    });
+    child.once("exit", () => {
+      finish(false);
+    });
+    child.stdin.once("error", () => {
+      finish(false);
+    });
     child.stdin.end(html);
   });
 }
@@ -271,7 +295,7 @@ export async function openBrowser(
       }
     }
 
-    const platform = process.platform;
+    const { platform } = process;
     const wsl = await isWSL();
     // Under WSL a Linux executable must run directly; cmd.exe only wins for
     // Windows targets (a .exe, a C:\ path, a /mnt/<drive> path). Spawning the
@@ -322,6 +346,6 @@ export async function openBrowser(
       );
     }
     // Shell-based open failed — try VS Code IPC registry as fallback
-    return tryVscodeIpc(url);
+    return await tryVscodeIpc(url);
   }
 }

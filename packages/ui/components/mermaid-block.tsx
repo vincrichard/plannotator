@@ -4,7 +4,8 @@ import {
   MERMAID_CONFIG,
   __setMermaidRuntimeLoaderForTests,
 } from "../utils/mermaid";
-import { DiagramBlock, type DiagramBlockProps } from "./diagram-block";
+import { DiagramBlock } from "./diagram-block";
+import type { DiagramBlockProps } from "./diagram-block";
 
 // Re-exported: the config pin test and the lazy-retry test import them from here.
 export { MERMAID_CONFIG, __setMermaidRuntimeLoaderForTests };

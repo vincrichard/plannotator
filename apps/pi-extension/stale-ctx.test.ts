@@ -26,8 +26,9 @@ function makeTempDir(): string {
 }
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function sleep(ms: number): Promise<void> {
@@ -47,7 +48,7 @@ function createHarness(cwd: string) {
   >();
   const handlers = new Map<
     string,
-    Array<(event: unknown, ctx: unknown) => unknown>
+    ((event: unknown, ctx: unknown) => unknown)[]
   >();
   const sentUserMessages: string[] = [];
   const state = {
@@ -58,19 +59,21 @@ function createHarness(cwd: string) {
   let idle = false;
 
   const assertActive = (): void => {
-    if (stale) throw new Error(STALE_MESSAGE);
+    if (stale) {
+      throw new Error(STALE_MESSAGE);
+    }
   };
 
   const pi = {
-    events: { on: () => undefined, emit: () => undefined },
+    events: { on: () => {}, emit: () => {} },
     on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => {
       const list = handlers.get(event) ?? [];
       list.push(handler);
       handlers.set(event, list);
     },
-    registerFlag: () => undefined,
-    registerShortcut: () => undefined,
-    registerCommand: () => undefined,
+    registerFlag: () => {},
+    registerShortcut: () => {},
+    registerCommand: () => {},
     registerTool: (tool: {
       name: string;
       execute: (...args: unknown[]) => Promise<unknown>;
@@ -85,10 +88,10 @@ function createHarness(cwd: string) {
       state.activeTools = [...next];
     },
     getThinkingLevel: () => state.thinkingLevel,
-    setThinkingLevel: () => undefined,
+    setThinkingLevel: () => {},
     setModel: async () => true,
-    appendEntry: () => undefined,
-    sendMessage: () => undefined,
+    appendEntry: () => {},
+    sendMessage: () => {},
     sendUserMessage: (content: string) => {
       assertActive();
       sentUserMessages.push(content);
@@ -119,12 +122,12 @@ function createHarness(cwd: string) {
       getEntries: () => [],
       getSessionId: () => "test-session",
       getSessionFile: () => "session.json",
-      getSessionName: () => undefined,
+      getSessionName: () => {},
     },
     ui: {
-      notify: () => undefined,
-      setStatus: () => undefined,
-      setWidget: () => undefined,
+      notify: () => {},
+      setStatus: () => {},
+      setWidget: () => {},
       theme: {
         fg: (_color: string, text: string) => text,
         strikethrough: (text: string) => text,

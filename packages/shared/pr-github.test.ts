@@ -5,11 +5,8 @@ import {
   parseDiffFilePathLines,
   parseDiffMetadataPathLines,
 } from "./diff-paths";
-import {
-  fetchGhPR,
-  reconstructGhPatch,
-  type GitHubFileEntry,
-} from "./pr-github";
+import { fetchGhPR, reconstructGhPatch } from "./pr-github";
+import type { GitHubFileEntry } from "./pr-github";
 import type { PRRuntime } from "./pr-types";
 
 const REF = {

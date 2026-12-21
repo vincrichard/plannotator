@@ -45,10 +45,10 @@ function startTestBunServer(port: number): ReturnType<typeof Bun.serve> {
 
 afterEach(() => {
   for (const key of envKeys) {
-    if (savedEnv[key] !== undefined) {
-      process.env[key] = savedEnv[key];
-    } else {
+    if (savedEnv[key] === undefined) {
       delete process.env[key];
+    } else {
+      process.env[key] = savedEnv[key];
     }
   }
 });
@@ -129,7 +129,7 @@ describe("getServerPort", () => {
   test("PLANNOTATOR_PORT unset preserves the 19432 remote default", () => {
     clearEnv();
     process.env.PLANNOTATOR_REMOTE = "1";
-    expect(getServerPort()).toBe(19432);
+    expect(getServerPort()).toBe(19_432);
   });
 
   test("returns 0 when PLANNOTATOR_REMOTE=false overrides SSH", () => {
@@ -155,8 +155,8 @@ describe("getServerPort", () => {
   test("expands an inclusive port range", () => {
     clearEnv();
     process.env.PLANNOTATOR_PORT = "19432-19435";
-    expect(getServerPorts()).toEqual([19432, 19433, 19434, 19435]);
-    expect(getServerPort()).toBe(19432);
+    expect(getServerPorts()).toEqual([19_432, 19_433, 19_434, 19_435]);
+    expect(getServerPort()).toBe(19_432);
   });
 
   test("ignores reversed port ranges", () => {
@@ -194,7 +194,7 @@ describe("getServerPort", () => {
     clearEnv();
     process.env.PLANNOTATOR_REMOTE = "1";
     process.env.PLANNOTATOR_PORT = "19432-19435garbage";
-    expect(getServerPorts()).toEqual([19432]);
+    expect(getServerPorts()).toEqual([19_432]);
   });
 
   test("ignores out-of-range port", () => {
@@ -291,7 +291,7 @@ describe("PortInUseError", () => {
     try {
       const error = await startBunServerOnAvailablePort(
         startTestBunServer
-      ).catch((e: unknown) => e);
+      ).catch((error_: unknown) => error_);
       expect(error).toBeInstanceOf(PortInUseError);
       expect((error as PortInUseError).cliMessage).toContain(
         `port ${start} (PLANNOTATOR_PORT) is already in use`
@@ -305,7 +305,7 @@ describe("PortInUseError", () => {
   test("the remote-mode default port names why it is fixed and how to move off it", () => {
     const message = new PortInUseError(
       "Port 19432 in use after 5 retries",
-      19432,
+      19_432,
       null,
       false
     ).cliMessage;
@@ -345,7 +345,7 @@ describe("buildAdvertisedUrl", () => {
     // An empty (but set) env var suppresses any urlHost in the developer's
     // real config.json, isolating the default path.
     process.env.PLANNOTATOR_URL_HOST = "";
-    expect(buildAdvertisedUrl(19432)).toBe("http://localhost:19432");
+    expect(buildAdvertisedUrl(19_432)).toBe("http://localhost:19432");
   });
 
   test("a local session ignores the override and advertises localhost", () => {
@@ -358,7 +358,7 @@ describe("buildAdvertisedUrl", () => {
     clearEnv();
     process.env.PLANNOTATOR_REMOTE = "1";
     process.env.PLANNOTATOR_URL_HOST = "my-machine.tailnet.ts.net";
-    expect(buildAdvertisedUrl(19432)).toBe(
+    expect(buildAdvertisedUrl(19_432)).toBe(
       "http://my-machine.tailnet.ts.net:19432"
     );
   });

@@ -46,10 +46,12 @@ import {
   prepareGitCommand,
   runGitDiff,
   splitPorcelainRename,
-  type DiffType,
-  type GitCommandOptions,
-  type GitCommandResult,
-  type ReviewGitRuntime,
+} from "./review-core";
+import type {
+  DiffType,
+  GitCommandOptions,
+  GitCommandResult,
+  ReviewGitRuntime,
 } from "./review-core";
 
 const unavailableFileMethods = {
@@ -179,14 +181,16 @@ function makeConfigForwardingRuntime(
     ...base,
     async runGit(args: string[], options?: GitCommandOptions) {
       const intercepted = intercept?.(args);
-      if (intercepted) return intercepted;
+      if (intercepted) {
+        return intercepted;
+      }
       const command = prepareGitCommand(args, options, process.env);
       const result = spawnSync("git", command.args, {
         cwd: options?.cwd ?? baseCwd,
         encoding: "utf-8",
         maxBuffer: MAX_REVIEW_FILE_CONTENT_BYTES * 4,
         input: options?.stdin,
-        env: command.env as NodeJS.ProcessEnv | undefined,
+        env: command.env,
       });
       return {
         stdout: result.stdout ?? "",
@@ -226,7 +230,7 @@ describe("review-core", () => {
 
     const command = prepareGitCommand(
       ["ls-remote", "--symref", "origin", "HEAD"],
-      { timeoutMs: 5_000, interaction: "forbid" },
+      { timeoutMs: 5000, interaction: "forbid" },
       environment
     );
 
@@ -258,7 +262,7 @@ describe("review-core", () => {
   test("background Git policy uses plink batch mode on Windows-style SSH setups", () => {
     const command = prepareGitCommand(
       ["ls-remote", "origin", "HEAD"],
-      { timeoutMs: 1_500, interaction: "forbid" },
+      { timeoutMs: 1500, interaction: "forbid" },
       {
         GIT_SSH: "C:\\Program Files\\PuTTY\\plink.exe",
         GIT_SSH_VARIANT: "plink",
@@ -361,7 +365,7 @@ describe("review-core", () => {
     const command = prepareGitCommand(
       ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
       {
-        timeoutMs: 5_000,
+        timeoutMs: 5000,
         interaction: "forbid",
         config: { "core.bigFileThreshold": "1" },
       },
@@ -378,7 +382,7 @@ describe("review-core", () => {
   });
 
   test("remote-default discovery requests bounded noninteractive execution", async () => {
-    const calls: Array<{ args: string[]; options: unknown }> = [];
+    const calls: { args: string[]; options: unknown }[] = [];
     const runtime: ReviewGitRuntime = {
       ...unavailableFileMethods,
       async runGit(args, options) {
@@ -394,7 +398,7 @@ describe("review-core", () => {
     expect(calls).toEqual([
       {
         args: ["ls-remote", "--symref", "origin", "HEAD"],
-        options: { cwd: "/repo", timeoutMs: 5_000, interaction: "forbid" },
+        options: { cwd: "/repo", timeoutMs: 5000, interaction: "forbid" },
       },
     ]);
   });
@@ -562,7 +566,7 @@ describe("review-core", () => {
       "uncommitted",
       "main"
     );
-    expect(direct.patch.length).toBeLessThan(2_000);
+    expect(direct.patch.length).toBeLessThan(2000);
     expect(direct.patch).not.toContain("bbbbbbbbbb");
     expect(direct.patch).toContain("Binary files");
 
@@ -589,7 +593,7 @@ describe("review-core", () => {
     expect(second).not.toBe(first);
     expect(renderedPatches).toHaveLength(2);
     for (const patch of renderedPatches) {
-      expect(patch.length).toBeLessThan(2_000);
+      expect(patch.length).toBeLessThan(2000);
       expect(patch).not.toContain("bbbbbbbbbb");
       expect(patch).not.toContain("cccccccccc");
     }
@@ -607,7 +611,7 @@ describe("review-core", () => {
 
     writeFileSync(join(repoDir, "tracked.txt"), `${atLimitText}y`, "utf-8");
     const overLimit = await runGitDiff(runtime, "uncommitted", "main");
-    expect(overLimit.patch.length).toBeLessThan(2_000);
+    expect(overLimit.patch.length).toBeLessThan(2000);
     expect(overLimit.patch).not.toContain("yyyyyyyyyy");
     expect(isBinaryPatchFile(overLimit.patch, "tracked.txt")).toBe(true);
   }, 20_000);
@@ -620,7 +624,7 @@ describe("review-core", () => {
       ...baseRuntime,
       async runGit(args, options) {
         gitCalls.push(args);
-        return baseRuntime.runGit(args, options);
+        return await baseRuntime.runGit(args, options);
       },
     };
     const modified = "modify [*]?.txt";
@@ -663,7 +667,7 @@ describe("review-core", () => {
 
     const changed = await runGitDiff(runtime, "staged", "main");
 
-    expect(changed.patch.length).toBeLessThan(8_000);
+    expect(changed.patch.length).toBeLessThan(8000);
     expect(changed.patch).toContain("Binary files");
     expect(changed.patch).not.toContain("mmmmmmmmmm");
     expect(changed.patch).not.toContain("nnnnnnnnnn");
@@ -681,7 +685,7 @@ describe("review-core", () => {
     git(repoDir, ["mv", renamedFrom, renamedTo]);
     git(repoDir, ["add", "."]);
     const renamed = await runGitDiff(runtime, "staged", "main");
-    expect(renamed.patch.length).toBeLessThan(2_000);
+    expect(renamed.patch.length).toBeLessThan(2000);
     expect(renamed.patch).not.toContain("Binary files");
     expect(listPatchFiles(renamed.patch).map((file) => file.path)).toContain(
       renamedTo
@@ -818,7 +822,7 @@ describe("review-core", () => {
     expect(result.patch).toContain("+rendered:small after");
     expect(result.patch).toContain("Binary files");
     expect(result.patch).not.toContain("bbbbbbbbbb");
-    expect(result.patch.length).toBeLessThan(4_000);
+    expect(result.patch.length).toBeLessThan(4000);
   }, 20_000);
 
   test("does not mark unchanged oversized rename or mode-only stubs as binary", async () => {
@@ -844,8 +848,7 @@ describe("review-core", () => {
           args[0] === "cat-file" &&
           args.some((arg) => arg.startsWith("--batch-check"))
         ) {
-          const input =
-            (options as { stdin?: string } | undefined)?.stdin ?? "";
+          const input = options?.stdin ?? "";
           return {
             stdout: input
               .trim()
@@ -856,9 +859,12 @@ describe("review-core", () => {
             exitCode: 0,
           };
         }
-        if (args[0] === "rev-parse")
+        if (args[0] === "rev-parse") {
           return { stdout: "/repo\n", stderr: "", exitCode: 0 };
-        if (args[0] === "diff") return { stdout: "", stderr: "", exitCode: 0 };
+        }
+        if (args[0] === "diff") {
+          return { stdout: "", stderr: "", exitCode: 0 };
+        }
         throw new Error(`Unexpected git command: ${args.join(" ")}`);
       },
       async readTextFile() {
@@ -888,7 +894,7 @@ describe("review-core", () => {
         if (args[0] === "--no-optional-locks" && args[1] === "hash-object") {
           hashObjectCalls++;
         }
-        return baseRuntime.runGit(args, options);
+        return await baseRuntime.runGit(args, options);
       },
     };
 
@@ -940,8 +946,7 @@ describe("review-core", () => {
           args.some((arg) => arg.startsWith("--batch-check"))
         ) {
           batchCalls++;
-          const input =
-            (options as { stdin?: string } | undefined)?.stdin ?? "";
+          const input = options?.stdin ?? "";
           return {
             stdout: input
               .trim()
@@ -955,9 +960,12 @@ describe("review-core", () => {
             exitCode: 0,
           };
         }
-        if (args[0] === "rev-parse")
+        if (args[0] === "rev-parse") {
           return { stdout: "/repo\n", stderr: "", exitCode: 0 };
-        if (args[0] === "diff") return { stdout: "", stderr: "", exitCode: 0 };
+        }
+        if (args[0] === "diff") {
+          return { stdout: "", stderr: "", exitCode: 0 };
+        }
         throw new Error(`Unexpected git command: ${args.join(" ")}`);
       },
       async readTextFile() {
@@ -967,7 +975,7 @@ describe("review-core", () => {
 
     const result = await runGitDiff(runtime, "staged", "main", "/repo");
 
-    expect(result.patch.length).toBeLessThan(8_000);
+    expect(result.patch.length).toBeLessThan(8000);
     expect(batchCalls).toBe(1);
     expect(individualSizeCalls).toBe(0);
   });
@@ -975,7 +983,7 @@ describe("review-core", () => {
   test("a failed size probe renders the diff instead of blanking it with binary stubs", async () => {
     const renderedPatch =
       "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-old\n+new\n";
-    const calls: Array<{ args: string[]; options?: GitCommandOptions }> = [];
+    const calls: { args: string[]; options?: GitCommandOptions }[] = [];
     const runtime: ReviewGitRuntime = {
       ...unavailableFileMethods,
       async runGit(args, options) {
@@ -997,10 +1005,12 @@ describe("review-core", () => {
             exitCode: 128,
           };
         }
-        if (args[0] === "rev-parse")
+        if (args[0] === "rev-parse") {
           return { stdout: "/repo\n", stderr: "", exitCode: 0 };
-        if (args[0] === "diff")
+        }
+        if (args[0] === "diff") {
           return { stdout: renderedPatch, stderr: "", exitCode: 0 };
+        }
         throw new Error(`Unexpected git command: ${args.join(" ")}`);
       },
       async readTextFile() {
@@ -1075,15 +1085,16 @@ describe("review-core", () => {
           args[0] === "cat-file" &&
           args.some((arg) => arg.startsWith("--batch-check"))
         ) {
-          const input =
-            (options as { stdin?: string } | undefined)?.stdin ?? "";
+          const input = options?.stdin ?? "";
           return {
             stdout: input
               .trim()
               .split("\n")
               .filter(Boolean)
               .map((objectId) => {
-                if (objectId === missingNew) return `${objectId} missing`;
+                if (objectId === missingNew) {
+                  return `${objectId} missing`;
+                }
                 if (objectId === hugeNew) {
                   return `${objectId} blob ${MAX_REVIEW_FILE_CONTENT_BYTES + 1}`;
                 }
@@ -1094,8 +1105,9 @@ describe("review-core", () => {
             exitCode: 0,
           };
         }
-        if (args[0] === "rev-parse")
+        if (args[0] === "rev-parse") {
           return { stdout: "/repo\n", stderr: "", exitCode: 0 };
+        }
         if (args[0] === "diff") {
           excludedPaths.push(
             ...args.filter((arg) => arg.startsWith(":(top,exclude,literal)"))
@@ -1143,7 +1155,7 @@ describe("review-core", () => {
     // git's own core.bigFileThreshold stubs the oversized staged blob.
     expect(result.patch).toContain("Binary files");
     expect(result.patch).not.toContain("aaaaaaaaaa");
-    expect(result.patch.length).toBeLessThan(4_000);
+    expect(result.patch.length).toBeLessThan(4000);
   }, 20_000);
 
   test("a failed size probe still excludes oversized working-tree files by stat", async () => {
@@ -1170,7 +1182,7 @@ describe("review-core", () => {
     expect(result.patch).toContain("+after");
     expect(result.patch).toContain("Binary files");
     expect(result.patch).not.toContain("bbbbbbbbbb");
-    expect(result.patch.length).toBeLessThan(4_000);
+    expect(result.patch.length).toBeLessThan(4000);
   }, 20_000);
 
   test("staleness fingerprinting survives a failed size probe and still tracks content", async () => {
@@ -1293,7 +1305,7 @@ describe("review-core", () => {
 
     expect(patch).toContain("Binary files");
     expect(patch).not.toContain("bbbbbbbbbb");
-    expect(patch.length).toBeLessThan(4_000);
+    expect(patch.length).toBeLessThan(4000);
   }, 40_000);
 
   test("synthesizes quoted rename and copy metadata from raw status details", async () => {
@@ -1332,8 +1344,7 @@ describe("review-core", () => {
           args[0] === "cat-file" &&
           args.some((arg) => arg.startsWith("--batch-check"))
         ) {
-          const input =
-            (options as { stdin?: string } | undefined)?.stdin ?? "";
+          const input = options?.stdin ?? "";
           return {
             stdout: input
               .trim()
@@ -1347,9 +1358,12 @@ describe("review-core", () => {
             exitCode: 0,
           };
         }
-        if (args[0] === "rev-parse")
+        if (args[0] === "rev-parse") {
           return { stdout: "/repo\n", stderr: "", exitCode: 0 };
-        if (args[0] === "diff") return { stdout: "", stderr: "", exitCode: 0 };
+        }
+        if (args[0] === "diff") {
+          return { stdout: "", stderr: "", exitCode: 0 };
+        }
         throw new Error(`Unexpected git command: ${args.join(" ")}`);
       },
       async readTextFile() {
@@ -1406,8 +1420,9 @@ describe("review-core", () => {
     const runtime: ReviewGitRuntime = {
       ...baseRuntime,
       async runGit(args, options) {
-        if (!args.includes("--no-index"))
-          return baseRuntime.runGit(args, options);
+        if (!args.includes("--no-index")) {
+          return await baseRuntime.runGit(args, options);
+        }
         active++;
         peak = Math.max(peak, active);
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -1848,7 +1863,7 @@ describe("review-core", () => {
   });
 
   test("file-content expansion uses runtime filesystem capabilities", async () => {
-    const inspectedPaths: Array<[string, string]> = [];
+    const inspectedPaths: [string, string][] = [];
     const readPaths: string[] = [];
     const runtime: ReviewGitRuntime = {
       async runGit(args: string[]) {
@@ -1867,7 +1882,9 @@ describe("review-core", () => {
           : null;
       },
       async getFileInfo(basePath: string | undefined, path: string) {
-        if (!basePath) return null;
+        if (!basePath) {
+          return null;
+        }
         inspectedPaths.push([basePath, path]);
         return {
           path: "/virtual/repo/generated.ts",
@@ -2166,11 +2183,7 @@ describe("commit diff mode", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
 
-    const result = await runGitDiff(
-      runtime,
-      "commit:HEAD~1" as DiffType,
-      "main"
-    );
+    const result = await runGitDiff(runtime, "commit:HEAD~1", "main");
 
     expect(result.patch).toBe("");
     expect(result.error).toBe("Invalid commit ref");

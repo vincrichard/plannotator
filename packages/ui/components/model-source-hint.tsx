@@ -18,8 +18,12 @@ const TOOL_NAME: Record<ModelSourceTool, string> = {
 export function modelSourceToolForProvider(
   providerType: string | null | undefined
 ): ModelSourceTool | null {
-  if (providerType === "claude-agent-sdk") return "claude";
-  if (providerType === "codex-sdk") return "codex";
+  if (providerType === "claude-agent-sdk") {
+    return "claude";
+  }
+  if (providerType === "codex-sdk") {
+    return "codex";
+  }
   return null;
 }
 
@@ -31,12 +35,16 @@ export function modelSourceHint(
   tool: ModelSourceTool | null | undefined,
   info: ModelSourceInfo | null | undefined
 ): string | null {
-  if (!tool || !info?.toolVersion) return null;
+  if (!tool || !info?.toolVersion) {
+    return null;
+  }
   const name = TOOL_NAME[tool];
-  if (info.modelsSource === "discovered")
+  if (info.modelsSource === "discovered") {
     return `From your installed ${name} ${info.toolVersion}`;
-  if (info.modelsSource === "fallback")
+  }
+  if (info.modelsSource === "fallback") {
     return `Using the built-in list — update or sign in to ${name} to see its latest models`;
+  }
   return null;
 }
 
@@ -47,7 +55,9 @@ export const ModelSourceHint: React.FC<{
   className?: string;
 }> = ({ tool, info, className }) => {
   const text = modelSourceHint(tool, info);
-  if (!text) return null;
+  if (!text) {
+    return null;
+  }
   return (
     <p data-model-source-hint={info?.modelsSource} className={className}>
       {text}

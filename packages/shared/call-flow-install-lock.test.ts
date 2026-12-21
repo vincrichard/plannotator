@@ -14,7 +14,9 @@ import { withCallFlowInstallLock } from "./call-flow-install-lock";
 let testDir: string | undefined;
 
 afterEach(() => {
-  if (testDir) rmSync(testDir, { recursive: true, force: true });
+  if (testDir) {
+    rmSync(testDir, { recursive: true, force: true });
+  }
   testDir = undefined;
 });
 
@@ -43,14 +45,14 @@ describe("withCallFlowInstallLock", () => {
         await firstCanFinish;
         order.push("first-exit");
       },
-      { lockPath: path, pollIntervalMs: 1, waitTimeoutMs: 1_000 }
+      { lockPath: path, pollIntervalMs: 1, waitTimeoutMs: 1000 }
     );
     await firstDidEnter;
     const second = withCallFlowInstallLock(
       async () => {
         order.push("second-enter");
       },
-      { lockPath: path, pollIntervalMs: 1, waitTimeoutMs: 1_000 }
+      { lockPath: path, pollIntervalMs: 1, waitTimeoutMs: 1000 }
     );
 
     await Bun.sleep(10);
@@ -63,7 +65,7 @@ describe("withCallFlowInstallLock", () => {
   test("recovers a stale lease left by a crashed server", async () => {
     const path = lockPath();
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, "dead-process", "utf8");
+    writeFileSync(path, "dead-process", "utf-8");
     const old = new Date(Date.now() - 60_000);
     utimesSync(path, old, old);
 
@@ -74,7 +76,7 @@ describe("withCallFlowInstallLock", () => {
       },
       {
         lockPath: path,
-        staleAfterMs: 1_000,
+        staleAfterMs: 1000,
         waitTimeoutMs: 100,
         pollIntervalMs: 1,
       }
@@ -85,7 +87,7 @@ describe("withCallFlowInstallLock", () => {
   test("does not break a fresh lease", async () => {
     const path = lockPath();
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, "live-process", "utf8");
+    writeFileSync(path, "live-process", "utf-8");
 
     await expect(
       withCallFlowInstallLock(async () => {}, {

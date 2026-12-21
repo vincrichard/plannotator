@@ -22,7 +22,7 @@ import { runtime } from "./git";
 /** How long a resolved remote counts as fresh before a read refreshes it in the background. */
 export const INBOX_REPO_TTL_MS = 5 * 60_000;
 /** One `git remote get-url origin` never runs longer than this. */
-export const INBOX_REPO_GIT_TIMEOUT_MS = 3_000;
+export const INBOX_REPO_GIT_TIMEOUT_MS = 3000;
 /** At most this many `git remote get-url` run at once. */
 export const INBOX_REPO_MAX_CONCURRENT = 4;
 
@@ -39,10 +39,14 @@ export async function readInboxProjectRepo(
       timeoutMs,
       interaction: "forbid",
     });
-    if (result.exitCode !== 0) return null;
+    if (result.exitCode !== 0) {
+      return null;
+    }
     const url = result.stdout.trim();
     const display = parseRemoteUrl(url);
-    if (!display) return null;
+    if (!display) {
+      return null;
+    }
     return { display, host: parseRemoteHost(url) };
   } catch {
     return null;
@@ -83,21 +87,28 @@ export function createInboxRepoCache(
   /** Run one read once a slot is free (an Inbox start with hundreds of projects never forks hundreds of gits). */
   const limited = async (root: string): Promise<InboxProjectRepo | null> => {
     // A finished read hands its slot straight to the next waiter, so the count never overshoots.
-    if (running >= maxConcurrent)
+    if (running >= maxConcurrent) {
       await new Promise<void>((resolve) => waiting.push(resolve));
-    else running++;
+    } else {
+      running++;
+    }
     try {
       return await read(root);
     } finally {
       const next = waiting.shift();
-      if (next) next();
-      else running--;
+      if (next) {
+        next();
+      } else {
+        running--;
+      }
     }
   };
 
   const refresh = (root: string): Promise<InboxProjectRepo | null> => {
     const inFlight = pending.get(root);
-    if (inFlight) return inFlight;
+    if (inFlight) {
+      return inFlight;
+    }
     const job = limited(root)
       .catch(() => null)
       .then((repo) => {
@@ -112,7 +123,9 @@ export function createInboxRepoCache(
   return {
     get(root) {
       const entry = entries.get(root);
-      if (!entry || now() - entry.at >= ttlMs) void refresh(root);
+      if (!entry || now() - entry.at >= ttlMs) {
+        void refresh(root);
+      }
       return entry?.repo ?? null;
     },
     refresh,

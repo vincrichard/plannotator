@@ -42,8 +42,10 @@ export function isReviewDiffPanelId(panelId: string): boolean {
 }
 
 export function getReviewDiffPanelFilePath(params: unknown): string | null {
-  if (!params || typeof params !== "object") return null;
-  const filePath = (params as { filePath?: unknown }).filePath;
+  if (!params || typeof params !== "object") {
+    return null;
+  }
+  const { filePath } = params as { filePath?: unknown };
   return typeof filePath === "string" ? filePath : null;
 }
 

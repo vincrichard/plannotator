@@ -16,12 +16,12 @@ type Handler = (
   context: ReturnType<typeof createContext>
 ) => unknown;
 
-type SessionEntry = {
+interface SessionEntry {
   type: string;
   customType?: string;
   data?: unknown;
-  message?: { role: string; content: Array<{ type: string; text: string }> };
-};
+  message?: { role: string; content: { type: string; text: string }[] };
+}
 
 type PromptResult =
   | {
@@ -35,12 +35,12 @@ type PromptResult =
     }
   | undefined;
 
-type ContextMessage = {
+interface ContextMessage {
   role?: string;
   customType?: string;
   content?: unknown;
   details?: { phase?: string };
-};
+}
 
 const tempDirs: string[] = [];
 const originalHome = process.env.HOME;
@@ -99,29 +99,28 @@ function createContext(
   } = {}
 ) {
   const entries = options.entries ?? [];
-  const notifications: Array<{ message: string; level: string | undefined }> =
-    [];
+  const notifications: { message: string; level: string | undefined }[] = [];
   return {
     cwd: options.cwd ?? process.cwd(),
     hasUI: false,
     isProjectTrusted: () => options.projectTrusted ?? true,
     isIdle: () => true,
     model: undefined,
-    modelRegistry: { find: () => undefined },
+    modelRegistry: { find: () => {} },
     notifications,
     sessionManager: {
       getBranch: () => entries,
       getEntries: () => entries,
-      getSessionFile: () => undefined,
+      getSessionFile: () => {},
       getSessionId: () => "test-session",
-      getSessionName: () => undefined,
+      getSessionName: () => {},
     },
     ui: {
       notify: (message: string, level?: string) => {
         notifications.push({ message, level });
       },
-      setStatus: () => undefined,
-      setWidget: () => undefined,
+      setStatus: () => {},
+      setWidget: () => {},
       theme: {
         bold: (text: string) => text,
         fg: (_color: string, text: string) => text,
@@ -144,7 +143,7 @@ function createRuntime(
     }
   >();
   const handlers = new Map<string, Handler[]>();
-  const persisted: Array<Record<string, unknown>> = [];
+  const persisted: Record<string, unknown>[] = [];
 
   let activeTools = [...initialTools];
 
@@ -152,7 +151,7 @@ function createRuntime(
     appendEntry: (_type: string, data: Record<string, unknown>) => {
       persisted.push(data);
     },
-    events: { on: () => () => undefined },
+    events: { on: () => () => {} },
     getActiveTools: () => [...activeTools],
     getFlag: () => false,
     getThinkingLevel: () => "medium",
@@ -170,16 +169,16 @@ function createRuntime(
     ) => {
       commands.set(name, command);
     },
-    registerFlag: () => undefined,
-    registerShortcut: () => undefined,
-    registerTool: () => undefined,
-    sendMessage: () => undefined,
-    sendUserMessage: () => undefined,
+    registerFlag: () => {},
+    registerShortcut: () => {},
+    registerTool: () => {},
+    sendMessage: () => {},
+    sendUserMessage: () => {},
     setActiveTools: (tools: string[]) => {
       activeTools = [...tools];
     },
     setModel: async () => true,
-    setThinkingLevel: () => undefined,
+    setThinkingLevel: () => {},
   };
 
   plannotator(pi as never);
@@ -193,8 +192,9 @@ function createRuntime(
       payload: unknown = {}
     ) => {
       const results: unknown[] = [];
-      for (const handler of handlers.get(event) ?? [])
+      for (const handler of handlers.get(event) ?? []) {
         results.push(await handler(payload, context));
+      }
       return results;
     },
   };
@@ -222,9 +222,9 @@ function executingContext(
           phase: "executing",
           lastSubmittedPath: "PLAN.md",
           savedState: { thinkingLevel: "medium" },
-          ...(options.framingDelivered !== undefined
-            ? { framingDelivered: options.framingDelivered }
-            : {}),
+          ...(options.framingDelivered === undefined
+            ? {}
+            : { framingDelivered: options.framingDelivered }),
         },
       },
     ],
@@ -233,7 +233,7 @@ function executingContext(
 
 function templateWarnings(
   context: ReturnType<typeof createContext>
-): Array<{ message: string; level: string | undefined }> {
+): { message: string; level: string | undefined }[] {
   return context.notifications.filter(
     (n) =>
       n.level === "warning" && n.message.includes("unknown template variables")
@@ -966,13 +966,17 @@ describe("Plannotator append-only conversation (#1380)", () => {
     for (const result of results) {
       const shaped = (result as { messages?: ContextMessage[] } | undefined)
         ?.messages;
-      if (shaped) return shaped;
+      if (shaped) {
+        return shaped;
+      }
     }
     return history;
   }
 
   function toInjected(result: PromptResult): ContextMessage {
-    if (!result?.message) throw new Error("expected an injected message");
+    if (!result?.message) {
+      throw new Error("expected an injected message");
+    }
     return {
       role: "custom",
       customType: result.message.customType,

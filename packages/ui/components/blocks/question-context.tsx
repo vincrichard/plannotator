@@ -51,9 +51,10 @@ export const QuestionContext: React.FC<{
   githubRepo?: string;
   repoHost?: string;
 }> = ({ id, markdown, ...inlineProps }) => {
-  const groups = useMemo((): Array<
-    { list: Block[]; indices: (number | null)[] } | { block: Block }
-  > => {
+  const groups = useMemo((): (
+    | { list: Block[]; indices: (number | null)[] }
+    | { block: Block }
+  )[] => {
     // Ids leave after grouping (grouping keys on them); undefined makes the
     // renderers omit `data-block-id`.
     const anonymous = (block: Block): Block => ({

@@ -5,8 +5,8 @@ import {
   parseUpdateAdvert,
   UPDATE_TOAST_INTERVAL_MS,
   updateToastDue,
-  type UpdateAdvert,
 } from "./update-notice";
+import type { UpdateAdvert } from "./update-notice";
 
 const NOW = 1_800_000_000_000;
 const advert = (over: Partial<UpdateAdvert> = {}): UpdateAdvert => ({

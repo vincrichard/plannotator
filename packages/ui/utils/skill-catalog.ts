@@ -42,12 +42,16 @@ const CATALOG_TTL_MS = 30_000;
 export type SkillCatalogTransport = () => Promise<SkillCatalogEntry[]>;
 
 function normalizeEntry(raw: unknown): SkillCatalogEntry | null {
-  if (!raw || typeof raw !== "object") return null;
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
   const { name, root, description, humanOnly, dir } = raw as Record<
     string,
     unknown
   >;
-  if (typeof name !== "string" || !name) return null;
+  if (typeof name !== "string" || !name) {
+    return null;
+  }
   const rootId: SkillRootId =
     root === "claude" || root === "codex" || root === "universal"
       ? root
@@ -63,9 +67,13 @@ function normalizeEntry(raw: unknown): SkillCatalogEntry | null {
 
 const defaultTransport: SkillCatalogTransport = async () => {
   const res = await fetch("/api/skills");
-  if (!res.ok) return [];
+  if (!res.ok) {
+    return [];
+  }
   const data = (await res.json()) as { skills?: unknown };
-  if (!Array.isArray(data.skills)) return [];
+  if (!Array.isArray(data.skills)) {
+    return [];
+  }
   return data.skills
     .map(normalizeEntry)
     .filter((s): s is SkillCatalogEntry => s !== null);
@@ -107,7 +115,9 @@ export function fetchSkillCatalog(): Promise<SkillCatalogEntry[]> {
   if (cached && Date.now() - cached.at < CATALOG_TTL_MS) {
     return Promise.resolve(cached.skills);
   }
-  if (inflight) return inflight;
+  if (inflight) {
+    return inflight;
+  }
 
   const startedIn = generation;
   const promise = requestCatalog().then((skills) => {
@@ -116,7 +126,9 @@ export function fetchSkillCatalog(): Promise<SkillCatalogEntry[]> {
       // got, but do not let a dead request write shared state.
       return skills;
     }
-    if (inflight === promise) inflight = null;
+    if (inflight === promise) {
+      inflight = null;
+    }
     // An empty result is not cached as authoritative when a previous fetch
     // succeeded — a transient failure must not blank an established catalog.
     if (skills.length > 0 || !cached || cached.skills.length === 0) {
@@ -176,7 +188,9 @@ const defaultContentTransport: SkillContentTransport = async (name) => {
   const res = await fetch(
     `/api/skills/content?name=${encodeURIComponent(name)}`
   );
-  if (!res.ok) return null;
+  if (!res.ok) {
+    return null;
+  }
   const data = (await res.json()) as { skill?: unknown };
   return data.skill ?? null;
 };
@@ -192,11 +206,19 @@ export function resetSkillContentTransport(): void {
 }
 
 function normalizeSkillContent(raw: unknown): SkillExportContent | null {
-  if (!raw || typeof raw !== "object") return null;
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
   const { content, truncated, dir, path } = raw as Record<string, unknown>;
-  if (typeof content !== "string" || !content) return null;
-  if (typeof dir !== "string" || !dir) return null;
-  if (typeof path !== "string" || !path) return null;
+  if (typeof content !== "string" || !content) {
+    return null;
+  }
+  if (typeof dir !== "string" || !dir) {
+    return null;
+  }
+  if (typeof path !== "string" || !path) {
+    return null;
+  }
   return { content, truncated: truncated === true, dir, path };
 }
 
@@ -227,20 +249,28 @@ const reportedContentNames = new Set<string>();
  * Never rejects.
  */
 export async function primeSkillContentsForExport(
-  texts: Array<string | undefined | null>
+  texts: (string | undefined | null)[]
 ): Promise<boolean> {
   try {
     const catalog = await fetchSkillCatalog();
-    if (catalog.length === 0) return false;
+    if (catalog.length === 0) {
+      return false;
+    }
 
     const names = new Set<string>();
     for (const text of texts) {
-      if (!text) continue;
+      if (!text) {
+        continue;
+      }
       for (const ref of extractSkillReferences(text, catalog)) {
-        if (ref.humanOnly) names.add(ref.name);
+        if (ref.humanOnly) {
+          names.add(ref.name);
+        }
       }
     }
-    if (names.size === 0) return false;
+    if (names.size === 0) {
+      return false;
+    }
 
     const nameList = [...names];
     const results = await Promise.all(
@@ -251,10 +281,14 @@ export async function primeSkillContentsForExport(
           request = (async () => {
             try {
               const skill = normalizeSkillContent(await contentTransport(name));
-              if (!skill) return false;
+              if (!skill) {
+                return false;
+              }
               // A reset while this request was outstanding: report what we
               // got, but never let a dead request write shared state.
-              if (startedIn !== generation) return false;
+              if (startedIn !== generation) {
+                return false;
+              }
               registerSkillContentForExport(name, skill);
               return true;
             } catch {

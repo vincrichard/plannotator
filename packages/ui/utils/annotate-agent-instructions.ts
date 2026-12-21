@@ -163,11 +163,20 @@ export function resolveAnnotateInstructionsSurface(input: {
   annotateSource: "file" | "message" | "folder" | null;
   renderAs: string;
 }): AnnotateInstructionsSurface {
-  if (input.liveApp) return "live-app";
-  if (input.annotateSource === "folder") return "folder";
-  if (input.annotateSource === "message") return "message";
-  if (input.renderAs === "html") return "html";
-  if (input.renderAs === "mermaid" || input.renderAs === "graphviz")
+  if (input.liveApp) {
+    return "live-app";
+  }
+  if (input.annotateSource === "folder") {
+    return "folder";
+  }
+  if (input.annotateSource === "message") {
+    return "message";
+  }
+  if (input.renderAs === "html") {
+    return "html";
+  }
+  if (input.renderAs === "mermaid" || input.renderAs === "graphviz") {
     return "diagram";
+  }
   return "markdown";
 }

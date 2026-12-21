@@ -17,8 +17,8 @@ import {
   isAllowedRequestHost,
   machineHostnames,
   parseAllowedHosts,
-  type RequestHostPolicy,
 } from "@plannotator/shared/request-host";
+import type { RequestHostPolicy } from "@plannotator/shared/request-host";
 import {
   isAutoUrlHost,
   resolveAutoHostCached,
@@ -36,7 +36,9 @@ import { isRemoteSession } from "./remote";
 const servedHostnames = new Set<string>();
 
 export function allowServedHostname(hostname: string): void {
-  if (hostname) servedHostnames.add(hostname.toLowerCase());
+  if (hostname) {
+    servedHostnames.add(hostname.toLowerCase());
+  }
 }
 
 export function resetServedHostnamesForTests(): void {
@@ -50,7 +52,9 @@ function remoteExtraHosts(): string[] {
     const urlHost = resolveUrlHost(loadConfig());
     const resolved =
       urlHost && isAutoUrlHost(urlHost) ? resolveAutoHostCached() : urlHost;
-    if (resolved) hosts.push(resolved);
+    if (resolved) {
+      hosts.push(resolved);
+    }
   } catch {
     // A broken config never widens the allowlist.
   }
@@ -86,15 +90,21 @@ export function createRequestHostGuard(
       portHostPatterns,
       extraHosts: servedHostnames,
     };
-    if (isAllowedRequestHost(host, policy)) return true;
-    if (!remote) return false;
+    if (isAllowedRequestHost(host, policy)) {
+      return true;
+    }
+    if (!remote) {
+      return false;
+    }
     remoteHosts ??= remoteExtraHosts();
     return isAllowedRequestHost(host, { ...policy, extraHosts: remoteHosts });
   };
   return {
     check(req) {
       const host = req.headers.get("host");
-      if (allows(host)) return null;
+      if (allows(host)) {
+        return null;
+      }
       return new Response(hostNotAllowedMessage(host), {
         status: 403,
         headers: {

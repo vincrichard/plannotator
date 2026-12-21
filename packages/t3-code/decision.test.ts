@@ -2,11 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 // The Claude Code mod's own delivery rules: T3 words its decisions the same way.
 // (Test-only import; product code never reaches into the mod.)
-import {
-  deliveryFor,
-  type HostResultRecord,
-} from "../../apps/hook/hooks/mod/delivery";
-import { t3Decision, type T3HostResult } from "./decision";
+import { deliveryFor } from "../../apps/hook/hooks/mod/delivery";
+import type { HostResultRecord } from "../../apps/hook/hooks/mod/delivery";
+import { t3Decision } from "./decision";
+import type { T3HostResult } from "./decision";
 
 const directory = "/data/t3-code/env/threads/thread/reviews/pn-abc123";
 const overflowPath = `${directory}/feedback.md`;
@@ -36,9 +35,12 @@ function both(
 }
 
 describe("T3 decision messages match the Claude Code mod's", () => {
-  const cases: Array<
-    [string, T3HostResult, "annotate" | "review" | "last", { gate?: boolean }?]
-  > = [
+  const cases: [
+    string,
+    T3HostResult,
+    "annotate" | "review" | "last",
+    { gate?: boolean }?,
+  ][] = [
     [
       "code review feedback",
       {
@@ -222,7 +224,9 @@ describe("T3 decision messages match the Claude Code mod's", () => {
       "annotate"
     );
     expect(t3.action).toBe("send");
-    if (t3.action !== "send") return;
+    if (t3.action !== "send") {
+      return;
+    }
     expect(t3.text.length).toBeLessThan(120_000);
     expect(t3.text).toContain(
       `Read all of it with the Read tool before you continue: ${overflowPath}`

@@ -4,15 +4,9 @@
  * detectObsidianVaults, handleObsidian*, handleFileBrowserRequest
  */
 
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  type Dirent,
-} from "node:fs";
-import type { ServerResponse } from "node:http";
-import type { IncomingMessage } from "node:http";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import type { Dirent } from "node:fs";
+import type { ServerResponse, IncomingMessage } from "node:http";
 import { join, resolve as resolvePath } from "node:path";
 
 import { preloadFile } from "@pierre/diffs/ssr";
@@ -22,7 +16,8 @@ import {
   isDiagramRenderKind,
 } from "../generated/annotatable.ts";
 import type { AnnotateHistoryResult } from "../generated/annotate-history.ts";
-import { parseCodePath, type ParsedCodePath } from "../generated/code-file.ts";
+import { parseCodePath } from "../generated/code-file.ts";
+import type { ParsedCodePath } from "../generated/code-file.ts";
 import {
   DOC_ACCESS_DENIED,
   DOC_TOO_LARGE,
@@ -34,16 +29,18 @@ import {
   resolveAllowedDocPath,
   resolveCodeFileInRoots,
   resolveDocTarget,
-  type DocErrorPayload,
-  type ResolveAllowedDocPathResult,
+} from "../generated/doc-resolve.ts";
+import type {
+  DocErrorPayload,
+  ResolveAllowedDocPathResult,
 } from "../generated/doc-resolve.ts";
 import { htmlToMarkdown } from "../generated/html-to-markdown.ts";
 import { detectObsidianVaults } from "../generated/integrations-common.ts";
 import {
-  type VaultNode,
   buildFileTree,
   isFileBrowserExcludedPath,
 } from "../generated/reference-common.ts";
+import type { VaultNode } from "../generated/reference-common.ts";
 import {
   resolveUserPath,
   warmFileListCache,
@@ -58,17 +55,17 @@ import {
   readSourceFileSnapshot,
   resolveExistingSourceSaveFile,
 } from "../generated/source-save-node.ts";
-import {
-  disabledSourceSave,
-  type SourceFileSnapshot,
-  type SourceSaveCapability,
+import { disabledSourceSave } from "../generated/source-save.ts";
+import type {
+  SourceFileSnapshot,
+  SourceSaveCapability,
 } from "../generated/source-save.ts";
 import {
   filterWorkspaceStatusForDirectory,
   getWorkspaceStatusForDirectory,
   getWorkspaceStatusRelativePaths,
-  type WorkspaceFileChange,
 } from "../generated/workspace-status.ts";
+import type { WorkspaceFileChange } from "../generated/workspace-status.ts";
 import { json, parseBody } from "./helpers.ts";
 
 /**
@@ -250,7 +247,9 @@ function applyDocOptions<T extends Record<string, unknown>>(
       return { ...next, sourceSave: doc } as DocOptionsResult<T>;
     }
   }
-  if (!options.sourceSaveFolderPath) return next as DocOptionsResult<T>;
+  if (!options.sourceSaveFolderPath) {
+    return next as DocOptionsResult<T>;
+  }
   const sourceSave = sourceSnapshot
     ? createSourceSaveCapabilityFromSnapshot(
         "folder-file",
@@ -263,7 +262,9 @@ function applyDocOptions<T extends Record<string, unknown>>(
         data.filepath,
         options.sourceSaveFolderPath
       );
-  if (sourceSave.enabled) options.onSourceDocumentServed?.(sourceSave.path);
+  if (sourceSave.enabled) {
+    options.onSourceDocumentServed?.(sourceSave.path);
+  }
   return {
     ...next,
     sourceSave,
@@ -293,19 +294,23 @@ function walkMarkdownFiles(
 ): void {
   let entries: Dirent[];
   try {
-    entries = readdirSync(dir, { withFileTypes: true }) as Dirent[];
+    entries = readdirSync(dir, { withFileTypes: true });
   } catch {
     return;
   }
   for (const entry of entries) {
     const relative = join(dir, entry.name)
       .slice(root.length + 1)
-      .replace(/\\/g, "/");
+      .replaceAll("\\", "/");
     if (entry.isDirectory()) {
-      if (isFileBrowserExcludedPath(relative)) continue;
+      if (isFileBrowserExcludedPath(relative)) {
+        continue;
+      }
       walkMarkdownFiles(join(dir, entry.name), root, results, extensions);
     } else if (entry.isFile() && extensions.test(entry.name)) {
-      if (isFileBrowserExcludedPath(relative)) continue;
+      if (isFileBrowserExcludedPath(relative)) {
+        continue;
+      }
       results.push(relative);
     }
   }
@@ -477,7 +482,7 @@ export async function handleDocExistsRequest(
   options?: HandleDocExistsOptions
 ): Promise<void> {
   const body = await parseBody(req);
-  const paths = (body as { paths?: unknown }).paths;
+  const { paths } = body as { paths?: unknown };
   if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string")) {
     json(res, { error: "Expected { paths: string[] }" }, 400);
     return;
@@ -501,7 +506,7 @@ export async function handleDocExistsRequest(
   > = {};
 
   await Promise.all(
-    (paths as string[]).map(async (p) => {
+    paths.map(async (p) => {
       const r = await resolveCodeFileInRoots(
         parseCodePath(p).filePath,
         allowedRoots,
@@ -592,7 +597,7 @@ export function handleObsidianDocRequest(res: Res, url: URL): void {
 
   // Security: must be within vault
   if (
-    !resolvedFile.startsWith(resolvedVault + "/") &&
+    !resolvedFile.startsWith(`${resolvedVault}/`) &&
     resolvedFile !== resolvedVault
   ) {
     json(res, { error: "Access denied: path is outside vault" }, 403);
@@ -629,7 +634,9 @@ export async function handleFileBrowserRequest(
     const files = new Set<string>();
     const diskFiles: string[] = [];
     walkMarkdownFiles(resolvedDir, resolvedDir, diskFiles);
-    for (const file of diskFiles) files.add(file);
+    for (const file of diskFiles) {
+      files.add(file);
+    }
     const workspaceStatus = filterWorkspaceStatusForDirectory(
       await getWorkspaceStatusForDirectory(resolvedDir),
       resolvedDir,

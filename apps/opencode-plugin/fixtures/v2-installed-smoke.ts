@@ -83,8 +83,9 @@ const stubsDir = path.join(root, "config", "opencode", "commands");
 mkdirSync(stubsDir, { recursive: true });
 const stubSource = path.join(import.meta.dir, "..", "commands");
 for (const entry of readdirSync(stubSource)) {
-  if (entry.endsWith(".md"))
+  if (entry.endsWith(".md")) {
     copyFileSync(path.join(stubSource, entry), path.join(stubsDir, entry));
+  }
 }
 
 // Set when the host is known to ship the post-#44765 command API, including the
@@ -220,7 +221,9 @@ async function getFreePort(): Promise<number> {
         reject(new Error("Could not allocate a smoke-test port."));
         return;
       }
-      server.close((error) => (error ? reject(error) : resolve(address.port)));
+      server.close((error) => {
+        error ? reject(error) : resolve(address.port);
+      });
     });
   });
 }
@@ -290,7 +293,7 @@ async function waitForPlugin(url: string): Promise<unknown> {
       );
     }
     const response = JSON.parse(lastOutput) as {
-      data?: Array<
+      data?: (
         | {
             id?: string;
             status?: string;
@@ -298,7 +301,7 @@ async function waitForPlugin(url: string): Promise<unknown> {
             state?: { status?: string; error?: string };
           }
         | string
-      >;
+      )[];
     };
     const entry = response.data?.find((plugin) =>
       typeof plugin === "string"
@@ -341,7 +344,7 @@ interface CommandOwnership {
   body: string;
   missing: string[];
   shadowed: string[];
-  owners: Array<{ name: string; native: boolean }>;
+  owners: { name: string; native: boolean }[];
 }
 
 /** One read of /api/command, classified by which definition owns each name. */
@@ -354,20 +357,21 @@ async function readCommandOwnership(url: string): Promise<CommandOwnership> {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   const body = await response.text();
-  if (!response.ok)
+  if (!response.ok) {
     throw new Error(
       `OpenCode command API returned ${response.status}: ${body}`
     );
+  }
 
   const commands =
     (
       JSON.parse(body) as {
-        data?: Array<{ name?: string; description?: string }>;
+        data?: { name?: string; description?: string }[];
       }
     ).data ?? [];
   const missing: string[] = [];
   const shadowed: string[] = [];
-  const owners: Array<{ name: string; native: boolean }> = [];
+  const owners: { name: string; native: boolean }[] = [];
   for (const command of NATIVE_COMMANDS) {
     const found = commands.find((entry) => entry.name === command.name);
     if (!found) {
@@ -375,7 +379,9 @@ async function readCommandOwnership(url: string): Promise<CommandOwnership> {
       continue;
     }
     const native = found.description === command.description;
-    if (!native) shadowed.push(command.name);
+    if (!native) {
+      shadowed.push(command.name);
+    }
     owners.push({ name: command.name, native });
   }
   return { body, missing, shadowed, owners };
@@ -407,7 +413,9 @@ async function checkCommands(url: string): Promise<void> {
     state.missing.length > 0 ||
     (expectNativeCommands && state.shadowed.length > 0)
   ) {
-    if (Date.now() >= deadline) break;
+    if (Date.now() >= deadline) {
+      break;
+    }
     if (Date.now() - lastReport >= PROGRESS_INTERVAL_MS) {
       lastReport = Date.now();
       const pending = [
@@ -498,7 +506,9 @@ function elapsed(): string {
 
 function readTimeout(name: string, fallback: number): number {
   const raw = process.env[name];
-  if (!raw) return fallback;
+  if (!raw) {
+    return fallback;
+  }
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }

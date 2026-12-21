@@ -1,7 +1,7 @@
 import { parsePatchHunks } from "./patch-hunks";
 import type { ReviewDiscussionAnchor } from "./review-discussions";
 
-export function limitDiscussionContext(value: string, max = 8_000): string {
+export function limitDiscussionContext(value: string, max = 8000): string {
   return value.length > max
     ? `${value.slice(0, max)}\n[Excerpt shortened; select fewer lines for more detail.]`
     : value;
@@ -20,11 +20,11 @@ export function selectedDiffContext(
     selected: boolean;
   }[] = [];
   for (const [index, hunk] of parsePatchHunks(patch).entries()) {
-    let old = hunk.oldStart,
-      next = hunk.newStart;
+    let old = hunk.oldStart;
+    let next = hunk.newStart;
     for (const text of hunk.rows) {
-      const oldLine = text[0] === "+" ? undefined : old++;
-      const newLine = text[0] === "-" ? undefined : next++;
+      const oldLine = text.startsWith("+") ? undefined : old++;
+      const newLine = text.startsWith("-") ? undefined : next++;
       const line = anchor.side === "old" ? oldLine : newLine;
       rows.push({
         text,
@@ -40,22 +40,29 @@ export function selectedDiffContext(
   }
   const included = new Set<number>();
   rows.forEach((row, index) => {
-    if (row.selected)
+    if (row.selected) {
       for (
         let i = Math.max(0, index - 3);
         i <= Math.min(rows.length - 1, index + 3);
         i++
       ) {
-        if (rows[i].hunk === row.hunk) included.add(i);
+        if (rows[i].hunk === row.hunk) {
+          included.add(i);
+        }
       }
+    }
   });
-  if (!included.size) return "";
+  if (!included.size) {
+    return "";
+  }
   const indices = [...included].sort((a, b) => a - b);
   const lines = indices.slice(0, 80).map((index) => {
     const row = rows[index];
     return `${row.old ?? "-"} ${row.new ?? "-"} | ${row.text}`;
   });
-  if (indices.length > 80) lines.push("[Excerpt shortened to 80 diff lines.]");
+  if (indices.length > 80) {
+    lines.push("[Excerpt shortened to 80 diff lines.]");
+  }
   return limitDiscussionContext(`old new | diff\n${lines.join("\n")}`);
 }
 
@@ -68,13 +75,17 @@ export function selectedFileContext(
   anchor: Pick<ReviewDiscussionAnchor, "lineStart" | "lineEnd">
 ): string {
   const lines = content.split("\n");
-  if (anchor.lineStart < 1 || anchor.lineStart > lines.length) return "";
+  if (anchor.lineStart < 1 || anchor.lineStart > lines.length) {
+    return "";
+  }
   const start = Math.max(1, anchor.lineStart - 3);
   const end = Math.min(lines.length, anchor.lineEnd + 3);
   const shown = lines
     .slice(start - 1, Math.min(end, start + 79))
     .map((text, i) => `${start + i} | ${text}`);
-  if (end - start >= 80) shown.push("[Excerpt shortened to 80 lines.]");
+  if (end - start >= 80) {
+    shown.push("[Excerpt shortened to 80 lines.]");
+  }
   return limitDiscussionContext(`line | reviewed file\n${shown.join("\n")}`);
 }
 
@@ -86,9 +97,11 @@ export function selectedFileContext(
 export function patchAroundAnchor(
   patch: string,
   anchor: Pick<ReviewDiscussionAnchor, "side" | "lineStart">,
-  max = 8_000
+  max = 8000
 ): string {
-  if (patch.length <= max) return patch;
+  if (patch.length <= max) {
+    return patch;
+  }
   const lines = patch.split("\n");
   const offSide = anchor.side === "old" ? "+" : "-";
   let center = 0;
@@ -102,21 +115,24 @@ export function patchAroundAnchor(
       break;
     }
   }
-  let start = center,
-    end = center,
-    size = 0;
+  let start = center;
+  let end = center;
+  let size = 0;
   const add = (index: number) => {
     if (
       index < 0 ||
       index >= lines.length ||
       size + lines[index].length + 1 > max
-    )
+    ) {
       return false;
+    }
     size += lines[index].length + 1;
     return true;
   };
   // Grow both ways from the question until neither neighbour fits.
-  if (add(end)) end++;
+  if (add(end)) {
+    end++;
+  }
   for (let grew = true; grew;) {
     grew = false;
     if (add(start - 1)) {

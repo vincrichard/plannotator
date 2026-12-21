@@ -43,10 +43,14 @@ export function resolveCallFlowAnnotationPlacement(
   targets: readonly CallFlowAnnotationTarget[],
   files: readonly DiffFile[]
 ): CallFlowAnnotationPlacement | null {
-  if (targets.length === 0) return null;
+  if (targets.length === 0) {
+    return null;
+  }
 
   const normalizedTargets = targets.map((target) => {
-    if (!target.filePath) return target;
+    if (!target.filePath) {
+      return target;
+    }
     const file = files.find(
       (candidate) =>
         candidate.path === target.filePath ||
@@ -56,9 +60,13 @@ export function resolveCallFlowAnnotationPlacement(
   });
 
   for (const target of normalizedTargets) {
-    if (!hasSourceRange(target)) continue;
+    if (!hasSourceRange(target)) {
+      continue;
+    }
     const file = files.find((candidate) => candidate.path === target.filePath);
-    if (!file) continue;
+    if (!file) {
+      continue;
+    }
     if (
       !isLineRangeInPatch(
         file.patch,
@@ -66,8 +74,9 @@ export function resolveCallFlowAnnotationPlacement(
         target.lineEnd,
         target.side
       )
-    )
+    ) {
       continue;
+    }
     return {
       scope: "line",
       filePath: target.filePath,

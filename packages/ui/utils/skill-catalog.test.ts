@@ -10,10 +10,8 @@ import {
   setSkillCatalogTransport,
   setSkillContentTransport,
 } from "./skill-catalog";
-import {
-  skillReferenceExportBlock,
-  type SkillCatalogEntry,
-} from "./skill-references";
+import { skillReferenceExportBlock } from "./skill-references";
+import type { SkillCatalogEntry } from "./skill-references";
 
 const realFetch = globalThis.fetch;
 
@@ -155,7 +153,7 @@ describe("skillCatalogTransport seam", () => {
     );
     setSkillCatalogTransport(async () => [
       { name: "host-skill", root: "claude", humanOnly: false },
-      { name: "", root: "claude", humanOnly: false } as SkillCatalogEntry, // dropped
+      { name: "", root: "claude", humanOnly: false }, // dropped
     ]);
 
     const skills = await fetchSkillCatalog();
@@ -350,7 +348,9 @@ describe("primeSkillContentsForExport", () => {
     );
     const pending = primeSkillContentsForExport(["$plannotator-review"]);
     // The content request starts after the (async) catalog fetch resolves.
-    while (!resolveContent) await Bun.sleep(0);
+    while (!resolveContent) {
+      await Bun.sleep(0);
+    }
 
     resetSkillCatalogCache();
     resolveContent({

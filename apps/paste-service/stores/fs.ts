@@ -1,5 +1,5 @@
-import { mkdirSync, readdirSync, readFileSync, unlinkSync } from "fs";
-import { join, resolve } from "path";
+import { mkdirSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 import type { PasteStore } from "../core/storage";
 
@@ -9,9 +9,9 @@ interface PasteFile {
 }
 
 export class FsPasteStore implements PasteStore {
-  private resolvedDir: string;
+  private readonly resolvedDir: string;
 
-  constructor(private dataDir: string) {
+  constructor(private readonly dataDir: string) {
     mkdirSync(dataDir, { recursive: true });
     this.resolvedDir = resolve(dataDir);
     this.sweep();

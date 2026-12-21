@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { HARNESSES, type ConnectContext } from "../harnesses";
+import { HARNESSES } from "../harnesses";
+import type { ConnectContext } from "../harnesses";
 import { Icon } from "../icons";
 import { SidebarTrigger } from "../shell/sidebar";
 import { ConnectPicker } from "./connect-picker";
@@ -38,7 +39,9 @@ export function EmptyState({ context }: { context: ConnectContext | null }) {
                 className="ib-byhand"
                 aria-expanded={byHand}
                 aria-controls="ib-byhand"
-                onClick={() => setByHand((open) => !open)}
+                onClick={() => {
+                  setByHand((open) => !open);
+                }}
               >
                 <Icon name="chevR" />
                 Connect another agent by hand

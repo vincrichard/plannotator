@@ -59,7 +59,9 @@ describe("action-label responsive measurement", () => {
     expect(modes).toEqual(["full"]);
 
     const observer = ControllableResizeObserver.latest;
-    if (!observer) throw new Error("ResizeObserver was not installed");
+    if (!observer) {
+      throw new Error("ResizeObserver was not installed");
+    }
     expect(observer.observedTarget).toBe(element as HTMLElement);
     expect(observer.observedOptions).toEqual({ box: "border-box" });
 

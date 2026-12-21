@@ -32,7 +32,9 @@ beforeAll(() => {
 });
 afterAll(() => {
   removeStubbedHtml(stubs);
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
+  for (const root of roots) {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 async function runAnnotate(body: Record<string, unknown>) {
@@ -82,11 +84,15 @@ async function runAnnotate(body: Record<string, unknown>) {
     let url: string | undefined;
     while (!url && Date.now() < deadline) {
       url = logs
-        .map((m) => m.match(/Open annotation UI: (\S+)/)?.[1])
+        .map((m) => /Open annotation UI: (\S+)/.exec(m)?.[1])
         .find(Boolean);
-      if (!url) await Bun.sleep(50);
+      if (!url) {
+        await Bun.sleep(50);
+      }
     }
-    if (!url) throw new Error(`no session URL; logs: ${logs.join(" | ")}`);
+    if (!url) {
+      throw new Error(`no session URL; logs: ${logs.join(" | ")}`);
+    }
     const res = await fetch(new URL("/api/feedback", url), {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -102,8 +108,11 @@ async function runAnnotate(body: Record<string, unknown>) {
       ["PLANNOTATOR_SKIP_BROWSER_OPEN", saved.skip],
       ["PLANNOTATOR_AI", saved.ai],
     ] as const) {
-      if (env === undefined) delete process.env[key];
-      else process.env[key] = env;
+      if (env === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = env;
+      }
     }
   }
 }

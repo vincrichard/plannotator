@@ -55,7 +55,9 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
     e.stopPropagation();
     if (await copyTextToClipboard(text)) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setTimeout(() => {
+        setCopied(false);
+      }, 1500);
     }
   };
 

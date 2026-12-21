@@ -18,11 +18,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import {
-  AnnotationType,
-  type Annotation,
-  type Block,
-} from "@plannotator/ui/types";
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation, Block } from "@plannotator/ui/types";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import {
   BROWSER_AGENT_SOURCE,
@@ -30,9 +27,8 @@ import {
   TOOL_NAME_PATTERN,
   TOOL_PARAM_DESCRIPTION_MAX_CHARS,
   runTool,
-  type ToolResponse,
-  type ToolSpec,
 } from "@plannotator/ui/webmcp";
+import type { ToolResponse, ToolSpec } from "@plannotator/ui/webmcp";
 
 import { buildOutline, resolveQuote, windowText } from "./document-text";
 import {
@@ -40,10 +36,12 @@ import {
   buildDocumentHooks,
   buildDocumentTools,
   createDocumentToolState,
-  type DocumentSessionView,
-  type DocumentSnapshot,
-  type DocumentToolAdapter,
-  type SiblingDocument,
+} from "./document-tools";
+import type {
+  DocumentSessionView,
+  DocumentSnapshot,
+  DocumentToolAdapter,
+  SiblingDocument,
 } from "./document-tools";
 
 const PLAN = `# Add rate limiting
@@ -75,7 +73,7 @@ interface Fake {
   text: string;
   blocks: Block[];
   call(name: string, input?: unknown): Promise<ToolResponse>;
-  tools: ToolSpec<never, unknown>[];
+  tools: ToolSpec<never>[];
   rebuild(options?: { writable?: boolean; folder?: boolean }): void;
 }
 
@@ -123,26 +121,38 @@ function fake(
     listDocuments: () => [...docs.keys()].map((path) => ({ path })),
     getComposer: () => ({ open: false }),
     addAnnotation: (a, path) => {
-      if (path !== null && path !== "/plan.md") return false;
+      if (path !== null && path !== "/plan.md") {
+        return false;
+      }
       annotations.push(a);
       return true;
     },
     updateAnnotation: (id, patch, path) => {
-      if (path !== null && path !== "/plan.md") return false;
+      if (path !== null && path !== "/plan.md") {
+        return false;
+      }
       const i = annotations.findIndex((a) => a.id === id);
-      if (i < 0) return false;
-      annotations[i] = { ...annotations[i]!, ...patch };
+      if (i === -1) {
+        return false;
+      }
+      annotations[i] = { ...annotations[i], ...patch };
       return true;
     },
     removeAnnotation: (id, path) => {
-      if (path !== null && path !== "/plan.md") return false;
+      if (path !== null && path !== "/plan.md") {
+        return false;
+      }
       const i = annotations.findIndex((a) => a.id === id);
-      if (i < 0) return false;
+      if (i === -1) {
+        return false;
+      }
       annotations.splice(i, 1);
       return true;
     },
     revealAnnotation: (id) => {
-      if (!annotations.some((a) => a.id === id)) return false;
+      if (!annotations.some((a) => a.id === id)) {
+        return false;
+      }
       revealed.push(id);
       return true;
     },
@@ -181,8 +191,10 @@ function fake(
     },
     async call(name, input = {}) {
       const spec = tools.find((t) => t.name === name);
-      if (!spec) throw new Error(`tool ${name} not in the built set`);
-      return runTool(spec as ToolSpec<unknown, unknown>, hooks, input, {
+      if (!spec) {
+        throw new Error(`tool ${name} not in the built set`);
+      }
+      return await runTool(spec as ToolSpec, hooks, input, {
         signal: new AbortController().signal,
       });
     },
@@ -198,7 +210,9 @@ function humanComment(
   extra: Partial<Annotation> = {}
 ): Annotation {
   const res = resolveQuote(fx.blocks, quote);
-  if (res.status !== "found") throw new Error("fixture quote must resolve");
+  if (res.status !== "found") {
+    throw new Error("fixture quote must resolve");
+  }
   const ann: Annotation = {
     id: `h-${fx.annotations.length + 1}`,
     blockId: res.match.blockId,
@@ -240,8 +254,7 @@ describe("catalog shape", () => {
   });
 
   test("write tools are absent once the session is read-only or decided; list_documents only in folders", () => {
-    const names = (set: ToolSpec<never, unknown>[]) =>
-      set.map((t) => t.name).sort();
+    const names = (set: ToolSpec<never>[]) => set.map((t) => t.name).sort();
     expect(names(fake().tools)).toEqual([
       "add_comments",
       "nudge_user",
@@ -286,11 +299,18 @@ describe("catalog shape", () => {
 
   test("descriptions fit the LLM-reader budgets and say when not to use the tool", () => {
     const walk = (schema: any, out: string[]) => {
-      if (!schema || typeof schema !== "object") return;
-      if (typeof schema.description === "string") out.push(schema.description);
-      for (const child of Object.values(schema.properties ?? {}))
+      if (!schema || typeof schema !== "object") {
+        return;
+      }
+      if (typeof schema.description === "string") {
+        out.push(schema.description);
+      }
+      for (const child of Object.values(schema.properties ?? {})) {
         walk(child, out);
-      if (schema.items) walk(schema.items, out);
+      }
+      if (schema.items) {
+        walk(schema.items, out);
+      }
     };
     for (const tool of fake({}, PLAN, { folder: true }).tools) {
       expect(tool.description.length).toBeLessThanOrEqual(
@@ -305,8 +325,9 @@ describe("catalog shape", () => {
       );
       const params: string[] = [];
       walk(tool.inputSchema, params);
-      for (const p of params)
+      for (const p of params) {
         expect(p.length).toBeLessThanOrEqual(TOOL_PARAM_DESCRIPTION_MAX_CHARS);
+      }
     }
   });
 });
@@ -391,7 +412,7 @@ describe("read_document", () => {
     const res = await fx.call("read_document");
     const data = dataOf(res);
     expect(data.textRange.truncated).toBe(true);
-    expect(data.text.length).toBeLessThanOrEqual(16000);
+    expect(data.text.length).toBeLessThanOrEqual(16_000);
     expect(data.text.endsWith("\n")).toBe(true);
     const nudge = res.nudges.find((n) => n.code === "truncated");
     expect(nudge?.action).toEqual({
@@ -509,7 +530,7 @@ describe("add_comments anchoring cascade", () => {
     expect(again.results[0]).toMatchObject({
       ok: true,
       deduplicated: true,
-      annotation: { id: fx.annotations[0]!.id },
+      annotation: { id: fx.annotations[0].id },
     });
     expect(fx.annotations.length).toBe(1);
   });
@@ -562,11 +583,11 @@ describe("add_comments anchoring cascade", () => {
     );
     expect(data.results.map((r: any) => r.ok)).toEqual([true, false, true]);
     expect(data.results[0].anchoredBy).toBe("section");
-    expect(fx.annotations[0]!.originalText).toBe("Goal");
+    expect(fx.annotations[0].originalText).toBe("Goal");
     expect(data.results[1].error.code).toBe("not_found");
     expect(data.results[2].anchoredBy).toBe("document");
     expect(data.results[2].annotation.kind).toBe("note");
-    expect(fx.annotations[1]!.type).toBe(AnnotationType.GLOBAL_COMMENT);
+    expect(fx.annotations[1].type).toBe(AnnotationType.GLOBAL_COMMENT);
   });
 
   test("a reply to a diagram comment inherits the diagram anchor", async () => {
@@ -590,8 +611,8 @@ describe("add_comments anchoring cascade", () => {
         comments: [{ inReplyTo: parent.id, text: "Agreed." }],
       })
     );
-    expect(fx.annotations[1]!.diagramAnchor).toEqual(diagramAnchor);
-    expect(fx.annotations[1]!.blockId).toBe(parent.blockId);
+    expect(fx.annotations[1].diagramAnchor).toEqual(diagramAnchor);
+    expect(fx.annotations[1].blockId).toBe(parent.blockId);
   });
 
   test("inReplyTo inherits the parent anchor and threads under it", async () => {
@@ -605,7 +626,7 @@ describe("add_comments anchoring cascade", () => {
       })
     );
     expect(data.results[0].anchoredBy).toBe("reply");
-    const reply = fx.annotations[1]!;
+    const reply = fx.annotations[1];
     expect(reply).toMatchObject({
       inReplyTo: parent.id,
       blockId: parent.blockId,
@@ -641,7 +662,7 @@ describe("add_comments anchoring cascade", () => {
     expect(
       fx.annotations.every((a) => a.type !== AnnotationType.DELETION)
     ).toBe(true);
-    expect(fx.annotations[0]!.originalText).toBe("Ship behind a flag");
+    expect(fx.annotations[0].originalText).toBe("Ship behind a flag");
   });
 
   test("a live app accepts an unverified quote anchor and says so", async () => {
@@ -860,7 +881,7 @@ describe("requestId replay after the human removed the comment", () => {
         comments: [{ text: "agent note", requestId: "r-1" }],
       })
     );
-    const id = first.results[0].annotation.id;
+    const { id } = first.results[0].annotation;
     fx.annotations.splice(
       fx.annotations.findIndex((a) => a.id === id),
       1
@@ -970,8 +991,9 @@ describe("documentText helpers", () => {
     const blocks = parseMarkdownToBlocks("Para one has   two  spaces.\n");
     const res = resolveQuote(blocks, "has two spaces");
     expect(res.status).toBe("found");
-    if (res.status === "found")
+    if (res.status === "found") {
       expect(res.match.originalText).toBe("has   two  spaces");
+    }
   });
 
   test("duplicate heading titles get distinct outline ids", () => {

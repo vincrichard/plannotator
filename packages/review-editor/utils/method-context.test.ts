@@ -16,20 +16,22 @@ function fixture(old: string, next: string, name = "methods.py") {
     oldFile: { name, contents: old },
     newFile: { name, contents: next },
   });
-  if (!diff) throw new Error("Expected a diff");
+  if (!diff) {
+    throw new Error("Expected a diff");
+  }
   return { patch, diff };
 }
-const body =
-  "class C:\n    def run(self):\n" +
-  Array.from({ length: 140 }, (_, i) => `        v${i} = ${i}\n`).join("") +
-  "        return v139\n\ndef other():\n    return 1\n";
+const body = `class C:\n    def run(self):\n${Array.from(
+  { length: 140 },
+  (_, i) => `        v${i} = ${i}\n`
+).join("")}        return v139\n\ndef other():\n    return 1\n`;
 
 describe("method expansion", () => {
   test("Go receiver methods expand all changed hunks using each snapshot side", () => {
-    const old =
-      "package example\nfunc (s *Server) Run() {\n" +
-      Array.from({ length: 140 }, (_, i) => `  println(${i})\n`).join("") +
-      "}\n\nfunc other() {}\n";
+    const old = `package example\nfunc (s *Server) Run() {\n${Array.from(
+      { length: 140 },
+      (_, i) => `  println(${i})\n`
+    ).join("")}}\n\nfunc other() {}\n`;
     const { diff } = fixture(
       old,
       old
@@ -105,7 +107,7 @@ describe("method expansion", () => {
     ).toEqual(["outer.inner"]);
   });
   test("partial diffs and module-level changes do not claim a full method", () => {
-    const { patch, diff } = fixture(body, body + "module_value = 1\n");
+    const { patch, diff } = fixture(body, `${body}module_value = 1\n`);
     expect(changedMethods(getSingularPatch(patch), "additions")).toEqual([]);
     expect(changedMethods(diff, "additions")).toEqual([]);
   });
@@ -180,10 +182,10 @@ test("growing into a modification keeps both its removed and added lines", () =>
 test("growing inside an added file shows only the requested lines, not the whole file", () => {
   const next = Array.from({ length: 60 }, (_, i) => `row${i}\n`).join("");
   const { diff } = fixture("", next, "added.txt");
-  const excerpt =
-    "--- a/added.txt\n+++ b/added.txt\n@@ -0,0 +31,10 @@\n" +
-    Array.from({ length: 10 }, (_, i) => `+row${30 + i}`).join("\n") +
-    "\n";
+  const excerpt = `--- a/added.txt\n+++ b/added.txt\n@@ -0,0 +31,10 @@\n${Array.from(
+    { length: 10 },
+    (_, i) => `+row${30 + i}`
+  ).join("\n")}\n`;
   const grown = extendFocusedPatch(excerpt, getSingularPatch(excerpt), diff, {
     side: "additions",
     start: 21,
@@ -197,9 +199,9 @@ test("growing inside an added file shows only the requested lines, not the whole
 
 describe("excerpt highlighting source", () => {
   test("a cropped excerpt keeps its rows but carries its source up to the excerpt end", () => {
-    const old =
-      'def judge():\n    """Judge.\n\n    Spread across the level\'s lessons.\n    """\n    old = 1\n    return old\n' +
-      "# tail\n".repeat(5);
+    const old = `def judge():\n    """Judge.\n\n    Spread across the level's lessons.\n    """\n    old = 1\n    return old\n${"# tail\n".repeat(
+      5
+    )}`;
     const next = old.replace("old = 1", "old = 2");
     const excerpt =
       '--- a/doc.py\n+++ b/doc.py\n@@ -4,4 +4,4 @@\n     Spread across the level\'s lessons.\n     """\n-    old = 1\n+    old = 2\n     return old\n';
@@ -210,7 +212,7 @@ describe("excerpt highlighting source", () => {
     )!;
     expect(diff.isPartial).toBe(false);
     expect(diff.additionLines.join("")).toBe(
-      next.split("\n").slice(0, 7).join("\n") + "\n"
+      `${next.split("\n").slice(0, 7).join("\n")}\n`
     );
     expect(diff.deletionLines).toHaveLength(7);
     expect(
@@ -227,8 +229,7 @@ describe("excerpt highlighting source", () => {
     // Line 2 was added above the excerpt, so old line 12 is new line 13. Pierre takes everything outside the
     // excerpt's hunks as unchanged and would pair the two sides one line out of step: the renderer then throws
     // "deletionLine and additionLine are null" and the highlighter "Invalid decoration position".
-    const old =
-      "first = 1\n" + "# filler\n".repeat(10) + "old = 1\nreturn old\n";
+    const old = `first = 1\n${"# filler\n".repeat(10)}old = 1\nreturn old\n`;
     const next = old
       .replace("first = 1\n", "first = 1\nadded = 0\n")
       .replace("old = 1", "old = 2");
@@ -260,7 +261,7 @@ test("a small guide block deep in a file keeps its own patch instead of building
     "--- a/deep.py\n+++ b/deep.py\n@@ -6001 +6001 @@\n-old()\n+new()\n";
   const source = (call: string) => ({
     name: "deep.py",
-    contents: prefix + call + "\n",
+    contents: `${prefix + call}\n`,
   });
   expect(
     excerptWithSource(patch, source("old()"), source("new()"))

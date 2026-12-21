@@ -81,7 +81,9 @@ describe("empty slot", () => {
     let attempts = 0;
     __setMermaidRuntimeLoaderForTests(async () => {
       attempts += 1;
-      if (attempts === 1) throw new Error("chunk failed");
+      if (attempts === 1) {
+        throw new Error("chunk failed");
+      }
       return fakeRuntime;
     });
 

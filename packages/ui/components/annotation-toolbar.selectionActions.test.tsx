@@ -17,7 +17,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { QuickLabel } from "../utils/quick-labels";
 import type {
@@ -32,12 +33,18 @@ let host: HTMLElement | null = null;
 let block: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
   block = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 interface MountOptions {
@@ -55,12 +62,12 @@ async function mount(options: MountOptions = {}) {
   block = document.createElement("div");
   block.dataset.blockId = "block-7";
   block.textContent = "lead in SELECTED tail";
-  document.body.appendChild(block);
+  document.body.append(block);
   const anchor = document.createElement("span");
   anchor.textContent = "SELECTED";
-  block.appendChild(anchor);
+  block.append(anchor);
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(
@@ -87,14 +94,16 @@ async function mount(options: MountOptions = {}) {
 
 function toolbar(): HTMLElement {
   const el = document.querySelector<HTMLElement>(".annotation-toolbar");
-  if (!el) throw new Error("annotation toolbar did not render");
+  if (!el) {
+    throw new Error("annotation toolbar did not render");
+  }
   return el;
 }
 
 function buttonTitles(): string[] {
-  return Array.from(
-    toolbar().querySelectorAll<HTMLButtonElement>("button")
-  ).map((b) => b.title);
+  return [...toolbar().querySelectorAll<HTMLButtonElement>("button")].map(
+    (b) => b.title
+  );
 }
 
 function wand(): HTMLButtonElement | null {
@@ -143,9 +152,9 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       document.querySelectorAll("[data-selection-actions-picker]").length
     ).toBe(0);
     // No stray attributes on the buttons the seam touched.
-    const zap = Array.from(toolbar().querySelectorAll("button")).find(
+    const zap = [...toolbar().querySelectorAll("button")].find(
       (b) => b.title === "Quick label"
-    )!;
+    );
     expect(zap.getAttributeNames().sort()).toEqual([
       "class",
       "data-pn-touch-target",
@@ -193,18 +202,18 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
     });
     const button = wand();
     expect(button).not.toBeNull();
-    expect(button!.querySelector("[data-host-icon]")).not.toBeNull();
-    expect(button!.querySelector("svg")).toBeNull();
-    expect(button!.title).toBe("Actions");
-    expect(button!.getAttribute("data-selection-actions")).toBe("true");
+    expect(button.querySelector("[data-host-icon]")).not.toBeNull();
+    expect(button.querySelector("svg")).toBeNull();
+    expect(button.title).toBe("Actions");
+    expect(button.getAttribute("data-selection-actions")).toBe("true");
   });
 
   test("without selectionActionsIcon the wand button carries the package svg", async () => {
     await mount({
       selectionActions: [{ id: "a", label: "A", onSelect: () => {} }],
     });
-    expect(wand()!.querySelector("svg")).not.toBeNull();
-    expect(wand()!.querySelector("[data-host-icon]")).toBeNull();
+    expect(wand().querySelector("svg")).not.toBeNull();
+    expect(wand().querySelector("[data-host-icon]")).toBeNull();
   });
 
   test("with both, the wand sits immediately left of the Zap", async () => {
@@ -238,27 +247,27 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       })),
     });
 
-    await click(wand()!);
+    await click(wand());
     const picker = document.querySelector("[data-selection-actions-picker]");
     expect(picker).not.toBeNull();
     expect(
-      Array.from(picker!.querySelectorAll("[data-selection-action]")).map((b) =>
+      [...picker.querySelectorAll("[data-selection-action]")].map((b) =>
         b.getAttribute("data-selection-action")
       )
     ).toEqual(["first", "second"]);
     // Nothing is preselected until the first arrow.
-    expect(picker!.querySelector('[aria-selected="true"]')).toBeNull();
+    expect(picker.querySelector('[aria-selected="true"]')).toBeNull();
 
     await press("ArrowDown");
     await press("ArrowDown");
     await press("Enter");
 
     expect(seen).toHaveLength(1);
-    expect(seen[0]!.text).toBe("SELECTED");
-    expect(seen[0]!.blockId).toBe("block-7");
-    expect(seen[0]!.startOffset).toBe("lead in ".length);
-    expect(seen[0]!.endOffset).toBe("lead in ".length + "SELECTED".length);
-    expect(seen[0]!.element).toBe(anchor);
+    expect(seen[0].text).toBe("SELECTED");
+    expect(seen[0].blockId).toBe("block-7");
+    expect(seen[0].startOffset).toBe("lead in ".length);
+    expect(seen[0].endOffset).toBe("lead in ".length + "SELECTED".length);
+    expect(seen[0].element).toBe(anchor);
     // Selecting an item closes the toolbar, exactly as a quick label does.
     expect(closed).toBe(1);
     expect(
@@ -277,8 +286,8 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
         },
       ],
     });
-    await click(wand()!);
-    await click(document.querySelector('[data-selection-action="only"]')!);
+    await click(wand());
+    await click(document.querySelector('[data-selection-action="only"]'));
     expect(seen).toEqual(["SELECTED"]);
   });
 
@@ -290,7 +299,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       },
       selectionActions: [{ id: "only", label: "Explain", onSelect: () => {} }],
     });
-    await click(wand()!);
+    await click(wand());
     expect(
       document.querySelector("[data-selection-actions-picker]")
     ).not.toBeNull();
@@ -313,7 +322,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
       },
       selectionActions: [{ id: "only", label: "Explain", onSelect: () => {} }],
     });
-    await click(wand()!);
+    await click(wand());
     expect(
       document.querySelector("[data-selection-actions-picker]")
     ).not.toBeNull();
@@ -349,7 +358,9 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
     await press("1", { code: "Digit1", altKey: true });
     expect(applied).toHaveLength(1);
 
-    await act(async () => root?.unmount());
+    await act(async () => {
+      root?.unmount();
+    });
     root = null;
     host?.remove();
     document.body.replaceChildren();

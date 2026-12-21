@@ -1,10 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-  resolveAIProviderSelection,
-  type AIProviderOption,
-  type AIProviderSettings,
-} from "./utils/ai-provider";
+import { resolveAIProviderSelection } from "./utils/ai-provider";
+import type { AIProviderOption, AIProviderSettings } from "./utils/ai-provider";
 
 const settings = (
   overrides: Partial<AIProviderSettings> = {}

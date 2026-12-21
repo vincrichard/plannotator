@@ -15,7 +15,9 @@ export function exitOnPortInUse<A extends unknown[], R>(
     try {
       return await start(...args);
     } catch (error) {
-      if (error instanceof PortInUseError) exit(error.cliMessage);
+      if (error instanceof PortInUseError) {
+        exit(error.cliMessage);
+      }
       throw error;
     }
   };

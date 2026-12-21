@@ -9,7 +9,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { fromShareable, toShareable } from "./sharing";
 
 const MULTI: Annotation = {
@@ -81,8 +82,8 @@ describe("sharing — multi-target annotations", () => {
     expect(JSON.stringify(shareable)).not.toContain("diagramAnchor");
     expect(JSON.stringify(shareable)).not.toContain("sourceLine");
     const restored = fromShareable(shareable);
-    expect(restored[0]!.diagramAnchor).toBeUndefined();
-    expect(restored[0]!.originalText).toBe("Approve?");
+    expect(restored[0].diagramAnchor).toBeUndefined();
+    expect(restored[0].originalText).toBe("Approve?");
   });
 
   test("host mention ids follow the same rule: the comment shares, the ids do not", () => {
@@ -114,17 +115,17 @@ describe("sharing — multi-target annotations", () => {
     expect(JSON.stringify(shareable)).not.toContain("mentions");
     expect(JSON.stringify(shareable)).not.toContain("user_2");
     const restored = fromShareable(shareable);
-    expect(restored[0]!.mentions).toBeUndefined();
-    expect(restored[0]!.text).toBe("@Dana Ruiz can you confirm?");
+    expect(restored[0].mentions).toBeUndefined();
+    expect(restored[0].text).toBe("@Dana Ruiz can you confirm?");
   });
 
   test("round trip keeps the comment but has no target array", () => {
     const restored = fromShareable(toShareable([MULTI]));
     expect(restored.length).toBe(1);
-    expect(restored[0]!.text).toBe("Unify these");
-    expect(restored[0]!.originalText).toBe("Primary chip");
-    expect(restored[0]!.htmlAnchor).toBeUndefined();
-    expect(restored[0]!.htmlAdditionalTargets).toBeUndefined();
-    expect(restored[0]!.elementContext).toBeUndefined();
+    expect(restored[0].text).toBe("Unify these");
+    expect(restored[0].originalText).toBe("Primary chip");
+    expect(restored[0].htmlAnchor).toBeUndefined();
+    expect(restored[0].htmlAdditionalTargets).toBeUndefined();
+    expect(restored[0].elementContext).toBeUndefined();
   });
 });

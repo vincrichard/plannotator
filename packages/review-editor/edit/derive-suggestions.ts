@@ -24,14 +24,18 @@ export interface SuggestionHunk {
  * versa) doesn't report every untouched line as changed. Suggestions are
  * emitted LF-only; the applying agent re-normalizes to the file's own style. */
 function normalize(content: string): string {
-  return content.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  return content.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
 }
 
 function splitLines(content: string): string[] {
-  if (content === "") return [];
+  if (content === "") {
+    return [];
+  }
   const lines = content.split("\n");
   // A trailing newline yields a final empty element that is not a real line.
-  if (lines[lines.length - 1] === "") lines.pop();
+  if (lines[lines.length - 1] === "") {
+    lines.pop();
+  }
   return lines;
 }
 
@@ -94,7 +98,9 @@ export function deriveSuggestionHunks(
 ): SuggestionHunk[] {
   const original = normalize(preEditContent);
   const edited = normalize(editedContent);
-  if (original === edited) return [];
+  if (original === edited) {
+    return [];
+  }
 
   const originalLines = splitLines(original);
   const parts = diffLines(original, edited);
@@ -107,12 +113,14 @@ export function deriveSuggestionHunks(
   for (const part of parts) {
     const lines = splitLines(part.value);
     if (part.added) {
-      if (!current)
+      if (!current) {
         current = { start: origLine, originalLines: [], suggestedLines: [] };
+      }
       current.suggestedLines.push(...lines);
     } else if (part.removed) {
-      if (!current)
+      if (!current) {
         current = { start: origLine, originalLines: [], suggestedLines: [] };
+      }
       current.originalLines.push(...lines);
       origLine += lines.length;
     } else {
@@ -123,7 +131,9 @@ export function deriveSuggestionHunks(
       origLine += lines.length;
     }
   }
-  if (current) regions.push(current);
+  if (current) {
+    regions.push(current);
+  }
 
   const lineCount = originalLines.length;
   const hunks: PendingHunk[] = [];

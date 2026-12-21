@@ -79,7 +79,9 @@ export function defineAnnotateBundleScenarios(
     const servers: BundleScenarioServer[] = [];
 
     beforeEach(() => {
-      for (const key of ENV_KEYS) saved[key] = process.env[key];
+      for (const key of ENV_KEYS) {
+        saved[key] = process.env[key];
+      }
       root = realpathSync(
         mkdtempSync(join(tmpdir(), "plannotator-annotate-bundle-"))
       );
@@ -102,10 +104,15 @@ export function defineAnnotateBundleScenarios(
     });
 
     afterEach(() => {
-      for (const server of servers.splice(0)) server.stop();
+      for (const server of servers.splice(0)) {
+        server.stop();
+      }
       for (const key of ENV_KEYS) {
-        if (saved[key] === undefined) delete process.env[key];
-        else process.env[key] = saved[key]!;
+        if (saved[key] === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = saved[key]!;
+        }
       }
       rmSync(root, { recursive: true, force: true });
     });
@@ -259,7 +266,7 @@ export function defineAnnotateBundleScenarios(
       // as a document linked from a single file is.
       const linked = await (await doc(server, sibling)).json();
       expect(linked.sourceSave?.enabled ?? false).toBe(false);
-      const hash = (await (await doc(server, spec)).json()).sourceSave.hash;
+      const { hash } = (await (await doc(server, spec)).json()).sourceSave;
       for (const target of [
         sibling,
         outside,
@@ -346,12 +353,12 @@ export function defineAnnotateBundleScenarios(
     test("a cross-origin save is refused (403) and writes nothing", async () => {
       const server = await openBundle();
       const hash = await specHash(server);
-      for (const headers of <Record<string, string>[]>[
+      for (const headers of [
         { Origin: "https://evil.example" },
         { Origin: "null" },
         { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
         { "Sec-Fetch-Site": "same-site", Origin: "http://localhost:1" },
-      ]) {
+      ] as Record<string, string>[]) {
         const response = await saveWith(
           server,
           { path: spec, text: "# Pwned\n", baseHash: hash },
@@ -514,7 +521,7 @@ export function defineAnnotateBundleScenarios(
         .trim()
         .split("\n");
       expect(index).toHaveLength(1);
-      const record = JSON.parse(index[0]!);
+      const record = JSON.parse(index[0]);
       expect(record.surface).toBe("annotate-bundle");
       expect(record.target).toEqual({
         documents: [

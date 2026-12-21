@@ -1,5 +1,5 @@
 import { describe, it, expect, mock, afterEach } from "bun:test";
-import type * as http from "http";
+import type * as http from "node:http";
 
 import { createIpcServer } from "./ipc-server";
 

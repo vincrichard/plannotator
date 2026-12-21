@@ -21,8 +21,9 @@ import { configureT3Hook, hasPlanHookOverlap } from "./install-hook";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const root of roots.splice(0))
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function fixture() {
@@ -62,7 +63,7 @@ test("install updates only the T3 hook, preserving shared settings and mixed Bas
   const before = JSON.stringify(original);
   writeFileSync(file, before, { mode: 0o640 });
   expect(configureT3Hook(file, executable, dataDir, true)).toBe(true);
-  const settings = JSON.parse(readFileSync(file, "utf8"));
+  const settings = JSON.parse(readFileSync(file, "utf-8"));
   expect(settings.permissions).toEqual(original.permissions);
   expect(settings.hooks.PermissionRequest).toEqual(
     original.hooks.PermissionRequest
@@ -72,13 +73,13 @@ test("install updates only the T3 hook, preserving shared settings and mixed Bas
     custom: true,
     hooks: [custom],
   });
-  const command = settings.hooks.PreToolUse[1].hooks[0].command;
+  const { command } = settings.hooks.PreToolUse[1].hooks[0];
   expect(parseT3HookCommand(command)).toEqual({ executable });
   expect(statSync(file).mode & 0o777).toBe(0o640);
-  expect(readFileSync(file + ".plannotator-t3.bak", "utf8")).toBe(before);
+  expect(readFileSync(`${file}.plannotator-t3.bak`, "utf-8")).toBe(before);
   expect(configureT3Hook(file, executable, dataDir, true)).toBe(false);
   expect(configureT3Hook(file, executable, dataDir, false)).toBe(true);
-  expect(JSON.parse(readFileSync(file, "utf8")).hooks.PreToolUse).toEqual([
+  expect(JSON.parse(readFileSync(file, "utf-8")).hooks.PreToolUse).toEqual([
     { matcher: "Bash", custom: true, hooks: [custom] },
   ]);
   expect(configureT3Hook(file, executable, dataDir, false)).toBe(false);
@@ -95,7 +96,7 @@ test("remove without an installed hook writes nothing and malformed settings sta
   ]) {
     writeFileSync(file, before);
     expect(() => configureT3Hook(file, executable, dataDir, true)).toThrow();
-    expect(readFileSync(file, "utf8")).toBe(before);
+    expect(readFileSync(file, "utf-8")).toBe(before);
   }
 });
 
@@ -103,7 +104,7 @@ test("an optional T3 hook never creates a false plan-hook overlap, including com
   const { file, executable, dataDir } = fixture();
   configureT3Hook(file, executable, dataDir, true);
   expect(hasPlanHookOverlap(file)).toBe(false);
-  const settings = JSON.parse(readFileSync(file, "utf8"));
+  const settings = JSON.parse(readFileSync(file, "utf-8"));
   settings.hooks.PermissionRequest = [
     {
       matcher: "ExitPlanMode",
@@ -136,7 +137,7 @@ test("hook command quoting executes safely with spaces and apostrophes and pins 
   for (const entrypoint of ["sdk-ts", "sdk-py"]) {
     const result = run(entrypoint);
     expect(result.exitCode).toBe(0);
-    expect(result.stdout.toString()).toBe(dataDir + "\nt3-hook\n");
+    expect(result.stdout.toString()).toBe(`${dataDir}\nt3-hook\n`);
   }
   // Every other Claude session: the shell answers, the binary never starts.
   for (const entrypoint of ["cli", "claude-desktop", "", undefined]) {
@@ -146,7 +147,7 @@ test("hook command quoting executes safely with spaces and apostrophes and pins 
   }
   expect(
     parseT3HookCommand(
-      t3HookCommand(executable, dataDir) + " && echo unrelated"
+      `${t3HookCommand(executable, dataDir)} && echo unrelated`
     )
   ).toBeUndefined();
   expect(parseT3HookCommand("/other/custom-command t3-hook")).toBeUndefined();
@@ -185,8 +186,8 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
       { env, stdout: "pipe", stderr: "pipe" }
     );
     expect(installed.exitCode).toBe(0);
-    const command = JSON.parse(readFileSync(file, "utf8")).hooks.PreToolUse[0]
-      .hooks[0].command;
+    const { command } = JSON.parse(readFileSync(file, "utf-8")).hooks
+      .PreToolUse[0].hooks[0];
     const hook = (entrypoint: string) =>
       Bun.spawnSync(["/bin/sh", "-c", command], {
         env: { ...env, CLAUDE_CODE_ENTRYPOINT: entrypoint },
@@ -224,6 +225,6 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
       { env, stdout: "pipe", stderr: "pipe" }
     );
     expect(removed.exitCode).toBe(0);
-    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({});
+    expect(JSON.parse(readFileSync(file, "utf-8"))).toEqual({});
   }
 );

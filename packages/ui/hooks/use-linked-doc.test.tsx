@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef, useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useRef, useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { ViewerHandle } from "../components/viewer";
 import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
-import { useLinkedDoc, type UseLinkedDocReturn } from "./use-linked-doc";
+import { useLinkedDoc } from "./use-linked-doc";
+import type { UseLinkedDocReturn } from "./use-linked-doc";
 
 // Integration coverage for the diff-baseline seam useLinkedDoc gained for
 // annotate folder sessions: a document's own previousPlan/versionInfo
@@ -70,12 +71,12 @@ let host: HTMLElement | null = null;
 
 async function mountHarness(): Promise<() => UseLinkedDocReturn> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
 
   let latest: UseLinkedDocReturn | null = null;
   await act(async () => {
-    root!.render(
+    root.render(
       <LinkedDocHarness
         onLatest={(v) => {
           latest = v;
@@ -85,7 +86,9 @@ async function mountHarness(): Promise<() => UseLinkedDocReturn> {
   });
 
   return () => {
-    if (!latest) throw new Error("hook was not mounted");
+    if (!latest) {
+      throw new Error("hook was not mounted");
+    }
     return latest;
   };
 }
@@ -93,7 +96,7 @@ async function mountHarness(): Promise<() => UseLinkedDocReturn> {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
   }
   root = null;

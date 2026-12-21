@@ -1,7 +1,5 @@
-import {
-  diagramTargetText,
-  type DiagramKind,
-} from "@plannotator/core/diagram-anchor";
+import { diagramTargetText } from "@plannotator/core/diagram-anchor";
+import type { DiagramKind } from "@plannotator/core/diagram-anchor";
 import React, {
   lazy,
   Suspense,
@@ -16,7 +14,8 @@ import React, {
 
 import { useConfigValue } from "../config";
 import type { AnnotationRestoreReport } from "../hooks/use-annotation-highlighter";
-import { AnnotationType, type Annotation, type Block } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation, Block } from "../types";
 import { diagramAskAIContext } from "../utils/diagram-ask-ai";
 import type { DiagramTheme } from "../utils/diagram-render";
 import { diagramShadowAmount } from "../utils/diagram-shadow";
@@ -28,7 +27,8 @@ import {
   DiagramAnchorClaimsContext,
 } from "./diagram/anchor-claims";
 import { DiagramPending, DiagramInlineSource } from "./diagram/diagram-pending";
-import { DiagramViewer, type DiagramAskAI } from "./diagram/diagram-viewer";
+import { DiagramViewer } from "./diagram/diagram-viewer";
+import type { DiagramAskAI } from "./diagram/diagram-viewer";
 import { svgContentSize } from "./diagram/svg-content-size";
 import type {
   DiagramComment,
@@ -82,14 +82,18 @@ const MAX_HEIGHT_PX = 36 * 16;
 
 function inlineHeight(state: DiagramRenderState | null): string {
   const size = state?.svgNode ? svgContentSize(state.svgNode) : null;
-  if (size === null) return "min(65vh, 24rem)";
+  if (size === null) {
+    return "min(65vh, 24rem)";
+  }
   const px = Math.round(size.height * (NOMINAL_WIDTH_PX / size.width)) + 48;
   return `min(65vh, ${Math.min(MAX_HEIGHT_PX, Math.max(MIN_HEIGHT_PX, px))}px)`;
 }
 
 function newAnnotationId(): string {
   const c = globalThis.crypto;
-  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  if (c && typeof c.randomUUID === "function") {
+    return c.randomUUID();
+  }
   return `ann-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
@@ -170,7 +174,9 @@ export const DiagramBlock: React.FC<
   useEffect(
     () =>
       RETRY_EPOCHS[kind].subscribe(() => {
-        if (!runtimeUnavailableRef.current) return;
+        if (!runtimeUnavailableRef.current) {
+          return;
+        }
         setRetryToken((token) => token + 1);
       }),
     [kind]
@@ -222,7 +228,7 @@ export const DiagramBlock: React.FC<
   // The comments on this fence, in document order (the badge numbers): its
   // own, then the unowned ones it shows or is still trying.
   const comments = useMemo<readonly DiagramComment[]>(() => {
-    void claimsVersion;
+    claimsVersion;
     const tried = unownedAnnotations.filter((ann) => {
       const owner = claims.owner(ann.id);
       return owner === undefined || owner === block.id;
@@ -244,12 +250,16 @@ export const DiagramBlock: React.FC<
     [comments, selectedAnnotationId]
   );
   useEffect(() => {
-    if (selectedCommentId === null) return;
+    if (selectedCommentId === null) {
+      return;
+    }
     rootRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [selectedCommentId]);
 
   const handleCreate = useMemo<DiagramCreateComment | undefined>(() => {
-    if (readOnly || onAddAnnotation === undefined) return undefined;
+    if (readOnly || onAddAnnotation === undefined) {
+      return;
+    }
     return (anchor, text) => {
       onAddAnnotation({
         id: newAnnotationId(),
@@ -271,7 +281,9 @@ export const DiagramBlock: React.FC<
   const sourceLineOffset = block.diagramSourceLineOffset ?? block.startLine;
 
   const handleAskAI = useMemo<DiagramAskAI | undefined>(() => {
-    if (readOnly || onAskAI === undefined) return undefined;
+    if (readOnly || onAskAI === undefined) {
+      return;
+    }
     return (question, anchor, additionalTargets) =>
       onAskAI(
         question,
@@ -296,10 +308,14 @@ export const DiagramBlock: React.FC<
   // The popout covers the panel the answer streams into, so a question
   // asked there closes it once the host takes the question.
   const handlePopoutAskAI = useMemo<DiagramAskAI | undefined>(() => {
-    if (handleAskAI === undefined) return undefined;
+    if (handleAskAI === undefined) {
+      return;
+    }
     return async (question, anchor, additionalTargets) => {
       const accepted = await handleAskAI(question, anchor, additionalTargets);
-      if (accepted !== false) setIsExpanded(false);
+      if (accepted !== false) {
+        setIsExpanded(false);
+      }
       return accepted;
     };
   }, [handleAskAI]);
@@ -316,38 +332,52 @@ export const DiagramBlock: React.FC<
   // to render resolves nothing, and must say so or the verdict stays
   // pending forever.
   useEffect(() => {
-    if (unownedAnnotations.length === 0) return;
+    if (unownedAnnotations.length === 0) {
+      return;
+    }
     const results = new Map<string, boolean>();
     for (const ann of unownedAnnotations) {
-      if (renderFailed) results.set(ann.id, false);
-      else if (resolution?.has(ann.id))
+      if (renderFailed) {
+        results.set(ann.id, false);
+      } else if (resolution?.has(ann.id)) {
         results.set(ann.id, resolution.get(ann.id) === true);
+      }
     }
-    if (results.size > 0) claims.report(block.id, results);
+    if (results.size > 0) {
+      claims.report(block.id, results);
+    }
   }, [block.id, claims, renderFailed, resolution, unownedAnnotations]);
 
   // The restore verdict the panel's "Unanchored" chip runs on: this block's
   // own comments, the unowned ones it shows, and (from the first diagram
   // block only, so it is said once) the unowned ones nobody resolved.
   useEffect(() => {
-    if (onRestoreReport === undefined || (resolution === null && !renderFailed))
+    if (
+      onRestoreReport === undefined ||
+      (resolution === null && !renderFailed)
+    ) {
       return;
+    }
     const attempted: string[] = [];
     const unanchored: string[] = [];
     for (const ann of ownAnnotations) {
       attempted.push(ann.id);
-      if (renderFailed || resolution?.get(ann.id) === false)
+      if (renderFailed || resolution?.get(ann.id) === false) {
         unanchored.push(ann.id);
+      }
     }
     for (const ann of unownedAnnotations) {
       const owner = claims.owner(ann.id);
-      if (owner === block.id) attempted.push(ann.id);
-      else if (owner === null && claims.blockIds[0] === block.id) {
+      if (owner === block.id) {
+        attempted.push(ann.id);
+      } else if (owner === null && claims.blockIds[0] === block.id) {
         attempted.push(ann.id);
         unanchored.push(ann.id);
       }
     }
-    if (attempted.length > 0) onRestoreReport({ attempted, unanchored });
+    if (attempted.length > 0) {
+      onRestoreReport({ attempted, unanchored });
+    }
   }, [
     block.id,
     claims,
@@ -384,7 +414,9 @@ export const DiagramBlock: React.FC<
               {state.error.runtimeUnavailable && (
                 <button
                   type="button"
-                  onClick={() => RETRY_EPOCHS[kind].bump()}
+                  onClick={() => {
+                    RETRY_EPOCHS[kind].bump();
+                  }}
                   className="border-destructive/30 text-destructive hover:bg-destructive/10 ml-auto rounded-md border px-2 py-0.5 text-xs"
                   title="Retry loading the diagram renderer"
                 >
@@ -441,7 +473,9 @@ export const DiagramBlock: React.FC<
           >
             <button
               type="button"
-              onClick={() => setShowSource(true)}
+              onClick={() => {
+                setShowSource(true);
+              }}
               className="bg-muted/85 hover:bg-muted text-muted-foreground hover:text-foreground rounded-md p-1.5"
               title="Show source"
               aria-label="Show source"
@@ -462,7 +496,9 @@ export const DiagramBlock: React.FC<
             </button>
             <button
               type="button"
-              onClick={() => setIsExpanded(true)}
+              onClick={() => {
+                setIsExpanded(true);
+              }}
               className="bg-muted/85 hover:bg-muted text-muted-foreground hover:text-foreground rounded-md p-1.5"
               title="Expand diagram"
               aria-label="Expand diagram"
@@ -488,7 +524,9 @@ export const DiagramBlock: React.FC<
           <div className="relative">
             <button
               type="button"
-              onClick={() => setShowSource(false)}
+              onClick={() => {
+                setShowSource(false);
+              }}
               className="bg-muted/85 hover:bg-muted text-muted-foreground hover:text-foreground absolute top-2 right-2 z-10 rounded-md p-1.5"
               title="Show diagram"
               aria-label="Show diagram"
@@ -535,7 +573,9 @@ export const DiagramBlock: React.FC<
           <DiagramPopout
             {...viewerProps}
             open
-            onClose={() => setIsExpanded(false)}
+            onClose={() => {
+              setIsExpanded(false);
+            }}
             title={`${label} diagram`}
             renderId={`${kind}-${block.id}-popout`}
             onAskAI={handlePopoutAskAI}

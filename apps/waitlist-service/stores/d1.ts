@@ -38,7 +38,7 @@ function rowToSignup(row: WaitlistRow): SignupRow {
 }
 
 export class D1WaitlistStore implements WaitlistStore {
-  constructor(private db: D1Database) {}
+  constructor(private readonly db: D1Database) {}
 
   async insert(signup: NormalizedSignup, ctx: SignupContext): Promise<boolean> {
     // The legacy `name` column is `NOT NULL` in the live D1 schema, so we

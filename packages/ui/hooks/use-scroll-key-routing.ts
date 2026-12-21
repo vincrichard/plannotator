@@ -53,33 +53,49 @@ export type ScrollKeyInput = Pick<
 
 /** Map a keydown to the scroll it asks for, or null when it is not a plain scroll key. */
 export function scrollKeyAction(event: ScrollKeyInput): ScrollKeyAction | null {
-  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey)
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) {
     return null;
+  }
   const isSpace = event.key === " " || event.key === "Spacebar";
-  if (isSpace) return { kind: "page", direction: event.shiftKey ? -1 : 1 };
-  if (event.shiftKey) return null;
+  if (isSpace) {
+    return { kind: "page", direction: event.shiftKey ? -1 : 1 };
+  }
+  if (event.shiftKey) {
+    return null;
+  }
   switch (event.key) {
-    case "ArrowDown":
+    case "ArrowDown": {
       return { kind: "line", direction: 1 };
-    case "ArrowUp":
+    }
+    case "ArrowUp": {
       return { kind: "line", direction: -1 };
-    case "PageDown":
+    }
+    case "PageDown": {
       return { kind: "page", direction: 1 };
-    case "PageUp":
+    }
+    case "PageUp": {
       return { kind: "page", direction: -1 };
-    case "Home":
+    }
+    case "Home": {
       return { kind: "edge", edge: "start" };
-    case "End":
+    }
+    case "End": {
       return { kind: "edge", edge: "end" };
-    default:
+    }
+    default: {
       return null;
+    }
   }
 }
 
 function canScrollVertically(element: Element): boolean {
-  if (!(element instanceof HTMLElement)) return false;
-  if (element.scrollHeight <= element.clientHeight) return false;
-  const overflowY = getComputedStyle(element).overflowY;
+  if (!(element instanceof HTMLElement)) {
+    return false;
+  }
+  if (element.scrollHeight <= element.clientHeight) {
+    return false;
+  }
+  const { overflowY } = getComputedStyle(element);
   return (
     overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay"
   );
@@ -92,11 +108,15 @@ function canScrollVertically(element: Element): boolean {
 export function browserHasScrollTarget(
   lastPointerTarget: Node | null
 ): boolean {
-  if (!lastPointerTarget || !lastPointerTarget.isConnected) return false;
+  if (!lastPointerTarget || !lastPointerTarget.isConnected) {
+    return false;
+  }
   const root = lastPointerTarget.ownerDocument?.documentElement ?? null;
   let node: Node | null = lastPointerTarget;
   while (node && node !== root) {
-    if (node instanceof Element && canScrollVertically(node)) return true;
+    if (node instanceof Element && canScrollVertically(node)) {
+      return true;
+    }
     const parent: Node | null = node.parentNode;
     node = parent instanceof ShadowRoot ? parent.host : parent;
   }
@@ -106,8 +126,13 @@ export function browserHasScrollTarget(
 function focusIsNeutral(event: KeyboardEvent): boolean {
   const doc = document;
   const active = doc.activeElement;
-  if (active !== null && active !== doc.body && active !== doc.documentElement)
+  if (
+    active !== null &&
+    active !== doc.body &&
+    active !== doc.documentElement
+  ) {
     return false;
+  }
   const origin = event.composedPath?.()[0] ?? event.target;
   return (
     origin === doc.body ||
@@ -161,7 +186,9 @@ export function useScrollKeyRouting({
   enabled,
 }: UseScrollKeyRoutingOptions): void {
   useEffect(() => {
-    if (!enabled || !viewport || isDocumentScrollViewport(viewport)) return;
+    if (!enabled || !viewport || isDocumentScrollViewport(viewport)) {
+      return;
+    }
 
     let lastPointerTarget: Node | null = null;
     const handlePointerDown = (event: PointerEvent) => {
@@ -170,13 +197,22 @@ export function useScrollKeyRouting({
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      const action = scrollKeyAction(event);
-      if (!action) return;
-      if (!viewport.isConnected || !focusIsNeutral(event)) return;
-      if (hasBlockingOverlay() || document.querySelector(OPEN_POPUP_SELECTOR))
+      if (event.defaultPrevented) {
         return;
-      if (browserHasScrollTarget(lastPointerTarget)) return;
+      }
+      const action = scrollKeyAction(event);
+      if (!action) {
+        return;
+      }
+      if (!viewport.isConnected || !focusIsNeutral(event)) {
+        return;
+      }
+      if (hasBlockingOverlay() || document.querySelector(OPEN_POPUP_SELECTOR)) {
+        return;
+      }
+      if (browserHasScrollTarget(lastPointerTarget)) {
+        return;
+      }
       event.preventDefault();
       applyScroll(viewport, action);
     };

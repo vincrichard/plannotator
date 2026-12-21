@@ -20,7 +20,9 @@ const client = {
   },
 };
 
-afterEach(() => environment.restore());
+afterEach(() => {
+  environment.restore();
+});
 
 async function useFreeFixedPort(): Promise<number> {
   const { start, servers } = await occupyConsecutivePorts(1);

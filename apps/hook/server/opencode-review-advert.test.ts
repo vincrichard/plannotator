@@ -43,14 +43,16 @@ beforeAll(() => {
 
 afterAll(() => {
   removeStubbedHtml(stubbedDist);
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function git(cwd: string, args: string[]): void {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0)
+  if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
+  }
 }
 
 function initRepo(): string {
@@ -72,11 +74,17 @@ async function reservePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolvePort, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolvePort());
+    server.listen(0, "127.0.0.1", () => {
+      resolvePort();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolvePort) => server.close(() => resolvePort()));
+  await new Promise<void>((resolvePort) =>
+    server.close(() => {
+      resolvePort();
+    })
+  );
   return port;
 }
 
@@ -125,7 +133,9 @@ async function runBridgeReview(stdinJson: object): Promise<{
       }
       await Bun.sleep(100);
     }
-    if (!up) throw new Error("review server did not come up");
+    if (!up) {
+      throw new Error("review server did not come up");
+    }
     await fetch(`${base}/api/exit`, { method: "POST" });
     const [stdout, code] = await Promise.all([
       new Response(proc.stdout).text(),
@@ -135,7 +145,7 @@ async function runBridgeReview(stdinJson: object): Promise<{
     const lines = stdout
       .split(/\r?\n/)
       .filter((line) => line.trim().startsWith("{"));
-    const record = JSON.parse(lines[lines.length - 1]!) as { decision: string };
+    const record = JSON.parse(lines[lines.length - 1]) as { decision: string };
     return { advert, decision: record.decision };
   } finally {
     proc.kill();

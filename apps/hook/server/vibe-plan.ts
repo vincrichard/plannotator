@@ -34,7 +34,9 @@ import { join, dirname, resolve, sep } from "node:path";
 export const PLAN_FRESHNESS_MS = 10 * 60 * 1000;
 
 function expandTilde(p: string): string {
-  if (p.startsWith("~")) return join(homedir(), p.slice(1));
+  if (p.startsWith("~")) {
+    return join(homedir(), p.slice(1));
+  }
   return p;
 }
 
@@ -64,7 +66,9 @@ function canonicalDir(dir: string): string {
 }
 
 function isInsidePlansDir(filePath: string, plansDir: string): boolean {
-  if (!filePath.endsWith(".md")) return false;
+  if (!filePath.endsWith(".md")) {
+    return false;
+  }
   return canonicalDir(dirname(filePath)) === canonicalDir(plansDir);
 }
 
@@ -95,25 +99,37 @@ export function findVibePlanInTranscript(
 
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i].trim();
-    if (!line) continue;
+    if (!line) {
+      continue;
+    }
     let entry: any;
     try {
       entry = JSON.parse(line);
     } catch {
       continue;
     }
-    if (entry?.role !== "tool") continue;
+    if (entry?.role !== "tool") {
+      continue;
+    }
     const output = entry?.tool_result?.output;
-    if (!output || typeof output !== "object") continue;
+    if (!output || typeof output !== "object") {
+      continue;
+    }
     const target: string | undefined =
       typeof output.file_path === "string"
         ? output.file_path
         : typeof output.file === "string"
           ? output.file
           : undefined;
-    if (!target) continue;
-    if (!isInsidePlansDir(target, plansDir)) continue;
-    if (!existsSync(target)) continue;
+    if (!target) {
+      continue;
+    }
+    if (!isInsidePlansDir(target, plansDir)) {
+      continue;
+    }
+    if (!existsSync(target)) {
+      continue;
+    }
     return target;
   }
   return null;
@@ -132,7 +148,9 @@ export function findNewestVibePlan(opts?: {
   now?: number;
 }): { path: string; content: string; mtimeMs: number } | null {
   const plansDir = resolveVibePlansDir(opts?.vibeHome);
-  if (!existsSync(plansDir)) return null;
+  if (!existsSync(plansDir)) {
+    return null;
+  }
 
   let entries: string[];
   try {
@@ -142,7 +160,9 @@ export function findNewestVibePlan(opts?: {
   }
 
   const mdFiles = entries.filter((f) => f.endsWith(".md"));
-  if (mdFiles.length === 0) return null;
+  if (mdFiles.length === 0) {
+    return null;
+  }
 
   let newestFile: string | null = null;
   let newestMtime = -1;
@@ -158,7 +178,9 @@ export function findNewestVibePlan(opts?: {
     }
   }
 
-  if (!newestFile) return null;
+  if (!newestFile) {
+    return null;
+  }
   const planPath = join(plansDir, newestFile);
   if ((opts?.now ?? Date.now()) - newestMtime > PLAN_FRESHNESS_MS) {
     // Stale: the plan predates the freshness window, so the current session's

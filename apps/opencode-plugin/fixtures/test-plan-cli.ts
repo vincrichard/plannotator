@@ -24,7 +24,7 @@ if (readyFile) {
       isRemote: false,
       port,
     })}\n`,
-    "utf8"
+    "utf-8"
   );
 }
 

@@ -6,25 +6,28 @@ import { acquireTypeToCommentCapture } from "../shortcuts/plan-review/annotation
 import { AnnotationType } from "../types";
 import { copyTextToClipboard } from "../utils/clipboard";
 import {
-  type QuickLabel,
   getQuickLabels,
   quickLabelIndexForDigit,
   THUMBS_UP_LABEL,
 } from "../utils/quick-labels";
-import {
-  buildSelectionActionContext,
-  type SelectionAction,
-} from "../utils/selection-actions";
+import type { QuickLabel } from "../utils/quick-labels";
+import { buildSelectionActionContext } from "../utils/selection-actions";
+import type { SelectionAction } from "../utils/selection-actions";
 import { FloatingQuickLabelPicker } from "./floating-quick-label-picker";
 import { FloatingSelectionActionsPicker } from "./selection-actions-dropdown";
 
 type PositionMode = "center-above" | "top-right";
 
 const isEditableElement = (node: EventTarget | Element | null): boolean => {
-  if (!(node instanceof Element)) return false;
-  if (node.matches('input, textarea, select, [role="textbox"]')) return true;
-  if (node.closest('[contenteditable]:not([contenteditable="false"])'))
+  if (!(node instanceof Element)) {
+    return false;
+  }
+  if (node.matches('input, textarea, select, [role="textbox"]')) {
     return true;
+  }
+  if (node.closest('[contenteditable]:not([contenteditable="false"])')) {
+    return true;
+  }
   return (node as HTMLElement).isContentEditable;
 };
 
@@ -132,7 +135,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     }
     if (await copyTextToClipboard(textToCopy)) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setTimeout(() => {
+        setCopied(false);
+      }, 1500);
     }
   };
 
@@ -175,15 +180,20 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
   // Type-to-comment + Alt+N / bare digit quick label shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing) return;
+      if (e.defaultPrevented || e.isComposing) {
+        return;
+      }
       if (
         isEditableElement(e.target) ||
         isEditableElement(document.activeElement)
-      )
+      ) {
         return;
+      }
 
       // When a picker is open, let it own all keyboard input
-      if (quickLabelsOpen || selectionActionsOpen) return;
+      if (quickLabelsOpen || selectionActionsOpen) {
+        return;
+      }
 
       if (e.key === "Escape") {
         onClose();
@@ -197,7 +207,7 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
       if (isDigit && !e.ctrlKey && !e.metaKey && e.altKey) {
         e.preventDefault();
         if (!commentOnly && quickLabelsEnabled) {
-          const digit = parseInt(e.code.slice(5), 10);
+          const digit = Number.parseInt(e.code.slice(5), 10);
           const index = quickLabelIndexForDigit(digit);
           if (index < quickLabels.length) {
             onQuickLabel?.(quickLabels[index]);
@@ -206,9 +216,15 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
         return;
       }
 
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "Tab" || e.key === "Enter") return;
-      if (e.key.length !== 1) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+      if (e.key === "Tab" || e.key === "Enter") {
+        return;
+      }
+      if (e.key.length !== 1) {
+        return;
+      }
 
       onRequestComment?.(e.key);
     };
@@ -239,7 +255,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     onDismiss: onClose,
   });
 
-  if (!position) return null;
+  if (!position) {
+    return null;
+  }
 
   const handleTypeSelect = (type: AnnotationType) => {
     if (type === AnnotationType.DELETION) {
@@ -273,7 +291,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
       data-pn-annotation-toolbar-centered={isCentered ? "true" : undefined}
       className="annotation-toolbar bg-popover border-border fixed z-[100] rounded-lg border shadow-2xl"
       style={style}
-      onMouseDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => {
+        e.stopPropagation();
+      }}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
@@ -308,14 +328,18 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
         )}
         {!commentOnly && (
           <ToolbarButton
-            onClick={() => handleTypeSelect(AnnotationType.DELETION)}
+            onClick={() => {
+              handleTypeSelect(AnnotationType.DELETION);
+            }}
             icon={<TrashIcon />}
             label="Delete"
             className="text-destructive hover:bg-destructive/10"
           />
         )}
         <ToolbarButton
-          onClick={() => handleTypeSelect(AnnotationType.COMMENT)}
+          onClick={() => {
+            handleTypeSelect(AnnotationType.COMMENT);
+          }}
           icon={<CommentIcon />}
           label="Comment"
           className="text-annotation-comment hover:bg-annotation-comment/10"
@@ -323,7 +347,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
         {hasSelectionActions && (
           <ToolbarButton
             ref={actionsButtonRef}
-            onClick={() => setShowSelectionActions((prev) => !prev)}
+            onClick={() => {
+              setShowSelectionActions((prev) => !prev);
+            }}
             icon={selectionActionsIcon ?? <WandIcon />}
             label="Actions"
             className={
@@ -337,7 +363,7 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
         {selectionActionsOpen && actionsButtonRef.current && (
           <FloatingSelectionActionsPicker
             anchorEl={actionsButtonRef.current}
-            actions={selectionActions!}
+            actions={selectionActions}
             onSelect={(action) => {
               setShowSelectionActions(false);
               // Read at invoke time, not on every render: a toolbar with no
@@ -350,7 +376,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
               action.onSelect(buildSelectionActionContext(element, actionText));
               onClose();
             }}
-            onDismiss={() => setShowSelectionActions(false)}
+            onDismiss={() => {
+              setShowSelectionActions(false);
+            }}
           />
         )}
         {onQuickLabel && (
@@ -358,7 +386,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
             {!commentOnly && quickLabelsEnabled && (
               <ToolbarButton
                 ref={zapButtonRef}
-                onClick={() => setShowQuickLabels((prev) => !prev)}
+                onClick={() => {
+                  setShowQuickLabels((prev) => !prev);
+                }}
                 icon={<ZapIcon />}
                 label="Quick label"
                 className={
@@ -369,7 +399,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
               />
             )}
             <ToolbarButton
-              onClick={() => onQuickLabel(THUMBS_UP_LABEL)}
+              onClick={() => {
+                onQuickLabel(THUMBS_UP_LABEL);
+              }}
               icon={
                 <span className="block h-4 w-4 text-center text-sm leading-4">
                   👍
@@ -385,7 +417,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
                   setShowQuickLabels(false);
                   onQuickLabel(label);
                 }}
-                onDismiss={() => setShowQuickLabels(false)}
+                onDismiss={() => {
+                  setShowQuickLabels(false);
+                }}
               />
             )}
           </>

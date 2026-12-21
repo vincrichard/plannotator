@@ -20,7 +20,7 @@
  * skip-and-log discipline); writes are atomic (tmp + rename).
  */
 
-import { createHash } from "crypto";
+import { createHash } from "node:crypto";
 import {
   mkdirSync,
   writeFileSync,
@@ -29,14 +29,14 @@ import {
   renameSync,
   unlinkSync,
   existsSync,
-} from "fs";
-import { join, resolve, basename } from "path";
+} from "node:fs";
+import { join, resolve, basename } from "node:path";
 
-import {
-  buildGuideSnapshot,
-  type GuideLaunchReview,
-  type GuideSnapshot,
-  type GuideSnapshotSource,
+import { buildGuideSnapshot } from "@plannotator/core/guide-format";
+import type {
+  GuideLaunchReview,
+  GuideSnapshot,
+  GuideSnapshotSource,
 } from "@plannotator/core/guide-format";
 
 import { getPlannotatorDataDir } from "./data-dir";
@@ -121,8 +121,8 @@ export interface SavedGuideReview {
 
 function sanitizeKeySegment(segment: string): string {
   const cleaned = segment
-    .replace(/[^a-zA-Z0-9._-]+/g, "-")
-    .replace(/^[.\-]+|[.\-]+$/g, "");
+    .replaceAll(/[^a-zA-Z0-9._-]+/g, "-")
+    .replaceAll(/^[.\-]+|[.\-]+$/g, "");
   return cleaned || "x";
 }
 
@@ -139,9 +139,13 @@ function hash8(content: string): string {
 export function deriveGuideRepoKeyFromRemote(remoteUrl: string): string | null {
   const host = parseRemoteHost(remoteUrl);
   const path = parseRemoteUrl(remoteUrl);
-  if (!host || !path) return null;
+  if (!host || !path) {
+    return null;
+  }
   const segments = path.split("/").filter(Boolean);
-  if (segments.length === 0) return null;
+  if (segments.length === 0) {
+    return null;
+  }
   return [host, ...segments].map(sanitizeKeySegment).join("__");
 }
 
@@ -152,7 +156,9 @@ export function deriveGuideRepoKeyFromRemote(remoteUrl: string): string | null {
  */
 export function deriveGuideRepoKeyFromPRUrl(prUrl: string): string | null {
   const ref = parsePRUrl(prUrl);
-  if (!ref) return null;
+  if (!ref) {
+    return null;
+  }
   const path = getDisplayRepo(ref);
   return [ref.host, ...path.split("/").filter(Boolean)]
     .map(sanitizeKeySegment)
@@ -185,10 +191,10 @@ export function isValidGuideId(id: string): boolean {
 export function makeGuideId(title: string, now: number = Date.now()): string {
   const slug = title
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "")
     .slice(0, 60)
-    .replace(/-+$/g, "");
+    .replaceAll(/-+$/g, "");
   return `${now}-${slug || "guide"}`;
 }
 
@@ -211,7 +217,9 @@ function guidePatchPath(repoKey: string, id: string): string {
 function coerceReviewed(value: unknown, sectionCount: number): boolean[] {
   const out = new Array<boolean>(sectionCount).fill(false);
   if (Array.isArray(value)) {
-    for (let i = 0; i < sectionCount; i++) out[i] = value[i] === true;
+    for (let i = 0; i < sectionCount; i++) {
+      out[i] = value[i] === true;
+    }
   }
   return out;
 }
@@ -249,27 +257,38 @@ function parseEnvelope(raw: string): SavedGuideEnvelope | null {
   } catch {
     return null;
   }
-  if (!parsed || typeof parsed !== "object") return null;
-  const obj = parsed as Record<string, unknown>;
-  if (obj.version !== 1) return null;
-  const guide = obj.guide as Record<string, unknown> | undefined;
-  if (!guide || typeof guide !== "object") return null;
-  if (typeof guide.title !== "string") return null;
-  if (!Array.isArray(guide.sections) || guide.sections.length === 0)
+  if (!parsed || typeof parsed !== "object") {
     return null;
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (obj.version !== 1) {
+    return null;
+  }
+  const guide = obj.guide as Record<string, unknown> | undefined;
+  if (!guide || typeof guide !== "object") {
+    return null;
+  }
+  if (typeof guide.title !== "string") {
+    return null;
+  }
+  if (!Array.isArray(guide.sections) || guide.sections.length === 0) {
+    return null;
+  }
   const sectionCount = guide.sections.length;
   const review = parseSavedReview(obj.review);
   const share = parseSavedShare(obj.share);
   const unknown: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(obj)) {
-    if (!KNOWN_ENVELOPE_KEYS.has(key)) unknown[key] = value;
+    if (!KNOWN_ENVELOPE_KEYS.has(key)) {
+      unknown[key] = value;
+    }
   }
   return {
     ...unknown,
     version: 1,
     savedAt: typeof obj.savedAt === "number" ? obj.savedAt : 0,
     label: typeof obj.label === "string" ? obj.label : "",
-    title: typeof obj.title === "string" ? obj.title : (guide.title as string),
+    title: typeof obj.title === "string" ? obj.title : guide.title,
     ...(typeof obj.engine === "string" ? { engine: obj.engine } : {}),
     ...(typeof obj.model === "string" ? { model: obj.model } : {}),
     ...(typeof obj.headSha === "string" && obj.headSha
@@ -292,24 +311,29 @@ function parseEnvelope(raw: string): SavedGuideEnvelope | null {
 const SOURCE_KINDS = new Set(["local", "pr", "workspace", "commit"]);
 
 function parseSavedReview(value: unknown): SavedGuideReview | null {
-  if (!value || typeof value !== "object") return null;
+  if (!value || typeof value !== "object") {
+    return null;
+  }
   const r = value as Record<string, unknown>;
   const source = r.source as Record<string, unknown> | undefined;
-  if (typeof r.gitRef !== "string" || typeof r.patchFile !== "string")
+  if (typeof r.gitRef !== "string" || typeof r.patchFile !== "string") {
     return null;
+  }
   if (
     !source ||
     typeof source !== "object" ||
     typeof source.kind !== "string" ||
     !SOURCE_KINDS.has(source.kind)
-  )
+  ) {
     return null;
+  }
   // Guard the sibling file reference: a plain file name in this directory, nothing else.
   if (
     !/^[A-Za-z0-9][A-Za-z0-9._-]*\.patch$/.test(r.patchFile) ||
     r.patchFile.includes("..")
-  )
+  ) {
     return null;
+  }
   return {
     gitRef: r.gitRef,
     ...(typeof r.diffType === "string" ? { diffType: r.diffType } : {}),
@@ -320,12 +344,22 @@ function parseSavedReview(value: unknown): SavedGuideReview | null {
 }
 
 function parseSavedShare(value: unknown): SavedGuideShare | null {
-  if (!value || typeof value !== "object") return null;
+  if (!value || typeof value !== "object") {
+    return null;
+  }
   const r = value as Record<string, unknown>;
-  if (typeof r.id !== "string" || !r.id) return null;
-  if (typeof r.url !== "string" || !r.url) return null;
-  if (typeof r.deleteToken !== "string" || !r.deleteToken) return null;
-  if (typeof r.serviceUrl !== "string" || !r.serviceUrl) return null;
+  if (typeof r.id !== "string" || !r.id) {
+    return null;
+  }
+  if (typeof r.url !== "string" || !r.url) {
+    return null;
+  }
+  if (typeof r.deleteToken !== "string" || !r.deleteToken) {
+    return null;
+  }
+  if (typeof r.serviceUrl !== "string" || !r.serviceUrl) {
+    return null;
+  }
   return {
     id: r.id,
     url: r.url,
@@ -345,7 +379,9 @@ export function saveGuide(
   id: string,
   envelope: SavedGuideEnvelope
 ): boolean {
-  if (!isValidGuideId(id)) return false;
+  if (!isValidGuideId(id)) {
+    return false;
+  }
   try {
     mkdirSync(guidesDir(repoKey), { recursive: true });
     const finalPath = guidePath(repoKey, id);
@@ -353,8 +389,8 @@ export function saveGuide(
     writeFileSync(tmpPath, JSON.stringify(envelope, null, 2), "utf-8");
     renameSync(tmpPath, finalPath);
     return true;
-  } catch (e) {
-    console.error(`[guide-store] Failed to save guide ${id}: ${e}`);
+  } catch (error) {
+    console.error(`[guide-store] Failed to save guide ${id}: ${error}`);
     return false;
   }
 }
@@ -369,7 +405,9 @@ export function saveGuidePatch(
   id: string,
   rawPatch: string
 ): boolean {
-  if (!isValidGuideId(id)) return false;
+  if (!isValidGuideId(id)) {
+    return false;
+  }
   try {
     mkdirSync(guidesDir(repoKey), { recursive: true });
     const finalPath = guidePatchPath(repoKey, id);
@@ -377,8 +415,8 @@ export function saveGuidePatch(
     writeFileSync(tmpPath, rawPatch, "utf-8");
     renameSync(tmpPath, finalPath);
     return true;
-  } catch (e) {
-    console.error(`[guide-store] Failed to save guide patch ${id}: ${e}`);
+  } catch (error) {
+    console.error(`[guide-store] Failed to save guide patch ${id}: ${error}`);
     return false;
   }
 }
@@ -388,10 +426,14 @@ export function loadGuidePatch(
   repoKey: string,
   envelope: SavedGuideEnvelope
 ): string | null {
-  if (!envelope.review) return null;
+  if (!envelope.review) {
+    return null;
+  }
   try {
     const filePath = join(guidesDir(repoKey), envelope.review.patchFile);
-    if (!existsSync(filePath)) return null;
+    if (!existsSync(filePath)) {
+      return null;
+    }
     return readFileSync(filePath, "utf-8");
   } catch {
     return null;
@@ -407,7 +449,9 @@ export function buildSavedGuideSnapshot(
   envelope: SavedGuideEnvelope
 ): GuideSnapshot | null {
   const rawPatch = loadGuidePatch(repoKey, envelope);
-  if (rawPatch === null || !envelope.review) return null;
+  if (rawPatch === null || !envelope.review) {
+    return null;
+  }
   return buildGuideSnapshot({
     guide: envelope.guide,
     reviewed: envelope.reviewed,
@@ -437,7 +481,9 @@ export function buildSavedGuideSnapshot(
 export function findSavedGuideById(
   id: string
 ): { repoKey: string; envelope: SavedGuideEnvelope } | null {
-  if (!isValidGuideId(id)) return null;
+  if (!isValidGuideId(id)) {
+    return null;
+  }
   let repoKeys: string[];
   try {
     repoKeys = readdirSync(join(getPlannotatorDataDir(), "guides"));
@@ -446,31 +492,34 @@ export function findSavedGuideById(
   }
   for (const repoKey of repoKeys) {
     const envelope = loadGuide(repoKey, id);
-    if (envelope) return { repoKey, envelope };
+    if (envelope) {
+      return { repoKey, envelope };
+    }
   }
   return null;
 }
 
 /** Every saved guide across every repo shelf, newest first — for the CLI list. */
-export function listAllSavedGuides(): Array<{
+export function listAllSavedGuides(): {
   repoKey: string;
   id: string;
   envelope: SavedGuideEnvelope;
-}> {
+}[] {
   let repoKeys: string[];
   try {
     repoKeys = readdirSync(join(getPlannotatorDataDir(), "guides"));
   } catch {
     return [];
   }
-  const out: Array<{
+  const out: {
     repoKey: string;
     id: string;
     envelope: SavedGuideEnvelope;
-  }> = [];
+  }[] = [];
   for (const repoKey of repoKeys) {
-    for (const { id, envelope } of listGuides(repoKey))
+    for (const { id, envelope } of listGuides(repoKey)) {
       out.push({ repoKey, id, envelope });
+    }
   }
   out.sort((a, b) => b.envelope.savedAt - a.envelope.savedAt);
   return out;
@@ -481,10 +530,14 @@ export function loadGuide(
   repoKey: string,
   id: string
 ): SavedGuideEnvelope | null {
-  if (!isValidGuideId(id)) return null;
+  if (!isValidGuideId(id)) {
+    return null;
+  }
   try {
     const filePath = guidePath(repoKey, id);
-    if (!existsSync(filePath)) return null;
+    if (!existsSync(filePath)) {
+      return null;
+    }
     return parseEnvelope(readFileSync(filePath, "utf-8"));
   } catch {
     return null;
@@ -498,7 +551,9 @@ export function updateGuideReviewed(
   reviewed: boolean[]
 ): boolean {
   const envelope = loadGuide(repoKey, id);
-  if (!envelope) return false;
+  if (!envelope) {
+    return false;
+  }
   return saveGuide(repoKey, id, {
     ...envelope,
     reviewed: coerceReviewed(reviewed, envelope.guide.sections.length),
@@ -516,7 +571,9 @@ export function updateGuideShare(
   share: SavedGuideShare | null
 ): boolean {
   const envelope = loadGuide(repoKey, id);
-  if (!envelope) return false;
+  if (!envelope) {
+    return false;
+  }
   const { share: _previous, ...rest } = envelope;
   return saveGuide(repoKey, id, share ? { ...rest, share } : rest);
 }
@@ -524,20 +581,26 @@ export function updateGuideShare(
 /** List all saved guides for a repo, newest first. Corrupt files are skipped. */
 export function listGuides(
   repoKey: string
-): Array<{ id: string; envelope: SavedGuideEnvelope }> {
+): { id: string; envelope: SavedGuideEnvelope }[] {
   let names: string[];
   try {
     names = readdirSync(guidesDir(repoKey));
   } catch {
     return [];
   }
-  const out: Array<{ id: string; envelope: SavedGuideEnvelope }> = [];
+  const out: { id: string; envelope: SavedGuideEnvelope }[] = [];
   for (const name of names) {
-    if (!name.endsWith(".json")) continue;
+    if (!name.endsWith(".json")) {
+      continue;
+    }
     const id = name.slice(0, -".json".length);
-    if (!isValidGuideId(id)) continue;
+    if (!isValidGuideId(id)) {
+      continue;
+    }
     const envelope = loadGuide(repoKey, id);
-    if (envelope) out.push({ id, envelope });
+    if (envelope) {
+      out.push({ id, envelope });
+    }
   }
   out.sort((a, b) => b.envelope.savedAt - a.envelope.savedAt);
   return out;
@@ -545,15 +608,21 @@ export function listGuides(
 
 /** Delete a saved guide. Returns true when a file was actually removed. */
 export function deleteGuide(repoKey: string, id: string): boolean {
-  if (!isValidGuideId(id)) return false;
+  if (!isValidGuideId(id)) {
+    return false;
+  }
   try {
     const filePath = guidePath(repoKey, id);
-    if (!existsSync(filePath)) return false;
+    if (!existsSync(filePath)) {
+      return false;
+    }
     unlinkSync(filePath);
     // Best-effort: the patch is worthless without its envelope.
     try {
       const patchPath = guidePatchPath(repoKey, id);
-      if (existsSync(patchPath)) unlinkSync(patchPath);
+      if (existsSync(patchPath)) {
+        unlinkSync(patchPath);
+      }
     } catch {}
     return true;
   } catch {
@@ -672,18 +741,23 @@ export function createGuideStoreSession(
         const pr = getPRInfo();
         if (pr) {
           const key = deriveGuideRepoKeyFromPRUrl(pr.url);
-          if (key) return key;
+          if (key) {
+            return key;
+          }
         }
         const cwd = getGitCwd();
         if (cwd && runGit) {
           const remote = await runGit(["remote", "get-url", "origin"], cwd);
           if (remote?.trim()) {
             const key = deriveGuideRepoKeyFromRemote(remote.trim());
-            if (key) return key;
+            if (key) {
+              return key;
+            }
           }
           const toplevel = await runGit(["rev-parse", "--show-toplevel"], cwd);
-          if (toplevel?.trim())
+          if (toplevel?.trim()) {
             return deriveGuideRepoKeyFallback(toplevel.trim());
+          }
         }
         return deriveGuideRepoKeyFallback(getFallbackDir());
       })().catch(() => deriveGuideRepoKeyFallback(getFallbackDir()));
@@ -695,12 +769,16 @@ export function createGuideStoreSession(
    *  local HEAD. Compared against each envelope's stored headSha for `moved`. */
   const currentHeadSha = async (): Promise<string | undefined> => {
     const pr = getPRInfo();
-    if (pr && pr.headSha) return pr.headSha;
+    if (pr && pr.headSha) {
+      return pr.headSha;
+    }
     const cwd = getGitCwd();
     if (cwd && runGit) {
       const out = await runGit(["rev-parse", "HEAD"], cwd);
       const sha = out?.trim();
-      if (sha && /^[0-9a-f]{7,64}$/i.test(sha)) return sha;
+      if (sha && /^[0-9a-f]{7,64}$/i.test(sha)) {
+        return sha;
+      }
     }
     return undefined;
   };
@@ -724,7 +802,9 @@ export function createGuideStoreSession(
 
     async saveForJob(job, data, launchContext, launchReview) {
       try {
-        if (!writesEnabled()) return;
+        if (!writesEnabled()) {
+          return;
+        }
         const { reviewed, ...guide } = data;
         const existingId = savedIdByJob.get(job.id);
         // Launch-time snapshot wins over the live getters: the envelope must
@@ -777,12 +857,12 @@ export function createGuideStoreSession(
             ? {
                 review: {
                   gitRef: launchReview.gitRef,
-                  ...(launchReview.diffType !== undefined
-                    ? { diffType: launchReview.diffType }
-                    : {}),
-                  ...(launchReview.base !== undefined
-                    ? { base: launchReview.base }
-                    : {}),
+                  ...(launchReview.diffType === undefined
+                    ? {}
+                    : { diffType: launchReview.diffType }),
+                  ...(launchReview.base === undefined
+                    ? {}
+                    : { base: launchReview.base }),
                   source: launchReview.source,
                   patchFile,
                 },
@@ -791,14 +871,17 @@ export function createGuideStoreSession(
               ? { review: previous.review }
               : {}),
           ...(previous?.share ? { share: previous.share } : {}),
-          guide: guide as CodeGuideOutput,
+          guide,
           reviewed: coerceReviewed(reviewed, guide.sections.length),
         };
-        if (saveGuide(repoKey, id, envelope))
+        if (saveGuide(repoKey, id, envelope)) {
           savedIdByJob.set(job.id, { repoKey, id });
-      } catch (e) {
+        }
+      } catch (error) {
         // Persistence must never break job completion.
-        console.error(`[guide-store] Autosave failed for job ${job.id}: ${e}`);
+        console.error(
+          `[guide-store] Autosave failed for job ${job.id}: ${error}`
+        );
       }
     },
 
@@ -808,7 +891,9 @@ export function createGuideStoreSession(
 
     async writeThroughReviewed(jobId, reviewed) {
       const saved = savedIdByJob.get(jobId);
-      if (!saved) return;
+      if (!saved) {
+        return;
+      }
       try {
         updateGuideReviewed(saved.repoKey, saved.id, reviewed);
       } catch {
@@ -818,7 +903,9 @@ export function createGuideStoreSession(
 
     async getSavedGuideData(id) {
       const envelope = loadGuide(await resolveRepoKey(), id);
-      if (!envelope) return null;
+      if (!envelope) {
+        return null;
+      }
       const head = await currentHeadSha();
       return {
         ...envelope.guide,
@@ -863,7 +950,9 @@ export function createGuideStoreSession(
 
     async getJobGuideSnapshot(jobId) {
       const saved = savedIdByJob.get(jobId);
-      if (!saved) return null;
+      if (!saved) {
+        return null;
+      }
       const envelope = loadGuide(saved.repoKey, saved.id);
       return envelope ? buildSavedGuideSnapshot(saved.repoKey, envelope) : null;
     },
@@ -875,7 +964,9 @@ export function createGuideStoreSession(
             id: jobId.slice(SAVED_GUIDE_ID_PREFIX.length),
           }
         : savedIdByJob.get(jobId);
-      if (!saved) return null;
+      if (!saved) {
+        return null;
+      }
       const envelope = loadGuide(saved.repoKey, saved.id);
       return envelope ? { ...saved, envelope } : null;
     },

@@ -11,11 +11,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
 import { STALE_PREFERENCE_TTL_MS } from "./preference-ttl";
-import {
-  resetStorageBackend,
-  setStorageBackend,
-  type StorageBackend,
-} from "./storage";
+import { resetStorageBackend, setStorageBackend } from "./storage";
+import type { StorageBackend } from "./storage";
 
 const hasDom = typeof document !== "undefined";
 const inputMethodModule = hasDom ? await import("./input-method") : null;
@@ -30,7 +27,9 @@ const memoryBackend: StorageBackend = {
 };
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   memory.clear();
   setStorageBackend(memoryBackend);
 });
@@ -44,29 +43,29 @@ const fresh = (m: string, age = 0) => JSON.stringify({ m, savedAt: NOW - age });
 
 describe.if(hasDom)("resolveInputMethod (pure)", () => {
   test("HTML surface with nothing saved defaults to pinpoint", () => {
-    expect(inputMethodModule!.resolveInputMethod("html", null, null, NOW)).toBe(
+    expect(inputMethodModule.resolveInputMethod("html", null, null, NOW)).toBe(
       "pinpoint"
     );
   });
 
   test("markdown surface with nothing saved keeps the drag default", () => {
     expect(
-      inputMethodModule!.resolveInputMethod("markdown", null, null, NOW)
+      inputMethodModule.resolveInputMethod("markdown", null, null, NOW)
     ).toBe("drag");
   });
 
   test("a markdown-era saved preference never suppresses the HTML default", () => {
     expect(
-      inputMethodModule!.resolveInputMethod("html", "drag", null, NOW)
+      inputMethodModule.resolveInputMethod("html", "drag", null, NOW)
     ).toBe("pinpoint");
   });
 
   test("an explicit recent HTML-session choice wins over the HTML default", () => {
     expect(
-      inputMethodModule!.resolveInputMethod("html", null, fresh("drag"), NOW)
+      inputMethodModule.resolveInputMethod("html", null, fresh("drag"), NOW)
     ).toBe("drag");
     expect(
-      inputMethodModule!.resolveInputMethod(
+      inputMethodModule.resolveInputMethod(
         "html",
         "pinpoint",
         fresh("drag"),
@@ -77,25 +76,25 @@ describe.if(hasDom)("resolveInputMethod (pure)", () => {
 
   test("an HTML choice older than the TTL expires back to pinpoint", () => {
     const stale = fresh("drag", STALE_PREFERENCE_TTL_MS + 1);
-    expect(
-      inputMethodModule!.resolveInputMethod("html", null, stale, NOW)
-    ).toBe("pinpoint");
+    expect(inputMethodModule.resolveInputMethod("html", null, stale, NOW)).toBe(
+      "pinpoint"
+    );
     // Just inside the TTL still honors the choice.
     const inside = fresh("drag", STALE_PREFERENCE_TTL_MS - 1);
     expect(
-      inputMethodModule!.resolveInputMethod("html", null, inside, NOW)
+      inputMethodModule.resolveInputMethod("html", null, inside, NOW)
     ).toBe("drag");
   });
 
   test("a legacy plain-string HTML record (no timestamp) is treated as expired", () => {
     expect(
-      inputMethodModule!.resolveInputMethod("html", null, "drag", NOW)
+      inputMethodModule.resolveInputMethod("html", null, "drag", NOW)
     ).toBe("pinpoint");
   });
 
   test("HTML choice never leaks into markdown resolution", () => {
     expect(
-      inputMethodModule!.resolveInputMethod(
+      inputMethodModule.resolveInputMethod(
         "markdown",
         null,
         fresh("pinpoint"),
@@ -103,7 +102,7 @@ describe.if(hasDom)("resolveInputMethod (pure)", () => {
       )
     ).toBe("drag");
     expect(
-      inputMethodModule!.resolveInputMethod(
+      inputMethodModule.resolveInputMethod(
         "markdown",
         "pinpoint",
         fresh("drag"),
@@ -114,24 +113,24 @@ describe.if(hasDom)("resolveInputMethod (pure)", () => {
 
   test("the markdown preference deliberately has no TTL", () => {
     expect(
-      inputMethodModule!.resolveInputMethod("markdown", "pinpoint", null, NOW)
+      inputMethodModule.resolveInputMethod("markdown", "pinpoint", null, NOW)
     ).toBe("pinpoint");
   });
 
   test("garbage saved values fall back to the surface default", () => {
     expect(
-      inputMethodModule!.resolveInputMethod("html", "bogus", "bogus", NOW)
+      inputMethodModule.resolveInputMethod("html", "bogus", "bogus", NOW)
     ).toBe("pinpoint");
     expect(
-      inputMethodModule!.resolveInputMethod(
+      inputMethodModule.resolveInputMethod(
         "html",
         null,
-        '{"m":"bogus","savedAt":' + NOW + "}",
+        `{"m":"bogus","savedAt":${NOW}}`,
         NOW
       )
     ).toBe("pinpoint");
     expect(
-      inputMethodModule!.resolveInputMethod(
+      inputMethodModule.resolveInputMethod(
         "html",
         null,
         '{"m":"drag","savedAt":"soon"}',
@@ -139,7 +138,7 @@ describe.if(hasDom)("resolveInputMethod (pure)", () => {
       )
     ).toBe("pinpoint");
     expect(
-      inputMethodModule!.resolveInputMethod("markdown", "bogus", "bogus", NOW)
+      inputMethodModule.resolveInputMethod("markdown", "bogus", "bogus", NOW)
     ).toBe("drag");
   });
 });
@@ -148,34 +147,34 @@ describe.if(hasDom)(
   "getInputMethod / saveInputMethod (cookie round trip)",
   () => {
     test("first run: HTML resolves pinpoint, markdown resolves drag", () => {
-      expect(inputMethodModule!.getInputMethod("html")).toBe("pinpoint");
-      expect(inputMethodModule!.getInputMethod("markdown")).toBe("drag");
-      expect(inputMethodModule!.getInputMethod()).toBe("drag");
+      expect(inputMethodModule.getInputMethod("html")).toBe("pinpoint");
+      expect(inputMethodModule.getInputMethod("markdown")).toBe("drag");
+      expect(inputMethodModule.getInputMethod()).toBe("drag");
     });
 
     test("saving on the HTML surface persists (timestamped) for HTML only", () => {
-      inputMethodModule!.saveInputMethod("drag", "html");
-      expect(inputMethodModule!.getInputMethod("html")).toBe("drag");
-      expect(inputMethodModule!.getInputMethod("markdown")).toBe("drag");
+      inputMethodModule.saveInputMethod("drag", "html");
+      expect(inputMethodModule.getInputMethod("html")).toBe("drag");
+      expect(inputMethodModule.getInputMethod("markdown")).toBe("drag");
 
-      inputMethodModule!.saveInputMethod("pinpoint", "html");
-      expect(inputMethodModule!.getInputMethod("html")).toBe("pinpoint");
-      expect(inputMethodModule!.getInputMethod("markdown")).toBe("drag");
+      inputMethodModule.saveInputMethod("pinpoint", "html");
+      expect(inputMethodModule.getInputMethod("html")).toBe("pinpoint");
+      expect(inputMethodModule.getInputMethod("markdown")).toBe("drag");
     });
 
     test("refreshInputMethodStamp re-stamps the HTML record", () => {
-      inputMethodModule!.refreshInputMethodStamp("drag");
+      inputMethodModule.refreshInputMethodStamp("drag");
       const raw = memory.get("plannotator-input-method-html");
       expect(raw).toBeTruthy();
-      const record = JSON.parse(raw!) as { m: string; savedAt: number };
+      const record = JSON.parse(raw) as { m: string; savedAt: number };
       expect(record.m).toBe("drag");
       expect(typeof record.savedAt).toBe("number");
     });
 
     test("saving on the markdown surface leaves the HTML default intact", () => {
-      inputMethodModule!.saveInputMethod("drag", "markdown");
-      expect(inputMethodModule!.getInputMethod("markdown")).toBe("drag");
-      expect(inputMethodModule!.getInputMethod("html")).toBe("pinpoint");
+      inputMethodModule.saveInputMethod("drag", "markdown");
+      expect(inputMethodModule.getInputMethod("markdown")).toBe("drag");
+      expect(inputMethodModule.getInputMethod("html")).toBe("pinpoint");
     });
   }
 );

@@ -51,7 +51,7 @@ export interface GoalSetupActionState {
   submitLabel: string;
 }
 
-function cx(...classes: Array<string | false | null | undefined>): string {
+function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(" ");
 }
 
@@ -66,7 +66,9 @@ async function submitGoalSetup(payload: unknown): Promise<void> {
     let message = "Submission failed";
     try {
       const body = await response.json();
-      if (typeof body.error === "string") message = body.error;
+      if (typeof body.error === "string") {
+        message = body.error;
+      }
     } catch {
       // Keep the generic message.
     }
@@ -82,14 +84,18 @@ async function copyGoalSetupText(text: string): Promise<void> {
       await clipboardWrite;
       return;
     }
-  } catch (err) {
-    writeError = err;
+  } catch (error) {
+    writeError = error;
   }
   // Clipboard API absent or rejected: try the legacy copy-event fallback.
-  if (await copyTextToClipboard(text)) return;
+  if (await copyTextToClipboard(text)) {
+    return;
+  }
   // All strategies failed. When the API existed but rejected, surface its
   // real error; use the generic message only when the API was absent.
-  if (writeError instanceof Error) throw writeError;
+  if (writeError instanceof Error) {
+    throw writeError;
+  }
   throw new Error("Clipboard is unavailable in this browser");
 }
 
@@ -97,9 +103,15 @@ function useGoalSetupCopy(onError: (message: string) => void) {
   const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!copied) return;
-    const timeout = window.setTimeout(() => setCopied(null), 1400);
-    return () => window.clearTimeout(timeout);
+    if (!copied) {
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      setCopied(null);
+    }, 1400);
+    return () => {
+      window.clearTimeout(timeout);
+    };
   }, [copied]);
 
   const copy = useCallback(
@@ -108,8 +120,8 @@ function useGoalSetupCopy(onError: (message: string) => void) {
         await copyGoalSetupText(text);
         onError("");
         setCopied(id);
-      } catch (err) {
-        onError(err instanceof Error ? err.message : "Copy failed");
+      } catch (error) {
+        onError(error instanceof Error ? error.message : "Copy failed");
       }
     },
     [onError]
@@ -186,19 +198,28 @@ const InterviewSurface = React.forwardRef<
     (questionId: string, options?: { scroll?: boolean }) => {
       requestAnimationFrame(() => {
         const row = questionRefs.current.get(questionId);
-        if (!row) return;
-        if (options?.scroll)
+        if (!row) {
+          return;
+        }
+        if (options?.scroll) {
           row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
         const focusTarget =
           row.querySelector<HTMLElement>(".goal-answer-focus");
-        if (focusTarget) requestAnimationFrame(() => focusTarget.focus());
+        if (focusTarget) {
+          requestAnimationFrame(() => {
+            focusTarget.focus();
+          });
+        }
       });
     },
     []
   );
 
   useEffect(() => {
-    if (didAutoFocus.current || !activeQuestionId) return;
+    if (didAutoFocus.current || !activeQuestionId) {
+      return;
+    }
     didAutoFocus.current = true;
     focusQuestionControl(activeQuestionId);
   }, [activeQuestionId, focusQuestionControl]);
@@ -253,9 +274,9 @@ const InterviewSurface = React.forwardRef<
   const updateAnswer = useCallback(
     (questionId: string, patch: Partial<GoalSetupQuestionAnswer>) => {
       const answerFieldsChanged =
-        Object.prototype.hasOwnProperty.call(patch, "answer") ||
-        Object.prototype.hasOwnProperty.call(patch, "customAnswer") ||
-        Object.prototype.hasOwnProperty.call(patch, "selectedOptionIds");
+        Object.hasOwn(patch, "answer") ||
+        Object.hasOwn(patch, "customAnswer") ||
+        Object.hasOwn(patch, "selectedOptionIds");
       setAnswers((current) => ({
         ...current,
         [questionId]: {
@@ -264,7 +285,9 @@ const InterviewSurface = React.forwardRef<
         },
       }));
       setSkippedIds((current) => {
-        if (!answerFieldsChanged || !current.has(questionId)) return current;
+        if (!answerFieldsChanged || !current.has(questionId)) {
+          return current;
+        }
         const next = new Set(current);
         next.delete(questionId);
         return next;
@@ -274,7 +297,9 @@ const InterviewSurface = React.forwardRef<
   );
 
   const doSubmit = async () => {
-    if (submitState === "submitting") return;
+    if (submitState === "submitting") {
+      return;
+    }
     setShowIncompleteWarning(false);
     setSubmitState("submitting");
     setError("");
@@ -287,14 +312,16 @@ const InterviewSurface = React.forwardRef<
       });
       setSubmitState("submitted");
       onSubmitted?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Submission failed");
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : "Submission failed");
       setSubmitState("error");
     }
   };
 
   const handleSubmit = () => {
-    if (submitState === "submitting") return;
+    if (submitState === "submitting") {
+      return;
+    }
     if (incompleteQuestions.length > 0 || skippedQuestions.length > 0) {
       setShowIncompleteWarning(true);
       return;
@@ -318,7 +345,9 @@ const InterviewSurface = React.forwardRef<
   const advance = useCallback(
     (delta: 1 | -1) => {
       const ids = bundle.questions.map((q) => q.id);
-      if (ids.length === 0) return;
+      if (ids.length === 0) {
+        return;
+      }
       const currentIndex = activeQuestionId
         ? ids.indexOf(activeQuestionId)
         : -1;
@@ -378,7 +407,11 @@ const InterviewSurface = React.forwardRef<
             const noteInput = row?.querySelector<HTMLElement>(
               ".goal-note-textarea"
             );
-            if (noteInput) requestAnimationFrame(() => noteInput.focus());
+            if (noteInput) {
+              requestAnimationFrame(() => {
+                noteInput.focus();
+              });
+            }
           });
           return;
         }
@@ -399,29 +432,38 @@ const InterviewSurface = React.forwardRef<
 
       // Tab / Shift+Tab — advance between questions
       if (event.key === "Tab") {
-        const target = event.target;
-        if (!(target instanceof HTMLElement)) return;
-        if (!target.closest(".goal-row")) return;
+        const { target } = event;
+        if (!(target instanceof HTMLElement)) {
+          return;
+        }
+        if (!target.closest(".goal-row")) {
+          return;
+        }
         event.preventDefault();
         advance(event.shiftKey ? -1 : 1);
         return;
       }
 
       // Number keys — toggle options on the active question
-      if (!activeQuestionId) return;
+      if (!activeQuestionId) {
+        return;
+      }
       const el = event.target;
       if (
         el instanceof HTMLElement &&
         (el.tagName === "INPUT" ||
           el.tagName === "TEXTAREA" ||
           el.isContentEditable)
-      )
+      ) {
         return;
+      }
 
       const activeQuestion = bundle.questions.find(
         (q) => q.id === activeQuestionId
       );
-      if (!activeQuestion?.options?.length) return;
+      if (!activeQuestion?.options?.length) {
+        return;
+      }
       const mode = activeQuestion.answerMode || "text";
       const isMulti = mode === "multi" || mode === "multi-custom";
 
@@ -440,9 +482,10 @@ const InterviewSurface = React.forwardRef<
         return;
       }
 
-      const digit = parseInt(event.key, 10);
-      if (isNaN(digit) || digit < 1 || digit > activeQuestion.options.length)
+      const digit = Number.parseInt(event.key, 10);
+      if (isNaN(digit) || digit < 1 || digit > activeQuestion.options.length) {
         return;
+      }
       event.preventDefault();
 
       const option = activeQuestion.options[digit - 1];
@@ -464,7 +507,9 @@ const InterviewSurface = React.forwardRef<
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [
     advance,
     activeQuestionId,
@@ -478,7 +523,9 @@ const InterviewSurface = React.forwardRef<
     <section className="w-full">
       <ConfirmDialog
         isOpen={showIncompleteWarning}
-        onClose={() => setShowIncompleteWarning(false)}
+        onClose={() => {
+          setShowIncompleteWarning(false);
+        }}
         onConfirm={doSubmit}
         variant="warning"
         title="Submit with incomplete answers?"
@@ -487,15 +534,15 @@ const InterviewSurface = React.forwardRef<
             {skippedQuestions.length > 0 && (
               <span>
                 {skippedQuestions.length} skipped question
-                {skippedQuestions.length !== 1 ? "s" : ""} will be sent as
+                {skippedQuestions.length === 1 ? "" : "s"} will be sent as
                 skipped, including any notes.{" "}
               </span>
             )}
             {incompleteQuestions.length > 0 && (
               <span>
                 {incompleteQuestions.length} required question
-                {incompleteQuestions.length !== 1 ? "s" : ""}{" "}
-                {incompleteQuestions.length !== 1 ? "are" : "is"} still
+                {incompleteQuestions.length === 1 ? "" : "s"}{" "}
+                {incompleteQuestions.length === 1 ? "is" : "are"} still
                 unanswered.{" "}
               </span>
             )}
@@ -509,7 +556,7 @@ const InterviewSurface = React.forwardRef<
 
       <div
         className="goal-shell"
-        data-has-active={activeQuestionId !== null ? "true" : "false"}
+        data-has-active={activeQuestionId === null ? "false" : "true"}
       >
         <header className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -558,7 +605,7 @@ const InterviewSurface = React.forwardRef<
               : "Skipped"
             : complete
               ? buildAnswerText(question, answer)
-                  .replace(/\s*\n+\s*/g, " · ")
+                  .replaceAll(/\s*\n+\s*/g, " · ")
                   .trim()
               : "";
 
@@ -566,8 +613,11 @@ const InterviewSurface = React.forwardRef<
             <div
               key={question.id}
               ref={(node) => {
-                if (node) questionRefs.current.set(question.id, node);
-                else questionRefs.current.delete(question.id);
+                if (node) {
+                  questionRefs.current.set(question.id, node);
+                } else {
+                  questionRefs.current.delete(question.id);
+                }
               }}
               className={cx(
                 "goal-row",
@@ -628,12 +678,16 @@ const InterviewSurface = React.forwardRef<
                   <QuestionAnswerControls
                     question={question}
                     answer={answer}
-                    onChange={(patch) => updateAnswer(question.id, patch)}
+                    onChange={(patch) => {
+                      updateAnswer(question.id, patch);
+                    }}
                     noteOpen={noteOpenForId === question.id}
-                    onNoteOpenChange={(open) =>
-                      setNoteOpenForId(open ? question.id : null)
-                    }
-                    onSkip={() => skipQuestion(question.id)}
+                    onNoteOpenChange={(open) => {
+                      setNoteOpenForId(open ? question.id : null);
+                    }}
+                    onSkip={() => {
+                      skipQuestion(question.id);
+                    }}
                     recommendationCommand={
                       recommendationActionForId?.id === question.id
                         ? recommendationActionForId
@@ -739,7 +793,9 @@ const QuestionAnswerControls: React.FC<{
       patch.selectedOptionIds = isMulti
         ? question.recommendedOptionIds
         : [question.recommendedOptionIds[0]];
-      if (!isMulti) patch.customAnswer = "";
+      if (!isMulti) {
+        patch.customAnswer = "";
+      }
     }
     if (question.recommendedAnswer) {
       if (supportsText) {
@@ -748,16 +804,26 @@ const QuestionAnswerControls: React.FC<{
         patch.customAnswer = question.recommendedAnswer;
       } else if (supportsCustom && !hasRecommendedOptions) {
         patch.customAnswer = question.recommendedAnswer;
-        if (mode === "single-custom") patch.selectedOptionIds = [];
+        if (mode === "single-custom") {
+          patch.selectedOptionIds = [];
+        }
       }
     }
-    if (Object.keys(patch).length === 0) return;
+    if (Object.keys(patch).length === 0) {
+      return;
+    }
     onChange(patch);
-    if (showTextArea) requestAnimationFrame(() => textareaRef.current?.focus());
+    if (showTextArea) {
+      requestAnimationFrame(() => {
+        textareaRef.current?.focus();
+      });
+    }
   };
 
   useEffect(() => {
-    if (!recommendationCommand) return;
+    if (!recommendationCommand) {
+      return;
+    }
     applyRecommendation();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recommendationCommand?.nonce]);
@@ -776,8 +842,8 @@ const QuestionAnswerControls: React.FC<{
               <RecommendedBadge label="Recommended" />
               <p className="text-muted-foreground mt-1 text-[13px] leading-relaxed">
                 {question.recommendedAnswer ||
-                  question
-                    .recommendedOptionIds!.map(
+                  question.recommendedOptionIds
+                    .map(
                       (id) =>
                         question.options?.find((o) => o.id === id)?.label ?? id
                     )
@@ -804,7 +870,9 @@ const QuestionAnswerControls: React.FC<{
               <button
                 key={option.id}
                 type="button"
-                onClick={() => toggleOption(option.id)}
+                onClick={() => {
+                  toggleOption(option.id);
+                }}
                 className={cx(
                   "goal-answer-focus flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors",
                   selected
@@ -864,7 +932,9 @@ const QuestionAnswerControls: React.FC<{
               </span>
               <input
                 value={answer.customAnswer}
-                onChange={(event) => updateCustomOption(event.target.value)}
+                onChange={(event) => {
+                  updateCustomOption(event.target.value);
+                }}
                 placeholder="Other…"
                 className="goal-answer-focus goal-custom-input text-foreground placeholder:text-muted-foreground/50 min-w-0 flex-1 bg-transparent text-[13px] leading-snug outline-none"
               />
@@ -880,7 +950,9 @@ const QuestionAnswerControls: React.FC<{
         <Textarea
           ref={textareaRef}
           value={textValue}
-          onChange={(event) => updateTextValue(event.target.value)}
+          onChange={(event) => {
+            updateTextValue(event.target.value);
+          }}
           placeholder={question.recommendedAnswer || "Type your answer"}
           className="goal-answer-focus"
         />
@@ -908,7 +980,9 @@ const QuestionAnswerControls: React.FC<{
             </div>
             <Textarea
               value={answer.note || ""}
-              onChange={(event) => onChange({ note: event.target.value })}
+              onChange={(event) => {
+                onChange({ note: event.target.value });
+              }}
               placeholder="Add context, constraints, or questions for the agent"
               className="goal-note-textarea min-h-16 border-0 bg-transparent focus:ring-0"
             />
@@ -925,7 +999,9 @@ const QuestionAnswerControls: React.FC<{
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => onNoteOpenChange(true)}
+              onClick={() => {
+                onNoteOpenChange(true);
+              }}
             >
               <Plus className="h-3.5 w-3.5" />
               Add note
@@ -1029,9 +1105,13 @@ const FactsSurface = React.forwardRef<
 
   const withOpenCommentDraft = useCallback(
     (sourceFacts: GoalSetupFactResult[]) => {
-      if (!commentingId) return sourceFacts;
+      if (!commentingId) {
+        return sourceFacts;
+      }
       const draft = commentDrafts.current.get(commentingId);
-      if (draft === undefined) return sourceFacts;
+      if (draft === undefined) {
+        return sourceFacts;
+      }
       return sourceFacts.map((fact) =>
         fact.id === commentingId
           ? { ...fact, comment: draft.trim() ? draft : "" }
@@ -1043,7 +1123,9 @@ const FactsSurface = React.forwardRef<
 
   const submitFacts = useCallback(
     async (nextFacts = facts) => {
-      if (submitState === "submitting") return;
+      if (submitState === "submitting") {
+        return;
+      }
       const factsToSubmit = withOpenCommentDraft(nextFacts);
       const blankFact = factsToSubmit.find(
         (fact) => !fact.removed && !fact.text.trim()
@@ -1066,8 +1148,10 @@ const FactsSurface = React.forwardRef<
         });
         setSubmitState("submitted");
         onSubmitted?.();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Submission failed");
+      } catch (error_) {
+        setError(
+          error_ instanceof Error ? error_.message : "Submission failed"
+        );
         setSubmitState("error");
       }
     },
@@ -1136,7 +1220,9 @@ const FactsSurface = React.forwardRef<
               </h1>
               <button
                 type="button"
-                onClick={() => setShowHelp(true)}
+                onClick={() => {
+                  setShowHelp(true);
+                }}
                 className="text-muted-foreground hover:text-foreground shrink-0 text-[11px]"
               >
                 help
@@ -1177,7 +1263,9 @@ const FactsSurface = React.forwardRef<
 
         <ConfirmDialog
           isOpen={showHelp}
-          onClose={() => setShowHelp(false)}
+          onClose={() => {
+            setShowHelp(false);
+          }}
           title="Fact actions"
           variant="info"
           wide
@@ -1221,9 +1309,9 @@ const FactsSurface = React.forwardRef<
             >
               <button
                 type="button"
-                onClick={() =>
-                  updateFact(fact.id, { accepted: !fact.accepted })
-                }
+                onClick={() => {
+                  updateFact(fact.id, { accepted: !fact.accepted });
+                }}
                 title={fact.accepted ? "Unaccept" : "Accept"}
                 className="shrink-0"
               >
@@ -1234,9 +1322,9 @@ const FactsSurface = React.forwardRef<
                 {editing ? (
                   <Textarea
                     value={fact.text}
-                    onChange={(event) =>
-                      updateFact(fact.id, { text: event.target.value })
-                    }
+                    onChange={(event) => {
+                      updateFact(fact.id, { text: event.target.value });
+                    }}
                     className="min-h-12"
                   />
                 ) : (
@@ -1254,9 +1342,9 @@ const FactsSurface = React.forwardRef<
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  onClick={() =>
-                    updateFact(fact.id, { accepted: !fact.accepted })
-                  }
+                  onClick={() => {
+                    updateFact(fact.id, { accepted: !fact.accepted });
+                  }}
                   title={fact.accepted ? "Unaccept" : "Accept"}
                   className={cx(
                     "inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors",
@@ -1269,7 +1357,9 @@ const FactsSurface = React.forwardRef<
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEditingId(editing ? null : fact.id)}
+                  onClick={() => {
+                    setEditingId(editing ? null : fact.id);
+                  }}
                   title={editing ? "Done editing" : "Edit"}
                   className={cx(
                     "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors",
@@ -1283,10 +1373,15 @@ const FactsSurface = React.forwardRef<
                 <button
                   type="button"
                   ref={(node) => {
-                    if (node) commentButtons.current.set(fact.id, node);
-                    else commentButtons.current.delete(fact.id);
+                    if (node) {
+                      commentButtons.current.set(fact.id, node);
+                    } else {
+                      commentButtons.current.delete(fact.id);
+                    }
                   }}
-                  onClick={() => setCommentingId(fact.id)}
+                  onClick={() => {
+                    setCommentingId(fact.id);
+                  }}
                   title="Comment"
                   className={cx(
                     "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors",
@@ -1299,11 +1394,11 @@ const FactsSurface = React.forwardRef<
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     updateFact(fact.id, {
                       automatedVerification: !fact.automatedVerification,
-                    })
-                  }
+                    });
+                  }}
                   title={
                     fact.automatedVerification
                       ? "Disable auto-verify"
@@ -1320,9 +1415,9 @@ const FactsSurface = React.forwardRef<
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    updateFact(fact.id, { removed: true, accepted: false })
-                  }
+                  onClick={() => {
+                    updateFact(fact.id, { removed: true, accepted: false });
+                  }}
                   title="Remove"
                   className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors"
                 >
@@ -1614,7 +1709,9 @@ function formatFactsMarkdown(
 
 function indentMarkdownBlock(text: string, prefix: string): string[] {
   const trimmed = text.trim();
-  if (!trimmed) return [`${prefix}_None_`];
+  if (!trimmed) {
+    return [`${prefix}_None_`];
+  }
   return trimmed.split(/\r?\n/).map((line) => `${prefix}${line}`);
 }
 

@@ -20,7 +20,9 @@ export function askAIAnnotationParams(options: {
   /** The current drafts as a plain list; '' when none. */
   draftList: () => string;
 }): Pick<AskAIParams, "contextUpdate" | "draftAnnotations"> {
-  if (options.sessionBridge) return { draftAnnotations: options.draftList() };
+  if (options.sessionBridge) {
+    return { draftAnnotations: options.draftList() };
+  }
   return {
     contextUpdate: options.hasSession ? options.feedbackExport : undefined,
   };

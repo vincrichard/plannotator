@@ -2,7 +2,6 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 
 import { isMac, isWindows, altKey } from "../../utils/platform";
 import {
-  type QuickLabel,
   DEFAULT_QUICK_LABELS,
   LABEL_COLOR_MAP,
   emojiFromFieldInput,
@@ -13,6 +12,7 @@ import {
   resetQuickLabels,
   saveQuickLabels,
 } from "../../utils/quick-labels";
+import type { QuickLabel } from "../../utils/quick-labels";
 
 /** Most labels the tab lets a person keep (only the first ten get a key). */
 const MAX_QUICK_LABELS = 12;
@@ -94,7 +94,9 @@ export const QuickLabelsTab: React.FC = () => {
   const setEmojiDraft = (key: string, value: string | null) => {
     setEmojiDrafts((drafts) => {
       if (value === null) {
-        if (!(key in drafts)) return drafts;
+        if (!(key in drafts)) {
+          return drafts;
+        }
         const { [key]: _dropped, ...rest } = drafts;
         return rest;
       }
@@ -104,7 +106,9 @@ export const QuickLabelsTab: React.FC = () => {
 
   const move = (index: number, delta: -1 | 1) => {
     const to = index + delta;
-    if (to < 0 || to >= rows.length) return;
+    if (to < 0 || to >= rows.length) {
+      return;
+    }
     const row = rows[index];
     commit(moveQuickLabel(rows, index, to));
     pendingFocus.current = { key: row.key, target: delta < 0 ? "up" : "down" };
@@ -120,12 +124,16 @@ export const QuickLabelsTab: React.FC = () => {
   // disabled, so focus goes to the other direction instead.
   useLayoutEffect(() => {
     const pending = pendingFocus.current;
-    if (!pending) return;
+    if (!pending) {
+      return;
+    }
     pendingFocus.current = null;
     const row = listRef.current?.querySelector<HTMLElement>(
       `[data-quick-label-row="${pending.key}"]`
     );
-    if (!row) return;
+    if (!row) {
+      return;
+    }
     if (pending.target === "text") {
       const input = row.querySelector<HTMLInputElement>(
         "[data-quick-label-text]"
@@ -211,7 +219,9 @@ export const QuickLabelsTab: React.FC = () => {
                   title="Change emoji"
                   autoComplete="off"
                   spellCheck={false}
-                  onFocus={(e) => e.target.select()}
+                  onFocus={(e) => {
+                    e.target.select();
+                  }}
                   onChange={(e) => {
                     const picked = emojiFromFieldInput(
                       e.target.value,
@@ -222,10 +232,13 @@ export const QuickLabelsTab: React.FC = () => {
                       return;
                     }
                     setEmojiDraft(key, null);
-                    if (picked !== label.emoji)
+                    if (picked !== label.emoji) {
                       updateLabel(key, { emoji: picked });
+                    }
                   }}
-                  onBlur={() => setEmojiDraft(key, null)}
+                  onBlur={() => {
+                    setEmojiDraft(key, null);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Escape" && emojiInvalid) {
                       e.preventDefault();
@@ -250,8 +263,8 @@ export const QuickLabelsTab: React.FC = () => {
                       text: e.target.value,
                       id: e.target.value
                         .toLowerCase()
-                        .replace(/\s+/g, "-")
-                        .replace(/[^a-z0-9-]/g, ""),
+                        .replaceAll(/\s+/g, "-")
+                        .replaceAll(/[^a-z0-9-]/g, ""),
                     });
                   }}
                   className="bg-background/80 focus:ring-primary/50 min-w-0 flex-1 rounded px-2 py-1 text-xs focus:ring-1 focus:outline-none"
@@ -300,9 +313,9 @@ export const QuickLabelsTab: React.FC = () => {
                   <select
                     value={label.color}
                     aria-label={`Colour for ${name}`}
-                    onChange={(e) =>
-                      updateLabel(key, { color: e.target.value })
-                    }
+                    onChange={(e) => {
+                      updateLabel(key, { color: e.target.value });
+                    }}
                     className="bg-background/80 focus:ring-primary/50 rounded px-1.5 py-1 text-[10px] focus:ring-1 focus:outline-none"
                   >
                     {Object.keys(LABEL_COLOR_MAP).map((c) => (
@@ -323,7 +336,9 @@ export const QuickLabelsTab: React.FC = () => {
                     type="button"
                     data-quick-label-move="up"
                     disabled={index === 0}
-                    onClick={() => move(index, -1)}
+                    onClick={() => {
+                      move(index, -1);
+                    }}
                     aria-label={`Move ${name} up`}
                     title="Move up"
                     className="text-muted-foreground hover:text-foreground flex-shrink-0 rounded p-1 transition-colors disabled:pointer-events-none disabled:opacity-30"
@@ -334,7 +349,9 @@ export const QuickLabelsTab: React.FC = () => {
                     type="button"
                     data-quick-label-move="down"
                     disabled={index === rows.length - 1}
-                    onClick={() => move(index, 1)}
+                    onClick={() => {
+                      move(index, 1);
+                    }}
                     aria-label={`Move ${name} down`}
                     title="Move down"
                     className="text-muted-foreground hover:text-foreground flex-shrink-0 rounded p-1 transition-colors disabled:pointer-events-none disabled:opacity-30"
@@ -345,7 +362,9 @@ export const QuickLabelsTab: React.FC = () => {
                     onClick={() => {
                       commit(rows.filter((r) => r.key !== key));
                       setEmojiDraft(key, null);
-                      if (editingTipKey === key) setEditingTipKey(null);
+                      if (editingTipKey === key) {
+                        setEditingTipKey(null);
+                      }
                     }}
                     aria-label={`Remove ${name}`}
                     className="hover:bg-destructive/10 text-muted-foreground hover:text-destructive flex-shrink-0 rounded p-1 transition-colors"
@@ -399,9 +418,13 @@ export const QuickLabelsTab: React.FC = () => {
                     data-quick-label-tip
                     value={editingTipValue}
                     aria-label={`AI instruction tip for ${name}`}
-                    onChange={(e) => setEditingTipValue(e.target.value)}
+                    onChange={(e) => {
+                      setEditingTipValue(e.target.value);
+                    }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") saveTip(key);
+                      if (e.key === "Enter") {
+                        saveTip(key);
+                      }
                       if (e.key === "Escape") {
                         e.preventDefault();
                         e.stopPropagation();
@@ -417,7 +440,9 @@ export const QuickLabelsTab: React.FC = () => {
                     }}
                   />
                   <button
-                    onClick={() => saveTip(key)}
+                    onClick={() => {
+                      saveTip(key);
+                    }}
                     className="text-muted-foreground/50 flex-shrink-0 rounded p-1 transition-colors hover:bg-green-500/10 hover:text-green-500"
                     title="Save tip"
                   >

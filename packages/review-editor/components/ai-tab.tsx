@@ -3,14 +3,12 @@ import {
   SessionAskNote,
   SessionAskStatus,
   sessionAskErrorTone,
-  type SessionAskAction,
 } from "@plannotator/ui/components/ai/session-ask-notice";
+import type { SessionAskAction } from "@plannotator/ui/components/ai/session-ask-notice";
 import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-area";
 import { SparklesIcon } from "@plannotator/ui/components/sparkles-icon";
-import {
-  hasNonInterruptibleSession,
-  type AIProviderOption,
-} from "@plannotator/ui/utils/ai-provider";
+import { hasNonInterruptibleSession } from "@plannotator/ui/utils/ai-provider";
+import type { AIProviderOption } from "@plannotator/ui/utils/ai-provider";
 import { submitHint } from "@plannotator/ui/utils/platform";
 import React, {
   useRef,
@@ -74,8 +72,12 @@ interface FileGroup {
 function getQuestionScope(
   q: AIChatEntry["question"]
 ): "general" | "file" | "line" {
-  if (!q.filePath) return "general";
-  if (q.lineStart == null) return "file";
+  if (!q.filePath) {
+    return "general";
+  }
+  if (q.lineStart == null) {
+    return "file";
+  }
   return "line";
 }
 
@@ -115,12 +117,12 @@ export const AITab: React.FC<AITabProps> = ({
     const general: AIChatEntry[] = [];
 
     for (const msg of messages) {
-      if (!msg.question.filePath) {
-        general.push(msg);
-      } else {
+      if (msg.question.filePath) {
         const existing = grouped.get(msg.question.filePath) || [];
         existing.push(msg);
         grouped.set(msg.question.filePath, existing);
+      } else {
+        general.push(msg);
       }
     }
 
@@ -129,7 +131,9 @@ export const AITab: React.FC<AITabProps> = ({
       msgs.sort((a, b) => {
         const aScope = getQuestionScope(a.question);
         const bScope = getQuestionScope(b.question);
-        if (aScope !== bScope) return aScope === "file" ? -1 : 1;
+        if (aScope !== bScope) {
+          return aScope === "file" ? -1 : 1;
+        }
         return (a.question.lineStart ?? 0) - (b.question.lineStart ?? 0);
       });
       fileGroups.push({ filePath, messages: msgs });
@@ -142,7 +146,9 @@ export const AITab: React.FC<AITabProps> = ({
   useEffect(() => {
     if (activeFilePath) {
       setCollapsedFiles((prev) => {
-        if (!prev.has(activeFilePath)) return prev;
+        if (!prev.has(activeFilePath)) {
+          return prev;
+        }
         const next = new Set(prev);
         next.delete(activeFilePath);
         return next;
@@ -152,7 +158,9 @@ export const AITab: React.FC<AITabProps> = ({
 
   // Scroll to specific question and flash-highlight its file group header
   useEffect(() => {
-    if (!scrollToQuestionId || !scrollRef.current) return;
+    if (!scrollToQuestionId || !scrollRef.current) {
+      return;
+    }
 
     const msg = messages.find((m) => m.question.id === scrollToQuestionId);
     const filePath = msg?.question.filePath;
@@ -165,7 +173,9 @@ export const AITab: React.FC<AITabProps> = ({
         header.scrollIntoView({ behavior: "smooth", block: "start" });
       }
       setHighlightFilePath(filePath);
-      setTimeout(() => setHighlightFilePath(null), 1200);
+      setTimeout(() => {
+        setHighlightFilePath(null);
+      }, 1200);
     }
 
     if (filePath && !collapsedFiles.has(filePath)) {
@@ -173,7 +183,9 @@ export const AITab: React.FC<AITabProps> = ({
         const el = scrollRef.current?.querySelector(
           `[data-question-id="${scrollToQuestionId}"]`
         );
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
       }, 300);
     }
   }, [scrollToQuestionId]);
@@ -182,7 +194,9 @@ export const AITab: React.FC<AITabProps> = ({
   const latestMessage = messages[messages.length - 1];
   const latestResponseText = latestMessage?.response.text ?? "";
   useEffect(() => {
-    if (!scrollRef.current) return;
+    if (!scrollRef.current) {
+      return;
+    }
     if (latestMessage) {
       const latestQA = scrollRef.current.querySelector(
         `[data-question-id="${CSS.escape(latestMessage.question.id)}"]`
@@ -194,14 +208,19 @@ export const AITab: React.FC<AITabProps> = ({
   const toggleFile = (filePath: string) => {
     setCollapsedFiles((prev) => {
       const next = new Set(prev);
-      if (next.has(filePath)) next.delete(filePath);
-      else next.add(filePath);
+      if (next.has(filePath)) {
+        next.delete(filePath);
+      } else {
+        next.add(filePath);
+      }
       return next;
     });
   };
 
   const handleGeneralSubmit = () => {
-    if (!generalInput.trim() || !onAskGeneral) return;
+    if (!generalInput.trim() || !onAskGeneral) {
+      return;
+    }
     onAskGeneral(generalInput.trim());
     setGeneralInput("");
   };
@@ -267,7 +286,9 @@ export const AITab: React.FC<AITabProps> = ({
                 <button
                   data-file-group={filePath}
                   className={`hover:bg-muted flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors ${highlightFilePath === filePath ? "ai-file-group-highlight" : ""}`}
-                  onClick={() => toggleFile(filePath)}
+                  onClick={() => {
+                    toggleFile(filePath);
+                  }}
                 >
                   <svg
                     className={`text-muted-foreground/50 h-3 w-3 flex-shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""}`}
@@ -412,7 +433,9 @@ const GeneralInput: React.FC<{
 
   const autoResize = useCallback(() => {
     const el = textareaRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     el.style.height = "auto";
     // Cap at ~6 lines (6 * 16px line-height + padding)
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
@@ -428,7 +451,9 @@ const GeneralInput: React.FC<{
         <textarea
           ref={textareaRef}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
           placeholder="Ask about the overall changes..."
           rows={1}
           className="bg-muted text-foreground placeholder:text-muted-foreground/50 focus:ring-primary/50 flex-1 resize-none rounded-md px-2.5 py-1.5 text-xs leading-relaxed focus:ring-1 focus:outline-none"
@@ -528,14 +553,14 @@ const QAPair = memo<{
                 question.lineEnd != null && (
                   <button
                     className="ai-line-ref"
-                    onClick={() =>
+                    onClick={() => {
                       onScrollToLines(
                         question.filePath!,
                         question.lineStart!,
                         question.lineEnd!,
                         question.side ?? "new"
-                      )
-                    }
+                      );
+                    }}
                   >
                     {formatLineRange(question.lineStart, question.lineEnd)}
                   </button>
@@ -563,7 +588,9 @@ const QAPair = memo<{
                 canInterrupt={canInterrupt}
                 onAction={
                   onSessionAskAction
-                    ? (action) => onSessionAskAction(question.id, action)
+                    ? (action) => {
+                        onSessionAskAction(question.id, action);
+                      }
                     : undefined
                 }
               />

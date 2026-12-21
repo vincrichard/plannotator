@@ -48,12 +48,18 @@ function orderFilesBySections(
   files: DiffFile[],
   sections?: SinceBaseSections
 ): DiffFile[] {
-  if (!sections) return files;
+  if (!sections) {
+    return files;
+  }
   const rank = (file: DiffFile): number => {
     const entry = sections.files[file.path];
     const group = entry?.group ?? "committed";
-    if (group === "committed") return 0;
-    if (group === "changes") return entry?.staged ? 1 : 2;
+    if (group === "committed") {
+      return 0;
+    }
+    if (group === "changes") {
+      return entry?.staged ? 1 : 2;
+    }
     return 3;
   };
   return files

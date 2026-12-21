@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { AIChatEntry } from "../../hooks/use-ai-chat";
 import type { AIResponse } from "../../types";
@@ -13,7 +14,9 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 afterEach(() => {
-  act(() => root?.unmount());
+  act(() => {
+    root?.unmount();
+  });
   host?.remove();
   root = null;
   host = null;
@@ -35,7 +38,7 @@ function entry(response: Partial<AIResponse>): AIChatEntry {
 function render(props: Record<string, unknown>) {
   const { DocumentAIChatPanel } = panelModule!;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   act(() => {
     root!.render(
@@ -86,13 +89,17 @@ describe.if(hasDom)(
       expect(choices.map((button) => button.textContent)).toEqual([
         "Ask when it finishes",
       ]);
-      act(() => choices[0].click());
+      act(() => {
+        choices[0].click();
+      });
       expect(onSessionAskAction.mock.calls).toEqual([["q1", "wait"]]);
       const stop = el.querySelector<HTMLButtonElement>(
         'button[aria-label="Stop listening"]'
       )!;
       expect(stop.title).toContain("keeps running");
-      act(() => stop.click());
+      act(() => {
+        stop.click();
+      });
       expect(onStop).toHaveBeenCalledTimes(1);
     });
 
@@ -137,8 +144,12 @@ describe.if(hasDom)(
         "Ask when it finishes",
         "Interrupt and ask now",
       ]);
-      act(() => buttons[0].click());
-      act(() => buttons[1].click());
+      act(() => {
+        buttons[0].click();
+      });
+      act(() => {
+        buttons[1].click();
+      });
       expect(onSessionAskAction.mock.calls).toEqual([
         ["q1", "wait"],
         ["q1", "interrupt"],
@@ -164,7 +175,9 @@ describe.if(hasDom)(
         ).not.toBeNull();
         expect(el.querySelector("[data-session-ask-actions]")).toBeNull();
         expect(el.querySelectorAll("[data-ai-message] button").length).toBe(0);
-        act(() => root?.unmount());
+        act(() => {
+          root?.unmount();
+        });
         host?.remove();
         root = null;
         host = null;

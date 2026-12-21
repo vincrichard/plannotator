@@ -118,10 +118,18 @@ function getBindingGroups(binding: string): string[][] {
  */
 export function parseDoubleTapBinding(binding: string): string | null {
   const groups = getBindingGroups(binding);
-  if (groups.length !== 2) return null;
-  if (groups[0].length !== 1 || groups[1].length !== 1) return null;
-  if (groups[0][0] !== groups[1][0]) return null;
-  if (groups[1][0] === "hold") return null;
+  if (groups.length !== 2) {
+    return null;
+  }
+  if (groups[0].length !== 1 || groups[1].length !== 1) {
+    return null;
+  }
+  if (groups[0][0] !== groups[1][0]) {
+    return null;
+  }
+  if (groups[1][0] === "hold") {
+    return null;
+  }
   return groups[0][0];
 }
 
@@ -133,9 +141,15 @@ export function matchesKeyName(
   event: ShortcutKeyEvent,
   keyName: string
 ): boolean {
-  if (keyName === "Alt") return event.key === "Alt";
-  if (keyName === "Shift") return event.key === "Shift";
-  if (keyName === "Mod") return event.key === "Meta" || event.key === "Control";
+  if (keyName === "Alt") {
+    return event.key === "Alt";
+  }
+  if (keyName === "Shift") {
+    return event.key === "Shift";
+  }
+  if (keyName === "Mod") {
+    return event.key === "Meta" || event.key === "Control";
+  }
   return matchesKeyToken(event, keyName);
 }
 
@@ -168,7 +182,9 @@ export function listScopeShortcuts(
   const shortcuts: ShortcutEntry[] = [];
 
   for (const [actionId, shortcut] of Object.entries(scope.shortcuts)) {
-    if (allowedActionIds && !allowedActionIds.has(actionId)) continue;
+    if (allowedActionIds && !allowedActionIds.has(actionId)) {
+      continue;
+    }
 
     shortcuts.push(normalizeShortcutEntry(scope, actionId, shortcut));
   }
@@ -282,7 +298,7 @@ export function listShortcutSections(
     }
   }
 
-  return Array.from(sections.entries()).map(([title, sectionShortcuts]) => ({
+  return [...sections.entries()].map(([title, sectionShortcuts]) => ({
     title,
     shortcuts: [...sectionShortcuts].sort(
       (a, b) =>
@@ -310,17 +326,33 @@ function formatKeycapToken(
   platform: Exclude<ShortcutPlatform, "cross-platform">
 ): string {
   if (platform === "mac") {
-    if (token === "Mod") return "⌘";
-    if (token === "Alt") return "⌥";
-    if (token === "Shift") return "⇧";
-    if (token === "Enter") return "⏎";
-    if (token === "Escape") return "Esc";
+    if (token === "Mod") {
+      return "⌘";
+    }
+    if (token === "Alt") {
+      return "⌥";
+    }
+    if (token === "Shift") {
+      return "⇧";
+    }
+    if (token === "Enter") {
+      return "⏎";
+    }
+    if (token === "Escape") {
+      return "Esc";
+    }
   }
 
   if (platform === "non-mac") {
-    if (token === "Mod") return "Ctrl";
-    if (token === "Enter") return "↵";
-    if (token === "Escape") return "Esc";
+    if (token === "Mod") {
+      return "Ctrl";
+    }
+    if (token === "Enter") {
+      return "↵";
+    }
+    if (token === "Escape") {
+      return "Esc";
+    }
   }
 
   return token;
@@ -328,8 +360,12 @@ function formatKeycapToken(
 
 function formatTextToken(token: string, platform: ShortcutPlatform): string {
   if (token === "Mod") {
-    if (platform === "mac") return "Cmd";
-    if (platform === "non-mac") return "Ctrl";
+    if (platform === "mac") {
+      return "Cmd";
+    }
+    if (platform === "non-mac") {
+      return "Ctrl";
+    }
     return "Cmd/Ctrl";
   }
 
@@ -337,8 +373,12 @@ function formatTextToken(token: string, platform: ShortcutPlatform): string {
     return platform === "mac" ? "Option" : "Alt";
   }
 
-  if (token === "Escape") return "Escape";
-  if (token === "hold") return "hold";
+  if (token === "Escape") {
+    return "Escape";
+  }
+  if (token === "hold") {
+    return "hold";
+  }
   return token;
 }
 
@@ -394,13 +434,15 @@ export function formatShortcutBindingsText(
 
 function getDigitCode(event: ShortcutKeyEvent): string | null {
   const code = typeof event.code === "string" ? event.code : "";
-  const match = code.match(/^Digit([0-9])$/);
+  const match = /^Digit([0-9])$/.exec(code);
   return match ? match[1] : null;
 }
 
 export function getShortcutDigit(event: ShortcutKeyEvent): number | null {
   const parsed = Number.parseInt(event.key, 10);
-  if (!Number.isNaN(parsed)) return parsed;
+  if (!Number.isNaN(parsed)) {
+    return parsed;
+  }
 
   const digitCode = getDigitCode(event);
   return digitCode === null ? null : Number.parseInt(digitCode, 10);
@@ -411,8 +453,9 @@ function matchesKeyToken(event: ShortcutKeyEvent, token: string): boolean {
   const shortcutDigit = getShortcutDigit(event);
 
   // Shift+Minus produces '_' on common keyboards.
-  if (token === "-")
+  if (token === "-") {
     return event.key === "-" || (event.shiftKey && event.key === "_");
+  }
 
   if (token === "Space") {
     return (
@@ -454,13 +497,17 @@ export function matchesShortcutBinding(
   }
 
   const tokens = binding.split("+").filter(Boolean);
-  if (tokens.length === 0) return false;
+  if (tokens.length === 0) {
+    return false;
+  }
 
   const requiresMod = tokens.includes("Mod");
   const requiresShift = tokens.includes("Shift");
   const requiresAlt = tokens.includes("Alt");
   const keyTokens = tokens.filter((token) => !MODIFIER_TOKENS.has(token));
-  if (keyTokens.length !== 1) return false;
+  if (keyTokens.length !== 1) {
+    return false;
+  }
 
   const keyToken = keyTokens[0];
   const shiftMatches =
@@ -470,9 +517,15 @@ export function matchesShortcutBinding(
       SHIFTED_LITERAL_TOKENS.has(keyToken) &&
       event.key === keyToken);
 
-  if (requiresMod !== (event.metaKey || event.ctrlKey)) return false;
-  if (!shiftMatches) return false;
-  if (requiresAlt !== event.altKey) return false;
+  if (requiresMod !== (event.metaKey || event.ctrlKey)) {
+    return false;
+  }
+  if (!shiftMatches) {
+    return false;
+  }
+  if (requiresAlt !== event.altKey) {
+    return false;
+  }
 
   return matchesKeyToken(event, keyToken);
 }

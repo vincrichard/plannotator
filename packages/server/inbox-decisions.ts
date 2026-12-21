@@ -23,11 +23,13 @@ import {
   inboxAgentName,
   inboxId,
   isInboxId,
-  type InboxDecision,
-  type InboxDecisionAgent,
-  type InboxDecisionDraft,
-  type InboxQuestion,
-  type InboxQuestionRecord,
+} from "@plannotator/core/inbox-types";
+import type {
+  InboxDecision,
+  InboxDecisionAgent,
+  InboxDecisionDraft,
+  InboxQuestion,
+  InboxQuestionRecord,
 } from "@plannotator/core/inbox-types";
 import { InboxError } from "@plannotator/shared/inbox/schema";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
@@ -62,11 +64,14 @@ function nonEmpty(value: unknown, field: string): string {
 }
 
 function optionalReason(value: unknown): string | null {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== "string")
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== "string") {
     throw new InboxError("validation_error", "reason: must be a string.", {
       field: "reason",
     });
+  }
   return value.trim() || null;
 }
 
@@ -94,7 +99,9 @@ function questionWire(
 }
 
 function parseDraft(value: unknown): InboxDecisionDraft | null {
-  if (value === null) return null;
+  if (value === null) {
+    return null;
+  }
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new InboxError(
       "validation_error",
@@ -133,25 +140,28 @@ export function setQuestionDecision(
   input: { key?: unknown; recording?: unknown; draft?: unknown }
 ): InboxQuestion {
   const message = store.message(messageId);
-  if (!message)
+  if (!message) {
     throw new InboxError("message_not_found", `No message ${messageId}.`);
+  }
   if (!store.messageAnswerable(message.id)) {
     throw new InboxError(
       "thread_resolved",
       "This thread is resolved; reopen it to answer."
     );
   }
-  if (typeof input.key !== "string")
+  if (typeof input.key !== "string") {
     throw new InboxError("validation_error", "key: required.", {
       field: "key",
     });
+  }
   const record = store.questionRecord(`${messageId}/${input.key}`);
-  if (!record)
+  if (!record) {
     throw new InboxError(
       "question_not_found",
       `No question ${input.key} on this message.`,
       { key: input.key }
     );
+  }
   if (record.superseded_by) {
     const by = {
       message_id: record.superseded_by.message_id,
@@ -180,19 +190,23 @@ export function setQuestionDecision(
     Pick<InboxQuestionRecord, "decision_recording" | "decision_draft">
   > = {};
   if (input.recording !== undefined) {
-    if (typeof input.recording !== "boolean")
+    if (typeof input.recording !== "boolean") {
       throw new InboxError(
         "validation_error",
         "recording: must be a boolean.",
         { field: "recording" }
       );
+    }
     patch.decision_recording = input.recording;
   }
-  if (input.draft !== undefined) patch.decision_draft = parseDraft(input.draft);
-  if (Object.keys(patch).length === 0)
+  if (input.draft !== undefined) {
+    patch.decision_draft = parseDraft(input.draft);
+  }
+  if (Object.keys(patch).length === 0) {
     throw new InboxError("validation_error", "recording or draft: give one.", {
       field: "recording",
     });
+  }
   return questionWire(store, store.writeQuestionDecision(record.id, patch));
 }
 
@@ -215,22 +229,27 @@ export function recordDecisionsForReply(
   const refused: { key: string; code: string; message: string }[] = [];
   const reply = store.message(replyId);
   const asked = reply?.reply_to ? store.message(reply.reply_to) : null;
-  if (!reply || !asked) return { recorded, refused };
+  if (!reply || !asked) {
+    return { recorded, refused };
+  }
   for (const question of store.questionsOf(asked.id)) {
     const record = store.questionRecord(`${asked.id}/${question.key}`)!;
     if (
       record.sent_reply_id !== replyId ||
       record.decision_id !== null ||
       !inboxDecisionRecording(record)
-    )
+    ) {
       continue;
+    }
     const words = inboxDecisionWords({
       answer: question.answer,
       prompt: record.prompt,
       askerName: inboxAgentName(asked.author),
       draft: record.decision_draft,
     });
-    if (words.text === null) continue;
+    if (words.text === null) {
+      continue;
+    }
     const decision: InboxDecision = {
       id: inboxId("dec"),
       project_id: asked.project_id,
@@ -272,8 +291,9 @@ function currentDecision(
   version: unknown
 ): InboxDecision {
   const decision = isInboxId("dec", id) ? store.decision(id) : null;
-  if (!decision)
+  if (!decision) {
     throw new InboxError("decision_not_found", `No decision ${id}.`);
+  }
   if (decision.state !== "current") {
     throw new InboxError(
       "decision_not_current",
@@ -329,12 +349,13 @@ export function replaceDecision(
 ): { decision: InboxDecision; replaced: InboxDecision } {
   const old = currentDecision(store, id, input.version);
   const text = nonEmpty(input.text, "text");
-  if (text === old.text)
+  if (text === old.text) {
     throw new InboxError(
       "validation_error",
       "text: write a different decision to replace this one.",
       { field: "text" }
     );
+  }
   const at = new Date().toISOString();
   const next: InboxDecision = {
     id: inboxId("dec"),
@@ -392,12 +413,13 @@ export function recordAgentDecision(
     if (first) {
       // The first decision's own words, as recorded (a later replace or retire does not change them).
       const original = first.text === text && first.reason === reason;
-      if (!original)
+      if (!original) {
         throw new InboxError(
           "idempotency_key_reused",
           "This idempotency_key was already used for a different decision.",
           { decision_id: first.id }
         );
+      }
       return { decision: first, replayed: true };
     }
   }
@@ -430,9 +452,10 @@ function waitsOnDecision(
   store: InboxStore,
   record: InboxQuestionRecord
 ): boolean {
-  if (record.decision_id !== null || !inboxDecisionRecording(record))
+  if (record.decision_id !== null || !inboxDecisionRecording(record)) {
     return false;
-  const state = questionWire(store, record).state;
+  }
+  const { state } = questionWire(store, record);
   return state === "open" || state === "picked";
 }
 
@@ -447,7 +470,9 @@ export function waitingDecisions(
   const out: InboxWaitingDecision[] = [];
   for (const id of projects) {
     for (const record of store.questionRecordsOf(id)) {
-      if (!waitsOnDecision(store, record)) continue;
+      if (!waitsOnDecision(store, record)) {
+        continue;
+      }
       const message = store.message(record.message_id)!;
       out.push({
         question_id: record.id,
@@ -476,8 +501,9 @@ export interface InboxDecisionProjectCounts {
 function waitingByProject(store: InboxStore): Map<string, number> {
   const waiting = new Map<string, number>();
   for (const record of store.allQuestionRecords()) {
-    if (waitsOnDecision(store, record))
+    if (waitsOnDecision(store, record)) {
       waiting.set(record.project_id, (waiting.get(record.project_id) ?? 0) + 1);
+    }
   }
   return waiting;
 }
@@ -485,7 +511,9 @@ function waitingByProject(store: InboxStore): Map<string, number> {
 /** How many questions in every project record a decision once sent: the sidebar's Decisions count (one pass). */
 export function waitingDecisionCount(store: InboxStore): number {
   let total = 0;
-  for (const count of waitingByProject(store).values()) total += count;
+  for (const count of waitingByProject(store).values()) {
+    total += count;
+  }
   return total;
 }
 
@@ -500,11 +528,12 @@ export function decisionProjectCounts(
   const waiting = waitingByProject(store);
   const settled = new Map<string, number>();
   for (const decision of store.allDecisions()) {
-    if (decision.state === "current")
+    if (decision.state === "current") {
       settled.set(
         decision.project_id,
         (settled.get(decision.project_id) ?? 0) + 1
       );
+    }
   }
   return store.listProjects().map((project) => ({
     project_id: project.id,
@@ -534,7 +563,9 @@ export function threadDecisions(
   const out: InboxDecision[] = [];
   for (const id of questionDecisionIds) {
     const decision = id ? store.decision(id) : null;
-    if (decision) out.push(decision);
+    if (decision) {
+      out.push(decision);
+    }
   }
   return out;
 }
@@ -564,14 +595,18 @@ export async function handleInboxDecisionRoute(
   const { store, json } = context;
   const path = url.pathname;
   if (path === "/api/inbox/decisions") {
-    if (req.method !== "GET") return json({ error: "Use GET." }, 405);
+    if (req.method !== "GET") {
+      return json({ error: "Use GET." }, 405);
+    }
     const projectId = url.searchParams.get("project") ?? "";
-    if (!isInboxId("prj", projectId))
+    if (!isInboxId("prj", projectId)) {
       throw new InboxError("validation_error", "project: a prj_ id.", {
         field: "project",
       });
-    if (!store.project(projectId))
+    }
+    if (!store.project(projectId)) {
       throw new InboxError("project_not_found", `No project ${projectId}.`);
+    }
     return json({
       serverSession: context.serverSession,
       cursor: store.cursor(),
@@ -582,17 +617,25 @@ export async function handleInboxDecisionRoute(
     /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/decision$/.exec(path);
   const lifeMatch =
     /^\/api\/inbox\/decisions\/([A-Za-z0-9_]+)\/(retire|replace)$/.exec(path);
-  if (!switchMatch && !lifeMatch) return null;
-  if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  if (!switchMatch && !lifeMatch) {
+    return null;
+  }
+  if (req.method !== "POST") {
+    return json({ error: "Use POST." }, 405);
+  }
   const body = await context.readBody(req);
   const stale = context.staleTab(body);
-  if (stale) return stale;
-  if (switchMatch)
+  if (stale) {
+    return stale;
+  }
+  if (switchMatch) {
     return json({
-      question: setQuestionDecision(store, switchMatch[1]!, body),
+      question: setQuestionDecision(store, switchMatch[1], body),
     });
+  }
   const [, id, action] = lifeMatch!;
-  if (action === "retire")
-    return json({ decision: retireDecision(store, id!, body.version) });
-  return json(replaceDecision(store, id!, body));
+  if (action === "retire") {
+    return json({ decision: retireDecision(store, id, body.version) });
+  }
+  return json(replaceDecision(store, id, body));
 }

@@ -11,7 +11,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { CommentAskAIContext } from "./comment-popover";
 
@@ -41,7 +42,11 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
@@ -57,14 +62,14 @@ const settle = () =>
   });
 
 async function mountViewer(asked: CommentAskAIContext[]): Promise<HTMLElement> {
-  const Viewer = viewerModule!.Viewer;
+  const { Viewer } = viewerModule;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <Viewer
-        blocks={parserModule!.parseMarkdownToBlocks(MARKDOWN)}
+        blocks={parserModule.parseMarkdownToBlocks(MARKDOWN)}
         markdown={MARKDOWN}
         annotations={[]}
         onAddAnnotation={() => {}}
@@ -84,7 +89,7 @@ async function mountViewer(asked: CommentAskAIContext[]): Promise<HTMLElement> {
     );
   });
   await settle();
-  return host!;
+  return host;
 }
 
 /** Select PHRASE inside the block whose text includes `marker`, then end the
@@ -101,15 +106,17 @@ async function selectPhraseIn(
       break;
     }
   }
-  if (!node) throw new Error(`text node with "${marker}" not found`);
-  const start = node.textContent!.indexOf(PHRASE);
+  if (!node) {
+    throw new Error(`text node with "${marker}" not found`);
+  }
+  const start = node.textContent.indexOf(PHRASE);
   const range = document.createRange();
   range.setStart(node, start);
   range.setEnd(node, start + PHRASE.length);
-  const selection = window.getSelection()!;
+  const selection = window.getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
-  const article = node.parentElement!.closest("article") ?? container;
+  const article = node.parentElement.closest("article") ?? container;
   await act(async () => {
     article.dispatchEvent(
       new MouseEvent("mouseup", { bubbles: true, cancelable: true })
@@ -122,7 +129,9 @@ async function ask(question: string): Promise<void> {
   const textarea = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
-  if (!textarea) throw new Error("composer did not open");
+  if (!textarea) {
+    throw new Error("composer did not open");
+  }
   const setter = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(textarea),
     "value"
@@ -136,7 +145,9 @@ async function ask(question: string): Promise<void> {
       "[data-comment-popover] button"
     ),
   ].find((b) => b.textContent?.trim() === "Ask AI");
-  if (!button) throw new Error("Ask AI button missing");
+  if (!button) {
+    throw new Error("Ask AI button missing");
+  }
   await act(async () => {
     button.click();
   });
@@ -153,12 +164,12 @@ describe.if(hasDom)(
       await ask("Why again?");
 
       expect(asked).toHaveLength(1);
-      const context = asked[0]!;
+      const context = asked[0];
       expect(context.text).toBe(PHRASE);
       expect(context.lineStart).toBe(9);
       expect(context.lineEnd).toBe(9);
 
-      const prompt = chatModule!.buildDefaultPrompt({
+      const prompt = chatModule.buildDefaultPrompt({
         prompt: "Why again?",
         scope: context,
       });
@@ -173,8 +184,8 @@ describe.if(hasDom)(
       await ask("Why once?");
 
       expect(asked).toHaveLength(1);
-      expect(asked[0]!.lineStart).toBe(3);
-      expect(asked[0]!.lineEnd).toBe(3);
+      expect(asked[0].lineStart).toBe(3);
+      expect(asked[0].lineEnd).toBe(3);
     });
   }
 );

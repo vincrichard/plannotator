@@ -12,14 +12,17 @@ import {
   likelyAppHtmlEncoding,
   prewarmAppHtml,
 } from "@plannotator/shared/app-html";
-import { isFaviconStyle, type FaviconStyle } from "@plannotator/shared/favicon";
+import { isFaviconStyle } from "@plannotator/shared/favicon";
+import type { FaviconStyle } from "@plannotator/shared/favicon";
 import {
   createFactsResult,
   createInterviewResult,
-  type GoalSetupBundle,
-  type GoalSetupFactResult,
-  type GoalSetupQuestionAnswer,
-  type GoalSetupResult,
+} from "@plannotator/shared/goal-setup";
+import type {
+  GoalSetupBundle,
+  GoalSetupFactResult,
+  GoalSetupQuestionAnswer,
+  GoalSetupResult,
 } from "@plannotator/shared/goal-setup";
 
 import { agentToolHostForServer } from "./ai-runtime";
@@ -61,7 +64,9 @@ export interface GoalSetupServerResult {
 }
 
 function coerceAnswers(body: unknown): GoalSetupQuestionAnswer[] {
-  if (!body || typeof body !== "object") return [];
+  if (!body || typeof body !== "object") {
+    return [];
+  }
   const record = body as Record<string, unknown>;
   const answers = Array.isArray(record.answers)
     ? record.answers
@@ -74,7 +79,9 @@ function coerceAnswers(body: unknown): GoalSetupQuestionAnswer[] {
 }
 
 function coerceFacts(body: unknown): GoalSetupFactResult[] {
-  if (!body || typeof body !== "object") return [];
+  if (!body || typeof body !== "object") {
+    return [];
+  }
   const record = body as Record<string, unknown>;
   const facts = Array.isArray(record.facts)
     ? record.facts
@@ -111,7 +118,9 @@ export async function startGoalSetupServer(
     result?: GoalSetupResult;
     exit?: boolean;
   }) => {
-    if (settled) return;
+    if (settled) {
+      return;
+    }
     settled = true;
     resolveDecision(result);
   };
@@ -127,7 +136,9 @@ export async function startGoalSetupServer(
       async fetch(req) {
         // Host allowlist first, before any route (request-host-guard.ts).
         const hostRefusal = requestHostGuard.check(req);
-        if (hostRefusal) return hostRefusal;
+        if (hostRefusal) {
+          return hostRefusal;
+        }
 
         const url = new URL(req.url);
 
@@ -187,9 +198,11 @@ export async function startGoalSetupServer(
           }
         }
 
-        if (url.pathname === "/api/image") return handleImage(req);
+        if (url.pathname === "/api/image") {
+          return await handleImage(req);
+        }
         if (url.pathname === "/api/upload" && req.method === "POST") {
-          return handleUpload(req);
+          return await handleUpload(req);
         }
 
         if (
@@ -204,9 +217,11 @@ export async function startGoalSetupServer(
                 : createFactsResult(bundle, coerceFacts(body));
             resolveOnce({ result });
             return Response.json({ ok: true, result });
-          } catch (err) {
+          } catch (error) {
             const message =
-              err instanceof Error ? err.message : "Failed to submit result";
+              error instanceof Error
+                ? error.message
+                : "Failed to submit result";
             return Response.json({ error: message }, { status: 400 });
           }
         }
@@ -216,9 +231,11 @@ export async function startGoalSetupServer(
           return Response.json({ ok: true });
         }
 
-        if (url.pathname === "/favicon.png") return handleFavicon();
+        if (url.pathname === "/favicon.png") {
+          return handleFavicon();
+        }
 
-        return appHtmlResponse(req, htmlContent, isRemote);
+        return await appHtmlResponse(req, htmlContent, isRemote);
       },
 
       error(err) {
@@ -235,7 +252,9 @@ export async function startGoalSetupServer(
   const serverUrl = buildAdvertisedUrl(port);
   // Remote sessions serve the app page compressed (#1617); start the likely
   // encoding (gzip over plain http) now so the first load does not wait.
-  if (isRemote) prewarmAppHtml(htmlContent, likelyAppHtmlEncoding(false));
+  if (isRemote) {
+    prewarmAppHtml(htmlContent, likelyAppHtmlEncoding(false));
+  }
   onReady?.(serverUrl, isRemote, port);
 
   return {

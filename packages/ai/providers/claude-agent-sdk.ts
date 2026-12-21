@@ -17,8 +17,10 @@ import {
   CLAUDE_FALLBACK_MODELS,
   claudeCatalogFromSdk,
   cliVersionFrom,
-  type CatalogModel,
-  type ClaudeSdkModelInfo,
+} from "@plannotator/core/model-catalog";
+import type {
+  CatalogModel,
+  ClaudeSdkModelInfo,
 } from "@plannotator/core/model-catalog";
 
 import { BaseSession } from "../base-session.ts";
@@ -79,7 +81,9 @@ const MODEL_DISCOVERY_TIMEOUT_MS = 10_000;
 
 /** Env-var truthiness, matching Claude Code's own `1`/`true` convention. */
 function isTruthyEnv(value: string | undefined): boolean {
-  if (!value) return false;
+  if (!value) {
+    return false;
+  }
   const normalized = value.trim().toLowerCase();
   return normalized === "1" || normalized === "true" || normalized === "yes";
 }
@@ -121,10 +125,14 @@ export function resolveSDKModel(
   const onCloud =
     isTruthyEnv(env.CLAUDE_CODE_USE_BEDROCK) ||
     isTruthyEnv(env.CLAUDE_CODE_USE_VERTEX);
-  if (!onCloud) return requestedModel;
+  if (!onCloud) {
+    return requestedModel;
+  }
 
   // Already a Bedrock/Vertex identifier — trust it as-is.
-  if (requestedModel && isCloudModelId(requestedModel)) return requestedModel;
+  if (requestedModel && isCloudModelId(requestedModel)) {
+    return requestedModel;
+  }
 
   // Map a bare family alias to the user's configured default ARN.
   if (requestedModel) {
@@ -188,7 +196,7 @@ export class ClaudeAgentSDKProvider implements AIProvider {
   /** The installed `claude`'s version, from `claude --version` during discovery. */
   toolVersion: string | undefined;
 
-  private config: ClaudeAgentSDKConfig;
+  private readonly config: ClaudeAgentSDKConfig;
 
   constructor(config: ClaudeAgentSDKConfig) {
     this.config = config;
@@ -205,7 +213,7 @@ export class ClaudeAgentSDKProvider implements AIProvider {
   }
 
   async forkSession(options: CreateSessionOptions): Promise<AISession> {
-    const parent = options.context.parent;
+    const { parent } = options.context;
     if (!parent) {
       throw new Error(
         "Cannot fork: no parent session provided in context. " +
@@ -250,14 +258,18 @@ export class ClaudeAgentSDKProvider implements AIProvider {
       await this.discoverModels();
     } finally {
       const version = await versionProbe;
-      if (version) this.toolVersion = version;
+      if (version) {
+        this.toolVersion = version;
+      }
     }
   }
 
   /** The installed `claude`'s version; undefined without a path or on any failure. */
   private probeToolVersion(): Promise<string | undefined> {
     const path = this.config.claudeExecutablePath;
-    if (!path) return Promise.resolve(undefined);
+    if (!path) {
+      return Promise.resolve(undefined);
+    }
     return new Promise((resolve) => {
       try {
         execFile(
@@ -301,18 +313,21 @@ export class ClaudeAgentSDKProvider implements AIProvider {
       const infos = await Promise.race([
         q!.supportedModels(),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error("model discovery timed out")),
-            MODEL_DISCOVERY_TIMEOUT_MS
-          );
+          timer = setTimeout(() => {
+            reject(new Error("model discovery timed out"));
+          }, MODEL_DISCOVERY_TIMEOUT_MS);
         }),
       ]);
       const models = claudeCatalogFromSdk(infos ?? []);
-      if (models.length === 0) throw new Error("claude reported no models");
+      if (models.length === 0) {
+        throw new Error("claude reported no models");
+      }
       this.models = models;
       this.modelsSource = "discovered";
     } finally {
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
       abortController.abort();
       try {
         q?.close();
@@ -352,14 +367,23 @@ async function getSDKQuery() {
     const sdk = await import("@anthropic-ai/claude-agent-sdk");
     sdkQueryFn = sdk.query;
   }
-  return sdkQueryFn!;
+  return sdkQueryFn;
 }
 
 /** A streaming-input prompt that sends nothing and ends when aborted. */
 async function* idlePrompt(signal: AbortSignal): AsyncGenerator<never> {
   await new Promise<void>((resolve) => {
-    if (signal.aborted) resolve();
-    else signal.addEventListener("abort", () => resolve(), { once: true });
+    if (signal.aborted) {
+      resolve();
+    } else {
+      signal.addEventListener(
+        "abort",
+        () => {
+          resolve();
+        },
+        { once: true }
+      );
+    }
   });
 }
 
@@ -385,7 +409,7 @@ interface SessionConfig {
 }
 
 class ClaudeAgentSDKSession extends BaseSession {
-  private config: SessionConfig;
+  private readonly config: SessionConfig;
   /** Active Query object — needed to send control responses (permission decisions) */
   private _activeQuery: {
     streamInput: (iter: AsyncIterable<unknown>) => Promise<void>;
@@ -441,10 +465,10 @@ class ClaudeAgentSDKSession extends BaseSession {
           yield msg;
         }
       }
-    } catch (err) {
+    } catch (error) {
       yield {
         type: "error",
-        error: err instanceof Error ? err.message : String(err),
+        error: error instanceof Error ? error.message : String(error),
         code: "provider_error",
       };
     } finally {
@@ -463,7 +487,9 @@ class ClaudeAgentSDKSession extends BaseSession {
     allow: boolean,
     message?: string
   ): void {
-    if (!this._activeQuery || !this._activeQuery.streamInput) return;
+    if (!this._activeQuery || !this._activeQuery.streamInput) {
+      return;
+    }
 
     const response = allow
       ? {
@@ -583,9 +609,13 @@ function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
   switch (type) {
     case "assistant": {
       const message = msg.message as Record<string, unknown> | undefined;
-      if (!message) return [{ type: "unknown", raw: msg }];
-      const content = message.content as Array<Record<string, unknown>>;
-      if (!content) return [{ type: "unknown", raw: msg }];
+      if (!message) {
+        return [{ type: "unknown", raw: msg }];
+      }
+      const content = message.content as Record<string, unknown>[];
+      if (!content) {
+        return [{ type: "unknown", raw: msg }];
+      }
 
       const messages: AIMessage[] = [];
       const textParts: string[] = [];
@@ -618,7 +648,9 @@ function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
 
     case "stream_event": {
       const event = msg.event as Record<string, unknown> | undefined;
-      if (!event) return [{ type: "unknown", raw: msg }];
+      if (!event) {
+        return [{ type: "unknown", raw: msg }];
+      }
       const eventType = event.type as string;
 
       if (eventType === "content_block_delta") {
@@ -680,8 +712,9 @@ function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
       ];
     }
 
-    default:
+    default: {
       return [{ type: "unknown", raw: msg }];
+    }
   }
 }
 

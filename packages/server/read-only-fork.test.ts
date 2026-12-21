@@ -10,19 +10,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createReadOnlyFork, discoverForkParent } from "./read-only-fork";
+
 const instructions = "Inspect this task without changing files.";
 const parentId = "11111111-1111-4111-8111-111111111111";
 const forkId = "22222222-2222-4222-8222-222222222222";
 const dirs: string[] = [];
 afterEach(() => {
-  for (const dir of dirs.splice(0))
+  for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 function fake(body: string) {
   const cwd = mkdtempSync(join(tmpdir(), "discussion-agent-"));
   dirs.push(cwd);
   const executablePath = join(cwd, "agent");
-  writeFileSync(executablePath, "#!/usr/bin/env node\n" + body, {
+  writeFileSync(executablePath, `#!/usr/bin/env node\n${body}`, {
     mode: 0o700,
   });
   return { cwd, executablePath, instructions };
@@ -139,7 +141,7 @@ test("fork once and resume fork with read-only policy; only completed final answ
   });
   expect(persisted).toBe(forkId);
   await agent.answer("followup", new AbortController().signal);
-  const calls = readFileSync(join(fixture.cwd, "calls.jsonl"), "utf8")
+  const calls = readFileSync(join(fixture.cwd, "calls.jsonl"), "utf-8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
@@ -161,11 +163,12 @@ test("fork once and resume fork with read-only policy; only completed final answ
     expect(m.params.config.mcp_servers.danger.enabled).toBe(false);
   }
   const turns = calls.filter((m) => m.method === "turn/start");
-  for (const m of turns)
+  for (const m of turns) {
     expect(m.params.sandboxPolicy).toEqual({
       type: "readOnly",
       networkAccess: false,
     });
+  }
   expect(turns.map((m) => m.params.input[0].text)).toEqual([
     `${instructions}\n\nwhy?`,
     `${instructions}\n\nfollowup`,
@@ -185,7 +188,10 @@ test("cancellation rejects promptly and does not publish incomplete output", asy
     {
       instructions,
       executablePath: fixture.executablePath,
-      onSessionId: () => setTimeout(() => controller.abort(), 20),
+      onSessionId: () =>
+        setTimeout(() => {
+          controller.abort();
+        }, 20),
     }
   );
   await expect(agent.answer("why?", controller.signal)).rejects.toThrow();
@@ -206,7 +212,7 @@ test("failed fork does not fall back to fresh session or resume parent", async (
   await expect(
     agent.answer("why?", new AbortController().signal)
   ).rejects.toThrow("Parent unavailable");
-  const calls = readFileSync(join(fixture.cwd, "calls.jsonl"), "utf8");
+  const calls = readFileSync(join(fixture.cwd, "calls.jsonl"), "utf-8");
   expect(calls).not.toContain("thread/start");
   expect(calls).not.toContain("turn/start");
   expect(() =>
@@ -234,7 +240,7 @@ for(const event of [
     (await agent.answer("question", new AbortController().signal)).text
   ).toBe("Completed reply");
   await agent.answer("followup", new AbortController().signal);
-  const [first, next] = readFileSync(join(fixture.cwd, "args.jsonl"), "utf8")
+  const [first, next] = readFileSync(join(fixture.cwd, "args.jsonl"), "utf-8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
@@ -263,7 +269,9 @@ function shortTimeouts() {
 }
 async function until(check: () => boolean) {
   for (let i = 0; i < 200; i++) {
-    if (check()) return;
+    if (check()) {
+      return;
+    }
     await new Promise((resolve) => realSetTimeout(resolve, 10));
   }
   throw new Error("Fixture did not reach the expected state");
@@ -288,7 +296,8 @@ test("slow startup and answers beyond fifteen minutes survive until a final answ
     fixture
   );
   let activity = 0;
-  let result: { text: string } | undefined, error: unknown;
+  let error: unknown;
+  let result: { text: string } | undefined;
   const timers = shortTimeouts();
   try {
     const answer = agent
@@ -299,14 +308,14 @@ test("slow startup and answers beyond fifteen minutes survive until a final answ
         (value) => {
           result = value;
         },
-        (cause) => {
-          error = cause;
+        (error_) => {
+          error = error_;
         }
       );
     await until(
       () =>
         existsSync(join(fixture.cwd, "calls.jsonl")) &&
-        readFileSync(join(fixture.cwd, "calls.jsonl"), "utf8").includes(
+        readFileSync(join(fixture.cwd, "calls.jsonl"), "utf-8").includes(
           "thread/fork"
         )
     );
@@ -329,7 +338,7 @@ test("slow startup and answers beyond fifteen minutes survive until a final answ
   }
 });
 
-for (const provider of ["codex", "claude"] as const)
+for (const provider of ["codex", "claude"] as const) {
   test(`${provider} startup remains bounded and reports startup failure`, async () => {
     const fixture = fake(
       "require('node:fs').writeFileSync('started','');process.stdin.resume();setInterval(()=>{},1000);"
@@ -354,6 +363,7 @@ for (const provider of ["codex", "claude"] as const)
       timers.mockRestore();
     }
   });
+}
 
 test("Claude partial activity is private, survives long answers and preserves cancellation reasons", async () => {
   const fixture = fake(`process.stdin.resume(); process.stdin.on('end',()=>{
@@ -375,8 +385,8 @@ test("Claude partial activity is private, survives long answers and preserves ca
       .answer("why?", controller.signal, () => {
         activity++;
       })
-      .catch((cause) => {
-        error = cause;
+      .catch((error_) => {
+        error = error_;
       });
     await until(() => activity === 2);
     await new Promise((resolve) => realSetTimeout(resolve, 150));
@@ -391,7 +401,7 @@ test("Claude partial activity is private, survives long answers and preserves ca
   }
 });
 
-for (const provider of ["codex", "claude"] as const)
+for (const provider of ["codex", "claude"] as const) {
   test(`${provider} process exit is reported separately from timeout or cancellation`, async () => {
     const fixture = fake(
       provider === "codex" ? rpc("process.exit(17);") : "process.exit(17);"
@@ -408,6 +418,7 @@ for (const provider of ["codex", "claude"] as const)
       agent.dispose();
     }
   });
+}
 
 const opencodeParent = "ses_parent";
 const opencodeChild = "ses_child";
@@ -467,7 +478,7 @@ function openCodeCalls(cwd: string): {
   path: string;
   input?: Record<string, unknown>;
 }[] {
-  return readFileSync(join(cwd, "calls.jsonl"), "utf8")
+  return readFileSync(join(cwd, "calls.jsonl"), "utf-8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
@@ -542,7 +553,7 @@ for (const mode of [
   "wrong-parent",
   "unsafe-permissions",
   "unavailable",
-])
+]) {
   test(`OpenCode ${mode} fails closed before a prompt`, async () => {
     const fixture = fakeOpenCode(mode);
     const agent = createReadOnlyFork(
@@ -564,6 +575,7 @@ for (const mode of [
       agent.dispose();
     }
   });
+}
 
 test("OpenCode follows message pages to its question and never returns an inherited answer", async () => {
   const fixture = fakeOpenCode("pagination");
@@ -592,8 +604,8 @@ test("OpenCode silence stays pending, unchanged polls do not invent activity, ca
     fixture
   );
   const controller = new AbortController();
-  let activity = 0,
-    settled = false;
+  let activity = 0;
+  let settled = false;
   const timers = shortTimeouts();
   try {
     const answer = agent
@@ -654,7 +666,7 @@ test("OpenCode cancellation waits for prompt admission before interrupting its c
   }
 });
 
-for (const mode of ["failure", "foreign-question", "poll-failure"])
+for (const mode of ["failure", "foreign-question", "poll-failure"]) {
   test(`OpenCode ${mode} does not publish partial text`, async () => {
     const fixture = fakeOpenCode(mode);
     const agent = createReadOnlyFork(
@@ -680,6 +692,7 @@ for (const mode of ["failure", "foreign-question", "poll-failure"])
       agent.dispose();
     }
   });
+}
 
 test("OpenCode startup remains bounded without sending a prompt", async () => {
   const fixture = fakeOpenCode("startup-timeout");
@@ -767,7 +780,7 @@ if(args[0]==='acp'){
   } finally {
     delete process.env.ANTIGRAVITY_CSRF_TOKEN;
   }
-  const calls = readFileSync(join(fixture.cwd, "calls.jsonl"), "utf8")
+  const calls = readFileSync(join(fixture.cwd, "calls.jsonl"), "utf-8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));

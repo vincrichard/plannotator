@@ -55,9 +55,9 @@ export const applyFeedbackTemplate = (
   template: string,
   vars: Record<string, string | undefined>
 ): string =>
-  template.replace(/\{\{(\w+)\}\}/g, (match, key) => {
+  template.replaceAll(/\{\{(\w+)\}\}/g, (match, key) => {
     const val = vars[key];
-    return val !== undefined ? val : match;
+    return val === undefined ? match : val;
   });
 
 /**

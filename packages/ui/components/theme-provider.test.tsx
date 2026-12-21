@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { configStore } from "../config/config-store";
 import { resetStorageBackend, setStorageBackend } from "../utils/storage";
@@ -33,7 +34,9 @@ function captureConfigPosts(): string[] {
   originalFetch = globalThis.fetch;
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : String(input);
-    if (url.includes("/api/config")) posts.push(String(init?.body ?? ""));
+    if (url.includes("/api/config")) {
+      posts.push(String(init?.body ?? ""));
+    }
     return Promise.resolve({ ok: true, json: async () => ({}) } as Response);
   }) as typeof globalThis.fetch;
   return posts;
@@ -58,13 +61,15 @@ function Probe() {
 }
 
 function themeState(): ReturnType<typeof useTheme> {
-  if (!currentTheme) throw new Error("ThemeProvider is not mounted");
+  if (!currentTheme) {
+    throw new Error("ThemeProvider is not mounted");
+  }
   return currentTheme;
 }
 
 /** Every palette card in the grid — the only buttons carrying color swatches. */
 function paletteButtons(): HTMLButtonElement[] {
-  return Array.from(host!.querySelectorAll("button")).filter((button) =>
+  return [...host.querySelectorAll("button")].filter((button) =>
     button.querySelector(".rounded-full")
   );
 }
@@ -77,23 +82,29 @@ function palette(name: string): HTMLButtonElement {
   const found = paletteButtons().find(
     (button) => button.textContent?.trim() === name
   );
-  if (!found) throw new Error(`palette "${name}" is not in the grid`);
+  if (!found) {
+    throw new Error(`palette "${name}" is not in the grid`);
+  }
   return found;
 }
 
 function button(label: string): HTMLButtonElement {
-  const found = Array.from(host!.querySelectorAll("button")).find(
+  const found = [...host.querySelectorAll("button")].find(
     (candidate) => candidate.textContent?.trim() === label
   );
-  if (!found) throw new Error(`button "${label}" did not render`);
+  if (!found) {
+    throw new Error(`button "${label}" did not render`);
+  }
   return found;
 }
 
 function summaryButton(prefix: string): HTMLButtonElement {
-  const found = Array.from(host!.querySelectorAll("button")).find((candidate) =>
+  const found = [...host.querySelectorAll("button")].find((candidate) =>
     candidate.textContent?.trim().startsWith(prefix)
   );
-  if (!found) throw new Error(`summary button "${prefix}" did not render`);
+  if (!found) {
+    throw new Error(`summary button "${prefix}" did not render`);
+  }
   return found;
 }
 
@@ -121,7 +132,9 @@ function installMatchMedia(initialMatches: boolean) {
 
   function queryFor(media: string): MediaQueryList {
     const existing = queries.get(media);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
     const own = new Set<(event: MediaQueryListEvent) => void>();
     listeners.set(media, own);
     const query = {
@@ -164,7 +177,9 @@ function installMatchMedia(initialMatches: boolean) {
   function emit(media: string, matches: boolean) {
     state.set(media, matches);
     const event = { matches, media } as MediaQueryListEvent;
-    for (const listener of listeners.get(media) ?? []) listener(event);
+    for (const listener of listeners.get(media) ?? []) {
+      listener(event);
+    }
   }
 
   return {
@@ -189,10 +204,10 @@ async function mountTheme(children?: React.ReactNode): Promise<void> {
 /** Mount WITHOUT pre-seeding the store, i.e. what a cookie-less visit hits. */
 async function mountThemeFresh(children?: React.ReactNode): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(
+    root.render(
       <ThemeProvider>
         <Probe />
         {children}
@@ -203,7 +218,9 @@ async function mountThemeFresh(children?: React.ReactNode): Promise<void> {
 
 async function unmountTheme(): Promise<void> {
   if (root) {
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root.unmount();
+    });
   }
   root = null;
   host?.remove();
@@ -233,7 +250,9 @@ describe("theme registry", () => {
     const theme = BUILT_IN_THEMES.find(
       (candidate) => candidate.id === "colorblind"
     );
-    if (!theme) throw new Error("colorblind palette is not registered");
+    if (!theme) {
+      throw new Error("colorblind palette is not registered");
+    }
     expect(theme.modeSupport).toBe("both");
     expect(theme.syntaxHighlighting).toBe(true);
     expect(theme.colors.dark.background).not.toBe(
@@ -385,7 +404,9 @@ describe("ThemeProvider", () => {
       expect(themeState().preferredMode).toBe("dark");
       expect(themeState().resolvedMode).toBe("dark");
 
-      await act(async () => media.setMatches(true));
+      await act(async () => {
+        media.setMatches(true);
+      });
       expect(themeState().mode).toBe("system");
       expect(themeState().preferredMode).toBe("light");
       expect(themeState().resolvedMode).toBe("light");
@@ -418,7 +439,9 @@ describe("ThemeProvider", () => {
       ).toBe(true);
       expect(document.documentElement.classList.contains("light")).toBe(true);
 
-      await act(async () => media.setMatches(false));
+      await act(async () => {
+        media.setMatches(false);
+      });
       expect(themeState().colorTheme).toBe("kanagawa-wave");
       expect(themeState().resolvedMode).toBe("dark");
       expect(
@@ -468,14 +491,16 @@ describe("ThemeProvider", () => {
       await mountTheme(<ThemeTab />);
       expect(themeState().colorTheme).toBe("dracula");
 
-      const modeButtons = Array.from(host!.querySelectorAll("button")).filter(
+      const modeButtons = [...host.querySelectorAll("button")].filter(
         (button) =>
           ["Light", "Dark", "System"].includes(button.textContent?.trim() ?? "")
       );
       expect(modeButtons.length).toBe(3);
       expect(modeButtons.some((button) => button.disabled)).toBe(false);
 
-      await act(async () => themeState().setMode("light"));
+      await act(async () => {
+        themeState().setMode("light");
+      });
       expect(themeState().mode).toBe("light");
       expect(themeState().colorTheme).toBe("rose-pine");
       expect(themeState().resolvedMode).toBe("light");
@@ -516,7 +541,9 @@ describe("ThemeProvider", () => {
       expect(paletteNames()).toContain("Kanagawa Lotus");
       expect(paletteNames()).not.toContain("Kanagawa Wave");
 
-      await act(async () => clickButton(palette("Tinacious")));
+      await act(async () => {
+        clickButton(palette("Tinacious"));
+      });
       expect(themeState().lightTheme).toBe("tinacious");
       expect(themeState().colorTheme).toBe("tinacious");
 
@@ -525,25 +552,33 @@ describe("ThemeProvider", () => {
       const tinacious = BUILT_IN_THEMES.find(
         (theme) => theme.id === "tinacious"
       );
-      if (!tinacious) throw new Error("Tinacious palette is not registered");
+      if (!tinacious) {
+        throw new Error("Tinacious palette is not registered");
+      }
       expect(swatches[3]?.style.backgroundColor).toBe(
         tinacious.colors.light.background
       );
 
       // Assigning the other half leaves the visible palette alone.
-      await act(async () => clickButton(button("Dark theme")));
+      await act(async () => {
+        clickButton(button("Dark theme"));
+      });
       expect(paletteNames()).toContain("Kanagawa Wave");
       expect(paletteNames()).not.toContain("Kanagawa Lotus");
 
-      await act(async () => clickButton(palette("Dracula")));
+      await act(async () => {
+        clickButton(palette("Dracula"));
+      });
       expect(themeState().darkTheme).toBe("dracula");
       expect(themeState().mode).toBe("light");
       expect(themeState().colorTheme).toBe("tinacious");
 
       // The summary names both halves and jumps the grid back to the light one.
-      expect(host!.textContent).toContain("Tinacious");
-      expect(host!.textContent).toContain("Dracula");
-      await act(async () => clickButton(summaryButton("Light:")));
+      expect(host.textContent).toContain("Tinacious");
+      expect(host.textContent).toContain("Dracula");
+      await act(async () => {
+        clickButton(summaryButton("Light:"));
+      });
       expect(paletteNames()).toContain("Kanagawa Lotus");
     }
   );
@@ -556,10 +591,10 @@ describe("ThemeProvider", () => {
       installMatchMedia(false);
 
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
-        root!.render(
+        root.render(
           <ThemeProvider
             storageKey="host-mode"
             colorThemeStorageKey="host-palette"
@@ -653,11 +688,13 @@ describe("ThemeProvider server write-back", () => {
       installMatchMedia(false);
 
       await mountThemeFresh();
-      await act(async () => themeState().setHalfTheme("dark", "vesper"));
+      await act(async () => {
+        themeState().setHalfTheme("dark", "vesper");
+      });
       await afterServerSyncDebounce();
 
       expect(posts.length).toBe(1);
-      expect(JSON.parse(posts[0]!)).toEqual({
+      expect(JSON.parse(posts[0])).toEqual({
         theme: { mode: "dark", light: DEFAULT_COLOR_THEME, dark: "vesper" },
       });
     }
@@ -672,7 +709,9 @@ describe("ThemeProvider server write-back", () => {
       installMatchMedia(false);
 
       await mountThemeFresh();
-      await act(async () => themeState().setColorTheme("vesper"));
+      await act(async () => {
+        themeState().setColorTheme("vesper");
+      });
       await afterServerSyncDebounce();
 
       expect(posts).toEqual([]);
@@ -730,7 +769,9 @@ describe("ThemeProvider legacy setColorTheme", () => {
       installMatchMedia(false);
 
       await mountTheme();
-      await act(async () => themeState().setColorTheme("gruvbox"));
+      await act(async () => {
+        themeState().setColorTheme("gruvbox");
+      });
 
       expect(themeState().darkTheme).toBe("gruvbox");
       // The other half keeps the user's assignment.
@@ -750,7 +791,9 @@ describe("ThemeProvider legacy setColorTheme", () => {
       await mountTheme();
       expect(themeState().colorTheme).toBe("one-light");
 
-      await act(async () => themeState().setColorTheme("vesper"));
+      await act(async () => {
+        themeState().setColorTheme("vesper");
+      });
       expect(themeState().darkTheme).toBe("vesper");
       expect(themeState().lightTheme).toBe("one-light");
       // Still System: a dark-only palette does not yank the user out of it.
@@ -758,7 +801,9 @@ describe("ThemeProvider legacy setColorTheme", () => {
       expect(themeState().colorTheme).toBe("one-light");
 
       // And it is what renders as soon as the OS goes dark.
-      await act(async () => media.setMatches(false));
+      await act(async () => {
+        media.setMatches(false);
+      });
       expect(themeState().colorTheme).toBe("vesper");
     }
   );
@@ -772,7 +817,9 @@ describe("ThemeProvider legacy setColorTheme", () => {
       installMatchMedia(false);
 
       await mountTheme();
-      await act(async () => themeState().setColorTheme("kanagawa-lotus"));
+      await act(async () => {
+        themeState().setColorTheme("kanagawa-lotus");
+      });
 
       expect(themeState().lightTheme).toBe("kanagawa-lotus");
       expect(themeState().darkTheme).toBe("nord");
@@ -902,11 +949,15 @@ describe("ThemeProvider print mode", () => {
       await mountTheme();
       expect(themeState().resolvedMode).toBe("dark");
 
-      await act(async () => media.setPrintMedia(true));
+      await act(async () => {
+        media.setPrintMedia(true);
+      });
       expect(themeState().resolvedMode).toBe("light");
       expect(themeState().colorTheme).toBe("one-light");
 
-      await act(async () => media.setPrintMedia(false));
+      await act(async () => {
+        media.setPrintMedia(false);
+      });
       expect(themeState().resolvedMode).toBe("dark");
       expect(themeState().colorTheme).toBe("plannotator");
     }

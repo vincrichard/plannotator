@@ -60,7 +60,9 @@ export function bundledSkillPaths(
   skillPath: string = BUNDLED_SKILL_PATH,
   skillName: string = BUNDLED_SKILL_NAME
 ): string[] {
-  if (!existsSync(skillPath)) return [];
+  if (!existsSync(skillPath)) {
+    return [];
+  }
   const own = canonical(skillPath);
   const loadedElsewhere = loadedCommands.some(
     (command) =>

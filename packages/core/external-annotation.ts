@@ -17,8 +17,8 @@ export { validateReplyTarget } from "./annotation-threads";
 import {
   parseDiagramAdditionalTargets,
   parseDiagramAnchor,
-  type DiagramAnchor,
 } from "./diagram-anchor";
+import type { DiagramAnchor } from "./diagram-anchor";
 import {
   MAX_PAGE_URL_LENGTH,
   parseHtmlAdditionalTargets,
@@ -31,7 +31,10 @@ import {
 // ---------------------------------------------------------------------------
 
 /** Constraint for any annotation type the store can hold. */
-export type StorableAnnotation = { id: string; source?: string };
+export interface StorableAnnotation {
+  id: string;
+  source?: string;
+}
 
 export type ExternalAnnotationEvent<T = unknown> =
   | { type: "snapshot"; annotations: T[] }
@@ -109,7 +112,7 @@ function unwrapBody(body: unknown): Record<string, unknown>[] | ParseError {
 
   // Single format: { source: "...", ... }
   if (typeof obj.source === "string") {
-    return [obj as Record<string, unknown>];
+    return [obj];
   }
 
   return { error: 'Missing required "source" field or "annotations" array' };
@@ -155,14 +158,18 @@ export function transformPlanInput(
   body: unknown
 ): { annotations: PlanAnnotation[] } | ParseError {
   const items = unwrapBody(body);
-  if ("error" in items) return items;
+  if ("error" in items) {
+    return items;
+  }
 
   const annotations: PlanAnnotation[] = [];
   for (let i = 0; i < items.length; i++) {
     const obj = items[i];
 
     const source = requireString(obj, "source", i);
-    if (typeof source !== "string") return source;
+    if (typeof source !== "string") {
+      return source;
+    }
 
     // Must have text content
     if (typeof obj.text !== "string" || obj.text.length === 0) {
@@ -274,12 +281,12 @@ const VALID_SIDES = ["old", "new"];
 const VALID_SCOPES = ["line", "file", "general"];
 
 /** A review finding's placement, derived from what it carries. */
-export type FindingPlacement = {
+export interface FindingPlacement {
   scope: "line" | "file" | "general";
   filePath: string;
   lineStart: number;
   lineEnd: number;
-};
+}
 
 /**
  * Classify an agent review finding by what it carries, so nothing is dropped:
@@ -315,14 +322,18 @@ export function transformReviewInput(
   body: unknown
 ): { annotations: ReviewAnnotation[] } | ParseError {
   const items = unwrapBody(body);
-  if ("error" in items) return items;
+  if ("error" in items) {
+    return items;
+  }
 
   const annotations: ReviewAnnotation[] = [];
   for (let i = 0; i < items.length; i++) {
     const obj = items[i];
 
     const source = requireString(obj, "source", i);
-    if (typeof source !== "string") return source;
+    if (typeof source !== "string") {
+      return source;
+    }
 
     // scope: optional, defaults to "line"
     const scope = typeof obj.scope === "string" ? obj.scope : "line";
@@ -343,7 +354,9 @@ export function transformReviewInput(
     let lineEnd = 0;
     if (scope !== "general") {
       const fp = requireString(obj, "filePath", i);
-      if (typeof fp !== "string") return fp;
+      if (typeof fp !== "string") {
+        return fp;
+      }
       filePath = fp;
       if (scope === "line") {
         if (typeof obj.lineStart !== "number") {
@@ -526,7 +539,9 @@ export function createAnnotationStore<
 
     remove(id) {
       const idx = annotations.findIndex((a) => a.id === id);
-      if (idx === -1) return false;
+      if (idx === -1) {
+        return false;
+      }
       annotations.splice(idx, 1);
       version++;
       emit({ type: "remove", ids: [id] });
@@ -535,7 +550,9 @@ export function createAnnotationStore<
 
     update(id, fields) {
       const idx = annotations.findIndex((a) => a.id === id);
-      if (idx === -1) return null;
+      if (idx === -1) {
+        return null;
+      }
       // Identity fields are pinned and can never be set, cleared, or changed
       // by an update: `id` addresses the annotation, and `source` is the
       // security marker the feedback exporters key on — a tool-submitted
@@ -546,7 +563,7 @@ export function createAnnotationStore<
       const patch = { ...fields } as Record<string, unknown>;
       delete patch.id;
       delete patch.source;
-      const merged = { ...annotations[idx], ...(patch as Partial<T>) } as T;
+      const merged = { ...annotations[idx], ...(patch as Partial<T>) };
       annotations[idx] = merged;
       version++;
       emit({ type: "update", id, annotation: merged });
@@ -661,11 +678,13 @@ const cappedStr =
 
 /** Attached images: `{ path, name }` pairs. */
 const imageList: FieldValidator = (value) => {
-  if (!Array.isArray(value)) return { error: "must be an array" };
+  if (!Array.isArray(value)) {
+    return { error: "must be an array" };
+  }
   if (value.length > MAX_PATCH_IMAGES) {
     return { error: `must have at most ${MAX_PATCH_IMAGES} entries` };
   }
-  const out: Array<{ path: string; name: string }> = [];
+  const out: { path: string; name: string }[] = [];
   for (const entry of value) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       return { error: "entries must be { path, name } objects" };
@@ -695,7 +714,9 @@ const viaParser =
   ): FieldValidator =>
   (value) => {
     const parsed = parse(value);
-    if (parsed === null || parsed === undefined) return { error: hint };
+    if (parsed === null || parsed === undefined) {
+      return { error: hint };
+    }
     return ok(parsed);
   };
 
@@ -763,7 +784,9 @@ const REVIEW_PATCH_FIELDS: Record<string, FieldValidator> = {
   reviewProfileLabel: str,
   conventionalLabel: str,
   decorations: (value) => {
-    if (!Array.isArray(value)) return { error: "must be an array" };
+    if (!Array.isArray(value)) {
+      return { error: "must be an array" };
+    }
     const allowed = ["blocking", "non-blocking", "if-minor"];
     for (const entry of value) {
       if (typeof entry !== "string" || !allowed.includes(entry)) {
@@ -828,13 +851,19 @@ export function validateAnnotationPatch(
   const fields: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body as Record<string, unknown>)) {
     // Identity fields are pinned (the store deletes them too).
-    if (key === "id" || key === "source" || key === "__proto__") continue;
+    if (key === "id" || key === "source" || key === "__proto__") {
+      continue;
+    }
     const validator = fieldsByName[key];
     // Unknown key: dropped, not fatal — the wire shape is additive.
-    if (!validator) continue;
+    if (!validator) {
+      continue;
+    }
     // `undefined` never survives JSON, but a host calling the validator
     // directly may pass it: treat it as "not provided".
-    if (value === undefined) continue;
+    if (value === undefined) {
+      continue;
+    }
     if (value === null) {
       if (NON_CLEARABLE_FIELDS.has(key)) {
         return { error: `invalid "${key}": must not be null` };
@@ -843,8 +872,9 @@ export function validateAnnotationPatch(
       continue;
     }
     const result = validator(value);
-    if ("error" in result)
+    if ("error" in result) {
       return { error: `invalid "${key}": ${result.error}` };
+    }
     fields[key] = result.value;
   }
   return { fields };

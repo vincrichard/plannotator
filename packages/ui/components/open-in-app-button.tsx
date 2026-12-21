@@ -93,7 +93,9 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
   useEffect(() => {
     let cancelled = false;
     loadOpenInApps().then((data) => {
-      if (cancelled) return;
+      if (cancelled) {
+        return;
+      }
       setAvailable(data.available);
       setApps(data.apps);
     });
@@ -102,11 +104,14 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
     };
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (errorTimer.current) clearTimeout(errorTimer.current);
-    };
-  }, []);
+  useEffect(
+    () => () => {
+      if (errorTimer.current) {
+        clearTimeout(errorTimer.current);
+      }
+    },
+    []
+  );
 
   const list = apps ?? [];
   // Apps are launchable: server says available, the surface allows it, the path
@@ -118,7 +123,9 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
   // "hide when unavailable" behavior for surfaces whose only copy action is the
   // path (annotate in a remote session) — show the standalone menu only when
   // there's a diff to copy.
-  if (!openable && !diffText) return null;
+  if (!openable && !diffText) {
+    return null;
+  }
 
   // Resolve the active app: last-used if still detected, else reveal, else first.
   const resolvedId = list.some((a) => a.id === currentId)
@@ -130,12 +137,18 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
 
   const flashError = (msg: string) => {
     setError(msg);
-    if (errorTimer.current) clearTimeout(errorTimer.current);
-    errorTimer.current = setTimeout(() => setError(null), 4000);
+    if (errorTimer.current) {
+      clearTimeout(errorTimer.current);
+    }
+    errorTimer.current = setTimeout(() => {
+      setError(null);
+    }, 4000);
   };
 
   const open = async (appId: string) => {
-    if (!filePath || busy) return;
+    if (!filePath || busy) {
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -259,7 +272,9 @@ export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
                     <DropdownMenuItem
                       key={app.id}
                       closeOnClick={false}
-                      onClick={() => selectApp(app.id)}
+                      onClick={() => {
+                        selectApp(app.id);
+                      }}
                       className="text-xs"
                     >
                       <AppIcon id={app.icon} className="h-4 w-4" />

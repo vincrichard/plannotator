@@ -19,8 +19,8 @@ import {
   GuideViewportProvider,
   renderInlineMarkdown,
   resolveGuideSectionFiles,
-  type DiffFile,
 } from "@plannotator/guide-viewer";
+import type { DiffFile } from "@plannotator/guide-viewer";
 import { parseDiffToFiles } from "@plannotator/guide-viewer/diff-parser";
 import type { ResolvedGuideBlock } from "@plannotator/guide-viewer/guide-view";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -82,7 +82,7 @@ export default function SurfaceGuideReader({
     () => parseDiffToFiles(snapshot.review.rawPatch),
     [snapshot.review.rawPatch]
   );
-  const guide = snapshot.guide;
+  const { guide } = snapshot;
   const pages = useMemo<Page[]>(() => {
     const resolved = resolveGuideSectionFiles(
       { ...guide, reviewed: [...guide.reviewed] },
@@ -113,12 +113,15 @@ export default function SurfaceGuideReader({
     [guide.sections, guide.reviewed, reviewed]
   );
   const toggle = useCallback(
-    (index: number) =>
-      onReviewedChange(ticks.map((v, i) => (i === index ? !v : v))),
+    (index: number) => {
+      onReviewedChange(ticks.map((v, i) => (i === index ? !v : v)));
+    },
     [ticks, onReviewedChange]
   );
   const go = useCallback(
-    (next: number | null) => onSection(next, pages.length),
+    (next: number | null) => {
+      onSection(next, pages.length);
+    },
     [onSection, pages.length]
   );
   const host = useMemo(
@@ -146,7 +149,7 @@ export default function SurfaceGuideReader({
 
   if (page === null || section === null) {
     const next = ticks.findIndex((t) => !t);
-    const continueAt = next < 0 ? 0 : next;
+    const continueAt = next === -1 ? 0 : next;
     return (
       <div className="sf-glist">
         <h1 className="sf-gtitle">{guide.title}</h1>
@@ -166,7 +169,13 @@ export default function SurfaceGuideReader({
               className="sf-gsection"
               data-section={i}
             >
-              <button type="button" className="sf-grow" onClick={() => go(i)}>
+              <button
+                type="button"
+                className="sf-grow"
+                onClick={() => {
+                  go(i);
+                }}
+              >
                 <span className="sf-gnum">{two(i)}</span>
                 <span className="sf-gtext">
                   <span className="sf-gname">{p.section.title}</span>
@@ -182,7 +191,9 @@ export default function SurfaceGuideReader({
                   className="sf-gtickbtn"
                   aria-pressed={ticks[i]}
                   aria-label={`${two(i)} ${p.section.title}: reviewed`}
-                  onClick={() => toggle(i)}
+                  onClick={() => {
+                    toggle(i);
+                  }}
                 >
                   <Tick on={ticks[i]} />
                 </button>
@@ -194,7 +205,9 @@ export default function SurfaceGuideReader({
           <button
             type="button"
             className="sf-gcontinue"
-            onClick={() => go(continueAt)}
+            onClick={() => {
+              go(continueAt);
+            }}
           >
             Continue with {two(continueAt)}
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -235,7 +248,9 @@ export default function SurfaceGuideReader({
             <button
               type="button"
               className="sf-gnavbtn"
-              onClick={() => go(section - 1)}
+              onClick={() => {
+                go(section - 1);
+              }}
               aria-label={`Previous: ${two(section - 1)}`}
             >
               <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -257,7 +272,9 @@ export default function SurfaceGuideReader({
               type="button"
               className="sf-gnavbtn sf-greviewed"
               aria-pressed={ticks[section]}
-              onClick={() => toggle(section)}
+              onClick={() => {
+                toggle(section);
+              }}
             >
               <Tick on={ticks[section]} />
               Reviewed
@@ -269,7 +286,9 @@ export default function SurfaceGuideReader({
             <button
               type="button"
               className="sf-gnavbtn"
-              onClick={() => go(section + 1)}
+              onClick={() => {
+                go(section + 1);
+              }}
               aria-label={`Next: ${two(section + 1)}`}
             >
               {two(section + 1)}

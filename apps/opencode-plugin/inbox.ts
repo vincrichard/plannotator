@@ -37,8 +37,8 @@ import {
   InboxAgentConnection,
   inboxRegistryFileOf,
   InboxWake,
-  type InboxWakeTarget,
 } from "@plannotator/shared/inbox/agent-link";
+import type { InboxWakeTarget } from "@plannotator/shared/inbox/agent-link";
 import {
   INBOX_REMINDER_TEXT_NO_WAKE,
   INBOX_TOOL_NAME,
@@ -59,9 +59,13 @@ const INBOX_PROMPT_SOURCE = "plannotator-inbox";
 
 /** The Inbox connection for this OpenCode process, or null when the switch is off or no Inbox was found. */
 export async function findInboxConnection(): Promise<InboxAgentConnection | null> {
-  if (!resolveInboxTool(loadConfig(), process.env, "opencode")) return null;
+  if (!resolveInboxTool(loadConfig(), process.env, "opencode")) {
+    return null;
+  }
   const dataDir = getPlannotatorDataDir();
-  if (!existsSync(inboxRegistryFileOf(dataDir))) return null;
+  if (!existsSync(inboxRegistryFileOf(dataDir))) {
+    return null;
+  }
   const tools = await discoverInboxTools(dataDir);
   return tools
     ? new InboxAgentConnection({
@@ -85,9 +89,12 @@ export async function findInboxConnection(): Promise<InboxAgentConnection | null
  */
 export function addInboxReminderOpenCode1(system: string[]): void {
   const lower = system.join("\n").toLowerCase();
-  if (lower.includes("title generator") || lower.includes("generate a title"))
+  if (lower.includes("title generator") || lower.includes("generate a title")) {
     return;
-  if (system.some((part) => part.includes(INBOX_REMINDER_TEXT_NO_WAKE))) return;
+  }
+  if (system.some((part) => part.includes(INBOX_REMINDER_TEXT_NO_WAKE))) {
+    return;
+  }
   const last = system.length - 1;
   if (last < 0) {
     system.push(INBOX_REMINDER_TEXT_NO_WAKE);
@@ -100,10 +107,12 @@ export function addInboxReminderOpenCode1(system: string[]): void {
 
 /** A name against an OpenCode tool-switch key, which may hold `*` wildcards. */
 function toolKeyMatches(key: string, name: string): boolean {
-  if (!key.includes("*")) return key === name;
+  if (!key.includes("*")) {
+    return key === name;
+  }
   const pattern = key
     .split("*")
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .map((part) => part.replaceAll(/[.+?^${}()|[\]\\]/g, "\\$&"))
     .join(".*");
   return new RegExp(`^${pattern}$`).test(name);
 }
@@ -118,16 +127,21 @@ function toolKeyMatches(key: string, name: string): boolean {
 export function openCode1AgentHasInbox(
   agent: { mode?: unknown; tools?: unknown } | undefined
 ): boolean {
-  if (!agent) return true;
-  if (agent.mode === "subagent") return false;
+  if (!agent) {
+    return true;
+  }
+  if (agent.mode === "subagent") {
+    return false;
+  }
   const tools =
     agent.tools && typeof agent.tools === "object"
       ? (agent.tools as Record<string, unknown>)
       : {};
   let enabled = true;
   for (const [key, value] of Object.entries(tools)) {
-    if (typeof value === "boolean" && toolKeyMatches(key, INBOX_TOOL_NAME))
+    if (typeof value === "boolean" && toolKeyMatches(key, INBOX_TOOL_NAME)) {
       enabled = value;
+    }
   }
   return enabled;
 }
@@ -158,18 +172,28 @@ export async function registerInboxOpenCode2(
   const spec = inboxAgentTool(connection.tools, {
     wakes: typeof v2.session?.prompt === "function",
   });
-  if (typeof transform !== "function" || !spec) return false;
+  if (typeof transform !== "function" || !spec) {
+    return false;
+  }
   const wakes =
     typeof v2.session?.prompt === "function"
       ? new OpenCode2Wakes(v2, connection, resolveRoot)
       : null;
   // `signal` ends the wakes (their event subscription and lease timers): the plugin's lifetime otherwise.
   if (wakes && options.signal) {
-    if (options.signal.aborted) wakes.dispose();
-    else
-      options.signal.addEventListener("abort", () => wakes.dispose(), {
-        once: true,
-      });
+    if (options.signal.aborted) {
+      wakes.dispose();
+    } else {
+      options.signal.addEventListener(
+        "abort",
+        () => {
+          wakes.dispose();
+        },
+        {
+          once: true,
+        }
+      );
+    }
   }
   let added = false;
   await transform((tools) => {
@@ -233,12 +257,17 @@ class OpenCode2Wakes {
     ) => Promise<{ root: string }>
   ) {
     const subscribe = v2.event?.subscribe;
-    if (typeof subscribe !== "function") return;
+    if (typeof subscribe !== "function") {
+      return;
+    }
     this.eventsAvailable = true;
     void (async () => {
       try {
-        for await (const event of subscribe({ signal: this.controller.signal }))
+        for await (const event of subscribe({
+          signal: this.controller.signal,
+        })) {
           this.onEvent(event);
+        }
       } catch {
         // Best effort (#44788): without events, busy is read from `session.wait`.
       } finally {
@@ -249,7 +278,9 @@ class OpenCode2Wakes {
 
   dispose(): void {
     this.controller.abort();
-    for (const wake of this.wakes.values()) wake.dispose();
+    for (const wake of this.wakes.values()) {
+      wake.dispose();
+    }
     this.wakes.clear();
   }
 
@@ -280,27 +311,33 @@ class OpenCode2Wakes {
   }
 
   private onEvent(event: unknown): void {
-    if (!event || typeof event !== "object") return;
+    if (!event || typeof event !== "object") {
+      return;
+    }
     const { type, data } = event as {
       type?: unknown;
       data?: Record<string, unknown>;
     };
     const sessionID =
       typeof data?.sessionID === "string" ? data.sessionID : null;
-    if (typeof type !== "string" || !sessionID) return;
+    if (typeof type !== "string" || !sessionID) {
+      return;
+    }
     const state = this.state(sessionID);
     state.lastEventAt = Date.now();
     switch (type) {
-      case "session.execution.started":
+      case "session.execution.started": {
         state.running = true;
         this.discover(sessionID);
         return;
+      }
       case "session.execution.succeeded":
       case "session.execution.failed":
-      case "session.execution.interrupted":
+      case "session.execution.interrupted": {
         state.running = false;
         return;
-      case "session.inbox.enqueued":
+      }
+      case "session.inbox.enqueued": {
         // A prompt is entering the session (the person, another plugin, or
         // the wake itself, which no longer waits): any reply still waiting
         // lets that turn go first, and replies follow the person to this process.
@@ -309,30 +346,40 @@ class OpenCode2Wakes {
           this.wakes.get(sessionID)?.touch();
         }
         return;
-      case "session.deleted":
+      }
+      case "session.deleted": {
         this.wakes.get(sessionID)?.dispose();
         this.wakes.delete(sessionID);
         return;
+      }
     }
   }
 
   /** A session ran here that this process has not seen: watch its root. */
   private discover(sessionID: string): void {
-    if (this.seen.has(sessionID)) return;
+    if (this.seen.has(sessionID)) {
+      return;
+    }
     this.seen.add(sessionID);
     void this.resolveRoot(sessionID).then(
-      ({ root }) => this.watch(root),
-      () => undefined
+      ({ root }) => {
+        this.watch(root);
+      },
+      () => {}
     );
   }
 
   /** Idle now: `session.wait` answers within the probe bound. */
   private async idleProbe(sessionID: string): Promise<boolean> {
     const wait = this.v2.session?.wait;
-    if (typeof wait !== "function") return true;
+    if (typeof wait !== "function") {
+      return true;
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<false>((resolve) => {
-      timer = setTimeout(() => resolve(false), IDLE_PROBE_MS);
+      timer = setTimeout(() => {
+        resolve(false);
+      }, IDLE_PROBE_MS);
     });
     try {
       return await Promise.race([
@@ -351,22 +398,30 @@ class OpenCode2Wakes {
     return {
       isBusy: async () => {
         const state = this.state(sessionID);
-        if (!this.eventsAvailable) return !(await this.idleProbe(sessionID));
-        if (!state.running) return false;
+        if (!this.eventsAvailable) {
+          return !(await this.idleProbe(sessionID));
+        }
+        if (!state.running) {
+          return false;
+        }
         // A lost end event must not hold replies forever.
-        if (Date.now() - state.lastEventAt < RUNNING_CROSS_CHECK_MS)
+        if (Date.now() - state.lastEventAt < RUNNING_CROSS_CHECK_MS) {
           return true;
+        }
         state.lastEventAt = Date.now();
-        if (!(await this.idleProbe(sessionID))) return true;
+        if (!(await this.idleProbe(sessionID))) {
+          return true;
+        }
         state.running = false;
         return false;
       },
       deliver: async (text) => {
         const prompt = this.v2.session?.prompt;
-        if (typeof prompt !== "function")
-          throw new Error(
+        if (typeof prompt !== "function") {
+          throw new TypeError(
             "this OpenCode cannot receive a prompt from a plugin"
           );
+        }
         // "queue": the decision runs as a turn of its own once the session is
         // idle. Never "steer" (it would join a run that started this instant,
         // and an idle session promotes pending steer rows alone, #1734).
@@ -405,8 +460,9 @@ export function inboxToolArgs(
   const args: Record<string, any> = {};
   for (const [name, property] of Object.entries(properties)) {
     let type = zodOf(property, z);
-    if (typeof property.description === "string" && property.description)
+    if (typeof property.description === "string" && property.description) {
       type = type.describe(property.description);
+    }
     args[name] = required.has(name) ? type : type.optional();
   }
   return args;
@@ -421,21 +477,27 @@ function zodOf(property: Record<string, unknown>, z: any): any {
     return z.enum(property.enum);
   }
   switch (property.type) {
-    case "string":
+    case "string": {
       return z.string();
-    case "integer":
+    }
+    case "integer": {
       return z.number().int();
-    case "number":
+    }
+    case "number": {
       return z.number();
-    case "boolean":
+    }
+    case "boolean": {
       return z.boolean();
-    case "array":
+    }
+    case "array": {
       return z.array(
         property.items && typeof property.items === "object"
           ? zodOf(property.items as Record<string, unknown>, z)
           : z.unknown()
       );
-    default:
+    }
+    default: {
       return z.unknown();
+    }
   }
 }

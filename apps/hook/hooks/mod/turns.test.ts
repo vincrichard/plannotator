@@ -11,8 +11,8 @@ import {
   TAKEN_OVER_BY_PERSON_TEXT,
   TAKEN_OVER_TEXT,
   TurnTracker,
-  type AskSink,
 } from "./turns";
+import type { AskSink } from "./turns";
 
 function sink(): AskSink & {
   deltas: string[];
@@ -30,7 +30,7 @@ function sink(): AskSink & {
     messages,
     answers,
     delta: (t) => deltas.push(t),
-    tool: () => undefined,
+    tool: () => {},
     done: (answer) => answers.push(answer),
     error: (c, m) => {
       errors.push(c);

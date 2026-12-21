@@ -4,12 +4,12 @@ import React, { useEffect, useRef, useState } from "react";
 
 import type { PRArtifact } from "../../utils/pr-artifacts";
 import {
-  type ArtifactProviderLocation,
   artifactContentProxyUrl,
   injectArtifactBaseUrl,
   rewriteArtifactMarkdownReferences,
   useRemoteArtifactDocument,
 } from "./artifact-document";
+import type { ArtifactProviderLocation } from "./artifact-document";
 import { PRArtifactIcon } from "./pr-artifact-icon";
 
 function DocumentPreview({
@@ -24,7 +24,9 @@ function DocumentPreview({
   const [isNearViewport, setIsNearViewport] = useState(false);
   useEffect(() => {
     const target = previewRef.current;
-    if (target === null) return;
+    if (target === null) {
+      return;
+    }
     if (typeof IntersectionObserver === "undefined") {
       setIsNearViewport(true);
       return;
@@ -39,7 +41,9 @@ function DocumentPreview({
       { rootMargin: "240px" }
     );
     observer.observe(target);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
   const state = useRemoteArtifactDocument(artifact.url, isNearViewport);
@@ -119,7 +123,7 @@ function ArtifactPreview({
   }
   switch (artifact.kind) {
     case "image":
-    case "gif":
+    case "gif": {
       return (
         <img
           src={artifactContentProxyUrl(artifact.url)}
@@ -129,10 +133,13 @@ function ArtifactPreview({
           loading="lazy"
           decoding="async"
           className="bg-muted/20 h-full w-full object-contain"
-          onError={() => setMediaFailed(true)}
+          onError={() => {
+            setMediaFailed(true);
+          }}
         />
       );
-    case "video":
+    }
+    case "video": {
       return (
         <video
           src={artifactContentProxyUrl(artifact.url)}
@@ -142,7 +149,9 @@ function ArtifactPreview({
           tabIndex={-1}
           aria-hidden="true"
           className="h-full w-full bg-black object-contain"
-          onError={() => setMediaFailed(true)}
+          onError={() => {
+            setMediaFailed(true);
+          }}
           onLoadedMetadata={(event) => {
             if (
               event.currentTarget.duration > 0.04 &&
@@ -153,9 +162,11 @@ function ArtifactPreview({
           }}
         />
       );
+    }
     case "html":
-    case "markdown":
+    case "markdown": {
       return <DocumentPreview artifact={artifact} provider={provider} />;
+    }
   }
 }
 
@@ -194,7 +205,9 @@ export function PRArtifactGallery({
             type="button"
             aria-label={`Open ${artifact.name}`}
             className="group bg-card ring-border/55 hover:ring-foreground/20 focus-visible:ring-ring relative aspect-square overflow-hidden rounded-[6px] text-left shadow-sm ring-1 transition-[transform,box-shadow] duration-150 ease-out ring-inset hover:shadow-md focus-visible:ring-2 focus-visible:outline-none active:scale-[0.985] motion-reduce:transition-none"
-            onClick={() => onSelectArtifact(artifact.id)}
+            onClick={() => {
+              onSelectArtifact(artifact.id);
+            }}
           >
             <ArtifactPreview artifact={artifact} provider={provider} />
             <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/80 via-black/50 to-transparent px-3 pt-10 pb-2.5 text-white">

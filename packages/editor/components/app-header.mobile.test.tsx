@@ -102,7 +102,7 @@ describe("compact Plan navigator trigger", () => {
     "uses stable navigate, document identity, and Options regions on compact touch",
     async () => {
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = domClient!.createRoot(host);
       await act!(async () => {
         root.render(

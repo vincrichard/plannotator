@@ -28,8 +28,9 @@ export function InboxToast({
   onDismiss: () => void;
   phone?: boolean;
 }) {
-  if (phone)
+  if (phone) {
     return <PhoneToast key={toast.id} toast={toast} onDismiss={onDismiss} />;
+  }
   return (
     <div className="ib-toast" role="status" key={toast.id} data-inbox-toast="">
       <Icon name={toast.warn ? "warn" : "checkCircle"} size={16} />
@@ -82,16 +83,22 @@ function useFootHeight(): number | null {
     const foot = document.querySelector<HTMLElement>(
       "section.ib-pane .ib-pfoot"
     );
-    if (!foot) return;
+    if (!foot) {
+      return;
+    }
     const read = () => {
       const box = foot.getBoundingClientRect();
       setHeight(box.height > 0 ? box.height : null);
     };
     read();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
     const observer = new ResizeObserver(read);
     observer.observe(foot);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, []);
   return height;
 }
@@ -116,7 +123,7 @@ function PhoneToast({
       key={toast.id}
       data-inbox-toast=""
       style={
-        foot !== null ? { bottom: `${Math.round(foot) + 8}px` } : undefined
+        foot === null ? undefined : { bottom: `${Math.round(foot) + 8}px` }
       }
     >
       <Icon name={toast.warn ? "warn" : "checkCircle"} size={16} />

@@ -8,13 +8,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  scrollKeyAction,
-  useScrollKeyRouting,
-  type ScrollKeyInput,
-} from "./use-scroll-key-routing";
+import { scrollKeyAction, useScrollKeyRouting } from "./use-scroll-key-routing";
+import type { ScrollKeyInput } from "./use-scroll-key-routing";
 
 const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
@@ -42,8 +40,8 @@ function makeViewport(): { el: HTMLElement; calls: ScrollCall[] } {
   }) as HTMLElement["scrollTo"];
   const paragraph = document.createElement("p");
   paragraph.textContent = "Document text";
-  el.appendChild(paragraph);
-  document.body.appendChild(el);
+  el.append(paragraph);
+  document.body.append(el);
   return { el, calls };
 }
 
@@ -60,11 +58,11 @@ function Harness({
 
 async function mount(viewport: HTMLElement, enabled = true): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () =>
-    root?.render(<Harness viewport={viewport} enabled={enabled} />)
-  );
+  await act(async () => {
+    root?.render(<Harness viewport={viewport} enabled={enabled} />);
+  });
 }
 
 function key(target: EventTarget, init: KeyboardEventInit): KeyboardEvent {
@@ -124,10 +122,16 @@ describe("scrollKeyAction", () => {
 describe("useScrollKeyRouting", () => {
   afterEach(async () => {
     const mounted = root;
-    if (mounted) await act(async () => mounted.unmount());
+    if (mounted) {
+      await act(async () => {
+        mounted.unmount();
+      });
+    }
     root = null;
     host = null;
-    if (hasDom) document.body.replaceChildren();
+    if (hasDom) {
+      document.body.replaceChildren();
+    }
   });
 
   test.skipIf(!hasDom)(
@@ -153,13 +157,13 @@ describe("useScrollKeyRouting", () => {
       await mount(el);
 
       const input = document.createElement("textarea");
-      document.body.appendChild(input);
+      document.body.append(input);
       input.focus();
       const space = key(input, { key: " " });
       expect(space.defaultPrevented).toBe(false);
 
       const button = document.createElement("button");
-      document.body.appendChild(button);
+      document.body.append(button);
       button.focus();
       expect(key(button, { key: " " }).defaultPrevented).toBe(false);
 
@@ -172,7 +176,9 @@ describe("useScrollKeyRouting", () => {
     async () => {
       const { el, calls } = makeViewport();
       await mount(el);
-      const consume = (event: KeyboardEvent) => event.preventDefault();
+      const consume = (event: KeyboardEvent) => {
+        event.preventDefault();
+      };
       window.addEventListener("keydown", consume, true);
       try {
         key(document.body, { key: "ArrowDown" });
@@ -192,7 +198,7 @@ describe("useScrollKeyRouting", () => {
       for (const role of ["dialog", "menu", "listbox"]) {
         const overlay = document.createElement("div");
         overlay.setAttribute("role", role);
-        document.body.appendChild(overlay);
+        document.body.append(overlay);
         expect(key(document.body, { key: "PageDown" }).defaultPrevented).toBe(
           false
         );
@@ -200,7 +206,7 @@ describe("useScrollKeyRouting", () => {
       }
       const legacyModal = document.createElement("div");
       legacyModal.className = "fixed inset-0";
-      document.body.appendChild(legacyModal);
+      document.body.append(legacyModal);
       key(document.body, { key: " " });
       legacyModal.remove();
 
@@ -216,7 +222,7 @@ describe("useScrollKeyRouting", () => {
 
       // A click in the document: the browser now scrolls <main> natively, so
       // routing too would move it twice.
-      pointerDown(el.querySelector("p")!);
+      pointerDown(el.querySelector("p"));
       expect(key(document.body, { key: "PageDown" }).defaultPrevented).toBe(
         false
       );
@@ -224,14 +230,14 @@ describe("useScrollKeyRouting", () => {
 
       // A click on chrome with nothing scrollable above it (the header).
       const header = document.createElement("header");
-      document.body.appendChild(header);
+      document.body.append(header);
       pointerDown(header);
       key(document.body, { key: "PageDown" });
       expect(calls).toHaveLength(1);
 
       // A click on a node that then goes away (a dismissed first-run dialog).
       const dialogButton = document.createElement("button");
-      el.appendChild(dialogButton);
+      el.append(dialogButton);
       pointerDown(dialogButton);
       dialogButton.remove();
       key(document.body, { key: "PageDown" });

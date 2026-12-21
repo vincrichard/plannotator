@@ -38,16 +38,20 @@ export function resolveClaudePlan(
 ): string {
   const inlinePlan = typeof toolInput?.plan === "string" ? toolInput.plan : "";
   const planFilePath = toolInput?.planFilePath;
-  if (typeof planFilePath !== "string" || !planFilePath) return inlinePlan;
-  if (!isAbsoluteUserPath(planFilePath) || !/\.md$/i.test(planFilePath))
+  if (typeof planFilePath !== "string" || !planFilePath) {
     return inlinePlan;
+  }
+  if (!isAbsoluteUserPath(planFilePath) || !/\.md$/i.test(planFilePath)) {
+    return inlinePlan;
+  }
 
   try {
     const path = resolveUserPath(planFilePath);
     const stat = statSync(path);
-    if (!stat.isFile() || stat.size > MAX_ANNOTATABLE_FILE_BYTES)
+    if (!stat.isFile() || stat.size > MAX_ANNOTATABLE_FILE_BYTES) {
       return inlinePlan;
-    return readFileSync(path, "utf8") || inlinePlan;
+    }
+    return readFileSync(path, "utf-8") || inlinePlan;
   } catch {
     return inlinePlan;
   }

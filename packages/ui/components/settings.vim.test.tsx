@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { configStore } from "../config";
 import { Settings } from "./settings";
@@ -11,10 +12,12 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 function buttonWithExactText(text: string): HTMLButtonElement {
-  const button = Array.from(
-    document.querySelectorAll<HTMLButtonElement>("button")
-  ).find((candidate) => candidate.textContent?.trim() === text);
-  if (!button) throw new Error(`Button labelled "${text}" did not render`);
+  const button = [
+    ...document.querySelectorAll<HTMLButtonElement>("button"),
+  ].find((candidate) => candidate.textContent?.trim() === text);
+  if (!button) {
+    throw new Error(`Button labelled "${text}" did not render`);
+  }
   return button;
 }
 
@@ -22,7 +25,7 @@ async function mountSettings(
   mode: "plan" | "annotate" | "review"
 ): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(
@@ -39,14 +42,20 @@ async function mountSettings(
 describe("Settings Vim panel", () => {
   afterEach(async () => {
     const mountedRoot = root;
-    if (mountedRoot) await act(async () => mountedRoot.unmount());
+    if (mountedRoot) {
+      await act(async () => {
+        mountedRoot.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
     configStore.set("vimModeEnabled", false);
     configStore.set("vimHudEnabled", false);
     configStore.set("vimHudKeyPanelEnabled", true);
-    if (hasDom) document.body.replaceChildren();
+    if (hasDom) {
+      document.body.replaceChildren();
+    }
   });
 
   test.skipIf(!hasDom)(
@@ -57,7 +66,9 @@ describe("Settings Vim panel", () => {
       configStore.set("vimHudKeyPanelEnabled", true);
       await mountSettings("plan");
 
-      await act(async () => buttonWithExactText("Vim").click());
+      await act(async () => {
+        buttonWithExactText("Vim").click();
+      });
 
       const vimToggle = document.querySelector<HTMLButtonElement>(
         'button[role="switch"][aria-label="Vim controls"]'
@@ -73,18 +84,26 @@ describe("Settings Vim panel", () => {
       expect(keyPanelToggle?.disabled).toBe(true);
       expect(document.body.textContent).toContain("Learn while you navigate");
 
-      await act(async () => vimToggle?.click());
+      await act(async () => {
+        vimToggle?.click();
+      });
       expect(hudToggle?.disabled).toBe(false);
       expect(keyPanelToggle?.disabled).toBe(true);
 
-      await act(async () => hudToggle?.click());
+      await act(async () => {
+        hudToggle?.click();
+      });
       expect(keyPanelToggle?.disabled).toBe(false);
       expect(keyPanelToggle?.getAttribute("aria-checked")).toBe("true");
 
-      await act(async () => keyPanelToggle?.click());
+      await act(async () => {
+        keyPanelToggle?.click();
+      });
       expect(configStore.get("vimHudKeyPanelEnabled")).toBe(false);
 
-      await act(async () => buttonWithExactText("Shortcuts").click());
+      await act(async () => {
+        buttonWithExactText("Shortcuts").click();
+      });
       expect(
         document.querySelector(
           'button[role="switch"][aria-label="Vim controls"]'
@@ -105,7 +124,7 @@ describe("Settings Vim panel", () => {
       await mountSettings("review");
 
       expect(
-        Array.from(document.querySelectorAll<HTMLButtonElement>("button")).some(
+        [...document.querySelectorAll<HTMLButtonElement>("button")].some(
           (candidate) => candidate.textContent?.trim() === "Vim"
         )
       ).toBe(false);
@@ -117,7 +136,9 @@ describe("Settings Vim panel", () => {
     async () => {
       await mountSettings("annotate");
 
-      await act(async () => buttonWithExactText("Vim").click());
+      await act(async () => {
+        buttonWithExactText("Vim").click();
+      });
 
       expect(
         document.querySelector(

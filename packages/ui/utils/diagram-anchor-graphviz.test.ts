@@ -47,9 +47,13 @@ const THEME = { colorTheme: "plannotator", mode: "dark" } as const;
 
 let restoreParser: (() => void) | null = null;
 beforeAll(() => {
-  if (hasDom) restoreParser = installInertDiagramSvgParser();
+  if (hasDom) {
+    restoreParser = installInertDiagramSvgParser();
+  }
 });
-afterAll(() => restoreParser?.());
+afterAll(() => {
+  restoreParser?.();
+});
 
 const CLUSTERED = [
   "digraph G {",
@@ -69,16 +73,18 @@ async function render(
   id = "diagram-gv"
 ): Promise<SVGSVGElement> {
   const result = await renderDiagram("graphviz", id, source, THEME);
-  if (result.ok === false) throw new Error(`render failed: ${result.message}`);
+  if (result.ok === false) {
+    throw new Error(`render failed: ${result.message}`);
+  }
   return result.svgNode;
 }
 
 function titled(svg: Element, selector: string, title: string): Element | null {
-  for (const el of Array.from(svg.querySelectorAll(selector))) {
-    const t = Array.from(el.children).find(
-      (c) => c.tagName.toLowerCase() === "title"
-    );
-    if ((t?.textContent ?? "").trim() === title) return el;
+  for (const el of [...svg.querySelectorAll(selector)]) {
+    const t = [...el.children].find((c) => c.tagName.toLowerCase() === "title");
+    if ((t?.textContent ?? "").trim() === title) {
+      return el;
+    }
   }
   return null;
 }
@@ -89,11 +95,11 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
     expect(svg.tagName.toLowerCase()).toBe("svg");
     expect(svg.querySelector("g.graph > title")?.textContent).toBe("G");
     const parts = new Map<string, unknown>();
-    for (const el of Array.from(
-      svg.querySelectorAll(GRAPHVIZ_TARGET_SELECTOR)
-    )) {
+    for (const el of [...svg.querySelectorAll(GRAPHVIZ_TARGET_SELECTOR)]) {
       const target = graphvizTargetFromElement(svg, el);
-      if (target !== null) parts.set(el.id, target);
+      if (target !== null) {
+        parts.set(el.id, target);
+      }
     }
     expect(parts.get("node1")).toEqual({
       family: "graphviz",
@@ -132,7 +138,7 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
       label: "group",
     });
     expect(parts.has("graph0")).toBe(false);
-  }, 30000);
+  }, 30_000);
 
   test("finds a node by name while the nodeN counter shifts under an insertion, and by label when the name is gone", async () => {
     const before = await render(BEFORE, "diagram-gv-before");
@@ -177,7 +183,7 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
         label: "Q",
       })
     ).toBeNull();
-  }, 30000);
+  }, 30_000);
 
   test("maps a part to its first declaring line, quoted names inside their quotes, clusters to the subgraph line", () => {
     const source = [
@@ -256,7 +262,7 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
         label: "",
       })
     ).not.toBeNull();
-  }, 30000);
+  }, 30_000);
 
   test("the theme pass recolors the Graphviz defaults onto the page tokens and leaves author colors alone", async () => {
     const svg = await render(
@@ -272,7 +278,7 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
       "diagram-gv-theme"
     );
     expect(svg.querySelector('g.graph > polygon[fill="white"]')).toBeNull();
-    const a = titled(svg, "g.node", "A")!;
+    const a = titled(svg, "g.node", "A");
     expect(a.querySelector("ellipse")?.getAttribute("fill")).toBe(
       "var(--card)"
     );
@@ -282,11 +288,11 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
     expect(a.querySelector("text")?.getAttribute("fill")).toBe(
       "var(--foreground)"
     );
-    const b = titled(svg, "g.node", "B")!;
+    const b = titled(svg, "g.node", "B");
     expect(b.querySelector("ellipse")?.getAttribute("fill")).toBe("#fde68a");
     expect(b.querySelector("ellipse")?.getAttribute("stroke")).toBe("red");
     expect(b.querySelector("text")?.getAttribute("fill")).toBe("blue");
-    const c = titled(svg, "g.node", "C")!;
+    const c = titled(svg, "g.node", "C");
     expect(c.querySelector("ellipse")?.getAttribute("fill")).toBe(
       "var(--muted)"
     );
@@ -302,7 +308,7 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
     const before = svg.outerHTML;
     themeGraphvizSvg(svg);
     expect(svg.outerHTML).toBe(before);
-  }, 30000);
+  }, 30_000);
 
   test("a syntax error resolves to a value with the line, never a throw", async () => {
     const result = await renderDiagram(
@@ -312,11 +318,13 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
       THEME
     );
     expect(result.ok).toBe(false);
-    if (result.ok !== false) return;
+    if (result.ok !== false) {
+      return;
+    }
     expect(result.message).toMatch(/syntax error/u);
     expect(result.line).toBe(3);
     expect(result.runtimeUnavailable).toBe(false);
-  }, 30000);
+  }, 30_000);
 
   test("the codec writes and reads the graphviz family, and the slot's finder is the result's finder", async () => {
     const target = {
@@ -338,11 +346,13 @@ describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
       THEME
     );
     expect(result.ok).toBe(true);
-    if (result.ok !== true) return;
+    if (result.ok !== true) {
+      return;
+    }
     expect(result.findTarget).toBe(GRAPHVIZ_FINDER.findTarget);
     expect(diagramFinder("graphviz")).toBe(GRAPHVIZ_FINDER);
     expect(diagramFinder("graphviz").targetSelector).toBe(
       GRAPHVIZ_TARGET_SELECTOR
     );
-  }, 30000);
+  }, 30_000);
 });

@@ -20,8 +20,8 @@ import {
   MAX_HTML_ADDITIONAL_TARGETS,
   parseHtmlElementContext,
   projectHostThreads,
-  type HostThread,
 } from "./html-anchor";
+import type { HostThread } from "./html-anchor";
 
 const bytes = (value: unknown) =>
   new TextEncoder().encode(JSON.stringify(value)).length;
@@ -67,7 +67,7 @@ describe("buildPersistedHtmlAnchor", () => {
         },
       ],
     });
-    expect(Object.keys(reordered.anchor.htmlAdditionalTargets![0]!)).toEqual([
+    expect(Object.keys(reordered.anchor.htmlAdditionalTargets![0])).toEqual([
       "text",
       "label",
       "anchor",
@@ -330,7 +330,7 @@ describe("buildPersistedHtmlAnchor", () => {
   });
 
   test("quote truncation never splits a surrogate pair", () => {
-    const quote = "\u{1F600}".repeat(9_000); // 18,000 UTF-16 units, 4 bytes each
+    const quote = "\u{1F600}".repeat(9000); // 18,000 UTF-16 units, 4 bytes each
     const result = buildPersistedHtmlAnchor({ originalText: quote });
     expect(bytes(result.anchor)).toBeLessThanOrEqual(
       DEFAULT_HTML_ANCHOR_MAX_BYTES
@@ -338,7 +338,7 @@ describe("buildPersistedHtmlAnchor", () => {
     const last = result.anchor.originalText.charCodeAt(
       result.anchor.originalText.length - 1
     );
-    expect(last >= 0xd800 && last <= 0xdbff).toBe(false);
+    expect(last >= 0xd8_00 && last <= 0xdb_ff).toBe(false);
   });
 });
 
@@ -535,7 +535,7 @@ describe("projectHostThreads", () => {
     const threadWithGarbage: HostThread = {
       id: "ctx2",
       originalText: "Quoted 2",
-      elementContext: { tag: "" } as any,
+      elementContext: { tag: "" },
       htmlAdditionalTargets: [{ text: "Extra", context: null as any }],
     };
     const projectedGarbage = projectHostThreads([threadWithGarbage]);
@@ -622,7 +622,7 @@ describe("parseHtmlElementContext", () => {
     // Non-finite rect is dropped whole
     const badRect = parseHtmlElementContext({
       tag: "div",
-      rect: { x: NaN, y: 0, w: 10, h: 10, vw: 100, vh: 100 },
+      rect: { x: Number.NaN, y: 0, w: 10, h: 10, vw: 100, vh: 100 },
     });
     expect(badRect?.rect).toBeUndefined();
 

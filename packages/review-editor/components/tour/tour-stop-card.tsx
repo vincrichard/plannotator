@@ -22,7 +22,9 @@ function AnchorBlock({
   // Lazy-mount: only create the heavy FileDiff web component on first expand.
   // The ref flips synchronously during render so the grid sees the correct height.
   const mountedRef = useRef(false);
-  if (parentOpen) mountedRef.current = true;
+  if (parentOpen) {
+    mountedRef.current = true;
+  }
 
   return (
     <div className="border-border/20 dark:border-border/40 overflow-hidden rounded-lg border">
@@ -223,7 +225,9 @@ export const TourStopCard: React.FC<TourStopCardProps> = ({
                     >
                       <AnchorBlock
                         anchor={anchor}
-                        onClick={() => onAnchorClick(anchor.file)}
+                        onClick={() => {
+                          onAnchorClick(anchor.file);
+                        }}
                         parentOpen={open}
                       />
                     </motion.div>

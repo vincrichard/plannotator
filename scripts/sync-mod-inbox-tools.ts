@@ -52,7 +52,9 @@ try {
   });
   const answer = mcpAnswerOf(await response.text());
   const tools = parseInboxToolList(answer?.result);
-  if (tools.length === 0) throw new Error("the Inbox listed no tools");
+  if (tools.length === 0) {
+    throw new Error("the Inbox listed no tools");
+  }
   const out = resolve(
     import.meta.dir,
     "../apps/hook/hooks/mod/inbox-default-tools.ts"

@@ -31,15 +31,18 @@ export function SurfaceGuide({ open, section, onSection }: Props) {
   );
 
   useEffect(() => {
-    if (!parsed.ok)
+    if (!parsed.ok) {
       postToShell({
         type: "error",
         code: "guide_invalid",
         message: `${parsed.error.path}: ${parsed.error.message}`,
       });
+    }
   }, [parsed]);
 
-  if (!parsed.ok) return null;
+  if (!parsed.ok) {
+    return null;
+  }
   return (
     <div className="sf-guide" data-surface-guide={open.message_id}>
       <Suspense fallback={null}>

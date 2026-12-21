@@ -30,7 +30,9 @@ const ENV_KEYS = [
 
 async function sandboxed(run: () => Promise<void>): Promise<void> {
   const saved: Record<string, string | undefined> = {};
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    saved[key] = process.env[key];
+  }
   const dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-host-control-"));
   try {
     process.env.PLANNOTATOR_DATA_DIR = dataDir;
@@ -42,8 +44,11 @@ async function sandboxed(run: () => Promise<void>): Promise<void> {
     await run();
   } finally {
     for (const key of ENV_KEYS) {
-      if (saved[key] === undefined) delete process.env[key];
-      else process.env[key] = saved[key]!;
+      if (saved[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = saved[key]!;
+      }
     }
     rmSync(dataDir, { recursive: true, force: true });
   }

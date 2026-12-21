@@ -82,15 +82,21 @@ export class CallFlowInstallCoordinator {
       // requested spans the whole active flight, including the target now
       // installing and targets already completed. Repeated POSTs must not
       // requeue either one after runInstall has removed it from pending.
-      if (!this.requested.has(id)) this.pending.add(id);
+      if (!this.requested.has(id)) {
+        this.pending.add(id);
+      }
       this.requested.add(id);
     }
-    if (languageIds.length === 0) return Promise.resolve(this.status);
+    if (languageIds.length === 0) {
+      return Promise.resolve(this.status);
+    }
     if (this.status.state === "running") {
       this.status = { ...this.status, languageIds: [...this.requested] };
       return Promise.resolve(this.status);
     }
-    if (this.startGate) return this.startGate;
+    if (this.startGate) {
+      return this.startGate;
+    }
     const gate = (async (): Promise<CallFlowInstallStatus> => {
       const node = await this.preflight();
       if (!node.ok) {
@@ -126,7 +132,9 @@ export class CallFlowInstallCoordinator {
     try {
       while (this.pending.size > 0) {
         const id = this.pending.values().next().value;
-        if (!id) break;
+        if (!id) {
+          break;
+        }
         currentLanguageId = id;
         this.pending.delete(id);
         const result = await this.install(id, (stage) => {

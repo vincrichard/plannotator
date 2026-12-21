@@ -35,7 +35,9 @@ describe("startServerWithSelfPreemption", () => {
     const result = await startServerWithSelfPreemption(
       async () => {
         attempts++;
-        if (attempts === 1) throw portInUse();
+        if (attempts === 1) {
+          throw portInUse();
+        }
         return "second";
       },
       () => {
@@ -68,8 +70,9 @@ describe("startServerWithSelfPreemption", () => {
     const result = await startServerWithSelfPreemption(
       async () => {
         attempts++;
-        if (attempts === 1)
+        if (attempts === 1) {
           throw new Error("Port selection 19432-19442 exhausted");
+        }
         return "second";
       },
       () => {

@@ -13,21 +13,18 @@
  */
 import { describe, test, expect, beforeEach, afterAll } from "bun:test";
 
-import React, { useEffect } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useEffect, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useAIProviderConfig } from "./hooks/use-ai-provider-config";
 import {
   getAIProviderSettings,
   saveAIProviderSettings,
-  type AIProviderOption,
 } from "./utils/ai-provider";
-import {
-  setStorageBackend,
-  resetStorageBackend,
-  type StorageBackend,
-} from "./utils/storage";
+import type { AIProviderOption } from "./utils/ai-provider";
+import { setStorageBackend, resetStorageBackend } from "./utils/storage";
+import type { StorageBackend } from "./utils/storage";
 
 const hasDom = typeof document !== "undefined";
 
@@ -74,10 +71,10 @@ async function mountHarness(
 ): Promise<() => HookResult> {
   let latest: HookResult | null = null;
   container = document.createElement("div");
-  document.body.appendChild(container);
+  document.body.append(container);
   root = createRoot(container);
   await act(async () => {
-    root!.render(
+    root.render(
       <Harness
         providers={providers}
         onRender={(r) => {
@@ -87,14 +84,18 @@ async function mountHarness(
     );
   });
   return () => {
-    if (!latest) throw new Error("Harness did not render");
+    if (!latest) {
+      throw new Error("Harness did not render");
+    }
     return latest;
   };
 }
 
 async function unmountHarness() {
   if (root) {
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root.unmount();
+    });
     root = null;
   }
   container?.remove();
@@ -104,7 +105,9 @@ async function unmountHarness() {
 beforeEach(async () => {
   await unmountHarness();
   memory.clear();
-  if (hasDom) setStorageBackend(memoryBackend);
+  if (hasDom) {
+    setStorageBackend(memoryBackend);
+  }
 });
 
 afterAll(async () => {

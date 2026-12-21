@@ -37,7 +37,9 @@ beforeAll(() => {
 });
 afterAll(() => {
   removeStubbedHtml(stubs);
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
+  for (const root of roots) {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 async function waitFor<T>(
@@ -47,8 +49,12 @@ async function waitFor<T>(
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error("timed out");
+    if (value) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error("timed out");
+    }
     await Bun.sleep(25);
   }
 }
@@ -92,7 +98,7 @@ function start(
   const base = async () => {
     const line = await waitFor(() =>
       existsSync(files.ready)
-        ? readFileSync(files.ready, "utf8").split("\n")[0]
+        ? readFileSync(files.ready, "utf-8").split("\n")[0]
         : null
     );
     return `http://localhost:${(JSON.parse(line) as { port: number }).port}`;
@@ -103,14 +109,15 @@ function start(
     return {
       code,
       stdout,
-      record: JSON.parse(readFileSync(files.result, "utf8")),
+      record: JSON.parse(readFileSync(files.result, "utf-8")),
     };
   };
   return { root, base, finish };
 }
 
-const note = (root: string) =>
+const note = (root: string) => {
   writeFileSync(join(root, "notes.md"), "# Notes\n\nHello.\n");
+};
 
 async function post(base: string, path: string, body: unknown) {
   const res = await fetch(`${base}${path}`, {
@@ -232,7 +239,7 @@ describe("annotate folder session", () => {
     const feedbackRoot = join(run.root, "data", "feedback");
     const [project] = readdirSync(feedbackRoot);
     const line = JSON.parse(
-      readFileSync(join(feedbackRoot, project!, "index.jsonl"), "utf8").trim()
+      readFileSync(join(feedbackRoot, project, "index.jsonl"), "utf-8").trim()
     );
     expect(line.surface).toBe("annotate-folder");
     expect(line.counts.annotations).toBe(2);
@@ -270,8 +277,8 @@ describe("decision target", () => {
         "launch-1",
         "ready"
       ),
-      "utf8"
-    ).split("\n")[0]!;
+      "utf-8"
+    ).split("\n")[0];
     expect(JSON.parse(readyLine).target).toBe(file);
 
     const listed = Bun.spawnSync(
@@ -293,7 +300,7 @@ describe("decision target", () => {
       reviewId: "pn-abc123",
       target: file,
     });
-    expect(sessions[0]!.url).toContain(new URL(base).port);
+    expect(sessions[0].url).toContain(new URL(base).port);
     // The table names the full target too (stderr, as before).
     const table = Bun.spawnSync([process.execPath, "run", entry, "sessions"], {
       cwd: run.root,
@@ -321,11 +328,12 @@ describe("decision target", () => {
 // Failure caught: the header hiding "Approve with a note…" there (the advert
 // used to require --json), or a note approved there being dropped.
 describe("gated approval with a note, plaintext launch", () => {
-  const page = (root: string) =>
+  const page = (root: string) => {
     writeFileSync(
       join(root, "page.html"),
       "<!doctype html><h1>Plan</h1><p>Body.</p>"
     );
+  };
   const NOTE = "Approved, but rename the header before shipping.";
 
   test("an HTML file advertises approval notes; the note reaches stdout and the host record", async () => {

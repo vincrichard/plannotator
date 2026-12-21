@@ -25,14 +25,16 @@ const sourceManifestPath = join(uiDir, "package.json");
 const coreManifestPath = join(coreDir, "package.json");
 
 function assert(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
+  if (!condition) {
+    throw new Error(message);
+  }
 }
 
-type PackageManifest = {
+interface PackageManifest {
   readonly version: string;
   readonly dependencies: Readonly<Record<string, string>>;
   readonly exports: Readonly<Record<string, string>>;
-};
+}
 
 function parseStringRecord(
   input: unknown,
@@ -73,18 +75,18 @@ function parseManifest(text: string, label: string): PackageManifest {
 }
 
 const sourceManifest = parseManifest(
-  readFileSync(sourceManifestPath, "utf8"),
+  readFileSync(sourceManifestPath, "utf-8"),
   "source manifest"
 );
 const coreSourceManifest = parseManifest(
-  readFileSync(coreManifestPath, "utf8"),
+  readFileSync(coreManifestPath, "utf-8"),
   "core source manifest"
 );
 
 function run(command: string, args: string[], cwd = repoDir): string {
   return execFileSync(command, args, {
     cwd,
-    encoding: "utf8",
+    encoding: "utf-8",
     stdio: ["ignore", "pipe", "inherit"],
   });
 }
@@ -125,8 +127,8 @@ function assertExportTargets(
     }
     const targetPattern = new RegExp(
       `^${packedTarget
-        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-        .replace(/\\\*/g, ".+")}$`
+        .replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        .replaceAll("\\*", ".+")}$`
     );
     assert(
       [...entries].some((entry) => targetPattern.test(entry)),
@@ -210,7 +212,7 @@ function publishedCoreExports(version: string): Record<string, string> | null {
     ["view", `@plannotator/core@${version}`, "exports", "--json"],
     {
       cwd: repoDir,
-      encoding: "utf8",
+      encoding: "utf-8",
     }
   );
   const combined = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
@@ -219,7 +221,9 @@ function publishedCoreExports(version: string): Record<string, string> | null {
       ? parseStringRecord(JSON.parse(result.stdout), "published core exports")
       : null;
   }
-  if (/E404|404 Not Found|No match found/.test(combined)) return null;
+  if (/E404|404 Not Found|No match found/.test(combined)) {
+    return null;
+  }
   throw new Error(
     `could not read @plannotator/core@${version} from the registry (network?): ${combined.trim()}`
   );
@@ -415,7 +419,7 @@ try {
   const installedUiManifest = parseManifest(
     readFileSync(
       join(consumerDir, "node_modules/@plannotator/ui/package.json"),
-      "utf8"
+      "utf-8"
     ),
     "externally installed manifest"
   );
@@ -447,7 +451,7 @@ try {
         installedCoreEntry,
         "node_modules/@plannotator/core/package.json"
       ),
-      "utf8"
+      "utf-8"
     ),
     "externally installed core manifest"
   );

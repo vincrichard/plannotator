@@ -8,8 +8,8 @@ import {
   resolveAIProviderSelection,
   saveAIProviderSelection,
   savePreferredModel,
-  type AIProviderOption,
 } from "../utils/ai-provider";
+import type { AIProviderOption } from "../utils/ai-provider";
 import {
   ModelSourceHint,
   modelSourceToolForProvider,
@@ -151,7 +151,9 @@ export const AISettingsTab: React.FC<AISettingsTabProps> = ({
             <div key={p.id}>
               <button
                 type="button"
-                onClick={() => handleSelectProvider(p.id)}
+                onClick={() => {
+                  handleSelectProvider(p.id);
+                }}
                 className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors ${
                   isSelected
                     ? "border-primary bg-primary/5"
@@ -190,7 +192,9 @@ export const AISettingsTab: React.FC<AISettingsTabProps> = ({
                     </span>
                     <select
                       value={selectedModel ?? ""}
-                      onChange={(e) => handleModelChange(p.id, e.target.value)}
+                      onChange={(e) => {
+                        handleModelChange(p.id, e.target.value);
+                      }}
                       className="bg-muted focus:ring-primary/50 flex-1 cursor-pointer rounded px-2 py-1 text-xs focus:ring-1 focus:outline-none"
                     >
                       {models.map((m) => (

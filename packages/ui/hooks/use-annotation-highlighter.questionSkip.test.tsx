@@ -11,18 +11,17 @@
 import { describe, expect, test } from "bun:test";
 
 import { indexQuestionBlocks } from "@plannotator/core/question-block";
-import React, { useRef } from "react";
-import { act } from "react";
+import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 
 import { BlockRenderer } from "../components/block-renderer";
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
 
 const hasDom = typeof document !== "undefined";
 const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const useAnnotationHighlighter =
-  mod?.useAnnotationHighlighter as (typeof import("./use-annotation-highlighter"))["useAnnotationHighlighter"];
+const useAnnotationHighlighter = mod?.useAnnotationHighlighter;
 type Report = import("./use-annotation-highlighter").AnnotationRestoreReport;
 
 const ANSWER: Annotation = {
@@ -68,7 +67,9 @@ function Harness({
     onAddAnnotation: () => {},
     onRestoreReport: onReport,
   });
-  applyRef.current = () => hook.applyAnnotations(annotations);
+  applyRef.current = () => {
+    hook.applyAnnotations(annotations);
+  };
   return (
     <div ref={containerRef}>
       <p data-block-id="block-1">Read the plan first.</p>
@@ -84,7 +85,7 @@ describe("useAnnotationHighlighter: question answers", () => {
     "an answer row is neither painted, attempted nor unanchored",
     async () => {
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       const reports: Report[] = [];
       const applyRef: { current: (() => void) | null } = { current: null };
@@ -99,11 +100,13 @@ describe("useAnnotationHighlighter: question answers", () => {
       });
       const last = reports[reports.length - 1];
       expect(last).toBeDefined();
-      expect(last!.attempted).toContain("t1");
-      expect(last!.attempted).not.toContain(ANSWER.id);
-      expect(last!.unanchored).not.toContain(ANSWER.id);
+      expect(last.attempted).toContain("t1");
+      expect(last.attempted).not.toContain(ANSWER.id);
+      expect(last.unanchored).not.toContain(ANSWER.id);
       expect(host.querySelector("fieldset mark")).toBeNull();
-      await act(async () => root.unmount());
+      await act(async () => {
+        root.unmount();
+      });
       host.remove();
     }
   );
@@ -165,7 +168,9 @@ describe("useAnnotationHighlighter: question answers", () => {
           onAddAnnotation: () => {},
           onRestoreReport: (r) => reports.push(r),
         });
-        applyRef.current = () => hook.applyAnnotations([quoteTyped, quoteNote]);
+        applyRef.current = () => {
+          hook.applyAnnotations([quoteTyped, quoteNote]);
+        };
         return (
           <div ref={containerRef}>
             <BlockRenderer
@@ -179,7 +184,7 @@ describe("useAnnotationHighlighter: question answers", () => {
         );
       }
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       const applyRef: { current: (() => void) | null } = { current: null };
       await act(async () => {
@@ -192,9 +197,11 @@ describe("useAnnotationHighlighter: question answers", () => {
       expect(
         host.querySelector("textarea mark, textarea [data-highlight-id]")
       ).toBeNull();
-      const boxes = Array.from(host.querySelectorAll("textarea"));
+      const boxes = [...host.querySelectorAll("textarea")];
       expect(boxes.map((b) => b.value)).toEqual([typed, "Note words here"]);
-      await act(async () => root.unmount());
+      await act(async () => {
+        root.unmount();
+      });
       host.remove();
     }
   );

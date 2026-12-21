@@ -173,13 +173,16 @@ export type OpenInPlatform = "mac" | "win" | "linux";
  */
 export function resolveRevealLabel(platform: OpenInPlatform): string {
   switch (platform) {
-    case "win":
+    case "win": {
       return "Explorer";
-    case "linux":
+    }
+    case "linux": {
       return "Files";
+    }
     case "mac":
-    default:
+    default: {
       return "Finder";
+    }
   }
 }
 

@@ -108,18 +108,29 @@ export function planSettle(
   for (const [key, now] of after) {
     const was = before.get(key);
     if (!was) {
-      if (visible(now, viewport)) plan.enters.push(key);
+      if (visible(now, viewport)) {
+        plan.enters.push(key);
+      }
       continue;
     }
-    if (Math.abs(was.width - now.width) > 2) continue;
+    if (Math.abs(was.width - now.width) > 2) {
+      continue;
+    }
     const dx = was.left - now.left;
     const dy = was.top - now.top;
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-    if (!visible(was, viewport) && !visible(now, viewport)) continue;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
+      continue;
+    }
+    if (!visible(was, viewport) && !visible(now, viewport)) {
+      continue;
+    }
     plan.moves.push({ key, dx, dy });
   }
-  for (const [key, was] of before)
-    if (!after.has(key) && visible(was, viewport)) plan.leaves.push(key);
+  for (const [key, was] of before) {
+    if (!after.has(key) && visible(was, viewport)) {
+      plan.leaves.push(key);
+    }
+  }
   return plan;
 }
 
@@ -142,14 +153,17 @@ const MOVERS =
 
 function keyOf(el: HTMLElement): string {
   const row = el.getAttribute("data-row") ?? el.getAttribute("data-thread-id");
-  if (row) return `row:${row}`;
+  if (row) {
+    return `row:${row}`;
+  }
   return `band:${el.closest("[data-section-id]")?.getAttribute("data-section-id") ?? ""}`;
 }
 
 function movers(body: HTMLElement): Map<string, HTMLElement> {
   const out = new Map<string, HTMLElement>();
-  for (const el of body.querySelectorAll<HTMLElement>(MOVERS))
+  for (const el of body.querySelectorAll<HTMLElement>(MOVERS)) {
     out.set(keyOf(el), el);
+  }
   return out;
 }
 
@@ -173,10 +187,17 @@ export interface SettleSnapshot {
  * narrows under the slide.
  */
 export function stopSettle(body: HTMLElement): void {
-  for (const ghost of body.querySelectorAll(".ib-settle-ghost")) ghost.remove();
-  if (typeof body.getAnimations !== "function") return;
-  for (const animation of body.getAnimations({ subtree: true }))
-    if (animation.id === SETTLE_ANIMATION_ID) animation.cancel();
+  for (const ghost of body.querySelectorAll(".ib-settle-ghost")) {
+    ghost.remove();
+  }
+  if (typeof body.getAnimations !== "function") {
+    return;
+  }
+  for (const animation of body.getAnimations({ subtree: true })) {
+    if (animation.id === SETTLE_ANIMATION_ID) {
+      animation.cancel();
+    }
+  }
 }
 
 /**
@@ -188,7 +209,9 @@ export function stopSettle(body: HTMLElement): void {
 export function captureSettle(body: HTMLElement): SettleSnapshot {
   const elements = movers(body);
   const boxes = new Map<string, Box>();
-  for (const [key, el] of elements) boxes.set(key, boxOf(el));
+  for (const [key, el] of elements) {
+    boxes.set(key, boxOf(el));
+  }
   return {
     order: [...elements.keys()]
       .filter((k) => k.startsWith("row:"))
@@ -211,13 +234,17 @@ export function playSettle(
   stopSettle(body);
   const now = movers(body);
   const after = new Map<string, Box>();
-  for (const [key, el] of now) after.set(key, boxOf(el));
+  for (const [key, el] of now) {
+    after.set(key, boxOf(el));
+  }
   const bodyBox = boxOf(body);
   const plan = planSettle(before.boxes, after, {
     top: bodyBox.top,
     bottom: bodyBox.top + bodyBox.height,
   });
-  if (typeof HTMLElement.prototype.animate !== "function") return plan;
+  if (typeof HTMLElement.prototype.animate !== "function") {
+    return plan;
+  }
   for (const { key, dx, dy } of plan.moves) {
     // Above what is fading in or out on its way (a row is positioned; z-index holds only while it moves).
     now.get(key)!.animate(
@@ -244,7 +271,9 @@ export function playSettle(
   for (const key of plan.leaves) {
     const source = before.elements.get(key);
     const was = before.boxes.get(key)!;
-    if (!source) continue;
+    if (!source) {
+      continue;
+    }
     // A copy of the row that left, drawn where it was and faded out: the slide
     // shows where the rows went, the fade shows that this one left.
     const ghost = source.cloneNode(true) as HTMLElement;
@@ -262,14 +291,16 @@ export function playSettle(
     ghost.style.left = `${was.left - before.bodyBox.left}px`;
     ghost.style.width = `${was.width}px`;
     ghost.style.height = `${was.height}px`;
-    body.appendChild(ghost);
+    body.append(ghost);
     const fade = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
       id: SETTLE_ANIMATION_ID,
       duration: SETTLE_LEAVE_MS,
       easing: SETTLE_EASE_OUT,
       fill: "forwards",
     });
-    const drop = () => ghost.remove();
+    const drop = () => {
+      ghost.remove();
+    };
     fade.onfinish = drop;
     fade.oncancel = drop;
   }
@@ -287,8 +318,18 @@ export function rowInSlot(
   present: (id: string) => boolean
 ): string | null {
   const at = order.indexOf(gone);
-  if (at < 0) return null;
-  for (const id of order.slice(at + 1)) if (present(id)) return id;
-  for (const id of order.slice(0, at).reverse()) if (present(id)) return id;
+  if (at === -1) {
+    return null;
+  }
+  for (const id of order.slice(at + 1)) {
+    if (present(id)) {
+      return id;
+    }
+  }
+  for (const id of order.slice(0, at).reverse()) {
+    if (present(id)) {
+      return id;
+    }
+  }
   return null;
 }

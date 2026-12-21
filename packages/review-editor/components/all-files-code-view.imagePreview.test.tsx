@@ -18,7 +18,8 @@
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act, useCallback, useImperativeHandle, useRef } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { DiffFile } from "../types";
 
@@ -59,42 +60,44 @@ mock.module("@pierre/diffs", () => ({
 }));
 
 mock.module("@pierre/diffs/react", () => ({
-  CodeView: React.forwardRef(function MockCodeView(
-    props: {
-      initialItems?: Array<{ id: string }>;
-      className?: string;
-      containerRef?: React.Ref<HTMLDivElement>;
-    },
-    ref: React.ForwardedRef<unknown>
-  ) {
-    const itemsRef = useRef(
-      new Map((props.initialItems ?? []).map((item) => [item.id, item]))
-    );
-    lastCodeViewProps = props as unknown as Record<string, unknown>;
-    useImperativeHandle(ref, () => ({
-      addItems: () => {},
-      getItem: (id: string) => itemsRef.current.get(id),
-      updateItem: (item: { id: string }) => {
-        updatedItemIds.push(item.id);
-        itemsRef.current.set(item.id, item);
-        return true;
+  CodeView: React.forwardRef(
+    (
+      props: {
+        initialItems?: { id: string }[];
+        className?: string;
+        containerRef?: React.Ref<HTMLDivElement>;
       },
-      updateItemId: () => true,
-      scrollTo: () => {},
-      setSelectedLines: () => {},
-      getSelectedLines: () => null,
-      clearSelectedLines: () => {},
-      getInstance: () => ({
-        getRenderedItems: () => [],
-        getScrollTop: () => 0,
-        getScrollHeight: () => 0,
-        getHeight: () => 0,
-        getTopForItem: () => 0,
+      ref: React.ForwardedRef<unknown>
+    ) => {
+      const itemsRef = useRef(
+        new Map((props.initialItems ?? []).map((item) => [item.id, item]))
+      );
+      lastCodeViewProps = props as unknown as Record<string, unknown>;
+      useImperativeHandle(ref, () => ({
+        addItems: () => {},
+        getItem: (id: string) => itemsRef.current.get(id),
+        updateItem: (item: { id: string }) => {
+          updatedItemIds.push(item.id);
+          itemsRef.current.set(item.id, item);
+          return true;
+        },
+        updateItemId: () => true,
         scrollTo: () => {},
-      }),
-    }));
-    return <div ref={props.containerRef} className={props.className} />;
-  }),
+        setSelectedLines: () => {},
+        getSelectedLines: () => null,
+        clearSelectedLines: () => {},
+        getInstance: () => ({
+          getRenderedItems: () => [],
+          getScrollTop: () => 0,
+          getScrollHeight: () => 0,
+          getHeight: () => 0,
+          getTopForItem: () => 0,
+          scrollTo: () => {},
+        }),
+      }));
+      return <div ref={props.containerRef} className={props.className} />;
+    }
+  ),
   EditProvider: ({ children }: { children?: React.ReactNode }) => (
     <>{children}</>
   ),
@@ -111,7 +114,7 @@ mock.module("@pierre/diffs/react", () => ({
 }));
 
 mock.module("./toolbar-host", () => ({
-  ToolbarHost: React.forwardRef(function MockToolbarHost(_props, ref) {
+  ToolbarHost: React.forwardRef((_props, ref) => {
     useImperativeHandle(ref, () => ({
       handleLineSelectionEnd: () => {},
       openLineAnnotation: () => {},
@@ -149,19 +152,20 @@ class FakeResizeObserver {
     observers.delete(this);
   }
   fire() {
-    if (this.targets.size === 0) return;
+    if (this.targets.size === 0) {
+      return;
+    }
     const entries = [...this.targets].map((target) => ({
       target,
       contentRect: target.getBoundingClientRect(),
     }));
-    this.callback(
-      entries as unknown as ResizeObserverEntry[],
-      this as unknown as ResizeObserver
-    );
+    this.callback(entries as unknown as ResizeObserverEntry[], this);
   }
 }
 const resizeAll = () => {
-  for (const observer of [...observers]) observer.fire();
+  for (const observer of [...observers]) {
+    observer.fire();
+  }
 };
 
 const originalResizeObserver = (globalThis as { ResizeObserver?: unknown })
@@ -173,7 +177,9 @@ const originalRect = hasDom
 function installLayout() {
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver =
     FakeResizeObserver;
-  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+  HTMLElement.prototype.getBoundingClientRect = function getBoundingClientRect(
+    this: HTMLElement
+  ) {
     const height = this.querySelector("[data-test-preview]")
       ? previewHeaderHeight
       : HEADER_HEIGHT;
@@ -187,7 +193,7 @@ function installLayout() {
       width: 800,
       height,
       toJSON() {},
-    } as DOMRect;
+    };
   };
 }
 
@@ -220,7 +226,7 @@ let headerHost: HTMLElement | null = null;
 
 async function render(overrides: Props = {}) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(
@@ -243,7 +249,10 @@ async function render(overrides: Props = {}) {
   });
 }
 
-type SeededItem = { id: string; collapsed?: boolean };
+interface SeededItem {
+  id: string;
+  collapsed?: boolean;
+}
 const seededItem = (id: string) =>
   ((lastCodeViewProps?.initialItems ?? []) as SeededItem[]).find(
     (item) => item.id === id
@@ -256,7 +265,7 @@ async function mountHeader(id: string, item: SeededItem = seededItem(id)) {
   ) => React.ReactNode;
   if (!headerHost) {
     headerHost = document.createElement("div");
-    document.body.appendChild(headerHost);
+    document.body.append(headerHost);
     headerRoot = createRoot(headerHost);
   }
   await act(async () => {
@@ -286,8 +295,12 @@ function postRender(
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
-  if (headerRoot) await act(async () => headerRoot?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
+  if (headerRoot) {
+    await act(async () => headerRoot?.unmount());
+  }
   host?.remove();
   headerHost?.remove();
   root = headerRoot = null;
@@ -298,7 +311,9 @@ afterEach(async () => {
   previewHeaderHeight = 0;
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver =
     originalResizeObserver;
-  if (originalRect) HTMLElement.prototype.getBoundingClientRect = originalRect;
+  if (originalRect) {
+    HTMLElement.prototype.getBoundingClientRect = originalRect;
+  }
 });
 
 afterAll(() => {
@@ -341,7 +356,9 @@ describe.if(hasDom)(
       expect(setMetrics.mock.calls.at(-1)?.[0]?.diffHeaderHeight).toBe(233);
 
       previewHeaderHeight = 391; // images decoded
-      act(() => resizeAll());
+      act(() => {
+        resizeAll();
+      });
       expect(setMetrics.mock.calls.at(-1)?.[0]?.diffHeaderHeight).toBe(391);
 
       // Collapsing removes the preview: the item must go back to the shared
@@ -350,7 +367,9 @@ describe.if(hasDom)(
         ...seededItem(imageFile.path),
         collapsed: true,
       });
-      act(() => resizeAll());
+      act(() => {
+        resizeAll();
+      });
       expect(setMetrics.mock.calls.at(-1)?.[0]?.diffHeaderHeight).toBe(
         HEADER_HEIGHT
       );
@@ -365,7 +384,9 @@ describe.if(hasDom)(
       expect(setMetrics).toHaveBeenCalledTimes(1);
 
       previewHeaderHeight = 0;
-      act(() => resizeAll());
+      act(() => {
+        resizeAll();
+      });
       expect(setMetrics).toHaveBeenCalledTimes(1);
     });
 
@@ -376,7 +397,9 @@ describe.if(hasDom)(
       await mountHeader(codeFile.path);
       expect(postRender(codeFile.path).setMetrics).not.toHaveBeenCalled();
 
-      if (root) await act(async () => root?.unmount());
+      if (root) {
+        await act(async () => root?.unmount());
+      }
       host?.remove();
       await render(); // no renderImagePreview
       await mountHeader(imageFile.path);

@@ -13,9 +13,11 @@ import { join, resolve } from "node:path";
 import { simpleShellCommandWords } from "@plannotator/shared/plannotator-tool";
 
 import { T3Credentials } from "./auth";
-import { daemonDirectory, daemonStatus, type AdapterOptions } from "./daemon";
+import { daemonDirectory, daemonStatus } from "./daemon";
+import type { AdapterOptions } from "./daemon";
 import { claudeToolItemId } from "./hook-routing";
-import { pause, type T3TimelineItem } from "./t3-client";
+import { pause } from "./t3-client";
+import type { T3TimelineItem } from "./t3-client";
 
 async function eventually(
   check: () => boolean | Promise<boolean>,
@@ -23,7 +25,9 @@ async function eventually(
 ): Promise<void> {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    if (await check()) return;
+    if (await check()) {
+      return;
+    }
     await pause(100);
   }
   throw new Error("The connected-session check did not settle.");
@@ -48,26 +52,31 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
       hostname: "127.0.0.1",
       port: 0,
       async fetch(request) {
-        if (request.method === "GET")
+        if (request.method === "GET") {
           return new Response("Method not allowed", { status: 405 });
-        if (request.method === "DELETE")
+        }
+        if (request.method === "DELETE") {
           return new Response(null, { status: 200 });
-        if (request.headers.get("authorization") !== "Bearer test-access")
+        }
+        if (request.headers.get("authorization") !== "Bearer test-access") {
           return new Response("Unauthorized", { status: 401 });
+        }
         const rpc = (await request.json()) as {
           id?: number;
           method: string;
           params?: { name?: string; arguments?: Record<string, unknown> };
         };
-        if (rpc.id === undefined) return new Response(null, { status: 202 });
+        if (rpc.id === undefined) {
+          return new Response(null, { status: 202 });
+        }
         let result: unknown;
-        if (rpc.method === "initialize")
+        if (rpc.method === "initialize") {
           result = {
             protocolVersion: "2025-11-25",
             capabilities: { tools: {} },
             serverInfo: { name: "scripted-t3", version: "test" },
           };
-        else if (rpc.method === "tools/list")
+        } else if (rpc.method === "tools/list") {
           result = {
             tools: [
               "t3_thread_read",
@@ -76,25 +85,26 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
               "t3_thread_wait",
             ].map((name) => ({ name, inputSchema: { type: "object" } })),
           };
-        else {
+        } else {
           const name = rpc.params!.name!;
           const args = rpc.params!.arguments!;
           calls.push({ name, args });
           const thread = String(args.threadId);
           const items = messages.get(thread) ?? [];
           let output: Record<string, unknown>;
-          if (name === "t3_project_read") output = { workspaceRoot: project };
-          else if (name === "t3_project_list")
+          if (name === "t3_project_read") {
+            output = { workspaceRoot: project };
+          } else if (name === "t3_project_list") {
             output = {
               projects: [{ id: "project", workspaceRoot: project }],
               nextCursor: null,
             };
-          else if (name === "t3_thread_list")
+          } else if (name === "t3_thread_list") {
             output = {
               threads: [{ threadId: "thread-b" }, { threadId: "thread-a" }],
               nextCursor: null,
             };
-          else if (name === "t3_thread_send") {
+          } else if (name === "t3_thread_send") {
             expect(args.mode).toBe("queue");
             const key = `${thread}:${String(args.clientRequestId)}`;
             if (!receipts.has(key)) {
@@ -134,14 +144,14 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
               });
             }
             output = receipts.get(key)!;
-          } else if (name === "t3_thread_wait")
+          } else if (name === "t3_thread_wait") {
             output = {
               threadId: thread,
               runId: args.runId,
               status: "completed",
               timedOut: false,
             };
-          else {
+          } else {
             const nativeCall: T3TimelineItem = {
               itemId: claudeToolItemId("toolu_OpeningReview"),
               sourceThreadId: thread,
@@ -256,11 +266,19 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
     };
     const cli = async (input: Record<string, unknown>) => {
       const args = [String(input.action)];
-      if (typeof input.target === "string") args.push(input.target);
-      if (input.action === "close") args.push(String(input.session));
+      if (typeof input.target === "string") {
+        args.push(input.target);
+      }
+      if (input.action === "close") {
+        args.push(String(input.session));
+      }
       args.push("--url", options.endpoint.href, "--data-dir", dataDir);
-      if (input.t3_thread_id) args.push("--thread", String(input.t3_thread_id));
-      if (input.gate) args.push("--gate");
+      if (input.t3_thread_id) {
+        args.push("--thread", String(input.t3_thread_id));
+      }
+      if (input.gate) {
+        args.push("--gate");
+      }
       const child = Bun.spawn([...options.command, "t3", ...args], {
         cwd: project,
         env: childEnv,
@@ -272,7 +290,9 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
         new Response(child.stderr).text(),
         child.exited,
       ]);
-      if (code !== 0) throw new Error(stderr);
+      if (code !== 0) {
+        throw new Error(stderr);
+      }
       return stdout;
     };
     try {
@@ -299,8 +319,8 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
       const opened = await new Response(launch.stdout).text();
       expect(await new Response(launch.stderr).text()).toBe("");
       expect(await launch.exited).toBe(0);
-      const id = opened.match(/Session: (pn-[0-9a-f]{6})/)![1]!;
-      const url = opened.match(/in Plannotator: (http:\/\/\S+)/)![1]!;
+      const id = /Session: (pn-[0-9a-f]{6})/.exec(opened)![1];
+      const url = /in Plannotator: (http:\/\/\S+)/.exec(opened)![1];
       expect(opened).toContain(join(project, "notes.md"));
       expect(
         await cli({ t3_thread_id: "thread-b", action: "list" })
@@ -311,7 +331,7 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
       const registry = JSON.parse(
         readFileSync(
           join(daemonDirectory(options, "thread-a"), "daemon.json"),
-          "utf8"
+          "utf-8"
         )
       ) as { port: number; token: string };
       expect(
@@ -395,8 +415,8 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
         action: "annotate",
         target: "notes.md",
       });
-      const closeId = closeOpened.match(/Session: (pn-[0-9a-f]{6})/)![1]!;
-      const closeUrl = closeOpened.match(/in Plannotator: (http:\/\/\S+)/)![1]!;
+      const closeId = /Session: (pn-[0-9a-f]{6})/.exec(closeOpened)![1];
+      const closeUrl = /in Plannotator: (http:\/\/\S+)/.exec(closeOpened)![1];
       expect(
         (
           await fetch(`${closeUrl}/api/draft`, {
@@ -436,10 +456,8 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
         t3_thread_id: "thread-a",
         action: "review",
       });
-      const reviewId = reviewOpened.match(/Session: (pn-[0-9a-f]{6})/)![1]!;
-      const reviewUrl = reviewOpened.match(
-        /in Plannotator: (http:\/\/\S+)/
-      )![1]!;
+      const reviewId = /Session: (pn-[0-9a-f]{6})/.exec(reviewOpened)![1];
+      const reviewUrl = /in Plannotator: (http:\/\/\S+)/.exec(reviewOpened)![1];
       // Feedback far over T3's 120,000-character message cap: written to the
       // review's feedback.md and named in a short message (it used to retry forever).
       const longFeedback = `T3 code feedback\n${"Consider this line. ".repeat(8000)}`;
@@ -466,19 +484,20 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
         item.text?.includes(`(${reviewId})`)
       )!.text!;
       expect(reviewDecision.length).toBeLessThan(120_000);
-      const feedbackFile = reviewDecision.match(
-        /Read all of it with the Read tool before you continue: (\S+feedback\.md)/
-      )![1]!;
-      expect(readFileSync(feedbackFile, "utf8")).toContain("T3 code feedback");
-      expect(readFileSync(feedbackFile, "utf8").length).toBeGreaterThan(
+      const feedbackFile =
+        /Read all of it with the Read tool before you continue: (\S+feedback\.md)/.exec(
+          reviewDecision
+        )![1];
+      expect(readFileSync(feedbackFile, "utf-8")).toContain("T3 code feedback");
+      expect(readFileSync(feedbackFile, "utf-8").length).toBeGreaterThan(
         120_000
       );
       const lastOpened = await cli({
         t3_thread_id: "thread-a",
         action: "last",
       });
-      const lastId = lastOpened.match(/Session: (pn-[0-9a-f]{6})/)![1]!;
-      const lastUrl = lastOpened.match(/in Plannotator: (http:\/\/\S+)/)![1]!;
+      const lastId = /Session: (pn-[0-9a-f]{6})/.exec(lastOpened)![1];
+      const lastUrl = /in Plannotator: (http:\/\/\S+)/.exec(lastOpened)![1];
       expect((await (await fetch(`${lastUrl}/api/plan`)).json()).plan).toBe(
         "Scripted T3 answer"
       );

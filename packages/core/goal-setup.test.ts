@@ -47,7 +47,9 @@ describe("goal setup model", () => {
       "interview"
     );
 
-    if (bundle.stage !== "interview") throw new Error("expected interview");
+    if (bundle.stage !== "interview") {
+      throw new Error("expected interview");
+    }
 
     const result = createInterviewResult(bundle, [
       {
@@ -81,7 +83,9 @@ describe("goal setup model", () => {
       "interview"
     );
 
-    if (bundle.stage !== "interview") throw new Error("expected interview");
+    if (bundle.stage !== "interview") {
+      throw new Error("expected interview");
+    }
 
     const result = createInterviewResult(bundle, [
       {

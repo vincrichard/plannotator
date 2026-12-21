@@ -24,13 +24,13 @@ export function rawRequest(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
-        res.on("end", () =>
+        res.on("end", () => {
           resolve({
             status: res.statusCode ?? 0,
             headers: res.headers,
             body: Buffer.concat(chunks),
-          })
-        );
+          });
+        });
         res.on("error", reject);
       }
     );
@@ -57,7 +57,7 @@ export async function expectUncompressedLocalPage(
   pageUrl: string,
   html: string
 ): Promise<void> {
-  const original = Buffer.from(html, "utf8");
+  const original = Buffer.from(html, "utf-8");
   for (const headers of [
     { "accept-encoding": "gzip, deflate, br, zstd" },
     { "accept-encoding": "gzip" },
@@ -81,7 +81,7 @@ export async function expectAppHtmlNegotiation(
   pageUrl: string,
   html: string
 ): Promise<void> {
-  const original = Buffer.from(html, "utf8");
+  const original = Buffer.from(html, "utf-8");
 
   const brotli = await rawRequest(pageUrl, {
     headers: { "accept-encoding": "gzip, deflate, br, zstd" },

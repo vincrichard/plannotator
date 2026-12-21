@@ -48,10 +48,14 @@ function shellWord(value: string): string {
 
 function configuredEndpoints(dataDir: string): URL[] {
   const root = join(dataDir, "t3-code");
-  if (!existsSync(root)) return [];
+  if (!existsSync(root)) {
+    return [];
+  }
   const endpoints: URL[] = [];
   for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !/^[0-9a-f]{64}$/.test(entry.name)) continue;
+    if (!entry.isDirectory() || !/^[0-9a-f]{64}$/.test(entry.name)) {
+      continue;
+    }
     try {
       const value = z
         .object({
@@ -60,7 +64,7 @@ function configuredEndpoints(dataDir: string): URL[] {
         })
         .parse(
           JSON.parse(
-            readFileSync(join(root, entry.name, "oauth.json"), "utf8")
+            readFileSync(join(root, entry.name, "oauth.json"), "utf-8")
           ) as unknown
         );
       endpoints.push(t3Endpoint(value.endpoint));
@@ -84,21 +88,28 @@ export async function prepareT3Hook(
   env: NodeJS.ProcessEnv = process.env,
   timeoutMs = 6500
 ): Promise<Record<string, unknown>> {
-  if (!isAgentSdkEntrypoint(env.CLAUDE_CODE_ENTRYPOINT)) return {};
+  if (!isAgentSdkEntrypoint(env.CLAUDE_CODE_ENTRYPOINT)) {
+    return {};
+  }
   const parsed = hookEvent.safeParse(value);
-  if (!parsed.success || parsed.data.agent_id) return {};
+  if (!parsed.success || parsed.data.agent_id) {
+    return {};
+  }
   const event = parsed.data;
   const input = plannotatorCommandToToolInput(event.tool_input.command);
-  if (!input) return {};
+  if (!input) {
+    return {};
+  }
   const endpoints = configuredEndpoints(dataDir);
-  if (!endpoints.length) return {};
-  const matches: Array<{ endpoint: URL; thread: string; cwd: string }> = [];
+  if (!endpoints.length) {
+    return {};
+  }
+  const matches: { endpoint: URL; thread: string; cwd: string }[] = [];
   const controller = new AbortController();
   // Under Claude's 10 s hook timeout, connecting included: a hanging endpoint fails quietly.
-  const timer = setTimeout(
-    () => controller.abort(new Error("T3 automatic connection timed out.")),
-    timeoutMs
-  );
+  const timer = setTimeout(() => {
+    controller.abort(new Error("T3 automatic connection timed out."));
+  }, timeoutMs);
   try {
     for (const endpoint of endpoints) {
       const client = await untilAborted(
@@ -119,19 +130,23 @@ export async function prepareT3Hook(
           event.tool_use_id,
           controller.signal
         );
-        if (match && realpathSync(match.cwd) === realpathSync(event.cwd))
+        if (match && realpathSync(match.cwd) === realpathSync(event.cwd)) {
           matches.push({ endpoint, ...match });
+        }
       } finally {
         controller.signal.removeEventListener("abort", onAbort);
         await client.close();
       }
     }
-    if (!matches.length) return {};
-    if (matches.length !== 1)
+    if (!matches.length) {
+      return {};
+    }
+    if (matches.length !== 1) {
       throw new Error(
         "T3 conversation identity is ambiguous; automatic connection was refused."
       );
-    const match = matches[0]!;
+    }
+    const match = matches[0];
     const directory = join(dataDir, "t3-code", "hooks");
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     const path = join(directory, `${randomUUID()}.json`);
@@ -195,11 +210,13 @@ function untilAborted<T>(
 function logHookFailure(dataDir: string, error: unknown): void {
   try {
     const directory = join(dataDir, "t3-code");
-    if (!existsSync(directory)) return;
+    if (!existsSync(directory)) {
+      return;
+    }
     const reason = error instanceof Error ? error.message : String(error);
     appendFileSync(
       join(directory, "hook.log"),
-      `${new Date().toISOString()} automatic T3 connection unavailable: ${reason.replace(/\s+/g, " ")}\n`,
+      `${new Date().toISOString()} automatic T3 connection unavailable: ${reason.replaceAll(/\s+/g, " ")}\n`,
       { mode: 0o600 }
     );
   } catch {
@@ -224,9 +241,10 @@ export async function runT3Hook(
     const validExecutable = installing
       ? executableFlag === "--executable" && !!installedExecutable
       : executableFlag === undefined;
-    if (flag !== "--settings" || !file || !validExecutable || extra.length)
+    if (flag !== "--settings" || !file || !validExecutable || extra.length) {
       throw new Error("Invalid T3 hook settings command.");
-    const executable = installedExecutable ?? selfCommand[0]!;
+    }
+    const executable = installedExecutable ?? selfCommand[0];
     configureT3Hook(
       resolve(file),
       executable,
@@ -239,7 +257,7 @@ export async function runT3Hook(
     return;
   }
   if (args[0] === "plan-hook-present" && args.length === 2) {
-    process.exit(hasPlanHookOverlap(resolve(args[1]!)) ? 0 : 1);
+    process.exit(hasPlanHookOverlap(resolve(args[1])) ? 0 : 1);
   }
   if (!args.length) {
     // Fail silent: an unreachable T3, a revoked grant or an ambiguous owner
@@ -265,8 +283,9 @@ export async function runT3Hook(
     flag !== "--data-dir" ||
     !directory ||
     extra.length
-  )
+  ) {
     throw new Error("Invalid internal T3 hook launch.");
+  }
   const dataDir = resolve(directory);
   const root = resolve(dataDir, "t3-code", "hooks");
   const path = resolve(file);
@@ -274,15 +293,18 @@ export async function runT3Hook(
     !path.startsWith(root + sep) ||
     !launchName.test(basename(path)) ||
     lstatSync(path).isSymbolicLink()
-  )
+  ) {
     throw new Error("Invalid T3 hook launch path.");
+  }
   // The launch file is used once, whatever the outcome.
   try {
     const launch = launchSchema.parse(
-      JSON.parse(readFileSync(path, "utf8")) as unknown
+      JSON.parse(readFileSync(path, "utf-8")) as unknown
     );
     const parsed = parsePlannotatorToolInput(launch.input);
-    if (!parsed.ok) throw new Error(parsed.error);
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
     const result = await callDaemon(
       {
         endpoint: t3Endpoint(launch.endpoint),
@@ -293,7 +315,9 @@ export async function runT3Hook(
       launch.thread,
       parsed.input
     );
-    if (result.isError) throw new Error(result.text);
+    if (result.isError) {
+      throw new TypeError(result.text);
+    }
     console.log(result.text);
   } finally {
     rmSync(path, { force: true });

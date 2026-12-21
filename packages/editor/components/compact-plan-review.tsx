@@ -81,10 +81,18 @@ export const CompactPlanReview: React.FC<CompactPlanReviewProps> = ({
   onOpenAI,
 }) => {
   const orderedActions = [...actions].sort((left, right) => {
-    if (left.id === primaryActionId) return -1;
-    if (right.id === primaryActionId) return 1;
-    if (left.id === "exit") return 1;
-    if (right.id === "exit") return -1;
+    if (left.id === primaryActionId) {
+      return -1;
+    }
+    if (right.id === primaryActionId) {
+      return 1;
+    }
+    if (left.id === "exit") {
+      return 1;
+    }
+    if (right.id === "exit") {
+      return -1;
+    }
     return 0;
   });
 
@@ -224,7 +232,9 @@ const ActionIcon = ({ kind }: { kind: CompactPlanReviewAction["id"] }) => {
       </svg>
     );
   }
-  if (kind === "feedback" || kind === "note") return <CommentIcon />;
+  if (kind === "feedback" || kind === "note") {
+    return <CommentIcon />;
+  }
   return (
     <svg
       className="h-4 w-4 flex-shrink-0"

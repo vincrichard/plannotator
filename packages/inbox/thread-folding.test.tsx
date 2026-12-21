@@ -19,7 +19,8 @@ import type {
   InboxThread,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
@@ -167,8 +168,8 @@ function seven(options: { lookAt?: number } = {}): InboxThread {
   const messages = [
     message(ROOT, AGENT, 2, ASK, {
       questions: [
-        sentAs(index!, ["Pagefind"], "msg_P1"),
-        sentAs(sections!, ["Guides", "API reference"], "msg_P1"),
+        sentAs(index, ["Pagefind"], "msg_P1"),
+        sentAs(sections, ["Guides", "API reference"], "msg_P1"),
       ],
       person_seen_seq: options.lookAt ?? 11,
       agent_checked_seq: 13,
@@ -180,7 +181,7 @@ function seven(options: { lookAt?: number } = {}): InboxThread {
       `Answered 2 questions.\n\nPagefind is fine. Keep the blog out for now.\n\n${ANSWERS_SECTION}`
     ),
     message("msg_A2", AGENT, 7, ONE_OPEN, {
-      questions: [sentAs(shortcut!, ["/ and Cmd K"], "msg_P2")],
+      questions: [sentAs(shortcut, ["/ and Cmd K"], "msg_P2")],
       attachments: [
         {
           id: "att_1",
@@ -233,31 +234,41 @@ let savedFetch: typeof fetch;
 const restore: (() => void)[] = [];
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   savedFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
-    if (init?.method === "POST") return Response.json({ questions: [] });
-    if (path.includes("/attachments"))
+    if (init?.method === "POST") {
+      return Response.json({ questions: [] });
+    }
+    if (path.includes("/attachments")) {
       return Response.json({
         serverSession: "s",
         attachments: [],
         annotations: [],
       });
-    if (path.includes("/sessions"))
+    }
+    if (path.includes("/sessions")) {
       return Response.json({ home: null, project: PROJECT, sessions: [] });
+    }
     return Response.json({});
   }) as typeof fetch;
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
   host = null;
   globalThis.fetch = savedFetch;
-  for (const undo of restore.splice(0).reverse()) undo();
+  for (const undo of restore.splice(0).reverse()) {
+    undo();
+  }
 });
 
 /** Override a prototype property for this test only. */
@@ -303,7 +314,7 @@ function pane(thread: InboxThread, lookSeq?: number | null) {
 
 async function render(thread: InboxThread, lookSeq?: number | null) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(pane(thread, lookSeq));
@@ -334,7 +345,7 @@ const focusedArticle = () =>
   (document.activeElement as HTMLElement | null)?.closest(
     "[data-message-article], [data-middle-fold]"
   );
-const key = (k: string, target: EventTarget = document.body) =>
+const key = (k: string, target: EventTarget = document.body) => {
   act(
     () =>
       void target.dispatchEvent(
@@ -345,6 +356,7 @@ const key = (k: string, target: EventTarget = document.body) =>
         })
       )
   );
+};
 
 test.skipIf(!hasDom)(
   "read messages fold to lines; the new, the last and one holding an unsent pick stay open; the middle of the read run hides",
@@ -392,28 +404,30 @@ test.skipIf(!hasDom)(
 
     // A message holding a pick not sent stays open though it was read and is not the last.
     const thread = seven();
-    const a3 = thread.messages[4]!;
+    const a3 = thread.messages[4];
     const [q] = questionsOf("msg_A3", ONE_OPEN);
     thread.messages[4] = {
       ...a3,
       body: ONE_OPEN,
       questions: [
         {
-          ...q!,
+          ...q,
           message_id: "msg_A3",
           state: "picked",
           answer: {
             v: 1,
-            key: q!.key,
-            kind: q!.kind,
-            prompt: q!.prompt,
+            key: q.key,
+            kind: q.kind,
+            prompt: q.prompt,
             selected: ["Cmd K only"],
           },
           picked_at: "2026-10-10T13:00:00.000Z",
         },
       ],
     };
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     host!.remove();
     const again = await render(thread);
     // The read run before it is four long now: the first and last two stay, one message hides.
@@ -431,13 +445,13 @@ test.skipIf(!hasDom)(
       "1 earlier message"
     );
     // Folded by hand, its line says the pick is not sent.
-    act(() =>
+    act(() => {
       (
         article(again, "msg_A3")!.querySelector(
           "[data-fold-head]"
         ) as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     expect(holdings(again, "msg_A3")).toEqual(["picks=1 pick, not sent"]);
   }
 );
@@ -446,11 +460,11 @@ test.skipIf(!hasDom)(
   "a folded line's snippet is the person's answers when every question is answered, else the message's first words; and it says what the message holds",
   async () => {
     const el = await render(seven());
-    act(() =>
+    act(() => {
       (
         el.querySelector("[data-middle-fold] button") as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     const snippet = (id: string) =>
       article(el, id)!.querySelector("[data-snippet]")!;
     expect(snippet("msg_A1").getAttribute("data-snippet")).toBe("answers");
@@ -490,10 +504,12 @@ test.skipIf(!hasDom)(
     const thread = seven();
     const [index, sections] = questionsOf(ROOT, ASK);
     thread.messages[0] = {
-      ...thread.messages[0]!,
-      questions: [sentAs(index!, ["Pagefind"], "msg_P1"), sections!],
+      ...thread.messages[0],
+      questions: [sentAs(index, ["Pagefind"], "msg_P1"), sections],
     };
-    act(() => root!.render(pane(thread)));
+    act(() => {
+      root!.render(pane(thread));
+    });
     expect(snippet("msg_A1").getAttribute("data-snippet")).toBe("words");
     expect(snippet("msg_A1").textContent).toBe(
       "I looked at three ways to add search to the docs site."
@@ -506,11 +522,11 @@ test.skipIf(!hasDom)(
   "the middle fold opens to lines and focuses the first; Expand all opens everything; Fold all goes back to lines, keeping the last open",
   async () => {
     const el = await render(seven());
-    act(() =>
+    act(() => {
       (
         el.querySelector("[data-middle-fold] button") as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     expect(shown(el)).toEqual([
       "msg_A1:line",
       "msg_P1:line",
@@ -530,9 +546,9 @@ test.skipIf(!hasDom)(
       "3 earlier messages shown"
     );
 
-    act(() =>
-      (el.querySelector("[data-expand-all]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (el.querySelector("[data-expand-all]") as HTMLButtonElement).click();
+    });
     expect(shown(el)).toEqual([
       "msg_A1:open",
       "msg_P1:open",
@@ -548,9 +564,9 @@ test.skipIf(!hasDom)(
       article(el, "msg_A1")!.querySelector('[data-message-id="msg_A1"]')
     ).not.toBeNull();
 
-    act(() =>
-      (el.querySelector("[data-expand-all]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (el.querySelector("[data-expand-all]") as HTMLButtonElement).click();
+    });
     expect(shown(el)).toEqual([
       "msg_A1:line",
       "fold",
@@ -595,7 +611,9 @@ test.skipIf(!hasDom)(
     const line = article(el, "msg_A3")!.querySelector<HTMLButtonElement>(
       "[data-fold-head]"
     )!;
-    act(() => line.click());
+    act(() => {
+      line.click();
+    });
     // The scroll moves 40 down, so the message stays at 300.
     expect(body.scrollTop).toBe(140);
     expect(article(el, "msg_A3")!.hasAttribute("data-open")).toBe(true);
@@ -625,7 +643,9 @@ test.skipIf(!hasDom)(
     expect(above.getAttribute("data-message-article")).toBe("msg_P3");
     expect(body.scrollTop).toBe(above.offsetTop - 6);
 
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     host!.remove();
     const read = await render(seven({ lookAt: 15 }));
     expect(read.querySelector("[data-new-divider]")).toBeNull();
@@ -678,7 +698,9 @@ test.skipIf(!hasDom)(
     const pill = el.querySelector<HTMLButtonElement>("[data-new-pill]")!;
     expect(pill.textContent).toBe("1 new");
     expect(pill.hasAttribute("data-off")).toBe(false);
-    act(() => pill.click());
+    act(() => {
+      pill.click();
+    });
     expect(scrolled).toContain("divider");
     expect(document.activeElement).toBe(
       article(el, "msg_A4")!.querySelector("[data-fold-head]")
@@ -722,13 +744,13 @@ test.skipIf(!hasDom)(
       "msg_A3"
     );
     // In the reply box the letters are text.
-    act(() =>
+    act(() => {
       (
         [...el.querySelectorAll("button")].find(
           (b) => b.textContent?.trim() === "Reply"
         ) as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     const box = el.querySelector("textarea")!;
     box.focus();
     key("n", box);
@@ -742,13 +764,17 @@ test.skipIf(!hasDom)(
   async () => {
     // As the window does it: the boundary from the first read, the thread read again after /seen.
     const el = await render(seven(), 13);
-    act(() => root!.render(pane(seven({ lookAt: 15 }), 13)));
+    act(() => {
+      root!.render(pane(seven({ lookAt: 15 }), 13));
+    });
     expect(article(el, "msg_A4")!.hasAttribute("data-new")).toBe(true);
     expect(el.querySelector("[data-new-divider]")).not.toBeNull();
     // A message that arrives while the thread is open shows open, new, at the bottom; nothing above moves.
     const grown = seven({ lookAt: 15 });
     grown.messages.push(message("msg_A5", AGENT, 17, "Merged."));
-    act(() => root!.render(pane(grown, 13)));
+    act(() => {
+      root!.render(pane(grown, 13));
+    });
     expect(shown(el)).toEqual([
       "msg_A1:line",
       "fold",
@@ -763,7 +789,9 @@ test.skipIf(!hasDom)(
       "2 new since you looked"
     );
     // Left and opened again: the boundary is read again, after the look.
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     host!.remove();
     const seenAll: InboxThread = {
       ...grown,
@@ -785,7 +813,7 @@ test.skipIf(!hasDom)(
     const thread = seven();
     const one: InboxThread = {
       ...thread,
-      messages: [{ ...thread.messages[0]!, person_seen_seq: 0 }],
+      messages: [{ ...thread.messages[0], person_seen_seq: 0 }],
     };
     const el = await render(one);
     expect(el.querySelector("[data-fold-head]")).toBeNull();
@@ -826,14 +854,14 @@ test.skipIf(!hasDom)(
     const [index, sections] = questionsOf(ROOT, ASK);
     const [latest] = questionsOf("msg_A4", LATEST);
     thread.messages[0] = {
-      ...thread.messages[0]!,
+      ...thread.messages[0],
       questions: [
         {
-          ...index!,
+          ...index,
           state: "superseded",
-          superseded_by: { message_id: "msg_A4", key: latest!.key },
+          superseded_by: { message_id: "msg_A4", key: latest.key },
         },
-        sentAs(sections!, ["Guides"], "msg_P1"),
+        sentAs(sections, ["Guides"], "msg_P1"),
       ],
     };
     const el = await render(thread);
@@ -841,12 +869,14 @@ test.skipIf(!hasDom)(
     const link = article(el, "msg_A4")!.querySelector<HTMLButtonElement>(
       "[data-replaces-line] .ib-q-link"
     )!;
-    act(() => link.click());
+    act(() => {
+      link.click();
+    });
     await settle();
     await new Promise((resolve) => setTimeout(resolve, 40));
     expect(article(el, ROOT)!.hasAttribute("data-open")).toBe(true);
     expect(document.activeElement?.getAttribute("data-question-key")).toBe(
-      index!.key
+      index.key
     );
   }
 );
@@ -862,7 +892,9 @@ test.skipIf(!hasDom)(
     answered.messages.push(
       message("msg_P4", PERSON, 16, "On main and release tags.")
     );
-    act(() => root!.render(pane(answered, 13)));
+    act(() => {
+      root!.render(pane(answered, 13));
+    });
     expect(el.querySelector("[data-message-article][data-new]")).toBeNull();
     expect(el.querySelector(".ib-newtag")).toBeNull();
     expect(el.querySelector("[data-new-divider]")).toBeNull();
@@ -871,19 +903,19 @@ test.skipIf(!hasDom)(
       "new since you looked"
     );
     // Folded, the lines above the reply are not drawn as unread either.
-    act(() =>
-      (el.querySelector("[data-expand-all]") as HTMLButtonElement).click()
-    );
-    act(() =>
-      (el.querySelector("[data-expand-all]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (el.querySelector("[data-expand-all]") as HTMLButtonElement).click();
+    });
+    act(() => {
+      (el.querySelector("[data-expand-all]") as HTMLButtonElement).click();
+    });
     expect(el.querySelector("[data-expand-all]")!.textContent).toBe(
       "Expand all"
     );
     expect(el.querySelector(".ib-fl-unread")).toBeNull();
     expect(el.querySelector(".ib-newtag")).toBeNull();
     // The agent writes again after the reply: that one is new.
-    act(() =>
+    act(() => {
       root!.render(
         pane(
           {
@@ -895,8 +927,8 @@ test.skipIf(!hasDom)(
           },
           13
         )
-      )
-    );
+      );
+    });
     expect(
       [...el.querySelectorAll("[data-message-article][data-new]")].map((a) =>
         a.getAttribute("data-message-article")
@@ -912,20 +944,20 @@ test.skipIf(!hasDom)(
     const only =
       ":::question\nWhich **shortcut** opens `search`?\n\n- [ ] /\n- [ ] Cmd K\n:::";
     thread.messages[1] = {
-      ...thread.messages[1]!,
+      ...thread.messages[1],
       body: `Answered 2 questions.\n\n${ANSWERS_SECTION}`,
     };
     thread.messages[4] = {
-      ...thread.messages[4]!,
+      ...thread.messages[4],
       body: only,
       questions: questionsOf("msg_A3", only),
     };
     const el = await render(thread);
-    act(() =>
+    act(() => {
       (
         el.querySelector("[data-middle-fold] button") as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     const reply = article(el, "msg_P1")!.querySelector("[data-snippet]")!;
     expect(reply.getAttribute("data-snippet")).toBe("answers");
     expect(reply.textContent).toBe(
@@ -941,13 +973,13 @@ test.skipIf(!hasDom)(
   "the meta line says one time when the thread began and ended in the same minute; nothing inside a fold button is a div",
   async () => {
     const thread = seven();
-    const at = thread.messages[0]!.created_at;
+    const at = thread.messages[0].created_at;
     const el = await render({
       ...thread,
       messages: thread.messages.map((m) => ({ ...m, created_at: at })),
     });
-    const span = el.querySelectorAll("[data-thread-meta] > span")[2]!
-      .textContent!;
+    const span = el.querySelectorAll("[data-thread-meta] > span")[2]
+      .textContent;
     expect(span).not.toContain(" to ");
     expect(span).toMatch(/\d{1,2}:\d{2} [AP]M$/);
     expect(el.querySelectorAll("button div").length).toBe(0);
@@ -1000,7 +1032,9 @@ test.skipIf(!hasDom)(
     // design record "inbox-new-in-open-thread").
     expect(pill.textContent).toBe("1 new");
     expect(pill.hasAttribute("data-off")).toBe(false);
-    act(() => pill.click());
+    act(() => {
+      pill.click();
+    });
     expect(scrolled.at(-1)).toBe("msg_A5");
     expect(document.activeElement).toBe(
       article(el, "msg_A5")!.querySelector("[data-fold-head]")
@@ -1012,18 +1046,20 @@ test.skipIf(!hasDom)(
   "typing in the reply box measures nothing: the chrome and the anchor follow folds and the thread, not keystrokes",
   async () => {
     const el = await render(seven());
-    act(() =>
+    act(() => {
       (
         [...el.querySelectorAll("button")].find(
           (b) => b.textContent?.trim() === "Reply"
         ) as HTMLButtonElement
-      ).click()
-    );
+      ).click();
+    });
     const box = el.querySelector("textarea")!;
     let measured = 0;
     stub(HTMLElement.prototype, "getBoundingClientRect", {
       value(this: HTMLElement) {
-        if (this.classList.contains("ib-pbody")) measured += 1;
+        if (this.classList.contains("ib-pbody")) {
+          measured += 1;
+        }
         return {
           top: 0,
           bottom: 0,
@@ -1064,7 +1100,7 @@ test.skipIf(!hasDom)(
     stub(globalThis, "ResizeObserver", {
       writable: true,
       value: class {
-        private entry: (typeof observers)[number];
+        private readonly entry: (typeof observers)[number];
         constructor(callback: ResizeObserverCallback) {
           this.entry = { callback, observed: [], connected: true };
           observers.push(this.entry);
@@ -1108,9 +1144,13 @@ test.skipIf(!hasDom)(
     const pill = el.querySelector<HTMLButtonElement>("[data-new-pill]")!;
     expect(pill.hasAttribute("data-off")).toBe(true);
     bottom = 600;
-    act(() => watcher.callback([], {} as ResizeObserver));
+    act(() => {
+      watcher.callback([], {} as ResizeObserver);
+    });
     expect(pill.hasAttribute("data-off")).toBe(false);
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     root = null;
     expect(watcher.connected).toBe(false);
   }
@@ -1131,7 +1171,7 @@ async function renderWithSent(
   lookSeq?: number | null
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(
@@ -1170,21 +1210,21 @@ test.skipIf(!hasDom)(
         message(ROOT, AGENT, 2, ONE_OPEN, {
           questions: [
             {
-              ...q!,
+              ...q,
               state: "closed",
               set_aside_at: "2026-10-10T12:00:00.000Z",
-            } as InboxQuestion,
+            },
           ],
           person_seen_seq: 2,
         }),
         message("msg_P1", PERSON, 5, "Still thinking about the shortcut."),
         message("msg_N1", PERSON, 7, SET_ASIDE_NOTE, {
-          set_aside: [`${ROOT}/${q!.key}`],
+          set_aside: [`${ROOT}/${q.key}`],
         }),
       ],
     };
     const saved = await renderWithSent(thread, {
-      at: thread.messages[1]!.created_at,
+      at: thread.messages[1].created_at,
       checked_at: null,
     });
     // The reply stays open with the note after it, so its line shows.
@@ -1195,10 +1235,12 @@ test.skipIf(!hasDom)(
     expect(
       article(saved, "msg_N1")!.querySelector("[data-delivery]")
     ).toBeNull();
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     host!.remove();
     const delivered = await renderWithSent(thread, {
-      at: thread.messages[1]!.created_at,
+      at: thread.messages[1].created_at,
       checked_at: "2026-10-10T13:00:00.000Z",
     });
     expect(
@@ -1226,16 +1268,16 @@ test.skipIf(!hasDom)(
         message(ROOT, AGENT, 2, ONE_OPEN, {
           questions: [
             {
-              ...q!,
+              ...q,
               state: "closed",
               set_aside_at: "2026-10-10T12:00:00.000Z",
-            } as InboxQuestion,
+            },
           ],
           person_seen_seq: 2,
         }),
         message("msg_A2", AGENT, 4, "CI is green. The index is 1.8 MB."),
         message("msg_N1", PERSON, 6, SET_ASIDE_NOTE, {
-          set_aside: [`${ROOT}/${q!.key}`],
+          set_aside: [`${ROOT}/${q.key}`],
         }),
       ],
     };
@@ -1247,7 +1289,9 @@ test.skipIf(!hasDom)(
     ).toContain("1 new since you looked");
     // No reply line under the note: it is not the person's reply.
     expect(fromThread.querySelector("[data-delivery]")).toBeNull();
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     host!.remove();
     // The window's look from before this visit (lookSeq): the visit boundary takes the person's replies, not the note.
     const fromVisit = await renderWithSent(thread, null, 2);

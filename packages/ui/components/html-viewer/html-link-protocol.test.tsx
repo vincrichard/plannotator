@@ -9,8 +9,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import { BRIDGE_SCRIPT } from "./bridge-script";
@@ -21,18 +20,22 @@ const htmlViewerModule = hasDom ? await import("./html-viewer") : null;
 
 const LINK_CLICK = "plannotator-bridge-link-click";
 
-const mountedRoots: Array<{ unmount: () => void }> = [];
+const mountedRoots: { unmount: () => void }[] = [];
 
 afterEach(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   await act(async () => {
-    for (const root of mountedRoots.splice(0)) root.unmount();
+    for (const root of mountedRoots.splice(0)) {
+      root.unmount();
+    }
   });
   document.body.replaceChildren();
 });
 
 describe.if(hasDom)("link-click at the trust boundary", () => {
-  const parse = () => hookModule!.parseBridgeMessage;
+  const parse = () => hookModule.parseBridgeMessage;
 
   test("accepts a well-formed href and trims it", () => {
     expect(
@@ -62,15 +65,15 @@ describe.if(hasDom)("link-click at the trust boundary", () => {
     expect(
       parse()({ type: LINK_CLICK, href: "a\n../../etc/passwd" })
     ).toBeNull();
-    expect(parse()({ type: LINK_CLICK, href: "a\u007f.html" })).toBeNull();
+    expect(parse()({ type: LINK_CLICK, href: "a\u007F.html" })).toBeNull();
   });
 });
 
 describe.if(hasDom)("HtmlViewer link delivery", () => {
   async function mountViewer(props: Record<string, unknown>) {
-    const HtmlViewer = htmlViewerModule!.HtmlViewer;
+    const { HtmlViewer } = htmlViewerModule;
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
     mountedRoots.push(root);
     await act(async () => {
@@ -88,7 +91,9 @@ describe.if(hasDom)("HtmlViewer link delivery", () => {
       );
     });
     const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
+    if (!iframe?.contentWindow) {
+      throw new Error("HTML iframe missing");
+    }
     const postFromBridge = async (data: Record<string, unknown>) => {
       await act(async () => {
         window.dispatchEvent(
@@ -139,10 +144,13 @@ describe("live app sessions keep their own navigation", () => {
     const open = source.indexOf("{", from);
     let depth = 0;
     for (let i = open; i < source.length; i++) {
-      if (source[i] === "{") depth += 1;
-      else if (source[i] === "}") {
+      if (source[i] === "{") {
+        depth += 1;
+      } else if (source[i] === "}") {
         depth -= 1;
-        if (depth === 0) return source.slice(open, i + 1);
+        if (depth === 0) {
+          return source.slice(open, i + 1);
+        }
       }
     }
     throw new Error("unbalanced !LIVE block");
@@ -160,8 +168,9 @@ describe("live app sessions keep their own navigation", () => {
     while (at !== -1) {
       if (
         liveExcludedBlock(BRIDGE_SCRIPT, at).includes("PREFIX + 'link-click'")
-      )
+      ) {
         found = true;
+      }
       at = BRIDGE_SCRIPT.indexOf("if (!LIVE) {", at + 1);
     }
     expect(found).toBe(true);

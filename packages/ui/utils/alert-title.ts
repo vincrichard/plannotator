@@ -53,15 +53,21 @@ export function parseAlertTitleLine(body: string): AlertTitleLine | null {
   const after = firstBreak === -1 ? "" : body.slice(firstBreak + 1);
 
   const match = first.trimEnd().match(TITLE_LINE);
-  if (!match) return null;
+  if (!match) {
+    return null;
+  }
   const [, emoji, title, icon] = match;
-  if (!emoji && !title && !icon) return null;
+  if (!emoji && !title && !icon) {
+    return null;
+  }
 
   // The next line must be empty, or the block must end.
   if (after !== "") {
     const secondBreak = after.indexOf("\n");
     const second = secondBreak === -1 ? after : after.slice(0, secondBreak);
-    if (second.trim() !== "") return null;
+    if (second.trim() !== "") {
+      return null;
+    }
     const rest = secondBreak === -1 ? "" : after.slice(secondBreak + 1);
     return { emoji, title: title?.trim(), icon, rest };
   }

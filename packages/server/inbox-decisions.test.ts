@@ -24,7 +24,8 @@ import {
 } from "@modelcontextprotocol/client";
 import type { InboxQuestion } from "@plannotator/core/inbox-types";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import {
   decisionProjectCounts,
   recordAgentDecision,
@@ -40,10 +41,15 @@ const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function world(): { dataDir: string; project: string } {
@@ -85,7 +91,7 @@ async function agent(server: InboxServer) {
       structuredContent?: any;
     };
     return result.isError
-      ? { error: result.content[0]!.text }
+      ? { error: result.content[0].text }
       : result.structuredContent;
   };
 }
@@ -104,7 +110,7 @@ async function post(
 }
 
 async function thread(server: InboxServer, threadId: string): Promise<any> {
-  return (
+  return await (
     await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`)
   ).json();
 }
@@ -149,7 +155,7 @@ async function askAndPick(server: InboxServer, project: string) {
 
 function decisionsFile(dataDir: string): string {
   const projects = join(dataDir, "inbox", "projects");
-  return join(projects, readdirSync(projects)[0]!, "decisions.jsonl");
+  return join(projects, readdirSync(projects)[0], "decisions.jsonl");
 }
 
 test("a decision that cannot be written never undoes the sent answer, and the Send's retry records it", async () => {
@@ -201,7 +207,7 @@ test("a decision that cannot be written never undoes the sent answer, and the Se
   );
   expect(again.body.decisions).toEqual([]);
   expect(
-    readFileSync(decisionsFile(dataDir), "utf8").trim().split("\n")
+    readFileSync(decisionsFile(dataDir), "utf-8").trim().split("\n")
   ).toHaveLength(1);
 });
 
@@ -338,7 +344,7 @@ test("refusals: a stale version, an ended decision, a reused key with other word
 test("the one-pass counts equal each project's Waiting group and current decisions, on a mixed multi-project seed", async () => {
   const { dataDir, project } = world();
   const server = await start(dataDir);
-  const store = server.store;
+  const { store } = server;
   const author = {
     kind: "agent" as const,
     host: "claude-code",
@@ -363,12 +369,15 @@ test("the one-pass counts equal each project's Waiting group and current decisio
         body: ASK.replace("409?", `409 (${q})?`),
       }).message;
       // Some questions turn their switch off, some threads are resolved: neither waits.
-      if (q === 1)
+      if (q === 1) {
         setQuestionDecision(store, sent.id, {
-          key: store.questionsOf(sent.id)[0]!.key,
+          key: store.questionsOf(sent.id)[0].key,
           recording: false,
         });
-      if (q === 2) store.resolveThread(sent.thread_id, true);
+      }
+      if (q === 2) {
+        store.resolveThread(sent.thread_id, true);
+      }
     }
     // A question without the decision line never waits.
     store.sendMessage({
@@ -389,12 +398,15 @@ test("the one-pass counts equal each project's Waiting group and current decisio
         text: `p${p} decision ${d}`,
         agent: agentOf,
       });
-      if (d === 1) retireDecision(store, decision.id, 1);
-      if (d === 2)
+      if (d === 1) {
+        retireDecision(store, decision.id, 1);
+      }
+      if (d === 2) {
         replaceDecision(store, decision.id, {
           version: 1,
           text: `p${p} decision ${d}, revised`,
         });
+      }
     }
   }
   const counts = decisionProjectCounts(store);

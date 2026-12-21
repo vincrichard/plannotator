@@ -25,7 +25,7 @@ function bound(value: string): string {
 /** Stored standing instructions, or "" when none are set or unreadable. */
 export function readGuideInstructions(): string {
   try {
-    return bound(readFileSync(instructionsPath(), "utf8"));
+    return bound(readFileSync(instructionsPath(), "utf-8"));
   } catch {
     return "";
   }
@@ -47,7 +47,7 @@ export function writeGuideInstructions(value: string): string {
     return "";
   }
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, bounded + "\n", "utf8");
+  writeFileSync(path, `${bounded}\n`, "utf-8");
   return bounded;
 }
 
@@ -61,7 +61,9 @@ export function writeGuideInstructions(value: string): string {
 export function resolveGuideLaunchInstructions(
   explicit?: unknown
 ): string | undefined {
-  if (typeof explicit === "string" && explicit.trim() !== "") return explicit;
+  if (typeof explicit === "string" && explicit.trim() !== "") {
+    return explicit;
+  }
   const stored = readGuideInstructions();
   return stored === "" ? undefined : stored;
 }

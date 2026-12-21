@@ -62,7 +62,7 @@ const CONTENT_TYPES: Record<string, string> = {
 function contentTypeFor(key: string): string {
   const dot = key.lastIndexOf(".");
   return (
-    (dot >= 0 && CONTENT_TYPES[key.slice(dot)]) || "application/octet-stream"
+    (dot !== -1 && CONTENT_TYPES[key.slice(dot)]) || "application/octet-stream"
   );
 }
 
@@ -82,7 +82,9 @@ export function viewerAssetHeaders(
     "Timing-Allow-Origin": "*",
     "X-Content-Type-Options": "nosniff",
   });
-  for (const [k, v] of Object.entries(extra ?? {})) h.set(k, v);
+  for (const [k, v] of Object.entries(extra ?? {})) {
+    h.set(k, v);
+  }
   return h;
 }
 
@@ -123,12 +125,18 @@ export async function rateLimitGuideCreate(
   req: Request,
   limiter: RateLimit | undefined
 ): Promise<Response | null> {
-  if (!limiter) return null;
+  if (!limiter) {
+    return null;
+  }
   const ip = req.headers.get("CF-Connecting-IP");
-  if (!ip) return null;
+  if (!ip) {
+    return null;
+  }
   try {
     const { success } = await limiter.limit({ key: ip });
-    if (success) return null;
+    if (success) {
+      return null;
+    }
   } catch (error) {
     console.error(
       "guides.show: rate limiter failed, allowing the create",
@@ -144,17 +152,24 @@ export async function rateLimitGuideCreate(
 
 /** Keys are `v1/<file>`; reject anything that is not a plain nested filename. */
 export function viewerKeyFromPath(pathname: string): string | null {
-  if (!pathname.startsWith("/v1/")) return null;
+  if (!pathname.startsWith("/v1/")) {
+    return null;
+  }
   const key = pathname.slice(1);
-  if (key.length > 512) return null;
+  if (key.length > 512) {
+    return null;
+  }
   if (
     key.includes("..") ||
     key.includes("//") ||
     key.endsWith("/") ||
     key.includes("\\")
-  )
+  ) {
     return null;
-  if (!/^v1\/[A-Za-z0-9._\-\/]+$/.test(key)) return null;
+  }
+  if (!/^v1\/[A-Za-z0-9._\-\/]+$/.test(key)) {
+    return null;
+  }
   return key;
 }
 
@@ -163,16 +178,18 @@ async function serveViewerAsset(
   key: string,
   bucket: R2Bucket
 ): Promise<Response> {
-  if (req.method === "OPTIONS")
+  if (req.method === "OPTIONS") {
     return new Response(null, {
       status: 204,
       headers: viewerAssetHeaders(key),
     });
-  if (req.method !== "GET" && req.method !== "HEAD")
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
     return new Response("method not allowed", {
       status: 405,
       headers: { Allow: "GET, HEAD, OPTIONS" },
     });
+  }
   const notFound = () =>
     new Response("not found", {
       status: 404,
@@ -202,8 +219,10 @@ export default {
 
     if (path.startsWith("/v1/")) {
       const key = viewerKeyFromPath(path);
-      if (!key) return new Response("bad request", { status: 400 });
-      return serveViewerAsset(req, key, env.VIEWER);
+      if (!key) {
+        return new Response("bad request", { status: 400 });
+      }
+      return await serveViewerAsset(req, key, env.VIEWER);
     }
     if (isGuideShareRoute(path)) {
       if (req.method === "POST" && path === "/api/g") {
@@ -211,19 +230,25 @@ export default {
           req,
           env.GUIDE_CREATE_LIMITER
         );
-        if (limited) return limited;
+        if (limited) {
+          return limited;
+        }
       }
       // Shared guides. The handler pins this Worker's own /v1/ as the viewer
       // base and this origin as the canonical page URL, both taken from req.url.
-      return handleGuideShareRequest(req, {
+      return await handleGuideShareRequest(req, {
         store: new R2GuideStore(env.GUIDES),
         viewerManifest: GUIDE_VIEWER_MANIFEST,
       });
     }
-    if (path.startsWith("/api/")) return json({ error: "not found" }, 404);
-    if (path === "/healthz") return json({ ok: true });
+    if (path.startsWith("/api/")) {
+      return json({ error: "not found" }, 404);
+    }
+    if (path === "/healthz") {
+      return json({ ok: true });
+    }
 
     // Landing and any other static page.
-    return env.ASSETS.fetch(req);
+    return await env.ASSETS.fetch(req);
   },
 } satisfies ExportedHandler<Env>;

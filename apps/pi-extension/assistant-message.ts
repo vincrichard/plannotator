@@ -1,29 +1,32 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-type AssistantTextBlock = { type?: string; text?: string };
+interface AssistantTextBlock {
+  type?: string;
+  text?: string;
+}
 
-type AssistantMessageLike = {
+interface AssistantMessageLike {
   role?: unknown;
   content?: unknown;
-};
+}
 
-type SessionEntryLike = {
+interface SessionEntryLike {
   id: string;
   type: string;
   timestamp?: unknown;
   message?: AssistantMessageLike;
-};
+}
 
-export type LastAssistantMessageSnapshot = {
+export interface LastAssistantMessageSnapshot {
   entryId: string;
   text: string;
-};
+}
 
-export type RecentAssistantMessage = {
+export interface RecentAssistantMessage {
   messageId: string;
   text: string;
   timestamp?: string;
-};
+}
 
 // Pi's SDK currently types `SessionEntryBase.timestamp` as `string`, but the
 // picker contract everywhere else is ISO and we don't want a silent drift if
@@ -63,15 +66,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function getAssistantMessageText(message: unknown): string | null {
-  if (!isRecord(message)) return null;
+  if (!isRecord(message)) {
+    return null;
+  }
   const candidate = { role: message.role, content: message.content };
-  if (!isAssistantMessage(candidate)) return null;
+  if (!isAssistantMessage(candidate)) {
+    return null;
+  }
   const text = getTextContent(candidate);
   return text.trim() ? text : null;
 }
 
 function getCurrentBranch(ctx: ExtensionContext): SessionEntryLike[] {
-  return ctx.sessionManager.getBranch() as SessionEntryLike[];
+  return ctx.sessionManager.getBranch();
 }
 
 /**
@@ -85,13 +92,14 @@ export function isAssistantEntryForToolCall(
   entry: { message?: unknown },
   toolCallId: string
 ): boolean {
-  const message = entry.message;
+  const { message } = entry;
   if (
     !isRecord(message) ||
     message.role !== "assistant" ||
     !Array.isArray(message.content)
-  )
+  ) {
     return false;
+  }
   return message.content.some(
     (block: unknown) =>
       isRecord(block) && block.type === "toolCall" && block.id === toolCallId
@@ -113,10 +121,14 @@ export function getLastAssistantMessageSnapshot(
   const branch = getCurrentBranch(ctx);
   for (let i = branch.length - 1; i >= 0; i--) {
     const entry = branch[i];
-    if (skip?.(entry)) continue;
+    if (skip?.(entry)) {
+      continue;
+    }
     if (entry.type === "message" && entry.message) {
       const text = getAssistantMessageText(entry.message);
-      if (text) return { entryId: entry.id, text };
+      if (text) {
+        return { entryId: entry.id, text };
+      }
     }
   }
   return null;
@@ -134,10 +146,13 @@ export function findAssistantMessageByEntryId(
 ): LastAssistantMessageSnapshot | null {
   const branch = getCurrentBranch(ctx);
   for (const entry of branch) {
-    if (entry.id !== entryId || entry.type !== "message" || !entry.message)
+    if (entry.id !== entryId || entry.type !== "message" || !entry.message) {
       continue;
+    }
     const text = getAssistantMessageText(entry.message);
-    if (text) return { entryId: entry.id, text };
+    if (text) {
+      return { entryId: entry.id, text };
+    }
   }
   return null;
 }
@@ -151,10 +166,16 @@ export function getRecentAssistantMessages(
   const out: RecentAssistantMessage[] = [];
   for (let i = branch.length - 1; i >= 0 && out.length < limit; i--) {
     const entry = branch[i];
-    if (entry.type !== "message" || !entry.message) continue;
-    if (skip?.(entry)) continue;
+    if (entry.type !== "message" || !entry.message) {
+      continue;
+    }
+    if (skip?.(entry)) {
+      continue;
+    }
     const text = getAssistantMessageText(entry.message);
-    if (!text) continue;
+    if (!text) {
+      continue;
+    }
     out.push({
       messageId: entry.id,
       text,
@@ -168,11 +189,15 @@ export function hasSessionMovedPastEntry(
   ctx: ExtensionContext,
   entryId: string
 ): boolean {
-  if (!ctx.isIdle()) return true;
+  if (!ctx.isIdle()) {
+    return true;
+  }
 
   const branch = getCurrentBranch(ctx);
   const index = branch.findIndex((entry) => entry.id === entryId);
-  if (index === -1) return true;
+  if (index === -1) {
+    return true;
+  }
 
   return branch.slice(index + 1).some((entry) => entry.type === "message");
 }

@@ -16,7 +16,9 @@ export type { SearchLanding } from "../search/search-palette";
 
 export function SearchHost(props: SearchPaletteProps & { mounted: boolean }) {
   const { mounted, ...palette } = props;
-  if (!mounted) return null;
+  if (!mounted) {
+    return null;
+  }
   return (
     <Suspense fallback={null}>
       <SearchPalette {...palette} />

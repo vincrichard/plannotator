@@ -28,12 +28,16 @@ beforeAll(() => {
 });
 afterAll(() => {
   removeStubbedHtml(stubs);
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
+  for (const root of roots) {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function git(cwd: string, ...args: string[]): string {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
-  if (result.status !== 0) throw new Error(result.stderr);
+  const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
+  if (result.status !== 0) {
+    throw new Error(result.stderr);
+  }
   return result.stdout.trim();
 }
 
@@ -124,7 +128,7 @@ async function launch(
   for (let i = 0; i < 200; i++) {
     // The CLI appends one JSON line; the file exists before the line is
     // written, so only a newline-terminated read is the whole record.
-    const line = existsSync(ready) ? readFileSync(ready, "utf8") : "";
+    const line = existsSync(ready) ? readFileSync(ready, "utf-8") : "";
     if (line.endsWith("\n")) {
       const { url } = JSON.parse(line);
       return {
@@ -140,7 +144,7 @@ async function launch(
                 }
           );
           expect(response.status).toBe(200);
-          return response.json();
+          return await response.json();
         },
         async finish() {
           expect(await proc.exited).toBe(0);
@@ -149,7 +153,9 @@ async function launch(
         stop: () => proc.kill(),
       };
     }
-    if (proc.exitCode !== null) break;
+    if (proc.exitCode !== null) {
+      break;
+    }
     await Bun.sleep(50);
   }
   proc.kill();
@@ -234,7 +240,7 @@ for (const bridge of [false, true]) {
       const archived = JSON.parse(
         readFileSync(
           join(dataDir, "feedback", "selected-repo", "index.jsonl"),
-          "utf8"
+          "utf-8"
         ).trim()
       );
       expect(archived.target.review.cwd).toBe(target);
@@ -260,7 +266,7 @@ for (const bridge of [false, true]) {
     } finally {
       reopened.stop();
     }
-    expect(readFileSync(join(caller, "app.ts"), "utf8")).toBe(
+    expect(readFileSync(join(caller, "app.ts"), "utf-8")).toBe(
       "export const caller = 2;\n"
     );
     expect(process.cwd()).toBe(hostCwd);
@@ -339,9 +345,11 @@ test("a selected linked worktree and a multi-repo parent use existing discovery"
     try {
       const diff = await session.api("/api/diff");
       expect(diff.rawPatch).toContain(expected);
-      if (directory === worktree)
+      if (directory === worktree) {
         expect(diff.rawPatch).not.toContain("selected = 2");
-      else expect(diff.mode).toBe("workspace");
+      } else {
+        expect(diff.mode).toBe("workspace");
+      }
       await session.api("/api/exit", {});
       await session.finish();
     } finally {

@@ -14,20 +14,16 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { indexQuestionBlocks } from "@plannotator/shared/question-block";
 import { BlockRenderer } from "@plannotator/ui/components/block-renderer";
-import {
-  useUndoHistory,
-  type UndoHistoryApi,
-} from "@plannotator/ui/hooks/use-undo-history";
+import { useUndoHistory } from "@plannotator/ui/hooks/use-undo-history";
+import type { UndoHistoryApi } from "@plannotator/ui/hooks/use-undo-history";
 import type { Annotation } from "@plannotator/ui/types";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import { collectQuestionAnswers } from "@plannotator/ui/utils/question-answers";
-import {
-  applyCollectionMutation,
-  type CollectionMutation,
-} from "@plannotator/ui/utils/undo-history";
-import React, { useRef, useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { applyCollectionMutation } from "@plannotator/ui/utils/undo-history";
+import type { CollectionMutation } from "@plannotator/ui/utils/undo-history";
+import React, { useRef, useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   QUESTION_TYPING_BURST_MS,
@@ -108,14 +104,16 @@ let host: HTMLDivElement | null = null;
 
 async function mount() {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<Harness />));
   return host;
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => root!.unmount());
+  }
   host?.remove();
   root = null;
   host = null;
@@ -124,12 +122,11 @@ afterEach(async () => {
   clock = 0;
 });
 
-const cards = () =>
-  Array.from(
-    host!.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]")
-  );
+const cards = () => [
+  ...host!.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]"),
+];
 const rowText = (card: HTMLElement, label: string) =>
-  Array.from(card.querySelectorAll("label"))
+  [...card.querySelectorAll("label")]
     .find((l) => l.textContent?.includes(label))!
     .querySelector("span")!;
 const answerAt = (n: number) =>
@@ -224,7 +221,7 @@ describe("useQuestionAnswers: undo history", () => {
       await clickRow(rowText(cards()[0], "Local only"), 0);
       await clickRow(rowText(cards()[0], "Server-side"), 100);
       await act(async () => {
-        Array.from(cards()[0].querySelectorAll("button"))
+        [...cards()[0].querySelectorAll("button")]
           .find((b) => b.textContent === "Add note")!
           .click();
       });

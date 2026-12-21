@@ -75,7 +75,9 @@ export async function loadPierreEdit(): Promise<void> {
 export function createPierreEditor(
   options: PierreEditorOptions
 ): PierreEditorInstance | undefined {
-  if (!loadedModule) return undefined;
+  if (!loadedModule) {
+    return undefined;
+  }
   return new loadedModule.Editor(options);
 }
 
@@ -109,8 +111,9 @@ export function buildEditorMarkers(
       ann.filePath !== filePath ||
       (ann.scope ?? "line") !== "line" ||
       ann.side !== "new"
-    )
+    ) {
       continue;
+    }
     const message =
       ann.text || (ann.suggestedCode ? "Suggested change" : "Comment");
     const startLine = Math.max(0, ann.lineStart - 1);

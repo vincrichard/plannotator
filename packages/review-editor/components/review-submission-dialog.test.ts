@@ -6,8 +6,8 @@ import {
   buildPRActionRequest,
   buildPlatformReviewBody,
   buildReviewSubmission,
-  type SubmissionTarget,
 } from "./review-submission-dialog";
+import type { SubmissionTarget } from "./review-submission-dialog";
 
 const inlineComment: SubmissionTarget["fileComments"][number] = {
   path: "src/example.ts",

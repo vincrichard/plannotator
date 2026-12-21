@@ -73,16 +73,22 @@ export function documentLabel(
   const normalized = normalizeBrowserPath(path);
   let best = "";
   for (const root of roots) {
-    if (!root) continue;
+    if (!root) {
+      continue;
+    }
     const normalizedRoot = normalizeBrowserPath(root);
-    if (!pathIsInsideDir(normalized, normalizedRoot)) continue;
-    if (normalizedRoot.length > best.length) best = normalizedRoot;
+    if (!pathIsInsideDir(normalized, normalizedRoot)) {
+      continue;
+    }
+    if (normalizedRoot.length > best.length) {
+      best = normalizedRoot;
+    }
   }
   if (best && normalized.length > best.length) {
     return normalized.slice(best.endsWith("/") ? best.length : best.length + 1);
   }
   const lastSlash = normalized.lastIndexOf("/");
-  return lastSlash >= 0 ? normalized.slice(lastSlash + 1) : normalized;
+  return lastSlash === -1 ? normalized : normalized.slice(lastSlash + 1);
 }
 
 /**
@@ -108,7 +114,9 @@ export function groupAnnotationsByDocument(
   const seen = new Set<string>();
   for (const doc of documents) {
     const path = normalizeBrowserPath(doc.path);
-    if (!path || seen.has(path) || doc.annotations.length === 0) continue;
+    if (!path || seen.has(path) || doc.annotations.length === 0) {
+      continue;
+    }
     seen.add(path);
     groups.push({
       path,
@@ -128,7 +136,9 @@ export function groupAnnotationsByDocument(
     return groups;
   }
   groups.sort((a, b) => {
-    if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+    if (a.isCurrent !== b.isCurrent) {
+      return a.isCurrent ? -1 : 1;
+    }
     return a.path.localeCompare(b.path);
   });
   return groups;
@@ -153,7 +163,9 @@ export function buildAnnotationDocumentGroups(input: {
   order?: readonly string[] | null;
 }): AnnotationDocumentGroup[] {
   const byPath = new Map<string, readonly Annotation[]>();
-  for (const [path, annotations] of input.cached) byPath.set(path, annotations);
+  for (const [path, annotations] of input.cached) {
+    byPath.set(path, annotations);
+  }
   byPath.set(input.current.key, input.current.annotations);
   return groupAnnotationsByDocument(
     Array.from(byPath, ([path, annotations]) => ({
@@ -181,7 +193,11 @@ export function resolveInitialAnnotationScope(input: {
   /** Annotations on every other document in the session. */
   otherCount: number;
 }): AnnotationScope {
-  if (input.saved === "all") return "all";
-  if (input.currentCount === 0 && input.otherCount > 0) return "all";
+  if (input.saved === "all") {
+    return "all";
+  }
+  if (input.currentCount === 0 && input.otherCount > 0) {
+    return "all";
+  }
   return "current";
 }

@@ -46,15 +46,13 @@ export function inboxProjectLabels(
   const labels = new Map<string, string>();
   for (const ids of groups.values()) {
     if (ids.length === 1) {
-      labels.set(ids[0]!, base.get(ids[0]!)!.name);
+      labels.set(ids[0], base.get(ids[0])!.name);
       continue;
     }
     // The fewest parent folders that tell every project of the group apart.
     const parentsOf = (id: string, depth: number) => {
       const { parts } = base.get(id)!;
-      return parts
-        .slice(Math.max(0, parts.length - 1 - depth), parts.length - 1)
-        .join("/");
+      return parts.slice(Math.max(0, parts.length - 1 - depth), -1).join("/");
     };
     const deepest = Math.max(
       ...ids.map((id) => base.get(id)!.parts.length - 1)
@@ -63,8 +61,9 @@ export function inboxProjectLabels(
     while (
       depth < deepest &&
       new Set(ids.map((id) => sameKey(parentsOf(id, depth)))).size < ids.length
-    )
+    ) {
       depth += 1;
+    }
     for (const id of ids) {
       const parents = parentsOf(id, depth);
       const { name } = base.get(id)!;

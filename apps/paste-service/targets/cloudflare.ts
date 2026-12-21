@@ -13,6 +13,6 @@ export default {
     const allowed = getAllowedOrigins(env.ALLOWED_ORIGINS);
     const cors = corsHeaders(origin, allowed);
     const store = new KvPasteStore(env.PASTE_KV);
-    return handleRequest(request, store, cors);
+    return await handleRequest(request, store, cors);
   },
 };

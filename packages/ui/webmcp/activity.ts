@@ -21,7 +21,9 @@ const listeners = new Set<() => void>();
 
 export function recordToolCall(tool: string): void {
   activity = { calls: activity.calls + 1, lastTool: tool };
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    listener();
+  }
 }
 
 export function getWebMcpActivity(): WebMcpActivity {
@@ -38,7 +40,9 @@ export function subscribeWebMcpActivity(listener: () => void): () => void {
 /** Mainly for tests. */
 export function resetWebMcpActivity(): void {
   activity = { calls: 0, lastTool: null };
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    listener();
+  }
 }
 
 export function useWebMcpActivity(): WebMcpActivity {

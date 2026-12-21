@@ -18,16 +18,15 @@ import {
   resolveSharingEnabled,
 } from "../generated/config.ts";
 import { contentHash, deleteDraft, loadDraft } from "../generated/draft.ts";
-import { isFaviconStyle, type FaviconStyle } from "../generated/favicon.ts";
-import {
-  appendFeedbackRecord,
-  type FeedbackDecision,
-} from "../generated/feedback-archive.ts";
+import { isFaviconStyle } from "../generated/favicon.ts";
+import type { FaviconStyle } from "../generated/favicon.ts";
+import { appendFeedbackRecord } from "../generated/feedback-archive.ts";
+import type { FeedbackDecision } from "../generated/feedback-archive.ts";
 import {
   countUnsentDraftComments,
   hostSessionClosedEvent,
-  type HostCloseOutcome,
 } from "../generated/host-control.ts";
+import type { HostCloseOutcome } from "../generated/host-control.ts";
 import {
   readImprovementHook,
   getImprovementHookExpectedPath,
@@ -41,7 +40,6 @@ import {
   serverSessionMismatchBody,
 } from "../generated/server-session.ts";
 import {
-  type ArchivedPlan,
   generateSlug,
   getPlanVersion,
   getPlanVersionPath,
@@ -53,6 +51,7 @@ import {
   saveFinalSnapshot,
   saveToHistory,
 } from "../generated/storage.ts";
+import type { ArchivedPlan } from "../generated/storage.ts";
 import { currentPiHost } from "../pi-host.ts";
 import { createPiAIRuntime, handlePiAIRequest } from "./ai-runtime.ts";
 import { createEditorAnnotationHandler } from "./annotations.ts";
@@ -78,20 +77,15 @@ import {
   parseBody,
   requestUrl,
 } from "./helpers.ts";
-import {
-  handleHostControl,
-  resolveHostControlToken,
-  type HostControl,
-} from "./host-control.ts";
+import { handleHostControl, resolveHostControlToken } from "./host-control.ts";
+import type { HostControl } from "./host-control.ts";
 import { openEditorDiff } from "./ide.ts";
-import {
-  type BearConfig,
-  type IntegrationResult,
-  type ObsidianConfig,
-  type OctarineConfig,
-  saveToBear,
-  saveToObsidian,
-  saveToOctarine,
+import { saveToBear, saveToObsidian, saveToOctarine } from "./integrations.ts";
+import type {
+  BearConfig,
+  IntegrationResult,
+  ObsidianConfig,
+  OctarineConfig,
 } from "./integrations.ts";
 import {
   buildAdvertisedUrl,
@@ -225,25 +219,25 @@ export async function startPlanReviewServer(options: {
   // revision it shows on approve/deny, so a decision on a plan the agent has
   // since replaced is refused (409) instead of approving unseen text.
   let planRevision = 0;
-  const repoInfo = options.mode !== "archive" ? getRepoInfo() : null;
-  let slug = options.mode !== "archive" ? generateSlug(options.plan) : "";
-  const project = options.mode !== "archive" ? detectProjectName() : "";
+  const repoInfo = options.mode === "archive" ? null : getRepoInfo();
+  let slug = options.mode === "archive" ? "" : generateSlug(options.plan);
+  const project = options.mode === "archive" ? "" : detectProjectName();
   let historyResult =
-    options.mode !== "archive"
-      ? saveToHistory(project, slug, options.plan)
-      : { version: 0, path: "", isNew: false };
+    options.mode === "archive"
+      ? { version: 0, path: "", isNew: false }
+      : saveToHistory(project, slug, options.plan);
   let previousPlan =
     options.mode !== "archive" && historyResult.version > 1
       ? getPlanVersion(project, slug, historyResult.version - 1)
       : null;
   let versionInfo =
-    options.mode !== "archive"
-      ? {
+    options.mode === "archive"
+      ? null
+      : {
           version: historyResult.version,
           totalVersions: getVersionCount(project, slug),
           project,
-        }
-      : null;
+        };
 
   // Durable feedback archive (Node mirror of packages/server/index.ts).
   // Appends the decision to feedback/{project}/index.jsonl at settlement
@@ -260,8 +254,12 @@ export async function startPlanReviewServer(options: {
     decision: FeedbackDecision,
     feedback?: string
   ): void => {
-    if (options.mode === "archive") return;
-    if (!resolveFeedbackHistory(loadConfig())) return;
+    if (options.mode === "archive") {
+      return;
+    }
+    if (!resolveFeedbackHistory(loadConfig())) {
+      return;
+    }
     const version = versionInfo?.version ?? 0;
     appendFeedbackRecord({
       project,
@@ -303,7 +301,9 @@ export async function startPlanReviewServer(options: {
   // Set by closeKeepingDraft: the session that opened the review is gone.
   let closedByHost = false;
   const publishDecision = (result: PlanReviewDecision): boolean => {
-    if (decisionSettled) return false;
+    if (decisionSettled) {
+      return false;
+    }
     decisionSettled = true;
     resolveDecision(result);
     for (const listener of decisionListeners) {
@@ -321,7 +321,7 @@ export async function startPlanReviewServer(options: {
   };
 
   // Draft key for annotation persistence
-  const draftKey = options.mode !== "archive" ? contentHash(options.plan) : "";
+  const draftKey = options.mode === "archive" ? "" : contentHash(options.plan);
 
   // Host-only status: mirrors packages/server/index.ts.
   const hostControlToken =
@@ -341,9 +341,9 @@ export async function startPlanReviewServer(options: {
 
   // Editor annotations (in-memory, VS Code integration — skip in archive mode)
   const editorAnnotations =
-    options.mode !== "archive" ? createEditorAnnotationHandler() : null;
+    options.mode === "archive" ? null : createEditorAnnotationHandler();
   const externalAnnotations =
-    options.mode !== "archive" ? createExternalAnnotationHandler("plan") : null;
+    options.mode === "archive" ? null : createExternalAnnotationHandler("plan");
   // Set once bound: "Ask this session" answers only a loopback Host with this port.
   let boundPort: number | undefined;
   const aiRuntime =
@@ -391,7 +391,9 @@ export async function startPlanReviewServer(options: {
   const requestHostGuard = createRequestHostGuard();
   const server = createServer(async (req, res) => {
     // Host allowlist first, before any route (request-host-guard.ts).
-    if (requestHostGuard.refuse(req, res)) return;
+    if (requestHostGuard.refuse(req, res)) {
+      return;
+    }
     const url = requestUrl(req);
 
     if (
@@ -400,8 +402,9 @@ export async function startPlanReviewServer(options: {
         getServerPort: () => boundPort,
         control: hostControl,
       })
-    )
+    ) {
       return;
+    }
 
     if (url.pathname === "/api/done" && req.method === "POST") {
       resolveDone?.();
@@ -413,8 +416,9 @@ export async function startPlanReviewServer(options: {
       json(res, { error: "Archive is read-only" }, 403);
     } else if (url.pathname === "/api/archive/plans" && req.method === "GET") {
       const customPath = url.searchParams.get("customPath") || undefined;
-      if (!cachedArchivePlans)
+      if (!cachedArchivePlans) {
         cachedArchivePlans = listArchivedPlans(customPath);
+      }
       json(res, { plans: cachedArchivePlans });
     } else if (url.pathname === "/api/archive/plan" && req.method === "GET") {
       const filename = url.searchParams.get("filename");
@@ -435,7 +439,7 @@ export async function startPlanReviewServer(options: {
         json(res, { error: "Missing v parameter" }, 400);
         return;
       }
-      const v = parseInt(vParam, 10);
+      const v = Number.parseInt(vParam, 10);
       if (Number.isNaN(v) || v < 1) {
         json(res, { error: "Invalid version number" }, 400);
         return;
@@ -530,33 +534,48 @@ export async function startPlanReviewServer(options: {
           pfmReminder?: boolean;
         };
         const toSave: Record<string, unknown> = {};
-        if (body.displayName !== undefined)
+        if (body.displayName !== undefined) {
           toSave.displayName = body.displayName;
-        if (body.diffOptions !== undefined)
+        }
+        if (body.diffOptions !== undefined) {
           toSave.diffOptions = body.diffOptions;
-        if (body.theme !== undefined) toSave.theme = body.theme;
-        if (isFaviconStyle(body.favicon)) toSave.favicon = body.favicon;
-        if (typeof body.autoUpdate === "boolean")
+        }
+        if (body.theme !== undefined) {
+          toSave.theme = body.theme;
+        }
+        if (isFaviconStyle(body.favicon)) {
+          toSave.favicon = body.favicon;
+        }
+        if (typeof body.autoUpdate === "boolean") {
           toSave.autoUpdate = body.autoUpdate;
-        if (typeof body.updateCheck === "boolean")
+        }
+        if (typeof body.updateCheck === "boolean") {
           toSave.updateCheck = body.updateCheck;
+        }
         // The agent tool switch: boolean only; it applies to the next session.
-        if (typeof body.agentTool === "boolean")
+        if (typeof body.agentTool === "boolean") {
           toSave.agentTool = body.agentTool;
-        if (body.conventionalComments !== undefined)
+        }
+        if (body.conventionalComments !== undefined) {
           toSave.conventionalComments = body.conventionalComments;
-        if (body.conventionalLabels !== undefined)
+        }
+        if (body.conventionalLabels !== undefined) {
           toSave.conventionalLabels = body.conventionalLabels;
-        if (body.pfmReminder !== undefined)
+        }
+        if (body.pfmReminder !== undefined) {
           toSave.pfmReminder = body.pfmReminder;
-        if (Object.keys(toSave).length > 0)
-          saveConfig(toSave as Parameters<typeof saveConfig>[0]);
-        if (agentToolSaveFailed(toSave))
-          return json(
+        }
+        if (Object.keys(toSave).length > 0) {
+          saveConfig(toSave);
+        }
+        if (agentToolSaveFailed(toSave)) {
+          json(
             res,
             { error: "Could not save the setting to config.json." },
             500
           );
+          return;
+        }
         json(res, { ok: true });
       } catch {
         json(res, { error: "Invalid request" }, 400);
@@ -635,13 +654,13 @@ export async function startPlanReviewServer(options: {
           return;
         }
         json(res, { ok: true });
-      } catch (err) {
+      } catch (error) {
         json(
           res,
           {
             error:
-              err instanceof Error
-                ? err.message
+              error instanceof Error
+                ? error.message
                 : "Failed to open VS Code diff",
           },
           500
@@ -685,10 +704,15 @@ export async function startPlanReviewServer(options: {
       decisionClaimed = true;
       try {
         draftGeneration = readDraftGenerationFromBody(body);
-        if (body.feedback) feedback = body.feedback as string;
-        if (body.agentSwitch) agentSwitch = body.agentSwitch as string;
-        if (body.permissionMode)
+        if (body.feedback) {
+          feedback = body.feedback as string;
+        }
+        if (body.agentSwitch) {
+          agentSwitch = body.agentSwitch as string;
+        }
+        if (body.permissionMode) {
           requestedPermissionMode = body.permissionMode as string;
+        }
         if (body.planSave !== undefined) {
           const ps = body.planSave as { enabled: boolean; customPath?: string };
           planSaveEnabled = ps.enabled;
@@ -723,17 +747,20 @@ export async function startPlanReviewServer(options: {
         }
         await Promise.allSettled(integrationPromises);
         for (const [name, result] of Object.entries(integrationResults)) {
-          if (!result?.success && result)
+          if (!result?.success && result) {
             console.error(`[${name}] Save failed: ${result.error}`);
+          }
         }
-      } catch (err) {
-        console.error(`[Integration] Error:`, err);
+      } catch (error) {
+        console.error(`[Integration] Error:`, error);
       }
       // Save annotations and final snapshot
       let savedPath: string | undefined;
       if (planSaveEnabled) {
         const annotations = feedback || "";
-        if (annotations) saveAnnotations(slug, annotations, planSaveCustomPath);
+        if (annotations) {
+          saveAnnotations(slug, annotations, planSaveCustomPath);
+        }
         savedPath = saveFinalSnapshot(
           slug,
           "approved",
@@ -834,8 +861,9 @@ export async function startPlanReviewServer(options: {
   boundPort = port;
   // Remote sessions serve the app page compressed (#1617); start gzip (what
   // browsers ask for over plain http) now so the first load does not wait.
-  if (isRemoteSession())
+  if (isRemoteSession()) {
     prewarmAppHtml(options.htmlContent, likelyAppHtmlEncoding(false));
+  }
 
   // Mirror the Bun server: bind first, then warm through the async shared walk.
   void warmFileListCache(process.cwd(), "code");
@@ -848,10 +876,12 @@ export async function startPlanReviewServer(options: {
     waitForDecision: () => decisionPromise,
     hostControl,
     closeKeepingDraft: () => {
-      if (decisionSettled || decisionClaimed)
+      if (decisionSettled || decisionClaimed) {
         return { closed: false, reason: "decided" };
-      if (options.mode === "archive")
+      }
+      if (options.mode === "archive") {
         return { closed: false, reason: "not-closable" };
+      }
       closedByHost = true;
       // updatePlan refuses from here on, as after a decision.
       decisionClaimed = true;
@@ -870,8 +900,9 @@ export async function startPlanReviewServer(options: {
       };
     },
     updatePlan: (plan) => {
-      if (options.mode === "archive" || decisionSettled || decisionClaimed)
+      if (options.mode === "archive" || decisionSettled || decisionClaimed) {
         return null;
+      }
       if (plan === currentPlan) {
         return {
           revision: planRevision,

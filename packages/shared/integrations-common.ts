@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "fs";
-import { join } from "path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 // --- Types ---
 
@@ -97,15 +97,15 @@ tags: [${tagList}]
  * Extract title from markdown (first H1 heading)
  */
 export function extractTitle(markdown: string): string {
-  const h1Match = markdown.match(
-    /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im
+  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
+    markdown
   );
   if (h1Match) {
     // Clean up the title for use as filename
     return h1Match[1]
       .trim()
-      .replace(/[<>:"/\\|?*(){}\[\]#~`]/g, "") // Remove invalid/problematic filename chars
-      .replace(/\s+/g, " ") // Normalize whitespace
+      .replaceAll(/[<>:"/\\|?*(){}\[\]#~`]/g, "") // Remove invalid/problematic filename chars
+      .replaceAll(/\s+/g, " ") // Normalize whitespace
       .trim() // Re-trim after stripping
       .slice(0, 50); // Limit length
   }
@@ -179,22 +179,22 @@ export function generateFilename(
   };
 
   const template = format?.trim() || DEFAULT_FILENAME_FORMAT;
-  const result = template.replace(
+  const result = template.replaceAll(
     /\{(\w+)\}/g,
     (match, key) => vars[key] ?? match
   );
 
   // Sanitize: remove characters invalid in filenames
   let sanitized = result
-    .replace(/[<>:"/\\|?*]/g, "")
-    .replace(/\s+/g, " ")
+    .replaceAll(/[<>:"/\\|?*]/g, "")
+    .replaceAll(/\s+/g, " ")
     .trim();
 
   // Apply separator preference (replace spaces with dash or underscore)
   if (separator === "dash") {
-    sanitized = sanitized.replace(/ /g, "-");
+    sanitized = sanitized.replaceAll(" ", "-");
   } else if (separator === "underscore") {
-    sanitized = sanitized.replace(/ /g, "_");
+    sanitized = sanitized.replaceAll(" ", "_");
   }
 
   return sanitized.endsWith(".md") ? sanitized : `${sanitized}.md`;

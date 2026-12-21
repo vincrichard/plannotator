@@ -26,8 +26,8 @@ import {
   parseDiagramAdditionalTargets,
   parseDiagramAnchor,
   sameTarget,
-  type DiagramTarget,
 } from "./diagram-anchor";
+import type { DiagramTarget } from "./diagram-anchor";
 
 const node: DiagramTarget = {
   family: "flowchart",

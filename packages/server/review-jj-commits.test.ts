@@ -46,8 +46,9 @@ function makeTempDir(prefix: string): string {
 
 function jj(cwd: string, args: string[]): string {
   const result = spawnSync("jj", args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0)
+  if (result.status !== 0) {
     throw new Error(result.stderr || `jj ${args.join(" ")} failed`);
+  }
   return result.stdout.trim();
 }
 
@@ -78,21 +79,34 @@ async function reservePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   return port;
 }
 
 afterEach(() => {
-  if (originalDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-  if (originalPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = originalPort;
-  for (const dir of tempDirs.splice(0))
+  if (originalDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+  }
+  if (originalPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = originalPort;
+  }
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("Commits panel in a jj review session", () => {
@@ -105,8 +119,9 @@ describe("Commits panel in a jj review session", () => {
         process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
           "plannotator-jj-commits-data-"
         );
-        if (runtime === "Pi")
+        if (runtime === "Pi") {
           process.env.PLANNOTATOR_PORT = String(await reservePort());
+        }
         const { repoDir, one, two } = initJjRepo();
         const gitContext = await getVcsContext(repoDir, "jj");
         const diff = await runVcsDiff(
@@ -129,7 +144,7 @@ describe("Commits panel in a jj review session", () => {
           const rail = await fetch(`${server.url}/api/commits?limit=50`);
           expect(rail.status).toBe(200);
           const page = (await rail.json()) as {
-            commits: Array<{ sha: string; subject: string }>;
+            commits: { sha: string; subject: string }[];
             hasMore: boolean;
           };
           expect(page.commits.map((c) => c.subject)).toEqual([

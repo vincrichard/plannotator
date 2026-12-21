@@ -22,10 +22,8 @@
 import "@plannotator/review-editor/styles";
 import "@plannotator/review-editor/utils/sbatch-language";
 import "./portable.css";
-import {
-  readEmbeddedGuideSnapshot,
-  type GuideSnapshot,
-} from "@plannotator/core/guide-format";
+import { readEmbeddedGuideSnapshot } from "@plannotator/core/guide-format";
+import type { GuideSnapshot } from "@plannotator/core/guide-format";
 import { GuideSectionSkeleton, GuideViewer } from "@plannotator/guide-viewer";
 import { DiscussionMarkdown } from "@plannotator/review-editor/components/discussion-response";
 import { ModeToggle } from "@plannotator/ui/components/mode-toggle";
@@ -71,12 +69,18 @@ setStorageBackend({
   getItem: (key) =>
     local ? local.getItem(PREFIX + key) : (memory.get(key) ?? null),
   setItem: (key, value) => {
-    if (local) local.setItem(PREFIX + key, value);
-    else memory.set(key, value);
+    if (local) {
+      local.setItem(PREFIX + key, value);
+    } else {
+      memory.set(key, value);
+    }
   },
   removeItem: (key) => {
-    if (local) local.removeItem(PREFIX + key);
-    else memory.delete(key);
+    if (local) {
+      local.removeItem(PREFIX + key);
+    } else {
+      memory.delete(key);
+    }
   },
 });
 
@@ -92,7 +96,7 @@ function SourceLine({ snapshot }: { snapshot: GuideSnapshot }) {
         rel="noopener noreferrer"
         className="hover:text-foreground underline-offset-2 hover:underline"
       >
-        {s.pr.number !== undefined ? `PR #${s.pr.number}` : "Pull request"}
+        {s.pr.number === undefined ? "Pull request" : `PR #${s.pr.number}`}
         {s.pr.title ? ` — ${s.pr.title}` : ""}
       </a>
     );
@@ -105,8 +109,12 @@ function SourceLine({ snapshot }: { snapshot: GuideSnapshot }) {
   } else {
     parts.push(<span key="l">local changes</span>);
   }
-  if (s.repo) parts.push(<span key="repo"> · {s.repo}</span>);
-  if (s.branch) parts.push(<span key="branch"> · {s.branch}</span>);
+  if (s.repo) {
+    parts.push(<span key="repo"> · {s.repo}</span>);
+  }
+  if (s.branch) {
+    parts.push(<span key="branch"> · {s.branch}</span>);
+  }
   parts.push(<span key="ref"> · {snapshot.review.gitRef}</span>);
   return <>{parts}</>;
 }
@@ -185,8 +193,10 @@ function App({
 }
 
 async function boot() {
-  const rootEl = document.getElementById("root");
-  if (!rootEl) throw new Error("portable guide: #root missing");
+  const rootEl = document.querySelector("#root");
+  if (!rootEl) {
+    throw new Error("portable guide: #root missing");
+  }
 
   const page = readHostedPage(document);
   const hosted = page.hostedUrl !== null;
@@ -225,7 +235,7 @@ async function boot() {
       </ThemeProvider>
     </React.StrictMode>
   );
-  const skeleton = (palette: string | undefined) =>
+  const skeleton = (palette: string | undefined) => {
     root.render(
       shell(
         <div className="bg-background text-foreground min-h-screen">
@@ -234,6 +244,7 @@ async function boot() {
         palette
       )
     );
+  };
 
   if (encrypted && page.payloadUrl) {
     // Hosted encrypted page: the host stamped WHERE the ciphertext is; the key
@@ -244,7 +255,7 @@ async function boot() {
       location.hash
     );
     switch (loaded.kind) {
-      case "missing-key":
+      case "missing-key": {
         root.render(
           shell(
             <ErrorCard
@@ -255,7 +266,8 @@ async function boot() {
           )
         );
         return;
-      case "unavailable":
+      }
+      case "unavailable": {
         root.render(
           shell(
             <ErrorCard
@@ -266,7 +278,8 @@ async function boot() {
           )
         );
         return;
-      case "wrong-key":
+      }
+      case "wrong-key": {
         root.render(
           shell(
             <ErrorCard
@@ -277,7 +290,8 @@ async function boot() {
           )
         );
         return;
-      case "invalid":
+      }
+      case "invalid": {
         root.render(
           shell(
             <ErrorCard
@@ -288,9 +302,11 @@ async function boot() {
           )
         );
         return;
-      case "ok":
+      }
+      case "ok": {
         parsed = { ok: true, value: loaded.snapshot };
         break;
+      }
     }
   }
 
@@ -299,7 +315,7 @@ async function boot() {
       shell(
         <ErrorCard
           title="No guide found in this document"
-          detail={`Expected a <script id="plannotator-guided-review" type="application/json"> element.`}
+          detail='Expected a <script id="plannotator-guided-review" type="application/json"> element.'
         />,
         undefined
       )
@@ -330,10 +346,11 @@ async function boot() {
   document.documentElement.dataset.pgrHighlighter = workerFactory
     ? "worker"
     : "main-thread";
-  if (hosted)
+  if (hosted) {
     document.documentElement.dataset.pgrHosted = encrypted
       ? "encrypted"
       : "plain";
+  }
   root.render(
     shell(
       <App

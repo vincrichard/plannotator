@@ -45,17 +45,13 @@
  * Runtime-agnostic: node:fs / node:path only, so Pi vendors it unmodified.
  */
 
-import { appendFileSync, mkdirSync, writeFileSync } from "fs";
-import { join } from "path";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-import {
-  parseDiagramAnchor,
-  type DiagramAnchor,
-} from "@plannotator/core/diagram-anchor";
-import {
-  parseQuestionAnswer,
-  type QuestionAnswer,
-} from "@plannotator/core/question-block";
+import { parseDiagramAnchor } from "@plannotator/core/diagram-anchor";
+import type { DiagramAnchor } from "@plannotator/core/diagram-anchor";
+import { parseQuestionAnswer } from "@plannotator/core/question-block";
+import type { QuestionAnswer } from "@plannotator/core/question-block";
 
 import { getPlannotatorDataDir } from "./data-dir";
 import { extractDirName, extractRepoName, sanitizeTag } from "./project";
@@ -274,8 +270,12 @@ export interface FeedbackArchiveInput {
 export function normalizeFeedbackProject(
   project: string | null | undefined
 ): string {
-  if (!project) return "_unknown";
-  if (project === "_unknown") return project;
+  if (!project) {
+    return "_unknown";
+  }
+  if (project === "_unknown") {
+    return project;
+  }
   return sanitizeTag(project) ?? "_unknown";
 }
 
@@ -286,7 +286,9 @@ export function normalizeFeedbackProject(
  * for every local VCS provider.
  */
 export function deriveFeedbackProject(cwd: string | undefined): string {
-  if (!cwd) return "_unknown";
+  if (!cwd) {
+    return "_unknown";
+  }
   return extractDirName(cwd) ?? extractRepoName(cwd) ?? "_unknown";
 }
 
@@ -300,7 +302,7 @@ function feedbackProjectDir(project: string): string {
 
 /** Filesystem-safe ISO stamp, same convention as `saveAnnotateSubmission`. */
 function stamp(now: Date): string {
-  return now.toISOString().replace(/[:.]/g, "-");
+  return now.toISOString().replaceAll(/[:.]/g, "-");
 }
 
 function asString(value: unknown): string | undefined {
@@ -324,15 +326,23 @@ function asNumber(value: unknown): number | undefined {
  * distinguishable from what the human wrote.
  */
 function normalizeAnnotation(raw: unknown): FeedbackAnnotationRecord {
-  if (typeof raw !== "object" || raw === null) return {};
+  if (typeof raw !== "object" || raw === null) {
+    return {};
+  }
   const a = raw as Record<string, unknown>;
   const record: FeedbackAnnotationRecord = {};
   const id = asString(a.id);
-  if (id) record.id = id;
+  if (id) {
+    record.id = id;
+  }
   const type = asString(a.type);
-  if (type) record.type = type;
+  if (type) {
+    record.type = type;
+  }
   const text = asString(a.text);
-  if (text) record.text = text;
+  if (text) {
+    record.text = text;
+  }
   // A code-review comment made in a Markdown preview quotes rendered text.
   const markdownPreview =
     typeof a.markdownPreview === "object" && a.markdownPreview !== null
@@ -343,31 +353,56 @@ function normalizeAnnotation(raw: unknown): FeedbackAnnotationRecord {
     asString(a.selectedText) ??
     asString(a.tokenText) ??
     asString(markdownPreview?.originalText);
-  if (originalText) record.originalText = originalText;
+  if (originalText) {
+    record.originalText = originalText;
+  }
   const file = asString(a.filePath) ?? asString(a.file);
-  if (file) record.file = file;
+  if (file) {
+    record.file = file;
+  }
   const lineStart = asNumber(a.lineStart);
-  if (lineStart !== undefined) record.lineStart = lineStart;
+  if (lineStart !== undefined) {
+    record.lineStart = lineStart;
+  }
   const lineEnd = asNumber(a.lineEnd);
-  if (lineEnd !== undefined) record.lineEnd = lineEnd;
+  if (lineEnd !== undefined) {
+    record.lineEnd = lineEnd;
+  }
   const side = asString(a.side);
-  if (side) record.side = side;
+  if (side) {
+    record.side = side;
+  }
   const scope = asString(a.scope);
-  if (scope) record.scope = scope;
+  if (scope) {
+    record.scope = scope;
+  }
   const blockId = asString(a.blockId);
-  if (blockId) record.blockId = blockId;
+  if (blockId) {
+    record.blockId = blockId;
+  }
   const diffContext = asString(a.diffContext);
-  if (diffContext) record.diffContext = diffContext;
+  if (diffContext) {
+    record.diffContext = diffContext;
+  }
   const severity = asString(a.severity);
-  if (severity) record.severity = severity;
+  if (severity) {
+    record.severity = severity;
+  }
   const inReplyTo = asString(a.inReplyTo);
-  if (inReplyTo) record.inReplyTo = inReplyTo;
+  if (inReplyTo) {
+    record.inReplyTo = inReplyTo;
+  }
   const source = asString(a.source);
-  if (source) record.source = source;
+  if (source) {
+    record.source = source;
+  }
   const author = asString(a.author);
-  if (author) record.author = author;
-  if (Array.isArray(a.images) && a.images.length > 0)
+  if (author) {
+    record.author = author;
+  }
+  if (Array.isArray(a.images) && a.images.length > 0) {
     record.images = a.images.length;
+  }
   const anchor =
     typeof a.htmlAnchor === "object" && a.htmlAnchor !== null
       ? (a.htmlAnchor as Record<string, unknown>)
@@ -377,27 +412,45 @@ function normalizeAnnotation(raw: unknown): FeedbackAnnotationRecord {
       ? (a.elementContext as Record<string, unknown>)
       : undefined;
   const elementTag = asString(context?.tag) ?? asString(anchor?.tagName);
-  if (elementTag) record.elementTag = elementTag;
+  if (elementTag) {
+    record.elementTag = elementTag;
+  }
   const elementSelector = asString(anchor?.selector);
-  if (elementSelector) record.elementSelector = elementSelector;
+  if (elementSelector) {
+    record.elementSelector = elementSelector;
+  }
   const elementPath = asString(context?.path);
-  if (elementPath) record.elementPath = elementPath;
+  if (elementPath) {
+    record.elementPath = elementPath;
+  }
   const elementRole = asString(context?.role);
-  if (elementRole) record.elementRole = elementRole;
+  if (elementRole) {
+    record.elementRole = elementRole;
+  }
   const elementName = asString(context?.name);
-  if (elementName) record.elementName = elementName;
+  if (elementName) {
+    record.elementName = elementName;
+  }
   const pageUrl = asString(a.pageUrl);
-  if (pageUrl) record.pageUrl = pageUrl;
+  if (pageUrl) {
+    record.pageUrl = pageUrl;
+  }
   const documentPath = asString(a.documentPath);
-  if (documentPath) record.documentPath = documentPath;
+  if (documentPath) {
+    record.documentPath = documentPath;
+  }
   const diagramAnchor =
     a.diagramAnchor === undefined ? null : parseDiagramAnchor(a.diagramAnchor);
-  if (diagramAnchor !== null) record.diagramAnchor = diagramAnchor;
+  if (diagramAnchor !== null) {
+    record.diagramAnchor = diagramAnchor;
+  }
   const questionAnswer =
     a.questionAnswer === undefined
       ? null
       : parseQuestionAnswer(a.questionAnswer);
-  if (questionAnswer !== null) record.questionAnswer = questionAnswer;
+  if (questionAnswer !== null) {
+    record.questionAnswer = questionAnswer;
+  }
   return record;
 }
 
@@ -425,10 +478,16 @@ export function renderFeedbackRecordMarkdown(record: FeedbackRecord): string {
   lines.push(`- Surface: ${record.surface}`);
   lines.push(`- Decision: ${record.decision}`);
   lines.push(`- Project: ${record.project}`);
-  if (record.origin) lines.push(`- Origin: ${record.origin}`);
-  const target = record.target;
-  if (target?.filePath) lines.push(`- File: ${target.filePath}`);
-  if (target?.url) lines.push(`- URL: ${target.url}`);
+  if (record.origin) {
+    lines.push(`- Origin: ${record.origin}`);
+  }
+  const { target } = record;
+  if (target?.filePath) {
+    lines.push(`- File: ${target.filePath}`);
+  }
+  if (target?.url) {
+    lines.push(`- URL: ${target.url}`);
+  }
   for (const document of target?.documents ?? []) {
     lines.push(
       `- File: ${document.path} (${document.annotationCount} ${document.annotationCount === 1 ? "comment" : "comments"})`
@@ -439,8 +498,9 @@ export function renderFeedbackRecordMarkdown(record: FeedbackRecord): string {
       `- Plan: ${target.slug}${target.planVersion ? ` (version ${target.planVersion})` : ""}`
     );
   }
-  if (target?.planVersionFile)
+  if (target?.planVersionFile) {
     lines.push(`- Plan version file: ${target.planVersionFile}`);
+  }
   const review = target?.review;
   if (review) {
     const bits = [
@@ -450,12 +510,17 @@ export function renderFeedbackRecordMarkdown(record: FeedbackRecord): string {
     ]
       .filter(Boolean)
       .join(", ");
-    if (bits) lines.push(`- Diff: ${bits}`);
-    if (review.cwd) lines.push(`- Repository: ${review.cwd}`);
-    if (review.pr)
+    if (bits) {
+      lines.push(`- Diff: ${bits}`);
+    }
+    if (review.cwd) {
+      lines.push(`- Repository: ${review.cwd}`);
+    }
+    if (review.pr) {
       lines.push(
         `- Pull request: ${review.pr.provider} ${review.pr.repo}#${review.pr.number}`
       );
+    }
   }
   lines.push(
     `- Annotations: ${record.counts.annotations}${record.counts.external > 0 ? ` (${record.counts.external} external)` : ""}`
@@ -537,15 +602,18 @@ export function appendFeedbackRecord(
             flag: "wx",
           });
           break;
-        } catch (err) {
-          if ((err as NodeJS.ErrnoException)?.code !== "EEXIST") throw err;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") {
+            throw error;
+          }
           // Exhausting the counter is not an ordinary collision: the stamp is
           // per-millisecond, so 100 taken names in one millisecond means a
           // stopped clock or a runaway writer. Say so, or the outer catch logs
           // a bare EEXIST that reads like a transient disk problem.
           if (n > 100) {
             throw new Error(
-              `sidecar name collision exceeded 100 attempts for ${base}.md (clock stuck or runaway writer)`
+              `sidecar name collision exceeded 100 attempts for ${base}.md (clock stuck or runaway writer)`,
+              { cause: error }
             );
           }
           name = `${base}-${n}.md`;
@@ -597,11 +665,18 @@ export function parseFeedbackIndex(contents: string): FeedbackRecord[] {
   const records: FeedbackRecord[] = [];
   for (const line of contents.split("\n")) {
     const trimmed = line.trim();
-    if (!trimmed) continue;
+    if (!trimmed) {
+      continue;
+    }
     try {
       const parsed = JSON.parse(trimmed) as FeedbackRecord;
-      if (parsed && typeof parsed === "object" && typeof parsed.v === "number")
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        typeof parsed.v === "number"
+      ) {
         records.push(parsed);
+      }
     } catch {
       // Torn last line from a concurrent append — skip it, keep the rest.
     }
@@ -619,11 +694,15 @@ export function parseFeedbackIndex(contents: string): FeedbackRecord[] {
  * do not put /dev/null there), so the b side alone is one entry per file.
  */
 export function countChangedFiles(patch: string | null | undefined): number {
-  if (!patch) return 0;
+  if (!patch) {
+    return 0;
+  }
   const files = new Set<string>();
   const re = /^diff --git a\/(.+?) b\/(.+)$/gm;
   let match: RegExpExecArray | null;
-  while ((match = re.exec(patch)) !== null) files.add(match[2]);
+  while ((match = re.exec(patch)) !== null) {
+    files.add(match[2]);
+  }
   return files.size;
 }
 

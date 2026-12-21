@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { normalizeSource } from "../../../../tests/helpers/source-text";
@@ -23,24 +24,32 @@ let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () => root?.render(ui));
+  await act(async () => {
+    root?.render(ui);
+  });
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe("shared mobile control foundation", () => {
   test("keeps target expansion and press feedback inside the compact touch shell", () => {
     const theme = readFileSync(
       resolve(import.meta.dir, "../../theme.css"),
-      "utf8"
+      "utf-8"
     );
 
     expect(theme).toContain("--pn-touch-target: 2.75rem");

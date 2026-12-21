@@ -39,16 +39,16 @@ type ServiceFactory = (config: ServiceConfig) => Service;
 const DEFAULT_CONFIGS: Record<string, Partial<ServiceConfig>> = {
   database: { timeout: 5000, retries: 3, priority: 1 },
   cache: { timeout: 2000, retries: 1, priority: 2 },
-  queue: { timeout: 10000, retries: 5, priority: 3 },
+  queue: { timeout: 10_000, retries: 5, priority: 3 },
   search: { timeout: 3000, retries: 2, priority: 4 },
-  email: { timeout: 15000, retries: 3, priority: 5 },
+  email: { timeout: 15_000, retries: 3, priority: 5 },
   storage: { timeout: 8000, retries: 2, priority: 4 },
   metrics: { timeout: 1000, retries: 0, priority: 10 },
 };
 
 export class ServiceRegistry {
-  private services: Map<string, Service> = new Map();
-  private factories: Map<string, ServiceFactory> = new Map();
+  private readonly services = new Map<string, Service>();
+  private readonly factories = new Map<string, ServiceFactory>();
   private startOrder: string[] = [];
   private isShuttingDown = false;
 
@@ -68,7 +68,9 @@ export class ServiceRegistry {
    */
   async getService(name: string): Promise<Service> {
     const existing = this.services.get(name);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
 
     const factory = this.factories.get(name);
     if (!factory) {
@@ -96,7 +98,7 @@ export class ServiceRegistry {
    * Lower priority numbers start first (database before cache before app).
    */
   async startAll(): Promise<void> {
-    const sorted = Array.from(this.services.entries()).sort(
+    const sorted = [...this.services.entries()].sort(
       ([, a], [, b]) => a.config.priority - b.config.priority
     );
 
@@ -116,11 +118,11 @@ export class ServiceRegistry {
         console.log(
           `Started: ${name} (v${service.config.version}) [${elapsed}ms]`
         );
-      } catch (err) {
-        console.error(`Failed to start ${name}:`, err);
+      } catch (error) {
+        console.error(`Failed to start ${name}:`, error);
         // Stop already-started services before re-throwing
         await this.stopAll();
-        throw err;
+        throw error;
       }
     }
   }
@@ -130,7 +132,9 @@ export class ServiceRegistry {
    * Ensures graceful shutdown with proper resource cleanup.
    */
   async stopAll(): Promise<void> {
-    if (this.isShuttingDown) return;
+    if (this.isShuttingDown) {
+      return;
+    }
     this.isShuttingDown = true;
 
     console.log("Shutting down services...");
@@ -138,13 +142,15 @@ export class ServiceRegistry {
 
     for (const name of reversed) {
       const service = this.services.get(name);
-      if (!service) continue;
+      if (!service) {
+        continue;
+      }
 
       try {
         await service.stop();
         console.log(`Stopped: ${name}`);
-      } catch (err) {
-        console.error(`Error stopping ${name}:`, err);
+      } catch (error) {
+        console.error(`Error stopping ${name}:`, error);
       }
     }
 
@@ -159,7 +165,7 @@ export class ServiceRegistry {
    */
   async healthCheckAll(): Promise<Map<string, ServiceHealth>> {
     const results = new Map<string, ServiceHealth>();
-    const entries = Array.from(this.services.entries());
+    const entries = [...this.services.entries()];
 
     const checks = await Promise.allSettled(
       entries.map(async ([name, service]) => {
@@ -195,12 +201,12 @@ export class ServiceRegistry {
   /**
    * List all registered service names and their current status.
    */
-  listServices(): Array<{
+  listServices(): {
     name: string;
     running: boolean;
     health?: ServiceHealth;
-  }> {
-    return Array.from(this.factories.keys()).map((name) => {
+  }[] {
+    return [...this.factories.keys()].map((name) => {
       const service = this.services.get(name);
       return {
         name,

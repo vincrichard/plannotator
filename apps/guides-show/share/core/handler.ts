@@ -22,16 +22,18 @@ import {
   createGuideShellHtml,
   escapeHtmlText,
   parseGuideSnapshotJson,
-  type GuideSnapshotV1,
-  type GuideViewerAssets,
+} from "@plannotator/core/guide-format";
+import type {
+  GuideSnapshotV1,
+  GuideViewerAssets,
 } from "@plannotator/core/guide-format";
 
-import {
-  isStoredGuideExpired,
-  type GuideStore,
-  type SharedGuideMode,
-  type StoredGuideMeta,
-  type StoredGuideViewerPin,
+import { isStoredGuideExpired } from "./storage";
+import type {
+  GuideStore,
+  SharedGuideMode,
+  StoredGuideMeta,
+  StoredGuideViewerPin,
 } from "./storage";
 
 /** Cap on the stored body (the ciphertext or the snapshot JSON). The downloadable file has no cap; the host must. */
@@ -89,10 +91,13 @@ export async function handleGuideShareRequest(
   const url = new URL(req.url);
   const path = url.pathname;
   try {
-    if (path === "/api/g" || path.startsWith("/api/g/"))
+    if (path === "/api/g" || path.startsWith("/api/g/")) {
       return await handleApi(req, url, ctx);
-    const page = path.match(/^\/g\/([^/]+)$/);
-    if (page) return await handlePage(req, url, page[1], ctx);
+    }
+    const page = /^\/g\/([^/]+)$/.exec(path);
+    if (page) {
+      return await handlePage(req, url, page[1], ctx);
+    }
     return notFoundPage(url);
   } catch (error) {
     // A store that throws (R2 outage, disk full) is a host failure, never a
@@ -102,11 +107,12 @@ export async function handleGuideShareRequest(
       `guides.show: ${req.method} ${path} failed`,
       error
     );
-    if (path.startsWith("/api/"))
+    if (path.startsWith("/api/")) {
       return json({ error: "internal error" }, 500, {
         ...CORS_HEADERS,
         "Cache-Control": "no-store",
       });
+    }
     return htmlPage(
       errorPage(
         url,
@@ -135,22 +141,30 @@ async function handleApi(
   url: URL,
   ctx: GuideShareContext
 ): Promise<Response> {
-  if (req.method === "OPTIONS")
+  if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
   const path = url.pathname;
   if (path === "/api/g") {
-    if (req.method === "POST") return handleCreate(req, url, ctx);
+    if (req.method === "POST") {
+      return await handleCreate(req, url, ctx);
+    }
     return json({ error: "method not allowed" }, 405, {
       ...CORS_HEADERS,
       Allow: "POST, OPTIONS",
     });
   }
-  const match = path.match(/^\/api\/g\/([^/]+)$/);
-  if (!match) return json({ error: "not found" }, 404, CORS_HEADERS);
+  const match = /^\/api\/g\/([^/]+)$/.exec(path);
+  if (!match) {
+    return json({ error: "not found" }, 404, CORS_HEADERS);
+  }
   const id = match[1];
-  if (req.method === "GET" || req.method === "HEAD")
-    return handleBody(req, id, ctx);
-  if (req.method === "DELETE") return handleDelete(req, id, ctx);
+  if (req.method === "GET" || req.method === "HEAD") {
+    return await handleBody(req, id, ctx);
+  }
+  if (req.method === "DELETE") {
+    return await handleDelete(req, id, ctx);
+  }
   return json({ error: "method not allowed" }, 405, {
     ...CORS_HEADERS,
     Allow: "GET, HEAD, DELETE, OPTIONS",
@@ -182,34 +196,42 @@ async function handleCreate(
   let body: CreateBody;
   try {
     const parsed: unknown = await req.json();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return bad("body must be a JSON object");
-    body = parsed as CreateBody;
+    }
+    body = parsed;
   } catch {
     return bad("body must be valid JSON");
   }
-  if (body.mode !== "encrypted" && body.mode !== "plain")
+  if (body.mode !== "encrypted" && body.mode !== "plain") {
     return bad('mode must be "encrypted" or "plain"');
+  }
   const mode: SharedGuideMode = body.mode;
-  if (typeof body.data !== "string" || body.data.length === 0)
+  if (typeof body.data !== "string" || body.data.length === 0) {
     return bad("data must be a non-empty string");
-  const data = body.data;
+  }
+  const { data } = body;
   const bytes = new TextEncoder().encode(data).byteLength;
-  if (bytes > MAX_SHARED_GUIDE_BYTES)
+  if (bytes > MAX_SHARED_GUIDE_BYTES) {
     return json(
       { error: "too large", maxBytes: MAX_SHARED_GUIDE_BYTES },
       413,
       CORS_HEADERS
     );
+  }
 
   const ttl = parseTtl(body.ttlSeconds);
-  if (!ttl.ok) return bad(ttl.error);
+  if (!ttl.ok) {
+    return bad(ttl.error);
+  }
   const viewer = parseViewerPin(body.viewer);
-  if (!viewer.ok) return bad(viewer.error);
+  if (!viewer.ok) {
+    return bad(viewer.error);
+  }
 
   if (mode === "plain") {
     const parsed = parseGuideSnapshotJson(data);
-    if (!parsed.ok)
+    if (!parsed.ok) {
       return json(
         {
           error: "invalid snapshot",
@@ -219,6 +241,7 @@ async function handleCreate(
         400,
         CORS_HEADERS
       );
+    }
   } else if (!BASE64URL_PATTERN.test(data)) {
     return bad("encrypted data must be base64url");
   }
@@ -257,11 +280,12 @@ async function handleBody(
   ctx: GuideShareContext
 ): Promise<Response> {
   const found = await lookup(id, ctx);
-  if (!found)
+  if (!found) {
     return json({ error: "not found" }, 404, {
       ...CORS_HEADERS,
       "Cache-Control": "no-store",
     });
+  }
   const headers = {
     ...CORS_HEADERS,
     "Content-Type":
@@ -285,11 +309,16 @@ async function handleDelete(
 ): Promise<Response> {
   const token = bearerToken(req);
   const noStore = { ...CORS_HEADERS, "Cache-Control": "no-store" };
-  if (!token) return json({ error: "missing delete token" }, 401, noStore);
+  if (!token) {
+    return json({ error: "missing delete token" }, 401, noStore);
+  }
   const found = await lookup(id, ctx);
-  if (!found) return json({ error: "not found" }, 404, noStore);
-  if (!constantTimeEqual(await sha256Hex(token), found.meta.deleteTokenHash))
+  if (!found) {
+    return json({ error: "not found" }, 404, noStore);
+  }
+  if (!constantTimeEqual(await sha256Hex(token), found.meta.deleteTokenHash)) {
     return json({ error: "invalid delete token" }, 401, noStore);
+  }
   await ctx.store.delete(id);
   return new Response(null, { status: 204, headers: noStore });
 }
@@ -311,7 +340,9 @@ async function handlePage(
     });
   }
   const found = await lookup(id, ctx);
-  if (!found) return notFoundPage(url, req.method === "HEAD");
+  if (!found) {
+    return notFoundPage(url, req.method === "HEAD");
+  }
   const viewer = viewerAssetsFor(url, found.meta.viewer ?? ctx.viewerManifest);
   const hosted = { url: hostedUrl(url, id) };
   let html: string;
@@ -369,17 +400,22 @@ async function lookup(
   id: string,
   ctx: GuideShareContext
 ): Promise<{ body: string; meta: StoredGuideMeta } | null> {
-  if (!ID_PATTERN.test(id)) return null;
+  if (!ID_PATTERN.test(id)) {
+    return null;
+  }
   const found = await ctx.store.get(id);
-  if (!found) return null;
+  if (!found) {
+    return null;
+  }
   // Stores may drop expired guides lazily; the handler never serves one either way.
   if (
     isStoredGuideExpired(
       found.meta,
       (ctx.now ?? (() => new Date()))().getTime()
     )
-  )
+  ) {
     return null;
+  }
   return found;
 }
 
@@ -390,19 +426,22 @@ async function lookup(
 type Validated<T> = { ok: true; value: T } | { ok: false; error: string };
 
 function parseTtl(input: unknown): Validated<number | undefined> {
-  if (input === undefined || input === null)
+  if (input === undefined || input === null) {
     return { ok: true, value: undefined };
-  if (typeof input !== "number" || !Number.isFinite(input) || input < 1)
+  }
+  if (typeof input !== "number" || !Number.isFinite(input) || input < 1) {
     return {
       ok: false,
       error: "ttlSeconds must be a positive number of seconds",
     };
+  }
   const seconds = Math.floor(input);
-  if (seconds > MAX_SHARED_GUIDE_TTL_SECONDS)
+  if (seconds > MAX_SHARED_GUIDE_TTL_SECONDS) {
     return {
       ok: false,
       error: `ttlSeconds must be at most ${MAX_SHARED_GUIDE_TTL_SECONDS}`,
     };
+  }
   return { ok: true, value: seconds };
 }
 
@@ -420,34 +459,43 @@ function isViewerPath(value: unknown): value is string {
 function parseViewerPin(
   input: unknown
 ): Validated<StoredGuideViewerPin | undefined> {
-  if (input === undefined || input === null)
+  if (input === undefined || input === null) {
     return { ok: true, value: undefined };
+  }
   const invalid = {
     ok: false as const,
     error:
       "viewer must be { js, css, jsIntegrity?, cssIntegrity?, langs? } with paths relative to /v1/",
   };
-  if (!input || typeof input !== "object" || Array.isArray(input))
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
     return invalid;
+  }
   const v = input as Record<string, unknown>;
-  if (!isViewerPath(v.js) || !isViewerPath(v.css)) return invalid;
+  if (!isViewerPath(v.js) || !isViewerPath(v.css)) {
+    return invalid;
+  }
   const pin: StoredGuideViewerPin = { js: v.js, css: v.css };
   for (const key of ["jsIntegrity", "cssIntegrity"] as const) {
     const value = v[key];
-    if (value === undefined) continue;
-    if (typeof value !== "string" || !INTEGRITY_PATTERN.test(value))
+    if (value === undefined) {
+      continue;
+    }
+    if (typeof value !== "string" || !INTEGRITY_PATTERN.test(value)) {
       return invalid;
+    }
     pin[key] = value;
   }
   if (v.langs !== undefined) {
-    if (!v.langs || typeof v.langs !== "object" || Array.isArray(v.langs))
+    if (!v.langs || typeof v.langs !== "object" || Array.isArray(v.langs)) {
       return invalid;
+    }
     const langs: Record<string, string> = {};
     for (const [lang, path] of Object.entries(
       v.langs as Record<string, unknown>
     )) {
-      if (!/^[A-Za-z0-9._+-]{1,64}$/.test(lang) || !isViewerPath(path))
+      if (!/^[A-Za-z0-9._+-]{1,64}$/.test(lang) || !isViewerPath(path)) {
         return invalid;
+      }
       langs[lang] = path;
     }
     pin.langs = langs;
@@ -457,8 +505,10 @@ function parseViewerPin(
 
 function bearerToken(req: Request): string | null {
   const header = req.headers.get("Authorization");
-  if (!header) return null;
-  const match = header.match(/^Bearer\s+(\S+)\s*$/i);
+  if (!header) {
+    return null;
+  }
+  const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
   return match ? match[1] : null;
 }
 
@@ -485,17 +535,23 @@ export async function sha256Hex(text: string): Promise<string> {
 
 function bytesToBase64url(bytes: Uint8Array): string {
   let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
+  for (const b of bytes) {
+    binary += String.fromCharCode(b);
+  }
   return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
 
 function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
+  if (a.length !== b.length) {
+    return false;
+  }
   let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
   return diff === 0;
 }
 

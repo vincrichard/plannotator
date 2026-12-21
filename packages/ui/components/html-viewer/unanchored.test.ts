@@ -7,7 +7,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { AnnotationType, type Annotation } from "../../types";
+import { AnnotationType } from "../../types";
+import type { Annotation } from "../../types";
 import { isTextlessPageAnnotation, mergeUnanchoredIds } from "./unanchored";
 
 function row(id: string, overrides: Partial<Annotation> = {}): Annotation {

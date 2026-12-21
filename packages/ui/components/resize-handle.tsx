@@ -89,10 +89,18 @@ export const ResizeHandle: React.FC<Props> = ({
         onDoubleClick={onDoubleClick}
         onPointerMove={
           tooltip != null && !isDragging
-            ? (e) => setTip({ x: e.clientX, y: e.clientY })
+            ? (e) => {
+                setTip({ x: e.clientX, y: e.clientY });
+              }
             : undefined
         }
-        onPointerLeave={tooltip != null ? () => setTip(null) : undefined}
+        onPointerLeave={
+          tooltip == null
+            ? undefined
+            : () => {
+                setTip(null);
+              }
+        }
       />
       {/* Cursor-following hint. pointer-events-none so it never blocks the drag;
           portaled to body so the zero-width parent doesn't clip it. */}
@@ -118,7 +126,9 @@ export const ResizeHandle: React.FC<Props> = ({
       {onCollapse && !isDragging && (
         <button
           type="button"
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+          }}
           onClick={(e) => {
             e.stopPropagation();
             onCollapse();

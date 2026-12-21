@@ -61,7 +61,9 @@ export const QuestionProgressChip: React.FC<QuestionProgressChipProps> = ({
   onJump,
   className,
 }) => {
-  if (total <= 0) return null;
+  if (total <= 0) {
+    return null;
+  }
   const label = `${done} of ${total} question${total === 1 ? "" : "s"} answered.${hasOpen ? " Go to next unanswered." : ""}`;
   return (
     <button

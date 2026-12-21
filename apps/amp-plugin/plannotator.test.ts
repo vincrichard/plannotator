@@ -123,7 +123,7 @@ describe("Amp Plannotator plugin helpers", () => {
             workspaceRoot: pathToFileURL(currentWorkspace).href,
           }),
         ].join("\n"),
-        "utf8"
+        "utf-8"
       );
 
       expect(resolveAmpWorkspaceRoot({ logPath, parentPid: 456 })).toBe(
@@ -154,7 +154,7 @@ describe("Amp Plannotator plugin helpers", () => {
           pid: process.ppid,
           workspaceRoot: pathToFileURL(workspace).href,
         }),
-        "utf8"
+        "utf-8"
       );
 
       const cwd = await resolveCwd(commandContextWithCwd(pluginCwd));
@@ -326,7 +326,7 @@ describe("Amp Plannotator registered commands", () => {
             },
           ]);
           expect(delivered.notifications).toEqual([]);
-          const content = delivered.appended[0].content;
+          const { content } = delivered.appended[0];
           if (command === "plannotator-annotate") {
             expect(content).toContain("docs/plan.md");
           } else {
@@ -528,7 +528,7 @@ interface CommandHarness {
     stdout: string,
     options?: { input?: string; stderr?: string; status?: number }
   ) => Promise<{
-    appended: Array<{ type: string; content: string }>;
+    appended: { type: string; content: string }[];
     notifications: string[];
   }>;
 }
@@ -587,7 +587,7 @@ process.exit(result.status ?? 0);
       ) {
         commands.set(name, handler);
       },
-    } as unknown as PluginAPI);
+    });
 
     await run({
       configPath: join(dataDir, "config.json"),
@@ -600,7 +600,7 @@ process.exit(result.status ?? 0);
             status: options.status,
           })
         );
-        const appended: Array<{ type: string; content: string }> = [];
+        const appended: { type: string; content: string }[] = [];
         const notifications: string[] = [];
         const ctx = {
           ui: {
@@ -623,17 +623,22 @@ process.exit(result.status ?? 0);
           },
         } as unknown as PluginCommandContext;
         const handler = commands.get(command);
-        if (!handler) throw new Error(`Command was not registered: ${command}`);
+        if (!handler) {
+          throw new Error(`Command was not registered: ${command}`);
+        }
         await handler(ctx);
         return { appended, notifications };
       },
     });
   } finally {
     for (const key of Object.keys(process.env)) {
-      if (!(key in originalEnv)) delete process.env[key];
+      if (!(key in originalEnv)) {
+        delete process.env[key];
+      }
     }
-    for (const [key, value] of Object.entries(originalEnv))
+    for (const [key, value] of Object.entries(originalEnv)) {
       restoreEnv(key, value);
+    }
     rmSync(root, { recursive: true, force: true });
   }
 }

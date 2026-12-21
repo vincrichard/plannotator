@@ -6,27 +6,30 @@ import {
   claimUpdateToast,
   describeUpdateToast,
   requestUpdateNow,
-  type UpdateAdvert,
 } from "../utils/update-notice";
+import type { UpdateAdvert } from "../utils/update-notice";
 
 /** First look after the page settles: past the first-run announcements' own 4 s window. */
-export const UPDATE_TOAST_DELAY_MS = 5_000;
+export const UPDATE_TOAST_DELAY_MS = 5000;
 /** While something blocks it (a first-run dialog, a focused composer), look again this often. */
-const RETRY_MS = 5_000;
+const RETRY_MS = 5000;
 /** Give up for this load after this long; the next load (or the menu) says it. */
 const GIVE_UP_MS = 120_000;
 
 function isTypingSomewhere(): boolean {
-  const el = typeof document !== "undefined" ? document.activeElement : null;
-  if (!el || el === document.body) return false;
+  const el = typeof document === "undefined" ? null : document.activeElement;
+  if (!el || el === document.body) {
+    return false;
+  }
   const tag = el.tagName;
   if (
     tag === "TEXTAREA" ||
     tag === "INPUT" ||
     tag === "SELECT" ||
     (el as HTMLElement).isContentEditable
-  )
+  ) {
     return true;
+  }
   // An open dialog owns the screen; the toast waits for it.
   return !!el.closest('[role="dialog"], dialog[open]');
 }
@@ -58,16 +61,21 @@ export function useUpdateToast(input: {
   const { advert, autoUpdateActive, suppressed, position } = input;
 
   useEffect(() => {
-    if (!advert || autoUpdateActive || suppressed || shown.current) return;
+    if (!advert || autoUpdateActive || suppressed || shown.current) {
+      return;
+    }
     const started = Date.now();
     let timer: ReturnType<typeof setTimeout>;
     const attempt = () => {
       if (blockedRef.current || isTypingSomewhere()) {
-        if (Date.now() - started < GIVE_UP_MS)
+        if (Date.now() - started < GIVE_UP_MS) {
           timer = setTimeout(attempt, RETRY_MS);
+        }
         return;
       }
-      if (!claimUpdateToast(advert.version, Date.now())) return;
+      if (!claimUpdateToast(advert.version, Date.now())) {
+        return;
+      }
       shown.current = true;
       const { title, description, primary } = describeUpdateToast(advert);
       toast(title, {
@@ -86,17 +94,17 @@ export function useUpdateToast(input: {
                 label: "Update",
                 onClick: () => {
                   void requestUpdateNow().then((result) => {
-                    if (!("error" in result)) {
-                      toast(`Updating to ${result.version}…`, {
-                        description:
-                          "The install script runs in the background. This review keeps working.",
-                        duration: 8_000,
-                        ...(position && { position }),
-                      });
-                    } else {
+                    if ("error" in result) {
                       toast("The update didn't start", {
                         description: result.error,
                         duration: 10_000,
+                        ...(position && { position }),
+                      });
+                    } else {
+                      toast(`Updating to ${result.version}…`, {
+                        description:
+                          "The install script runs in the background. This review keeps working.",
+                        duration: 8000,
                         ...(position && { position }),
                       });
                     }
@@ -107,12 +115,13 @@ export function useUpdateToast(input: {
                 label: "Copy command",
                 onClick: () => {
                   void copyTextToClipboard(advert.command).then((copied) => {
-                    if (copied)
+                    if (copied) {
                       toast("Command copied", {
                         description: advert.command,
-                        duration: 4_000,
+                        duration: 4000,
                         ...(position && { position }),
                       });
+                    }
                   });
                 },
               },
@@ -123,6 +132,8 @@ export function useUpdateToast(input: {
       });
     };
     timer = setTimeout(attempt, UPDATE_TOAST_DELAY_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [advert, autoUpdateActive, suppressed, position]);
 }

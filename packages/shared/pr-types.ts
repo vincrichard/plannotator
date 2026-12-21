@@ -207,7 +207,7 @@ export interface PRContext {
   body: string;
   state: string;
   isDraft: boolean;
-  labels: Array<{ name: string; color: string }>;
+  labels: { name: string; color: string }[];
   reviewDecision: string;
   mergeable: string;
   mergeStateStatus: string;
@@ -260,9 +260,13 @@ export interface PRReviewFileLevelComment {
 export function parseFileLevelComments(
   value: unknown
 ): PRReviewFileLevelComment[] {
-  if (!Array.isArray(value)) return [];
+  if (!Array.isArray(value)) {
+    return [];
+  }
   return value.flatMap((item): PRReviewFileLevelComment[] => {
-    if (typeof item !== "object" || item === null) return [];
+    if (typeof item !== "object" || item === null) {
+      return [];
+    }
     const { path, body } = item as Record<string, unknown>;
     return typeof path === "string" &&
       path.length > 0 &&
@@ -498,8 +502,12 @@ export function getMRNumberLabel(m: PRRef | PRMetadata): string {
 
 /** "owner/repo", "group/project" or "workspace/repo" */
 export function getDisplayRepo(m: PRRef | PRMetadata): string {
-  if (m.platform === "github") return `${m.owner}/${m.repo}`;
-  if (m.platform === "bitbucket") return `${m.workspace}/${m.repo}`;
+  if (m.platform === "github") {
+    return `${m.owner}/${m.repo}`;
+  }
+  if (m.platform === "bitbucket") {
+    return `${m.workspace}/${m.repo}`;
+  }
   return m.projectPath;
 }
 
@@ -532,7 +540,9 @@ export function prRefFromMetadata(m: PRMetadata): PRRef {
 }
 
 export function isSameProject(a: PRRef, b: PRRef): boolean {
-  if (a.platform !== b.platform) return false;
+  if (a.platform !== b.platform) {
+    return false;
+  }
   if (a.platform === "github" && b.platform === "github") {
     return a.host === b.host && a.owner === b.owner && a.repo === b.repo;
   }
@@ -570,10 +580,12 @@ export function getPRHeadFetchSpec(m: PRMetadata): {
   remote: string | null;
   ref: string;
 } {
-  if (m.platform === "github")
+  if (m.platform === "github") {
     return { remote: null, ref: `refs/pull/${m.number}/head` };
-  if (m.platform === "gitlab")
+  }
+  if (m.platform === "gitlab") {
     return { remote: null, ref: `refs/merge-requests/${m.iid}/head` };
+  }
   if (m.headBranch.startsWith("-") || m.headBranch.includes("..")) {
     throw new Error(`Invalid source branch: ${m.headBranch}`);
   }
@@ -650,10 +662,12 @@ export type PRFileBytesResult =
 
 /** Decode a platform API base64 payload (GitHub wraps it at 60 columns). */
 export function decodeBase64Bytes(value: string): Uint8Array {
-  const clean = value.replace(/\s+/g, "");
+  const clean = value.replaceAll(/\s+/g, "");
   const binary = atob(clean);
   const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
   return bytes;
 }
 
@@ -690,39 +704,42 @@ export function encodeApiFilePath(filePath: string): string {
  * and API, and is not supported).
  */
 export function parsePRUrl(url: string): PRRef | null {
-  if (!url) return null;
+  if (!url) {
+    return null;
+  }
 
   // Bitbucket Cloud: https://bitbucket.org/{workspace}/{repo}/pull-requests/{id}[/...]
-  const bbMatch = url.match(
-    /^https?:\/\/(?:www\.)?bitbucket\.org\/([^/?#]+)\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/i
-  );
+  const bbMatch =
+    /^https?:\/\/(?:www\.)?bitbucket\.org\/([^/?#]+)\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/i.exec(
+      url
+    );
   if (bbMatch) {
     return {
       platform: "bitbucket",
       host: "bitbucket.org",
       workspace: bbMatch[1],
       repo: bbMatch[2],
-      number: parseInt(bbMatch[3], 10),
+      number: Number.parseInt(bbMatch[3], 10),
     };
   }
 
   // GitLab: https://{host}/{projectPath}/-/merge_requests/{iid}[/...]
   // Checked first — `/-/merge_requests/` is the most specific pattern.
-  const glMatch = url.match(
-    /^https?:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/
+  const glMatch = /^https?:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/.exec(
+    url
   );
   if (glMatch) {
     return {
       platform: "gitlab",
       host: glMatch[1],
       projectPath: glMatch[2],
-      iid: parseInt(glMatch[3], 10),
+      iid: Number.parseInt(glMatch[3], 10),
     };
   }
 
   // GitHub (including GHE): https://{host}/{owner}/{repo}/pull/{number}[/...]
-  const ghMatch = url.match(
-    /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/
+  const ghMatch = /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(
+    url
   );
   if (ghMatch) {
     return {
@@ -730,7 +747,7 @@ export function parsePRUrl(url: string): PRRef | null {
       host: ghMatch[1],
       owner: ghMatch[2],
       repo: ghMatch[3],
-      number: parseInt(ghMatch[4], 10),
+      number: Number.parseInt(ghMatch[4], 10),
     };
   }
 

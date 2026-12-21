@@ -54,9 +54,11 @@ import {
   parseInboxBridgeCommands,
   parseInboxRegistry,
   parseInboxToolList,
-  type InboxRegistryView,
-  type InboxReplyCommand,
-  type InboxToolInfo,
+} from "./inbox-contract";
+import type {
+  InboxRegistryView,
+  InboxReplyCommand,
+  InboxToolInfo,
 } from "./inbox-contract";
 import { INBOX_DEFAULT_TOOLS } from "./inbox-default-tools";
 import { privateDirArgv } from "./launch";
@@ -77,9 +79,10 @@ export const INBOX_REMINDER_BLOCK = "plannotatorInbox";
 export function withInboxReminder<T extends { name: string; text: string }>(
   blocks: readonly T[],
   toolName: string
-): Array<T | { name: string; text: string }> {
-  if (blocks.some((block) => block?.name === INBOX_REMINDER_BLOCK))
+): (T | { name: string; text: string })[] {
+  if (blocks.some((block) => block?.name === INBOX_REMINDER_BLOCK)) {
     return [...blocks];
+  }
   return [
     ...blocks,
     { name: INBOX_REMINDER_BLOCK, text: inboxReminderText(toolName) },
@@ -92,7 +95,7 @@ export const STORE_INBOX_TOOLS = "inboxTools";
 /** Poll wait we ask for: under the server's 25 s hold and `$.http.fetch`'s 30 s. */
 export const INBOX_POLL_WAIT_MS = 20_000;
 /** After a failed poll: 5 s, doubling to 60 s while the Inbox stays away, never giving up. */
-export const INBOX_RETRY_MS = { first: 5_000, max: 60_000 } as const;
+export const INBOX_RETRY_MS = { first: 5000, max: 60_000 } as const;
 /**
  * wait_for_reply's longest hold through this tool: `$.http.fetch` gives up at
  * 30 s, so the call asks the Inbox for at most 25 s (the Inbox's own default
@@ -100,9 +103,9 @@ export const INBOX_RETRY_MS = { first: 5_000, max: 60_000 } as const;
  */
 export const INBOX_WAIT_MAX_SECONDS = 25;
 /** The tick: one per second, as the mod's review watcher. */
-export const INBOX_TICK_MS = 1_000;
+export const INBOX_TICK_MS = 1000;
 /** How often the lease is renewed or re-read. */
-const LEASE_EVERY_MS = 5_000;
+const LEASE_EVERY_MS = 5000;
 /** A lease not renewed for this long belongs to a process that exited, slept or hung. */
 export const INBOX_LEASE_STALE_MS = 20_000;
 /** A claimed reply whose claimant stopped saying it is alive for this long is reported as undelivered. */
@@ -114,7 +117,7 @@ export const INBOX_UNDELIVERED_AFTER_MS = 60_000;
  * Ctrl-Z, or a port another server reused and holds) would hold that prompt
  * for 30 s; past this bound the remembered list stands.
  */
-export const INBOX_DISCOVER_TIMEOUT_MS = 2_000;
+export const INBOX_DISCOVER_TIMEOUT_MS = 2000;
 /** `plannotator inbox --background` waits up to 20 s for the Inbox to answer. */
 const START_TIMEOUT_MS = 30_000;
 
@@ -239,7 +242,7 @@ export async function discoverInboxTools(
     const tools =
       answer && "result" in answer ? parseInboxToolList(answer.result) : [];
     if (tools.length > 0) {
-      await host.storeSet(STORE_INBOX_TOOLS, { tools }).catch(() => undefined);
+      await host.storeSet(STORE_INBOX_TOOLS, { tools }).catch(() => {});
       return tools;
     }
   }
@@ -260,7 +263,9 @@ interface InboxLease {
 function parseLease(text: string): InboxLease | null {
   try {
     const value = JSON.parse(text) as Record<string, unknown>;
-    if (typeof value.at !== "number") return null;
+    if (typeof value.at !== "number") {
+      return null;
+    }
     return {
       owner:
         typeof value.owner === "string" && value.owner ? value.owner : null,
@@ -303,13 +308,13 @@ export class InboxLink {
   /** Ticks in a row the session was idle; a reply goes in once it is idle for a whole tick. */
   private idleTicks = 0;
   /** Replies handed out by the Inbox and not yet settled here, in arrival order. */
-  private pending = new Map<string, InboxReplyCommand>();
+  private readonly pending = new Map<string, InboxReplyCommand>();
   /** Replies settled here (delivered, dropped, claimed elsewhere, reported). */
-  private settled = new Set<string>();
+  private readonly settled = new Set<string>();
   /** Delivered here (or by a claimant that quit), not yet acknowledged to the Inbox. */
-  private unacked = new Set<string>();
+  private readonly unacked = new Set<string>();
   /** Claimed by another process, watched until delivered or reported. */
-  private elsewhere = new Map<
+  private readonly elsewhere = new Map<
     string,
     { command: InboxReplyCommand; since: number }
   >();
@@ -333,21 +338,25 @@ export class InboxLink {
 
   /** Start the tick. The person is in this process now. */
   start(): void {
-    if (this.timer || this.disposed) return;
+    if (this.timer || this.disposed) {
+      return;
+    }
     void this.host.now().then((now) => {
       this.startedAt ||= now;
       this.idleSince ||= now;
     });
     void this.touch();
     this.timer = this.host.every(INBOX_TICK_MS, () => {
-      if (this.ticking) return;
+      if (this.ticking) {
+        return;
+      }
       this.ticking = true;
       void this.tick()
-        .catch((error: unknown) =>
+        .catch((error: unknown) => {
           this.host.debug(
             `inbox tick: ${error instanceof Error ? error.message : String(error)}`
-          )
-        )
+          );
+        })
         .finally(() => {
           this.ticking = false;
         });
@@ -356,37 +365,47 @@ export class InboxLink {
 
   /** The session ended (`session.end`, `/clear`): stop, and let another process take the lease at once. */
   dispose(): void {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     this.disposed = true;
     this.timer?.cancel();
     this.timer = null;
-    if (this.leader)
+    if (this.leader) {
       void this.host
         .writeFile(
           this.leasePath,
           JSON.stringify({ owner: null, at: 0, touchedAt: 0 })
         )
-        .catch(() => undefined);
+        .catch(() => {});
+    }
     this.leader = false;
   }
 
   /** The person acted in this process: replies should land here, from now on. */
   async touch(): Promise<void> {
     this.touchedAt = await this.host.now();
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     // No Inbox has ever run here: nothing to deliver, so nothing is written;
     // the lease is taken on the first tick after a call starts the Inbox.
-    if (!(await this.host.exists(this.registryPath)))
+    if (!(await this.host.exists(this.registryPath))) {
       this.leaseCheckedAt = Number.NEGATIVE_INFINITY;
-    else if (await this.ensureDir()) await this.holdLease(this.touchedAt);
-    else this.leaseCheckedAt = Number.NEGATIVE_INFINITY;
+    } else if (await this.ensureDir()) {
+      await this.holdLease(this.touchedAt);
+    } else {
+      this.leaseCheckedAt = Number.NEGATIVE_INFINITY;
+    }
   }
 
   /** This session's inbox folder, owner-only, made once. */
   private async ensureDir(): Promise<boolean> {
-    if (this.madeDir) return true;
+    if (this.madeDir) {
+      return true;
+    }
     const made = await this.host
-      .run(privateDirArgv(this.dir), { timeoutMs: 5_000 })
+      .run(privateDirArgv(this.dir), { timeoutMs: 5000 })
       .catch(() => null);
     this.madeDir = made?.exitCode === 0;
     return this.madeDir;
@@ -398,8 +417,12 @@ export class InboxLink {
    * also pulls the lease to this process.
    */
   onForeignPrompt(prompt: { turnId?: string; originKind?: string }): void {
-    if (!prompt.turnId) this.idleTicks = 0;
-    if (prompt.originKind === "composer") void this.touch();
+    if (!prompt.turnId) {
+      this.idleTicks = 0;
+    }
+    if (prompt.originKind === "composer") {
+      void this.touch();
+    }
   }
 
   // --- The tool --------------------------------------------------------------
@@ -416,17 +439,20 @@ export class InboxLink {
       agent_host: INBOX_HOST,
       agent_name: INBOX_AGENT_NAME,
     });
-    if ("error" in call) return { deny: call.error };
+    if ("error" in call) {
+      return { deny: call.error };
+    }
     if (call.projectPath !== undefined) {
       // The agent named the project: an existing folder, relative to the working folder, or nothing reaches the Inbox.
       const dir = await this.host
-        .run(inboxProjectDirArgv(cwd, call.projectPath), { timeoutMs: 5_000 })
+        .run(inboxProjectDirArgv(cwd, call.projectPath), { timeoutMs: 5000 })
         .catch(() => null);
       const resolved = dir?.exitCode === 0 ? dir.stdout.replace(/\n$/, "") : "";
-      if (!resolved.startsWith("/"))
+      if (!resolved.startsWith("/")) {
         return {
           deny: `Invalid plannotator_inbox call: project_path ${call.projectPath} is not an existing folder.`,
         };
+      }
       call.arguments.project_path = resolved;
     }
     if (call.name === "wait_for_reply") {
@@ -440,7 +466,9 @@ export class InboxLink {
       );
     }
     const running = await this.ensureRunning();
-    if ("error" in running) return { deny: running.error };
+    if ("error" in running) {
+      return { deny: running.error };
+    }
     let answer: Awaited<ReturnType<typeof mcpCall>>;
     try {
       // This session's wake delivers the reply as a turn: the send tools say to end the turn.
@@ -455,17 +483,19 @@ export class InboxLink {
         deny: `The Plannotator Inbox did not answer (${error instanceof Error ? error.message : String(error)}).`,
       };
     }
-    if (!answer)
+    if (!answer) {
       return {
         deny: "The Plannotator Inbox gave an answer this session could not read.",
       };
+    }
     if (answer.error) {
       const message = answer.error.message ?? "unknown error";
       // An action this Inbox lost (a downgrade since session start).
-      if (/not found|unknown tool/i.test(message))
+      if (/not found|unknown tool/i.test(message)) {
         return {
           deny: `This Plannotator Inbox has no ${call.name}; update Plannotator. (${message})`,
         };
+      }
       return { deny: `The Plannotator Inbox refused the call: ${message}` };
     }
     const result = inboxToolResultText(answer.result);
@@ -490,7 +520,9 @@ export class InboxLink {
         headers: {},
       })
       .catch(() => null);
-    if (!response || response.status !== 200) return false;
+    if (!response || response.status !== 200) {
+      return false;
+    }
     try {
       return (
         (JSON.parse(response.text) as { serverSession?: unknown })
@@ -506,7 +538,9 @@ export class InboxLink {
     InboxRegistryView | { error: string }
   > {
     const known = await this.registry();
-    if (known && (await this.isRunning(known))) return known;
+    if (known && (await this.isRunning(known))) {
+      return known;
+    }
     const started = await this.host
       .run(["plannotator", "inbox", "--background"], {
         env: { PLANNOTATOR_DATA_DIR: this.options.dataDir },
@@ -522,11 +556,12 @@ export class InboxLink {
         started.stderr.trim() ||
         started.stdout.trim() ||
         `exit ${started.exitCode}`;
-      if (/unknown command/i.test(why))
+      if (/unknown command/i.test(why)) {
         return {
           error:
             "The plannotator on PATH has no Inbox (an older version); update Plannotator.",
         };
+      }
       return { error: `The Plannotator Inbox did not start: ${why}` };
     }
     this.host.debug(
@@ -554,35 +589,47 @@ export class InboxLink {
       this.disposed ||
       !(await this.host.exists(this.registryPath)) ||
       !(await this.ensureDir())
-    )
+    ) {
       return;
+    }
     const busy = this.options.isBusy();
     this.idleTicks = busy ? 0 : this.idleTicks + 1;
     const now = await this.host.now();
     if (busy !== this.busy) {
       const known = this.busy !== null;
       this.busy = busy;
-      if (!busy) this.idleSince = now;
+      if (!busy) {
+        this.idleSince = now;
+      }
       // A turn started or ended: the Inbox's live sessions say so (step 8).
-      if (known && this.leader)
+      if (known && this.leader) {
         void this.bridge(INBOX_BRIDGE_EVENT_PATH, {
           type: "state",
           busy,
           idle_since: this.idleSince,
         });
+      }
     }
     if (now - this.leaseCheckedAt >= LEASE_EVERY_MS) {
       await this.holdLease(now);
-      if (this.submitting)
+      if (this.submitting) {
         await this.host
           .writeFile(`${this.claimDir(this.submitting)}/alive`, String(now))
-          .catch(() => undefined);
-      for (const id of [...this.elsewhere.keys()])
+          .catch(() => {});
+      }
+      for (const id of [...this.elsewhere.keys()]) {
         await this.watchElsewhere(id, now);
+      }
     }
-    for (const id of [...this.unacked]) await this.acknowledge(id);
-    if (!this.leader) return;
-    if (!this.polling && now >= this.retryAt) void this.poll();
+    for (const id of [...this.unacked]) {
+      await this.acknowledge(id);
+    }
+    if (!this.leader) {
+      return;
+    }
+    if (!this.polling && now >= this.retryAt) {
+      void this.poll();
+    }
     if (!this.delivering && this.pending.size > 0 && this.idleTicks >= 2) {
       this.delivering = true;
       void this.deliverNext().finally(() => {
@@ -606,10 +653,11 @@ export class InboxLink {
       lease.owner !== this.options.instanceId &&
       Math.abs(now - lease.at) < INBOX_LEASE_STALE_MS;
     if (foreign && lease && lease.touchedAt >= this.touchedAt) {
-      if (this.leader)
+      if (this.leader) {
         this.host.debug(
           "inbox: another Claude Code process on this session delivers replies now"
         );
+      }
       this.leader = false;
       return false;
     }
@@ -622,7 +670,7 @@ export class InboxLink {
           touchedAt: this.touchedAt,
         })
       )
-      .catch(() => undefined);
+      .catch(() => {});
     this.leader = true;
     return true;
   }
@@ -632,8 +680,10 @@ export class InboxLink {
     body: Record<string, unknown>
   ): Promise<HttpResult | null> {
     const registry = await this.registry();
-    if (!registry) return null;
-    return this.host
+    if (!registry) {
+      return null;
+    }
+    return await this.host
       .fetch(`http://127.0.0.1:${registry.port}${path}`, {
         method: "POST",
         headers: {
@@ -677,7 +727,9 @@ export class InboxLink {
     this.polling = true;
     try {
       const commands = await this.pendingNow(INBOX_POLL_WAIT_MS);
-      if (this.disposed) return;
+      if (this.disposed) {
+        return;
+      }
       if (commands === null) {
         // No registry, a stopped Inbox, an older one without the route, a
         // rotated token: wait and try again, longer each time, never for good.
@@ -694,8 +746,9 @@ export class InboxLink {
           this.settled.has(command.id) ||
           this.pending.has(command.id) ||
           this.elsewhere.has(command.id)
-        )
+        ) {
           continue;
+        }
         this.host.debug(
           `inbox: ${command.type} ${command.id} for this session`
         );
@@ -713,33 +766,39 @@ export class InboxLink {
 
   /** Deliver the oldest waiting reply as a turn, once. */
   private async deliverNext(): Promise<void> {
-    const command = this.pending.values().next().value as
-      | InboxReplyCommand
-      | undefined;
-    if (!command) return;
+    const command = this.pending.values().next().value;
+    if (!command) {
+      return;
+    }
     // Still waiting? An agent may have read it through the tool meanwhile, or
     // another process delivered it.
     const fresh = await this.pendingNow(0);
-    if (fresh === null) return;
+    if (fresh === null) {
+      return;
+    }
     if (!fresh.some((candidate) => candidate.id === command.id)) {
       this.settle(command.id);
       return;
     }
-    if (this.disposed || !(await this.holdLease(await this.host.now()))) return;
+    if (this.disposed || !(await this.holdLease(await this.host.now()))) {
+      return;
+    }
     const dir = this.claimDir(command.id);
     const claim = await this.host
-      .run(inboxClaimArgv(dir, this.options.instanceId), { timeoutMs: 5_000 })
+      .run(inboxClaimArgv(dir, this.options.instanceId), { timeoutMs: 5000 })
       .catch(() => null);
     if (claim?.exitCode === INBOX_CLAIM_EXIT.lost) {
       this.pending.delete(command.id);
       this.elsewhere.set(command.id, { command, since: await this.host.now() });
       return;
     }
-    if (claim?.exitCode !== INBOX_CLAIM_EXIT.won) return;
+    if (claim?.exitCode !== INBOX_CLAIM_EXIT.won) {
+      return;
+    }
     this.submitting = command.id;
     await this.host
       .writeFile(`${dir}/alive`, String(await this.host.now()))
-      .catch(() => undefined);
+      .catch(() => {});
     this.host.debug(`inbox: delivering ${command.type} ${command.id}`);
     try {
       // Resolves once Claude is idle and took the turn.
@@ -747,7 +806,7 @@ export class InboxLink {
     } catch (error) {
       this.submitting = null;
       this.settle(command.id);
-      await this.host.writeFile(`${dir}/reported`, "1").catch(() => undefined);
+      await this.host.writeFile(`${dir}/reported`, "1").catch(() => {});
       this.host.toast(
         `${command.type === "message" ? "A message" : "A reply"} in the Plannotator Inbox (${command.subject ?? "a thread"}) could not be delivered to this session (${error instanceof Error ? error.message : String(error)}). Read it in the Inbox: ${command.url}`
       );
@@ -756,7 +815,7 @@ export class InboxLink {
     this.submitting = null;
     await this.host
       .writeFile(`${dir}/delivered`, String(await this.host.now()))
-      .catch(() => undefined);
+      .catch(() => {});
     this.settle(command.id);
     this.unacked.add(command.id);
     await this.acknowledge(command.id);
@@ -768,15 +827,18 @@ export class InboxLink {
       type: "delivered",
       id,
     });
-    if (!response) return;
+    if (!response) {
+      return;
+    }
     // 200, or a refusal that will not change (the reply is gone or not ours): done.
     if (
       response.status === 200 ||
       (response.status >= 400 &&
         response.status < 500 &&
         response.status !== 401)
-    )
+    ) {
       this.unacked.delete(id);
+    }
   }
 
   /**
@@ -786,7 +848,9 @@ export class InboxLink {
    */
   private async watchElsewhere(id: string, now: number): Promise<void> {
     const entry = this.elsewhere.get(id);
-    if (!entry) return;
+    if (!entry) {
+      return;
+    }
     const dir = this.claimDir(id);
     if (await this.host.exists(`${dir}/delivered`)) {
       this.elsewhere.delete(id);
@@ -803,10 +867,12 @@ export class InboxLink {
       (await this.host.readFile(`${dir}/alive`).catch(() => "")).trim()
     );
     const last = Number.isFinite(alive) && alive > 0 ? alive : entry.since;
-    if (now - last < INBOX_UNDELIVERED_AFTER_MS || !this.leader) return;
+    if (now - last < INBOX_UNDELIVERED_AFTER_MS || !this.leader) {
+      return;
+    }
     this.elsewhere.delete(id);
     this.settled.add(id);
-    await this.host.writeFile(`${dir}/reported`, "1").catch(() => undefined);
+    await this.host.writeFile(`${dir}/reported`, "1").catch(() => {});
     this.host.toast(
       `${entry.command.type === "message" ? "A message" : "A reply"} in the Plannotator Inbox (${entry.command.subject ?? "a thread"}) arrived for this session but was not delivered (the Claude Code process that took it quit). Read it in the Inbox: ${entry.command.url}`
     );

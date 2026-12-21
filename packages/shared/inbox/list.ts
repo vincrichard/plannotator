@@ -48,11 +48,11 @@
  * means resolved and not come back.
  */
 
-import {
-  INBOX_SECTIONS,
-  type InboxListRow,
-  type InboxListSection,
-  type InboxSectionId,
+import { INBOX_SECTIONS } from "@plannotator/core/inbox-types";
+import type {
+  InboxListRow,
+  InboxListSection,
+  InboxSectionId,
 } from "@plannotator/core/inbox-types";
 
 /** The facts a thread is placed by (all on its list row). */
@@ -62,17 +62,30 @@ export type InboxSectionFacts = Pick<
 > & { read_at?: string | null; back_from_archive?: boolean };
 
 export function inboxSectionOf(row: InboxSectionFacts): InboxSectionId {
-  if (row.resolved_at !== null && row.back_from_archive !== true)
+  if (row.resolved_at !== null && row.back_from_archive !== true) {
     return "quiet";
-  if (row.read_at != null) return "quiet";
+  }
+  if (row.read_at != null) {
+    return "quiet";
+  }
   if (row.questions.open > 0) {
-    if (row.questions.stopped) return "stopped";
-    if (row.questions.holds_up.length > 0) return "holding";
+    if (row.questions.stopped) {
+      return "stopped";
+    }
+    if (row.questions.holds_up.length > 0) {
+      return "holding";
+    }
     return "waiting";
   }
-  if (row.answered_not_sent) return "new";
-  if (row.sent !== null && row.sent.checked_at === null) return "sent";
-  if (row.unseen > 0) return "new";
+  if (row.answered_not_sent) {
+    return "new";
+  }
+  if (row.sent !== null && row.sent.checked_at === null) {
+    return "sent";
+  }
+  if (row.unseen > 0) {
+    return "new";
+  }
   return "quiet";
 }
 

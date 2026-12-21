@@ -32,13 +32,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -115,7 +110,7 @@ interface World {
 let world: World;
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(350);
@@ -139,10 +134,7 @@ async function expectAt(position: number, name: string): Promise<void> {
     "aria-label",
     `${position} of 5, ${name}. Show all attachments`
   );
-  await expect(pane()).toHaveAttribute(
-    "data-attachment-pane",
-    world.ids[name]!
-  );
+  await expect(pane()).toHaveAttribute("data-attachment-pane", world.ids[name]);
 }
 
 test.describe.configure({ mode: "serial" });
@@ -174,7 +166,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(builtBinary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -209,10 +201,11 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("response", (response) => {
-    if (response.status() >= 400)
+    if (response.status() >= 400) {
       errors.push(
         `HTTP ${response.status()} ${new URL(response.url()).pathname}`
       );
+    }
   });
   world = {
     root,
@@ -235,7 +228,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await world.claude.close().catch(() => {});
     await world.context.close();
   } finally {
@@ -265,8 +260,9 @@ test("one agent sends five files of five kinds across two messages of one thread
   for (const a of [...first.attachments, ...second.attachments] as {
     name: string;
     id: string;
-  }[])
+  }[]) {
     world.ids[a.name] = a.id;
+  }
   expect(Object.keys(world.ids)).toEqual([
     "SCOPE.md",
     "checkout-flow.html",
@@ -277,7 +273,7 @@ test("one agent sends five files of five kinds across two messages of one thread
 });
 
 test('beside the thread: "1 of 5 · SCOPE.md" in the bar, the name gone from the header, the tile marked Open beside', async () => {
-  const page = world.page;
+  const { page } = world;
   await page.goto(`${world.url}#thread=${world.threadId}`);
   await page.getByRole("button", { name: "Open SCOPE.md" }).click();
   await expect(pane()).toBeVisible();
@@ -316,7 +312,7 @@ test('beside the thread: "1 of 5 · SCOPE.md" in the bar, the name gone from the
 });
 
 test("] and › step in thread order, keep full screen, and replace the route; inside the HTML page ] steps only while armed", async () => {
-  const page = world.page;
+  const { page } = world;
   await pane().getByRole("button", { name: "Full screen" }).click();
   await expect(pane()).toHaveClass(/ib-full/);
   await pane().focus();
@@ -333,7 +329,9 @@ test("] and › step in thread order, keep full screen, and replace the route; i
   // (A click would pin the field while armed: focus it the way Tab would.)
   await htmlFrame()
     .locator("#promo")
-    .evaluate((el) => (el as HTMLElement).focus());
+    .evaluate((el) => {
+      (el as HTMLElement).focus();
+    });
   await page.keyboard.type("a]b[");
   await expect(htmlFrame().locator("#promo")).toHaveValue("a]b[");
   await expectAt(2, "checkout-flow.html");
@@ -397,7 +395,7 @@ test("] and › step in thread order, keep full screen, and replace the route; i
 });
 
 test("the list opens upward, grouped by message, and jumps; focus returns to the label", async () => {
-  const page = world.page;
+  const { page } = world;
   await label().click();
   const list = page.getByRole("menu", { name: "Attachments in this thread" });
   await expect(list).toBeVisible();
@@ -427,7 +425,7 @@ test("the list opens upward, grouped by message, and jumps; focus returns to the
 });
 
 test("a file read before opens where it was left: scroll is kept per file until the pane closes", async () => {
-  const page = world.page;
+  const { page } = world;
   await expectAt(1, "SCOPE.md");
   const scroller = pane().locator(".ib-docscroll");
   await scroller.evaluate((el) => {
@@ -448,7 +446,7 @@ test("a file read before opens where it was left: scroll is kept per file until 
 });
 
 test("a typed image comment asks before stepping: Keep writing returns to it, Save it and go on saves it and steps", async () => {
-  const page = world.page;
+  const { page } = world;
   await label().click();
   await page
     .getByRole("menuitemradio", { name: /checkout-mobile\.png/ })
@@ -515,7 +513,7 @@ test("a typed image comment asks before stepping: Keep writing returns to it, Sa
 });
 
 test("one Back returns to the thread, however many files were stepped through", async () => {
-  const page = world.page;
+  const { page } = world;
   await page.goBack();
   await expect(pane()).toHaveCount(0);
   expect(page.url()).not.toContain("file=");
@@ -523,7 +521,7 @@ test("one Back returns to the thread, however many files were stepped through", 
 });
 
 test('a phone: Previous / "1 of 5" / Next, the list across the width', async () => {
-  const page = world.page;
+  const { page } = world;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${world.url}#thread=${world.threadId}`);
   await page.getByRole("button", { name: "Open checkout-flow.html" }).click();
@@ -543,7 +541,7 @@ test('a phone: Previous / "1 of 5" / Next, the list across the width', async () 
 });
 
 test("a phone at an end: the note shows in the bar in place of the count, and nothing of ours covers the HTML page", async () => {
-  const page = world.page;
+  const { page } = world;
   // A second thread whose first file is the page, so the page is on screen at an end.
   const sent = await world.claude.send({
     project_path: world.project,
@@ -588,10 +586,11 @@ test("a phone at an end: the note shows in the bar in place of the count, and no
         y += (frame.height - 4) / 8
       ) {
         const top = document.elementFromPoint(x, y);
-        if (top !== iframe)
+        if (top !== iframe) {
           covered.push(
             `${Math.round(x)},${Math.round(y)} ${top?.tagName}.${top?.className}`
           );
+        }
       }
     }
     return {

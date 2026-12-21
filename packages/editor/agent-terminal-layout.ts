@@ -1,9 +1,9 @@
 // Via @plannotator/ui, which is how this package reaches shared code —
 // @plannotator/core is not one of its direct dependencies.
-import {
-  resolveAnnotateAgentTerminalPlacement,
-  type AnnotateAgentTerminalPlacement,
-  type AnnotateAgentTerminalSide,
+import { resolveAnnotateAgentTerminalPlacement } from "@plannotator/ui/utils/annotate-agent-terminal";
+import type {
+  AnnotateAgentTerminalPlacement,
+  AnnotateAgentTerminalSide,
 } from "@plannotator/ui/utils/annotate-agent-terminal";
 
 /**
@@ -13,7 +13,7 @@ import {
  */
 export const AGENT_TERMINAL_LG_BREAKPOINT = 1024;
 
-export type AgentTerminalLayoutOptions = {
+export interface AgentTerminalLayoutOptions {
   /** Whether this session offers the Agent TUI at all (annotate mode, capability present). */
   showControls: boolean;
   isOpen: boolean;
@@ -23,9 +23,9 @@ export type AgentTerminalLayoutOptions = {
   /** The user's durable preference, which may be `hidden`. */
   side: AnnotateAgentTerminalSide;
   isRightPanelOpen: boolean;
-};
+}
 
-export type AgentTerminalLayout = {
+export interface AgentTerminalLayout {
   /** Mount the panel (it may be mounted off-layout to keep a session alive). */
   shouldRender: boolean;
   /** The panel actually occupies its dock slot. */
@@ -38,7 +38,7 @@ export type AgentTerminalLayout = {
   dockClassName: string;
   placement: AnnotateAgentTerminalPlacement;
   isHidden: boolean;
-};
+}
 
 /**
  * Resolve everything the annotate shell needs to place the Agent TUI.

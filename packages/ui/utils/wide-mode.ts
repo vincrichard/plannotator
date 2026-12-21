@@ -1,24 +1,25 @@
 import type { SidebarTab } from "@plannotator/ui/hooks/use-sidebar";
 import type { WideModeType } from "@plannotator/ui/types";
+
 export type { WideModeType } from "@plannotator/ui/types";
 
-export type WideModeLayoutSnapshot = {
+export interface WideModeLayoutSnapshot {
   sidebarIsOpen: boolean;
   sidebarTab: SidebarTab;
   panelOpen: boolean;
-};
+}
 
-export type WideModeExitOptions = {
+export interface WideModeExitOptions {
   restore?: boolean;
   sidebarTab?: SidebarTab;
   panelOpen?: boolean;
-};
+}
 
-export type WideModeExitLayout = {
+export interface WideModeExitLayout {
   sidebarOpen: boolean;
   sidebarTab: SidebarTab | null;
   panelOpen?: boolean;
-};
+}
 
 export function canUseAnnotateWideMode(options: {
   archiveMode: boolean;
@@ -42,7 +43,9 @@ export function resolveFocusShortcutAction(state: {
   canUseWideMode: boolean;
   wideModeType: WideModeType | null;
 }): FocusShortcutAction {
-  if (state.wideModeType !== null) return "exit";
+  if (state.wideModeType !== null) {
+    return "exit";
+  }
   return state.canUseWideMode ? "enter-focus" : "none";
 }
 

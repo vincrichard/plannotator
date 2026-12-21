@@ -26,7 +26,9 @@ export const ActionMenu: React.FC<ActionMenuProps> = ({
   // Shared dismissal (outside pointerdown + Escape). The hook consumes the
   // dismissing Escape, so closing an open Options menu no longer also runs
   // the host app's own Escape ladder — one Escape, one rung.
-  const dismiss = useCallback(() => setIsOpen(false), []);
+  const dismiss = useCallback(() => {
+    setIsOpen(false);
+  }, []);
   useDismissablePopover({
     enabled: isOpen,
     ref: menuRef,
@@ -40,7 +42,9 @@ export const ActionMenu: React.FC<ActionMenuProps> = ({
     >
       {renderTrigger({
         isOpen,
-        toggleMenu: () => setIsOpen((open) => !open),
+        toggleMenu: () => {
+          setIsOpen((open) => !open);
+        },
       })}
 
       {isOpen && (
@@ -51,7 +55,11 @@ export const ActionMenu: React.FC<ActionMenuProps> = ({
             `absolute top-full right-0 mt-1 ${panelWidth === "wide" ? "w-64" : "w-56"} border-border bg-popover z-[70] rounded-lg border py-1 shadow-xl`
           }
         >
-          {children({ closeMenu: () => setIsOpen(false) })}
+          {children({
+            closeMenu: () => {
+              setIsOpen(false);
+            },
+          })}
         </div>
       )}
     </div>

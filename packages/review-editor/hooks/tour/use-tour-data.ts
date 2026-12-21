@@ -47,7 +47,9 @@ export function useTourData(jobId: string): UseTourDataReturn {
   const [refreshNonce, setRefreshNonce] = useState(0);
 
   const fetchTour = useCallback((): (() => void) | void => {
-    if (!jobId) return;
+    if (!jobId) {
+      return;
+    }
     setLoading(true);
     setError(null);
 
@@ -69,14 +71,17 @@ export function useTourData(jobId: string): UseTourDataReturn {
 
     fetch(`/api/tour/${jobId}`)
       .then((res) => {
-        if (!res.ok)
+        if (!res.ok) {
           throw new Error(
             res.status === 404 ? "Tour not found" : `HTTP ${res.status}`
           );
+        }
         return res.json();
       })
       .then((data: CodeTourData) => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         setTour(data);
         skipNextSaveRef.current = true;
         setChecked(
@@ -86,9 +91,11 @@ export function useTourData(jobId: string): UseTourDataReturn {
         );
         setLoading(false);
       })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : String(err));
+      .catch((error_) => {
+        if (cancelled) {
+          return;
+        }
+        setError(error_ instanceof Error ? error_.message : String(error_));
         setLoading(false);
       });
 
@@ -97,24 +104,31 @@ export function useTourData(jobId: string): UseTourDataReturn {
     };
   }, [jobId]);
 
-  useEffect(() => {
-    return fetchTour();
+  useEffect(
+    () => fetchTour(),
     // refreshNonce has no bearing on WHAT is fetched (fetchTour already
     // captures jobId) — it exists purely to force this effect to re-run on
     // retry(), so the cancellation guard is owned by the same effect
     // instance for every fetch, manual retries included.
-  }, [fetchTour, refreshNonce]);
+    [fetchTour, refreshNonce]
+  );
 
   const saveChecklist = useCallback(
     (next: boolean[]) => {
-      if (jobId === DEMO_TOUR_ID) return;
+      if (jobId === DEMO_TOUR_ID) {
+        return;
+      }
       pendingChecklistRef.current = next;
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
       saveTimerRef.current = setTimeout(() => {
         const payload = pendingChecklistRef.current;
         pendingChecklistRef.current = null;
         saveTimerRef.current = null;
-        if (!payload) return;
+        if (!payload) {
+          return;
+        }
         fetch(`/api/tour/${jobId}/checklist`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -144,16 +158,22 @@ export function useTourData(jobId: string): UseTourDataReturn {
   // closure), so pendingChecklistRef.current — read by the unmount flush
   // below — always reflects the latest change, not a stale one.
   useEffect(() => {
-    if (skipNextSaveRef.current) return;
+    if (skipNextSaveRef.current) {
+      return;
+    }
     saveChecklist(checked);
   }, [checked, saveChecklist]);
 
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+  useEffect(
+    () => () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
       const payload = pendingChecklistRef.current;
       pendingChecklistRef.current = null;
-      if (!payload || jobId === DEMO_TOUR_ID) return;
+      if (!payload || jobId === DEMO_TOUR_ID) {
+        return;
+      }
       // keepalive lets the request survive if this unmount is part of a tab close.
       fetch(`/api/tour/${jobId}/checklist`, {
         method: "PUT",
@@ -161,10 +181,13 @@ export function useTourData(jobId: string): UseTourDataReturn {
         body: JSON.stringify({ checked: payload }),
         keepalive: true,
       }).catch(() => {});
-    };
-  }, [jobId]);
+    },
+    [jobId]
+  );
 
-  const retry = useCallback(() => setRefreshNonce((n) => n + 1), []);
+  const retry = useCallback(() => {
+    setRefreshNonce((n) => n + 1);
+  }, []);
 
   return { tour, loading, error, checked, toggleChecked, retry };
 }

@@ -17,7 +17,8 @@ import type {
   InboxThread,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
@@ -133,45 +134,45 @@ const PICK = "Fail the job and send it to the dead-letter queue";
 function before(): InboxThread {
   const [q1, q2] = questionsOf(M1, BODY1);
   const picked: InboxQuestion = {
-    ...q1!,
+    ...q1,
     state: "picked",
     revision: 1,
     picked_at: "2026-10-10T10:51:00.000Z",
     answer: {
       v: 1,
-      key: q1!.key,
+      key: q1.key,
       kind: "single",
-      prompt: q1!.prompt,
+      prompt: q1.prompt,
       selected: [PICK],
     },
   };
   return {
     thread_id: M1,
     project: PROJECT,
-    subject: q1!.prompt,
+    subject: q1.prompt,
     thread_name: null,
     resolved_at: null,
-    messages: [message(M1, BODY1, "2026-10-10T10:42:00.000Z", [picked, q2!])],
+    messages: [message(M1, BODY1, "2026-10-10T10:42:00.000Z", [picked, q2])],
   };
 }
 
 /** After: the agent replaced question 1 with the queue question (or withdrew the whole message). */
 function after(kind: "replace" | "withdraw"): InboxThread {
   const base = before();
-  const [q1, q2] = base.messages[0]!.questions!;
+  const [q1, q2] = base.messages[0].questions!;
   if (kind === "replace") {
     const [qn] = questionsOf(M2, BODY2);
     const old: InboxQuestion = {
-      ...q1!,
+      ...q1,
       state: "superseded",
-      superseded_by: { message_id: M2, key: qn!.key },
+      superseded_by: { message_id: M2, key: qn.key },
     };
     return {
       ...base,
-      subject: qn!.prompt,
+      subject: qn.prompt,
       messages: [
-        message(M1, BODY1, "2026-10-10T10:42:00.000Z", [old, q2!]),
-        message(M2, BODY2, "2026-10-10T11:05:00.000Z", [qn!]),
+        message(M1, BODY1, "2026-10-10T10:42:00.000Z", [old, q2]),
+        message(M2, BODY2, "2026-10-10T11:05:00.000Z", [qn]),
       ],
     };
   }
@@ -183,7 +184,7 @@ function after(kind: "replace" | "withdraw"): InboxThread {
   return {
     ...base,
     messages: [
-      message(M1, BODY1, "2026-10-10T10:42:00.000Z", [gone(q1!), gone(q2!)]),
+      message(M1, BODY1, "2026-10-10T10:42:00.000Z", [gone(q1), gone(q2)]),
       message(M2, WITHDRAW, "2026-10-10T11:05:00.000Z", []),
     ],
   };
@@ -197,7 +198,9 @@ let replyAnswer: () => Response = () => new Response("{}");
 let picksAnswer: () => Response = () => Response.json({ questions: [] });
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   savedFetch = globalThis.fetch;
   posted = [];
   replyAnswer = () =>
@@ -212,24 +215,32 @@ beforeEach(() => {
     const path = String(input);
     if (init?.method === "POST") {
       posted.push({ path, body: JSON.parse(String(init.body)) });
-      if (path.endsWith("/reply")) return replyAnswer();
-      if (path.endsWith("/picks")) return picksAnswer();
+      if (path.endsWith("/reply")) {
+        return replyAnswer();
+      }
+      if (path.endsWith("/picks")) {
+        return picksAnswer();
+      }
       return Response.json({});
     }
-    if (path.includes("/attachments"))
+    if (path.includes("/attachments")) {
       return Response.json({
         serverSession: "s",
         attachments: [],
         annotations: [],
       });
-    if (path.includes("/sessions"))
+    }
+    if (path.includes("/sessions")) {
       return Response.json({ home: null, project: PROJECT, sessions: [] });
+    }
     return Response.json({});
   }) as typeof fetch;
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -267,7 +278,7 @@ function pane(
 
 async function render(thread: InboxThread, onChanged?: () => Promise<void>) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(pane(thread, onChanged));
@@ -281,10 +292,11 @@ function button(el: HTMLElement, text: string): HTMLButtonElement {
   const found = [...el.querySelectorAll('button, [role="button"]')].find(
     (b) => b.textContent?.trim() === text
   );
-  if (!found)
+  if (!found) {
     throw new Error(
       `no button "${text}" in ${[...el.querySelectorAll("button")].map((b) => b.textContent?.trim()).join(" | ")}`
     );
+  }
   return found as HTMLButtonElement;
 }
 
@@ -299,8 +311,8 @@ test.skipIf(!hasDom)(
   async () => {
     const thread = after("replace");
     const el = await render(thread);
-    const [q1, q2] = thread.messages[0]!.questions!;
-    const old = card(el, M1, q1!.key);
+    const [q1, q2] = thread.messages[0].questions!;
+    const old = card(el, M1, q1.key);
     expect(old.getAttribute("data-question-state")).toBe("superseded");
     expect(old.querySelector("[data-replaced-tag]")?.textContent).toBe(
       "Replaced"
@@ -321,16 +333,16 @@ test.skipIf(!hasDom)(
     expect(
       (old.querySelector("[data-old-options]") as HTMLElement).hidden
     ).toBe(true);
-    act(() => button(old, "Show the old options").click());
+    act(() => {
+      button(old, "Show the old options").click();
+    });
     expect(
       (old.querySelector("[data-old-options]") as HTMLElement).hidden
     ).toBe(false);
     // The other question of the message is still an answer card.
-    expect(
-      card(el, M1, q2!.key).getAttribute("data-question-state")
-    ).toBeNull();
+    expect(card(el, M1, q2.key).getAttribute("data-question-state")).toBeNull();
     // The newer card says what it replaces, and that the pick there was not sent.
-    const fresh = card(el, M2, thread.messages[1]!.questions![0]!.key);
+    const fresh = card(el, M2, thread.messages[1].questions![0].key);
     expect(fresh.querySelector("[data-replaces-line]")?.textContent).toBe(
       "Replaces Which way should the worker go on a Stripe 409?↑. Your pick there was not sent."
     );
@@ -346,17 +358,19 @@ test.skipIf(!hasDom)(
   async () => {
     const thread = after("replace");
     const el = await render(thread);
-    const [q1] = thread.messages[0]!.questions!;
-    const fresh = card(el, M2, thread.messages[1]!.questions![0]!.key);
-    act(() =>
+    const [q1] = thread.messages[0].questions!;
+    const fresh = card(el, M2, thread.messages[1].questions![0].key);
+    act(() => {
       (
-        card(el, M1, q1!.key).querySelector(".ib-q-link") as HTMLButtonElement
-      ).click()
-    );
+        card(el, M1, q1.key).querySelector(".ib-q-link") as HTMLButtonElement
+      ).click();
+    });
     expect(document.activeElement).toBe(fresh);
     expect(fresh.classList.contains("ib-q-target")).toBe(true);
-    act(() => (fresh.querySelector(".ib-q-link") as HTMLButtonElement).click());
-    expect(document.activeElement).toBe(card(el, M1, q1!.key));
+    act(() => {
+      (fresh.querySelector(".ib-q-link") as HTMLButtonElement).click();
+    });
+    expect(document.activeElement).toBe(card(el, M1, q1.key));
   }
 );
 
@@ -365,14 +379,16 @@ test.skipIf(!hasDom)(
   async () => {
     const thread = after("withdraw");
     const el = await render(thread);
-    const old = card(el, M1, thread.messages[0]!.questions![0]!.key);
+    const old = card(el, M1, thread.messages[0].questions![0].key);
     expect(old.querySelector("[data-replaced-tag]")?.textContent).toBe(
       "No longer applies"
     );
     expect(old.querySelector("[data-replaced-row]")?.textContent).toContain(
       "Claude Code said at"
     );
-    act(() => button(old, "Read why↓").click());
+    act(() => {
+      button(old, "Read why↓").click();
+    });
     expect(document.activeElement?.getAttribute("data-message-article")).toBe(
       M2
     );
@@ -383,10 +399,14 @@ test.skipIf(!hasDom)(
   "the stale guard: a pick replaced while the person writes stops Send once, says why, and Esc keeps editing",
   async () => {
     const el = await render(before());
-    act(() => button(el, "Edit the reply").click());
+    act(() => {
+      button(el, "Edit the reply").click();
+    });
     const text = el.querySelector("textarea") as HTMLTextAreaElement;
     // The person types; then the agent replaces question 1.
-    act(() => root!.render(pane(after("replace"))));
+    act(() => {
+      root!.render(pane(after("replace")));
+    });
     await settle();
     expect(el.querySelector("[data-replaced-notice]")?.textContent).toContain(
       "replaced question 1 at"
@@ -397,7 +417,9 @@ test.skipIf(!hasDom)(
     expect(el.querySelector("[data-picks-chip]")).toBeNull();
     expect(text.value).not.toBe("");
 
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await settle();
     const guard = el.querySelector("[data-stale-guard]") as HTMLElement;
     expect(guard).not.toBeNull();
@@ -430,17 +452,17 @@ test.skipIf(!hasDom)(
     // Once per replacement: Send now goes, with the words only (no pick).
     // With no pick in it, the Send leaves the questions open (Keep open by
     // default, approval "inbox-words-only-reply"): one reply, the words.
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await settle();
     const replies = posted.filter((p) => p.path.endsWith("/reply"));
     expect(replies).toHaveLength(1);
-    expect((replies[0]!.body as { questions: unknown[] }).questions).toEqual(
-      []
-    );
+    expect((replies[0].body as { questions: unknown[] }).questions).toEqual([]);
     expect(
-      (replies[0]!.body as { skip_unanswered?: boolean }).skip_unanswered
+      (replies[0].body as { skip_unanswered?: boolean }).skip_unanswered
     ).toBe(false);
-    expect((replies[0]!.body as { words: string }).words).toBe(
+    expect((replies[0].body as { words: string }).words).toBe(
       text.value.trim()
     );
   }
@@ -450,20 +472,28 @@ test.skipIf(!hasDom)(
   "Answer the new question keeps the draft and goes to the new card",
   async () => {
     const el = await render(before());
-    act(() => button(el, "Edit the reply").click());
-    act(() => root!.render(pane(after("replace"))));
+    act(() => {
+      button(el, "Edit the reply").click();
+    });
+    act(() => {
+      root!.render(pane(after("replace")));
+    });
     await settle();
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await settle();
-    act(() =>
-      (el.querySelector("[data-guard-answer-new]") as HTMLButtonElement).click()
-    );
+    act(() => {
+      (
+        el.querySelector("[data-guard-answer-new]") as HTMLButtonElement
+      ).click();
+    });
     await settle();
     await new Promise((resolve) => setTimeout(resolve, 20));
     const thread = after("replace");
     expect(el.querySelector("[data-stale-guard]")).toBeNull();
     expect(document.activeElement).toBe(
-      card(el, M2, thread.messages[1]!.questions![0]!.key)
+      card(el, M2, thread.messages[1].questions![0].key)
     );
     expect(
       (el.querySelector("textarea") as HTMLTextAreaElement).value
@@ -478,7 +508,9 @@ test.skipIf(!hasDom)(
     let current = before();
     const onChanged = async () => {
       current = after("replace");
-      act(() => root!.render(pane(current, onChanged)));
+      act(() => {
+        root!.render(pane(current, onChanged));
+      });
     };
     replyAnswer = () =>
       Response.json(
@@ -487,7 +519,9 @@ test.skipIf(!hasDom)(
       );
     const el = await render(current, onChanged);
     // The foot's own Send: the pick waits, the agent's replacement has not reached this tab yet.
-    act(() => button(el, "Send").click());
+    act(() => {
+      button(el, "Send").click();
+    });
     await settle();
     await settle();
     const guard = el.querySelector("[data-stale-guard]") as HTMLElement;
@@ -505,12 +539,14 @@ test.skipIf(!hasDom)(
   "a pick that meets 422 question_superseded shows no error: the thread is read again and the card redraws as Replaced",
   async () => {
     let current = before();
-    const [, q2] = current.messages[0]!.questions!;
+    const [, q2] = current.messages[0].questions!;
     let reads = 0;
     const onChanged = async () => {
       reads += 1;
       current = after("withdraw");
-      act(() => root!.render(pane(current, onChanged)));
+      act(() => {
+        root!.render(pane(current, onChanged));
+      });
     };
     picksAnswer = () =>
       Response.json(
@@ -521,7 +557,7 @@ test.skipIf(!hasDom)(
         { status: 422 }
       );
     const el = await render(current, onChanged);
-    const yes = [...card(el, M1, q2!.key).querySelectorAll("label")]
+    const yes = [...card(el, M1, q2.key).querySelectorAll("label")]
       .find((l) => l.textContent?.includes("Yes"))!
       .querySelector("input")!;
     await act(async () => {
@@ -532,7 +568,7 @@ test.skipIf(!hasDom)(
     expect(posted.some((p) => p.path.endsWith("/picks"))).toBe(true);
     expect(reads).toBe(1);
     expect(el.querySelector(".ib-error")).toBeNull();
-    expect(card(el, M1, q2!.key).getAttribute("data-question-state")).toBe(
+    expect(card(el, M1, q2.key).getAttribute("data-question-state")).toBe(
       "superseded"
     );
   }

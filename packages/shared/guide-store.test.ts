@@ -31,8 +31,8 @@ import {
   loadGuidePatch,
   saveGuidePatch,
   updateGuideShare,
-  type SavedGuideEnvelope,
 } from "./guide-store";
+import type { SavedGuideEnvelope } from "./guide-store";
 
 const REPO_KEY = "github.com__acme__widgets";
 
@@ -75,8 +75,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (previousDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+  if (previousDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+  }
   rmSync(dataDir, { recursive: true, force: true });
 });
 
@@ -262,8 +265,12 @@ describe("createGuideStoreSession", () => {
   ) =>
     createGuideStoreSession({
       runGit: async (args) => {
-        if (args[0] === "remote") return "git@github.com:acme/widgets.git\n";
-        if (args[0] === "rev-parse" && args[1] === "HEAD") return "abc1234\n";
+        if (args[0] === "remote") {
+          return "git@github.com:acme/widgets.git\n";
+        }
+        if (args[0] === "rev-parse" && args[1] === "HEAD") {
+          return "abc1234\n";
+        }
         return null;
       },
       getGitCwd: () => "/repo",
@@ -301,8 +308,12 @@ describe("createGuideStoreSession", () => {
     let head = "abc1234";
     const later = branchSession({
       runGit: async (args) => {
-        if (args[0] === "remote") return "git@github.com:acme/widgets.git\n";
-        if (args[0] === "rev-parse" && args[1] === "HEAD") return `${head}\n`;
+        if (args[0] === "remote") {
+          return "git@github.com:acme/widgets.git\n";
+        }
+        if (args[0] === "rev-parse" && args[1] === "HEAD") {
+          return `${head}\n`;
+        }
         return null;
       },
     });
@@ -311,8 +322,12 @@ describe("createGuideStoreSession", () => {
     head = "def4567";
     const moved = branchSession({
       runGit: async (args) => {
-        if (args[0] === "remote") return "git@github.com:acme/widgets.git\n";
-        if (args[0] === "rev-parse" && args[1] === "HEAD") return `${head}\n`;
+        if (args[0] === "remote") {
+          return "git@github.com:acme/widgets.git\n";
+        }
+        if (args[0] === "rev-parse" && args[1] === "HEAD") {
+          return `${head}\n`;
+        }
         return null;
       },
     });
@@ -371,13 +386,13 @@ describe("createGuideStoreSession", () => {
 
   test("PR mode derives the key from the PR url and stamps prUrl + PR head", async () => {
     const session = createGuideStoreSession({
-      getGitCwd: () => undefined,
+      getGitCwd: () => {},
       getPRInfo: () => ({
         url: "https://github.com/acme/widgets/pull/7",
         headSha: "pr-head-1",
         label: "PR #7",
       }),
-      getBranchLabel: () => undefined,
+      getBranchLabel: () => {},
       getFallbackDir: () => "/unused",
       writesEnabled: () => true,
     });
@@ -398,7 +413,7 @@ describe("createGuideStoreSession", () => {
       runGit: async () => null, // no origin, not a repo
       getGitCwd: () => "/some/where",
       getPRInfo: () => null,
-      getBranchLabel: () => undefined,
+      getBranchLabel: () => {},
       getFallbackDir: () => "/some/where",
       writesEnabled: () => true,
     });
@@ -421,9 +436,9 @@ describe("createGuideStoreSession", () => {
       label: "PR #1",
     };
     const session = createGuideStoreSession({
-      getGitCwd: () => undefined,
+      getGitCwd: () => {},
       getPRInfo: () => livePR,
-      getBranchLabel: () => undefined,
+      getBranchLabel: () => {},
       getFallbackDir: () => "/unused",
       writesEnabled: () => true,
     });
@@ -469,8 +484,12 @@ describe("createGuideStoreSession", () => {
     let branch = "feature/locales";
     const session = branchSession({
       runGit: async (args) => {
-        if (args[0] === "remote") return "git@github.com:acme/widgets.git\n";
-        if (args[0] === "rev-parse" && args[1] === "HEAD") return `${head}\n`;
+        if (args[0] === "remote") {
+          return "git@github.com:acme/widgets.git\n";
+        }
+        if (args[0] === "rev-parse" && args[1] === "HEAD") {
+          return `${head}\n`;
+        }
         return null;
       },
       getBranchLabel: () => branch,

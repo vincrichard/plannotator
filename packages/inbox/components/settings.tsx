@@ -3,24 +3,21 @@ import {
   INBOX_SOUND_MIN_VOLUME,
 } from "@plannotator/core/inbox-types";
 import type { InboxAgentsModel } from "@plannotator/core/inbox-types";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import type { AgentToolHost, SettingsModel } from "../api";
 import { formatBytes, formatCount, plural, tildePath } from "../format";
-import { HARNESSES, type ConnectContext } from "../harnesses";
-import { HostMark, Icon, type IconName } from "../icons";
+import { HARNESSES } from "../harnesses";
+import type { ConnectContext } from "../harnesses";
+import { HostMark, Icon } from "../icons";
+import type { IconName } from "../icons";
 import {
   SETTINGS_SECTION_LABEL,
   SETTINGS_SECTIONS,
   settingsHash,
-  type SettingsSection,
 } from "../settings-route";
+import type { SettingsSection } from "../settings-route";
 import { SidebarTrigger } from "../shell/sidebar";
 import type { InboxSound } from "../sound";
 import { useInboxTheme } from "../theme";
@@ -136,18 +133,24 @@ function SoundRow({ sound }: { sound: InboxSound }) {
   const slider = useRef<HTMLInputElement>(null);
   const soundRef = useRef(sound);
   soundRef.current = sound;
-  useEffect(() => setLive(volume), [volume]);
+  useEffect(() => {
+    setLive(volume);
+  }, [volume]);
   // React's onChange is the input event; letting go is the native change event.
   useEffect(() => {
     const el = slider.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const release = () => {
       const next = Number(el.value);
       soundRef.current.preview(next);
       void soundRef.current.setVolume(next);
     };
     el.addEventListener("change", release);
-    return () => el.removeEventListener("change", release);
+    return () => {
+      el.removeEventListener("change", release);
+    };
   }, []);
   return (
     <>
@@ -172,14 +175,18 @@ function SoundRow({ sound }: { sound: InboxSound }) {
             aria-label="Volume"
             aria-valuetext={`${live} percent`}
             disabled={!enabled}
-            onChange={(event) => setLive(Number(event.target.value))}
+            onChange={(event) => {
+              setLive(Number(event.target.value));
+            }}
           />
           <button
             type="button"
             className="ib-btn ib-sm ib-icon"
             aria-label={sound.playing ? "Playing…" : "Play the sound"}
             data-sound-play=""
-            onClick={() => sound.preview(live)}
+            onClick={() => {
+              sound.preview(live);
+            }}
           >
             <Icon name="play" />
           </button>
@@ -267,7 +274,9 @@ function GeneralSection({
                       name="ib-theme"
                       value={choice.id}
                       checked={mode === choice.id}
-                      onChange={() => choose(choice.id)}
+                      onChange={() => {
+                        choose(choice.id);
+                      }}
                     />
                     <Icon name={choice.icon} size={14} />
                     {choice.label}
@@ -301,7 +310,9 @@ function GeneralSection({
                 disabled={
                   permission === "unsupported" || permission === "denied"
                 }
-                onClick={() => onToggleNotifications(!notificationsOn)}
+                onClick={() => {
+                  onToggleNotifications(!notificationsOn);
+                }}
               />
             </span>
           </div>
@@ -355,7 +366,7 @@ function AgentsSection({
       </section>
     );
   }
-  const env = settings.inbox_tool.env;
+  const { env } = settings.inbox_tool;
   return (
     <>
       <section className="ib-sgroup" aria-labelledby="ib-g-tool">
@@ -388,7 +399,9 @@ function AgentsSection({
                     on={on}
                     label={`The Inbox tool in ${name}`}
                     disabled={env !== null}
-                    onClick={() => onToggleTool(host, !on)}
+                    onClick={() => {
+                      onToggleTool(host, !on);
+                    }}
                   />
                 </span>
               </div>
@@ -440,9 +453,15 @@ function DeleteLink({
 }) {
   const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
   useEffect(() => {
-    if (state !== "confirm") return;
-    const timer = setTimeout(() => setState("idle"), 4000);
-    return () => clearTimeout(timer);
+    if (state !== "confirm") {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setState("idle");
+    }, 4000);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [state]);
   return (
     <button
@@ -455,10 +474,17 @@ function DeleteLink({
           : `${label}: ${what}`
       }
       onClick={() => {
-        if (state === "idle") return setState("confirm");
-        if (state !== "confirm") return;
+        if (state === "idle") {
+          setState("confirm");
+          return;
+        }
+        if (state !== "confirm") {
+          return;
+        }
         setState("busy");
-        onDelete().finally(() => setState("idle"));
+        onDelete().finally(() => {
+          setState("idle");
+        });
       }}
     >
       {state === "confirm" ? "Delete? Click again" : label}
@@ -494,7 +520,9 @@ function StoreTable({
                 <button
                   type="button"
                   className="ib-fold"
-                  onClick={() => setOpen(isOpen ? null : project.id)}
+                  onClick={() => {
+                    setOpen(isOpen ? null : project.id);
+                  }}
                   aria-expanded={isOpen}
                 >
                   <Icon name={isOpen ? "chevD" : "chevR"} size={13} />{" "}
@@ -541,7 +569,9 @@ function StoreTable({
               <button
                 type="button"
                 className="ib-fold"
-                onClick={() => setShowAll(true)}
+                onClick={() => {
+                  setShowAll(true);
+                }}
               >
                 <Icon name="chevR" size={13} />{" "}
                 {plural(rest.length, "more project")}
@@ -627,10 +657,11 @@ export function SettingsPage(props: SettingsPageProps) {
       return;
     }
     if (section === null) {
-      if (left)
+      if (left) {
         list.current
           ?.querySelector<HTMLElement>(`[data-settings-link="${left}"]`)
           ?.focus();
+      }
       return;
     }
     heading.current?.focus();
@@ -649,16 +680,18 @@ export function SettingsPage(props: SettingsPageProps) {
       event.shiftKey ||
       event.altKey ||
       event.button !== 0
-    )
+    ) {
       return;
+    }
     event.preventDefault();
     onSection?.(next);
   };
 
   const badge = (id: SettingsSection): ReactNode => {
-    if (id === "archived" && archivedTotal)
+    if (id === "archived" && archivedTotal) {
       return <span className="ib-scount">{formatCount(archivedTotal)}</span>;
-    if (id === "about" && aboutDot)
+    }
+    if (id === "about" && aboutDot) {
       return (
         <span
           className="ib-dot"
@@ -666,7 +699,8 @@ export function SettingsPage(props: SettingsPageProps) {
           role="img"
         />
       );
-    if (id === "devices" && devicesDot)
+    }
+    if (id === "devices" && devicesDot) {
       return (
         <span
           className="ib-dot ib-warn"
@@ -674,19 +708,23 @@ export function SettingsPage(props: SettingsPageProps) {
           role="img"
         />
       );
+    }
     return null;
   };
 
   /** The phone list's value beside each section. */
   const value = (id: SettingsSection): string => {
-    if (!settings) return "";
+    if (!settings) {
+      return "";
+    }
     switch (id) {
-      case "general":
+      case "general": {
         return mode === "system"
           ? "Match system"
           : mode === "light"
             ? "Light"
             : "Dark";
+      }
       case "agents": {
         if (props.agents) {
           const connected = props.agents.agents
@@ -695,7 +733,7 @@ export function SettingsPage(props: SettingsPageProps) {
           return connected.length === 0
             ? "None"
             : connected.length === 1
-              ? connected[0]!
+              ? connected[0]
               : `${connected.length} agents`;
         }
         const on = TOOL_HOSTS.filter(
@@ -704,26 +742,31 @@ export function SettingsPage(props: SettingsPageProps) {
         return on.length === 0
           ? "Off"
           : on.length === 1
-            ? on[0]!
+            ? on[0]
             : `${on.length} agents`;
       }
-      case "devices":
-        if (phonesOn && phones.devices && phones.devices.length > 0)
+      case "devices": {
+        if (phonesOn && phones.devices && phones.devices.length > 0) {
           return plural(phones.devices.length, "phone");
+        }
         return settings.tailscale?.on ? "Over your tailnet" : "";
-      case "archived":
+      }
+      case "archived": {
         return archivedTotal ? formatCount(archivedTotal) : "";
-      case "storage":
+      }
+      case "storage": {
         return formatBytes(settings.store.bytes);
-      case "about":
+      }
+      case "about": {
         return settings.version;
+      }
     }
   };
 
   let body: ReactNode = null;
   if (section && settings) {
     switch (section) {
-      case "general":
+      case "general": {
         body = (
           <GeneralSection
             settings={settings}
@@ -733,7 +776,8 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         );
         break;
-      case "agents":
+      }
+      case "agents": {
         body = (
           <AgentsSection
             settings={settings}
@@ -744,7 +788,8 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         );
         break;
-      case "devices":
+      }
+      case "devices": {
         body = (
           <DevicesSection
             phones={phonesOn ? phones : null}
@@ -757,7 +802,8 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         );
         break;
-      case "archived":
+      }
+      case "archived": {
         body = archived ?? (
           <div className="ib-card ib-sempty">
             <Icon name="archive" />
@@ -765,7 +811,8 @@ export function SettingsPage(props: SettingsPageProps) {
           </div>
         );
         break;
-      case "storage":
+      }
+      case "storage": {
         body = (
           <section className="ib-sgroup" aria-labelledby="ib-g-store">
             <h2 id="ib-g-store">By project</h2>
@@ -790,9 +837,11 @@ export function SettingsPage(props: SettingsPageProps) {
           </section>
         );
         break;
-      case "about":
+      }
+      case "about": {
         body = about;
         break;
+      }
     }
   }
 
@@ -866,12 +915,7 @@ export function SettingsPage(props: SettingsPageProps) {
             <div className="ib-skel" aria-hidden="true" />
             <div className="ib-skel" aria-hidden="true" />
           </>
-        ) : !settings ? (
-          <>
-            <div className="ib-skel" aria-hidden="true" />
-            <div className="ib-skel" aria-hidden="true" />
-          </>
-        ) : (
+        ) : settings ? (
           <>
             {lede}
             {error && settings && (
@@ -885,6 +929,11 @@ export function SettingsPage(props: SettingsPageProps) {
               </div>
             )}
             {body}
+          </>
+        ) : (
+          <>
+            <div className="ib-skel" aria-hidden="true" />
+            <div className="ib-skel" aria-hidden="true" />
           </>
         )}
       </div>

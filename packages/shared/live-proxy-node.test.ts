@@ -69,7 +69,7 @@ async function spawnNodeProxyChild(
   }
   childDir = mkdtempSync(join(tmpdir(), "live-proxy-node-test-"));
   const entry = join(childDir, "child.mjs");
-  writeFileSync(entry, await build.outputs[0]!.text());
+  writeFileSync(entry, await build.outputs[0].text());
   proxyChild = Bun.spawn(["node", entry], {
     env: {
       ...process.env,
@@ -86,7 +86,9 @@ async function spawnNodeProxyChild(
   try {
     while (!banner.includes("\n")) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       banner += new TextDecoder().decode(value);
     }
   } finally {
@@ -109,19 +111,23 @@ beforeAll(async () => {
 
       if (url.pathname === "/ws-echo") {
         recordedHeaders["ws-origin"] = req.headers.get("origin");
-        if (srv.upgrade(req, { data: { hits: 0 } })) return;
+        if (srv.upgrade(req, { data: { hits: 0 } })) {
+          return;
+        }
         return new Response("not ws", { status: 400 });
       }
 
       switch (url.pathname) {
-        case "/":
+        case "/": {
           return new Response(HTML_PAGE, {
             headers: { "Content-Type": "text/html; charset=utf-8" },
           });
-        case "/no-head":
+        }
+        case "/no-head": {
           return new Response(NO_HEAD_PAGE, {
             headers: { "Content-Type": "text/html" },
           });
+        }
         case "/chunked-head-open": {
           // Splits the stream inside the <head ...> open tag.
           const parts = [
@@ -141,11 +147,12 @@ beforeAll(async () => {
             headers: { "Content-Type": "text/html" },
           });
         }
-        case "/banner-comment":
+        case "/banner-comment": {
           return new Response(BANNER_COMMENT_PAGE, {
             headers: { "Content-Type": "text/html" },
           });
-        case "/uppercase-content-type":
+        }
+        case "/uppercase-content-type": {
           // Media types are case-insensitive: this is HTML.
           return new Response(HTML_PAGE, {
             headers: {
@@ -153,7 +160,8 @@ beforeAll(async () => {
               "X-Frame-Options": "DENY",
             },
           });
-        case "/asset.js":
+        }
+        case "/asset.js": {
           recordedHeaders["asset-accept-encoding"] =
             req.headers.get("accept-encoding");
           return new Response("console.log('asset');", {
@@ -162,18 +170,21 @@ beforeAll(async () => {
               "X-Asset-Header": "kept",
             },
           });
-        case "/xfo-asset":
+        }
+        case "/xfo-asset": {
           return new Response('{"ok":true}', {
             headers: {
               "Content-Type": "application/json",
               "X-Frame-Options": "DENY",
             },
           });
-        case "/binary":
+        }
+        case "/binary": {
           return new Response(BINARY_BYTES, {
             headers: { "Content-Type": "application/octet-stream" },
           });
-        case "/csp":
+        }
+        case "/csp": {
           return new Response(HTML_PAGE, {
             headers: {
               "Content-Type": "text/html",
@@ -182,6 +193,7 @@ beforeAll(async () => {
               "X-Frame-Options": "DENY",
             },
           });
+        }
         case "/gzip": {
           const gzipped = Bun.gzipSync(new TextEncoder().encode(HTML_PAGE));
           return new Response(gzipped, {
@@ -208,7 +220,7 @@ beforeAll(async () => {
             },
           });
         }
-        case "/headers":
+        case "/headers": {
           recordedHeaders["doc-host"] = req.headers.get("host");
           recordedHeaders["doc-accept-encoding"] =
             req.headers.get("accept-encoding");
@@ -219,38 +231,44 @@ beforeAll(async () => {
           return new Response("<html><head></head><body>h</body></html>", {
             headers: { "Content-Type": "text/html" },
           });
+        }
         case "/echo-body": {
           const body = await req.text();
           return new Response(body, {
             headers: { "Content-Type": "text/plain" },
           });
         }
-        case "/redirect":
+        case "/redirect": {
           return new Response(null, {
             status: 302,
             headers: {
               Location: `http://127.0.0.1:${srv.port}/after-redirect`,
             },
           });
-        case "/relative-redirect":
+        }
+        case "/relative-redirect": {
           return new Response(null, {
             status: 302,
             headers: { Location: "/after-redirect" },
           });
-        case "/redirect-alt-spelling":
+        }
+        case "/redirect-alt-spelling": {
           return new Response(null, {
             status: 302,
             headers: {
               Location: `http://localhost:${srv.port}/after-redirect?x=1`,
             },
           });
-        case "/redirect-lookalike":
+        }
+        case "/redirect-lookalike": {
           return new Response(null, {
             status: 302,
             headers: { Location: `http://127.0.0.1:${srv.port}0/auth` },
           });
-        default:
+        }
+        default: {
           return new Response("upstream 404", { status: 404 });
+        }
       }
     },
     websocket: {
@@ -266,7 +284,9 @@ beforeAll(async () => {
 
 afterAll(() => {
   proxyChild?.kill();
-  if (childDir) rmSync(childDir, { recursive: true, force: true });
+  if (childDir) {
+    rmSync(childDir, { recursive: true, force: true });
+  }
   upstream.stop(true);
 });
 
@@ -401,7 +421,9 @@ describe("node live proxy: passthrough fidelity", () => {
     let rest = "";
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       rest += new TextDecoder().decode(value);
     }
     expect(rest).toContain("data: second");
@@ -438,10 +460,9 @@ describe("node live proxy: WebSocket passthrough", () => {
     const ws = new WebSocket(`ws://127.0.0.1:${proxy.port}/ws-echo`);
     const received: (string | Uint8Array)[] = [];
     const gotBoth = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error("ws echo timed out")),
-        5000
-      );
+      const timer = setTimeout(() => {
+        reject(new Error("ws echo timed out"));
+      }, 5000);
       ws.addEventListener("message", async (event) => {
         if (typeof event.data === "string") {
           received.push(event.data);
@@ -469,9 +490,11 @@ describe("node live proxy: WebSocket passthrough", () => {
     expect(
       Buffer.from(received[1] as Uint8Array).equals(Buffer.from([9, 8, 7]))
     ).toBe(true);
-    const closed = new Promise<void>((resolve) =>
-      ws.addEventListener("close", () => resolve())
-    );
+    const closed = new Promise<void>((resolve) => {
+      ws.addEventListener("close", () => {
+        resolve();
+      });
+    });
     ws.close();
     await closed;
   });
@@ -497,10 +520,9 @@ describe("node live proxy: WebSocket passthrough", () => {
       headers: { origin: `http://127.0.0.1:${proxy.port}` },
     } as unknown as string[]);
     const echoed = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error("ws echo timed out")),
-        5000
-      );
+      const timer = setTimeout(() => {
+        reject(new Error("ws echo timed out"));
+      }, 5000);
       ws.addEventListener("message", (event) => {
         clearTimeout(timer);
         resolve(String(event.data));
@@ -509,15 +531,19 @@ describe("node live proxy: WebSocket passthrough", () => {
         clearTimeout(timer);
         reject(new Error("ws error"));
       });
-      ws.addEventListener("open", () => ws.send("origin-ok"));
+      ws.addEventListener("open", () => {
+        ws.send("origin-ok");
+      });
     });
     expect(echoed).toBe("origin-ok");
     // The upstream connect must be origin-less (the gated, non-browser shape
     // the Bun transport's fresh WebSocket also produces).
     expect(recordedHeaders["ws-origin"]).toBeNull();
-    const closed = new Promise<void>((resolve) =>
-      ws.addEventListener("close", () => resolve())
-    );
+    const closed = new Promise<void>((resolve) => {
+      ws.addEventListener("close", () => {
+        resolve();
+      });
+    });
     ws.close();
     await closed;
   });
@@ -620,22 +646,27 @@ function rawHttpRequest(
 ): Promise<{ head: string; body: Uint8Array }> {
   return new Promise((resolve, reject) => {
     const socket = connect(port, "127.0.0.1", () => {
-      socket.write(requestLines.join("\r\n") + "\r\n\r\n");
+      socket.write(`${requestLines.join("\r\n")}\r\n\r\n`);
     });
     const chunks: Buffer[] = [];
     socket.on("data", (chunk) => {
       chunks.push(chunk);
       const all = Buffer.concat(chunks);
       const split = all.indexOf("\r\n\r\n");
-      if (split === -1) return;
+      if (split === -1) {
+        return;
+      }
       const head = all.subarray(0, split).toString("utf-8").toLowerCase();
-      const match = head.match(/content-length: (\d+)/);
-      if (match && all.length >= split + 4 + Number(match[1])) socket.destroy();
+      const match = /content-length: (\d+)/.exec(head);
+      if (match && all.length >= split + 4 + Number(match[1])) {
+        socket.destroy();
+      }
       if (
         head.includes("transfer-encoding: chunked") &&
         all.includes("\r\n0\r\n")
-      )
+      ) {
         socket.destroy();
+      }
     });
     socket.on("error", reject);
     socket.on("close", () => {
@@ -664,12 +695,16 @@ function decodeChunked(body: Uint8Array): Uint8Array {
   const buffer = Buffer.from(body);
   for (;;) {
     const lineEnd = buffer.indexOf("\r\n", offset);
-    if (lineEnd === -1) break;
-    const size = parseInt(
+    if (lineEnd === -1) {
+      break;
+    }
+    const size = Number.parseInt(
       buffer.subarray(offset, lineEnd).toString("ascii"),
       16
     );
-    if (!Number.isFinite(size) || size === 0) break;
+    if (!Number.isFinite(size) || size === 0) {
+      break;
+    }
     const start = lineEnd + 2;
     parts.push(new Uint8Array(buffer.subarray(start, start + size)));
     offset = start + size + 2;

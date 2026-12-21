@@ -34,15 +34,15 @@ type ServiceFactory = (config: ServiceConfig) => Service;
 const DEFAULT_CONFIGS: Record<string, Partial<ServiceConfig>> = {
   database: { timeout: 5000, retries: 3 },
   cache: { timeout: 2000, retries: 1 },
-  queue: { timeout: 10000, retries: 5 },
+  queue: { timeout: 10_000, retries: 5 },
   search: { timeout: 3000, retries: 2 },
-  email: { timeout: 15000, retries: 3 },
+  email: { timeout: 15_000, retries: 3 },
   storage: { timeout: 8000, retries: 2 },
 };
 
 export class ServiceRegistry {
-  private services: Map<string, Service> = new Map();
-  private factories: Map<string, ServiceFactory> = new Map();
+  private readonly services = new Map<string, Service>();
+  private readonly factories = new Map<string, ServiceFactory>();
   private startOrder: string[] = [];
   private isShuttingDown = false;
 
@@ -62,7 +62,9 @@ export class ServiceRegistry {
    */
   async getService(name: string): Promise<Service> {
     const existing = this.services.get(name);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
 
     const factory = this.factories.get(name);
     if (!factory) {
@@ -101,9 +103,9 @@ export class ServiceRegistry {
         await service.start();
         this.startOrder.push(name);
         console.log(`Started: ${name} (v${service.config.version})`);
-      } catch (err) {
-        console.error(`Failed to start ${name}:`, err);
-        throw err;
+      } catch (error) {
+        console.error(`Failed to start ${name}:`, error);
+        throw error;
       }
     }
   }
@@ -113,7 +115,9 @@ export class ServiceRegistry {
    * Ensures graceful shutdown with proper resource cleanup.
    */
   async stopAll(): Promise<void> {
-    if (this.isShuttingDown) return;
+    if (this.isShuttingDown) {
+      return;
+    }
     this.isShuttingDown = true;
 
     console.log("Shutting down services...");
@@ -121,13 +125,15 @@ export class ServiceRegistry {
 
     for (const name of reversed) {
       const service = this.services.get(name);
-      if (!service) continue;
+      if (!service) {
+        continue;
+      }
 
       try {
         await service.stop();
         console.log(`Stopped: ${name}`);
-      } catch (err) {
-        console.error(`Error stopping ${name}:`, err);
+      } catch (error) {
+        console.error(`Error stopping ${name}:`, error);
       }
     }
 
@@ -147,12 +153,12 @@ export class ServiceRegistry {
       try {
         const health = await service.healthCheck();
         results.set(name, health);
-      } catch (err) {
+      } catch (error) {
         results.set(name, {
           status: "unhealthy",
           latency: -1,
           lastCheck: new Date(),
-          details: err instanceof Error ? err.message : "Unknown error",
+          details: error instanceof Error ? error.message : "Unknown error",
         });
       }
     }
@@ -163,12 +169,12 @@ export class ServiceRegistry {
   /**
    * List all registered service names and their current status.
    */
-  listServices(): Array<{
+  listServices(): {
     name: string;
     running: boolean;
     health?: ServiceHealth;
-  }> {
-    return Array.from(this.factories.keys()).map((name) => {
+  }[] {
+    return [...this.factories.keys()].map((name) => {
       const service = this.services.get(name);
       return {
         name,

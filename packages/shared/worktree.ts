@@ -70,13 +70,17 @@ export async function ensureObjectAvailable(
   const check = await runtime.runGit(["cat-file", "-t", sha], {
     cwd: options?.cwd,
   });
-  if (check.exitCode === 0) return true;
+  if (check.exitCode === 0) {
+    return true;
+  }
 
   // Object missing locally — try fetching it
   const fetch = await runtime.runGit(["fetch", "origin", "--", sha], {
     cwd: options?.cwd,
   });
-  if (fetch.exitCode !== 0) return false;
+  if (fetch.exitCode !== 0) {
+    return false;
+  }
 
   // Verify it's now available
   const recheck = await runtime.runGit(["cat-file", "-t", sha], {
@@ -95,7 +99,9 @@ export async function createWorktree(
   options: CreateWorktreeOptions
 ): Promise<{ worktreePath: string }> {
   const args = ["worktree", "add"];
-  if (options.detach) args.push("--detach");
+  if (options.detach) {
+    args.push("--detach");
+  }
   args.push(options.path, options.ref);
 
   const result = await runtime.runGit(args, { cwd: options.cwd });
@@ -118,7 +124,9 @@ export async function removeWorktree(
   options?: RemoveWorktreeOptions
 ): Promise<void> {
   const args = ["worktree", "remove"];
-  if (options?.force) args.push("--force");
+  if (options?.force) {
+    args.push("--force");
+  }
   args.push(worktreePath);
 
   try {
@@ -128,9 +136,9 @@ export async function removeWorktree(
         `Warning: git worktree remove failed for ${worktreePath}: ${result.stderr.trim()}`
       );
     }
-  } catch (err) {
+  } catch (error) {
     console.error(
-      `Warning: worktree cleanup error: ${err instanceof Error ? err.message : String(err)}`
+      `Warning: worktree cleanup error: ${error instanceof Error ? error.message : String(error)}`
     );
   }
 }

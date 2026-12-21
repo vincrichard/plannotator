@@ -32,13 +32,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   DEMO_MESSAGES,
@@ -79,7 +74,7 @@ function registry(): {
   url: string;
 } {
   return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf8")
+    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
   );
 }
 
@@ -88,7 +83,7 @@ function registry(): {
  * reduced motion, so the Tater mark sits on its first frame as the record draws it.
  */
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
@@ -118,7 +113,7 @@ function side(page: Page) {
 
 /** The thread ids of the list's rows, top to bottom. */
 async function rowOrder(page: Page): Promise<string[]> {
-  return page
+  return await page
     .locator(".ib-lbody [data-thread-id]")
     .evaluateAll((rows) =>
       rows.map((row) => row.getAttribute("data-thread-id") ?? "")
@@ -134,9 +129,11 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   ).toBe(true);
   // Only this spec's own captures: decisions, attachments and guided reviews keep theirs in proof/decisions/, proof/attachments/ and proof/guides/.
   mkdirSync(proofDir, { recursive: true });
-  for (const file of readdirSync(proofDir))
-    if (file.endsWith(".png") || file === "index.html")
+  for (const file of readdirSync(proofDir)) {
+    if (file.endsWith(".png") || file === "index.html") {
       rmSync(join(proofDir, file));
+    }
+  }
   const root = inboxScratch("plannotator-inbox-e2e-");
   // A copy the restart proof can replace on disk, as install.sh does.
   // A long directory name of our own, so the code boxes must wrap the command on any runner.
@@ -159,7 +156,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -176,7 +173,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   world = {
     root,
@@ -196,7 +195,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
     await world.context.close();
     writeContactSheet();
@@ -236,13 +237,14 @@ async function expectCodeUnclipped(page: Page): Promise<void> {
     }))
   );
   expect(boxes.length).toBeGreaterThan(0);
-  for (const box of boxes)
+  for (const box of boxes) {
     expect(box.scroll, `clipped: ${box.text}`).toBeLessThanOrEqual(box.client);
+  }
 }
 
 /** Every heading and label the first run shows: headings, host names, tabs, buttons, links, file paths. */
 async function firstRunLabels(page: Page): Promise<string[]> {
-  return page
+  return await page
     .locator("[data-inbox-empty]")
     .locator('h1, h2, h3, [role="tab"], button, a, .ib-clab')
     .evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
@@ -317,7 +319,7 @@ test("first run: Try it, the harness picker folded behind Connect another agent 
   );
   const gaps = boxes
     .slice(1)
-    .map((box, i) => Math.round(box.top - boxes[i]!.bottom));
+    .map((box, i) => Math.round(box.top - boxes[i].bottom));
   expect(gaps.length).toBe(3);
   expect(new Set(gaps).size).toBe(1);
 
@@ -347,10 +349,11 @@ test("first run: Try it, the harness picker folded behind Connect another agent 
       await panelNow.locator("p.ib-cnote").count(),
       "one short note per tab"
     ).toBeLessThanOrEqual(1);
-    for (const label of await firstRunLabels(page))
+    for (const label of await firstRunLabels(page)) {
       expect(label, `a heading or label with a comma: ${label}`).not.toContain(
         ","
       );
+    }
   }
 
   await page.getByRole("tab", { name: "Cursor" }).click();
@@ -363,9 +366,9 @@ test("first run: Try it, the harness picker folded behind Connect another agent 
   ).toBe(true);
   const config = JSON.parse(
     Buffer.from(
-      decodeURIComponent(href.split("config=")[1]!),
+      decodeURIComponent(href.split("config=")[1]),
       "base64"
-    ).toString("utf8")
+    ).toString("utf-8")
   );
   expect(config).toEqual({ command: binary, args: ["inbox", "mcp"] });
   await shot("1.4-first-run-cursor");
@@ -437,7 +440,9 @@ test("agents write three threads in two projects; the rows land in the six secti
         (await page.locator(".ib-lbody [data-thread-id]").count()) === 3
     )
     .toBe(true);
-  if (await notice.count()) await notice.click();
+  if (await notice.count()) {
+    await notice.click();
+  }
   const stoppedRow = page.locator(
     `[data-section-id="stopped"] [data-thread-id="${stopped.thread_id}"]`
   );
@@ -596,7 +601,7 @@ test("a pick is saved at once and the agent reads it through read_thread", async
   ).toBeVisible();
   await expect
     .poll(async () => {
-      const thread = await claude!.readThread(world.threads.stopped!);
+      const thread = await claude.readThread(world.threads.stopped);
       const q = thread.messages[0].questions[0];
       return `${q.state}:${q.answer?.selected?.join("|")}`;
     })
@@ -652,14 +657,16 @@ test("a pick is saved at once and the agent reads it through read_thread", async
       await page.setViewportSize({ width, height: 900 });
       await expect(wide).toBeVisible();
       const where = `at ${width}px (${folder})`;
-      if (width === 1440)
+      if (width === 1440) {
         await expect
           .poll(async () => (await textGap()).shape, where)
           .toBe("ib-row");
-      if (width === 820)
+      }
+      if (width === 820) {
         await expect
           .poll(async () => (await textGap()).shape, where)
           .toBe(narrowShape);
+      }
       // The folder click closes the thread and the list re-renders (and may
       // switch between the wide and the two-line row): measure once the row's
       // shape and gap hold still, at every width.
@@ -706,7 +713,7 @@ test("Send carries the picks and the words, wait_for_reply returns them, and the
   );
   await shot("2.6-reply-box");
 
-  const reply = claude!.waitForReply(world.threads.stopped!, 50);
+  const reply = claude.waitForReply(world.threads.stopped, 50);
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   const answered = await reply;
   expect(answered.status).toBe("replied");
@@ -778,7 +785,7 @@ test('"N new" waits behind the notice, and the list moves only on an action', as
 // reload, while the thread beside it had moved on.
 test("a Sent row follows the agent's read in place, without an action: its state changes, the order does not", async () => {
   const { page } = world;
-  const claude2 = world.agents[2]!;
+  const claude2 = world.agents[2];
   await page.locator(`[data-thread-id="${world.threads.named}"]`).click();
   const pane = page.locator("section.ib-pane");
   await pane.getByText("Trust the webhook", { exact: true }).click();
@@ -794,7 +801,7 @@ test("a Sent row follows the agent's read in place, without an action: its state
   const before = await rowOrder(page);
 
   // The agent reads the reply (as a wake's delivery or wait_for_reply would): the server lists the thread as Quiet.
-  await claude2.readThread(world.threads.named!);
+  await claude2.readThread(world.threads.named);
   await expect(row).toHaveAttribute("data-section", "quiet");
   await expect(row).not.toContainText("Saved for");
   expect(await rowOrder(page)).toEqual(before);
@@ -805,14 +812,14 @@ test("a Sent row follows the agent's read in place, without an action: its state
 test("Settings: in sections; Settings → Agents switches apply to the next session, the picker for the rest, the store on disk", async () => {
   const { page } = world;
   // Plannotator's Claude Code plugin and Pi extension in this world's scratch home: both are found, each with its tool switch.
-  mkdirSync(join(world.env.HOME!, ".claude"), { recursive: true });
+  mkdirSync(join(world.env.HOME, ".claude"), { recursive: true });
   writeFileSync(
-    join(world.env.HOME!, ".claude", "settings.json"),
+    join(world.env.HOME, ".claude", "settings.json"),
     JSON.stringify({ enabledPlugins: { "plannotator@plannotator": true } })
   );
-  mkdirSync(join(world.env.HOME!, ".pi", "agent"), { recursive: true });
+  mkdirSync(join(world.env.HOME, ".pi", "agent"), { recursive: true });
   writeFileSync(
-    join(world.env.HOME!, ".pi", "agent", "settings.json"),
+    join(world.env.HOME, ".pi", "agent", "settings.json"),
     JSON.stringify({ packages: ["npm:@plannotator/pi-extension"] })
   );
   await side(page).getByRole("button", { name: "Settings" }).click();
@@ -893,7 +900,7 @@ test("Settings: in sections; Settings → Agents switches apply to the next sess
     .poll(() => {
       try {
         return JSON.parse(
-          readFileSync(join(world.dataDir, "config.json"), "utf8")
+          readFileSync(join(world.dataDir, "config.json"), "utf-8")
         ).inboxTool;
       } catch {
         return null;

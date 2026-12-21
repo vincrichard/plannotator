@@ -44,7 +44,9 @@ const fetchResolver: TokenHoverResolver = async (request, signal) => {
     body: JSON.stringify(request),
     signal,
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    return null;
+  }
   return (await res.json()) as CodeNavHoverResponse;
 };
 
@@ -127,7 +129,9 @@ function eventOrigin(event: KeyboardEvent): EventTarget | null {
  * Typing owns the key; only the pointer's own gesture arms.
  */
 function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
   const tag = target.tagName;
   return (
     tag === "INPUT" ||
@@ -146,7 +150,9 @@ function cacheKey(request: CodeNavRequest): string {
  * is noise, and an empty card flashing on every hover is worse than no card.
  */
 function meetsRenderThreshold(data: CodeNavHoverResponse): boolean {
-  if (data.backend !== "search") return false;
+  if (data.backend !== "search") {
+    return false;
+  }
   return data.definition != null || data.references.length >= 2;
 }
 
@@ -212,12 +218,16 @@ export function useTokenHover(
   const cacheRef = useRef(new Map<string, CodeNavHoverResponse>());
 
   const clearDwell = useCallback(() => {
-    if (dwellTimerRef.current) clearTimeout(dwellTimerRef.current);
+    if (dwellTimerRef.current) {
+      clearTimeout(dwellTimerRef.current);
+    }
     dwellTimerRef.current = null;
   }, []);
 
   const clearGrace = useCallback(() => {
-    if (graceTimerRef.current) clearTimeout(graceTimerRef.current);
+    if (graceTimerRef.current) {
+      clearTimeout(graceTimerRef.current);
+    }
     graceTimerRef.current = null;
   }, []);
 
@@ -262,7 +272,9 @@ export function useTokenHover(
     const cache = cacheRef.current;
     if (cache.size >= MAX_CACHE_ENTRIES) {
       const oldest = cache.keys().next().value;
-      if (oldest !== undefined) cache.delete(oldest);
+      if (oldest !== undefined) {
+        cache.delete(oldest);
+      }
     }
     cache.set(key, data);
   }, []);
@@ -333,7 +345,9 @@ export function useTokenHover(
 
       dwellTimerRef.current = setTimeout(() => {
         dwellTimerRef.current = null;
-        if (activeKeyRef.current !== key) return;
+        if (activeKeyRef.current !== key) {
+          return;
+        }
 
         const cached = readCache(key);
         if (cached) {
@@ -345,7 +359,9 @@ export function useTokenHover(
         // while this key's own request is still in flight. Joining it is the
         // single-in-flight contract; launching a second is one more ripgrep
         // process for an answer already on its way.
-        if (inFlightKeyRef.current === key) return;
+        if (inFlightKeyRef.current === key) {
+          return;
+        }
 
         const controller = new AbortController();
         abortRef.current = controller;
@@ -353,9 +369,12 @@ export function useTokenHover(
         void (async () => {
           try {
             const data = await resolveRef.current(request, controller.signal);
-            if (data == null) return;
-            if (controller.signal.aborted || activeKeyRef.current !== key)
+            if (data == null) {
               return;
+            }
+            if (controller.signal.aborted || activeKeyRef.current !== key) {
+              return;
+            }
             writeCache(key, data);
             open(key, request, data, activeElementRef.current ?? tokenElement);
           } catch {
@@ -387,7 +406,9 @@ export function useTokenHover(
       // The gate sits HERE, ahead of the dwell timer, the cache read and every
       // piece of state: in modifier mode with the key up, a hover costs one
       // boolean read and nothing else.
-      if (mode === "modifier" && !modifierHeldRef.current) return;
+      if (mode === "modifier" && !modifierHeldRef.current) {
+        return;
+      }
       beginHover(request, tokenElement);
     },
     [beginHover, mode]
@@ -433,7 +454,9 @@ export function useTokenHover(
       modifierGateRef.current?.(armed, lastEnterRef.current?.element ?? null);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isModKeyHeld(event)) return;
+      if (!isModKeyHeld(event)) {
+        return;
+      }
       // Only the modifier ITSELF arms. Any other key while it is held is a
       // command (Cmd+C, Cmd+V, Cmd+S), not a request to be told about the
       // symbol the pointer happens to be resting on, so a chord disarms and
@@ -446,32 +469,44 @@ export function useTokenHover(
       // would leave that card standing over the diff with the gate still
       // armed behind it.
       if (event.key !== modEventKey) {
-        if (!modifierHeldRef.current) return;
+        if (!modifierHeldRef.current) {
+          return;
+        }
         modifierHeldRef.current = false;
         clearDwell();
         notifyGate(false);
-        if (!pointerInCardRef.current) startGrace();
+        if (!pointerInCardRef.current) {
+          startGrace();
+        }
         return;
       }
       // Typing owns the key, so only the ARM path is suppressed. Read through
       // composedPath: the review pane's editor is a contenteditable inside a
       // shadow root, and a bare event.target reads as its host element.
-      if (isTypingTarget(eventOrigin(event))) return;
-      if (modifierHeldRef.current) return;
+      if (isTypingTarget(eventOrigin(event))) {
+        return;
+      }
+      if (modifierHeldRef.current) {
+        return;
+      }
       modifierHeldRef.current = true;
       // Pressing the key does not re-enter the token under the pointer, so
       // this is what makes "park on a symbol, then hold Cmd" work — for the
       // affordance as well as the card.
       const pending = lastEnterRef.current;
       notifyGate(true);
-      if (pending) beginHover(pending.request, pending.element);
+      if (pending) {
+        beginHover(pending.request, pending.element);
+      }
     };
     // No typing guard here, deliberately: a release always disarms. If the
     // gate never armed the branch below is already a no-op, and if it DID arm
     // (focus was elsewhere) the release has to be honored wherever focus has
     // since travelled, or the card outlives the key that opened it.
     const onKeyUp = (event: KeyboardEvent) => {
-      if (isModKeyHeld(event) || !modifierHeldRef.current) return;
+      if (isModKeyHeld(event) || !modifierHeldRef.current) {
+        return;
+      }
       modifierHeldRef.current = false;
       // Ahead of the reading-the-card early return below: the key IS up, so
       // the "this is a navigable target" affordance is over either way. Only
@@ -481,7 +516,9 @@ export function useTokenHover(
       // reference links stay reachable. Unless the pointer is already inside
       // the card, in which case a release would yank it out from under
       // someone reading it.
-      if (pointerInCardRef.current) return;
+      if (pointerInCardRef.current) {
+        return;
+      }
       clearDwell();
       startGrace();
     };
@@ -489,7 +526,9 @@ export function useTokenHover(
     // otherwise, and on macOS it is now the COMMON way to leave: the app
     // switcher is the same key this gate arms on.
     const onBlur = () => {
-      if (modifierHeldRef.current) notifyGate(false);
+      if (modifierHeldRef.current) {
+        notifyGate(false);
+      }
       modifierHeldRef.current = false;
       close();
     };
@@ -503,7 +542,9 @@ export function useTokenHover(
       // Leaving modifier mode (the reviewer picked another trigger, or the app
       // unmounted) with the key still down would strand the affordance on the
       // token, with no listener left to take it off.
-      if (modifierHeldRef.current) notifyGate(false);
+      if (modifierHeldRef.current) {
+        notifyGate(false);
+      }
       modifierHeldRef.current = false;
     };
   }, [beginHover, clearDwell, close, mode, startGrace]);
@@ -517,7 +558,9 @@ export function useTokenHover(
   // reviewer scrolls it to read the end of a long signature would make it
   // unreadable by exactly the gesture meant to read it.
   useEffect(() => {
-    if (!engaged) return;
+    if (!engaged) {
+      return;
+    }
     const cancel = (event: Event) => {
       const node = event.target;
       const element =
@@ -526,7 +569,9 @@ export function useTokenHover(
           : node instanceof Node
             ? node.parentElement
             : null;
-      if (element?.closest(TOKEN_HOVER_CARD_SELECTOR)) return;
+      if (element?.closest(TOKEN_HOVER_CARD_SELECTOR)) {
+        return;
+      }
       close();
     };
     document.addEventListener("scroll", cancel, true);

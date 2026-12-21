@@ -13,7 +13,8 @@ import type {
 } from "../dock/review-state-context";
 import type { AIChatEntry } from "../hooks/use-ai-chat";
 import type { DiffFile } from "../types";
-import { ToolbarHost, type ToolbarHostHandle } from "./toolbar-host";
+import { ToolbarHost } from "./toolbar-host";
+import type { ToolbarHostHandle } from "./toolbar-host";
 
 interface ExternalLineAnnotationComposerProps {
   readonly request: LineAnnotationComposeRequest;
@@ -76,9 +77,7 @@ export function ExternalLineAnnotationComposer({
   );
 
   const askAI = useCallback(
-    (question: string) => {
-      return onAskAIForFile(file.path, question);
-    },
+    (question: string) => onAskAIForFile(file.path, question),
     [file.path, onAskAIForFile]
   );
 

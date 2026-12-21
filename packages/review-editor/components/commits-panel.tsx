@@ -4,7 +4,8 @@ import { formatRelativeTime } from "@plannotator/ui/utils/ai-chat-format";
 import React from "react";
 
 import { Avatar } from "./avatar";
-import { PanelViewToggle, type ReviewPanelView } from "./panel-view-toggle";
+import { PanelViewToggle } from "./panel-view-toggle";
+import type { ReviewPanelView } from "./panel-view-toggle";
 
 /**
  * The Commits panel — a pure linear history rail (`git log --first-parent`,
@@ -189,13 +190,15 @@ export const CommitsPanel: React.FC<CommitsPanelProps> = ({
                     />
                   )}
                   {showGroups && index === boundaryIndex && (
-                    <BaseBoundary base={base!} />
+                    <BaseBoundary base={base} />
                   )}
                   <CommitRow
                     commit={commit}
                     isActive={commit.sha === activeCommitSha}
                     headLabel={headLabel}
-                    onSelect={() => onSelectCommit(commit.sha)}
+                    onSelect={() => {
+                      onSelectCommit(commit.sha);
+                    }}
                   />
                 </React.Fragment>
               ))}

@@ -25,7 +25,8 @@ import {
   InboxAgentConnection,
 } from "@plannotator/shared/inbox/agent-link";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { GUIDE_BRIEF_EXAMPLE } from "./inbox-guides";
 
 const roots: string[] = [];
@@ -33,10 +34,15 @@ const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 async function setup(): Promise<{
@@ -125,7 +131,7 @@ describe("the send tools' next step follows the caller's wake", () => {
         agent_session: "ses_shim",
       },
     });
-    const text = (result.content as { text: string }[])[0]!.text;
+    const { text } = (result.content as { text: string }[])[0];
     expect(text).toMatch(WAITS);
     expect(text).not.toMatch(ARRIVES);
   });

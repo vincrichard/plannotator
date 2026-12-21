@@ -12,12 +12,8 @@ import { isDiagramRenderKind } from "@plannotator/core/annotatable";
 import { compress, decompress } from "@plannotator/core/compress";
 import { encrypt, decrypt } from "@plannotator/core/crypto";
 
-import {
-  AnnotationType,
-  type Annotation,
-  type DocumentRenderAs,
-  type ImageAttachment,
-} from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
 
 // Image in shareable format: plain string (old) or [path, name] tuple (new)
 type ShareableImage = string | [string, string];
@@ -56,7 +52,9 @@ export function shareableDocumentMarkdown(
   markdown: string,
   renderAs: DocumentRenderAs | undefined
 ): string {
-  if (!isDiagramRenderKind(renderAs) || markdown === "") return markdown;
+  if (!isDiagramRenderKind(renderAs) || markdown === "") {
+    return markdown;
+  }
   const language = renderAs === "graphviz" ? "dot" : "mermaid";
   // A diagram source can itself contain a ``` run only in a comment/label;
   // a four-backtick fence keeps such a body intact.
@@ -70,7 +68,9 @@ export function shareableDocumentMarkdown(
 export function parseShareableImages(
   raw: ShareableImage[] | undefined
 ): ImageAttachment[] | undefined {
-  if (!raw?.length) return undefined;
+  if (!raw?.length) {
+    return undefined;
+  }
   return raw.map((img) => {
     if (typeof img === "string") {
       // Old format: plain path string — derive name from filename
@@ -91,7 +91,9 @@ export function parseShareableImages(
 export function toShareableImages(
   images: ImageAttachment[] | undefined
 ): ShareableImage[] | undefined {
-  if (!images?.length) return undefined;
+  if (!images?.length) {
+    return undefined;
+  }
   return images.map((img) => [img.path, img.name]);
 }
 
@@ -157,9 +159,9 @@ export function fromShareable(
 
     // Handle global comments specially: ['G', text, author, images?]
     if (type === "G") {
-      const text = item[1] as string;
-      const author = item[2] as string | null;
-      const rawImages = item[3] as ShareableImage[] | undefined;
+      const text = item[1];
+      const author = item[2];
+      const rawImages = item[3];
 
       return {
         id: `shared-${index}-${Date.now()}`,
@@ -179,13 +181,9 @@ export function fromShareable(
     const originalText = item[1];
     // For deletion: [type, original, author, images?]
     // For others: [type, original, text, author, images?]
-    const text = type === "D" ? undefined : (item[2] as string);
-    const author =
-      type === "D" ? (item[2] as string | null) : (item[3] as string | null);
-    const rawImages =
-      type === "D"
-        ? (item[3] as ShareableImage[] | undefined)
-        : (item[4] as ShareableImage[] | undefined);
+    const text = type === "D" ? undefined : item[2];
+    const author = type === "D" ? item[2] : item[3];
+    const rawImages = type === "D" ? item[3] : item[4];
     // Comment annotations may have isQuickLabel flag at index 5
     const isQuickLabel =
       type === "C" && item.length > 5 && item[5] === 1 ? true : undefined;
@@ -236,7 +234,9 @@ export async function generateShareUrl(
   rawHtml?: string
 ): Promise<string | null> {
   // HTML content is too large for URL hashes — force paste service path
-  if (rawHtml) return null;
+  if (rawHtml) {
+    return null;
+  }
   const diffContexts = buildDiffContextArray(annotations);
   const sources = buildSourceArray(annotations);
   const payload: SharePayload = {
@@ -267,8 +267,8 @@ export async function parseShareHash(): Promise<SharePayload | null> {
 
   try {
     return (await decompress(hash)) as SharePayload;
-  } catch (e) {
-    console.warn("Failed to parse share hash:", e);
+  } catch (error) {
+    console.warn("Failed to parse share hash:", error);
     return null;
   }
 }
@@ -345,7 +345,7 @@ export async function createShortShareUrl(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ data: ciphertext }),
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(5000),
     });
 
     if (!response.ok) {
@@ -362,15 +362,15 @@ export async function createShortShareUrl(
     // Embed paste origin in fragment when non-default so the share portal can
     // fetch from the right service without a server.
     const pasteParam =
-      pasteApi !== DEFAULT_PASTE_API
-        ? `&paste=${btoa(pasteApi).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "")}`
-        : "";
+      pasteApi === DEFAULT_PASTE_API
+        ? ""
+        : `&paste=${btoa(pasteApi).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`;
     const shortUrl = `${shareBase}/p/${result.id}#key=${key}${pasteParam}`;
 
     return { shortUrl, id: result.id };
-  } catch (e) {
-    if (e instanceof ShortShareUrlError) {
-      throw e;
+  } catch (error) {
+    if (error instanceof ShortShareUrlError) {
+      throw error;
     }
     // Service unavailable — expected for self-hosted setups without a paste backend.
     // The caller is responsible for falling back to hash-based sharing silently.
@@ -425,8 +425,8 @@ export async function loadFromPasteId(
 
     // Legacy unencrypted path: decompress directly
     return (await decompress(result.data)) as SharePayload;
-  } catch (e) {
-    console.warn("[sharing] Failed to load from paste ID:", e);
+  } catch (error) {
+    console.warn("[sharing] Failed to load from paste ID:", error);
     return null;
   }
 }

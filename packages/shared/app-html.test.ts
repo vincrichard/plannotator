@@ -62,7 +62,7 @@ describe("prepareAppHtml", () => {
 
   test("br and gzip bodies decompress to the exact original bytes", async () => {
     const html = makeAppHtml("roundtrip-unit");
-    const original = Buffer.from(html, "utf8");
+    const original = Buffer.from(html, "utf-8");
     const br = await prepareAppHtml(html, "br", true);
     const gzip = await prepareAppHtml(html, "gzip", true);
     expect(brotliDecompressSync(br.body as Buffer).equals(original)).toBe(true);

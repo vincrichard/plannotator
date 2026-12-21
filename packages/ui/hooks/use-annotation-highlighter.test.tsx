@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import React, { useRef } from "react";
-import { act } from "react";
+import React, { useRef, act } from "react";
 import { createRoot } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 
 const hasDom = typeof document !== "undefined";
 
@@ -13,8 +13,7 @@ const hasDom = typeof document !== "undefined";
 // `bun test`. Import it lazily so this file loads cleanly when the DOM tests
 // are skipped (CI); DOM_TESTS=1 supplies a real DOM and the real module.
 const mod = hasDom ? await import("./use-annotation-highlighter") : null;
-const useAnnotationHighlighter =
-  mod?.useAnnotationHighlighter as (typeof import("./use-annotation-highlighter"))["useAnnotationHighlighter"];
+const useAnnotationHighlighter = mod?.useAnnotationHighlighter;
 
 function Harness({
   mode,
@@ -48,7 +47,9 @@ function Harness({
       {hook.commentPopover && (
         <button
           data-testid="submit-comment"
-          onClick={() => hook.handleCommentSubmit("please check")}
+          onClick={() => {
+            hook.handleCommentSubmit("please check");
+          }}
         >
           submit
         </button>
@@ -57,7 +58,9 @@ function Harness({
         data-testid="trigger-range"
         onClick={() => {
           const selection = window.getSelection();
-          if (!selection || selection.rangeCount === 0) return;
+          if (!selection || selection.rangeCount === 0) {
+            return;
+          }
           hook.highlighterRef.current?.fromRange(selection.getRangeAt(0));
         }}
       >
@@ -67,7 +70,9 @@ function Harness({
         data-testid="trigger-keyboard-range"
         onClick={() => {
           const selection = window.getSelection();
-          if (!selection || selection.rangeCount === 0) return;
+          if (!selection || selection.rangeCount === 0) {
+            return;
+          }
           hook.highlightRange(selection.getRangeAt(0), "redline");
         }}
       >
@@ -114,7 +119,7 @@ describe("useAnnotationHighlighter math annotations", () => {
     async () => {
       const runRange = async (triggerTestId: string) => {
         const host = document.createElement("div");
-        document.body.appendChild(host);
+        document.body.append(host);
         const root = createRoot(host);
         const annotations: Annotation[] = [];
 
@@ -127,8 +132,9 @@ describe("useAnnotationHighlighter math annotations", () => {
         const before = host.querySelector<HTMLElement>(
           '[data-testid="text-before"]'
         );
-        if (!before?.firstChild)
+        if (!before?.firstChild) {
           throw new Error("Missing selection fixture text");
+        }
         const range = document.createRange();
         range.setStart(before.firstChild, 0);
         range.setEnd(before.firstChild, "Formula".length);
@@ -139,15 +145,21 @@ describe("useAnnotationHighlighter math annotations", () => {
         const trigger = host.querySelector<HTMLButtonElement>(
           `[data-testid="${triggerTestId}"]`
         );
-        if (!trigger) throw new Error(`Missing ${triggerTestId}`);
+        if (!trigger) {
+          throw new Error(`Missing ${triggerTestId}`);
+        }
         await act(async () => {
           trigger.click();
         });
 
         const annotation = annotations[0];
-        act(() => root.unmount());
+        act(() => {
+          root.unmount();
+        });
         host.remove();
-        if (!annotation) throw new Error("Range did not create an annotation");
+        if (!annotation) {
+          throw new Error("Range did not create an annotation");
+        }
         return annotation;
       };
 
@@ -176,7 +188,7 @@ describe("useAnnotationHighlighter math annotations", () => {
     "redline mode annotates an inline formula as a whole math target",
     async () => {
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       const annotations: Annotation[] = [];
 
@@ -190,18 +202,18 @@ describe("useAnnotationHighlighter math annotations", () => {
       expect(math).toBeTruthy();
 
       await act(async () => {
-        math!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-        math!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+        math.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        math.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
       });
 
       expect(annotations).toHaveLength(1);
       expect(annotations[0].type).toBe(AnnotationType.DELETION);
       expect(annotations[0].blockId).toBe("block-1");
       expect(annotations[0].originalText).toBe("E = mc^2");
-      expect(math!.dataset.mathAnnotation).toBe("true");
-      expect(math!.classList.contains("annotation-highlight")).toBe(true);
-      expect(math!.classList.contains("math-inline-annotation")).toBe(true);
-      expect(math!.classList.contains("deletion")).toBe(true);
+      expect(math.dataset.mathAnnotation).toBe("true");
+      expect(math.classList.contains("annotation-highlight")).toBe(true);
+      expect(math.classList.contains("math-inline-annotation")).toBe(true);
+      expect(math.classList.contains("deletion")).toBe(true);
 
       act(() => {
         root.unmount();
@@ -214,7 +226,7 @@ describe("useAnnotationHighlighter math annotations", () => {
     "commenting a mixed text and inline formula selection styles the formula too",
     async () => {
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       const annotations: Annotation[] = [];
 
@@ -236,8 +248,8 @@ describe("useAnnotationHighlighter math annotations", () => {
       expect(math).toBeTruthy();
 
       const range = document.createRange();
-      range.setStart(before!.firstChild!, 0);
-      range.setEnd(after!.firstChild!, " is".length);
+      range.setStart(before.firstChild, 0);
+      range.setEnd(after.firstChild, " is".length);
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
@@ -248,7 +260,7 @@ describe("useAnnotationHighlighter math annotations", () => {
       expect(trigger).toBeTruthy();
 
       await act(async () => {
-        trigger!.click();
+        trigger.click();
       });
 
       const submit = host.querySelector<HTMLButtonElement>(
@@ -257,7 +269,7 @@ describe("useAnnotationHighlighter math annotations", () => {
       expect(submit).toBeTruthy();
 
       await act(async () => {
-        submit!.click();
+        submit.click();
       });
 
       expect(annotations).toHaveLength(1);
@@ -265,11 +277,11 @@ describe("useAnnotationHighlighter math annotations", () => {
       expect(annotations[0].mathTargets).toEqual([
         { blockId: "block-1", tex: "E = mc^2", displayMode: false },
       ]);
-      expect(math!.dataset.bindId).toBe(annotations[0].id);
-      expect(math!.dataset.mathAnnotation).toBe("true");
-      expect(math!.classList.contains("annotation-highlight")).toBe(true);
-      expect(math!.classList.contains("math-inline-annotation")).toBe(true);
-      expect(math!.classList.contains("comment")).toBe(true);
+      expect(math.dataset.bindId).toBe(annotations[0].id);
+      expect(math.dataset.mathAnnotation).toBe("true");
+      expect(math.classList.contains("annotation-highlight")).toBe(true);
+      expect(math.classList.contains("math-inline-annotation")).toBe(true);
+      expect(math.classList.contains("comment")).toBe(true);
 
       act(() => {
         root.unmount();
@@ -285,7 +297,7 @@ describe("useAnnotationHighlighter math annotations", () => {
       // offset 0 of the following text node. The math handler must still treat
       // this as a pure-formula selection rather than bailing to web-highlighter.
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       const annotations: Annotation[] = [];
 
@@ -304,16 +316,16 @@ describe("useAnnotationHighlighter math annotations", () => {
 
       // Anchor inside the formula, focus spilled to the start of the trailing prose.
       const range = document.createRange();
-      range.setStart(math!.firstChild!, 0);
-      range.setEnd(after!.firstChild!, 0);
+      range.setStart(math.firstChild, 0);
+      range.setEnd(after.firstChild, 0);
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
 
       let defaultPrevented = false;
       await act(async () => {
-        math!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-        defaultPrevented = !math!.dispatchEvent(
+        math.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        defaultPrevented = !math.dispatchEvent(
           new MouseEvent("mouseup", {
             bubbles: true,
             cancelable: true,
@@ -325,8 +337,8 @@ describe("useAnnotationHighlighter math annotations", () => {
       expect(defaultPrevented).toBe(true);
 
       // …and painted a preview highlight before the comment is even submitted.
-      expect(math!.classList.contains("annotation-highlight")).toBe(true);
-      expect(math!.classList.contains("comment")).toBe(true);
+      expect(math.classList.contains("annotation-highlight")).toBe(true);
+      expect(math.classList.contains("comment")).toBe(true);
 
       // …and offered a comment popover; submitting it styles the whole formula.
       const submit = host.querySelector<HTMLButtonElement>(
@@ -334,15 +346,15 @@ describe("useAnnotationHighlighter math annotations", () => {
       );
       expect(submit).toBeTruthy();
       await act(async () => {
-        submit!.click();
+        submit.click();
       });
 
       expect(annotations).toHaveLength(1);
       expect(annotations[0].type).toBe(AnnotationType.COMMENT);
       expect(annotations[0].originalText).toBe("E = mc^2");
-      expect(math!.dataset.mathAnnotation).toBe("true");
-      expect(math!.classList.contains("annotation-highlight")).toBe(true);
-      expect(math!.classList.contains("comment")).toBe(true);
+      expect(math.dataset.mathAnnotation).toBe("true");
+      expect(math.classList.contains("annotation-highlight")).toBe(true);
+      expect(math.classList.contains("comment")).toBe(true);
 
       act(() => {
         root.unmount();
@@ -355,9 +367,9 @@ describe("useAnnotationHighlighter math annotations", () => {
     "mixed text and formula mouseup is not swallowed by the math-only handler",
     async () => {
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
-      const selections: Array<string | null> = [];
+      const selections: (string | null)[] = [];
 
       await act(async () => {
         root.render(
@@ -377,15 +389,15 @@ describe("useAnnotationHighlighter math annotations", () => {
       expect(math).toBeTruthy();
 
       const range = document.createRange();
-      range.setStart(before!.firstChild!, 0);
-      range.setEnd(after!.firstChild!, " is".length);
+      range.setStart(before.firstChild, 0);
+      range.setEnd(after.firstChild, " is".length);
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
 
       let defaultPrevented = false;
       await act(async () => {
-        defaultPrevented = !math!.dispatchEvent(
+        defaultPrevented = !math.dispatchEvent(
           new MouseEvent("mouseup", {
             bubbles: true,
             cancelable: true,

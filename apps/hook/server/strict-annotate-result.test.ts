@@ -136,7 +136,7 @@ describe("annotate startup failure exit codes", () => {
     // its code from the parsed strict options. The failure classes live in
     // annotate-resolution.ts, which returns them instead of exiting; index.ts
     // maps every returned failure onto the helper.
-    const source = readFileSync(join(import.meta.dir, "index.ts"), "utf8");
+    const source = readFileSync(join(import.meta.dir, "index.ts"), "utf-8");
     const start = source.indexOf('} else if (args[0] === "annotate") {');
     const end = source.indexOf(
       '} else if (args[0] === "annotate-last" || args[0] === "last") {',
@@ -177,7 +177,7 @@ describe("annotate startup failure exit codes", () => {
     // every failure class must be present there and none may exit directly.
     const resolutionSource = readFileSync(
       join(import.meta.dir, "annotate-resolution.ts"),
-      "utf8"
+      "utf-8"
     );
     expect(resolutionSource).not.toContain("process.exit");
     for (const failure of [
@@ -210,7 +210,7 @@ describe("atomic annotate result publication", () => {
     await assertResultPathAvailable(resultFile);
     await writeAnnotateResultFile(resultFile, '{"decision":"approved"}');
 
-    expect(await readFile(resultFile, "utf8")).toBe(
+    expect(await readFile(resultFile, "utf-8")).toBe(
       '{"decision":"approved"}\n'
     );
     if (process.platform !== "win32") {
@@ -223,7 +223,7 @@ describe("atomic annotate result publication", () => {
     const directory = await makeTemporaryDirectory();
     const missingParentResult = join(directory, "missing", "result.json");
     const existingResult = join(directory, "existing.json");
-    await writeFile(existingResult, "existing", "utf8");
+    await writeFile(existingResult, "existing", "utf-8");
 
     await expect(
       assertResultPathAvailable(missingParentResult)
@@ -259,7 +259,7 @@ describe("atomic annotate result publication", () => {
       writeAnnotateResultFile(resultFile, '{"decision":"approved"}')
     ).rejects.toThrow();
 
-    expect(await readFile(resultFile, "utf8")).toBe("raced");
+    expect(await readFile(resultFile, "utf-8")).toBe("raced");
     expect(await readdir(directory)).toEqual(["result.json"]);
   });
 
@@ -292,7 +292,7 @@ describe("atomic annotate result publication", () => {
           throw new Error("hard links unavailable");
         },
         unlink,
-        write: (handle, contents) => handle.writeFile(contents, "utf8"),
+        write: (handle, contents) => handle.writeFile(contents, "utf-8"),
       })
     ).rejects.toThrow("hard links unavailable");
 

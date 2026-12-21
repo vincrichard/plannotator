@@ -11,7 +11,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { Annotation } from "../types";
 import type { MentionPerson, MentionSource } from "../utils/mentions";
@@ -45,7 +46,11 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
@@ -59,14 +64,14 @@ async function mountViewer(
   mentionSource: MentionSource | undefined,
   added: Annotation[]
 ): Promise<HTMLElement> {
-  const Viewer = viewerModule!.Viewer;
+  const { Viewer } = viewerModule;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <Viewer
-        blocks={parserModule!.parseMarkdownToBlocks(MARKDOWN)}
+        blocks={parserModule.parseMarkdownToBlocks(MARKDOWN)}
         markdown={MARKDOWN}
         annotations={[]}
         onAddAnnotation={(ann) => added.push(ann)}
@@ -82,7 +87,7 @@ async function mountViewer(
       />
     );
   });
-  return host!;
+  return host;
 }
 
 function keydown(
@@ -110,7 +115,9 @@ async function openSelectionComposer(container: HTMLElement): Promise<void> {
   const article = container.querySelector<HTMLElement>(
     '[data-vim-mode="enabled"]'
   );
-  if (!article) throw new Error("Vim article missing");
+  if (!article) {
+    throw new Error("Vim article missing");
+  }
   await act(async () => {
     article.focus();
   });
@@ -127,7 +134,9 @@ async function openGlobalComposer(container: HTMLElement): Promise<void> {
   const button = container.querySelector<HTMLButtonElement>(
     'button[title="Add global comment"]'
   );
-  if (!button) throw new Error("Global comment button missing");
+  if (!button) {
+    throw new Error("Global comment button missing");
+  }
   await act(async () => {
     button.click();
   });
@@ -137,7 +146,9 @@ function textarea(): HTMLTextAreaElement {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
-  if (!el) throw new Error("CommentPopover textarea did not render");
+  if (!el) {
+    throw new Error("CommentPopover textarea did not render");
+  }
   return el;
 }
 
@@ -147,8 +158,11 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
     "value"
   )?.set;
   await act(async () => {
-    if (setter) setter.call(el, value);
-    else el.value = value;
+    if (setter) {
+      setter.call(el, value);
+    } else {
+      el.value = value;
+    }
     el.selectionStart = el.selectionEnd = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(
@@ -248,7 +262,9 @@ describe.if(hasDom)("Viewer mentionSource", () => {
     await press(globalEl, "Enter", { metaKey: true });
 
     expect(added).toHaveLength(2);
-    for (const ann of added) expect("mentions" in (ann as object)).toBe(false);
+    for (const ann of added) {
+      expect("mentions" in (ann as object)).toBe(false);
+    }
   });
 
   test("the default Viewer renders no mention DOM at all", async () => {

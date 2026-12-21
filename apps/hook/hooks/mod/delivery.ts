@@ -1,4 +1,5 @@
-import { plannotatorDecisionHeading, type PlannotatorTarget } from "./tool";
+import { plannotatorDecisionHeading } from "./tool";
+import type { PlannotatorTarget } from "./tool";
 
 /**
  * What to do with a decision the CLI published (the host result record,
@@ -35,7 +36,9 @@ export interface HostResultRecord {
 
 /** A well-formed `target`, or undefined (a malformed one is dropped, never trusted). */
 function targetOf(value: unknown): string | string[] | undefined {
-  if (typeof value === "string") return value.trim() ? value : undefined;
+  if (typeof value === "string") {
+    return value.trim() ? value : undefined;
+  }
   if (
     Array.isArray(value) &&
     value.length > 0 &&
@@ -60,7 +63,9 @@ export function parseHostResult(text: string): HostResultRecord | null {
   } catch {
     return null;
   }
-  if (!value || typeof value !== "object") return null;
+  if (!value || typeof value !== "object") {
+    return null;
+  }
   const record = value as Record<string, unknown>;
   const surfaces = ["plan", "review", "annotate", "annotate-last"];
   const decisions = [
@@ -70,21 +75,29 @@ export function parseHostResult(text: string): HostResultRecord | null {
     "denied",
     "answered",
   ];
-  if (typeof record.v !== "number" || record.v < 1) return null;
-  if (typeof record.surface !== "string" || !surfaces.includes(record.surface))
+  if (typeof record.v !== "number" || record.v < 1) {
     return null;
+  }
+  if (
+    typeof record.surface !== "string" ||
+    !surfaces.includes(record.surface)
+  ) {
+    return null;
+  }
   if (
     typeof record.decision !== "string" ||
     !decisions.includes(record.decision)
-  )
+  ) {
     return null;
-  if (typeof record.message !== "string" || typeof record.noop !== "boolean")
+  }
+  if (typeof record.message !== "string" || typeof record.noop !== "boolean") {
     return null;
+  }
   const { target: rawTarget, ...rest } = record;
   const target = targetOf(rawTarget);
   return {
     ...(rest as unknown as HostResultRecord),
-    ...(target !== undefined ? { target } : {}),
+    ...(target === undefined ? {} : { target }),
   };
 }
 
@@ -100,20 +113,26 @@ export function outcomeOf(record: HostResultRecord): string {
       ? ` · ${plural(count, "comment", "comments")}`
       : "";
   switch (record.decision) {
-    case "approved":
-      if (record.surface === "plan")
+    case "approved": {
+      if (record.surface === "plan") {
         return record.withNotes ? "Approved with notes" : "Approved";
+      }
       return record.noop ? "Approved" : `Approved with notes${comments}`;
-    case "answered":
+    }
+    case "answered": {
       return "Questions answered";
-    case "denied":
+    }
+    case "denied": {
       return "Changes requested";
-    case "dismissed":
+    }
+    case "dismissed": {
       return "Closed. No decision.";
-    case "annotated":
+    }
+    case "annotated": {
       return record.surface === "review"
         ? `Changes requested${comments}`
         : `Feedback${comments}`;
+    }
   }
 }
 
@@ -248,7 +267,9 @@ export function deliveryFor(
     : `${prefix}${nextStep}`;
   const limit = context.inlineLimitBytes ?? INLINE_LIMIT_BYTES;
 
-  if (byteLength(body) <= limit) return { action: "submit", text: inline };
+  if (byteLength(body) <= limit) {
+    return { action: "submit", text: inline };
+  }
 
   const kb = Math.ceil(byteLength(body) / 1024);
   const counts =
@@ -321,8 +342,9 @@ export function legacyResult(
   if (!text || text === "Review session closed without feedback.") {
     return { v: 1, surface, decision: "dismissed", message: "", noop: true };
   }
-  if (text === "The user approved.")
+  if (text === "The user approved.") {
     return { v: 1, surface, decision: "approved", message: "", noop: true };
+  }
   if (
     surface !== "review" &&
     LEGACY_ANNOTATE_NO_FEEDBACK_TEXTS.includes(text)

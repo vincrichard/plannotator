@@ -3,7 +3,8 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { startInboxServer, type InboxServer } from "@plannotator/server/inbox";
+import { startInboxServer } from "@plannotator/server/inbox";
+import type { InboxServer } from "@plannotator/server/inbox";
 
 import {
   INBOX_TOOL_ACTIONS,

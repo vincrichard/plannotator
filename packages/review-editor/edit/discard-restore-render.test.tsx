@@ -32,15 +32,16 @@ import {
   CodeView,
   EditProvider,
   WorkerPoolContextProvider,
-  type CodeViewHandle,
 } from "@pierre/diffs/react";
+import type { CodeViewHandle } from "@pierre/diffs/react";
 import type { DiffAnnotationMetadata } from "@plannotator/ui/types";
-import React, { useRef } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useRef, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { DiffFile } from "../types";
-import { useEditSession, type EditSessionApi } from "./use-edit-session";
+import { useEditSession } from "./use-edit-session";
+import type { EditSessionApi } from "./use-edit-session";
 
 const hasDom = typeof document !== "undefined";
 
@@ -63,23 +64,24 @@ const CanvasProto = hasDom
   : undefined;
 const originalGetContext = CanvasProto?.getContext;
 if (CanvasProto) {
-  (CanvasProto as unknown as { getContext: unknown }).getContext = function (
-    this: HTMLCanvasElement,
-    type: string,
-    ...rest: unknown[]
-  ) {
-    if (type === "2d") {
-      return {
-        font: "",
-        measureText: (text: string) => ({ width: (text?.length ?? 0) * 8 }),
-      };
-    }
-    return (
-      (
-        originalGetContext as ((...args: unknown[]) => unknown) | undefined
-      )?.call(this, type, ...rest) ?? null
-    );
-  };
+  (CanvasProto as unknown as { getContext: unknown }).getContext =
+    function getContext(
+      this: HTMLCanvasElement,
+      type: string,
+      ...rest: unknown[]
+    ) {
+      if (type === "2d") {
+        return {
+          font: "",
+          measureText: (text: string) => ({ width: (text?.length ?? 0) * 8 }),
+        };
+      }
+      return (
+        (
+          originalGetContext as ((...args: unknown[]) => unknown) | undefined
+        )?.call(this, type, ...rest) ?? null
+      );
+    };
 }
 
 afterAll(() => {
@@ -150,7 +152,9 @@ async function waitFor(
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (predicate()) return true;
+    if (predicate()) {
+      return true;
+    }
     await act(async () => {
       await sleep(stepMs);
     });
@@ -166,7 +170,9 @@ describe.if(hasDom)(
 
     afterAll(async () => {
       if (root) {
-        await act(async () => root!.unmount());
+        await act(async () => {
+          root!.unmount();
+        });
         root = null;
       }
       host?.remove();
@@ -231,20 +237,19 @@ describe.if(hasDom)(
                 if (el) {
                   (
                     el as { getBoundingClientRect: () => DOMRect }
-                  ).getBoundingClientRect = () =>
-                    ({
-                      x: 0,
-                      y: 0,
-                      top: 0,
-                      left: 0,
-                      right: 1000,
-                      bottom: 800,
-                      width: 1000,
-                      height: 800,
-                      toJSON() {
-                        return {};
-                      },
-                    }) as DOMRect;
+                  ).getBoundingClientRect = () => ({
+                    x: 0,
+                    y: 0,
+                    top: 0,
+                    left: 0,
+                    right: 1000,
+                    bottom: 800,
+                    width: 1000,
+                    height: 800,
+                    toJSON() {
+                      return {};
+                    },
+                  });
                 }
               }}
               initialItems={[item]}
@@ -257,7 +262,7 @@ describe.if(hasDom)(
       }
 
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root!.render(
@@ -346,7 +351,7 @@ describe.if(hasDom)(
         await sleep(16);
       });
 
-      const text = shadowText(host!);
+      const text = shadowText(host);
       expect(text).toContain(PRISTINE_MARKER);
       expect(text).not.toContain(EDITED_MARKER);
       // And no annotation was created: Discard leaves state fully pristine.

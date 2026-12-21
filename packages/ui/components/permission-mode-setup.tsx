@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 
+import type { PermissionMode } from "../utils/permission-mode";
 import {
-  PermissionMode,
   PERMISSION_MODE_OPTIONS,
   savePermissionModeSettings,
 } from "../utils/permission-mode";
@@ -19,7 +19,9 @@ export const PermissionModeSetup: React.FC<PermissionModeSetupProps> = ({
   const [selectedMode, setSelectedMode] =
     useState<PermissionMode>("acceptEdits");
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   const handleConfirm = () => {
     savePermissionModeSettings(selectedMode);
@@ -97,7 +99,9 @@ export const PermissionModeSetup: React.FC<PermissionModeSetupProps> = ({
                 name="permissionMode"
                 value={option.value}
                 checked={selectedMode === option.value}
-                onChange={() => setSelectedMode(option.value)}
+                onChange={() => {
+                  setSelectedMode(option.value);
+                }}
                 className="accent-primary mt-0.5"
               />
               <div className="flex-1">

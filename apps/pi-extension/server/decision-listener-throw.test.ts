@@ -34,7 +34,9 @@ const ENV_KEYS = [
 
 async function sandboxed(run: () => Promise<void>): Promise<void> {
   const saved: Record<string, string | undefined> = {};
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    saved[key] = process.env[key];
+  }
   const dataDir = mkdtempSync(
     join(tmpdir(), "plannotator-pi-decision-listener-")
   );
@@ -48,8 +50,11 @@ async function sandboxed(run: () => Promise<void>): Promise<void> {
     await run();
   } finally {
     for (const key of ENV_KEYS) {
-      if (saved[key] === undefined) delete process.env[key];
-      else process.env[key] = saved[key]!;
+      if (saved[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = saved[key]!;
+      }
     }
     rmSync(dataDir, { recursive: true, force: true });
   }
@@ -93,15 +98,21 @@ async function readEvent(
   try {
     while (Date.now() < deadline) {
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       buffer += decoder.decode(value, { stream: true });
       let index: number;
       while ((index = buffer.indexOf("\n\n")) >= 0) {
         const chunk = buffer.slice(0, index);
         buffer = buffer.slice(index + 2);
-        if (!chunk.startsWith("data: ")) continue;
+        if (!chunk.startsWith("data: ")) {
+          continue;
+        }
         const event = JSON.parse(chunk.slice(6)) as Record<string, unknown>;
-        if (want(event)) return event;
+        if (want(event)) {
+          return event;
+        }
       }
       // The first chunk (the snapshot) proves the stream is subscribed.
       if (!acted) {
@@ -111,7 +122,7 @@ async function readEvent(
     }
     return null;
   } finally {
-    await reader.cancel().catch(() => undefined);
+    await reader.cancel().catch(() => {});
   }
 }
 
@@ -189,7 +200,7 @@ describe("a decision consumer that throws synchronously never escapes the HTTP h
             })
             .then(
               () => null,
-              (err: unknown) => err
+              (error: unknown) => error
             );
           const res = await postJson(`${server.url}/api/feedback`, {
             approved: false,
@@ -224,7 +235,7 @@ describe("a decision consumer that throws synchronously never escapes the HTTP h
             })
             .then(
               () => null,
-              (err: unknown) => err
+              (error: unknown) => error
             );
           const res = await postJson(`${server.url}/api/feedback`, {
             feedback: "note",
@@ -313,7 +324,9 @@ describe("plan: closeKeepingDraft (the session that opened the review ended)", (
         );
         expect(event).toMatchObject({ type: "session-closed", by: "session" });
       } finally {
-        if (!stopped) server.stop();
+        if (!stopped) {
+          server.stop();
+        }
       }
     }));
 

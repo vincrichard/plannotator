@@ -109,8 +109,11 @@ console.log(JSON.stringify({ decision: "dismissed" }));
         });
         expect(dispose).toHaveBeenCalledTimes(1);
       } finally {
-        if (previous === undefined) delete process.env.PLANNOTATOR_BIN;
-        else process.env.PLANNOTATOR_BIN = previous;
+        if (previous === undefined) {
+          delete process.env.PLANNOTATOR_BIN;
+        } else {
+          process.env.PLANNOTATOR_BIN = previous;
+        }
         rmSync(root, { recursive: true, force: true });
       }
     },
@@ -152,8 +155,11 @@ console.log(JSON.stringify({ decision: "dismissed" }));
         });
         expect(JSON.parse(readFileSync(out, "utf-8"))).toEqual({ token: null });
       } finally {
-        if (previous === undefined) delete process.env.PLANNOTATOR_BIN;
-        else process.env.PLANNOTATOR_BIN = previous;
+        if (previous === undefined) {
+          delete process.env.PLANNOTATOR_BIN;
+        } else {
+          process.env.PLANNOTATOR_BIN = previous;
+        }
         rmSync(root, { recursive: true, force: true });
       }
     },

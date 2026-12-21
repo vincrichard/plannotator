@@ -45,42 +45,65 @@ async function reservePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   return port;
 }
 
 async function waitForFile(path: string): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
-    if (existsSync(path)) return;
+    if (existsSync(path)) {
+      return;
+    }
     await Bun.sleep(10);
   }
   throw new Error(`Timed out waiting for ${path}`);
 }
 
 afterEach(() => {
-  if (originalDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-  if (originalPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = originalPort;
-  if (originalPath === undefined) delete process.env.PATH;
-  else process.env.PATH = originalPath;
-  if (originalCallDiffPath === undefined)
+  if (originalDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+  }
+  if (originalPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = originalPort;
+  }
+  if (originalPath === undefined) {
+    delete process.env.PATH;
+  } else {
+    process.env.PATH = originalPath;
+  }
+  if (originalCallDiffPath === undefined) {
     delete process.env.PLANNOTATOR_CALLDIFF_PATH;
-  else process.env.PLANNOTATOR_CALLDIFF_PATH = originalCallDiffPath;
-  for (const dir of tempDirs.splice(0))
+  } else {
+    process.env.PLANNOTATOR_CALLDIFF_PATH = originalCallDiffPath;
+  }
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 afterAll(() => {
   // Restore the exact bytes present before this suite, or restore absence
   // when no config existed. This mirrors call-flow-install-endpoint.test.ts.
   try {
-    if (realConfigSnapshot === null) rmSync(realConfigPath, { force: true });
-    else writeFileSync(realConfigPath, realConfigSnapshot);
+    if (realConfigSnapshot === null) {
+      rmSync(realConfigPath, { force: true });
+    } else {
+      writeFileSync(realConfigPath, realConfigSnapshot);
+    }
   } catch {
     // Best effort: an unwritable config directory must not fail the suite.
   }
@@ -94,8 +117,9 @@ describe("Call flow endpoint capability guards", () => {
     test(`${runtime} returns the server-authored install disclosure while Call flow is disabled`, async () => {
       process.env.PLANNOTATOR_DATA_DIR = makeDataDir();
       delete process.env.PLANNOTATOR_CALLDIFF_PATH;
-      if (runtime === "Pi")
+      if (runtime === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       const server = await startServer({
         rawPatch: [
           "diff --git a/tool.py b/tool.py",
@@ -141,8 +165,9 @@ describe("Call flow endpoint capability guards", () => {
 
     test(`${runtime} returns unsupported for All Files before runtime execution`, async () => {
       process.env.PLANNOTATOR_DATA_DIR = makeDataDir();
-      if (runtime === "Pi")
+      if (runtime === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       const server = await startServer({
         rawPatch: "",
         gitRef: "All files",
@@ -215,13 +240,14 @@ describe("Call flow endpoint capability guards", () => {
             "echo v24.0.0",
             "",
           ].join("\n"),
-          "utf8"
+          "utf-8"
         );
         chmodSync(nodePath, 0o755);
         process.env.PLANNOTATOR_DATA_DIR = dataDir;
         process.env.PATH = `${binDir}:${originalPath ?? ""}`;
-        if (runtime === "Pi")
+        if (runtime === "Pi") {
           process.env.PLANNOTATOR_PORT = String(await reservePort());
+        }
         const server = await startServer({
           rawPatch: "",
           gitRef: "Working tree",
@@ -246,13 +272,14 @@ describe("Call flow endpoint capability guards", () => {
           };
           expect(current.callFlow?.state).toBe("disabled");
 
-          writeFileSync(releasePath, "release\n", "utf8");
+          writeFileSync(releasePath, "release\n", "utf-8");
           await expect(
             older.then((response) => response.json())
           ).resolves.toEqual({ superseded: true });
         } finally {
-          if (!existsSync(releasePath))
-            writeFileSync(releasePath, "release\n", "utf8");
+          if (!existsSync(releasePath)) {
+            writeFileSync(releasePath, "release\n", "utf-8");
+          }
           server.stop();
         }
       },
@@ -280,13 +307,14 @@ describe("Call flow endpoint capability guards", () => {
             "echo v24.0.0",
             "",
           ].join("\n"),
-          "utf8"
+          "utf-8"
         );
         chmodSync(nodePath, 0o755);
         process.env.PLANNOTATOR_DATA_DIR = dataDir;
         process.env.PATH = `${binDir}:${originalPath ?? ""}`;
-        if (runtime === "Pi")
+        if (runtime === "Pi") {
           process.env.PLANNOTATOR_PORT = String(await reservePort());
+        }
         const server = await startServer({
           rawPatch: "",
           gitRef: "Working tree",
@@ -303,7 +331,7 @@ describe("Call flow endpoint capability guards", () => {
           });
           await waitForFile(startedPath);
           const refresh = fetch(`${server.url}/api/review-analysis`);
-          writeFileSync(releasePath, "release\n", "utf8");
+          writeFileSync(releasePath, "release\n", "utf-8");
           const [mutationBody, refreshBody] = await Promise.all([
             mutation.then((response) => response.json()) as Promise<{
               superseded?: boolean;
@@ -318,8 +346,9 @@ describe("Call flow endpoint capability guards", () => {
           expect(mutationBody.callFlow?.enabled).toBe(true);
           expect(refreshBody).toEqual({ superseded: true });
         } finally {
-          if (!existsSync(releasePath))
-            writeFileSync(releasePath, "release\n", "utf8");
+          if (!existsSync(releasePath)) {
+            writeFileSync(releasePath, "release\n", "utf-8");
+          }
           server.stop();
         }
       },
@@ -337,7 +366,7 @@ describe("Call flow endpoint capability guards", () => {
         writeFileSync(
           join(dataDir, "config.json"),
           JSON.stringify({ reviewAnalysis: { callFlow: true } }),
-          "utf8"
+          "utf-8"
         );
         const binDir = mkdtempSync(
           join(tmpdir(), "plannotator-call-flow-stale-read-node-")
@@ -356,13 +385,14 @@ describe("Call flow endpoint capability guards", () => {
             "echo v24.0.0",
             "",
           ].join("\n"),
-          "utf8"
+          "utf-8"
         );
         chmodSync(nodePath, 0o755);
         process.env.PLANNOTATOR_DATA_DIR = dataDir;
         process.env.PATH = `${binDir}:${originalPath ?? ""}`;
-        if (runtime === "Pi")
+        if (runtime === "Pi") {
           process.env.PLANNOTATOR_PORT = String(await reservePort());
+        }
         const server = await startServer({
           rawPatch: "",
           gitRef: "Working tree",
@@ -382,7 +412,7 @@ describe("Call flow endpoint capability guards", () => {
           // Let the server accept the mutation and advance its epoch while the
           // older GET remains blocked in the shared runtime probe.
           await Bun.sleep(50);
-          writeFileSync(releasePath, "release\n", "utf8");
+          writeFileSync(releasePath, "release\n", "utf-8");
           const [refreshBody, mutationBody] = await Promise.all([
             refresh.then((response) => response.json()) as Promise<{
               superseded?: boolean;
@@ -396,8 +426,9 @@ describe("Call flow endpoint capability guards", () => {
           expect(mutationBody.superseded).toBeUndefined();
           expect(mutationBody.callFlow?.enabled).toBe(true);
         } finally {
-          if (!existsSync(releasePath))
-            writeFileSync(releasePath, "release\n", "utf8");
+          if (!existsSync(releasePath)) {
+            writeFileSync(releasePath, "release\n", "utf-8");
+          }
           server.stop();
         }
       },

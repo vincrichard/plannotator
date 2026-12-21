@@ -29,13 +29,17 @@ import { requestUrl } from "./helpers.ts";
 
 describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
   test("the opencode job spawns with the build result's cwd and no --dir", async () => {
-    if (process.platform === "win32") return; // the fake binary relies on a shebang
+    if (process.platform === "win32") {
+      return;
+    } // the fake binary relies on a shebang
 
     const root = mkdtempSync(join(tmpdir(), "plannotator-pi-opencode-cwd-"));
     const binDir = join(root, "bin");
     const reviewCwd = join(root, "review-checkout");
     const serverCwd = join(root, "server-cwd");
-    for (const dir of [binDir, reviewCwd, serverCwd]) mkdirSync(dir);
+    for (const dir of [binDir, reviewCwd, serverCwd]) {
+      mkdirSync(dir);
+    }
     const fake = join(binDir, "opencode");
     // A bun script, not /bin/sh: a POSIX shell rewrites an inherited PWD that does
     // not name its real directory, which would hide exactly the leak this guards.
@@ -100,7 +104,9 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
         server.listen(0, "127.0.0.1", resolve)
       );
       const address = server.address();
-      if (!address || typeof address === "string") throw new Error("no port");
+      if (!address || typeof address === "string") {
+        throw new Error("no port");
+      }
 
       const res = await fetch(
         `http://127.0.0.1:${address.port}/api/agents/jobs`,
@@ -122,9 +128,16 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
       handler.killAll();
     } finally {
       process.env.PATH = realPath;
-      if (realPwd === undefined) delete process.env.PWD;
-      else process.env.PWD = realPwd;
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      if (realPwd === undefined) {
+        delete process.env.PWD;
+      } else {
+        process.env.PWD = realPwd;
+      }
+      await new Promise<void>((resolve) =>
+        server.close(() => {
+          resolve();
+        })
+      );
       rmSync(root, { recursive: true, force: true });
     }
   });

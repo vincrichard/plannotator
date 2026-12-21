@@ -1,7 +1,8 @@
 import type { InboxListRow } from "@plannotator/core/inbox-types";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { inboxApi, type ArchivedModel } from "../api";
+import { inboxApi } from "../api";
+import type { ArchivedModel } from "../api";
 import { titleIfClipped } from "../clip-title";
 import { agentName, dayWords, formatCount, plural } from "../format";
 import { AuthorMark, Icon } from "../icons";
@@ -139,12 +140,15 @@ export function ArchivedBlock({ refreshKey, onUnarchive }: ArchivedBlockProps) {
     const mine = ++generation.current;
     try {
       const next = await readArchived(want.current);
-      if (mine !== generation.current) return;
+      if (mine !== generation.current) {
+        return;
+      }
       setLoaded(next);
       setError(null);
-    } catch (cause) {
-      if (mine === generation.current)
-        setError(cause instanceof Error ? cause.message : String(cause));
+    } catch (error_) {
+      if (mine === generation.current) {
+        setError(error_ instanceof Error ? error_.message : String(error_));
+      }
     }
   }, []);
 
@@ -153,7 +157,9 @@ export function ArchivedBlock({ refreshKey, onUnarchive }: ArchivedBlockProps) {
   }, [load, refreshKey]);
 
   const showMore = async () => {
-    if (!loaded) return;
+    if (!loaded) {
+      return;
+    }
     setMore(true);
     try {
       const page = await inboxApi.archived({
@@ -167,8 +173,8 @@ export function ArchivedBlock({ refreshKey, onUnarchive }: ArchivedBlockProps) {
       ];
       want.current = Math.max(want.current, rows.length);
       setLoaded({ projects: page.projects, total: page.total, rows });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : String(error_));
     } finally {
       setMore(false);
     }
@@ -178,7 +184,9 @@ export function ArchivedBlock({ refreshKey, onUnarchive }: ArchivedBlockProps) {
     setBusy(row.thread_id);
     const done = await onUnarchive(row);
     setBusy(null);
-    if (!done) return;
+    if (!done) {
+      return;
+    }
     // The window has usually moved to the thread by now; if not, the row leaves here.
     setLoaded((current) =>
       current

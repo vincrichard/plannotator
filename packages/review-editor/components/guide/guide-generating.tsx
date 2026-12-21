@@ -19,7 +19,9 @@ const STATUS_LABEL: Record<AgentJobInfo["status"], string> = {
  *  page is a glance, not the full job-detail log view. */
 function tailLines(content: string, maxLines = 200): string {
   const lines = content.split("\n");
-  if (lines.length <= maxLines) return content;
+  if (lines.length <= maxLines) {
+    return content;
+  }
   return lines.slice(lines.length - maxLines).join("\n");
 }
 
@@ -55,7 +57,7 @@ export const GuideGenerating: React.FC<GuideGeneratingProps> = ({
           <span className="bg-primary relative inline-flex h-2 w-2 rounded-full" />
         </span>
         <h1 className="text-foreground text-[22px] font-semibold tracking-tight">
-          {STATUS_LABEL[job.status]} your guide{"…"}
+          {STATUS_LABEL[job.status]} your guide…
         </h1>
       </div>
       <p className="text-muted-foreground mt-1.5 max-w-[72ch] text-[13px] leading-relaxed">
@@ -78,7 +80,9 @@ export const GuideGenerating: React.FC<GuideGeneratingProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setShowActivity((v) => !v)}
+          onClick={() => {
+            setShowActivity((v) => !v);
+          }}
           aria-expanded={showActivity}
           className="text-muted-foreground/70 hover:text-foreground flex items-center gap-1 rounded-md px-2 py-1.5 text-xs transition-colors"
         >

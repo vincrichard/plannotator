@@ -6,8 +6,8 @@
  * POSTs captured selections to the plannotator server through the cookie proxy.
  */
 
-import * as http from "http";
-import * as path from "path";
+import * as http from "node:http";
+import * as path from "node:path";
 
 import * as vscode from "vscode";
 
@@ -27,20 +27,22 @@ const decoratedRanges = new Map<string, vscode.Range[]>();
 
 export function setActiveProxyPort(port: number | null): void {
   activeProxyPort = port;
-  if (port !== null) {
-    createController();
-  } else {
+  if (port === null) {
     disposeAllThreads();
     clearAllDecorations();
     if (commentController) {
       commentController.dispose();
       commentController = null;
     }
+  } else {
+    createController();
   }
 }
 
 function createController(): void {
-  if (commentController) return;
+  if (commentController) {
+    return;
+  }
 
   commentController = vscode.comments.createCommentController(
     "plannotator",
@@ -81,11 +83,15 @@ export function registerEditorAnnotationCommand(
   const submitCommand = vscode.commands.registerCommand(
     "plannotator-webview.submitComment",
     async (reply: vscode.CommentReply) => {
-      if (activeProxyPort === null) return;
+      if (activeProxyPort === null) {
+        return;
+      }
 
-      const thread = reply.thread;
-      const range = thread.range;
-      if (!range) return;
+      const { thread } = reply;
+      const { range } = thread;
+      if (!range) {
+        return;
+      }
 
       const document = await vscode.workspace.openTextDocument(thread.uri);
       const selectedText = document.getText(range);
@@ -127,8 +133,8 @@ export function registerEditorAnnotationCommand(
         log.info(
           `[editor-annotation] added: ${filePath}:${lineStart}-${lineEnd}`
         );
-      } catch (err) {
-        log.error(`[editor-annotation] failed: ${err}`);
+      } catch (error) {
+        log.error(`[editor-annotation] failed: ${error}`);
         vscode.window.showErrorMessage("Plannotator: Failed to add annotation");
         thread.dispose();
       }
@@ -141,7 +147,9 @@ export function registerEditorAnnotationCommand(
   const deleteCommand = vscode.commands.registerCommand(
     "plannotator-webview.deleteEditorAnnotation",
     async (thread: vscode.CommentThread) => {
-      if (activeProxyPort === null) return;
+      if (activeProxyPort === null) {
+        return;
+      }
 
       const id = threadIds.get(thread);
       if (id) {
@@ -151,8 +159,8 @@ export function registerEditorAnnotationCommand(
             "DELETE",
             `/api/editor-annotation?id=${encodeURIComponent(id)}`
           );
-        } catch (err) {
-          log.error(`[editor-annotation] delete failed: ${err}`);
+        } catch (error) {
+          log.error(`[editor-annotation] delete failed: ${error}`);
         }
         threadIds.delete(thread);
       }
@@ -206,7 +214,9 @@ export function registerEditorAnnotationCommand(
     "*",
     {
       provideCodeActions(document, range) {
-        if (activeProxyPort === null || range.isEmpty) return [];
+        if (activeProxyPort === null || range.isEmpty) {
+          return [];
+        }
 
         const action = new vscode.CodeAction(
           "Plannotator: Annotate Selection",
@@ -226,7 +236,9 @@ export function registerEditorAnnotationCommand(
   // Refresh decorations when switching editor tabs
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
-      if (editor) refreshDecorations(editor);
+      if (editor) {
+        refreshDecorations(editor);
+      }
     })
   );
 }
@@ -243,33 +255,47 @@ function addDecoration(uri: vscode.Uri, range: vscode.Range): void {
   const editor = vscode.window.visibleTextEditors.find(
     (e) => e.document.uri.toString() === key
   );
-  if (editor) refreshDecorations(editor);
+  if (editor) {
+    refreshDecorations(editor);
+  }
 }
 
 function removeDecoration(uri: vscode.Uri, range: vscode.Range): void {
   const key = uri.toString();
   const ranges = decoratedRanges.get(key);
-  if (!ranges) return;
+  if (!ranges) {
+    return;
+  }
 
   const idx = ranges.findIndex((r) => r.isEqual(range));
-  if (idx !== -1) ranges.splice(idx, 1);
-  if (ranges.length === 0) decoratedRanges.delete(key);
+  if (idx !== -1) {
+    ranges.splice(idx, 1);
+  }
+  if (ranges.length === 0) {
+    decoratedRanges.delete(key);
+  }
 
   const editor = vscode.window.visibleTextEditors.find(
     (e) => e.document.uri.toString() === key
   );
-  if (editor) refreshDecorations(editor);
+  if (editor) {
+    refreshDecorations(editor);
+  }
 }
 
 function refreshDecorations(editor: vscode.TextEditor): void {
-  if (!annotationDecorationType) return;
+  if (!annotationDecorationType) {
+    return;
+  }
   const uri = editor.document.uri.toString();
   const ranges = decoratedRanges.get(uri) ?? [];
   editor.setDecorations(annotationDecorationType, ranges);
 }
 
 function clearAllDecorations(): void {
-  if (!annotationDecorationType) return;
+  if (!annotationDecorationType) {
+    return;
+  }
   for (const editor of vscode.window.visibleTextEditors) {
     editor.setDecorations(annotationDecorationType, []);
   }
@@ -315,7 +341,9 @@ function requestProxy(
       }
     );
     req.on("error", reject);
-    if (body) req.write(body);
+    if (body) {
+      req.write(body);
+    }
     req.end();
   });
 }

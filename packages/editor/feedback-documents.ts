@@ -22,9 +22,11 @@ import {
   BUNDLE_DOC_EXPORT_HEADING,
   FOLDER_DOC_EXPORT_HEADING,
   LINKED_DOC_EXPORT_HEADING,
-  type LinkedDocAnnotationEntry,
-  type LinkedDocExportHeading,
-  type MessageAnnotationEntry,
+} from "@plannotator/ui/utils/parser";
+import type {
+  LinkedDocAnnotationEntry,
+  LinkedDocExportHeading,
+  MessageAnnotationEntry,
 } from "@plannotator/ui/utils/parser";
 
 /**
@@ -34,11 +36,11 @@ import {
  */
 export const blocksForDocument = (filepath: string, text: string): Block[] => {
   const kind = diagramRenderKindForPath(filepath);
-  return kind !== null
-    ? diagramDocumentBlocks(text, kind)
-    : parseMarkdownToBlocks(text, {
+  return kind === null
+    ? parseMarkdownToBlocks(text, {
         frontmatter: shouldStripFrontmatter(filepath),
-      });
+      })
+    : diagramDocumentBlocks(text, kind);
 };
 
 /**
@@ -50,9 +52,13 @@ export function mergeExternalAnnotations(
   local: Annotation[],
   external: Annotation[]
 ): Annotation[] {
-  if (external.length === 0) return local;
+  if (external.length === 0) {
+    return local;
+  }
   const kept = local.filter((a) => {
-    if (!a.source) return true;
+    if (!a.source) {
+      return true;
+    }
     return !external.some(
       (ext) =>
         ext.source === a.source &&
@@ -103,9 +109,9 @@ export function resolveFeedbackSections(
 ): FeedbackSections {
   const { root, documents } = input.feedbackDocuments;
 
-  let annotations = input.live.annotations;
-  let globalAttachments = input.live.globalAttachments;
-  let blocks = input.live.blocks;
+  let { annotations } = input.live;
+  let { globalAttachments } = input.live;
+  let { blocks } = input.live;
   if (root) {
     // A linked document is open, so the live state is THAT document (it is in
     // `documents`); the primary section is the stashed root.
@@ -124,7 +130,9 @@ export function resolveFeedbackSections(
 
   const order = input.bundleOrder ?? null;
   const rank = (path: string) => {
-    if (!order) return 0;
+    if (!order) {
+      return 0;
+    }
     const index = order.indexOf(path);
     return index === -1 ? order.length : index;
   };
@@ -169,7 +177,9 @@ export function mergeExternalsIntoMessageEntries(
   currentMessageId: string | null | undefined,
   externalAnnotations: Annotation[]
 ): MessageAnnotationEntry[] {
-  if (externalAnnotations.length === 0 || entries.length === 0) return entries;
+  if (externalAnnotations.length === 0 || entries.length === 0) {
+    return entries;
+  }
   const found = entries.findIndex(
     (entry) => entry.messageId === currentMessageId
   );
@@ -210,10 +220,13 @@ export function collectSubmittedAnnotations(
   const addDocuments = (
     documents: ReadonlyMap<string, LinkedDocAnnotationEntry> | undefined
   ) => {
-    if (!documents) return;
+    if (!documents) {
+      return;
+    }
     for (const [documentPath, entry] of documents) {
-      for (const annotation of entry.annotations)
+      for (const annotation of entry.annotations) {
         out.push({ ...annotation, documentPath });
+      }
     }
   };
   if (messageEntries) {

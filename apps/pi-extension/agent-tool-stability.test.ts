@@ -31,7 +31,8 @@ import {
   PLANNOTATOR_TOOL_INPUT_SCHEMA,
   PLANNOTATOR_TOOL_NAME,
 } from "./generated/plannotator-tool.ts";
-import plannotator, { type PlannotatorExtensionDeps } from "./index.ts";
+import plannotator from "./index.ts";
+import type { PlannotatorExtensionDeps } from "./index.ts";
 import { setPiHost } from "./pi-host.ts";
 import type { PlanReviewDecision } from "./plannotator-browser.ts";
 
@@ -47,8 +48,11 @@ const savedEnv = {
   dataDir: process.env.PLANNOTATOR_DATA_DIR,
 };
 function restore(name: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[name];
-  else process.env[name] = value;
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
 }
 beforeEach(() => {
   // Off by default on Pi; the lifecycle tests are about the tool once on.
@@ -60,8 +64,9 @@ afterEach(() => {
   restore("PLANNOTATOR_AGENT_TOOL", savedEnv.agentTool);
   restore("PLANNOTATOR_DATA_DIR", savedEnv.dataDir);
   setPiHost("pi");
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function makeTempDir(prefix: string): string {
@@ -94,14 +99,13 @@ function createPi(options: {
   /** Every registerTool call, across reloads. */
   const registrations: ToolDefinition[] = [];
   /** Every setActiveTools call, in order, with what it changed for `plannotator`. */
-  const setLog: Array<{ step: string; before: boolean; after: boolean }> = [];
+  const setLog: { step: string; before: boolean; after: boolean }[] = [];
   /** `plannotator` active at each model request. */
-  const requests: Array<{ step: string; active: boolean }> = [];
+  const requests: { step: string; active: boolean }[] = [];
   const beforeAgentStartResults: unknown[] = [];
-  const entries: Array<{ type: string; customType: string; data: unknown }> =
-    [];
+  const entries: { type: string; customType: string; data: unknown }[] = [];
   const sentUserMessages: string[] = [];
-  const reviews: Array<{ decide: (result: PlanReviewDecision) => void }> = [];
+  const reviews: { decide: (result: PlanReviewDecision) => void }[] = [];
   let step = "load";
 
   const ctx = {
@@ -111,21 +115,21 @@ function createPi(options: {
     isProjectTrusted: () => true,
     isIdle: () => true,
     hasPendingMessages: () => false,
-    abort: () => undefined,
+    abort: () => {},
     model: undefined,
-    modelRegistry: { find: () => undefined },
+    modelRegistry: { find: () => {} },
     sessionManager: {
       // The path /tree and resume re-derive phase state from.
       getBranch: () => entries,
       getEntries: () => entries,
       getSessionId: () => "stability-session",
       getSessionFile: () => null,
-      getSessionName: () => undefined,
+      getSessionName: () => {},
     },
     ui: {
-      notify: () => undefined,
-      setStatus: () => undefined,
-      setWidget: () => undefined,
+      notify: () => {},
+      setStatus: () => {},
+      setWidget: () => {},
       theme: {
         bold: (text: string) => text,
         fg: (_color: string, text: string) => text,
@@ -141,20 +145,24 @@ function createPi(options: {
     const decision = new Promise<PlanReviewDecision>((res) => {
       resolve = res;
     });
-    reviews.push({ decide: (result) => resolve(result) });
+    reviews.push({
+      decide: (result) => {
+        resolve(result);
+      },
+    });
     return {
       url: "http://localhost:4100",
       reviewId: `review-${reviews.length}`,
       waitForDecision: () => decision,
-      onDecision: () => () => undefined,
-      stop: () => undefined,
+      onDecision: () => () => {},
+      stop: () => {},
       updatePlan: () => null,
-    } as never;
+    };
   };
 
   let handlers = new Map<
     string,
-    Array<(event: unknown, ctx: unknown) => unknown>
+    ((event: unknown, ctx: unknown) => unknown)[]
   >();
   let tools = new Map<string, ToolDefinition>();
   let commands = new Map<
@@ -171,16 +179,16 @@ function createPi(options: {
     const pi = {
       // Oh My Pi's ExtensionAPI also carries its schema builder and SDK module
       // (what apps/pi-extension/pi-host.ts reads); Pi's never does.
-      ...(options.ohMyPi ? { arktype: () => undefined, pi: {} } : {}),
-      events: { on: () => () => undefined, emit: () => undefined },
+      ...(options.ohMyPi ? { arktype: () => {}, pi: {} } : {}),
+      events: { on: () => () => {}, emit: () => {} },
       on: (
         event: string,
         handler: (event: unknown, ctx: unknown) => unknown
       ) => {
         handlers.set(event, [...(handlers.get(event) ?? []), handler]);
       },
-      registerFlag: () => undefined,
-      registerShortcut: () => undefined,
+      registerFlag: () => {},
+      registerShortcut: () => {},
       registerCommand: (
         name: string,
         command: { handler: (args: string, ctx: unknown) => Promise<void> }
@@ -201,12 +209,12 @@ function createPi(options: {
         state.activeTools = [...next];
       },
       getThinkingLevel: () => "medium",
-      setThinkingLevel: () => undefined,
+      setThinkingLevel: () => {},
       setModel: async () => true,
       getCommands: () => [],
       appendEntry: (customType: string, data: unknown) =>
         entries.push({ type: "custom", customType, data }),
-      sendMessage: () => undefined,
+      sendMessage: () => {},
       sendUserMessage: (text: string) => sentUserMessages.push(text),
     };
     plannotator(pi as never, {
@@ -232,14 +240,16 @@ function createPi(options: {
     payload: unknown = {}
   ): Promise<unknown[]> {
     const results = [];
-    for (const handler of handlers.get(event) ?? [])
+    for (const handler of handlers.get(event) ?? []) {
       results.push(await handler(payload, ctx));
+    }
     return results;
   }
 
   async function settle(until: () => boolean): Promise<void> {
-    for (let i = 0; i < 50 && !until(); i += 1)
+    for (let i = 0; i < 50 && !until(); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 5));
+    }
   }
 
   return {
@@ -282,7 +292,7 @@ function createPi(options: {
     },
     async submit() {
       step = "submit";
-      return tools
+      return await tools
         .get("plannotator_submit_plan")!
         .execute(
           "call-submit",
@@ -299,7 +309,7 @@ function createPi(options: {
     },
     async markDone(stepNumber: number) {
       step = `mark_done:${stepNumber}`;
-      return tools
+      return await tools
         .get("plannotator_mark_done")!
         .execute("call-done", { step: stepNumber }, undefined, undefined, ctx);
     },
@@ -433,8 +443,9 @@ describe("the plannotator tool stays put for the whole session", () => {
     );
     // Framing messages were delivered, so the handler did return something.
     expect(results.length).toBeGreaterThan(0);
-    for (const result of results)
+    for (const result of results) {
       expect(Object.keys(result as object)).not.toContain("systemPrompt");
+    }
   });
 
   // Off is the default on Pi (owner's call), and the env var turns it off
@@ -444,8 +455,11 @@ describe("the plannotator tool stays put for the whole session", () => {
     ["PLANNOTATOR_AGENT_TOOL=0", "0"],
   ] as const) {
     test(`the agent tool off, ${label}: never registered, never active, plan mode unaffected`, async () => {
-      if (env === undefined) delete process.env.PLANNOTATOR_AGENT_TOOL;
-      else process.env.PLANNOTATOR_AGENT_TOOL = env;
+      if (env === undefined) {
+        delete process.env.PLANNOTATOR_AGENT_TOOL;
+      } else {
+        process.env.PLANNOTATOR_AGENT_TOOL = env;
+      }
       const pi = createPi({ activation: "pre-0.99", hasUI: true });
       await runLifecycle(pi);
 

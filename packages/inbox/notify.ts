@@ -22,12 +22,8 @@ import type {
 } from "@plannotator/core/inbox-types";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  inboxApi,
-  type InboxEvent,
-  type ListModel,
-  type NotificationSettings,
-} from "./api";
+import { inboxApi } from "./api";
+import type { InboxEvent, ListModel, NotificationSettings } from "./api";
 import { agentName, plural } from "./format";
 import { pageInFront } from "./sound";
 
@@ -87,7 +83,7 @@ export function burstNotificationText(projects: readonly string[]): {
 } {
   const distinct = [...new Set(projects)];
   const where =
-    distinct.length === 1 ? distinct[0]! : plural(distinct.length, "project");
+    distinct.length === 1 ? distinct[0] : plural(distinct.length, "project");
   return {
     title: `${projects.length} waiting in ${where}`,
     body: distinct.join(", "),
@@ -107,8 +103,9 @@ export function askKind(
   permission: NotificationPermission,
   origin: string
 ): AskKind | null {
-  if (permission !== "default" || !settings.enabled || settings.dismissed)
+  if (permission !== "default" || !settings.enabled || settings.dismissed) {
     return null;
+  }
   return settings.allowed_origin &&
     settings.allowed_origin !== origin &&
     sameHost(settings.allowed_origin, origin)
@@ -123,7 +120,7 @@ export function askKind(
  */
 function sameHost(a: string, b: string): boolean {
   const loopback = (host: string) =>
-    host === "localhost" || host === "[::1]" || /^127\./.test(host);
+    host === "localhost" || host === "[::1]" || host.startsWith("127.");
   try {
     const left = new URL(a).hostname;
     const right = new URL(b).hostname;
@@ -192,9 +189,13 @@ export function useInboxNotifications(options: {
 
   // A grant or block made in the browser's site settings shows without a reload.
   useEffect(() => {
-    if (!supported() || !navigator.permissions?.query) return;
+    if (!supported() || !navigator.permissions?.query) {
+      return;
+    }
     let status: PermissionStatus | null = null;
-    const sync = () => setPermission(currentPermission());
+    const sync = () => {
+      setPermission(currentPermission());
+    };
     navigator.permissions
       .query({ name: "notifications" })
       .then((s) => {
@@ -208,7 +209,9 @@ export function useInboxNotifications(options: {
   // Back in front: the person sees the list, so the next notice starts a new burst.
   useEffect(() => {
     const back = () => {
-      if (pageInFront()) away.current.clear();
+      if (pageInFront()) {
+        away.current.clear();
+      }
     };
     window.addEventListener("focus", back);
     document.addEventListener("visibilitychange", back);
@@ -219,19 +222,25 @@ export function useInboxNotifications(options: {
   }, []);
 
   const save = useCallback(async (change: Partial<NotificationSettings>) => {
-    const current = settingsRef.current;
-    if (current) onSettingsRef.current({ ...current, ...change });
+    const { current } = settingsRef;
+    if (current) {
+      onSettingsRef.current({ ...current, ...change });
+    }
     try {
       onSettingsRef.current(
         (await inboxApi.saveNotifications(change)).notifications
       );
     } catch {
-      if (current) onSettingsRef.current(current);
+      if (current) {
+        onSettingsRef.current(current);
+      }
     }
   }, []);
 
   const observe = useCallback((event: InboxEvent | null) => {
-    if (!event) return;
+    if (!event) {
+      return;
+    }
     if (event.kind === "message" && event.message.author.kind === "agent") {
       messages.current.set(event.message.id, {
         threadId: event.message.thread_id,
@@ -241,8 +250,9 @@ export function useInboxNotifications(options: {
       const q = event.question;
       const id = `${q.message_id}/${q.key}`;
       // A new question is open at revision 0; a pick or a Send of an old one is not an item.
-      if (q.state !== "open" || q.revision !== 0 || counted.current.has(id))
+      if (q.state !== "open" || q.revision !== 0 || counted.current.has(id)) {
         return;
+      }
       counted.current.add(id);
       pending.current.push(q.message_id);
     }
@@ -251,39 +261,50 @@ export function useInboxNotifications(options: {
   const flush = useCallback((list: ListModel) => {
     const items = pending.current;
     pending.current = [];
-    if (items.length === 0) return;
+    if (items.length === 0) {
+      return;
+    }
     // The threads these items landed in, newest last, with the agent that wrote.
     const threads = new Map<string, InboxAuthor>();
     for (const messageId of items) {
       const message = messages.current.get(messageId);
-      if (message) threads.set(message.threadId, message.author);
+      if (message) {
+        threads.set(message.threadId, message.author);
+      }
     }
-    if (threads.size === 0) return;
+    if (threads.size === 0) {
+      return;
+    }
     // The sound does not depend on notifications: off, not allowed or blocked, it still rings.
     soundRef.current.questions?.();
     const settings = settingsRef.current;
-    if (!settings || !settings.enabled || !supported()) return;
+    if (!settings || !settings.enabled || !supported()) {
+      return;
+    }
     const now = Notification.permission;
     setPermission(now);
     if (now === "default") {
       setAskRaised(true);
       return;
     }
-    if (now !== "granted" || pageInFront()) return;
+    if (now !== "granted" || pageInFront()) {
+      return;
+    }
     const rows = new Map(
       list.sections
         .flatMap((section) => section.threads)
         .map((row) => [row.thread_id, row])
     );
-    for (const threadId of threads.keys())
+    for (const threadId of threads.keys()) {
       away.current.set(
         threadId,
         rows.get(threadId)?.project.name ?? "Plannotator Inbox"
       );
+    }
     let text: { title: string; body: string };
     let open: () => void;
     if (away.current.size === 1) {
-      const [threadId, author] = [...threads][0]!;
+      const [threadId, author] = [...threads][0];
       const row = rows.get(threadId);
       text = threadNotificationText({
         project: row?.project.name ?? "Plannotator Inbox",
@@ -291,10 +312,14 @@ export function useInboxNotifications(options: {
         subject: row?.subject ?? "(no subject)",
         section: row?.section ?? null,
       });
-      open = () => openRef.current.thread(threadId);
+      open = () => {
+        openRef.current.thread(threadId);
+      };
     } else {
       text = burstNotificationText([...away.current.values()]);
-      open = () => openRef.current.list();
+      open = () => {
+        openRef.current.list();
+      };
     }
     try {
       const notification = new Notification(
@@ -315,7 +340,9 @@ export function useInboxNotifications(options: {
   }, []);
 
   const turnOn = useCallback(async () => {
-    if (!supported()) return;
+    if (!supported()) {
+      return;
+    }
     const answer = await Notification.requestPermission();
     setPermission(answer);
     setAskRaised(false);
@@ -337,18 +364,26 @@ export function useInboxNotifications(options: {
 
   const setEnabled = useCallback(
     async (next: boolean) => {
-      if (!next) return save({ enabled: false });
-      if (!supported()) return;
+      if (!next) {
+        await save({ enabled: false });
+        return;
+      }
+      if (!supported()) {
+        return;
+      }
       let answer = Notification.permission;
-      if (answer === "default") answer = await Notification.requestPermission();
+      if (answer === "default") {
+        answer = await Notification.requestPermission();
+      }
       setPermission(answer);
       // Turning them on here is an answer too: an earlier "Not now" no longer stands.
-      if (answer === "granted")
+      if (answer === "granted") {
         await save({
           enabled: true,
           dismissed: false,
           allowed_origin: window.location.origin,
         });
+      }
     },
     [save]
   );

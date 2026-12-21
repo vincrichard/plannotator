@@ -57,8 +57,11 @@ test("guide generation and both repair paths read edited files without caching o
     writeFileSync(join(directory, "guided-review.md"), "\n");
     expect(composeGuideMethodology()).toBe(GUIDE_REVIEW_PROMPT);
   } finally {
-    if (previous === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-    else process.env.PLANNOTATOR_DATA_DIR = previous;
+    if (previous === undefined) {
+      delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = previous;
+    }
     rmSync(root, { recursive: true, force: true });
   }
 });

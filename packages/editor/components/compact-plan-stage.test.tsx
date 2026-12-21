@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { CompactPlanStage } from "./compact-plan-stage";
 
@@ -11,18 +11,22 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe.if(hasDom)("CompactPlanStage", () => {
   test("owns visible-viewport geometry, initial focus, Escape, and tab containment", async () => {
     let closeCount = 0;
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(
@@ -46,10 +50,12 @@ describe.if(hasDom)("CompactPlanStage", () => {
     const close = document.querySelector<HTMLButtonElement>(
       'button[aria-label="Close Annotations"]'
     );
-    const buttons = Array.from(
-      stage?.querySelectorAll<HTMLButtonElement>("button") ?? []
-    );
-    if (!stage || !close) throw new Error("Compact stage did not render");
+    const buttons = [
+      ...(stage?.querySelectorAll<HTMLButtonElement>("button") ?? []),
+    ];
+    if (!stage || !close) {
+      throw new Error("Compact stage did not render");
+    }
 
     expect(stage.className).toContain("pn-visible-viewport-stage");
     // A transient task surface must not print over the document (print.css
@@ -60,7 +66,9 @@ describe.if(hasDom)("CompactPlanStage", () => {
     expect(document.activeElement).toBe(close);
 
     const last = buttons[buttons.length - 1];
-    if (!last) throw new Error("Compact stage did not render its last action");
+    if (!last) {
+      throw new Error("Compact stage did not render its last action");
+    }
     last.focus();
     await act(async () => {
       last.dispatchEvent(
@@ -80,7 +88,7 @@ describe.if(hasDom)("CompactPlanStage", () => {
   test("lets an editing child consume Escape without dismissing the stage", async () => {
     let closeCount = 0;
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(
@@ -94,7 +102,9 @@ describe.if(hasDom)("CompactPlanStage", () => {
           <textarea
             aria-label="Edit annotation"
             onKeyDown={(event) => {
-              if (event.key === "Escape") event.preventDefault();
+              if (event.key === "Escape") {
+                event.preventDefault();
+              }
             }}
           />
         </CompactPlanStage>
@@ -102,7 +112,9 @@ describe.if(hasDom)("CompactPlanStage", () => {
     });
 
     const textarea = document.querySelector<HTMLTextAreaElement>("textarea");
-    if (!textarea) throw new Error("Editing control did not render");
+    if (!textarea) {
+      throw new Error("Editing control did not render");
+    }
     await act(async () => {
       textarea.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true })

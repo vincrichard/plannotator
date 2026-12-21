@@ -29,8 +29,9 @@ describe("id-like tokens", () => {
       "01m4v7jerhr0y3xqerk1mr604e",
       "550e8400",
       "446655440000",
-    ])
+    ]) {
       expect([token, isIdLikeToken(token)]).toEqual([token, true]);
+    }
     for (const token of [
       "relay",
       "deadbeef",
@@ -42,8 +43,9 @@ describe("id-like tokens", () => {
       "abc12345x",
       "configuration2026",
       "naïve",
-    ])
+    ]) {
       expect([token, isIdLikeToken(token)]).toEqual([token, false]);
+    }
   });
 
   test("an id-like token is a shared bucket id; a span of the same id finds the same bucket, upper case included", () => {
@@ -87,7 +89,7 @@ describe("id-like tokens", () => {
     // Never more buckets than ID_BUCKETS of each kind, however many ids.
     for (let i = 0; i < 200_000; i++) {
       vocab.idOfToken(
-        `${((i * 2654435761) >>> 0).toString(16).padStart(8, "0")}${i}`
+        `${((i * 2_654_435_761) >>> 0).toString(16).padStart(8, "0")}${i}`
       );
       vocab.idOfToken(String(1_760_000_000_000 + i * 7919));
     }
@@ -96,8 +98,9 @@ describe("id-like tokens", () => {
   });
 
   test("a query term may start an id from 7 letters and digits with a letter, and a digit or only hex letters", () => {
-    for (const term of ["9fceb02", "9fceb02d0ae5", "deadbee", "01m4v7j"])
+    for (const term of ["9fceb02", "9fceb02d0ae5", "deadbee", "01m4v7j"]) {
       expect([term, canPrefixId(term)]).toEqual([term, true]);
+    }
     for (const term of [
       "9fceb0",
       "release",
@@ -106,8 +109,9 @@ describe("id-like tokens", () => {
       "abc-123",
       "1760003",
       "1760003000148",
-    ])
+    ]) {
       expect([term, canPrefixId(term)]).toEqual([term, false]);
+    }
   });
 });
 
@@ -131,17 +135,19 @@ describe("words", () => {
     const order: string[] = [];
     let seed = 7;
     const random = () =>
-      (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32;
+      (seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0) / 2 ** 32;
     const letters = "abcdefghijklmnopqrstuvwxyz";
     while (words.size < 100_000) {
       const word = Array.from(
         { length: 2 + Math.floor(random() * 9) },
         () => letters[Math.floor(random() * 26)]
       ).join("");
-      if (words.has(word)) continue;
+      if (words.has(word)) {
+        continue;
+      }
       // A word seen before is found again from a string and from a span, never added twice.
       if (order.length > 0 && words.size % 97 === 0) {
-        const earlier = order[Math.floor(random() * order.length)]!;
+        const earlier = order[Math.floor(random() * order.length)];
         expect(vocab.idOfToken(earlier)).toBe(words.get(earlier)!);
         expect(
           vocab.idOfSpan(
@@ -155,10 +161,13 @@ describe("words", () => {
       words.set(word, vocab.idOfToken(word));
       order.push(word);
     }
-    for (const word of ["東京", "東京都", "مرحبا", "été"])
+    for (const word of ["東京", "東京都", "مرحبا", "été"]) {
       words.set(word, vocab.idOfToken(word));
+    }
     expect(vocab.count()).toBe(words.size);
-    for (const [word, id] of words) expect(vocab.idOf(word)).toBe(id);
+    for (const [word, id] of words) {
+      expect(vocab.idOf(word)).toBe(id);
+    }
     for (const prefix of [
       "q",
       "ab",
@@ -188,7 +197,7 @@ describe("postings", () => {
     const model = new Map<number, number[]>();
     let seed = 3;
     const random = () =>
-      (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32;
+      (seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0) / 2 ** 32;
     for (let doc = 0; doc < 20_000; doc += 1 + Math.floor(random() * 300)) {
       const tokens = Array.from({ length: 40 }, () =>
         random() < 0.5
@@ -198,7 +207,9 @@ describe("postings", () => {
       for (const id of tokens) {
         postings.add(id, doc);
         const list = model.get(id) ?? [];
-        if (list[list.length - 1] !== doc) list.push(doc);
+        if (list[list.length - 1] !== doc) {
+          list.push(doc);
+        }
         model.set(id, list);
       }
     }

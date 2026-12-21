@@ -39,7 +39,7 @@ function fakeService(respond: (req: Captured) => Response | Promise<Response>) {
       body: rawBody ? JSON.parse(rawBody) : undefined,
     };
     calls.push(call);
-    return respond(call);
+    return await respond(call);
   }) as typeof fetch;
   return { calls, fetch: doFetch };
 }
@@ -116,7 +116,9 @@ describe("shareGuide", () => {
       await decompress(await decrypt(body.data, key!))
     );
     expect(restored.ok).toBe(true);
-    if (restored.ok) expect(restored.value).toEqual(FIXTURE_V1_PR);
+    if (restored.ok) {
+      expect(restored.value).toEqual(FIXTURE_V1_PR);
+    }
   });
 
   test("plain: sends the snapshot JSON, forwards ttlSeconds, url has no key, expiresAt is passed through", async () => {
@@ -126,7 +128,7 @@ describe("shareGuide", () => {
     const res = await shareGuide(FIXTURE_V1_PR, {
       serviceUrl: SERVICE,
       mode: "plain",
-      ttlSeconds: 604800,
+      ttlSeconds: 604_800,
       viewer: GUIDE_VIEWER_MANIFEST,
       fetch: svc.fetch,
     });
@@ -136,7 +138,7 @@ describe("shareGuide", () => {
       ttlSeconds?: number;
     };
     expect(body.mode).toBe("plain");
-    expect(body.ttlSeconds).toBe(604800);
+    expect(body.ttlSeconds).toBe(604_800);
     expect(JSON.parse(body.data)).toEqual(FIXTURE_V1_PR);
     expect(res.url).toBe(`${SERVICE}/g/AbCdEfGhIjKlMnOpQrStUv`);
     expect(res.expiresAt).toBe("2026-08-22T00:00:00.000Z");
@@ -157,7 +159,7 @@ describe("shareGuide", () => {
         { error: "too large", maxBytes: 25 * 1024 * 1024 },
         { status: 413 }
       )
-    ).catch((e) => e);
+    ).catch((error) => error);
     expect(tooLarge).toBeInstanceOf(GuideShareError);
     expect(tooLarge.status).toBe(413);
     expect(tooLarge.message).toContain("25 MB");
@@ -171,7 +173,7 @@ describe("shareGuide", () => {
         },
         { status: 400 }
       )
-    ).catch((e) => e);
+    ).catch((error) => error);
     expect(bad.status).toBe(400);
     expect(bad.message).toContain("invalid guide");
     expect(bad.message).toContain("$.guide.title");
@@ -182,13 +184,13 @@ describe("shareGuide", () => {
           status: 502,
           statusText: "Bad Gateway",
         })
-    ).catch((e) => e);
+    ).catch((error) => error);
     expect(down.status).toBe(502);
     expect(down.message).toContain("Bad Gateway");
 
     const partial = await attempt(() =>
       Response.json({ id: "x" }, { status: 201 })
-    ).catch((e) => e);
+    ).catch((error) => error);
     expect(partial).toBeInstanceOf(GuideShareError);
     expect(partial.message).toContain("incomplete");
 
@@ -199,7 +201,7 @@ describe("shareGuide", () => {
       fetch: (async () => {
         throw new TypeError("fetch failed");
       }) as unknown as typeof fetch,
-    }).catch((e) => e);
+    }).catch((error) => error);
     expect(unreachable).toBeInstanceOf(GuideShareError);
     expect(unreachable.status).toBeUndefined();
     expect(unreachable.message).toContain(SERVICE);

@@ -17,8 +17,7 @@ import {
   utimesSync,
   symlinkSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { homedir } from "node:os";
+import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 
 import {
@@ -33,8 +32,9 @@ const tempDirs: string[] = [];
 let savedVibeHome: string | undefined;
 
 function cleanup() {
-  for (const d of tempDirs.splice(0))
+  for (const d of tempDirs.splice(0)) {
     rmSync(d, { recursive: true, force: true });
+  }
 }
 
 beforeEach(() => {
@@ -42,8 +42,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (savedVibeHome === undefined) delete process.env.VIBE_HOME;
-  else process.env.VIBE_HOME = savedVibeHome;
+  if (savedVibeHome === undefined) {
+    delete process.env.VIBE_HOME;
+  } else {
+    process.env.VIBE_HOME = savedVibeHome;
+  }
   cleanup();
 });
 
@@ -81,7 +84,7 @@ describe("resolveVibePlansDir", () => {
 
   test("accepts explicit vibeHome argument over env", () => {
     process.env.VIBE_HOME = mkdtempSync(join(tmpdir(), "ignored-"));
-    tempDirs.push(process.env.VIBE_HOME!);
+    tempDirs.push(process.env.VIBE_HOME);
     const arg = mkdtempSync(join(tmpdir(), "arg-wins-"));
     tempDirs.push(arg);
     expect(resolveVibePlansDir(arg)).toBe(join(arg, "plans"));
@@ -258,7 +261,7 @@ describe("findNewestVibePlan", () => {
     const stale = join(home, "plans", "1780000000-stale.md");
     writeFileSync(stale, "# Stale plan");
     const now = Date.now();
-    const staleSec = Math.floor((now - PLAN_FRESHNESS_MS - 60000) / 1000);
+    const staleSec = Math.floor((now - PLAN_FRESHNESS_MS - 60_000) / 1000);
     utimesSync(stale, staleSec, staleSec);
     expect(findNewestVibePlan({ vibeHome: home, now })).toBeNull();
   });
@@ -329,7 +332,7 @@ describe("resolveLatestVibePlan", () => {
     const stale = join(home, "plans", "1780000000-stale.md");
     writeFileSync(stale, "# Stale");
     const now = Date.now();
-    const staleSec = Math.floor((now - PLAN_FRESHNESS_MS - 60000) / 1000);
+    const staleSec = Math.floor((now - PLAN_FRESHNESS_MS - 60_000) / 1000);
     utimesSync(stale, staleSec, staleSec);
     expect(resolveLatestVibePlan({ vibeHome: home, now })).toBeNull();
   });

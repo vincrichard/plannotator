@@ -27,13 +27,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -139,7 +134,7 @@ interface World {
 let world: World;
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
@@ -161,12 +156,12 @@ async function post(path: string, body: unknown): Promise<Record<string, any>> {
   return (await response.json()) as Record<string, any>;
 }
 
-type Sent = {
+interface Sent {
   message_id: string;
   thread_id: string;
   questions: { key: string; prompt: string; kind: string }[];
   attachments?: { id: string }[];
-};
+}
 const answer = (q: Sent["questions"][number], selected: string[]) => ({
   key: q.key,
   revision: 0,
@@ -202,7 +197,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -215,7 +210,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   const docs = scratchProject(join(root, "src"), "docs-site");
   writeFileSync(
@@ -253,8 +250,8 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     idempotency_key: "r1",
     // No words of its own: its folded line shows the answers it sent.
     questions: [
-      answer(index!, ["Pagefind"]),
-      answer(sections!, ["Guides", "API reference"]),
+      answer(index, ["Pagefind"]),
+      answer(sections, ["Guides", "API reference"]),
     ],
   });
   // 3. The plan as a file, one more question; 4. the person answers with two annotations on it.
@@ -266,7 +263,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   })) as Sent;
   for (const id of ["ann-1", "ann-2"]) {
     await post("/api/inbox/annotations", {
-      attachment_id: plan.attachments![0]!.id,
+      attachment_id: plan.attachments![0].id,
       version: "current",
       annotation: {
         id,
@@ -283,7 +280,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const r2 = await post(`/api/inbox/messages/${plan.message_id}/reply`, {
     idempotency_key: "r2",
     words: "The plan is close. Two notes on the file.",
-    questions: [answer(plan.questions[0]!, ["/ and ⌘K"])],
+    questions: [answer(plan.questions[0], ["/ and ⌘K"])],
     feedback:
       "# Feedback on the attached files\n\nShow the section path on each result.",
     annotation_ids: ["ann-1", "ann-2"],
@@ -322,7 +319,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await world.claude.close().catch(() => {});
     await world.context.close();
   } finally {
@@ -341,7 +340,7 @@ test('opened, the thread lands at "New since you looked" with the last read line
   const divider = pane().locator("[data-new-divider]");
   await expect(divider).toHaveText("New since you looked");
   // The last read line just above the divider, both in view; the subject scrolled away into the header.
-  await expect(article(ids[5]!)).toBeInViewport();
+  await expect(article(ids[5])).toBeInViewport();
   await expect(divider).toBeInViewport();
   await expect(pane().locator("h2.ib-subject")).not.toBeInViewport();
   await expect(pane().locator("[data-header-subject]")).toHaveAttribute(
@@ -352,11 +351,11 @@ test('opened, the thread lands at "New since you looked" with the last read line
     "Search for the docs site"
   );
   // The new message is open with its New pill and its question card; it is the last, so the pill is off.
-  await expect(article(ids[6]!)).toHaveAttribute("data-new", "");
-  await expect(article(ids[6]!)).toHaveAttribute("data-open", "");
-  await expect(article(ids[6]!).locator(".ib-newtag")).toHaveText("New");
+  await expect(article(ids[6])).toHaveAttribute("data-new", "");
+  await expect(article(ids[6])).toHaveAttribute("data-open", "");
+  await expect(article(ids[6]).locator(".ib-newtag")).toHaveText("New");
   await expect(
-    article(ids[6]!).getByText("When should the search index build?")
+    article(ids[6]).getByText("When should the search index build?")
   ).toBeVisible();
   await expect(pane().locator("[data-new-pill]")).toHaveAttribute(
     "data-off",
@@ -367,15 +366,17 @@ test('opened, the thread lands at "New since you looked" with the last read line
 
 test('the read run folds: first and last two as lines, the middle behind "3 earlier messages"; each line says what its message holds', async () => {
   const { ids } = world;
-  for (const id of [ids[0]!, ids[4]!, ids[5]!])
+  for (const id of [ids[0], ids[4], ids[5]]) {
     await expect(article(id)).toHaveAttribute("data-folded", "");
-  for (const id of [ids[1]!, ids[2]!, ids[3]!])
+  }
+  for (const id of [ids[1], ids[2], ids[3]]) {
     await expect(article(id)).toHaveCount(0);
+  }
   await expect(pane().locator("[data-middle-fold]")).toHaveText(
     "3 earlier messages"
   );
   // Every question answered: the line shows the answers, not the first words.
-  const first = article(ids[0]!);
+  const first = article(ids[0]);
   // A long prompt is cut at a word, so the answer stays on the line; the whole prompt is the line's title.
   const answers = first.locator('[data-snippet="answers"]');
   await expect(answers).toHaveText(
@@ -390,13 +391,13 @@ test('the read run folds: first and last two as lines, the middle behind "3 earl
   expect(answer.x).toBeGreaterThanOrEqual(line.x);
   expect(answer.x + answer.width).toBeLessThanOrEqual(line.x + line.width);
   await expect(first.locator("[data-holding]")).toHaveText(["2 answered"]);
-  await expect(article(ids[4]!).locator('[data-snippet="words"]')).toHaveText(
+  await expect(article(ids[4]).locator('[data-snippet="words"]')).toHaveText(
     /^Both notes are in: results show the section path/
   );
-  await expect(article(ids[4]!).locator("[data-holding]")).toHaveText([
+  await expect(article(ids[4]).locator("[data-holding]")).toHaveText([
     "Guided review",
   ]);
-  await expect(article(ids[5]!).locator("[data-holding]")).toHaveText([
+  await expect(article(ids[5]).locator("[data-holding]")).toHaveText([
     "Delivered",
   ]);
   // The fold opens to lines, not to full messages; the plan's line holds its file, the reply its annotations.
@@ -406,24 +407,24 @@ test('the read run folds: first and last two as lines, the middle behind "3 earl
     "aria-label",
     /^You, /
   );
-  await expect(article(ids[2]!).locator("[data-holding]")).toHaveText([
+  await expect(article(ids[2]).locator("[data-holding]")).toHaveText([
     "1 answered",
     "1",
   ]);
-  await expect(article(ids[2]!).locator('[data-holding="files"]')).toHaveText(
+  await expect(article(ids[2]).locator('[data-holding="files"]')).toHaveText(
     "1"
   );
   await expect(
-    article(ids[3]!).locator('[data-holding="annotations"]')
+    article(ids[3]).locator('[data-holding="annotations"]')
   ).toHaveText("2");
   await expect(
-    article(ids[3]!).locator('[data-holding="delivered"]')
+    article(ids[3]).locator('[data-holding="delivered"]')
   ).toHaveText("Delivered");
   // Replies: the person's own words, without "Answered N questions." and the answers section; with no words, the answers.
-  await expect(article(ids[3]!).locator('[data-snippet="words"]')).toHaveText(
+  await expect(article(ids[3]).locator('[data-snippet="words"]')).toHaveText(
     "The plan is close. Two notes on the file."
   );
-  await expect(article(ids[1]!).locator('[data-snippet="answers"]')).toHaveText(
+  await expect(article(ids[1]).locator('[data-snippet="answers"]')).toHaveText(
     "Which search index should the docs site… → Pagefind · Which sections go in the index → Guides, API reference"
   );
   await shot("2-middle-fold-opened");
@@ -431,7 +432,7 @@ test('the read run folds: first and last two as lines, the middle behind "3 earl
 
 test("opening and folding a line keeps it where it was", async () => {
   const { page, ids } = world;
-  const id = ids[4]!;
+  const id = ids[4];
   const before = await top(id);
   await article(id).locator("[data-fold-head]").click();
   await expect(article(id)).toHaveAttribute("data-open", "");
@@ -496,12 +497,12 @@ test("keys: n goes to the first new message, k and j move between messages; neve
   ).toBe(ids[6]);
   // Enter folds the focused message; Enter again opens it.
   await page.keyboard.press("Enter");
-  await expect(article(ids[6]!)).toHaveAttribute("data-folded", "");
-  await expect(article(ids[6]!).locator("[data-holding]")).toHaveText([
+  await expect(article(ids[6])).toHaveAttribute("data-folded", "");
+  await expect(article(ids[6]).locator("[data-holding]")).toHaveText([
     "1 open question",
   ]);
   await page.keyboard.press("Enter");
-  await expect(article(ids[6]!)).toHaveAttribute("data-open", "");
+  await expect(article(ids[6])).toHaveAttribute("data-open", "");
   // Typing in the reply box is typing.
   await pane()
     .locator(".ib-pfoot")
@@ -521,21 +522,24 @@ test("Expand all gives back today's fully open thread; scrolled up, the pill poi
   const { page, ids } = world;
   await pane().locator("[data-expand-all]").click();
   await expect(pane().locator("[data-expand-all]")).toHaveText("Fold all");
-  for (const id of ids)
+  for (const id of ids) {
     await expect(article(id)).toHaveAttribute("data-open", "");
+  }
   await expect(pane().locator("[data-folded]")).toHaveCount(0);
   await expect(pane().locator("[data-middle-fold]")).toHaveCount(0);
   await expect(
-    article(ids[0]!).getByText(
+    article(ids[0]).getByText(
       /^Which search index should the docs site use for its first public release/
     )
   ).toBeVisible();
-  await expect(article(ids[3]!).locator(".ib-body")).toContainText(
+  await expect(article(ids[3]).locator(".ib-body")).toContainText(
     "The plan is close."
   );
   await pane()
     .locator(".ib-pbody")
-    .evaluate((el) => el.scrollTo({ top: 0 }));
+    .evaluate((el) => {
+      el.scrollTo({ top: 0 });
+    });
   const pill = pane().locator("[data-new-pill]");
   await expect(pill).not.toHaveAttribute("data-off", "");
   await expect(pill).toHaveText("1 new");
@@ -552,7 +556,7 @@ test("Expand all gives back today's fully open thread; scrolled up, the pill poi
   // Fold all: back to lines, the new message's included; the last stays open.
   await pane().locator("[data-expand-all]").click();
   await expect(pane().locator("[data-expand-all]")).toHaveText("Expand all");
-  await expect(article(ids[6]!)).toHaveAttribute("data-open", "");
+  await expect(article(ids[6])).toHaveAttribute("data-open", "");
   await expect(pane().locator("[data-middle-fold]")).toHaveText(
     "3 earlier messages"
   );
@@ -562,18 +566,18 @@ test("Expand all gives back today's fully open thread; scrolled up, the pill poi
 test("a pick folded says it is not sent; the reply that sends it is a look, so nothing above it is new any more; reopened, the thread opens at the top", async () => {
   const { page, ids } = world;
   // A pick on the new question: the list and the thread update, the marks stay.
-  await article(ids[6]!)
+  await article(ids[6])
     .getByText("On main and release tags", { exact: true })
     .click();
   await expect(pane().locator(".ib-pfoot")).toContainText("Not sent");
-  await expect(article(ids[6]!)).toHaveAttribute("data-new", "");
+  await expect(article(ids[6])).toHaveAttribute("data-new", "");
   // Folded by hand, its line says the pick is not sent.
-  await article(ids[6]!).locator("[data-fold-head]").click();
-  await expect(article(ids[6]!).locator("[data-holding]")).toHaveText([
+  await article(ids[6]).locator("[data-fold-head]").click();
+  await expect(article(ids[6]).locator("[data-holding]")).toHaveText([
     "1 pick, not sent",
   ]);
   await shot("5-pick-folded");
-  await article(ids[6]!).locator("[data-fold-head]").click();
+  await article(ids[6]).locator("[data-fold-head]").click();
   // Send: the person's reply is a look at everything before it.
   await pane()
     .locator(".ib-pfoot")

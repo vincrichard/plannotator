@@ -1,4 +1,8 @@
 import { inboxDecisionWords } from "@plannotator/core/inbox-questions";
+import {
+  isInboxTextKind,
+  readInboxAttachmentKind,
+} from "@plannotator/core/inbox-types";
 import type {
   InboxDecision,
   InboxDecisionDraft,
@@ -7,13 +11,9 @@ import type {
   InboxProjectRepo,
   InboxQuestion,
   InboxThread,
-} from "@plannotator/core/inbox-types";
-import {
-  isInboxTextKind,
-  readInboxAttachmentKind,
-  type InboxAnnotationRecord,
-  type InboxAttachment,
-  type InboxAttachmentState,
+  InboxAnnotationRecord,
+  InboxAttachment,
+  InboxAttachmentState,
 } from "@plannotator/core/inbox-types";
 import type {
   IndexedQuestion,
@@ -32,7 +32,8 @@ import {
   useState,
 } from "react";
 
-import { InboxApiError, inboxApi, type AttachmentsModel } from "../api";
+import { InboxApiError, inboxApi } from "../api";
+import type { AttachmentsModel } from "../api";
 import { annotationOf, attachmentFeedback } from "../attachments";
 import { titleIfClipped } from "../clip-title";
 import {
@@ -46,9 +47,8 @@ import {
   newSinceLook,
   planFolds,
   snippetText,
-  type FoldSnippet,
-  type Holding,
 } from "../folding";
+import type { FoldSnippet, Holding } from "../folding";
 import {
   agentName,
   clockTime,
@@ -81,7 +81,8 @@ import {
 import { attachmentSequence } from "../stepping";
 import { reportUnsentReply } from "../unsent";
 import { AnnotationsChip } from "./annotations-chip";
-import { AttachmentPane, type AttachmentPaneHandle } from "./attachment-pane";
+import { AttachmentPane } from "./attachment-pane";
+import type { AttachmentPaneHandle } from "./attachment-pane";
 import {
   AttachmentTiles,
   AttachmentsCount,
@@ -95,8 +96,8 @@ import {
   NewMessagePopover,
   hostName,
   useLiveSessions,
-  type NewMessageMode,
 } from "./new-message";
+import type { NewMessageMode } from "./new-message";
 import {
   ChangedNotice,
   ReplacedQuestionCard,
@@ -104,8 +105,8 @@ import {
   StaleGuard,
   replacedBy,
   replacementOf,
-  type JumpTarget,
 } from "./replaced-question";
+import type { JumpTarget } from "./replaced-question";
 import {
   AskerEndedNote,
   CLOSED_ROUTE,
@@ -119,9 +120,8 @@ import {
   othersLive,
   redirectedName,
   routeRace,
-  type AskingSession,
-  type RouteState,
 } from "./reply-route";
+import type { AskingSession, RouteState } from "./reply-route";
 
 const noop = () => {};
 /** The agent superseded the question this call named (`422 question_superseded`). */
@@ -153,10 +153,11 @@ function momentWords(iso: string): string {
 
 /** "Today, 9:12 AM to 5:48 PM", both days when they differ, one moment when the times are the same. */
 function spanWords(from: string, to: string): string {
-  if (dayWords(from) === dayWords(to))
+  if (dayWords(from) === dayWords(to)) {
     return clockTime(from) === clockTime(to)
       ? momentWords(from)
       : `${momentWords(from)} to ${clockTime(to)}`;
+  }
   return `${momentWords(from)} to ${momentWords(to)}`;
 }
 
@@ -190,7 +191,9 @@ function newBelow(body: HTMLElement): HTMLElement[] {
 
 /** A folded line's snippet: the message's first words, or the person's answers. */
 function SnippetText({ snippet }: { snippet: FoldSnippet }) {
-  if (snippet.kind === "words") return <>{snippet.text}</>;
+  if (snippet.kind === "words") {
+    return <>{snippet.text}</>;
+  }
   return (
     <>
       {snippet.parts.map((part, index) => (
@@ -206,7 +209,9 @@ function SnippetText({ snippet }: { snippet: FoldSnippet }) {
 
 /** What a folded line says a message holds. */
 function HoldingChips({ holdings }: { holdings: Holding[] }) {
-  if (holdings.length === 0) return <span className="ib-fl-chips" />;
+  if (holdings.length === 0) {
+    return <span className="ib-fl-chips" />;
+  }
   return (
     <span className="ib-fl-chips" data-holdings="">
       {holdings.map((h) => (
@@ -263,10 +268,11 @@ export function sendTargetsOf(
     }));
   const latest =
     thread.messages.filter((m) => m.author.kind === "agent").at(-1) ??
-    thread.messages[0]!;
+    thread.messages[0];
   const last = targets.at(-1)?.message;
-  if (!last || (last.id !== latest.id && !sameSession(last, latest)))
+  if (!last || (last.id !== latest.id && !sameSession(last, latest))) {
     targets.push({ message: latest, questions: [], skips: false });
+  }
   return targets;
 }
 
@@ -295,15 +301,18 @@ export function sendAnswersAny(
   pending: ReadonlyMap<string, QuestionAnswer | null> = new Map()
 ): boolean {
   for (const m of thread.messages) {
-    if (m.author.kind !== "agent") continue;
+    if (m.author.kind !== "agent") {
+      continue;
+    }
     for (const q of m.questions ?? []) {
       const id = `${m.id}/${q.key}`;
       if (pending.has(id)) {
         if (
           pending.get(id) !== null &&
           (q.state === "open" || q.state === "picked")
-        )
+        ) {
           return true;
+        }
       } else if (q.state === "picked") {
         return true;
       }
@@ -314,7 +323,9 @@ export function sendAnswersAny(
 
 /** Two agent messages one session wrote (a message with no session matches none). */
 function sameSession(a: InboxMessageWire, b: InboxMessageWire): boolean {
-  if (a.author.kind !== "agent" || b.author.kind !== "agent") return false;
+  if (a.author.kind !== "agent" || b.author.kind !== "agent") {
+    return false;
+  }
   return (
     !!a.author.session &&
     a.author.session === b.author.session &&
@@ -336,10 +347,12 @@ function askingSessionOf(
 ): AskingSession | null {
   const targets = sendTargetsOf(thread, options.skip);
   const sending = targets.filter((t) => t.questions.length > 0 || t.skips);
-  const message = (
+  const { message } = (
     options.carries ? targets.at(-1) : (sending.at(-1) ?? targets.at(-1))
-  )!.message;
-  if (message.author.kind !== "agent" || !message.author.session) return null;
+  )!;
+  if (message.author.kind !== "agent" || !message.author.session) {
+    return null;
+  }
   return {
     message,
     session: message.author.session,
@@ -397,15 +410,24 @@ export function MessageBody({
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const body = bodyRef.current;
-    if (!body) return;
+    if (!body) {
+      return;
+    }
     const onLoad = (event: Event) => {
-      if (event.target instanceof HTMLImageElement) markTallImage(event.target);
+      if (event.target instanceof HTMLImageElement) {
+        markTallImage(event.target);
+      }
     };
-    for (const img of body.querySelectorAll("img"))
-      if (img.complete) markTallImage(img);
+    for (const img of body.querySelectorAll("img")) {
+      if (img.complete) {
+        markTallImage(img);
+      }
+    }
     // Load does not bubble: a capture listener on the body hears every image in it.
     body.addEventListener("load", onLoad, true);
-    return () => body.removeEventListener("load", onLoad, true);
+    return () => {
+      body.removeEventListener("load", onLoad, true);
+    };
   }, []);
   // A link to a file this message attached opens it beside the thread; any
   // other local link is inert text (links.ts). Kept stable across renders,
@@ -419,15 +441,18 @@ export function MessageBody({
         root: projectRoot,
         base: message.base_path ?? null,
       });
-      if (!attachment)
+      if (!attachment) {
         return { kind: "unavailable", title: NOT_ATTACHED_TITLE };
+      }
       return {
         kind: "open",
         title: openAttachmentTitle(
           attachmentDisplayPath(attachment, projectRoot)
         ),
         href: attachmentDeepLink(message.thread_id, attachment.id),
-        open: () => openRef.current(attachment),
+        open: () => {
+          openRef.current(attachment);
+        },
       };
     },
     [message.attachments, message.base_path, message.thread_id, projectRoot]
@@ -487,7 +512,9 @@ export function MessageBody({
   // a sent answer, and a question a Mark read closed, keep the card's own tag.
   const statusLabel = useCallback(
     (question: IndexedQuestion, status: QuestionStatus) => {
-      if (status !== "answered" && status !== "skipped") return undefined;
+      if (status !== "answered" && status !== "skipped") {
+        return;
+      }
       const wire = message.questions?.find(
         (q) => q.key === question.question.key
       );
@@ -518,7 +545,9 @@ export function MessageBody({
         answerOnly
         readOnly={readOnly}
         questionAnswers={answers}
-        onAnswerQuestion={(_blockId, answer, key) => onPick(key, answer)}
+        onAnswerQuestion={(_blockId, answer, key) => {
+          onPick(key, answer);
+        }}
         renderQuestionFooter={renderFooter}
         questionDecisionScope="any"
         questionDecisionRecording={recording}
@@ -657,7 +686,9 @@ function useThreadAttachments(threadId: string, revision: unknown) {
   useEffect(() => {
     const onFocus = () => void load();
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+    };
   }, [load]);
   const patch = useCallback(
     (update: (records: InboxAnnotationRecord[]) => InboxAnnotationRecord[]) => {
@@ -700,7 +731,7 @@ export function ThreadPane({
   landing = null,
   onLanded,
 }: ThreadPaneProps) {
-  const root = thread.messages[0]!;
+  const root = thread.messages[0];
   const asker = agentName(root.author);
   // Archived (resolved). What an agent wrote after the archive line behaves as
   // an open thread's: its questions are live, Reply goes to it, its files take
@@ -760,7 +791,9 @@ export function ThreadPane({
     skipChoice,
     sendAnswersAny(thread, pending)
   );
-  const toggleKeepOpen = () => setSkipChoice(keepOpen ? "skip" : "keep");
+  const toggleKeepOpen = () => {
+    setSkipChoice(keepOpen ? "skip" : "keep");
+  };
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sendKeys = useRef<Map<string, string> | null>(null);
@@ -795,15 +828,20 @@ export function ThreadPane({
     const fresh: string[] = [];
     for (const q of superseded) {
       const id = `${q.message_id}/${q.key}`;
-      if (seen.ids.has(id)) continue;
+      if (seen.ids.has(id)) {
+        continue;
+      }
       seen.ids.add(id);
-      if (q.answer !== null) fresh.push(id);
+      if (q.answer !== null) {
+        fresh.push(id);
+      }
     }
-    if (fresh.length > 0)
+    if (fresh.length > 0) {
       setStale((current) => [
         ...current,
         ...fresh.filter((id) => !current.includes(id)),
       ]);
+    }
   }, [thread]);
 
   // ── Folding (design record "Land", not in this repo) ──────────────────────
@@ -813,9 +851,10 @@ export function ThreadPane({
   // so the "New" marks last until the person leaves the thread.
   const one = thread.messages.length < 2;
   const lookRef = useRef<{ threadId: string; seq: number | null } | null>(null);
-  if (!lookRef.current || lookRef.current.threadId !== thread.thread_id)
+  if (!lookRef.current || lookRef.current.threadId !== thread.thread_id) {
     lookRef.current = { threadId: thread.thread_id, seq: lookBoundary(thread) };
-  const opened = lookSeq !== undefined ? lookSeq : lookRef.current.seq;
+  }
+  const opened = lookSeq === undefined ? lookRef.current.seq : lookSeq;
   // A reply the person sends during this visit is a look at everything before
   // it (the list's rule), so what it answers stops being new at once.
   const boundary = useMemo(
@@ -866,7 +905,9 @@ export function ThreadPane({
   const [announced, setAnnounced] = useState("");
   const announce = (text: string) => {
     setAnnounced("");
-    setTimeout(() => setAnnounced(text), 30);
+    setTimeout(() => {
+      setAnnounced(text);
+    }, 30);
   };
   const articleOf = (id: string) =>
     bodyRef.current?.querySelector<HTMLElement>(
@@ -883,19 +924,28 @@ export function ThreadPane({
   }>(() => ({ threadId: thread.thread_id, open: new Set() }));
   const headerOpen: ReadonlySet<string> =
     headerFiles.threadId === thread.thread_id ? headerFiles.open : NO_IDS;
-  const setHeaderOpen = (id: string, open: boolean) =>
+  const setHeaderOpen = (id: string, open: boolean) => {
     setHeaderFiles((current) => {
       const ids = new Set(
         current.threadId === thread.thread_id ? current.open : []
       );
-      if (open) ids.add(id);
-      else ids.delete(id);
+      if (open) {
+        ids.add(id);
+      } else {
+        ids.delete(id);
+      }
       return { threadId: thread.thread_id, open: ids };
     });
+  };
   /** Escape on the count or inside its band closes the band, focus back on the count; the thread stays open. */
   const closeHeaderOnEscape = (id: string) => (event: React.KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented || !headerOpen.has(id))
+    if (
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      !headerOpen.has(id)
+    ) {
       return;
+    }
     event.preventDefault();
     setHeaderOpen(id, false);
     bodyRef.current
@@ -904,7 +954,9 @@ export function ThreadPane({
   };
   const toggleMessage = (id: string) => {
     const folding = !fold.folded.has(id);
-    if (folding) setHeaderOpen(id, false);
+    if (folding) {
+      setHeaderOpen(id, false);
+    }
     anchorRef.current = {
       id,
       top: articleOf(id)?.getBoundingClientRect().top ?? 0,
@@ -912,18 +964,25 @@ export function ThreadPane({
       folding,
     };
     setFoldState((current) => {
-      if (!current) return current;
+      if (!current) {
+        return current;
+      }
       const folded = new Set(current.folded);
-      if (folding) folded.add(id);
-      else folded.delete(id);
+      if (folding) {
+        folded.add(id);
+      } else {
+        folded.delete(id);
+      }
       return { ...current, folded };
     });
   };
   /** The first message whose top is in view: what is above it may grow, it stays put. */
   const topVisible = (): string | null => {
     const body = bodyRef.current;
-    if (!body) return null;
-    const top = body.getBoundingClientRect().top;
+    if (!body) {
+      return null;
+    }
+    const { top } = body.getBoundingClientRect();
     const articles = [
       ...body.querySelectorAll<HTMLElement>("[data-message-article]"),
     ];
@@ -941,7 +1000,7 @@ export function ThreadPane({
       folding: false,
     };
     if (allOpen) {
-      const last = thread.messages[thread.messages.length - 1]!;
+      const last = thread.messages[thread.messages.length - 1];
       // The last real message stays open with it when notes trail it (it carries the reply's line).
       const lastReal = lastNonNote(thread.messages);
       setFoldState((current) =>
@@ -989,19 +1048,24 @@ export function ThreadPane({
   };
   /** Open a message that is folded or hidden in the middle fold; true when it was. */
   const unfold = useCallback((messageId: string): boolean => {
-    const current = foldRef.current;
+    const { current } = foldRef;
     const run = current.hidden.findIndex(
       (ids, index) => !current.revealed.has(index) && ids.includes(messageId)
     );
-    if (!current.folded.has(messageId) && run < 0) return false;
+    if (!current.folded.has(messageId) && run === -1) {
+      return false;
+    }
     setFoldState((state) => {
-      if (!state) return state;
+      if (!state) {
+        return state;
+      }
       const folded = new Set(state.folded);
       folded.delete(messageId);
       return {
         ...state,
         folded,
-        revealed: run < 0 ? state.revealed : new Set(state.revealed).add(run),
+        revealed:
+          run === -1 ? state.revealed : new Set(state.revealed).add(run),
       };
     });
     return true;
@@ -1011,7 +1075,9 @@ export function ThreadPane({
   const jumpTo = useCallback(
     (target: JumpTarget) => {
       if (unfold(target.messageId)) {
-        requestAnimationFrame(() => jumpNow(target));
+        requestAnimationFrame(() => {
+          jumpNow(target);
+        });
         return;
       }
       jumpNow(target);
@@ -1020,7 +1086,9 @@ export function ThreadPane({
   );
   const jumpNow = (target: JumpTarget) => {
     const body = bodyRef.current;
-    if (!body) return;
+    if (!body) {
+      return;
+    }
     const element =
       target.kind === "message"
         ? body.querySelector<HTMLElement>(
@@ -1029,7 +1097,9 @@ export function ThreadPane({
         : body.querySelector<HTMLElement>(
             `[data-message-id="${CSS.escape(target.messageId)}"] [data-question-key="${CSS.escape(target.key)}"]`
           );
-    if (!element) return;
+    if (!element) {
+      return;
+    }
     const reduced =
       typeof matchMedia === "function" &&
       matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1037,8 +1107,9 @@ export function ThreadPane({
       block: "center",
       behavior: reduced ? "auto" : "smooth",
     });
-    if (!element.hasAttribute("tabindex"))
+    if (!element.hasAttribute("tabindex")) {
       element.setAttribute("tabindex", "-1");
+    }
     element.focus({ preventScroll: true });
     if (target.kind === "question") {
       element.classList.remove("ib-q-target-out");
@@ -1046,7 +1117,9 @@ export function ThreadPane({
       setTimeout(() => {
         element.classList.add("ib-q-target-out");
         element.classList.remove("ib-q-target");
-        setTimeout(() => element.classList.remove("ib-q-target-out"), 700);
+        setTimeout(() => {
+          element.classList.remove("ib-q-target-out");
+        }, 700);
       }, 1400);
     }
   };
@@ -1069,7 +1142,9 @@ export function ThreadPane({
       return;
     }
     const key = `${thread.thread_id}/${target.messageId}`;
-    if (landedOn.current === key) return;
+    if (landedOn.current === key) {
+      return;
+    }
     landedOn.current = key;
     if (!thread.messages.some((m) => m.id === target.messageId)) {
       // Not in this thread (a stale link): nothing to land on.
@@ -1093,24 +1168,29 @@ export function ThreadPane({
         block: "center",
         behavior: reducedMotion() ? "auto" : "smooth",
       });
-      if (!element.hasAttribute("tabindex"))
+      if (!element.hasAttribute("tabindex")) {
         element.setAttribute("tabindex", "-1");
+      }
       element.focus({ preventScroll: true });
       element.classList.remove("ib-q-target-out");
       element.classList.add("ib-q-target");
       setTimeout(() => {
         element.classList.add("ib-q-target-out");
         element.classList.remove("ib-q-target");
-        setTimeout(() => element.classList.remove("ib-q-target-out"), 700);
+        setTimeout(() => {
+          element.classList.remove("ib-q-target-out");
+        }, 700);
       }, 1400);
       clearHits.current?.();
       clearHits.current = highlightSearchHits(article, target.terms).clear;
       onLandedRef.current?.();
     };
     // A folded message opens first, then the landing measures it.
-    if (unfold(target.messageId))
+    if (unfold(target.messageId)) {
       requestAnimationFrame(() => requestAnimationFrame(land));
-    else requestAnimationFrame(land);
+    } else {
+      requestAnimationFrame(land);
+    }
     // articleOf reads the body's ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [landing?.messageId, landing?.questionKey, thread, unfold]);
@@ -1120,7 +1200,9 @@ export function ThreadPane({
   // The highlight lasts for the visit: the first click or key in the thread clears it.
   useEffect(() => {
     const section = sectionRef.current;
-    if (!section) return;
+    if (!section) {
+      return;
+    }
     const clear = () => {
       clearHits.current?.();
       clearHits.current = null;
@@ -1169,7 +1251,9 @@ export function ThreadPane({
   // The choice at Send, when the session that asked has ended.
   const [route, setRoute] = useState<RouteState>(CLOSED_ROUTE);
   useEffect(() => {
-    if (!asking) return;
+    if (!asking) {
+      return;
+    }
     setRoute((current) =>
       current.open ? mergeRouteRows(current, asking, live) : current
     );
@@ -1190,7 +1274,7 @@ export function ThreadPane({
       sessions.length === 0
         ? { kind: "none" }
         : sessions.length === 1
-          ? { kind: "compose", target: sessions[0]! }
+          ? { kind: "compose", target: sessions[0] }
           : { kind: "pick" }
     );
   };
@@ -1228,14 +1312,16 @@ export function ThreadPane({
       setPaneFocus((n) => n + 1);
     };
     const pane = paneRef.current;
-    if (pane && file && file.id !== attachment.id)
+    if (pane && file && file.id !== attachment.id) {
       pane.leave(
         attachment.name ??
           attachments.find((a) => a.id === attachment.id)?.name ??
           "that file",
         go
       );
-    else go();
+    } else {
+      go();
+    }
   };
   const openRecord = (record: InboxAnnotationRecord) => {
     // A comment on a guided review's diff: open that guide.
@@ -1244,34 +1330,43 @@ export function ThreadPane({
       return;
     }
     const attachment = attachments.find((a) => a.id === record.attachment_id);
-    if (!attachment) return;
-    const go = () =>
+    if (!attachment) {
+      return;
+    }
+    const go = () => {
       openFile(
         attachment,
         record.version === "current" ? "current" : "sent",
         record.id
       );
+    };
     // Another file than the one open: a typed comment in the open file asks first.
-    if (paneRef.current && file && file.id !== attachment.id)
+    if (paneRef.current && file && file.id !== attachment.id) {
       paneRef.current.leave(attachment.name, go);
-    else go();
+    } else {
+      go();
+    }
   };
   const countsByPath = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const record of fileRecords)
+    for (const record of fileRecords) {
       counts.set(record.path, (counts.get(record.path) ?? 0) + 1);
+    }
     return counts;
   }, [fileRecords]);
   const saveRecord = useCallback(
-    (record: InboxAnnotationRecord) =>
+    (record: InboxAnnotationRecord) => {
       patchRecords((list) => [
         ...list.filter((r) => r.id !== record.id),
         record,
-      ]),
+      ]);
+    },
     [patchRecords]
   );
   const dropRecord = useCallback(
-    (id: string) => patchRecords((list) => list.filter((r) => r.id !== id)),
+    (id: string) => {
+      patchRecords((list) => list.filter((r) => r.id !== id));
+    },
     [patchRecords]
   );
   const editRecord = async (record: InboxAnnotationRecord, text: string) => {
@@ -1285,10 +1380,10 @@ export function ThreadPane({
             next
           );
       saveRecord(result.annotation);
-    } catch (cause) {
+    } catch (error_) {
       setError(
-        cause instanceof InboxApiError
-          ? cause.message
+        error_ instanceof InboxApiError
+          ? error_.message
           : "The annotation was not saved."
       );
     }
@@ -1297,10 +1392,10 @@ export function ThreadPane({
     try {
       await inboxApi.removeAnnotation(record.id);
       dropRecord(record.id);
-    } catch (cause) {
+    } catch (error_) {
       setError(
-        cause instanceof InboxApiError
-          ? cause.message
+        error_ instanceof InboxApiError
+          ? error_.message
           : "The annotation was not removed."
       );
     }
@@ -1312,16 +1407,24 @@ export function ThreadPane({
     const texts = new Map<string, string>();
     for (const record of pending) {
       // A guided-review comment carries its own file and lines.
-      if (record.guide) continue;
+      if (record.guide) {
+        continue;
+      }
       const attachment =
         attachments.find((a) => a.id === record.attachment_id) ??
         attachments.find((a) => a.path === record.path);
-      if (!attachment) continue;
+      if (!attachment) {
+        continue;
+      }
       const key = `${attachment.id}\0${record.version}`;
-      if (texts.has(key)) continue;
+      if (texts.has(key)) {
+        continue;
+      }
       // Code comments carry their own lines and an image has none: only documents need their text read.
       const kind = readInboxAttachmentKind(attachment.kind);
-      if (!isInboxTextKind(kind) || kind === "code") continue;
+      if (!isInboxTextKind(kind) || kind === "code") {
+        continue;
+      }
       try {
         texts.set(
           key,
@@ -1362,7 +1465,9 @@ export function ThreadPane({
   const [chrome, setChrome] = useState({ subject: false, pill: 0 });
   const updateChrome = useCallback(() => {
     const body = bodyRef.current;
-    if (!body) return;
+    if (!body) {
+      return;
+    }
     const box = body.getBoundingClientRect();
     const subject = body.querySelector<HTMLElement>(".ib-subject");
     const next = {
@@ -1412,13 +1517,17 @@ export function ThreadPane({
   sightedRef.current = sightedIds;
   const sawOne = useCallback(
     (id: string) => {
-      if (sightedRef.current.has(id)) return;
+      if (sightedRef.current.has(id)) {
+        return;
+      }
       const ids = new Set(sightedRef.current).add(id);
       sightedRef.current = ids;
       setSighted({ threadId: thread.thread_id, ids });
       // The look goes as far as every arrival up to it was seen, never past one that was not.
       const through = lookThrough(arrivalsRef.current, ids);
-      if (through !== null) onSeen?.(through);
+      if (through !== null) {
+        onSeen?.(through);
+      }
     },
     [onSeen, thread.thread_id]
   );
@@ -1446,11 +1555,15 @@ export function ThreadPane({
     const ids = thread.messages.map((m) => m.id);
     const before = known.current;
     known.current = { threadId: thread.thread_id, ids: new Set(ids) };
-    if (!before || before.threadId !== thread.thread_id) return;
+    if (!before || before.threadId !== thread.thread_id) {
+      return;
+    }
     const added = thread.messages.filter(
       (m) => m.author.kind === "agent" && !before.ids.has(m.id)
     );
-    if (added.length === 0) return;
+    if (added.length === 0) {
+      return;
+    }
     setArrived((current) => ({
       threadId: thread.thread_id,
       ids: new Set([
@@ -1458,7 +1571,7 @@ export function ThreadPane({
         ...added.map((m) => m.id),
       ]),
     }));
-    const first = added[0]!;
+    const first = added[0];
     const asks = added.some((m) =>
       (m.questions ?? []).some((q) => q.state === "open")
     );
@@ -1468,25 +1581,32 @@ export function ThreadPane({
         : `${added.length} new messages${asks ? ", with a question" : ""}`
     );
     const body = bodyRef.current;
-    if (!body || !atEndRef.current) return;
+    if (!body || !atEndRef.current) {
+      return;
+    }
     const article = articleOf(first.id);
-    if (!article) return;
+    if (!article) {
+      return;
+    }
     const by = followBy(
       measureFirstLines(article),
       body.getBoundingClientRect()
     );
-    if (by > 0)
+    if (by > 0) {
       body.scrollBy?.({
         top: by,
         behavior: reducedMotion() ? "auto" : "smooth",
       });
+    }
     // `announce` and `articleOf` are this render's; only a new thread payload matters here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [thread]);
 
   useEffect(() => {
     const body = bodyRef.current;
-    if (!body) return;
+    if (!body) {
+      return;
+    }
     const trackEnd = () => {
       atEndRef.current = atEnd(body);
     };
@@ -1499,7 +1619,9 @@ export function ThreadPane({
     // composer) or a file opens beside it.
     const resized =
       typeof ResizeObserver === "function"
-        ? new ResizeObserver(() => updateChrome())
+        ? new ResizeObserver(() => {
+            updateChrome();
+          })
         : null;
     resized?.observe(body);
     return () => {
@@ -1518,11 +1640,14 @@ export function ThreadPane({
       !foldState ||
       foldState.threadId !== thread.thread_id ||
       landed.current === thread.thread_id
-    )
+    ) {
       return;
+    }
     landed.current = thread.thread_id;
     const body = bodyRef.current;
-    if (!body) return;
+    if (!body) {
+      return;
+    }
     const divider = body.querySelector<HTMLElement>("[data-new-divider]");
     const above = divider?.previousElementSibling as
       | HTMLElement
@@ -1548,16 +1673,18 @@ export function ThreadPane({
         if (
           anchor.folding &&
           article.getBoundingClientRect().top < body.getBoundingClientRect().top
-        )
+        ) {
           article.scrollIntoView?.({ block: "start" });
+        }
       }
       const focus = anchor.focus ? headOf(anchor.focus) : null;
       if (focus) {
         focus.focus({ preventScroll: true });
         const r = focus.getBoundingClientRect();
         const b = body.getBoundingClientRect();
-        if (r.top < b.top + 8 || r.bottom > b.bottom - 8)
+        if (r.top < b.top + 8 || r.bottom > b.bottom - 8) {
           focus.scrollIntoView?.({ block: "nearest" });
+        }
       }
     }
     updateChrome();
@@ -1574,7 +1701,9 @@ export function ThreadPane({
     const first = body?.querySelector<HTMLElement>(
       "[data-message-article][data-new]"
     );
-    if (!body || !first) return;
+    if (!body || !first) {
+      return;
+    }
     const target = below ? (newBelow(body)[0] ?? first) : first;
     const divider =
       target === first
@@ -1592,48 +1721,61 @@ export function ThreadPane({
   // j / k move between messages (and the middle fold), n goes to the first
   // new one; Enter and Space are the buttons' own. Never while typing.
   useEffect(() => {
-    if (one) return;
+    if (one) {
+      return;
+    }
     const onKey = (event: KeyboardEvent) => {
       if (
         event.metaKey ||
         event.ctrlKey ||
         event.altKey ||
         event.defaultPrevented
-      )
+      ) {
         return;
-      if (event.key !== "j" && event.key !== "k" && event.key !== "n") return;
+      }
+      if (event.key !== "j" && event.key !== "k" && event.key !== "n") {
+        return;
+      }
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target) {
         if (
           target.isContentEditable ||
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT"
-        )
+        ) {
           return;
+        }
         if (
           target.tagName === "INPUT" &&
           !["radio", "checkbox"].includes((target as HTMLInputElement).type)
-        )
+        ) {
           return;
+        }
         // Keys aimed at the open file, a dialog or a popover are theirs.
-        if (target !== document.body && !sectionRef.current?.contains(target))
+        if (target !== document.body && !sectionRef.current?.contains(target)) {
           return;
+        }
         if (
           target.closest(
             '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
           )
-        )
+        ) {
           return;
+        }
       }
       const body = bodyRef.current;
-      if (!body) return;
+      if (!body) {
+        return;
+      }
       event.preventDefault();
       if (event.key === "n") {
         jumpNew();
         return;
       }
       const heads = [...body.querySelectorAll<HTMLElement>("[data-fold-head]")];
-      if (heads.length === 0) return;
+      if (heads.length === 0) {
+        return;
+      }
       const active =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
@@ -1647,7 +1789,7 @@ export function ThreadPane({
             h.closest("[data-message-article], [data-middle-fold]") === home)
       );
       if (index < 0) {
-        const top = body.getBoundingClientRect().top;
+        const { top } = body.getBoundingClientRect();
         index =
           heads.findIndex((h) => h.getBoundingClientRect().top >= top) -
           (event.key === "j" ? 1 : 0);
@@ -1665,11 +1807,15 @@ export function ThreadPane({
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
   }, [one, jumpNew]);
 
   useEffect(() => {
-    if (box.open) textRef.current?.focus();
+    if (box.open) {
+      textRef.current?.focus();
+    }
   }, [box.open]);
 
   // The update control's restart guard: an unsent reply is the one thing a
@@ -1678,13 +1824,18 @@ export function ThreadPane({
     box.open && box.text.trim() ? (thread.subject ?? "this thread") : null;
   useEffect(() => {
     reportUnsentReply(unsentSubject ? { subject: unsentSubject } : null);
-    return () => reportUnsentReply(null);
+    return () => {
+      reportUnsentReply(null);
+    };
   }, [unsentSubject]);
 
   const questionById = (id: string): InboxQuestion | undefined => {
     for (const message of threadRef.current.messages) {
-      for (const q of message.questions ?? [])
-        if (`${q.message_id}/${q.key}` === id) return q;
+      for (const q of message.questions ?? []) {
+        if (`${q.message_id}/${q.key}` === id) {
+          return q;
+        }
+      }
     }
     return undefined;
   };
@@ -1705,21 +1856,25 @@ export function ThreadPane({
       );
       try {
         const result = await inboxApi.pick(messageId, key, revision, answer);
-        for (const q of result.questions)
+        for (const q of result.questions) {
           revisions.current.set(`${q.message_id}/${q.key}`, q.revision);
+        }
         onQuestions(messageId, result.questions);
-      } catch (cause) {
+      } catch (error_) {
         // The agent replaced the question meanwhile: reading the thread again redraws it as Replaced.
-        if (!isSuperseded(cause))
+        if (!isSuperseded(error_)) {
           setError(
-            cause instanceof InboxApiError
-              ? cause.message
+            error_ instanceof InboxApiError
+              ? error_.message
               : "The pick was not saved."
           );
+        }
         await onChanged();
       } finally {
         setPending((current) => {
-          if (!current.has(id) || current.get(id) !== answer) return current;
+          if (!current.has(id) || current.get(id) !== answer) {
+            return current;
+          }
           const next = new Map(current);
           next.delete(id);
           return next;
@@ -1735,7 +1890,9 @@ export function ThreadPane({
     for (const q of message.questions ?? []) {
       const id = `${message.id}/${q.key}`;
       const answer = pending.has(id) ? pending.get(id)! : q.answer;
-      if (answer) out.set(q.key, answer);
+      if (answer) {
+        out.set(q.key, answer);
+      }
     }
     return out;
   };
@@ -1751,20 +1908,25 @@ export function ThreadPane({
     (message: InboxMessageWire) =>
     (key: string): string | null => {
       const q = message.questions?.find((x) => x.key === key);
-      if (!q) return null;
+      if (!q) {
+        return null;
+      }
       if (q.state === "sent") {
         const at = sentAt(q.sent_reply_id);
         // A Send skipped it because the person left it unanswered.
-        if (q.answer?.skipped && q.answer.by_reply)
+        if (q.answer?.skipped && q.answer.by_reply) {
           return at
             ? `Skipped with your reply · ${whenTime(at)}`
             : "Skipped with your reply";
+        }
         return at ? `Sent ${whenTime(at)}` : "Sent";
       }
-      if (q.state === "closed" && q.set_aside_at)
+      if (q.state === "closed" && q.set_aside_at) {
         return `Closed unanswered when you marked it read · ${whenTime(q.set_aside_at)}`;
-      if (q.state === "picked" && q.picked_at)
+      }
+      if (q.state === "picked" && q.picked_at) {
         return `Picked ${whenTime(q.picked_at)}, not sent`;
+      }
       return null;
     };
 
@@ -1773,7 +1935,9 @@ export function ThreadPane({
     const message = threadRef.current.messages.find(
       (m) => m.id === question.message_id
     );
-    if (!message) return;
+    if (!message) {
+      return;
+    }
     onQuestions(
       message.id,
       (message.questions ?? []).map((q) =>
@@ -1786,7 +1950,9 @@ export function ThreadPane({
     (message: InboxMessageWire) =>
     (key: string): boolean | undefined => {
       const id = `${message.id}/${key}`;
-      if (switching.has(id)) return switching.get(id);
+      if (switching.has(id)) {
+        return switching.get(id);
+      }
       return message.questions?.find((q) => q.key === key)?.decision_recording;
     };
 
@@ -1798,29 +1964,35 @@ export function ThreadPane({
       setError(null);
       void inboxApi
         .setDecision(messageId, key, { recording: next })
-        .then((result) => patchQuestion(result.question))
-        .catch(async (cause) => {
-          if (!isSuperseded(cause))
+        .then((result) => {
+          patchQuestion(result.question);
+        })
+        .catch(async (error_) => {
+          if (!isSuperseded(error_)) {
             setError(
-              cause instanceof InboxApiError
-                ? cause.message
+              error_ instanceof InboxApiError
+                ? error_.message
                 : "The switch was not saved."
             );
+          }
           await onChanged();
         })
-        .finally(() =>
+        .finally(() => {
           setSwitching((current) => {
-            if (current.get(id) !== next) return current;
+            if (current.get(id) !== next) {
+              return current;
+            }
             const updated = new Map(current);
             updated.delete(id);
             return updated;
-          })
-        );
+          });
+        });
     };
 
   const openDecision =
-    (messageId: string) => (key: string, anchor: HTMLElement) =>
+    (messageId: string) => (key: string, anchor: HTMLElement) => {
       setCard({ messageId, key, anchor });
+    };
 
   /** Done on the card: keep its words on the question and turn recording on. */
   const keepDecision = async (
@@ -1835,11 +2007,12 @@ export function ThreadPane({
       });
       patchQuestion(result.question);
       setCard(null);
-    } catch (cause) {
+    } catch (error_) {
       throw new Error(
-        cause instanceof InboxApiError
-          ? cause.message
-          : "The decision was not kept."
+        error_ instanceof InboxApiError
+          ? error_.message
+          : "The decision was not kept.",
+        { cause: error_ }
       );
     }
   };
@@ -1856,7 +2029,9 @@ export function ThreadPane({
     thread.messages.filter(isPersonReply).at(-1)?.created_at ?? "";
   const dropped = thread.messages.flatMap((m) =>
     (m.questions ?? []).filter((q) => {
-      if (q.state !== "superseded" || q.answer === null) return false;
+      if (q.state !== "superseded" || q.answer === null) {
+        return false;
+      }
       const by = thread.messages.find(
         (x) => x.id === q.superseded_by?.message_id
       );
@@ -1884,7 +2059,9 @@ export function ThreadPane({
   const unanswered = thread.messages.flatMap((m) =>
     m.author.kind === "agent"
       ? (m.questions ?? []).filter((q) => {
-          if (q.state !== "open") return false;
+          if (q.state !== "open") {
+            return false;
+          }
           const id = `${m.id}/${q.key}`;
           return !(pending.has(id) && pending.get(id) !== null);
         })
@@ -1926,7 +2103,9 @@ export function ThreadPane({
   const send = async (
     options: { despiteReplaced?: boolean; routed?: boolean } = {}
   ) => {
-    if (sending) return;
+    if (sending) {
+      return;
+    }
     // A pick was replaced while the person was answering: nothing goes until they have read that.
     if (staleQuestions.length > 0 && !options.despiteReplaced) {
       setGuard(true);
@@ -1975,7 +2154,7 @@ export function ThreadPane({
     let total = 0;
     try {
       await pickChain.current;
-      const current = threadRef.current;
+      const { current } = threadRef;
       const words = box.open ? box.text.trim() : "";
       // A pick saved just now, or still being saved when Send was pressed, counts as an answer.
       const skip = skipsUnanswered(
@@ -1997,10 +2176,11 @@ export function ThreadPane({
         setError("Write a reply or pick an answer first.");
         return;
       }
-      if (!sendKeys.current)
+      if (!sendKeys.current) {
         sendKeys.current = new Map(
           targets.map((t) => [t.message.id, crypto.randomUUID()])
         );
+      }
       const notRecorded: { key: string; message: string }[] = [];
       // The words and the annotations ride the last reply, after its picks.
       const feedback =
@@ -2041,8 +2221,8 @@ export function ThreadPane({
       requestAnimationFrame(() =>
         bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight })
       );
-    } catch (cause) {
-      if (isSuperseded(cause)) {
+    } catch (error_) {
+      if (isSuperseded(error_)) {
         // The race: the agent replaced a picked question as the person sent.
         // Nothing went; the thread is read again and the panel says why.
         await onChanged();
@@ -2054,17 +2234,19 @@ export function ThreadPane({
       // when an earlier part of this Send already had.
       if (
         to &&
-        cause instanceof InboxApiError &&
-        cause.code === "session_not_live"
+        error_ instanceof InboxApiError &&
+        error_.code === "session_not_live"
       ) {
         setRoute((current) => routeRace(current, to.session, { went, total }));
-        if (went > 0) await onChanged();
+        if (went > 0) {
+          await onChanged();
+        }
         void loadLive();
         return;
       }
       setError(
-        cause instanceof InboxApiError
-          ? cause.message
+        error_ instanceof InboxApiError
+          ? error_.message
           : "The reply was not sent. Send again to retry."
       );
     } finally {
@@ -2081,10 +2263,10 @@ export function ThreadPane({
     try {
       await inboxApi.resolve(root.id, next);
       await onChanged();
-    } catch (cause) {
+    } catch (error_) {
       setError(
-        cause instanceof InboxApiError
-          ? cause.message
+        error_ instanceof InboxApiError
+          ? error_.message
           : "The thread did not change."
       );
     }
@@ -2095,7 +2277,7 @@ export function ThreadPane({
   // Inbox's own notes (Mark read's set-aside note, a late Undo's reopened
   // note) are read past: they are not the person's reply, and the line stays
   // on the reply before them.
-  const last = lastNonNote(thread.messages) ?? thread.messages[0]!;
+  const last = lastNonNote(thread.messages) ?? thread.messages[0];
   const askedBy = (message: InboxMessageWire) =>
     message.reply_to
       ? thread.messages.find((m) => m.id === message.reply_to)
@@ -2110,9 +2292,8 @@ export function ThreadPane({
       ? redirectedName(to, askedBy(message))
       : hostName(to.host);
   const delivered =
-    last.author.kind !== "person"
-      ? null
-      : last.to
+    last.author.kind === "person"
+      ? last.to
         ? last.delivery
           ? {
               state: "delivered",
@@ -2136,7 +2317,8 @@ export function ThreadPane({
             : {
                 state: "saved",
                 text: `Saved for ${asker}. It sees it when it checks.`,
-              };
+              }
+      : null;
 
   const waitingHoldsUp = [
     ...new Set(
@@ -2167,12 +2349,14 @@ export function ThreadPane({
       project={thread.project.name}
       state={route}
       sending={sending}
-      onSelect={(id) =>
-        setRoute((current) => ({ ...current, selected: id, error: null }))
-      }
+      onSelect={(id) => {
+        setRoute((current) => ({ ...current, selected: id, error: null }));
+      }}
       onSubmit={() => void send({ routed: true })}
       onBack={routeBack}
-      onShowAll={() => setRoute((current) => ({ ...current, showAll: true }))}
+      onShowAll={() => {
+        setRoute((current) => ({ ...current, showAll: true }));
+      }}
     />
   ) : null;
 
@@ -2186,7 +2370,9 @@ export function ThreadPane({
         data-off={chrome.pill > 0 ? undefined : ""}
         tabIndex={chrome.pill > 0 ? 0 : -1}
         aria-hidden={chrome.pill === 0}
-        onClick={() => jumpNew(true)}
+        onClick={() => {
+          jumpNew(true);
+        }}
       >
         <Icon name="arrowDown" size={15} />
         {Math.max(1, chrome.pill)} new
@@ -2196,7 +2382,9 @@ export function ThreadPane({
 
   // The warning toast's Reply: the reply box opens, once.
   useEffect(() => {
-    if (replyRequest !== thread.thread_id) return;
+    if (replyRequest !== thread.thread_id) {
+      return;
+    }
     onReplyOpened?.();
     openBox(picksCount > 0);
     // openBox reads this render's picks.
@@ -2206,7 +2394,7 @@ export function ThreadPane({
   // Mark read: pressed while the thread is marked read, offered while something here waits on the person.
   const readAt = row?.read_at ?? null;
   const markReadOffered = !resolved && row != null && onMarkRead !== undefined;
-  const markReadEnabled = markReadOffered && canToggleRead(row!);
+  const markReadEnabled = markReadOffered && canToggleRead(row);
   const closedByRead = thread.messages.flatMap((m) =>
     (m.questions ?? []).filter((q) => q.state === "closed" && q.set_aside_at)
   );
@@ -2229,8 +2417,11 @@ export function ThreadPane({
       setFull(false);
       onBackToList!(name);
     };
-    if (paneRef.current) paneRef.current.leave(null, go);
-    else go();
+    if (paneRef.current) {
+      paneRef.current.leave(null, go);
+    } else {
+      go();
+    }
   };
 
   const archiveButton = (
@@ -2256,17 +2447,19 @@ export function ThreadPane({
       data-mark-read=""
       aria-pressed={readAt !== null}
       disabled={!markReadEnabled}
-      onClick={() => onMarkRead!(readAt === null)}
+      onClick={() => {
+        onMarkRead(readAt === null);
+      }}
       title={
-        readAt !== null
-          ? "Move it back to the top"
-          : markReadEnabled
+        readAt === null
+          ? markReadEnabled
             ? `Out of the top until ${asker} writes again. Its waiting questions close unanswered.`
             : "Nothing here waits on you"
+          : "Move it back to the top"
       }
     >
       <Icon name="checkCircle" size={16} />
-      {readAt !== null ? "Read" : "Mark read"}
+      {readAt === null ? "Mark read" : "Read"}
       <kbd className="ib-kbd ib-wide">E</kbd>
     </button>
   ) : null;
@@ -2421,7 +2614,9 @@ export function ThreadPane({
               {onMarkRead && (
                 <button
                   type="button"
-                  onClick={() => onMarkRead(false)}
+                  onClick={() => {
+                    onMarkRead(false);
+                  }}
                   data-move-back=""
                 >
                   Move back
@@ -2436,7 +2631,7 @@ export function ThreadPane({
               <span>
                 {spanWords(
                   root.created_at,
-                  thread.messages[thread.messages.length - 1]!.created_at
+                  thread.messages[thread.messages.length - 1].created_at
                 )}
               </span>
               {showNew && (
@@ -2453,8 +2648,8 @@ export function ThreadPane({
             const run = fold.hidden.findIndex(
               (ids, i) => !fold.revealed.has(i) && ids[0] === message.id
             );
-            if (run >= 0) {
-              const n = fold.hidden[run]!.length;
+            if (run !== -1) {
+              const n = fold.hidden[run].length;
               before.push(
                 <div
                   className="ib-mfold"
@@ -2465,7 +2660,9 @@ export function ThreadPane({
                     type="button"
                     className="ib-mfold-b"
                     data-fold-head=""
-                    onClick={() => revealRun(run)}
+                    onClick={() => {
+                      revealRun(run);
+                    }}
                     aria-label={`Show ${plural(n, "earlier message")}`}
                   >
                     <span>
@@ -2476,7 +2673,9 @@ export function ThreadPane({
                 </div>
               );
             }
-            if (hiddenNow.has(message.id)) return before;
+            if (hiddenNow.has(message.id)) {
+              return before;
+            }
             const isNew = showNew && fresh.has(message.id);
             // "New since you looked", above the first new message (not above the first message of the thread).
             if (
@@ -2533,7 +2732,9 @@ export function ThreadPane({
                     data-fold-head=""
                     aria-expanded={false}
                     aria-label={label}
-                    onClick={() => toggleMessage(message.id)}
+                    onClick={() => {
+                      toggleMessage(message.id);
+                    }}
                   >
                     {isAgent ? (
                       <AuthorMark author={message.author} big />
@@ -2573,7 +2774,9 @@ export function ThreadPane({
             const replacedCard = (key: string, number: number) => {
               const q = questions.find((x) => x.key === key);
               const replacement = q ? replacementOf(thread.messages, q) : null;
-              if (!q || !replacement) return undefined;
+              if (!q || !replacement) {
+                return;
+              }
               const answer = pending.has(`${message.id}/${key}`)
                 ? (pending.get(`${message.id}/${key}`) ?? null)
                 : q.answer;
@@ -2615,7 +2818,9 @@ export function ThreadPane({
                   changed={changedCount(messageFiles)}
                   open={filesOpen}
                   controls={bandId}
-                  onToggle={() => setHeaderOpen(message.id, !filesOpen)}
+                  onToggle={() => {
+                    setHeaderOpen(message.id, !filesOpen);
+                  }}
                   onKeyDown={closeHeaderOnEscape(message.id)}
                 />
               ) : null;
@@ -2700,7 +2905,9 @@ export function ThreadPane({
                         data-fold-head=""
                         aria-expanded={true}
                         aria-label={foldLabel}
-                        onClick={() => toggleMessage(message.id)}
+                        onClick={() => {
+                          toggleMessage(message.id);
+                        }}
                       />
                       <span className="ib-head-face">{who}</span>
                     </div>
@@ -2712,7 +2919,9 @@ export function ThreadPane({
                       data-fold-head=""
                       aria-expanded={true}
                       aria-label={foldLabel}
-                      onClick={() => toggleMessage(message.id)}
+                      onClick={() => {
+                        toggleMessage(message.id);
+                      }}
                     >
                       {who}
                     </button>
@@ -2724,7 +2933,9 @@ export function ThreadPane({
                       <button
                         type="button"
                         className="ib-mut"
-                        onClick={() => openBox(picksCount > 0)}
+                        onClick={() => {
+                          openBox(picksCount > 0);
+                        }}
                         title="Reply"
                         aria-label="Reply"
                       >
@@ -2776,7 +2987,9 @@ export function ThreadPane({
                       allSent
                     }
                     answers={answersOf(message)}
-                    onPick={(key, answer) => pick(message.id, key, answer)}
+                    onPick={(key, answer) => {
+                      pick(message.id, key, answer);
+                    }}
                     footerFor={footerFor(message)}
                     recordingOf={recordingOf(message)}
                     onToggleDecision={toggleDecision(message.id)}
@@ -2788,7 +3001,9 @@ export function ThreadPane({
                     const decision = q.decision_id
                       ? decisions.find((d) => d.id === q.decision_id)
                       : undefined;
-                    if (!decision) return null;
+                    if (!decision) {
+                      return null;
+                    }
                     return (
                       <p
                         className="ib-settled"
@@ -2826,7 +3041,9 @@ export function ThreadPane({
                   {message.guide && (
                     <GuideCard
                       guide={message.guide}
-                      onOpen={() => onOpenGuide(message.id)}
+                      onOpen={() => {
+                        onOpenGuide(message.id);
+                      }}
                     />
                   )}
                   {message === lastAgent &&
@@ -2841,7 +3058,9 @@ export function ThreadPane({
                         <button
                           type="button"
                           className="ib-mut"
-                          onClick={() => setHoldsOpen((v) => !v)}
+                          onClick={() => {
+                            setHoldsOpen((v) => !v);
+                          }}
                           aria-expanded={holdsOpen}
                         >
                           {holdsOpen ? "Hide" : "Show"}{" "}
@@ -2936,7 +3155,9 @@ export function ThreadPane({
               annotations={records.length}
               onAnswerNew={(target) => {
                 acknowledgeStale();
-                requestAnimationFrame(() => jumpTo(target));
+                requestAnimationFrame(() => {
+                  jumpTo(target);
+                });
               }}
               onSendAnyway={() => {
                 acknowledgeStale();
@@ -2954,7 +3175,9 @@ export function ThreadPane({
               key={newMessage.target.session}
               thread={thread}
               target={newMessage.target}
-              onCancel={() => setNewMessage(null)}
+              onCancel={() => {
+                setNewMessage(null);
+              }}
               onSent={async () => {
                 setNewMessage(null);
                 await onChanged();
@@ -2986,9 +3209,9 @@ export function ThreadPane({
                   placeholder="Write a reply"
                   value={box.text}
                   rows={2}
-                  onChange={(event) =>
-                    setBox({ open: true, text: event.target.value })
-                  }
+                  onChange={(event) => {
+                    setBox({ open: true, text: event.target.value });
+                  }}
                   onKeyDown={(event) => {
                     if (
                       event.key === "Enter" &&
@@ -2996,17 +3219,22 @@ export function ThreadPane({
                     ) {
                       event.preventDefault();
                       // With the choice open, the shortcut goes to it.
-                      if (route.open)
+                      if (route.open) {
                         setRoute((current) => ({
                           ...current,
                           focus: current.focus + 1,
                         }));
-                      else void send();
+                      } else {
+                        void send();
+                      }
                     } else if (event.key === "Escape") {
                       event.preventDefault();
                       event.stopPropagation();
-                      if (route.open) routeBack();
-                      else setBox({ open: false, text: "" });
+                      if (route.open) {
+                        routeBack();
+                      } else {
+                        setBox({ open: false, text: "" });
+                      }
                     }
                   }}
                 />
@@ -3071,7 +3299,9 @@ export function ThreadPane({
                   <button
                     type="button"
                     className="ib-btn ib-ghost"
-                    onClick={() => setBox({ open: false, text: "" })}
+                    onClick={() => {
+                      setBox({ open: false, text: "" });
+                    }}
                   >
                     Cancel
                   </button>
@@ -3107,7 +3337,9 @@ export function ThreadPane({
                 <button
                   type="button"
                   className="ib-btn"
-                  onClick={() => openBox(picksCount > 0)}
+                  onClick={() => {
+                    openBox(picksCount > 0);
+                  }}
                 >
                   <Icon name="reply" size={15} />
                   {waiting ? "Edit the reply" : "Reply"}
@@ -3145,9 +3377,15 @@ export function ThreadPane({
               askerHost={root.author.kind === "agent" ? root.author.host : null}
               live={live}
               mode={newMessage}
-              onPick={(target) => setNewMessage({ kind: "compose", target })}
-              onReplyInstead={() => openBox(picksCount > 0)}
-              onClose={() => setNewMessage(null)}
+              onPick={(target) => {
+                setNewMessage({ kind: "compose", target });
+              }}
+              onReplyInstead={() => {
+                openBox(picksCount > 0);
+              }}
+              onClose={() => {
+                setNewMessage(null);
+              }}
             />
           )}
           {error && (
@@ -3172,7 +3410,9 @@ export function ThreadPane({
             thread={thread}
             card={card}
             answersOf={answersOf}
-            onCancel={() => setCard(null)}
+            onCancel={() => {
+              setCard(null);
+            }}
             onDone={keepDecision}
           />
         )}
@@ -3189,21 +3429,23 @@ export function ThreadPane({
           projectRoot={thread.project.root}
           repo={thread.project.repo ?? null}
           version={file!.version}
-          onVersion={(version) =>
-            onOpenFile({ id: openAttachment.id, version, focus: null })
-          }
+          onVersion={(version) => {
+            onOpenFile({ id: openAttachment.id, version, focus: null });
+          }}
           full={full || phone || fileStacked}
           fullLocked={phone || fileStacked}
           phone={phone}
           steps={steps}
           // A step keeps the frame the person is in, and replaces the route.
-          onStep={(attachmentId, version) =>
+          onStep={(attachmentId, version) => {
             onOpenFile(
               { id: attachmentId, version, focus: null },
               { replace: true }
-            )
-          }
-          onToggleFull={() => setFull((v) => !v)}
+            );
+          }}
+          onToggleFull={() => {
+            setFull((v) => !v);
+          }}
           focusId={file!.focus}
           focusRequest={paneFocus}
           readOnly={
@@ -3214,9 +3456,9 @@ export function ThreadPane({
           }
           onSaved={saveRecord}
           onRemoved={dropRecord}
-          onOpenAt={(attachmentId, version, focus) =>
-            onOpenFile({ id: attachmentId, version, focus }, { replace: true })
-          }
+          onOpenAt={(attachmentId, version, focus) => {
+            onOpenFile({ id: attachmentId, version, focus }, { replace: true });
+          }}
           onClose={() => {
             setFull(false);
             onOpenFile(null);
@@ -3253,7 +3495,9 @@ function SkipChip({
   keepOpen: boolean;
   onToggle: () => void;
 }) {
-  if (count === 0) return null;
+  if (count === 0) {
+    return null;
+  }
   const them = count === 1 ? "it" : "them";
   return (
     <span className="ib-skipchip" data-skip-chip={keepOpen ? "keep" : "skip"}>
@@ -3291,7 +3535,9 @@ function ThreadDecisionCard({
 }) {
   const message = thread.messages.find((m) => m.id === card.messageId);
   const question = message?.questions?.find((q) => q.key === card.key);
-  if (!message || !question) return null;
+  if (!message || !question) {
+    return null;
+  }
   const drafted = inboxDecisionWords({
     answer: answersOf(message).get(card.key) ?? null,
     prompt: question.prompt,

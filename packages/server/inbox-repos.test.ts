@@ -23,7 +23,8 @@ import {
 } from "@modelcontextprotocol/client";
 import type { InboxProjectRepo } from "@plannotator/core/inbox-types";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { createInboxRepoCache, readInboxProjectRepo } from "./inbox-repos";
 
 const roots: string[] = [];
@@ -52,13 +53,21 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
   for (const key of ENV_KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key];
+    }
   }
 });
 
@@ -74,8 +83,9 @@ function gitProject(root: string, name: string, origin: string | null): string {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
   Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
-  if (origin)
+  if (origin) {
     Bun.spawnSync(["git", "remote", "add", "origin", origin], { cwd: dir });
+  }
   return dir;
 }
 
@@ -121,10 +131,12 @@ async function settledRepo(
 ): Promise<InboxProjectRepo | null | undefined> {
   for (let i = 0; i < 100; i++) {
     const repo = await threadRepo(server, threadId);
-    if (repo) return repo;
+    if (repo) {
+      return repo;
+    }
     await Bun.sleep(30);
   }
-  return threadRepo(server, threadId);
+  return await threadRepo(server, threadId);
 }
 
 test("a git project's origin rides on the thread payload; a folder without git, or without origin, reads null", async () => {
@@ -183,7 +195,9 @@ test("an Inbox that starts on an existing store resolves its projects' remotes; 
   });
   returned = true;
   servers.push(second);
-  for (let i = 0; i < 100 && reads.length === 0; i++) await Bun.sleep(10);
+  for (let i = 0; i < 100 && reads.length === 0; i++) {
+    await Bun.sleep(10);
+  }
   expect(reads).toEqual([{ root: platform, afterStart: true }]);
   expect(await settledRepo(second, threadId)).toEqual({
     display: "group/sub/platform",
@@ -219,7 +233,7 @@ test("the cache answers without waiting, dedupes a running resolve, and refreshe
     host: "github.com",
   };
   const cache = createInboxRepoCache({
-    ttlMs: 1_000,
+    ttlMs: 1000,
     now: () => clock,
     read: async (root) => {
       calls.push(root);
@@ -236,7 +250,7 @@ test("the cache answers without waiting, dedupes a running resolve, and refreshe
 
   // Stale: the old answer now, the new one after the background resolve.
   answer = { display: "acme/two", host: "github.com" };
-  clock = 1_000;
+  clock = 1000;
   expect(cache.get("/r")).toEqual({ display: "acme/one", host: "github.com" });
   await cache.refresh("/r");
   expect(cache.get("/r")).toEqual({ display: "acme/two", host: "github.com" });

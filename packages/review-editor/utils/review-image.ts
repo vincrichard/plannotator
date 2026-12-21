@@ -53,20 +53,27 @@ const cacheKey = (snapshot: string, path: string, side: ReviewImageSide) =>
   `${snapshot}|${side}|${path}`;
 
 function revokeWhenUnused(url: string): void {
-  if (urlUsers.has(url)) pendingRevoke.add(url);
-  else URL.revokeObjectURL(url);
+  if (urlUsers.has(url)) {
+    pendingRevoke.add(url);
+  } else {
+    URL.revokeObjectURL(url);
+  }
 }
 
 function dropEntry(key: string): void {
   const entry = cache.get(key);
-  if (!entry) return;
+  if (!entry) {
+    return;
+  }
   cache.delete(key);
   cachedBytes -= entry.bytes;
   revokeWhenUnused(entry.url);
 }
 
 function revokeAll(): void {
-  for (const key of [...cache.keys()]) dropEntry(key);
+  for (const key of [...cache.keys()]) {
+    dropEntry(key);
+  }
 }
 
 /**
@@ -76,7 +83,9 @@ function revokeAll(): void {
  * never move the cache: see the check in `fetchReviewImage`.
  */
 function enterSnapshot(snapshot: string): void {
-  if (cachedSnapshot === snapshot) return;
+  if (cachedSnapshot === snapshot) {
+    return;
+  }
   revokeAll();
   cachedSnapshot = snapshot;
 }
@@ -89,7 +98,9 @@ export function retainReviewImageUrl(url: string): () => void {
   urlUsers.set(url, (urlUsers.get(url) ?? 0) + 1);
   let released = false;
   return () => {
-    if (released) return;
+    if (released) {
+      return;
+    }
     released = true;
     const count = (urlUsers.get(url) ?? 1) - 1;
     if (count > 0) {
@@ -97,7 +108,9 @@ export function retainReviewImageUrl(url: string): () => void {
       return;
     }
     urlUsers.delete(url);
-    if (pendingRevoke.delete(url)) URL.revokeObjectURL(url);
+    if (pendingRevoke.delete(url)) {
+      URL.revokeObjectURL(url);
+    }
   };
 }
 
@@ -107,7 +120,9 @@ export function peekReviewImage(
   path: string,
   side: ReviewImageSide
 ): ReviewImageData | undefined {
-  if (cachedSnapshot !== snapshot) return undefined;
+  if (cachedSnapshot !== snapshot) {
+    return undefined;
+  }
   const key = cacheKey(snapshot, path, side);
   const entry = cache.get(key);
   if (entry) {
@@ -140,7 +155,9 @@ export async function fetchReviewImage(
   signal: AbortSignal
 ): Promise<ReviewImageResult> {
   const cached = peekReviewImage(snapshot, path, side);
-  if (cached) return { ok: true, image: cached };
+  if (cached) {
+    return { ok: true, image: cached };
+  }
   enterSnapshot(snapshot);
 
   const params = new URLSearchParams({ path, side, snapshot });
@@ -148,7 +165,9 @@ export async function fetchReviewImage(
   try {
     response = await fetch(`/api/review-image?${params}`, { signal });
   } catch (error) {
-    if (signal.aborted) throw error;
+    if (signal.aborted) {
+      throw error;
+    }
     return { ok: false, error: { status: 0, reason: "network" } };
   }
   if (!response.ok) {
@@ -174,11 +193,14 @@ export async function fetchReviewImage(
   const contentType =
     response.headers.get("content-type") ?? "application/octet-stream";
   const digest = await sha256Hex(buffer);
-  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+  if (signal.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
   // The page moved to a newer snapshot while this was in flight: its card is
   // gone, and caching it would evict the current snapshot's entries.
-  if (cachedSnapshot !== snapshot)
+  if (cachedSnapshot !== snapshot) {
     throw new DOMException("Superseded", "AbortError");
+  }
 
   const image: ReviewImageData = {
     url: URL.createObjectURL(new Blob([buffer], { type: contentType })),
@@ -226,7 +248,11 @@ export function reviewImageCacheStats(): {
 
 /** `12.4 KB`, `3.1 MB`, `512 B`. */
 export function formatImageBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

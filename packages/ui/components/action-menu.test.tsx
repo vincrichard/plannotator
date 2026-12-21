@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useVimDocumentFocus } from "../hooks/use-vim-document-focus";
 import { ActionMenu } from "./action-menu";
@@ -14,10 +15,10 @@ async function renderMenu(
   panelWidth?: "default" | "wide"
 ): Promise<HTMLElement> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(
+    root.render(
       <ActionMenu
         panelWidth={panelWidth}
         renderTrigger={({ toggleMenu }) => (
@@ -29,19 +30,29 @@ async function renderMenu(
     );
   });
   const trigger = host.querySelector("button");
-  if (!trigger) throw new Error("ActionMenu trigger did not render");
-  await act(async () => trigger.click());
-  const panel = Array.from(host.querySelectorAll("div")).find(
+  if (!trigger) {
+    throw new Error("ActionMenu trigger did not render");
+  }
+  await act(async () => {
+    trigger.click();
+  });
+  const panel = [...host.querySelectorAll("div")].find(
     (element) =>
       element.textContent === "Panel" && element.classList.contains("absolute")
   );
-  if (!panel) throw new Error("ActionMenu panel did not open");
+  if (!panel) {
+    throw new Error("ActionMenu panel did not open");
+  }
   return panel;
 }
 
 describe("ActionMenu panel geometry", () => {
   afterEach(async () => {
-    if (root) await act(async () => root!.unmount());
+    if (root) {
+      await act(async () => {
+        root.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
@@ -68,7 +79,11 @@ describe("ActionMenu panel geometry", () => {
 
 describe("ActionMenu Escape with vim document focus", () => {
   afterEach(async () => {
-    if (root) await act(async () => root!.unmount());
+    if (root) {
+      await act(async () => {
+        root.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
@@ -97,10 +112,10 @@ describe("ActionMenu Escape with vim document focus", () => {
       };
 
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
-        root!.render(
+        root.render(
           <>
             <VimHarness />
             <ActionMenu
@@ -115,8 +130,12 @@ describe("ActionMenu Escape with vim document focus", () => {
       });
 
       const trigger = host.querySelector("button");
-      if (!trigger) throw new Error("ActionMenu trigger did not render");
-      await act(async () => trigger.click());
+      if (!trigger) {
+        throw new Error("ActionMenu trigger did not render");
+      }
+      await act(async () => {
+        trigger.click();
+      });
       expect(
         host.querySelector("[data-pn-dismissable-popover]")
       ).not.toBeNull();

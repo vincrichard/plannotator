@@ -17,9 +17,9 @@ import {
   resetStorageBackend,
   setStorageBackend,
 } from "@plannotator/ui/utils/storage";
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   EXAMPLE_HOVER,
@@ -34,7 +34,7 @@ let stored: Map<string, string>;
 
 async function mount(node: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(node);
@@ -45,7 +45,9 @@ function option(value: string): HTMLButtonElement {
   const el = document.querySelector<HTMLButtonElement>(
     `[data-token-hover-trigger-option="${value}"]`
   );
-  if (!el) throw new Error(`no trigger option "${value}" in the dialog`);
+  if (!el) {
+    throw new Error(`no trigger option "${value}" in the dialog`);
+  }
   return el;
 }
 
@@ -56,7 +58,9 @@ async function click(el: HTMLElement): Promise<void> {
 }
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   // Seed the trigger explicitly rather than relying on the registry default.
   // configStore is a process-global singleton and loadFromBackend keeps its
   // in-memory value when the new backend has nothing to say, so an empty map
@@ -75,10 +79,14 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   if (root) {
     const current = root;
-    await act(async () => current.unmount());
+    await act(async () => {
+      current.unmount();
+    });
     root = null;
   }
   host?.remove();
@@ -241,7 +249,7 @@ describe.skipIf(!hasDom)("TokenHoverAnnouncementDialog", () => {
     );
 
     await click(option("off"));
-    const done = Array.from(document.querySelectorAll("button")).find(
+    const done = [...document.querySelectorAll("button")].find(
       (b) => b.textContent === "Done"
     );
     await click(done!);

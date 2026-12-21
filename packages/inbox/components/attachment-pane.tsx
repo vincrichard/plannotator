@@ -1,16 +1,19 @@
 import {
   inboxAttachmentKindLabel,
   isInboxTextKind,
-  type InboxAnnotationRecord,
-  type InboxAttachmentState,
-  type InboxProjectRepo,
+} from "@plannotator/core/inbox-types";
+import type {
+  InboxAnnotationRecord,
+  InboxAttachmentState,
+  InboxProjectRepo,
 } from "@plannotator/core/inbox-types";
 import { AnnotationPanel } from "@plannotator/ui/components/annotation-panel";
 import { AnnotationToolstrip } from "@plannotator/ui/components/annotation-toolstrip";
 import { CodeFileView } from "@plannotator/ui/components/code-file-popout";
 import { HtmlSurfaceControls } from "@plannotator/ui/components/html-surface-controls";
 import { HtmlViewer } from "@plannotator/ui/components/html-viewer";
-import { Viewer, type ViewerHandle } from "@plannotator/ui/components/viewer";
+import { Viewer } from "@plannotator/ui/components/viewer";
+import type { ViewerHandle } from "@plannotator/ui/components/viewer";
 import { useConfigValue } from "@plannotator/ui/config";
 import type {
   Annotation,
@@ -18,10 +21,8 @@ import type {
   InputMethod,
 } from "@plannotator/ui/types";
 import { annotationOwnsHighlight } from "@plannotator/ui/utils/annotation-owns-highlight";
-import {
-  groupAnnotationsByDocument,
-  type AnnotationScope,
-} from "@plannotator/ui/utils/annotation-scope";
+import { groupAnnotationsByDocument } from "@plannotator/ui/utils/annotation-scope";
+import type { AnnotationScope } from "@plannotator/ui/utils/annotation-scope";
 import {
   forwardRef,
   useCallback,
@@ -33,7 +34,8 @@ import {
   useState,
 } from "react";
 
-import { InboxApiError, inboxApi, type AttachmentView } from "../api";
+import { InboxApiError, inboxApi } from "../api";
+import type { AttachmentView } from "../api";
 import {
   annotationOf,
   attachmentBlocks,
@@ -59,9 +61,10 @@ import {
   LAST_NOTE,
   stepAnnouncement,
   stepKeyIntent,
-  type AttachmentStep,
 } from "../stepping";
-import { AttachmentStepper, type StepSource } from "./attachment-stepper";
+import type { AttachmentStep } from "../stepping";
+import { AttachmentStepper } from "./attachment-stepper";
+import type { StepSource } from "./attachment-stepper";
 import { FileName } from "./file-name";
 import { ImageAttachmentView } from "./image-attachment-view";
 
@@ -151,33 +154,43 @@ export interface AttachmentPaneHandle {
  */
 export function unsavedComposer(
   pane: HTMLElement | null,
-  savedText: (id: string) => string | undefined = () => undefined
+  savedText: (id: string) => string | undefined = () => {}
 ): HTMLTextAreaElement | null {
   const typed = (area: HTMLTextAreaElement) => area.value.trim() !== "";
   // Plannotator's comment popover (text, HTML pinpoint, code lines) draws in a portal on the page.
   for (const area of document.querySelectorAll<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   )) {
-    if (typed(area)) return area;
+    if (typed(area)) {
+      return area;
+    }
   }
-  if (!pane) return null;
+  if (!pane) {
+    return null;
+  }
   for (const area of pane.querySelectorAll<HTMLTextAreaElement>(
     "[data-diagram-composer] textarea, [data-image-composer] textarea"
   )) {
-    if (typed(area)) return area;
+    if (typed(area)) {
+      return area;
+    }
   }
   // An image drawn on but not yet commented.
   const drawn = pane.querySelector<HTMLElement>(
     "[data-image-composer] .ib-markup"
   );
-  if (drawn)
+  if (drawn) {
     return pane.querySelector<HTMLTextAreaElement>(
       "[data-image-composer] textarea"
     );
+  }
   // A comment being edited (the annotation panel's card, a code line's inline comment, which Pierre may draw in its shadow root).
   const roots: ParentNode[] = [pane];
-  for (const container of pane.querySelectorAll("diffs-container"))
-    if (container.shadowRoot) roots.push(container.shadowRoot);
+  for (const container of pane.querySelectorAll("diffs-container")) {
+    if (container.shadowRoot) {
+      roots.push(container.shadowRoot);
+    }
+  }
   for (const scope of roots) {
     for (const area of scope.querySelectorAll<HTMLTextAreaElement>(
       "[data-annotation-id] textarea, [data-code-annotation-id] textarea"
@@ -189,7 +202,9 @@ export function unsavedComposer(
         owner?.getAttribute("data-annotation-id") ??
         owner?.getAttribute("data-code-annotation-id") ??
         "";
-      if (area.value.trim() !== (savedText(id) ?? "").trim()) return area;
+      if (area.value.trim() !== (savedText(id) ?? "").trim()) {
+        return area;
+      }
     }
   }
   return null;
@@ -197,13 +212,19 @@ export function unsavedComposer(
 
 /** The element that scrolls the open file (a document, code, or an image at its own size). */
 function scrollerOf(pane: HTMLElement | null): HTMLElement | null {
-  if (!pane) return null;
+  if (!pane) {
+    return null;
+  }
   const doc = pane.querySelector<HTMLElement>(".ib-docscroll");
-  if (doc) return doc;
+  if (doc) {
+    return doc;
+  }
   const code = pane
     .querySelector(".ib-codeview diffs-container")
     ?.shadowRoot?.querySelector<HTMLElement>("[data-code]");
-  if (code) return code;
+  if (code) {
+    return code;
+  }
   return pane.querySelector<HTMLElement>(".ib-imgstage");
 }
 
@@ -225,7 +246,7 @@ const recordKey = (path: string, version: string) =>
 export const AttachmentPane = forwardRef<
   AttachmentPaneHandle,
   AttachmentPaneProps
->(function AttachmentPane(props, ref) {
+>((props, ref) => {
   const { attachment, version } = props;
   const [view, setView] = useState<AttachmentView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -255,25 +276,32 @@ export const AttachmentPane = forwardRef<
     setTooLarge(false);
     setError(null);
     setUnanchored(new Set());
-    if (!readsText) return;
+    if (!readsText) {
+      return;
+    }
     inboxApi
       .view(attachment.id, effectiveVersion)
       .then((next) => {
-        if (!cancelled) setView(next);
+        if (!cancelled) {
+          setView(next);
+        }
       })
-      .catch((cause) => {
-        if (cancelled) return;
+      .catch((error_) => {
+        if (cancelled) {
+          return;
+        }
         if (
-          cause instanceof InboxApiError &&
-          cause.code === "attachment_too_large"
-        )
+          error_ instanceof InboxApiError &&
+          error_.code === "attachment_too_large"
+        ) {
           setTooLarge(true);
-        else
+        } else {
           setError(
-            cause instanceof InboxApiError
-              ? cause.message
+            error_ instanceof InboxApiError
+              ? error_.message
               : "The file could not be opened."
           );
+        }
       });
     return () => {
       cancelled = true;
@@ -281,28 +309,31 @@ export const AttachmentPane = forwardRef<
     // A changed file on disk (a new hash) reads again.
   }, [attachment.id, effectiveVersion, attachment.current?.sha256, readsText]);
 
-  useEffect(() => setSelectedId(props.focusId), [props.focusId, attachment.id]);
+  useEffect(() => {
+    setSelectedId(props.focusId);
+  }, [props.focusId, attachment.id]);
 
   // Below FOLD_PANEL_BELOW the comments panel folds into the header's button (a file beside the thread at about 920 to 1220 px).
-  const [sectionRef, narrowPane] = useNarrowerThan<HTMLElement>(
-    FOLD_PANEL_BELOW,
-    false
-  );
+  const [sectionRef, narrowPane] = useNarrowerThan(FOLD_PANEL_BELOW, false);
   useEffect(() => {
-    if (props.focusRequest) sectionRef.current?.focus({ preventScroll: true });
+    if (props.focusRequest) {
+      sectionRef.current?.focus({ preventScroll: true });
+    }
   }, [props.focusRequest]);
 
   // ── Stepping (design record "inbox-attachment-stepping", v2) ──────────────
   const steps = props.steps ?? [];
   const index = steps.findIndex((s) => s.attachment.id === attachment.id);
-  const multi = steps.length > 1 && index >= 0;
+  const multi = steps.length > 1 && index !== -1;
   const phone = props.phone === true;
   const [menuOpen, setMenuOpen] = useState(false);
   /** The panel folded (a phone, or a narrow pane): the header's button opens it as a sheet (inbox.css; a phone draws the panel's touch presentation inside it). */
   const folded = phone || narrowPane;
   const [sheet, setSheet] = useState(false);
   useEffect(() => {
-    if (!folded) setSheet(false);
+    if (!folded) {
+      setSheet(false);
+    }
   }, [folded]);
   const sheetButtonRef = useRef<HTMLButtonElement>(null);
   const sheetId = useId();
@@ -316,11 +347,15 @@ export const AttachmentPane = forwardRef<
   const [announced, setAnnounced] = useState("");
   const announce = useCallback((text: string) => {
     setAnnounced("");
-    setTimeout(() => setAnnounced(text), 30);
+    setTimeout(() => {
+      setAnnounced(text);
+    }, 30);
   }, []);
   useEffect(
     () => () => {
-      if (endTimer.current) clearTimeout(endTimer.current);
+      if (endTimer.current) {
+        clearTimeout(endTimer.current);
+      }
     },
     []
   );
@@ -337,13 +372,13 @@ export const AttachmentPane = forwardRef<
     last: null,
   });
   /** An annotation's saved words by id (an edit box differs from them when it holds unsaved words). */
-  const savedTextRef = useRef<(id: string) => string | undefined>(
-    () => undefined
-  );
+  const savedTextRef = useRef<(id: string) => string | undefined>(() => {});
   savedTextRef.current = (id) => {
     const record = props.records.find((r) => r.id === id);
-    if (!record) return undefined;
-    const text = (record.annotation as { text?: unknown }).text;
+    if (!record) {
+      return;
+    }
+    const { text } = record.annotation as { text?: unknown };
     return typeof text === "string" ? text : "";
   };
   const guardRef = useRef<HTMLDivElement>(null);
@@ -355,10 +390,11 @@ export const AttachmentPane = forwardRef<
 
   const rememberPlace = () => {
     const scroller = scrollerOf(sectionRef.current);
-    if (scroller)
+    if (scroller) {
       remember(attachment.id, {
         scroll: { top: scroller.scrollTop, left: scroller.scrollLeft },
       });
+    }
   };
   /** Leave the open file for `to` (a name), or close it (null), unless a typed comment would be lost. */
   const leave = (to: string | null, go: () => void) => {
@@ -377,15 +413,23 @@ export const AttachmentPane = forwardRef<
   leaveRef.current = leave;
   useImperativeHandle(
     ref,
-    () => ({ leave: (to, go) => leaveRef.current(to, go) }),
+    () => ({
+      leave: (to, go) => {
+        leaveRef.current(to, go);
+      },
+    }),
     []
   );
 
   const showEnd = (text: string) => {
     setEndNote(text);
     announce(text);
-    if (endTimer.current) clearTimeout(endTimer.current);
-    endTimer.current = setTimeout(() => setEndNote(null), 1800);
+    if (endTimer.current) {
+      clearTimeout(endTimer.current);
+    }
+    endTimer.current = setTimeout(() => {
+      setEndNote(null);
+    }, 1800);
   };
   const goTo = (target: number, source: StepSource) => {
     const next = steps[target];
@@ -403,7 +447,9 @@ export const AttachmentPane = forwardRef<
     });
   };
   const step = (dir: 1 | -1, source: StepSource) => {
-    if (!multi) return;
+    if (!multi) {
+      return;
+    }
     const target = index + dir;
     if (target < 0 || target >= steps.length) {
       showEnd(dir > 0 ? LAST_NOTE : FIRST_NOTE);
@@ -424,45 +470,59 @@ export const AttachmentPane = forwardRef<
     setSheet(false);
     const source = pendingStep.current;
     pendingStep.current = null;
-    if (!source) return;
+    if (!source) {
+      return;
+    }
     const at = stepsRef.current.findIndex(
       (s) => s.attachment.id === attachment.id
     );
-    if (at >= 0) announce(stepAnnouncement(stepsRef.current, at));
+    if (at !== -1) {
+      announce(stepAnnouncement(stepsRef.current, at));
+    }
     // A key pressed in the document (or the HTML page) leaves focus on the pane; a bar button keeps it.
-    if (source === "key") sectionRef.current?.focus({ preventScroll: true });
+    if (source === "key") {
+      sectionRef.current?.focus({ preventScroll: true });
+    }
   }, [attachment.id, announce]);
 
   // `]` `[` `→` `←` (stepping.ts has the rules for when they stand down).
-  const full = props.full;
+  const { full } = props;
   const blocked = guard !== null || menuOpen;
   const blockedRef = useRef(blocked);
   blockedRef.current = blocked;
   useEffect(() => {
-    if (!multi) return;
+    if (!multi) {
+      return;
+    }
     const onKey = (event: KeyboardEvent) => {
       const pane = sectionRef.current;
       // An image at its own size that overflows scrolls with the arrows.
       if (
         event.key.startsWith("Arrow") &&
         pane?.querySelector('[data-claims-arrows="true"]')
-      )
+      ) {
         return;
+      }
       const dir = stepKeyIntent(event, { full, pane, blocked });
-      if (dir === null) return;
+      if (dir === null) {
+        return;
+      }
       event.preventDefault();
       stepRef.current(dir, "key");
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
   }, [multi, full, blocked]);
 
   // The question row takes focus on its first choice.
   useEffect(() => {
-    if (guard)
+    if (guard) {
       guardRef.current
         ?.querySelector<HTMLButtonElement>("[data-guard-save]")
         ?.focus();
+    }
   }, [guard]);
   const focusComposer = () => {
     const area = unsavedComposer(sectionRef.current, savedTextRef.current);
@@ -484,7 +544,9 @@ export const AttachmentPane = forwardRef<
    */
   const saveAndGo = async () => {
     const pending = guard;
-    if (!pending || guardSaving) return;
+    if (!pending || guardSaving) {
+      return;
+    }
     const area = unsavedComposer(sectionRef.current, savedTextRef.current);
     const before = saves.current.count;
     area?.dispatchEvent(
@@ -524,7 +586,9 @@ export const AttachmentPane = forwardRef<
   };
   const discardAndGo = () => {
     const pending = guard;
-    if (guardSaving) return;
+    if (guardSaving) {
+      return;
+    }
     setGuard(null);
     if (pending) {
       rememberPlace();
@@ -535,7 +599,9 @@ export const AttachmentPane = forwardRef<
   // Back on a file read before in this pane: where it was read to.
   useEffect(() => {
     const saved = memory.current.get(attachment.id)?.scroll;
-    if (!saved || (readsText && !view)) return;
+    if (!saved || (readsText && !view)) {
+      return;
+    }
     let frames = 0;
     let id = 0;
     const apply = () => {
@@ -548,11 +614,16 @@ export const AttachmentPane = forwardRef<
         scroller.scrollLeft = saved.left;
         return;
       }
-      if (++frames < 30) id = requestAnimationFrame(apply);
-      else if (scroller) scroller.scrollTop = saved.top;
+      if (++frames < 30) {
+        id = requestAnimationFrame(apply);
+      } else if (scroller) {
+        scroller.scrollTop = saved.top;
+      }
     };
     id = requestAnimationFrame(apply);
-    return () => cancelAnimationFrame(id);
+    return () => {
+      cancelAnimationFrame(id);
+    };
   }, [attachment.id, view, readsText]);
 
   const annotationVersion =
@@ -607,7 +678,9 @@ export const AttachmentPane = forwardRef<
     [isCode, annotations, attachment.name]
   );
   useEffect(() => {
-    if (!isCode || !view) return;
+    if (!isCode || !view) {
+      return;
+    }
     const lines = view.text.split("\n");
     const moved = new Set<string>();
     for (const annotation of annotations) {
@@ -619,8 +692,9 @@ export const AttachmentPane = forwardRef<
               lines.slice(range.lineStart - 1, range.lineEnd).join("\n")
             )
           : annotationOwnsHighlight(annotation)
-      )
+      ) {
         moved.add(annotation.id);
+      }
     }
     setUnanchored(moved);
   }, [isCode, view, annotations]);
@@ -628,16 +702,22 @@ export const AttachmentPane = forwardRef<
   // Paint the stored text highlights once per document read; a new comment paints itself.
   const painted = useRef<string | null>(null);
   useEffect(() => {
-    if (!view || isHtml || isCode) return;
+    if (!view || isHtml || isCode) {
+      return;
+    }
     const key = `${attachment.id}\0${view.version}\0${view.text.length}`;
-    if (painted.current === key) return;
+    if (painted.current === key) {
+      return;
+    }
     painted.current = key;
     const id = requestAnimationFrame(() =>
       viewerRef.current?.applySharedAnnotations(
         annotations.filter(annotationOwnsHighlight)
       )
     );
-    return () => cancelAnimationFrame(id);
+    return () => {
+      cancelAnimationFrame(id);
+    };
   }, [view, attachment.kind, attachment.id, annotations]);
 
   const save = useCallback(
@@ -651,10 +731,10 @@ export const AttachmentPane = forwardRef<
           );
           props.onSaved(result.annotation);
           return true;
-        } catch (cause) {
+        } catch (error_) {
           setError(
-            cause instanceof InboxApiError
-              ? cause.message
+            error_ instanceof InboxApiError
+              ? error_.message
               : "The annotation was not saved."
           );
           return false;
@@ -671,10 +751,10 @@ export const AttachmentPane = forwardRef<
     try {
       await inboxApi.removeAnnotation(id);
       props.onRemoved(id);
-    } catch (cause) {
+    } catch (error_) {
       setError(
-        cause instanceof InboxApiError
-          ? cause.message
+        error_ instanceof InboxApiError
+          ? error_.message
           : "The annotation was not removed."
       );
     }
@@ -682,7 +762,9 @@ export const AttachmentPane = forwardRef<
 
   const edit = (id: string, updates: Partial<Annotation>) => {
     const record = props.records.find((r) => r.id === id);
-    if (record) void save({ ...annotationOf(record), ...updates });
+    if (record) {
+      void save({ ...annotationOf(record), ...updates });
+    }
   };
 
   // The panel lists the thread's other files too, each under its own name (record 2.4).
@@ -716,20 +798,22 @@ export const AttachmentPane = forwardRef<
   );
   const openInDocument = (_path: string, id: string) => {
     const record = props.records.find((r) => r.id === id);
-    if (!record) return;
-    if (recordKey(record.path, record.version) === currentKey)
+    if (!record) {
+      return;
+    }
+    if (recordKey(record.path, record.version) === currentKey) {
       setSelectedId(id);
-    else {
+    } else {
       const owner = props.attachments.find(
         (a) => a.id === record.attachment_id
       );
-      leave(owner?.name ?? "that file", () =>
+      leave(owner?.name ?? "that file", () => {
         props.onOpenAt(
           record.attachment_id,
           record.version === "current" ? "current" : "sent",
           id
-        )
-      );
+        );
+      });
     }
   };
 
@@ -737,7 +821,9 @@ export const AttachmentPane = forwardRef<
     remember(attachment.id, { version: next });
     props.onVersion(next);
   };
-  const close = () => leave(null, props.onClose);
+  const close = () => {
+    leave(null, props.onClose);
+  };
 
   const sentAt = whenTime(attachment.sent_at);
   let line: React.ReactNode = null;
@@ -755,14 +841,16 @@ export const AttachmentPane = forwardRef<
         <button
           type="button"
           className="ib-vlink"
-          onClick={() => chooseVersion("current")}
+          onClick={() => {
+            chooseVersion("current");
+          }}
         >
           Open the file as it is now
         </button>
       </>
     );
   } else if ((view?.attachment ?? attachment).changed_since_sent) {
-    const current = (view?.attachment ?? attachment).current;
+    const { current } = view?.attachment ?? attachment;
     line = (
       <>
         Changed since {props.agent} sent it at {sentAt}.
@@ -770,7 +858,9 @@ export const AttachmentPane = forwardRef<
         <button
           type="button"
           className="ib-vlink"
-          onClick={() => chooseVersion("sent")}
+          onClick={() => {
+            chooseVersion("sent");
+          }}
         >
           Open the version it sent
         </button>
@@ -780,8 +870,9 @@ export const AttachmentPane = forwardRef<
 
   const annotationCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const record of props.records)
+    for (const record of props.records) {
       counts.set(record.path, (counts.get(record.path) ?? 0) + 1);
+    }
     return counts;
   }, [props.records]);
 
@@ -835,7 +926,11 @@ export const AttachmentPane = forwardRef<
           <HtmlSurfaceControls
             armed={armed}
             onToggleArmed={
-              props.readOnly ? undefined : () => setArmed((v) => !v)
+              props.readOnly
+                ? undefined
+                : () => {
+                    setArmed((v) => !v);
+                  }
             }
           />
         )}
@@ -855,7 +950,9 @@ export const AttachmentPane = forwardRef<
             type="button"
             ref={sheetButtonRef}
             className={`ib-btn ib-sm ib-vcomments${sheet ? " ib-on" : ""}`}
-            onClick={() => setSheet((v) => !v)}
+            onClick={() => {
+              setSheet((v) => !v);
+            }}
             onKeyDown={(event) => {
               if (event.key === "Escape" && sheet && !event.defaultPrevented) {
                 event.preventDefault();
@@ -924,8 +1021,12 @@ export const AttachmentPane = forwardRef<
                 mode="selection"
                 inputMethod="pinpoint"
                 annotateModeActive={armed}
-                onAnnotateModeExit={() => setArmed(false)}
-                onAnnotateModeToggle={() => setArmed((v) => !v)}
+                onAnnotateModeExit={() => {
+                  setArmed(false);
+                }}
+                onAnnotateModeToggle={() => {
+                  setArmed((v) => !v);
+                }}
                 // A plain ] or [ pressed in the page while armed (the bridge forwards nothing in Interact).
                 onStep={
                   multi
@@ -936,10 +1037,13 @@ export const AttachmentPane = forwardRef<
                     : undefined
                 }
                 onOpenLink={(href) => {
-                  if (/^https?:\/\//i.test(href))
+                  if (/^https?:\/\//i.test(href)) {
                     window.open(href, "_blank", "noopener,noreferrer");
+                  }
                 }}
-                onUnanchoredChange={(ids) => setUnanchored(new Set(ids))}
+                onUnanchoredChange={(ids) => {
+                  setUnanchored(new Set(ids));
+                }}
                 fullViewport
                 hideControls
                 maxAdditionalTargets={0}
@@ -973,7 +1077,13 @@ export const AttachmentPane = forwardRef<
               onError={setError}
               initialFit={memory.current.get(attachment.id)?.fit}
               onFitChange={(fit) => remember(attachment.id, { fit })}
-              onSwipe={multi ? (dir) => step(dir, "key") : undefined}
+              onSwipe={
+                multi
+                  ? (dir) => {
+                      step(dir, "key");
+                    }
+                  : undefined
+              }
             />
           )}
           {isDownload && (
@@ -1040,7 +1150,9 @@ export const AttachmentPane = forwardRef<
                 onEditAnnotation={
                   props.readOnly
                     ? undefined
-                    : (id, updates) => edit(id, { text: updates.text })
+                    : (id, updates) => {
+                        edit(id, { text: updates.text });
+                      }
                 }
                 onDeleteAnnotation={
                   props.readOnly ? undefined : (id) => void remove(id)
@@ -1082,9 +1194,9 @@ export const AttachmentPane = forwardRef<
                 allowImages={false}
                 refRepo={refRepo}
                 readOnly={props.readOnly}
-                onRestoreReport={(report) =>
-                  setUnanchored(new Set(report.unanchored))
-                }
+                onRestoreReport={(report) => {
+                  setUnanchored(new Set(report.unanchored));
+                }}
               />
             </div>
           )}
@@ -1139,7 +1251,9 @@ export const AttachmentPane = forwardRef<
             onSelect={(id) => {
               setSelectedId(id);
               // A folded panel steps aside to show the comment in the file.
-              if (folded) setSheet(false);
+              if (folded) {
+                setSheet(false);
+              }
             }}
             onDelete={(id) => void remove(id)}
             onEdit={edit}
@@ -1152,7 +1266,9 @@ export const AttachmentPane = forwardRef<
             documentGroups={otherFiles ? groups : undefined}
             onSelectInDocument={openInDocument}
             onDeleteInDocument={(_path, id) => void remove(id)}
-            onEditInDocument={(_path, id, updates) => edit(id, updates)}
+            onEditInDocument={(_path, id, updates) => {
+              edit(id, updates);
+            }}
           />
         </div>
       </div>
@@ -1164,7 +1280,9 @@ export const AttachmentPane = forwardRef<
           ref={guardRef}
           data-step-guard=""
           onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
+            if (event.key !== "Escape") {
+              return;
+            }
             event.preventDefault();
             event.stopPropagation();
             keepWriting();
@@ -1224,7 +1342,9 @@ export const AttachmentPane = forwardRef<
               menuOpen={menuOpen}
               onMenuOpenChange={setMenuOpen}
               onStep={step}
-              onGo={(target) => goTo(target, "menu")}
+              onGo={(target) => {
+                goTo(target, "menu");
+              }}
               endNote={endNote}
               annotationCounts={annotationCounts}
             />
@@ -1238,7 +1358,9 @@ export const AttachmentPane = forwardRef<
               <button
                 type="button"
                 className="ib-btn ib-pri ib-sm"
-                onClick={() => leave(null, props.strip.onWriteReply)}
+                onClick={() => {
+                  leave(null, props.strip.onWriteReply);
+                }}
               >
                 <Icon name="reply" size={14} />
                 Write the reply
@@ -1257,7 +1379,9 @@ export const AttachmentPane = forwardRef<
                   <button
                     type="button"
                     className="ib-btn"
-                    onClick={() => leave(null, props.strip.onBack)}
+                    onClick={() => {
+                      leave(null, props.strip.onBack);
+                    }}
                   >
                     <Icon name="back" size={15} />
                     Back to the thread
@@ -1265,7 +1389,9 @@ export const AttachmentPane = forwardRef<
                   <button
                     type="button"
                     className="ib-btn ib-pri"
-                    onClick={() => leave(null, props.strip.onWriteReply)}
+                    onClick={() => {
+                      leave(null, props.strip.onWriteReply);
+                    }}
                   >
                     <Icon name="reply" size={15} />
                     Write the reply

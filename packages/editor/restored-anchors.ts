@@ -23,7 +23,9 @@ export function applyRestoredAnchors(
   annotations: Annotation[],
   moved: readonly RestoredAnchor[] | undefined
 ): Annotation[] {
-  if (!moved || moved.length === 0) return annotations;
+  if (!moved || moved.length === 0) {
+    return annotations;
+  }
   const byId = new Map(moved.map((entry) => [entry.id, entry]));
   let changed = false;
   const next = annotations.map((ann) => {
@@ -31,7 +33,9 @@ export function applyRestoredAnchors(
     // Only text highlights move: a diff-view comment's `diff-block-N`, a
     // checkbox toggle's block key and a question answer's anchor are not
     // positions in the rendered text, whatever a restore pass reported.
-    if (!entry || !annotationOwnsHighlight(ann)) return ann;
+    if (!entry || !annotationOwnsHighlight(ann)) {
+      return ann;
+    }
     const dropPositions =
       entry.positionsStale &&
       (ann.startMeta !== undefined || ann.endMeta !== undefined);
@@ -39,8 +43,9 @@ export function applyRestoredAnchors(
       entry.blockId !== "" &&
       entry.startOffset !== undefined &&
       entry.startOffset !== ann.startOffset;
-    if (entry.blockId === ann.blockId && !dropPositions && !offsetsChange)
+    if (entry.blockId === ann.blockId && !dropPositions && !offsetsChange) {
       return ann;
+    }
     changed = true;
     const updated: Annotation = { ...ann, blockId: entry.blockId };
     if (offsetsChange && entry.startOffset !== undefined) {

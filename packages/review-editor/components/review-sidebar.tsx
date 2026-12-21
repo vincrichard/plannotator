@@ -1,8 +1,8 @@
 import type { PRMetadata } from "@plannotator/shared/pr-types";
-import {
-  AgentsTab,
-  type AgentLaunchParams,
-  type AgentLaunchResult,
+import { AgentsTab } from "@plannotator/ui/components/agents-tab";
+import type {
+  AgentLaunchParams,
+  AgentLaunchResult,
 } from "@plannotator/ui/components/agents-tab";
 import type { SessionAskAction } from "@plannotator/ui/components/ai/session-ask-notice";
 import { DecisionNoteField } from "@plannotator/ui/components/decision-control";
@@ -11,14 +11,15 @@ import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-are
 import { Button } from "@plannotator/ui/components/ui/button";
 import { useComposerDraftState } from "@plannotator/ui/hooks/use-composer-draft-state";
 import { useDismissablePopover } from "@plannotator/ui/hooks/use-dismissable-popover";
-import {
+import type {
   CodeAnnotation,
-  type CodeAnnotationScope,
-  type EditorAnnotation,
-  type Annotation,
-  type CommentAnnotation,
+  CodeAnnotationScope,
+  EditorAnnotation,
+  Annotation,
+  CommentAnnotation,
+  AgentJobInfo,
+  AgentCapabilities,
 } from "@plannotator/ui/types";
-import type { AgentJobInfo, AgentCapabilities } from "@plannotator/ui/types";
 import type { AIProviderOption } from "@plannotator/ui/utils/ai-provider";
 import { copyTextToClipboard } from "@plannotator/ui/utils/clipboard";
 import React, { useRef, useState } from "react";
@@ -120,7 +121,7 @@ interface ReviewSidebarProps {
   ) => AgentLaunchResult | Promise<AgentLaunchResult>;
   onAgentKillJob?: (id: string) => void;
   onAgentKillAll?: () => void;
-  externalAnnotations?: Array<{ source?: string }>;
+  externalAnnotations?: { source?: string }[];
   onOpenJobDetail?: (jobId: string) => void;
   onOpenGuide?: (jobId: string) => void;
   /** Pass-through to AgentsTab — gates the sidebar's Guided Review mode on
@@ -222,7 +223,9 @@ const GeneralCommentComposer: React.FC<{
   useDismissablePopover({
     enabled: open,
     ref,
-    onDismiss: () => onOpenChange(false),
+    onDismiss: () => {
+      onOpenChange(false);
+    },
   });
 
   const submit = () => {
@@ -248,7 +251,7 @@ const GeneralCommentComposer: React.FC<{
   // 16..184px. At 288px the clamp equals w-64 (256px, left edge 8px); wider
   // panels keep the 256px cap. Inline style so it tracks live resizes.
   const clampStyle =
-    panelWidth !== undefined ? { maxWidth: panelWidth - 32 } : undefined;
+    panelWidth === undefined ? undefined : { maxWidth: panelWidth - 32 };
 
   return (
     <div
@@ -260,7 +263,9 @@ const GeneralCommentComposer: React.FC<{
         type="button"
         data-pn-touch-target={touchTarget || undefined}
         data-add-general-comment
-        onClick={() => onOpenChange(!open)}
+        onClick={() => {
+          onOpenChange(!open);
+        }}
         aria-expanded={open}
         aria-haspopup="dialog"
         title="Add a review-level comment"
@@ -279,7 +284,9 @@ const GeneralCommentComposer: React.FC<{
             text={text}
             onTextChange={onTextChange}
             onSubmit={submit}
-            onCancel={() => onOpenChange(false)}
+            onCancel={() => {
+              onOpenChange(false);
+            }}
             placeholder="Add a general comment..."
           />
           <div className="mt-2 flex items-center justify-end gap-2">
@@ -400,10 +407,14 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
     presentation === "overlay" ? undefined : (width ?? 288);
 
   const handleQuickCopy = async () => {
-    if (!feedbackMarkdown) return;
+    if (!feedbackMarkdown) {
+      return;
+    }
     if (await copyTextToClipboard(feedbackMarkdown)) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => {
+        setCopied(false);
+      }, 2000);
     } else {
       console.error("Failed to copy");
     }
@@ -416,8 +427,11 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
       const general: CodeAnnotation[] = [];
       const placed: CodeAnnotation[] = [];
       for (const ann of annotations) {
-        if ((ann.scope ?? "line") === "general") general.push(ann);
-        else placed.push(ann);
+        if ((ann.scope ?? "line") === "general") {
+          general.push(ann);
+        } else {
+          placed.push(ann);
+        }
       }
       general.sort((a, b) => b.createdAt - a.createdAt);
 
@@ -439,7 +453,9 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
         prs = new Map();
         for (const ann of placed) {
           const prKey = ann.prUrl ?? "_none";
-          if (!prs.has(prKey)) prs.set(prKey, new Map());
+          if (!prs.has(prKey)) {
+            prs.set(prKey, new Map());
+          }
           const fileMap = prs.get(prKey)!;
           const existing = fileMap.get(ann.filePath) || [];
           existing.push(ann);
@@ -460,14 +476,19 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
       };
     }, [annotations]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   function saveOutdatedEdit() {
-    if (!editingOutdated) return;
+    if (!editingOutdated) {
+      return;
+    }
     const trimmed = editingOutdated.draft.trim();
     const current = annotations.find((a) => a.id === editingOutdated.id);
-    if (trimmed && current && trimmed !== (current.text ?? ""))
+    if (trimmed && current && trimmed !== (current.text ?? "")) {
       onEditAnnotationText?.(editingOutdated.id, trimmed);
+    }
     setEditingOutdated(null);
   }
 
@@ -479,7 +500,9 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
     return (
       <div
         key={annotation.id}
-        onClick={() => onNavigateToAnnotation(annotation.id)}
+        onClick={() => {
+          onNavigateToAnnotation(annotation.id);
+        }}
         className={`group relative cursor-pointer rounded border p-2.5 transition-colors duration-150 ${
           isSelected
             ? "bg-primary/5 border-primary/30"
@@ -529,7 +552,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
                   ? `L${annotation.lineStart}`
                   : `L${annotation.lineStart}-${annotation.lineEnd}`}
                 {annotation.tokenText && (
-                  <span className="text-primary/70 ml-1">{`\`${annotation.tokenText.length > 30 ? annotation.tokenText.slice(0, 27) + "..." : annotation.tokenText}\``}</span>
+                  <span className="text-primary/70 ml-1">{`\`${annotation.tokenText.length > 30 ? `${annotation.tokenText.slice(0, 27)}...` : annotation.tokenText}\``}</span>
                 )}
                 {annotation.outdated && (
                   <span
@@ -556,14 +579,22 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
           </div>
         )}
         {editingOutdated?.id === annotation.id ? (
-          <div className="mt-1" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="mt-1"
+            onClick={(e) => {
+              e.stopPropagation();
+            }}
+          >
             <textarea
               autoFocus
               aria-label="Edit comment"
               value={editingOutdated.draft}
-              onChange={(e) =>
-                setEditingOutdated({ id: annotation.id, draft: e.target.value })
-              }
+              onChange={(e) => {
+                setEditingOutdated({
+                  id: annotation.id,
+                  draft: e.target.value,
+                });
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   e.preventDefault();
@@ -578,7 +609,9 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
             <div className="mt-1 flex items-center justify-end gap-2">
               <button
                 className="text-muted-foreground hover:text-foreground hover:bg-muted rounded px-2 py-1 text-xs"
-                onClick={() => setEditingOutdated(null)}
+                onClick={() => {
+                  setEditingOutdated(null);
+                }}
               >
                 Cancel
               </button>
@@ -610,17 +643,20 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
           <CommentActions
             onEdit={
               annotation.outdated && onEditAnnotationText
-                ? () =>
+                ? () => {
                     setEditingOutdated({
                       id: annotation.id,
                       draft: annotation.text ?? "",
-                    })
+                    });
+                  }
                 : undefined
             }
             copyText={
               annotation.text ? commentCopyText(annotation, scope) : undefined
             }
-            onDelete={() => onDeleteAnnotation(annotation.id)}
+            onDelete={() => {
+              onDeleteAnnotation(annotation.id);
+            }}
           />
         )}
       </div>
@@ -881,19 +917,19 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
                   </div>
                 )}
                 {isMultiPR && prGroups
-                  ? Array.from(prGroups.entries()).map(([prUrl, fileMap]) => {
+                  ? [...prGroups.entries()].map(([prUrl, fileMap]) => {
                       const sample = fileMap.values().next().value?.[0];
                       const prLabel =
                         prUrl === "_none"
                           ? "Local Changes"
-                          : `${sample?.prRepo ? `${sample.prRepo}` : ""}#${sample?.prNumber ?? "?"} ${sample?.prTitle ?? ""}`;
+                          : `${sample?.prRepo ? sample.prRepo : ""}#${sample?.prNumber ?? "?"} ${sample?.prTitle ?? ""}`;
                       return (
                         <div key={prUrl}>
                           <div className="bg-background/95 text-accent/80 border-border/30 sticky top-0 z-20 mb-1 border-b px-2 py-1.5 text-[10px] font-medium backdrop-blur-sm">
                             {prLabel}
                           </div>
                           <div className="space-y-4">
-                            {Array.from(fileMap.entries()).map(
+                            {[...fileMap.entries()].map(
                               ([filePath, fileAnnotations]) => (
                                 <div key={filePath}>
                                   <div className="bg-background/95 text-muted-foreground sticky top-7 z-10 truncate px-2 py-1 font-mono text-xs backdrop-blur-sm">
@@ -911,7 +947,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
                         </div>
                       );
                     })
-                  : Array.from(groupedAnnotations.entries()).map(
+                  : [...groupedAnnotations.entries()].map(
                       ([filePath, fileAnnotations]) => (
                         <div key={filePath}>
                           <div className="bg-background/95 text-muted-foreground sticky top-0 z-10 truncate px-2 py-1 font-mono text-xs backdrop-blur-sm">

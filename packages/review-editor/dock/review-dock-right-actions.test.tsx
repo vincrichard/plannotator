@@ -3,10 +3,12 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import { configStore } from "@plannotator/ui/config";
 import type { IDockviewHeaderActionsProps } from "dockview-react";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { ReviewDockRightActions } from "./review-dock-right-actions";
-import { ReviewStateProvider, type ReviewState } from "./review-state-context";
+import { ReviewStateProvider } from "./review-state-context";
+import type { ReviewState } from "./review-state-context";
 
 const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
@@ -14,7 +16,9 @@ let host: HTMLElement | null = null;
 let originalDiffStyle: "split" | "unified" = "split";
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -37,7 +41,7 @@ describe("ReviewDockRightActions", () => {
       } as unknown as ReviewState;
 
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () =>
         root?.render(
@@ -69,7 +73,7 @@ describe("ReviewDockRightActions", () => {
       } as unknown as ReviewState;
 
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () =>
         root?.render(
@@ -84,12 +88,12 @@ describe("ReviewDockRightActions", () => {
       );
 
       expect(
-        Array.from(host.querySelectorAll("button")).some(
+        [...host.querySelectorAll("button")].some(
           (button) => button.textContent === "Split"
         )
       ).toBe(true);
       expect(
-        Array.from(host.querySelectorAll("button")).some(
+        [...host.querySelectorAll("button")].some(
           (button) => button.title === "Diff display options"
         )
       ).toBe(true);

@@ -10,9 +10,9 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   computeListIndices,
@@ -84,7 +84,7 @@ describe.if(hasDom)("RenderedMarkdown host seams (DOM)", () => {
 
   async function render(node: React.ReactElement): Promise<HTMLElement> {
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
     roots.push(root);
     hosts.push(host);
@@ -96,8 +96,14 @@ describe.if(hasDom)("RenderedMarkdown host seams (DOM)", () => {
   }
 
   afterEach(async () => {
-    for (const root of roots) await act(async () => root.unmount());
-    for (const host of hosts) host.remove();
+    for (const root of roots) {
+      await act(async () => {
+        root.unmount();
+      });
+    }
+    for (const host of hosts) {
+      host.remove();
+    }
     roots = [];
     hosts = [];
   });
@@ -144,15 +150,15 @@ describe.if(hasDom)("RenderedMarkdown host seams (DOM)", () => {
         <RenderedMarkdown markdown={DOC} />
       </LocalLinkContext.Provider>
     );
-    const inert = Array.from(
-      el.querySelectorAll('[data-local-link="unavailable"]')
-    ).find((n) => n.textContent === "local doc");
+    const inert = [
+      ...el.querySelectorAll('[data-local-link="unavailable"]'),
+    ].find((n) => n.textContent === "local doc");
     expect(inert?.getAttribute("title")).toBe("From the outer host");
   });
 
   test("headingAnchors gives headings deduplicated slug ids", async () => {
     const el = await render(<RenderedMarkdown markdown={DOC} headingAnchors />);
-    expect(Array.from(el.querySelectorAll("h1, h2")).map((h) => h.id)).toEqual([
+    expect([...el.querySelectorAll("h1, h2")].map((h) => h.id)).toEqual([
       "title",
       "title-1",
     ]);

@@ -70,7 +70,7 @@ export const ImageThumbnail: React.FC<ImageThumbnailProps> = ({
   return (
     <div className={`group relative ${sizeClass} ${className}`}>
       {loading && !error && (
-        <div className={`bg-muted absolute inset-0 animate-pulse rounded`} />
+        <div className="bg-muted absolute inset-0 animate-pulse rounded" />
       )}
 
       {error ? (
@@ -97,7 +97,9 @@ export const ImageThumbnail: React.FC<ImageThumbnailProps> = ({
           alt="Attachment"
           loading="lazy"
           onClick={onClick}
-          onLoad={() => setLoading(false)}
+          onLoad={() => {
+            setLoading(false);
+          }}
           onError={() => {
             setError(true);
             setLoading(false);

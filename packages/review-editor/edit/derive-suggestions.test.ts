@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  deriveSuggestionHunks,
-  type SuggestionHunk,
-} from "./derive-suggestions";
+import { deriveSuggestionHunks } from "./derive-suggestions";
+import type { SuggestionHunk } from "./derive-suggestions";
 
 /** Assert the non-overlap invariant: hunks ascend and never share a line. */
 function expectDisjoint(hunks: SuggestionHunk[]): void {
@@ -16,9 +14,13 @@ function expectDisjoint(hunks: SuggestionHunk[]): void {
 }
 
 function splitContentLines(content: string): string[] {
-  if (content === "") return [];
+  if (content === "") {
+    return [];
+  }
   const lines = content.split("\n");
-  if (lines[lines.length - 1] === "") lines.pop();
+  if (lines[lines.length - 1] === "") {
+    lines.pop();
+  }
   return lines;
 }
 
@@ -42,7 +44,7 @@ function applyHunks(before: string, hunks: SuggestionHunk[]): string {
 
 function normalizeForCompare(content: string): string {
   return splitContentLines(
-    content.replace(/\r\n/g, "\n").replace(/\r/g, "\n")
+    content.replaceAll("\r\n", "\n").replaceAll("\r", "\n")
   ).join("\n");
 }
 
@@ -177,7 +179,7 @@ describe("deriveSuggestionHunks", () => {
   });
 
   test("CRLF content diffs against LF edits without phantom changes", () => {
-    const crlf = FILE.replace(/\n/g, "\r\n");
+    const crlf = FILE.replaceAll("\n", "\r\n");
     expect(deriveSuggestionHunks(crlf, FILE)).toEqual([]);
     const edited = FILE.replace("return a + b;", "return b + a;");
     const hunks = deriveSuggestionHunks(crlf, edited);
@@ -286,10 +288,10 @@ describe("deriveSuggestionHunks", () => {
       let a = seed >>> 0;
       return () => {
         a |= 0;
-        a = (a + 0x6d2b79f5) | 0;
+        a = (a + 0x6d_2b_79_f5) | 0;
         let t = Math.imul(a ^ (a >>> 15), 1 | a);
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
       };
     }
 
@@ -330,7 +332,7 @@ describe("deriveSuggestionHunks", () => {
     }
 
     test("5000 seeded multi-region edits: zero overlaps, all round-trip", () => {
-      const rand = mulberry32(0x5eed);
+      const rand = mulberry32(0x5e_ed);
       let overlaps = 0;
       let roundTripFailures = 0;
       let anchorMismatches = 0;
@@ -339,16 +341,21 @@ describe("deriveSuggestionHunks", () => {
         const hunks = deriveSuggestionHunks(before, after);
         const beforeLines = splitContentLines(before);
         for (let j = 1; j < hunks.length; j++) {
-          if (hunks[j].lineStart <= hunks[j - 1].lineEnd) overlaps++;
+          if (hunks[j].lineStart <= hunks[j - 1].lineEnd) {
+            overlaps++;
+          }
         }
         for (const hunk of hunks) {
           const expectedOriginal = beforeLines
             .slice(hunk.lineStart - 1, hunk.lineEnd)
             .join("\n");
-          if (hunk.originalCode !== expectedOriginal) anchorMismatches++;
+          if (hunk.originalCode !== expectedOriginal) {
+            anchorMismatches++;
+          }
         }
-        if (applyHunks(before, hunks) !== normalizeForCompare(after))
+        if (applyHunks(before, hunks) !== normalizeForCompare(after)) {
           roundTripFailures++;
+        }
       }
       expect(overlaps).toBe(0);
       expect(anchorMismatches).toBe(0);

@@ -30,8 +30,9 @@ import type { ReviewGitRuntime } from "./review-core";
 
 const dirs: string[] = [];
 afterEach(() => {
-  for (const dir of dirs.splice(0))
+  for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function tempDir(): string {
@@ -48,7 +49,7 @@ function run(cwd: string, ...args: string[]): string {
     ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args],
     {
       cwd,
-      encoding: "utf8",
+      encoding: "utf-8",
       maxBuffer: 64 * 1024 * 1024,
       env: {
         ...process.env,
@@ -57,8 +58,9 @@ function run(cwd: string, ...args: string[]): string {
       },
     }
   );
-  if (result.status !== 0 && !(args[0] === "diff" && result.status === 1))
+  if (result.status !== 0 && !(args[0] === "diff" && result.status === 1)) {
     throw new Error(result.stderr);
+  }
   return result.stdout;
 }
 
@@ -164,11 +166,12 @@ describe("resolvePatchBacking", () => {
   test("refuses a folder that is not the patch's repository", async () => {
     const { source, patch } = repoWithPatch(
       { "a.ts": numbered(20), "b.ts": numbered(5) },
-      (dir) =>
+      (dir) => {
         write(dir, {
           "a.ts": numbered(20, { 10: "changed" }),
           "b.ts": numbered(5, { 2: "changed" }),
-        })
+        });
+      }
     );
     const unrelated = repoWithPatch(
       { "a.ts": "something else\n" },
@@ -197,7 +200,9 @@ describe("resolvePatchBacking", () => {
   test("refuses a patch that carries no proof, even in the right repository", async () => {
     const { root, patch } = repoWithPatch(
       { "a.ts": numbered(20), "empty.ts": "", "other.ts": "unrelated text\n" },
-      (dir) => write(dir, { "a.ts": numbered(20, { 10: "changed" }) })
+      (dir) => {
+        write(dir, { "a.ts": numbered(20, { 10: "changed" }) });
+      }
     );
     const other = run(root, "rev-parse", "HEAD:other.ts").trim();
     const proofless: Record<string, string> = {
@@ -231,17 +236,17 @@ describe("resolvePatchBacking ties the patch to its paths", () => {
     (await resolvePatchBacking(git, patch, root)).kind;
 
   test("refuses the same file under another name", async () => {
-    const { patch } = repoWithPatch({ "a.ts": numbered(9) }, (dir) =>
-      write(dir, { "a.ts": numbered(9, { 4: "changed" }) })
-    );
+    const { patch } = repoWithPatch({ "a.ts": numbered(9) }, (dir) => {
+      write(dir, { "a.ts": numbered(9, { 4: "changed" }) });
+    });
     const { root } = repoWithPatch({ "different.ts": numbered(9) }, () => {});
     expect(await kindOf(patch, root)).toBe("none");
   });
 
   test("holding what the patch produces is no proof: every repository can have the empty file", async () => {
-    const { patch } = repoWithPatch({ "a.ts": numbered(9) }, (dir) =>
-      write(dir, { "a.ts": "" })
-    );
+    const { patch } = repoWithPatch({ "a.ts": numbered(9) }, (dir) => {
+      write(dir, { "a.ts": "" });
+    });
     const { root } = repoWithPatch(
       { "a.ts": "", "different.ts": numbered(9) },
       () => {}
@@ -273,7 +278,9 @@ describe("resolvePatchBacking ties the patch to its paths", () => {
     for (const extra of [{}, { "a.ts": "another file\n" }]) {
       const { source, root, patch } = repoWithPatch(
         { "sub/a.ts": numbered(9), ...extra },
-        (dir) => write(dir, { "sub/a.ts": numbered(9, { 4: "changed" }) })
+        (dir) => {
+          write(dir, { "sub/a.ts": numbered(9, { 4: "changed" }) });
+        }
       );
       const relative = run(
         join(source, "sub"),
@@ -299,7 +306,9 @@ describe("resolvePatchBacking ties the patch to its paths", () => {
           "a.ts": numbered(20, { 10: "changed" }),
           "new-name.ts": numbered(30, { 9: "nine" }),
         });
-        for (const path of ["old-name.ts", "gone.ts"]) rmSync(join(dir, path));
+        for (const path of ["old-name.ts", "gone.ts"]) {
+          rmSync(join(dir, path));
+        }
       }
     );
     run(source, "commit", "-q", "-m", "applied");
@@ -318,14 +327,18 @@ describe("resolvePatchBacking ties the patch to its paths", () => {
   test("looks through the history the way git 2.34 allows: only paths on stdin, and a file named HEAD is no revision", async () => {
     const { source, patch } = repoWithPatch(
       { "a.ts": numbered(9), HEAD: "a file\n" },
-      (dir) => write(dir, { "a.ts": numbered(9, { 4: "changed" }) })
+      (dir) => {
+        write(dir, { "a.ts": numbered(9, { 4: "changed" }) });
+      }
     );
     run(source, "commit", "-q", "-m", "applied");
     const logs: { args: string[]; stdin?: string }[] = [];
     const recording: ReviewGitRuntime = {
       ...git,
       runGit: (args, options) => {
-        if (args.includes("log")) logs.push({ args, stdin: options?.stdin });
+        if (args.includes("log")) {
+          logs.push({ args, stdin: options?.stdin });
+        }
         return git.runGit(args, options);
       },
     };
@@ -333,7 +346,7 @@ describe("resolvePatchBacking ties the patch to its paths", () => {
       "checkout"
     );
     expect(logs.map(({ stdin }) => stdin)).toEqual(["--\na.ts\n"]);
-    expect(logs[0]!.args).toEqual(
+    expect(logs[0].args).toEqual(
       expect.arrayContaining(["--all", "HEAD", "--stdin"])
     );
   });
@@ -341,7 +354,9 @@ describe("resolvePatchBacking ties the patch to its paths", () => {
   test("never downloads what a partial clone lacks", async () => {
     const { source, patch } = repoWithPatch(
       { "a.ts": numbered(9) },
-      (dir) => write(dir, { "a.ts": numbered(9, { 4: "changed" }) }),
+      (dir) => {
+        write(dir, { "a.ts": numbered(9, { 4: "changed" }) });
+      },
       ["--full-index"]
     );
     run(source, "config", "uploadpack.allowFilter", "true");
@@ -410,7 +425,7 @@ describe("a patch of several commits", () => {
         },
       ]
     );
-    for (const text of [patch, log])
+    for (const text of [patch, log]) {
       for (const dir of [source, root]) {
         expect((await resolvePatchBacking(git, text, dir)).kind).toBe(
           "checkout"
@@ -421,6 +436,7 @@ describe("a patch of several commits", () => {
         // Both were only moved.
         expect([await read("b.ts"), await read("c.ts")]).toEqual([null, null]);
       }
+    }
   });
 
   test("a file renamed by one commit and edited by the next is traced to its name in the base", async () => {
@@ -428,7 +444,9 @@ describe("a patch of several commits", () => {
     const { root, patch } = series({ "a.ts": numbered(30) }, [
       (dir) => move(dir, "a.ts", "b.ts"),
       (dir) => move(dir, "b.ts", "c.ts"),
-      (dir) => write(dir, { "c.ts": edited }),
+      (dir) => {
+        write(dir, { "c.ts": edited });
+      },
     ]);
     expect((await resolvePatchBacking(git, patch, root)).kind).toBe("checkout");
     expect(await readPatchBackedFile(git, root, patch, "c.ts")).toEqual({
@@ -450,9 +468,16 @@ describe("a patch of several commits", () => {
       ["me", () => move(source, "x.ts", "a.ts")],
       [
         "colleague",
-        () => write(source, { "a.ts": numbered(30, { 5: "colleague" }) }),
+        () => {
+          write(source, { "a.ts": numbered(30, { 5: "colleague" }) });
+        },
       ],
-      ["me", () => write(source, { "a.ts": last })],
+      [
+        "me",
+        () => {
+          write(source, { "a.ts": last });
+        },
+      ],
     ] as const) {
       change();
       run(source, "add", "-A");
@@ -484,8 +509,9 @@ describe("a patch of several commits", () => {
         { "other.ts": numbered(30, { 5: "colleague" }), "x.ts": "else\n" },
         () => {}
       );
-      for (const dir of [root, foreign])
+      for (const dir of [root, foreign]) {
         expect((await resolvePatchBacking(git, text, dir)).kind).toBe("none");
+      }
     }
   });
 
@@ -493,9 +519,13 @@ describe("a patch of several commits", () => {
     const { source, patch, log } = series(
       { "old.ts": "function original() {}\n" },
       [
-        (dir) => write(dir, { "old.ts": "function changed() {}\n" }),
+        (dir) => {
+          write(dir, { "old.ts": "function changed() {}\n" });
+        },
         (dir) => move(dir, "old.ts", "new.ts"),
-        (dir) => write(dir, { "old.ts": "function original() {}\n" }),
+        (dir) => {
+          write(dir, { "old.ts": "function original() {}\n" });
+        },
       ]
     );
     for (const text of [patch, log]) {
@@ -520,11 +550,15 @@ describe("a patch of several commits", () => {
       { "old.ts": "function original() {}\n" },
       [
         (dir) => move(dir, "old.ts", "a.ts"),
-        (dir) => rmSync(join(dir, "a.ts")),
-        (dir) => write(dir, { "a.ts": "function unrelated() {}\n" }),
+        (dir) => {
+          rmSync(join(dir, "a.ts"));
+        },
+        (dir) => {
+          write(dir, { "a.ts": "function unrelated() {}\n" });
+        },
       ]
     );
-    for (const text of [patch, log])
+    for (const text of [patch, log]) {
       for (const dir of [source, root]) {
         expect((await resolvePatchBacking(git, text, dir)).kind).toBe(
           "checkout"
@@ -538,6 +572,7 @@ describe("a patch of several commits", () => {
           newContent: "function unrelated() {}\n",
         });
       }
+    }
   });
 
   test("git runs a handful of times, however many files and commits there are", async () => {
@@ -548,14 +583,13 @@ describe("a patch of several commits", () => {
           `${numbered(9)}${edit}${i}\n`,
         ])
       );
-    const steps = Array.from(
-      { length: 6 },
-      (_, step) => (dir: string) => write(dir, files(`step ${step} `))
-    );
+    const steps = Array.from({ length: 6 }, (_, step) => (dir: string) => {
+      write(dir, files(`step ${step} `));
+    });
     const { root, patch } = series(files("base "), steps);
     const spaced = repoWithPatch(
       files("base "),
-      (dir) =>
+      (dir) => {
         write(
           dir,
           Object.fromEntries(
@@ -564,7 +598,8 @@ describe("a patch of several commits", () => {
               text.replaceAll("line", " line"),
             ])
           )
-        ),
+        );
+      },
       ["-w"]
     );
     for (const [name, dir, text, last] of [
@@ -602,15 +637,18 @@ describe("a patch of several commits", () => {
     const { root, patch } = series(
       { "a.ts": numbered(30), "b.ts": numbered(8), "c.ts": "bye\n" },
       [
-        (dir) =>
+        (dir) => {
           write(dir, {
             "a.ts": first,
             "b.ts": numbered(8, { 2: "two" }),
             "c.ts": "soon\n",
-          }),
+          });
+        },
         (dir) => {
           write(dir, { "a.ts": second, "moved.ts": numbered(8, { 2: "two" }) });
-          for (const path of ["b.ts", "c.ts"]) rmSync(join(dir, path));
+          for (const path of ["b.ts", "c.ts"]) {
+            rmSync(join(dir, path));
+          }
         },
       ]
     );
@@ -666,12 +704,14 @@ describe("a file an earlier commit wrote and a later one only moves", () => {
   }
   const read = async (root: string, patch: string, path: string) => {
     expect((await resolvePatchBacking(git, patch, root)).kind).toBe("checkout");
-    return readPatchBackedFile(git, root, patch, path);
+    return await readPatchBackedFile(git, root, patch, path);
   };
 
   test("shows on both sides exactly what that commit wrote, whatever is on disk", async () => {
     const { source, root, patch } = mailed([
-      (dir) => write(dir, { "a.ts": edited }),
+      (dir) => {
+        write(dir, { "a.ts": edited });
+      },
       (dir) => run(dir, "mv", "a.ts", "moved.ts"),
       (dir) => {
         chmodSync(join(dir, "moved.ts"), 0o755);
@@ -683,13 +723,14 @@ describe("a file an earlier commit wrote and a later one only moves", () => {
     expect(patch).toContain("copy to copied.ts");
     write(root, { "moved.ts": "unrelated\n" });
     write(source, { "moved.ts": "edited since\n" });
-    for (const dir of [root, source])
+    for (const dir of [root, source]) {
       for (const path of ["moved.ts", "a.ts", "copied.ts"]) {
         expect({ path, file: await read(dir, patch, path) }).toEqual({
           path,
           file: { oldContent: edited, newContent: edited },
         });
       }
+    }
     // Edited by hand, the commit no longer makes the version it names.
     expect(
       await read(root, patch.replace("+edited", "+by hand"), "moved.ts")
@@ -698,22 +739,29 @@ describe("a file an earlier commit wrote and a later one only moves", () => {
 
   test("is still refused when no commit of the patch wrote it", async () => {
     const steps = [
-      (dir: string) => write(dir, { "a.ts": edited }),
+      (dir: string) => {
+        write(dir, { "a.ts": edited });
+      },
       (dir: string) => {
         write(dir, { "b.ts": "after\n" });
         run(dir, "mv", "a.ts", "moved.ts");
       },
     ];
     const { root, source, patch } = mailed(steps, 1); // The edit is not in this patch.
-    for (const dir of [root, source])
+    for (const dir of [root, source]) {
       expect(await read(dir, patch, "moved.ts")).toEqual(nothing);
+    }
   });
 
   test("is not confused with a file that had the name before", async () => {
     const { source, root, patch } = mailed([
-      (dir) => write(dir, { "a.ts": edited, "b.ts": "after\n" }),
+      (dir) => {
+        write(dir, { "a.ts": edited, "b.ts": "after\n" });
+      },
       (dir) => run(dir, "mv", "a.ts", "first.ts"),
-      (dir) => write(dir, { "a.ts": "another file\n" }),
+      (dir) => {
+        write(dir, { "a.ts": "another file\n" });
+      },
       (dir) => run(dir, "mv", "a.ts", "second.ts"),
     ]);
     expect((await read(root, patch, "first.ts")).newContent).toBe(edited);
@@ -724,8 +772,9 @@ describe("a file an earlier commit wrote and a later one only moves", () => {
     const mails = patch.split(/(?=^From [0-9a-f]{40})/m);
     expect(mails).toHaveLength(4);
     const partial = mails.filter((_, i) => i !== 2).join("");
-    for (const dir of [root, source])
+    for (const dir of [root, source]) {
       expect((await read(dir, partial, "second.ts")).newContent).toBeNull();
+    }
     expect((await read(root, partial, "first.ts")).newContent).toBe(edited);
   });
 });
@@ -747,12 +796,13 @@ describe("the lines a patch alone shows", () => {
       run(root, "format-patch", "--stdout", `-U${context}`, commits),
     ].map((patch) => {
       const runs = shownLines(readPatchSections(patch).owners.get(path)!);
-      for (const { start, lines } of runs)
+      for (const { start, lines } of runs) {
         expect(last.slice(start - 1, start - 1 + lines.length)).toEqual(lines);
+      }
       return runs.flatMap(({ start, lines }) => lines.map((_, i) => start + i));
     });
-    expect(all[0]).toEqual(all[1]!);
-    return all[0]!;
+    expect(all[0]).toEqual(all[1]);
+    return all[0];
   }
 
   test("keep what earlier commits showed, at its final numbers, without what later ones replaced", () => {
@@ -818,7 +868,7 @@ describe("the lines a patch alone shows", () => {
     const owner = readPatchSections(
       section(first) + section(second)
     ).owners.get("a.ts")!;
-    const ownHunk = [...owner.hunks[0]!.new];
+    const ownHunk = [...owner.hunks[0].new];
     const start = performance.now();
     const runs = shownLines(owner);
     const elapsed = performance.now() - start;
@@ -831,8 +881,8 @@ describe("the lines a patch alone shows", () => {
         lines.at(-1),
       ])
     ).toEqual([[1, count, "call(1);", "changed(2);", `changed(${count});`]]);
-    expect(owner.hunks[0]!.new).toEqual(ownHunk); // Nothing is appended to the patch itself.
-    expect(elapsed).toBeLessThan(1_500);
+    expect(owner.hunks[0].new).toEqual(ownHunk); // Nothing is appended to the patch itself.
+    expect(elapsed).toBeLessThan(1500);
   });
 
   test("thousands of commits to one file cost no more than their own lines", () => {
@@ -851,33 +901,39 @@ describe("the lines a patch alone shows", () => {
       { start: 1, lines: ["call(0);"] },
       { start: 2 * count - 1, lines: [`call(${count - 1});`] },
     ]);
-    expect(elapsed).toBeLessThan(1_000); // Copying what is known for every commit takes several seconds.
+    expect(elapsed).toBeLessThan(1000); // Copying what is known for every commit takes several seconds.
     expect(shownLines(owner)).toBe(runs); // Every search, hover and preview asks for it again.
   });
 
   test("changes all over a long file keep every surviving line at its number", () => {
     // Far more separate pieces than are kept in one block, changed across their borders.
     let seed = 11;
-    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const random = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
     let next = 0;
-    let file: (string | null)[] = Array.from({ length: 6_000 }, () => null); // null: a line no commit has shown.
+    let file: (string | null)[] = Array.from({ length: 6000 }, () => null); // null: a line no commit has shown.
     let patch = "";
     for (let commit = 0; commit < 60; commit++) {
       const result: (string | null)[] = [];
       const hunks: string[] = [];
       for (let at = 0; at < file.length;) {
         const keep = Math.min(file.length - at, 1 + random(90));
-        for (const line of file.slice(at, at + keep)) result.push(line);
+        for (const line of file.slice(at, at + keep)) {
+          result.push(line);
+        }
         at += keep;
         const old = file
           .slice(at, at + random(commit % 10 === 9 ? 70 : 4))
           .map((line) => line ?? "unseen");
         const added = Array.from({ length: random(4) }, () => `new ${next++}`);
-        if (!old.length && !added.length) continue;
+        if (!old.length && !added.length) {
+          continue;
+        }
         hunks.push(
           `@@ -${old.length ? at + 1 : at},${old.length} +${added.length ? result.length + 1 : result.length},${added.length} @@\n${old.map((line) => `-${line}\n`).join("")}${added.map((line) => `+${line}\n`).join("")}`
         );
-        for (const line of added) result.push(line);
+        for (const line of added) {
+          result.push(line);
+        }
         at += old.length;
       }
       patch += `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n${hunks.join("")}`;
@@ -899,18 +955,19 @@ describe("the lines a patch alone shows", () => {
 
   test("random series of edits never show a line that is not there", () => {
     let seed = 7;
-    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const random = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
     for (let series = 0; series < 12; series++) {
       let lines = numbered(30).trimEnd().split("\n");
       const versions = [`${lines.join("\n")}\n`];
       for (let step = 0; step < 4; step++) {
         lines = [...lines];
-        for (let edit = 0; edit < 2; edit++)
+        for (let edit = 0; edit < 2; edit++) {
           lines.splice(
             random(lines.length - 4),
             random(3),
             ...Array.from({ length: random(3) }, () => `new ${random(1e6)}`)
           );
+        }
         lines.push(`step ${step}`);
         versions.push(`${lines.join("\n")}\n`);
       }
@@ -1023,7 +1080,9 @@ describe("readPatchBackedFile", () => {
   test("a whitespace-insensitive patch is still read when its result is on disk", async () => {
     const { source, root, patch } = repoWithPatch(
       { "a.ts": "if (x) {\nrun();\n}\nend\n" },
-      (dir) => write(dir, { "a.ts": "if (x) {\n  run();\n}\nfinish\n" }),
+      (dir) => {
+        write(dir, { "a.ts": "if (x) {\n  run();\n}\nfinish\n" });
+      },
       ["-w"]
     );
     const reviewed = {
@@ -1048,7 +1107,9 @@ describe("readPatchBackedFile", () => {
     const after = "if (x) {\n  run();\n}\nfinish\n";
     const { root, patch } = repoWithPatch(
       { "a.ts": "if (x) {\nrun();\n}\nend\n" },
-      (dir) => write(dir, { "a.ts": after }),
+      (dir) => {
+        write(dir, { "a.ts": after });
+      },
       ["-w"]
     );
     const read = async () =>
@@ -1067,7 +1128,9 @@ describe("readPatchBackedFile", () => {
   test("a patch edited by hand is not shown as the version the repository already holds", async () => {
     const { source, patch } = repoWithPatch(
       { "a.ts": "context\nbefore\nend\n" },
-      (dir) => write(dir, { "a.ts": "context\nafter\nend\n" })
+      (dir) => {
+        write(dir, { "a.ts": "context\nafter\nend\n" });
+      }
     );
     const nothing = { oldContent: null, newContent: null };
     expect(
@@ -1084,9 +1147,9 @@ describe("readPatchBackedFile", () => {
       );
     }
     // Nor with one of its changes taken out: the repository's version still has it.
-    const two = repoWithPatch({ "a.ts": numbered(40) }, (dir) =>
-      write(dir, { "a.ts": numbered(40, { 3: "three", 30: "thirty" }) })
-    );
+    const two = repoWithPatch({ "a.ts": numbered(40) }, (dir) => {
+      write(dir, { "a.ts": numbered(40, { 3: "three", 30: "thirty" }) });
+    });
     const withoutFirst = two.patch.replace(/@@ -1,6[\s\S]*?(?=@@ -27)/, "");
     expect(withoutFirst).not.toBe(two.patch);
     expect(
@@ -1122,8 +1185,9 @@ describe("readPatchBackedFile", () => {
       "copy from source.ts",
       "copy from original.ts",
       "new mode 100755",
-    ])
+    ]) {
       expect(patch).toContain(line);
+    }
     for (const dir of [root, source]) {
       expect((await resolvePatchBacking(git, patch, dir)).kind).toBe(
         "checkout"
@@ -1135,11 +1199,12 @@ describe("readPatchBackedFile", () => {
         "copy.ts",
         "copied.ts",
         "tool.ts",
-      ])
+      ]) {
         expect({ path, file: await read(path) }).toEqual({
           path,
           file: nothing,
         });
+      }
       expect(await read("source.ts")).toEqual({
         oldContent: numbered(20),
         newContent: numbered(20, { 5: "five" }),
@@ -1206,12 +1271,13 @@ describe("readPatchBackedFile", () => {
         backing: (await resolvePatchBacking(git, patch, source)).kind,
       }).toEqual({ name, backing: "checkout" });
       const calls = await counting(async (counted) => {
-        for (const path of ["new.ts", "old.ts"])
+        for (const path of ["new.ts", "old.ts"]) {
           expect({
             name,
             path,
             file: await readPatchBackedFile(counted, source, patch, path),
           }).toEqual({ name, path, file: nothing });
+        }
       });
       expect({ name, calls }).toEqual({ name, calls: 0 }); // Not even asked about.
     }
@@ -1235,7 +1301,9 @@ describe("readPatchBackedFile", () => {
   test("a later message that reads like a binary change does not hide the repository or the file before it", async () => {
     const { source } = repoWithPatch(
       { "a.ts": numbered(9), "old.ts": "reviewed\n" },
-      (dir) => write(dir, { "old.ts": "edited\n" })
+      (dir) => {
+        write(dir, { "old.ts": "edited\n" });
+      }
     );
     run(source, "commit", "-qm", "edit");
     write(source, { "a.ts": numbered(9, { 4: "changed" }) });
@@ -1285,9 +1353,9 @@ describe("readPatchBackedFile", () => {
   });
 
   test("a symlink that becomes a file is read as that file, beside a copy made in the same commit", async () => {
-    const { source } = repoWithPatch({ "a.txt": numbered(30) }, (dir) =>
-      symlinkSync("a.txt", join(dir, "b"))
-    );
+    const { source } = repoWithPatch({ "a.txt": numbered(30) }, (dir) => {
+      symlinkSync("a.txt", join(dir, "b"));
+    });
     run(source, "commit", "-qam", "link");
     const root = join(tempDir(), "clone");
     run(source, "clone", "-q", "--no-local", source, root);
@@ -1312,12 +1380,12 @@ describe("readPatchBackedFile", () => {
 
   test("a file over the 5 MiB limit is not read, though the patch spells it out", async () => {
     const limit = 5 * 1024 * 1024;
-    const { root, patch } = repoWithPatch({ "a.ts": "a\n" }, (dir) =>
+    const { root, patch } = repoWithPatch({ "a.ts": "a\n" }, (dir) => {
       write(dir, {
-        "at.ts": "x".repeat(limit - 1) + "\n",
-        "over.ts": "y".repeat(limit) + "\n",
-      })
-    );
+        "at.ts": `${"x".repeat(limit - 1)}\n`,
+        "over.ts": `${"y".repeat(limit)}\n`,
+      });
+    });
     expect(
       (await readPatchBackedFile(git, root, patch, "at.ts")).newContent?.length
     ).toBe(limit);
@@ -1381,7 +1449,7 @@ describe("applying a file's hunks", () => {
       "--- x\r\n+++ Y\r\n-z\r\n",
     ],
   ];
-  for (const context of [3, 0])
+  for (const context of [3, 0]) {
     for (const [name, before, after] of cases) {
       test(`${name} (-U${context})`, () => {
         const dir = tempDir();
@@ -1401,6 +1469,7 @@ describe("applying a file's hunks", () => {
         ).toBe(after);
       });
     }
+  }
 
   test("refuses positions the file does not have, before copying anything", () => {
     const refused: Record<string, string> = {

@@ -20,10 +20,12 @@ const environment = createTestEnvironment(
   "plannotator-opencode-agent-routing-"
 );
 const fixturePath = fileURLToPath(
-  new URL("./fixtures/test-annotate-cli.ts", import.meta.url)
+  new URL("fixtures/test-annotate-cli.ts", import.meta.url)
 );
 
-afterEach(() => environment.restore());
+afterEach(() => {
+  environment.restore();
+});
 
 function prepare(outcome: Record<string, unknown>): string {
   environment.reset();
@@ -82,7 +84,7 @@ function deliveredBody(
 ): Record<string, unknown> {
   expect(client.session.prompt).toHaveBeenCalledTimes(1);
   return (
-    client.session.prompt.mock.calls[0]![0] as { body: Record<string, unknown> }
+    client.session.prompt.mock.calls[0][0] as { body: Record<string, unknown> }
   ).body;
 }
 
@@ -109,7 +111,7 @@ describe("/plannotator-last over the CLI bridge (OpenCode 1)", () => {
     expect(deliveredBody(client).agent).toBe("agent-engineer");
     // The agent stays plugin-side: the binary's payload is unchanged.
     const stdin = JSON.parse(
-      JSON.parse(readFileSync(recordFile, "utf8")).stdin
+      JSON.parse(readFileSync(recordFile, "utf-8")).stdin
     );
     expect(
       stdin.recentMessages.map((m: Record<string, unknown>) =>
@@ -172,7 +174,7 @@ describe("/plannotator-annotate over the CLI bridge (OpenCode 1)", () => {
 
     await handleCliCommand({
       command: "plannotator-annotate",
-      client: client as never,
+      client,
       sessionId: "session-1",
       rawArgs: "notes.md",
     });

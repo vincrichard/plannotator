@@ -116,8 +116,10 @@ export function isSourceFileEol(value: unknown): value is SourceFileEol {
 export function hasSourceSaveConflictSnapshot(
   response: SourceSaveResponse
 ): response is SourceSaveConflictResponse {
-  if (!("code" in response) || response.code !== "conflict") return false;
-  const conflict = response as SourceSaveConflictResponse;
+  if (!("code" in response) || response.code !== "conflict") {
+    return false;
+  }
+  const conflict = response;
   return (
     typeof conflict.currentText === "string" &&
     typeof conflict.currentHash === "string" &&
@@ -137,14 +139,20 @@ export function getSourceSaveLanguage(
   filePath: string
 ): SourceSaveLanguage | null {
   const lower = filePath.toLowerCase();
-  if (lower.endsWith(".mdx")) return "mdx";
-  if (lower.endsWith(".md")) return "markdown";
-  if (lower.endsWith(".txt")) return "text";
+  if (lower.endsWith(".mdx")) {
+    return "mdx";
+  }
+  if (lower.endsWith(".md")) {
+    return "markdown";
+  }
+  if (lower.endsWith(".txt")) {
+    return "text";
+  }
   return null;
 }
 
 export function basenameFromPath(filePath: string): string {
-  const normalized = filePath.replace(/\\/g, "/");
+  const normalized = filePath.replaceAll("\\", "/");
   return normalized.split("/").pop() || filePath;
 }
 
@@ -160,7 +168,9 @@ export function enabledSourceSave(
   snapshot: SourceFileSnapshot
 ): SourceSaveCapability {
   const language = getSourceSaveLanguage(filePath);
-  if (!language) return disabledSourceSave("unsupported-extension");
+  if (!language) {
+    return disabledSourceSave("unsupported-extension");
+  }
   return {
     enabled: true,
     kind: "local-text-file",

@@ -16,8 +16,9 @@ const READ_PERMISSIONS = [
 ];
 type JsonObject = Record<string, unknown>;
 function object(value: unknown): JsonObject {
-  if (!value || typeof value !== "object" || Array.isArray(value))
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("OpenCode returned an invalid API response");
+  }
   return value as JsonObject;
 }
 
@@ -38,18 +39,19 @@ export const opencodeAnswer: ForkAnswer = async (
     requestSignal: AbortSignal | null = signal
   ): Promise<JsonObject> => {
     const timeout = new AbortController();
-    const timer = setTimeout(
-      () =>
-        timeout.abort(
-          new Error("OpenCode API request timed out after 2 minutes")
-        ),
-      STARTUP_TIMEOUT_MS
-    );
+    const timer = setTimeout(() => {
+      timeout.abort(
+        new Error("OpenCode API request timed out after 2 minutes")
+      );
+    }, STARTUP_TIMEOUT_MS);
     const combined = requestSignal
       ? AbortSignal.any([requestSignal, timeout.signal])
       : timeout.signal;
     try {
-      if (body && Buffer.byteLength(JSON.stringify(body), "utf8") > 96 * 1024) {
+      if (
+        body &&
+        Buffer.byteLength(JSON.stringify(body), "utf-8") > 96 * 1024
+      ) {
         throw new Error(
           "Question or context is too large for the OpenCode CLI. Select fewer lines or shorten the request."
         );
@@ -68,18 +70,22 @@ export const opencodeAnswer: ForkAnswer = async (
           maxBuffer: 4 * 1024 * 1024,
         }
       );
-      if (!stdout.trim()) return {};
+      if (!stdout.trim()) {
+        return {};
+      }
       const result = object(JSON.parse(stdout));
-      if (typeof result._tag === "string")
-        throw new Error(
+      if (typeof result._tag === "string") {
+        throw new TypeError(
           typeof result.message === "string" ? result.message : result._tag
         );
+      }
       return result;
     } catch (error) {
       combined.throwIfAborted();
       const stderr = (error as { stderr?: string }).stderr?.trim();
       throw new Error(
-        `OpenCode request failed: ${stderr || (error instanceof Error ? error.message : String(error))}`
+        `OpenCode request failed: ${stderr || (error instanceof Error ? error.message : String(error))}`,
+        { cause: error }
       );
     } finally {
       clearTimeout(timer);
@@ -115,8 +121,9 @@ export const opencodeAnswer: ForkAnswer = async (
       ? `cursor=${encodeURIComponent(cursor)}&limit=100`
       : "order=desc&limit=100";
     const page = await api("get", `${path}/message?${query}`);
-    if (!Array.isArray(page.data))
-      throw new Error("OpenCode returned invalid session messages");
+    if (!Array.isArray(page.data)) {
+      throw new TypeError("OpenCode returned invalid session messages");
+    }
     return { data: page.data.map(object), next: object(page.cursor).next };
   };
   const baseline = (await messages()).data[0]?.id;
@@ -151,16 +158,22 @@ export const opencodeAnswer: ForkAnswer = async (
             found = true;
             break;
           }
-          if (message.id === baseline) break;
+          if (message.id === baseline) {
+            break;
+          }
           current.push(message);
         }
-        if (found || page.data.some((message) => message.id === baseline))
+        if (found || page.data.some((message) => message.id === baseline)) {
           break;
+        }
         cursor =
           typeof page.next === "string" && page.next ? page.next : undefined;
-        if (cursor && cursors.has(cursor))
+        if (cursor && cursors.has(cursor)) {
           throw new Error("OpenCode returned a repeated message cursor");
-        if (cursor) cursors.add(cursor);
+        }
+        if (cursor) {
+          cursors.add(cursor);
+        }
       } while (cursor);
       signal.throwIfAborted();
       if (found) {
@@ -169,10 +182,11 @@ export const opencodeAnswer: ForkAnswer = async (
           previous = fingerprint;
           onActivity?.();
         }
-        if (current.some((message) => message.type === "user"))
+        if (current.some((message) => message.type === "user")) {
           throw new Error(
             "OpenCode fork received another question while answering"
           );
+        }
         const idle = current.find((message) => message.type === "idle");
         if (idle) {
           if (idle.outcome !== "succeeded") {
@@ -201,8 +215,9 @@ export const opencodeAnswer: ForkAnswer = async (
             )
             .map((part) => part.text)
             .join("\n");
-          if (!text.trim())
+          if (!text.trim()) {
             throw new Error("OpenCode completed without a final answer");
+          }
           completed = true;
           return text;
         }

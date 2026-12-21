@@ -11,9 +11,11 @@ import {
   findSkillReferenceTokens,
   findSkillTrigger,
   insertSkillReference,
-  type SkillCatalogEntry,
-  type SkillReferenceToken,
-  type SkillTriggerContext,
+} from "../utils/skill-references";
+import type {
+  SkillCatalogEntry,
+  SkillReferenceToken,
+  SkillTriggerContext,
 } from "../utils/skill-references";
 
 export interface SkillReferenceMenuState {
@@ -83,10 +85,14 @@ export function useSkillReferenceAutocomplete(options: {
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     let cancelled = false;
     fetchSkillCatalog().then((skills) => {
-      if (!cancelled) setCatalog(skills);
+      if (!cancelled) {
+        setCatalog(skills);
+      }
     });
     return () => {
       cancelled = true;
@@ -94,7 +100,9 @@ export function useSkillReferenceAutocomplete(options: {
   }, [enabled]);
 
   const trigger: SkillTriggerContext | null = useMemo(() => {
-    if (!enabled || catalog.length === 0 || caret === null) return null;
+    if (!enabled || catalog.length === 0 || caret === null) {
+      return null;
+    }
     return findSkillTrigger(text, caret);
   }, [enabled, catalog, text, caret]);
 
@@ -140,9 +148,13 @@ export function useSkillReferenceAutocomplete(options: {
   const select = useCallback(
     (index: number) => {
       const el = textareaRef.current;
-      if (!trigger || !el) return;
+      if (!trigger || !el) {
+        return;
+      }
       const item = items[index];
-      if (!item) return;
+      if (!item) {
+        return;
+      }
       const result = insertSkillReference(
         text,
         el.selectionStart,
@@ -161,7 +173,9 @@ export function useSkillReferenceAutocomplete(options: {
       setDismissedStart(trigger.start);
       // Restore focus + caret after React commits the new value.
       setTimeout(() => {
-        if (!el.isConnected) return;
+        if (!el.isConnected) {
+          return;
+        }
         el.focus();
         el.setSelectionRange(result.caret, result.caret);
       }, 0);
@@ -171,18 +185,24 @@ export function useSkillReferenceAutocomplete(options: {
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
-      if (!open) return false;
+      if (!open) {
+        return false;
+      }
       // IME composition: for Pinyin, Telex, 2-set Korean and friends the
       // composition buffer is ASCII, so the menu can be open exactly when
       // Enter means "commit this candidate" and the arrows drive the
       // candidate list. Never consume keys mid-composition. With bare
       // triggers opening the menu, this guard is MORE load-bearing than
       // before: the menu is open during more compositions.
-      if (e.nativeEvent.isComposing) return false;
-      if (e.metaKey || e.ctrlKey || e.altKey) return false;
+      if (e.nativeEvent.isComposing) {
+        return false;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) {
+        return false;
+      }
       switch (e.key) {
         case "ArrowDown":
-        case "ArrowUp":
+        case "ArrowUp": {
           // BARE trigger, zero query, nothing active: the arrows were aimed
           // at the textarea (proven regression: "first line\ncost: $" +
           // ArrowUp must move the caret up, not arm the menu's last row so
@@ -206,28 +226,35 @@ export function useSkillReferenceAutocomplete(options: {
             );
           }
           return true;
+        }
         case "Enter":
-        case "Tab":
+        case "Tab": {
           // NO row active means these keys were NOT aimed at the menu:
           // Enter stays a newline, Tab still leaves the field. This is the
           // proven regression ("This costs $" + Enter); never consume here.
-          if (boundedActive === null) return false;
+          if (boundedActive === null) {
+            return false;
+          }
           e.preventDefault();
           select(boundedActive);
           return true;
-        case "Escape":
+        }
+        case "Escape": {
           // Only consume Escape when the user engaged with the menu (typed a
           // query or activated a row). A bare-trigger menu the user ignored
           // must not cost an extra Escape on the way to closing the composer.
-          if (boundedActive === null && trigger.query.length === 0)
+          if (boundedActive === null && trigger.query.length === 0) {
             return false;
+          }
           e.preventDefault();
           e.stopPropagation();
           setActiveIndex(null);
           setDismissedStart(trigger.start);
           return true;
-        default:
+        }
+        default: {
           return false;
+        }
       }
     },
     [boundedActive, items.length, open, select, trigger]

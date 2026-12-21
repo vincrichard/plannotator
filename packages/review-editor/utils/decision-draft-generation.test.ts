@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 import { callArguments } from "../../../tests/helpers/source-text";
 
-const APP = readFileSync(join(import.meta.dir, "..", "app.tsx"), "utf8");
+const APP = readFileSync(join(import.meta.dir, "..", "app.tsx"), "utf-8");
 
 test("every /api/feedback post carries draftGeneration", () => {
   const calls = callArguments(APP, "fetch").filter((args) =>
@@ -22,6 +22,7 @@ test("every /api/feedback post carries draftGeneration", () => {
   );
   // Sanity: the regex finds the agent-path and platform-path posts.
   expect(calls.length).toBeGreaterThanOrEqual(3);
-  for (const body of calls)
+  for (const body of calls) {
     expect(body).toContain("draftGeneration:getDraftGeneration()");
+  }
 });

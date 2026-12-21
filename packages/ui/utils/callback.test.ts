@@ -23,8 +23,8 @@ describe("getCallbackConfig", () => {
       )
     );
     expect(result).not.toBeNull();
-    expect(result!.callbackUrl).toBe("https://localhost:9456/plannotator-cb");
-    expect(result!.token).toBe("tok-123");
+    expect(result.callbackUrl).toBe("https://localhost:9456/plannotator-cb");
+    expect(result.token).toBe("tok-123");
   });
 
   test("returns config with params after # fragment", () => {
@@ -34,8 +34,8 @@ describe("getCallbackConfig", () => {
       )
     );
     expect(result).not.toBeNull();
-    expect(result!.callbackUrl).toBe("https://localhost:9456/plannotator-cb");
-    expect(result!.token).toBe("tok-456");
+    expect(result.callbackUrl).toBe("https://localhost:9456/plannotator-cb");
+    expect(result.token).toBe("tok-456");
   });
 
   test("returns null when only cb is present", () => {
@@ -59,7 +59,7 @@ describe("getCallbackConfig", () => {
     const result = getCallbackConfig(
       loc(`https://share.plannotator.ai/?cb=${encoded}&ct=tok-abc#hash`)
     );
-    expect(result!.callbackUrl).toBe("https://bot.internal/plannotator-cb");
+    expect(result.callbackUrl).toBe("https://bot.internal/plannotator-cb");
   });
 
   test("returns null when params are empty strings", () => {
@@ -85,8 +85,8 @@ describe("getCallbackConfig", () => {
         `https://share.plannotator.ai/?cb=${encodeURIComponent(k8sUrl)}&ct=k8s-tok-xyz`
       )
     );
-    expect(result!.callbackUrl).toBe(k8sUrl);
-    expect(result!.token).toBe("k8s-tok-xyz");
+    expect(result.callbackUrl).toBe(k8sUrl);
+    expect(result.token).toBe("k8s-tok-xyz");
   });
 
   test("rejects non-http/https schemes", () => {
@@ -115,8 +115,8 @@ describe("getCallbackConfig", () => {
       )
     );
     expect(result).not.toBeNull();
-    expect(result!.callbackUrl).toBe(presignedUrl);
-    expect(result!.token).toBe("tok-presigned");
+    expect(result.callbackUrl).toBe(presignedUrl);
+    expect(result.token).toBe("tok-presigned");
   });
 
   test("rejects malformed URL", () => {
@@ -217,7 +217,7 @@ describe("executeCallback", () => {
       return new Response("{}", { status: 200 });
     }) as any;
     await executeCallback(CallbackAction.Approve, mockConfig, mockAnnotatedUrl);
-    const body = JSON.parse(capturedBody!);
+    const body = JSON.parse(capturedBody);
     expect(body.action).toBe("approve");
     expect(body.token).toBe("tok-test");
     expect(body.annotated_url).toBe(mockAnnotatedUrl);
@@ -234,7 +234,7 @@ describe("executeCallback", () => {
       mockConfig,
       mockAnnotatedUrl
     );
-    const body = JSON.parse(capturedBody!);
+    const body = JSON.parse(capturedBody);
     expect(body.action).toBe("feedback");
     expect(body.token).toBe("tok-test");
     expect(body.annotated_url).toBe(mockAnnotatedUrl);

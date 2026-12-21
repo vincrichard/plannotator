@@ -23,15 +23,21 @@ const PATCH =
   "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n";
 
 defineRequestHostScenarios("bun", async (kind, { docPath, htmlContent }) => {
-  if (kind === "plan")
-    return startPlannotatorServer({
+  if (kind === "plan") {
+    return await startPlannotatorServer({
       plan: "# Plan\n\n[notes](notes.md)",
       origin: "claude-code",
       htmlContent,
     });
-  if (kind === "review")
-    return startReviewServer({ rawPatch: PATCH, gitRef: "HEAD", htmlContent });
-  return startAnnotateServer({
+  }
+  if (kind === "review") {
+    return await startReviewServer({
+      rawPatch: PATCH,
+      gitRef: "HEAD",
+      htmlContent,
+    });
+  }
+  return await startAnnotateServer({
     markdown: "# Notes\n\nsecret body\n",
     filePath: docPath,
     htmlContent,
@@ -76,7 +82,7 @@ describe("bun goal-setup server and tailnet names", () => {
       origin: "claude-code",
     });
     try {
-      const port = new URL(server.url).port;
+      const { port } = new URL(server.url);
       expect(
         (
           await rawRequest(`${server.url}/api/plan`, {
@@ -105,7 +111,7 @@ describe("bun goal-setup server and tailnet names", () => {
       tailnetPublished: true,
     });
     try {
-      const port = new URL(server.url).port;
+      const { port } = new URL(server.url);
       const served = `devbox.tailnet-1234.ts.net:${port}`;
       expect(
         (await rawRequest(`${server.url}/`, { headers: { host: served } }))

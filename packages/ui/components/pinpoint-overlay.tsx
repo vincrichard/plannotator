@@ -70,7 +70,9 @@ export const PinpointOverlay: React.FC<PinpointOverlayProps> = ({
     };
   }, [target, containerRef, scrollViewport]);
 
-  if (!position || !target) return null;
+  if (!position || !target) {
+    return null;
+  }
 
   return (
     <>

@@ -11,11 +11,8 @@ import { describe, test, expect } from "bun:test";
 
 import { EditorView } from "@codemirror/view";
 
-import {
-  MarkdownDiff,
-  type MarkdownDiffHandle,
-  type MarkdownDiffProps,
-} from "./markdown-diff";
+import { MarkdownDiff } from "./markdown-diff";
+import type { MarkdownDiffHandle, MarkdownDiffProps } from "./markdown-diff";
 import { wikiLinks } from "./markdown-editor";
 
 describe("MarkdownDiff module: public re-export surface", () => {

@@ -56,8 +56,7 @@ function buildLlmsTxt(): string {
   return header + intro + docsSection;
 }
 
-export const GET: APIRoute = () => {
-  return new Response(buildLlmsTxt(), {
+export const GET: APIRoute = () =>
+  new Response(buildLlmsTxt(), {
     headers: { "Content-Type": "text/plain; charset=utf-8" },
   });
-};

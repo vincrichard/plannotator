@@ -52,7 +52,10 @@ export interface ParsedAnnotateArgs {
   static: boolean;
 }
 
-type Segment = { type: "ws" | "tok"; text: string };
+interface Segment {
+  type: "ws" | "tok";
+  text: string;
+}
 
 const FLAG_MAP = {
   "--gate": "gate",
@@ -107,16 +110,22 @@ export function parseAnnotateArgs(
   for (let i = 0; i < s.length;) {
     const isWs = /\s/.test(s[i]);
     const start = i;
-    while (i < s.length && /\s/.test(s[i]) === isWs) i++;
+    while (i < s.length && /\s/.test(s[i]) === isWs) {
+      i++;
+    }
     segments.push({ type: isWs ? "ws" : "tok", text: s.slice(start, i) });
   }
 
   const keep = segments.map(() => true);
   for (let j = 0; j < segments.length; j++) {
     const seg = segments[j];
-    if (seg.type !== "tok") continue;
+    if (seg.type !== "tok") {
+      continue;
+    }
     const key = flagMap[seg.text];
-    if (!key) continue;
+    if (!key) {
+      continue;
+    }
 
     flags[key] = true;
     keep[j] = false;
@@ -143,7 +152,9 @@ export function parseAnnotateArgs(
       .trim()
   );
 
-  if (flags.hook) flags.gate = true;
+  if (flags.hook) {
+    flags.gate = true;
+  }
 
   return { filePath: stripAtPrefix(rawFilePath), rawFilePath, ...flags };
 }
@@ -193,7 +204,9 @@ function scanAnnotateWords(text: string): {
     if (quote) {
       if (char === quote && isSpace(text[i + 1])) {
         quote = undefined;
-        if (current) words.push(current);
+        if (current) {
+          words.push(current);
+        }
         current = "";
       } else {
         current += char;
@@ -205,12 +218,16 @@ function scanAnnotateWords(text: string): {
       continue;
     }
     if (/\s/.test(char)) {
-      if (current) words.push(current);
+      if (current) {
+        words.push(current);
+      }
       current = "";
       continue;
     }
     current += char;
   }
-  if (current) words.push(current);
+  if (current) {
+    words.push(current);
+  }
   return { words, unterminated: quote !== undefined };
 }

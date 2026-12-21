@@ -1,5 +1,6 @@
 import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-area";
-import { motion, MotionConfig, type Variants } from "motion/react";
+import { motion, MotionConfig } from "motion/react";
+import type { Variants } from "motion/react";
 import React, {
   useCallback,
   useEffect,
@@ -94,7 +95,9 @@ const severityRowClass: Record<TourKeyTakeaway["severity"], string> = {
 };
 
 function TakeawaysTable({ takeaways }: { takeaways: TourKeyTakeaway[] }) {
-  if (takeaways.length === 0) return null;
+  if (takeaways.length === 0) {
+    return null;
+  }
   return (
     <motion.div
       className="border-border/20 dark:border-border/40 mb-6 overflow-hidden rounded-lg border text-[13px]"
@@ -144,11 +147,15 @@ function getPageAnimClass(
   slideDir: "fwd" | "bwd"
 ): string {
   if (exitingPage === thisPage) {
-    if (thisPage === "intro") return "tour-intro-exit";
+    if (thisPage === "intro") {
+      return "tour-intro-exit";
+    }
     return slideDir === "fwd" ? "tour-page-exit-fwd" : "tour-page-exit-bwd";
   }
   if (currentPage === thisPage && exitingPage !== null) {
-    if (thisPage === "stops" && exitingPage === "intro") return "";
+    if (thisPage === "stops" && exitingPage === "intro") {
+      return "";
+    }
     return slideDir === "fwd" ? "tour-page-enter-fwd" : "tour-page-enter-bwd";
   }
   return "";
@@ -190,7 +197,9 @@ export const TourDialog: React.FC<TourDialogProps> = ({ jobId, onClose }) => {
 
   // Escape to close
   useEffect(() => {
-    if (!renderedJobId || closing) return;
+    if (!renderedJobId || closing) {
+      return;
+    }
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -198,19 +207,25 @@ export const TourDialog: React.FC<TourDialogProps> = ({ jobId, onClose }) => {
       }
     };
     window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
+    return () => {
+      window.removeEventListener("keydown", handler, true);
+    };
   }, [renderedJobId, closing, requestClose]);
 
   const handleExitEnd = useCallback(
     (e: React.AnimationEvent<HTMLDivElement>) => {
-      if (e.target !== e.currentTarget) return;
+      if (e.target !== e.currentTarget) {
+        return;
+      }
       setRenderedJobId(null);
       setClosing(false);
     },
     []
   );
 
-  if (!renderedJobId) return null;
+  if (!renderedJobId) {
+    return null;
+  }
 
   return (
     <MotionConfig reducedMotion="user">
@@ -226,7 +241,9 @@ export const TourDialog: React.FC<TourDialogProps> = ({ jobId, onClose }) => {
         {/* Dialog card */}
         <div
           className={`bg-background border-border/15 relative z-10 flex h-full max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border shadow-2xl ${closing ? "tour-dialog-content-closing" : "tour-dialog-content"}`}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+          }}
           onAnimationEnd={closing ? handleExitEnd : undefined}
         >
           <TourDialogContent jobId={renderedJobId} onClose={requestClose} />
@@ -259,7 +276,9 @@ function TourDialogContent({
   // Clicking the currently-open stop closes it.
   const toggleStop = useCallback((i: number) => {
     setOpenStops((prev) => {
-      if (prev.has(i)) return new Set();
+      if (prev.has(i)) {
+        return new Set();
+      }
       return new Set([i]);
     });
   }, []);
@@ -270,7 +289,9 @@ function TourDialogContent({
 
   const navigate = useCallback(
     (next: TourPage) => {
-      if (exitingPage || next === page) return;
+      if (exitingPage || next === page) {
+        return;
+      }
       // Reduced motion suppresses the page animations, so onAnimationEnd
       // never fires to clear exitingPage — swap immediately instead.
       if (prefersReducedMotion()) {
@@ -300,16 +321,21 @@ function TourDialogContent({
 
   const handleScrollToStop = useCallback((index: number) => {
     const el = stopsRef.current[index];
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }, []);
 
   // Mark each page as "seen" after first mount. Gated on `tour` so it doesn't
   // flip the refs during the loading render (which would strip the first-time
   // animation classes before the page ever rendered).
   useEffect(() => {
-    if (!tour) return;
-    if (page === "stops" || exitingPage === "stops")
+    if (!tour) {
+      return;
+    }
+    if (page === "stops" || exitingPage === "stops") {
       stopsSeenRef.current = true;
+    }
   }, [page, exitingPage, tour]);
 
   // First-visit auto-open: when the user lands on the walkthrough page for the
@@ -317,9 +343,15 @@ function TourDialogContent({
   // pop the first accordion. The card itself plays its motion accordion
   // animation in response, so this slots into the natural reveal beat.
   useEffect(() => {
-    if (!tour) return;
-    if (page !== "stops") return;
-    if (walkthroughAutoOpenTriggered.current) return;
+    if (!tour) {
+      return;
+    }
+    if (page !== "stops") {
+      return;
+    }
+    if (walkthroughAutoOpenTriggered.current) {
+      return;
+    }
     walkthroughAutoOpenTriggered.current = true;
 
     const stopRevealMs = 280; // .tour-stop-reveal duration
@@ -328,11 +360,12 @@ function TourDialogContent({
       stopRevealMs + (tour.stops.length - 1) * stopStaggerMs;
     const breath = 500;
 
-    const t = setTimeout(
-      () => setOpenStops(new Set([0])),
-      lastStopFinishesAt + breath
-    );
-    return () => clearTimeout(t);
+    const t = setTimeout(() => {
+      setOpenStops(new Set([0]));
+    }, lastStopFinishesAt + breath);
+    return () => {
+      clearTimeout(t);
+    };
   }, [page, tour]);
 
   // All hooks must run before the early returns below (rules of hooks).
@@ -424,7 +457,9 @@ function TourDialogContent({
         {PAGE_ORDER.map((p) => (
           <button
             key={p}
-            onClick={() => navigate(p)}
+            onClick={() => {
+              navigate(p);
+            }}
             disabled={isActive(p)}
             className={`rounded-md px-3 py-1.5 text-[11px] font-medium transition-colors ${
               isActive(p)
@@ -451,7 +486,9 @@ function TourDialogContent({
             onAnimationEnd={
               exitingPage === "intro"
                 ? (e: React.AnimationEvent) => {
-                    if (e.target === e.currentTarget) handleSlideEnd("intro");
+                    if (e.target === e.currentTarget) {
+                      handleSlideEnd("intro");
+                    }
                   }
                 : undefined
             }
@@ -524,7 +561,9 @@ function TourDialogContent({
                 <div className="mx-auto w-full max-w-4xl flex-shrink-0 px-8 pt-1 pb-5">
                   <motion.button
                     variants={startButtonVariants}
-                    onClick={() => navigate("stops")}
+                    onClick={() => {
+                      navigate("stops");
+                    }}
                     className="group bg-primary/85 text-primary-foreground hover:bg-primary flex w-full items-center justify-center gap-2 rounded-lg px-6 py-3.5 text-sm font-medium shadow-sm transition-[background-color,box-shadow,transform] duration-150 ease-out hover:shadow-md active:scale-[0.98]"
                   >
                     Start Tour
@@ -558,7 +597,9 @@ function TourDialogContent({
               onAnimationEnd={
                 exitingPage === "stops"
                   ? (e: React.AnimationEvent) => {
-                      if (e.target === e.currentTarget) handleSlideEnd("stops");
+                      if (e.target === e.currentTarget) {
+                        handleSlideEnd("stops");
+                      }
                     }
                   : undefined
               }
@@ -585,7 +626,9 @@ function TourDialogContent({
                           total={tour.stops.length}
                           onAnchorClick={handleAnchorClick}
                           open={openStops.has(i)}
-                          onToggle={() => toggleStop(i)}
+                          onToggle={() => {
+                            toggleStop(i);
+                          }}
                           dimmed={openStops.size > 0 && !openStops.has(i)}
                         />
                       </div>
@@ -595,11 +638,13 @@ function TourDialogContent({
                   <div className="border-border/15 dark:border-border/35 text-muted-foreground/50 mt-8 flex items-center justify-between border-t pt-4 text-[10px]">
                     <span>
                       {tour.stops.length} stop
-                      {tour.stops.length !== 1 ? "s" : ""}
+                      {tour.stops.length === 1 ? "" : "s"}
                     </span>
                     {checklistCount > 0 && (
                       <button
-                        onClick={() => navigate("checklist")}
+                        onClick={() => {
+                          navigate("checklist");
+                        }}
                         className="text-muted-foreground/50 hover:text-primary/60 transition-colors"
                       >
                         Checklist →
@@ -619,8 +664,9 @@ function TourDialogContent({
               onAnimationEnd={
                 exitingPage === "checklist"
                   ? (e: React.AnimationEvent) => {
-                      if (e.target === e.currentTarget)
+                      if (e.target === e.currentTarget) {
                         handleSlideEnd("checklist");
+                      }
                     }
                   : undefined
               }
@@ -635,7 +681,9 @@ function TourDialogContent({
                       onToggle={toggleChecked}
                       onScrollToStop={(i) => {
                         navigate("stops");
-                        setTimeout(() => handleScrollToStop(i), 280);
+                        setTimeout(() => {
+                          handleScrollToStop(i);
+                        }, 280);
                       }}
                     />
                   ) : (

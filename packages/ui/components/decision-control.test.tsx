@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  buildDecisionSpec,
-  type DecisionActionId,
-  type DecisionSpecInput,
+import { buildDecisionSpec } from "../utils/decision-spec";
+import type {
+  DecisionActionId,
+  DecisionSpecInput,
 } from "../utils/decision-spec";
-import { DecisionControl, type DecisionHandler } from "./decision-control";
+import { DecisionControl } from "./decision-control";
+import type { DecisionHandler } from "./decision-control";
 
 const hasDom = typeof document !== "undefined";
 
@@ -32,12 +34,12 @@ const ANNOTATE_EMPTY: DecisionSpecInput = {
 
 function makeHandlers(): Record<DecisionActionId, ReturnType<typeof mock>> {
   return {
-    primary: mock((_note?: string) => undefined),
-    "note-with-approval": mock((_note?: string) => undefined),
-    "request-changes": mock((_note?: string) => undefined),
-    "note-with-feedback": mock((_note?: string) => undefined),
-    "approve-with-notes": mock((_note?: string) => undefined),
-    "discard-and-finish": mock((_note?: string) => undefined),
+    primary: mock((_note?: string) => {}),
+    "note-with-approval": mock((_note?: string) => {}),
+    "request-changes": mock((_note?: string) => {}),
+    "note-with-feedback": mock((_note?: string) => {}),
+    "approve-with-notes": mock((_note?: string) => {}),
+    "discard-and-finish": mock((_note?: string) => {}),
   };
 }
 
@@ -47,10 +49,10 @@ async function mountControl(
   extraProps: Partial<React.ComponentProps<typeof DecisionControl>> = {}
 ): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(
+    root.render(
       <DecisionControl
         spec={buildDecisionSpec(input)}
         handlers={handlers}
@@ -70,27 +72,35 @@ async function openMenu(): Promise<void> {
   const caret = document.querySelector<HTMLButtonElement>(
     "[data-decision-caret]"
   );
-  if (!caret) throw new Error("caret did not render");
-  await act(async () => caret.click());
+  if (!caret) {
+    throw new Error("caret did not render");
+  }
+  await act(async () => {
+    caret.click();
+  });
 }
 
 function menuItems(): HTMLButtonElement[] {
-  return Array.from(
-    document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
-  );
+  return [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
 }
 
 async function clickItem(labelPart: string): Promise<void> {
   const item = menuItems().find((el) => el.textContent?.includes(labelPart));
-  if (!item) throw new Error(`menu item containing "${labelPart}" not found`);
-  await act(async () => item.click());
+  if (!item) {
+    throw new Error(`menu item containing "${labelPart}" not found`);
+  }
+  await act(async () => {
+    item.click();
+  });
 }
 
 function noteInput(): HTMLTextAreaElement {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-decision-note-input]"
   );
-  if (!el) throw new Error("note field did not render");
+  if (!el) {
+    throw new Error("note field did not render");
+  }
   return el;
 }
 
@@ -122,11 +132,17 @@ async function pressKey(
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe("DecisionControl", () => {
@@ -141,10 +157,14 @@ describe("DecisionControl", () => {
         const primary = document.querySelector<HTMLButtonElement>(
           "[data-decision-primary]"
         );
-        await act(async () => primary!.click());
+        await act(async () => {
+          primary.click();
+        });
         expect(handlers.primary).toHaveBeenCalledTimes(1);
         expect(popover()).toBeNull();
-        await act(async () => root!.unmount());
+        await act(async () => {
+          root.unmount();
+        });
         root = null;
         host?.remove();
         host = null;
@@ -174,7 +194,9 @@ describe("DecisionControl", () => {
         expect(handlers["note-with-feedback"]).toHaveBeenCalledWith("ship it");
         expect(popover()).toBeNull();
 
-        await act(async () => root!.unmount());
+        await act(async () => {
+          root.unmount();
+        });
         root = null;
         host?.remove();
         host = null;
@@ -193,7 +215,9 @@ describe("DecisionControl", () => {
 
       const documentEscapes: KeyboardEvent[] = [];
       const spy = (event: KeyboardEvent) => {
-        if (event.key === "Escape") documentEscapes.push(event);
+        if (event.key === "Escape") {
+          documentEscapes.push(event);
+        }
       };
       document.addEventListener("keydown", spy);
       try {
@@ -210,7 +234,7 @@ describe("DecisionControl", () => {
 
         // Rung 2: menu → closed, consumed, focus back on the caret.
         const focused = document.activeElement as HTMLElement;
-        await pressKey(focused ?? popover()!, { key: "Escape" });
+        await pressKey(focused ?? popover(), { key: "Escape" });
         expect(popover()).toBeNull();
         expect(documentEscapes.length).toBe(0);
         expect(document.activeElement).toBe(
@@ -241,7 +265,9 @@ describe("DecisionControl", () => {
         "[data-decision-composer-send]"
       );
       expect(send?.disabled).toBe(false);
-      await act(async () => send!.click());
+      await act(async () => {
+        send.click();
+      });
 
       expect(handlers["note-with-feedback"]).not.toHaveBeenCalled();
       expect(popover()?.dataset.decisionPopover).toBe("composer");
@@ -267,21 +293,25 @@ describe("DecisionControl", () => {
       expect(handlers["discard-and-finish"]).not.toHaveBeenCalled();
 
       // Cancel: back to the open menu, one decision still one click away.
-      const cancel = Array.from(dialog()!.querySelectorAll("button")).find(
+      const cancel = [...dialog().querySelectorAll("button")].find(
         (el) => el.textContent === "Cancel"
       );
-      await act(async () => cancel!.click());
+      await act(async () => {
+        cancel.click();
+      });
       expect(dialog()).toBeNull();
       expect(popover()?.dataset.decisionPopover).toBe("menu");
       expect(handlers["discard-and-finish"]).not.toHaveBeenCalled();
 
       // Confirm: exactly one handler call, after confirmation only.
       await clickItem("Approve, discard 3 annotations…");
-      const go = Array.from(dialog()!.querySelectorAll("button")).find(
+      const go = [...dialog().querySelectorAll("button")].find(
         // Frozen copy (maintainer-approved): 'Discard & approve'.
         (el) => el.textContent === "Discard & approve"
       );
-      await act(async () => go!.click());
+      await act(async () => {
+        go.click();
+      });
       expect(handlers["discard-and-finish"]).toHaveBeenCalledTimes(1);
       expect(dialog()).toBeNull();
     }
@@ -300,7 +330,9 @@ describe("DecisionControl", () => {
 
       const windowEscapes: KeyboardEvent[] = [];
       const windowSpy = (event: KeyboardEvent) => {
-        if (event.key === "Escape") windowEscapes.push(event);
+        if (event.key === "Escape") {
+          windowEscapes.push(event);
+        }
       };
       window.addEventListener("keydown", windowSpy);
       try {
@@ -326,7 +358,7 @@ describe("DecisionControl", () => {
         await clickItem("Send with a note…");
         expect(noteInput().value).toBe("kept across dismissal");
         await pressKey(noteInput(), { key: "Escape" }); // back to menu
-        await pressKey(document.activeElement!, { key: "Escape" }); // close
+        await pressKey(document.activeElement, { key: "Escape" }); // close
 
         // Closed: the control holds no listener, the ladder gets the event.
         const passedThrough = await pressKey(document.body, { key: "Escape" });
@@ -353,18 +385,23 @@ describe("DecisionControl", () => {
         expect(popover()).not.toBeNull();
 
         const iframe = document.createElement("iframe");
-        document.body.appendChild(iframe);
+        document.body.append(iframe);
         iframe.focus();
         await act(async () => {
           window.dispatchEvent(new Event("blur"));
           await new Promise((resolve) => setTimeout(resolve, 0));
         });
 
-        if (framed) expect(popover()).toBeNull();
-        else expect(popover()).not.toBeNull();
+        if (framed) {
+          expect(popover()).toBeNull();
+        } else {
+          expect(popover()).not.toBeNull();
+        }
 
         iframe.remove();
-        await act(async () => root!.unmount());
+        await act(async () => {
+          root.unmount();
+        });
         root = null;
         host?.remove();
         host = null;
@@ -386,17 +423,17 @@ describe("DecisionControl", () => {
       expect(items.length).toBe(3);
       expect(document.activeElement).toBe(items[0]);
 
-      await pressKey(popover()!, { key: "ArrowDown" });
+      await pressKey(popover(), { key: "ArrowDown" });
       expect(document.activeElement).toBe(items[1]);
-      await pressKey(popover()!, { key: "ArrowDown" });
+      await pressKey(popover(), { key: "ArrowDown" });
       expect(document.activeElement).toBe(items[2]);
-      await pressKey(popover()!, { key: "ArrowDown" });
+      await pressKey(popover(), { key: "ArrowDown" });
       expect(document.activeElement).toBe(items[0]);
-      await pressKey(popover()!, { key: "ArrowUp" });
+      await pressKey(popover(), { key: "ArrowUp" });
       expect(document.activeElement).toBe(items[2]);
-      await pressKey(popover()!, { key: "End" });
+      await pressKey(popover(), { key: "End" });
       expect(document.activeElement).toBe(items[2]);
-      await pressKey(popover()!, { key: "Home" });
+      await pressKey(popover(), { key: "Home" });
       expect(document.activeElement).toBe(items[0]);
     }
   );
@@ -417,7 +454,7 @@ describe("DecisionControl", () => {
       // The last annotation is deleted elsewhere: the state flips to empty and
       // `note-with-feedback` leaves the spec while the composer is open.
       await act(async () => {
-        root!.render(
+        root.render(
           <DecisionControl
             spec={buildDecisionSpec({
               app: "review",
@@ -436,14 +473,15 @@ describe("DecisionControl", () => {
       // Not an empty shell: the popover is back in menu state with the new items.
       expect(popover()?.dataset.decisionPopover).toBe("menu");
       expect(menuItems().length).toBeGreaterThan(0);
-      for (const handler of Object.values(handlers))
+      for (const handler of Object.values(handlers)) {
         expect(handler).not.toHaveBeenCalled();
+      }
 
       // Same rule for an OPEN CONFIRM (L2): the dialog resolves from the live
       // spec, so when its item leaves the spec it closes back to the menu
       // instead of confirming a stale decision.
       await act(async () => {
-        root!.render(
+        root.render(
           <DecisionControl
             spec={buildDecisionSpec(REVIEW_FEEDBACK)}
             handlers={handlers}
@@ -454,12 +492,12 @@ describe("DecisionControl", () => {
       });
       await clickItem("discard 3");
       const confirmButton = () =>
-        Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+        [...document.querySelectorAll<HTMLButtonElement>("button")].find(
           (el) => el.textContent === "Discard & approve"
         );
       expect(confirmButton()).toBeDefined();
       await act(async () => {
-        root!.render(
+        root.render(
           <DecisionControl
             spec={buildDecisionSpec({
               app: "review",

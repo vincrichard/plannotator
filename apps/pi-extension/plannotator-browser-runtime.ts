@@ -16,7 +16,9 @@ function hasReadableAsset(
   path: string,
   cachedContent: string | undefined
 ): boolean {
-  if (cachedContent) return true;
+  if (cachedContent) {
+    return true;
+  }
   try {
     const stats = statSync(path);
     return stats.isFile() && stats.size > 0;
@@ -29,7 +31,9 @@ function readBrowserAsset(
   path: string,
   cachedContent: string | undefined
 ): string {
-  if (cachedContent !== undefined) return cachedContent;
+  if (cachedContent !== undefined) {
+    return cachedContent;
+  }
   try {
     return readFileSync(path, "utf-8");
   } catch {
@@ -50,14 +54,18 @@ export function hasReviewBrowserHtml(): boolean {
 /** Read and cache the built plan/annotation/archive UI on first use. */
 export function getPlanBrowserHtml(): string {
   const content = readBrowserAsset(planHtmlPath, planHtmlContent);
-  if (content) planHtmlContent = content;
+  if (content) {
+    planHtmlContent = content;
+  }
   return content;
 }
 
 /** Read and cache the built code-review UI on first use. */
 export function getReviewBrowserHtml(): string {
   const content = readBrowserAsset(reviewHtmlPath, reviewHtmlContent);
-  if (content) reviewHtmlContent = content;
+  if (content) {
+    reviewHtmlContent = content;
+  }
   return content;
 }
 

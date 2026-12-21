@@ -6,11 +6,11 @@
 export function slugifyHeading(text: string): string {
   return text
     .toLowerCase()
-    .replace(/\[\[([^\]]+)\]\]/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/[*_`~]/g, "")
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
+    .replaceAll(/\[\[([^\]]+)\]\]/g, "$1")
+    .replaceAll(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replaceAll(/[*_`~]/g, "")
+    .replaceAll(/[^\p{L}\p{N}]+/gu, "-")
+    .replaceAll(/^-+|-+$/g, "");
 }
 
 /**
@@ -20,14 +20,18 @@ export function slugifyHeading(text: string): string {
  * later duplicate is added.
  */
 export function buildHeadingSlugMap(
-  blocks: Array<{ id: string; type: string; content: string }>
+  blocks: { id: string; type: string; content: string }[]
 ): Map<string, string> {
   const map = new Map<string, string>();
   const counts = new Map<string, number>();
   for (const block of blocks) {
-    if (block.type !== "heading") continue;
+    if (block.type !== "heading") {
+      continue;
+    }
     const base = slugifyHeading(block.content);
-    if (!base) continue;
+    if (!base) {
+      continue;
+    }
     const n = counts.get(base) ?? 0;
     const slug = n === 0 ? base : `${base}-${n}`;
     counts.set(base, n + 1);

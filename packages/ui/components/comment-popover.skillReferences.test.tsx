@@ -19,9 +19,9 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   fetchSkillCatalog,
@@ -36,8 +36,7 @@ const hasDom = typeof document !== "undefined";
 // CommentPopover imports DOM-reading modules; load lazily so this file stays
 // inert in the DOM-less default `bun test` run.
 const popoverMod = hasDom ? await import("./comment-popover") : null;
-const CommentPopover =
-  popoverMod?.CommentPopover as (typeof import("./comment-popover"))["CommentPopover"];
+const CommentPopover = popoverMod?.CommentPopover;
 
 const catalog: SkillCatalogEntry[] = [
   {
@@ -59,10 +58,10 @@ async function mountPopover(
   props: Partial<React.ComponentProps<typeof CommentPopover>> = {}
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   closed = 0;
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <CommentPopover
         anchorRect={new DOMRect(100, 100, 60, 20)}
@@ -82,7 +81,9 @@ async function mountPopover(
 }
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   resetSkillCatalogCache();
   setSkillCatalogTransport(async () => catalog);
 });
@@ -90,13 +91,15 @@ beforeEach(() => {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
   resetSkillCatalogCache();
   resetSkillCatalogTransport();
 });
@@ -105,7 +108,9 @@ function textarea(): HTMLTextAreaElement {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
-  if (!el) throw new Error("CommentPopover textarea did not render");
+  if (!el) {
+    throw new Error("CommentPopover textarea did not render");
+  }
   return el;
 }
 
@@ -115,8 +120,11 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
     "value"
   )?.set;
   await act(async () => {
-    if (setter) setter.call(el, value);
-    else el.value = value;
+    if (setter) {
+      setter.call(el, value);
+    } else {
+      el.value = value;
+    }
     el.selectionStart = el.selectionEnd = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     // Real typing ends with a keyup; React's select plugin records the caret
@@ -162,9 +170,9 @@ function assertOpenAutocompleteTextbox(el: HTMLTextAreaElement): Element {
   const controls = el.getAttribute("aria-controls");
   expect(controls).not.toBeNull();
   expect(el.getAttribute("aria-owns")).toBe(controls);
-  const listbox = document.getElementById(controls!);
+  const listbox = document.querySelector(`#${controls}`);
   expect(listbox?.getAttribute("role")).toBe("listbox");
-  return listbox!;
+  return listbox;
 }
 
 describe("CommentPopover skill references — no-preselection keyboard state machine", () => {
@@ -358,7 +366,7 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       await mountPopover();
       const el = textarea();
       await type(el, "This costs $");
-      const row = document.querySelector('[data-skill-item="animate"]')!;
+      const row = document.querySelector('[data-skill-item="animate"]');
       await act(async () => {
         row.dispatchEvent(new Event("pointermove", { bubbles: true }));
         row.dispatchEvent(new Event("pointerenter", { bubbles: true }));
@@ -375,7 +383,7 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
     await mountPopover();
     const el = textarea();
     await type(el, "use $");
-    const row = document.querySelector('[data-skill-item="humanizer"]')!;
+    const row = document.querySelector('[data-skill-item="humanizer"]');
     await act(async () => {
       row.dispatchEvent(
         new Event("pointerdown", { bubbles: true, cancelable: true })
@@ -466,15 +474,15 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       expect(document.querySelector("[data-skill-menu-disclosure]")).toBeNull();
       const humanOnlyRow = document.querySelector(
         '[data-skill-item="plannotator-review"]'
-      )!;
-      const plainRow = document.querySelector('[data-skill-item="animate"]')!;
+      );
+      const plainRow = document.querySelector('[data-skill-item="animate"]');
       expect(humanOnlyRow.hasAttribute("data-skill-item-human-only")).toBe(
         false
       );
       expect(humanOnlyRow.hasAttribute("aria-describedby")).toBe(false);
       expect(humanOnlyRow.className).toBe(plainRow.className);
-      expect(menu()!.textContent).not.toContain("human-only");
-      expect(menu()!.textContent).not.toContain("cannot be invoked");
+      expect(menu().textContent).not.toContain("human-only");
+      expect(menu().textContent).not.toContain("cannot be invoked");
     }
   );
 
@@ -487,7 +495,7 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       const menuEl = menu() as HTMLElement;
       const before = menuEl.outerHTML;
       for (const name of ["plannotator-review", "animate"]) {
-        const row = document.querySelector(`[data-skill-item="${name}"]`)!;
+        const row = document.querySelector(`[data-skill-item="${name}"]`);
         await act(async () => {
           row.dispatchEvent(new Event("pointermove", { bubbles: true }));
           row.dispatchEvent(new Event("pointerover", { bubbles: true }));
@@ -521,14 +529,14 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       expect(el.value).toBe("use $humanizer ");
       const token = document.querySelector("[data-skill-ref-token]");
       expect(token).not.toBeNull();
-      expect(token!.getAttribute("data-skill-ref-token")).toBe("humanizer");
-      expect(token!.textContent).toBe("$humanizer");
+      expect(token.getAttribute("data-skill-ref-token")).toBe("humanizer");
+      expect(token.textContent).toBe("$humanizer");
       // Model-invocable tokens carry no human-only marker.
-      expect(token!.hasAttribute("data-skill-ref-human-only")).toBe(false);
+      expect(token.hasAttribute("data-skill-ref-human-only")).toBe(false);
       // The overlay is presentation-only and must never intercept the pointer.
       const overlay = document.querySelector("[data-skill-ref-overlay]");
       expect(overlay).not.toBeNull();
-      expect(overlay!.getAttribute("aria-hidden")).toBe("true");
+      expect(overlay.getAttribute("aria-hidden")).toBe("true");
     }
   );
 
@@ -563,20 +571,20 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       expect(notice).not.toBeNull();
       // A native <details> disclosure: reachable by pointer, keyboard, and AT
       // alike, collapsed to a single quiet summary line at rest.
-      expect(notice!.tagName.toLowerCase()).toBe("details");
-      const summary = notice!.querySelector("summary");
+      expect(notice.tagName.toLowerCase()).toBe("details");
+      const summary = notice.querySelector("summary");
       expect(summary).not.toBeNull();
-      expect(summary!.textContent).toContain("Includes skill instructions");
+      expect(summary.textContent).toContain("Includes skill instructions");
       // The accurate full sentence is the disclosed content.
-      expect(notice!.textContent).toContain("plannotator-review");
-      expect(notice!.textContent).toContain("cannot be invoked by a model");
-      expect(notice!.textContent).toContain("included with your feedback");
+      expect(notice.textContent).toContain("plannotator-review");
+      expect(notice.textContent).toContain("cannot be invoked by a model");
+      expect(notice.textContent).toContain("included with your feedback");
       // The token itself carries the quiet inline marker.
       const token = document.querySelector(
         '[data-skill-ref-token="plannotator-review"]'
       );
       expect(token).not.toBeNull();
-      expect(token!.getAttribute("data-skill-ref-human-only")).toBe("true");
+      expect(token.getAttribute("data-skill-ref-human-only")).toBe("true");
     }
   );
 });

@@ -52,13 +52,21 @@ export function planDocumentDraftWrites(input: {
   const sent = new Map(input.lastSent);
   const seen = new Set<string>();
   for (const [path, state] of input.documents) {
-    if (input.rootPath && path === input.rootPath) continue;
-    if (!input.loaded.has(path)) continue;
+    if (input.rootPath && path === input.rootPath) {
+      continue;
+    }
+    if (!input.loaded.has(path)) {
+      continue;
+    }
     seen.add(path);
     const next = serialize(state);
     const previous = input.lastSent.get(path);
-    if (previous === next) continue;
-    if (previous === undefined && next === EMPTY) continue;
+    if (previous === next) {
+      continue;
+    }
+    if (previous === undefined && next === EMPTY) {
+      continue;
+    }
     writes.push({
       path,
       annotations: state.annotations,
@@ -67,7 +75,9 @@ export function planDocumentDraftWrites(input: {
     sent.set(path, next);
   }
   for (const [path, previous] of input.lastSent) {
-    if (seen.has(path) || previous === EMPTY) continue;
+    if (seen.has(path) || previous === EMPTY) {
+      continue;
+    }
     writes.push({ path, annotations: [], globalAttachments: [] });
     sent.set(path, EMPTY);
   }
@@ -128,7 +138,9 @@ export function composeSessionDraft(input: {
   rootPath: string | null;
   unbackedPaths: ReadonlySet<string>;
 }): DocumentDraftState {
-  if (!input.enabled) return input.live;
+  if (!input.enabled) {
+    return input.live;
+  }
   const { root, documents } = input.feedbackDocuments;
   const base: DocumentDraftState = root
     ? {
@@ -142,12 +154,15 @@ export function composeSessionDraft(input: {
   const extraAnnotations: Annotation[] = [];
   const extraAttachments: ImageAttachment[] = [];
   for (const [path, state] of documents) {
-    if (path !== input.rootPath && !input.unbackedPaths.has(path)) continue;
+    if (path !== input.rootPath && !input.unbackedPaths.has(path)) {
+      continue;
+    }
     extraAnnotations.push(...state.annotations);
     extraAttachments.push(...state.globalAttachments);
   }
-  if (extraAnnotations.length === 0 && extraAttachments.length === 0)
+  if (extraAnnotations.length === 0 && extraAttachments.length === 0) {
     return base;
+  }
   return {
     annotations: [...base.annotations, ...extraAnnotations],
     globalAttachments: [...base.globalAttachments, ...extraAttachments],

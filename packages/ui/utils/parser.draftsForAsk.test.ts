@@ -5,7 +5,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { AnnotationType, type Annotation, type CodeAnnotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation, CodeAnnotation } from "../types";
 import { formatDraftAnnotationsForAsk, parseMarkdownToBlocks } from "./parser";
 
 const BLOCKS = parseMarkdownToBlocks("# Plan\n\nStep one.\n\nStep two.\n");
@@ -20,7 +21,7 @@ function ann(id: string, fields: Partial<Annotation>): Annotation {
     originalText: "",
     createdA: 1,
     ...fields,
-  } as Annotation;
+  };
 }
 
 describe("formatDraftAnnotationsForAsk", () => {
@@ -43,13 +44,13 @@ describe("formatDraftAnnotationsForAsk", () => {
           originalText: "Step two.",
           text: "never mind",
           inReplyTo: "c",
-        } as Partial<Annotation>),
+        }),
         ann("q", {
           blockId: "block-1",
           originalText: "Step one.",
           text: "Looks good",
           isQuickLabel: true,
-        } as Partial<Annotation>),
+        }),
         ann("x", {
           blockId: "block-1",
           originalText: "Step one.",

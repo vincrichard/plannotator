@@ -30,7 +30,7 @@ import { resolve } from "node:path";
 const uiRoot = resolve(import.meta.dir, "..");
 
 /** One marker per edge of the chain, so a partial fix cannot pass. */
-const FORBIDDEN: ReadonlyArray<readonly [string, string]> = [
+const FORBIDDEN: readonly (readonly [string, string])[] = [
   ["@codemirror/", "the Source pane editor"],
   [
     "cm-editor",
@@ -72,7 +72,7 @@ beforeAll(async () => {
         output: { inlineDynamicImports: false },
       },
     },
-  })) as unknown as { output: ReadonlyArray<Record<string, unknown>> };
+  })) as unknown as { output: readonly Record<string, unknown>[] };
 
   const outputs = (Array.isArray(result) ? result[0] : result).output;
   const chunks = new Map<
@@ -80,25 +80,31 @@ beforeAll(async () => {
     { code: string; imports: readonly string[] }
   >();
   for (const output of outputs) {
-    if (output["type"] !== "chunk") continue;
-    chunks.set(output["fileName"] as string, {
-      code: output["code"] as string,
-      imports: output["imports"] as readonly string[],
+    if (output.type !== "chunk") {
+      continue;
+    }
+    chunks.set(output.fileName as string, {
+      code: output.code as string,
+      imports: output.imports as readonly string[],
     });
   }
   const entry = outputs.find(
-    (output) => output["type"] === "chunk" && output["isEntry"] === true
+    (output) => output.type === "chunk" && output.isEntry === true
   );
   expect(entry).toBeDefined();
 
   const reached = new Set<string>();
-  const queue = [entry!["fileName"] as string];
+  const queue = [entry!.fileName as string];
   while (queue.length > 0) {
-    const current = queue.pop()!;
-    if (reached.has(current)) continue;
+    const current = queue.pop();
+    if (reached.has(current)) {
+      continue;
+    }
     reached.add(current);
     for (const imported of chunks.get(current)?.imports ?? []) {
-      if (chunks.has(imported)) queue.push(imported);
+      if (chunks.has(imported)) {
+        queue.push(imported);
+      }
     }
   }
 

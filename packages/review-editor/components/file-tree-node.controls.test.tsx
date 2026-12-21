@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { FileTreeNode } from "../utils/build-file-tree";
 import { FileTreeNodeItem } from "./file-tree-node";
@@ -50,7 +51,9 @@ function Row({ compact }: { compact: boolean }) {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -61,7 +64,7 @@ describe("FileTreeNodeItem compact controls", () => {
     "removes viewed and Git add controls without removing the file row",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
 
       await act(async () => root?.render(<Row compact={false} />));

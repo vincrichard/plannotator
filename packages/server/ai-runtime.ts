@@ -8,11 +8,13 @@ import {
   SESSION_BRIDGE_PROVIDER_NAME,
   SessionBridgeProvider,
   SessionManager,
-  type AIEndpoints,
-  type PiSDKConfig,
-  type PullSessionBridgeConfig,
-  type SessionBridge,
-  type SessionBridgeHost,
+} from "@plannotator/ai";
+import type {
+  AIEndpoints,
+  PiSDKConfig,
+  PullSessionBridgeConfig,
+  SessionBridge,
+  SessionBridgeHost,
 } from "@plannotator/ai";
 import { resolveWindowsCommandShim } from "@plannotator/ai/providers/command-path";
 import { isLoopbackHostHeader } from "@plannotator/shared/loopback-host";
@@ -111,12 +113,15 @@ export function agentToolHostForServer(
   opencodeToolCapable?: boolean
 ): SessionBridgeHost | undefined {
   const host = sessionBridge?.host ?? launchingSessionHost();
-  if (host === "t3") return undefined;
+  if (host === "t3") {
+    return undefined;
+  }
   if (
     host === "opencode" &&
     !(opencodeToolCapable ?? process.env[OPENCODE_TOOL_CAPABLE_ENV] === "1")
-  )
+  ) {
     return undefined;
+  }
   return host;
 }
 
@@ -246,8 +251,9 @@ export async function createAIRuntime(
   // catalog-only registry, so the agent-job launchers keep their discovered
   // model lists (`?activate=<id>` reports them under `catalogProviders`).
   const catalogRegistry = bridgeProvider ? new ProviderRegistry() : null;
-  if (bridgeProvider)
+  if (bridgeProvider) {
     registry.register(bridgeProvider, SESSION_BRIDGE_PROVIDER_NAME);
+  }
   await registerSdkProviders(catalogRegistry ?? registry);
 
   const endpoints = createAIEndpoints({

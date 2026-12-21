@@ -38,7 +38,9 @@ export function parsePatchHunks(filePatch: string): PatchHunk[] {
       lines[i]!
     );
     if (!header) {
-      if (NEXT_COMMIT.test(lines[i]!)) break;
+      if (NEXT_COMMIT.test(lines[i]!)) {
+        break;
+      }
       continue;
     }
     const hunk: PatchHunk = {
@@ -58,19 +60,31 @@ export function parsePatchHunks(filePatch: string): PatchHunk[] {
     let last = "";
     for (; i + 1 < lines.length; i++) {
       const line = lines[i + 1]!;
-      if (line[0] === "\\") {
-        if (last !== "+") hunk.oldNoEol = true;
-        if (last !== "-") hunk.newNoEol = true;
+      if (line.startsWith("\\")) {
+        if (last !== "+") {
+          hunk.oldNoEol = true;
+        }
+        if (last !== "-") {
+          hunk.newNoEol = true;
+        }
         continue;
       }
-      if (hunk.old.length >= oldCount && hunk.new.length >= newCount) break;
+      if (hunk.old.length >= oldCount && hunk.new.length >= newCount) {
+        break;
+      }
       // Some tools strip the trailing space of an empty context line.
       last = line[0] ?? " ";
-      if (last !== " " && last !== "+" && last !== "-") break;
+      if (last !== " " && last !== "+" && last !== "-") {
+        break;
+      }
       const text = line.slice(1);
       hunk.rows.push(line || " ");
-      if (last !== "+") hunk.old.push(text);
-      if (last !== "-") hunk.new.push(text);
+      if (last !== "+") {
+        hunk.old.push(text);
+      }
+      if (last !== "-") {
+        hunk.new.push(text);
+      }
     }
     hunk.complete =
       hunk.old.length === oldCount && hunk.new.length === newCount;
@@ -101,7 +115,9 @@ export function displayPatch(filePatch: string): string {
   if (patch.includes("\n\n")) {
     const lines = patch.split("\n");
     for (const { header, end } of parsePatchHunks(patch)) {
-      for (let i = header + 1; i < end; i++) lines[i] ||= " ";
+      for (let i = header + 1; i < end; i++) {
+        lines[i] ||= " ";
+      }
     }
     patch = lines.join("\n");
   }
@@ -137,7 +153,7 @@ const BLOCK_PIECES = 256;
  * neither copied nor renumbered.
  */
 class ShownText {
-  private blocks: { pieces: Piece[]; count: number }[] = [];
+  private readonly blocks: { pieces: Piece[]; count: number }[] = [];
 
   constructor(runs: LineRun[]) {
     const pieces: Piece[] = [];
@@ -145,25 +161,33 @@ class ShownText {
     for (const { start, lines } of [...runs].sort(
       (a, b) => a.start - b.start
     )) {
-      if (start > end) pieces.push({ lines: null, at: 0, count: start - end });
+      if (start > end) {
+        pieces.push({ lines: null, at: 0, count: start - end });
+      }
       const at = Math.max(0, end - start); // Numbers that overlap: the first to have one keeps it.
-      if (at >= lines.length) continue;
+      if (at >= lines.length) {
+        continue;
+      }
       pieces.push({ lines, at, count: lines.length - at });
       end = start + lines.length;
     }
     pieces.push({ lines: null, at: 0, count: Infinity });
-    for (let i = 0; i < pieces.length; i += BLOCK_PIECES)
+    for (let i = 0; i < pieces.length; i += BLOCK_PIECES) {
       this.blocks.push(blockOf(pieces.slice(i, i + BLOCK_PIECES)));
+    }
   }
 
   /** Puts `lines` where `old` was, from the (0-based) line `from`; false when what is shown there is something else. */
   replace(from: number, old: string[], lines: string[]): boolean {
     let b = 0;
-    for (; from > this.blocks[b]!.count; b++) from -= this.blocks[b]!.count;
+    for (; from > this.blocks[b]!.count; b++) {
+      from -= this.blocks[b]!.count;
+    }
     const block = this.blocks[b]!;
     let i = 0;
-    for (; from > 0 && from >= block.pieces[i]!.count; i++)
+    for (; from > 0 && from >= block.pieces[i]!.count; i++) {
       from -= block.pieces[i]!.count;
+    }
     if (from > 0) {
       const piece = block.pieces[i]!;
       block.pieces.splice(
@@ -181,12 +205,18 @@ class ShownText {
         const piece = pieces[gone]!;
         const count = Math.min(piece.count, old.length - done);
         // A `git diff -w` context line may come from either version.
-        for (let n = 0; piece.lines && n < count; n++)
-          if (!isSameIgnoringSpace(piece.lines[piece.at + n]!, old[done + n]!))
+        for (let n = 0; piece.lines && n < count; n++) {
+          if (
+            !isSameIgnoringSpace(piece.lines[piece.at + n]!, old[done + n]!)
+          ) {
             return false;
+          }
+        }
         done += count;
         this.blocks[next]!.count -= count;
-        if (count === piece.count) continue;
+        if (count === piece.count) {
+          continue;
+        }
         pieces[gone] = {
           ...piece,
           at: piece.at + count,
@@ -195,13 +225,17 @@ class ShownText {
         break;
       }
       pieces.splice(first, gone - first);
-      if (next !== b && !pieces.length) this.blocks.splice(next, 1);
-      else next++;
+      if (next !== b && !pieces.length) {
+        this.blocks.splice(next, 1);
+      } else {
+        next++;
+      }
       first = 0;
     }
 
-    if (lines.length)
+    if (lines.length) {
       block.pieces.splice(i, 0, { lines, at: 0, count: lines.length });
+    }
     block.count += lines.length;
     if (block.pieces.length > 2 * BLOCK_PIECES) {
       const rest = blockOf(block.pieces.splice(BLOCK_PIECES));
@@ -216,10 +250,15 @@ class ShownText {
     let open: LineRun | undefined;
     for (const { pieces } of this.blocks) {
       for (const { lines, at, count } of pieces) {
-        if (!lines) open = undefined;
-        else {
-          if (!open) runs.push((open = { start, lines: [] }));
-          for (let n = 0; n < count; n++) open.lines.push(lines[at + n]!);
+        if (lines) {
+          if (!open) {
+            runs.push((open = { start, lines: [] }));
+          }
+          for (let n = 0; n < count; n++) {
+            open.lines.push(lines[at + n]!);
+          }
+        } else {
+          open = undefined;
         }
         start += count;
       }
@@ -253,12 +292,13 @@ export function carryLines(changes: PatchHunk[][]): LineRun[] {
           hunk.new
         )
       )
-    )
+    ) {
       continue;
+    }
     text = undefined;
     shown = hunks
       .filter((hunk) => hunk.new.length)
-      .map((hunk) => ({ start: hunk.newStart, lines: hunk.new.slice() }));
+      .map((hunk) => ({ start: hunk.newStart, lines: [...hunk.new] }));
   }
   return text?.runs() ?? shown;
 }
@@ -282,7 +322,7 @@ function areInOrder(hunks: PatchHunk[]): boolean {
 const isSameIgnoringSpace = (a: string, b: string) =>
   a === b || withoutSpace(a) === withoutSpace(b);
 
-const withoutSpace = (text: string) => text.replace(/\s+/g, "");
+const withoutSpace = (text: string) => text.replaceAll(/\s+/g, "");
 
 /**
  * The new version of a whole file (split on "\n"), or null when the hunks do
@@ -311,22 +351,26 @@ export function applyPatchHunks(
       start < end ||
       start + hunk.old.length > lineCount ||
       newStart !== start + shift
-    )
+    ) {
       return null;
+    }
     let at = start;
     for (const row of hunk.rows) {
-      if (row[0] === "+") continue;
+      if (row.startsWith("+")) {
+        continue;
+      }
       const line = lines[at++]!;
       const text = row.slice(1);
       if (
         line !== text &&
         !(
           ignoreContextSpace &&
-          row[0] === " " &&
+          row.startsWith(" ") &&
           withoutSpace(line) === withoutSpace(text)
         )
-      )
+      ) {
         return null;
+      }
     }
     starts.push(start);
     end = start + hunk.old.length;
@@ -336,14 +380,23 @@ export function applyPatchHunks(
   const result: string[] = [];
   let at = 0;
   for (const [i, hunk] of hunks.entries()) {
-    for (; at < starts[i]!; at++) result.push(lines[at]!);
-    for (const line of hunk.new) result.push(line);
+    for (; at < starts[i]!; at++) {
+      result.push(lines[at]!);
+    }
+    for (const line of hunk.new) {
+      result.push(line);
+    }
     at += hunk.old.length;
   }
-  for (; at < lines.length; at++) result.push(lines[at]!);
+  for (; at < lines.length; at++) {
+    result.push(lines[at]!);
+  }
   const last = hunks.at(-1);
-  if (last?.newNoEol && !last.oldNoEol) result.pop();
-  else if (last?.oldNoEol && !last.newNoEol) result.push("");
+  if (last?.newNoEol && !last.oldNoEol) {
+    result.pop();
+  } else if (last?.oldNoEol && !last.newNoEol) {
+    result.push("");
+  }
   return result;
 }
 
@@ -361,13 +414,17 @@ export function isPatchResultIgnoringSpace(
   const applied = applyPatchHunks(before.split("\n"), hunks, {
     ignoreContextSpace: true,
   });
-  if (!applied || withoutSpace(applied.join("\n")) !== withoutSpace(after))
+  if (!applied || withoutSpace(applied.join("\n")) !== withoutSpace(after)) {
     return false;
+  }
   const lines = after.split("\n");
   return hunks.every((hunk) => {
     let at = hunk.newStart - 1;
     return hunk.rows.every(
-      (row) => row[0] === "-" || lines[at++] === row.slice(1) || row[0] === " "
+      (row) =>
+        row.startsWith("-") ||
+        lines[at++] === row.slice(1) ||
+        row.startsWith(" ")
     );
   });
 }

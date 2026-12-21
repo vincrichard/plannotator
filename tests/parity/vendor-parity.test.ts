@@ -19,7 +19,9 @@ function collectTsFiles(dir: string): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
-    if (entry === "generated" || entry === "node_modules") continue;
+    if (entry === "generated" || entry === "node_modules") {
+      continue;
+    }
     if (statSync(full).isDirectory()) {
       files.push(...collectTsFiles(full));
     } else if (entry.endsWith(".ts") && !entry.endsWith(".test.ts")) {
@@ -91,9 +93,9 @@ describe("vendor parity: Pi imports ↔ vendor.sh", () => {
     const missing = [...allImports].filter((mod) => !vendored.has(mod));
     if (missing.length > 0) {
       throw new Error(
-        `Pi source files import these generated modules not in vendor.sh:\n` +
-          missing.map((m) => `  - generated/${m}.js`).join("\n") +
-          `\n\nAdd them to apps/pi-extension/vendor.sh`
+        `Pi source files import these generated modules not in vendor.sh:\n${missing
+          .map((m) => `  - generated/${m}.js`)
+          .join("\n")}\n\nAdd them to apps/pi-extension/vendor.sh`
       );
     }
   });

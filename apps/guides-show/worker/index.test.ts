@@ -4,11 +4,8 @@ import { GUIDE_PAYLOAD_META_NAME } from "@plannotator/core/guide-format";
 import { FIXTURE_V1_LOCAL } from "@plannotator/core/guide-format-fixtures";
 import { GUIDE_VIEWER_MANIFEST } from "@plannotator/core/guide-viewer-manifest";
 
-import worker, {
-  viewerAssetHeaders,
-  viewerKeyFromPath,
-  type Env,
-} from "./index";
+import worker, { viewerAssetHeaders, viewerKeyFromPath } from "./index";
+import type { Env } from "./index";
 
 /** Enough of R2Bucket for both bindings: /v1 reads (head/get with body) and the guide store (put/get text/delete). */
 class FakeBucket {
@@ -36,8 +33,9 @@ class FakeBucket {
     return { key };
   }
   async delete(keys: string | string[]) {
-    for (const key of Array.isArray(keys) ? keys : [keys])
+    for (const key of Array.isArray(keys) ? keys : [keys]) {
       delete this.objects[key];
+    }
   }
   keys(): string[] {
     return Object.keys(this.objects);
@@ -51,11 +49,11 @@ function makeEnv(
     VIEWER: new FakeBucket({
       "v1/viewer.abc.js": "console.log(1)",
       "v1/fonts/inter.woff2": "F",
-    }) as unknown as R2Bucket,
-    GUIDES: new FakeBucket() as unknown as R2Bucket & FakeBucket,
+    }),
+    GUIDES: new FakeBucket(),
     ASSETS: {
       fetch: async () => new Response("landing", { status: 200 }),
-    } as unknown as Fetcher,
+    },
     ...overrides,
   };
 }

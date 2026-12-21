@@ -43,7 +43,7 @@ export function SegmentedPicker({
   value,
   onChange,
 }: {
-  options: Array<{ value: string; label: string }>;
+  options: { value: string; label: string }[];
   value: string;
   onChange: (v: string) => void;
 }) {
@@ -53,7 +53,9 @@ export function SegmentedPicker({
         <button
           key={opt.value}
           type="button"
-          onClick={() => onChange(opt.value)}
+          onClick={() => {
+            onChange(opt.value);
+          }}
           className={cn(
             "flex-1 rounded-md px-2 py-1 text-[9px] font-medium transition-colors",
             value === opt.value
@@ -79,7 +81,9 @@ export function Toggle({
   return (
     <button
       type="button"
-      onClick={() => onChange(!checked)}
+      onClick={() => {
+        onChange(!checked);
+      }}
       className={cn(
         "relative h-5 w-9 shrink-0 rounded-full transition-colors",
         checked ? "bg-primary" : "bg-border/50"
@@ -105,27 +109,30 @@ export const SEARCHABLE_THRESHOLD = 12;
 export interface SelectOptionGroup {
   /** null = ungrouped (single flat list). */
   label: string | null;
-  options: Array<{ value: string; label: string }>;
+  options: { value: string; label: string }[];
 }
 
 /** Group `provider/model`-shaped option lists by their provider prefix.
  *  Returns one ungrouped bucket when the list is small or ids aren't
  *  provider-prefixed (Claude aliases, Codex models, Cursor ids). */
 export function groupModelOptions(
-  options: Array<{ value: string; label: string }>
+  options: { value: string; label: string }[]
 ): SelectOptionGroup[] {
   const slashed = options.filter((o) => o.value.includes("/")).length;
   if (options.length <= SEARCHABLE_THRESHOLD || slashed < options.length / 2) {
     return [{ label: null, options }];
   }
-  const groups = new Map<string, Array<{ value: string; label: string }>>();
+  const groups = new Map<string, { value: string; label: string }[]>();
   for (const o of options) {
     const key = o.value.includes("/")
       ? o.value.slice(0, o.value.indexOf("/"))
       : "other";
     const bucket = groups.get(key);
-    if (bucket) bucket.push(o);
-    else groups.set(key, [o]);
+    if (bucket) {
+      bucket.push(o);
+    } else {
+      groups.set(key, [o]);
+    }
   }
   return [...groups.entries()].map(([label, opts]) => ({
     label,
@@ -136,8 +143,9 @@ export function groupModelOptions(
 /** Strip a redundant `group/` prefix from an option label rendered under its
  *  group header (e.g. "anthropic/claude-sonnet-4-6" under "anthropic"). */
 export function labelWithinGroup(label: string, group: string | null): string {
-  if (group && label.startsWith(`${group}/`))
+  if (group && label.startsWith(`${group}/`)) {
     return label.slice(group.length + 1);
+  }
   return label;
 }
 
@@ -154,7 +162,7 @@ export function SelectMenu({
   footerAction,
 }: {
   value: string;
-  options: Array<{ value: string; label: string }>;
+  options: { value: string; label: string }[];
   onChange: (v: string) => void;
   icon?: React.ReactNode;
   placeholder?: string;
@@ -187,7 +195,9 @@ export function SelectMenu({
     <div className="relative w-full">
       <button
         type="button"
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => {
+          open ? close() : setOpen(true);
+        }}
         className="border-border/30 bg-surface-1/30 hover:bg-surface-1/50 flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors"
       >
         {icon}
@@ -216,12 +226,17 @@ export function SelectMenu({
                 <input
                   autoFocus
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                  }}
                   onKeyDown={(e) => {
                     e.stopPropagation();
-                    if (e.key === "Escape") close();
-                    if (e.key === "Enter" && filtered.length > 0)
+                    if (e.key === "Escape") {
+                      close();
+                    }
+                    if (e.key === "Enter" && filtered.length > 0) {
                       select(filtered[0].value);
+                    }
                   }}
                   placeholder="Type to filter…"
                   className="border-border/30 bg-surface-1/30 text-foreground placeholder:text-muted-foreground/40 focus:border-border/60 w-full rounded-lg border px-2.5 py-1.5 text-[11px] outline-none"
@@ -250,7 +265,9 @@ export function SelectMenu({
                     <button
                       key={o.value}
                       type="button"
-                      onClick={() => select(o.value)}
+                      onClick={() => {
+                        select(o.value);
+                      }}
                       className={cn(
                         "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] transition-colors",
                         value === o.value

@@ -51,10 +51,10 @@ import {
 } from "@plannotator/core/crypto";
 import { inboxAgentName } from "@plannotator/core/inbox-types";
 import type { InboxLine } from "@plannotator/core/inbox-types";
-import {
-  sha256Hex,
-  type InboxDevice,
-  type InboxDevices,
+import { sha256Hex } from "@plannotator/shared/inbox/devices";
+import type {
+  InboxDevice,
+  InboxDevices,
 } from "@plannotator/shared/inbox/devices";
 import { inboxDir } from "@plannotator/shared/inbox/schema";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
@@ -91,13 +91,17 @@ export async function readRelayBody(
     await answer.body?.cancel().catch(() => {});
     return null;
   }
-  if (!answer.body) return Buffer.alloc(0);
+  if (!answer.body) {
+    return Buffer.alloc(0);
+  }
   const reader = answer.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) {
+      break;
+    }
     total += value.byteLength;
     if (total > cap) {
       await reader.cancel().catch(() => {});
@@ -109,7 +113,7 @@ export async function readRelayBody(
 }
 
 /** Reconnect delays for the socket, doubling from the first to the last. */
-const RECONNECT_FIRST_MS = 1_000;
+const RECONNECT_FIRST_MS = 1000;
 const RECONNECT_LAST_MS = 60_000;
 
 export interface InboxRelayFile {
@@ -144,7 +148,7 @@ export function relayUrl(env: NodeJS.ProcessEnv = process.env): string {
 export function readRelayFile(dataDir: string): InboxRelayFile | null {
   try {
     const value = JSON.parse(
-      readFileSync(join(inboxDir(dataDir), INBOX_RELAY_FILE), "utf8")
+      readFileSync(join(inboxDir(dataDir), INBOX_RELAY_FILE), "utf-8")
     ) as InboxRelayFile;
     return value?.v === 1 &&
       typeof value.url === "string" &&
@@ -197,19 +201,23 @@ async function sizedEnvelope(
 ): Promise<string> {
   const { v, type, thread_id, message_id } = summary;
   const tries: PushPlaintext[] = [summary];
-  if (summary.question?.context)
+  if (summary.question?.context) {
     tries.push({
       ...summary,
       question: { ...summary.question, context: null },
     });
-  if (summary.question) tries.push({ ...summary, question: null });
+  }
+  if (summary.question) {
+    tries.push({ ...summary, question: null });
+  }
   tries.push({ v, type, thread_id, message_id });
   for (const plaintext of tries) {
     const envelope = await encryptWithKey(JSON.stringify(plaintext), key);
-    if (Buffer.byteLength(apnsBody(envelope)) <= APNS_BODY_LIMIT)
+    if (Buffer.byteLength(apnsBody(envelope)) <= APNS_BODY_LIMIT) {
       return envelope;
+    }
   }
-  return encryptWithKey(
+  return await encryptWithKey(
     JSON.stringify({ v, type, thread_id, message_id }),
     key
   );
@@ -303,7 +311,9 @@ export function createInboxRelay(context: InboxRelayContext) {
 
   /** The mailbox, made on the first call that needs one. Null when the relay cannot be reached. */
   const ensureMailbox = (): Promise<InboxRelayFile | null> => {
-    if (mailbox) return Promise.resolve(mailbox);
+    if (mailbox) {
+      return Promise.resolve(mailbox);
+    }
     making ??= (async () => {
       const url = context.url ?? relayUrl();
       const secret = randomBytes(32).toString("base64url");
@@ -342,7 +352,9 @@ export function createInboxRelay(context: InboxRelayContext) {
   /** Register one phone by the SHA-256 of its relay secret, with the store cursor now. */
   const register = async (device: InboxDevice): Promise<void> => {
     const secret = devices.secret(device.id);
-    if (!mailbox || !secret) return;
+    if (!mailbox || !secret) {
+      return;
+    }
     const { relaySecret } = await deriveRelayKeys(secret, device.id);
     const cursor = store.cursor();
     const answer = await call(
@@ -357,12 +369,15 @@ export function createInboxRelay(context: InboxRelayContext) {
       answer.ok &&
       socket?.readyState === WebSocket.OPEN &&
       !sent.has(device.id)
-    )
+    ) {
       sent.set(device.id, cursor);
+    }
   };
 
   const remove = async (deviceId: string): Promise<void> => {
-    if (!mailbox) return;
+    if (!mailbox) {
+      return;
+    }
     const answer = await call(
       "DELETE",
       mailboxPath(`/devices/${deviceId}`),
@@ -378,28 +393,37 @@ export function createInboxRelay(context: InboxRelayContext) {
     for (const entry of frame.devices) {
       listed.add(entry.device_id);
       const local = devices.get(entry.device_id);
-      if (!local || local.revoked_at !== null)
-        await remove(entry.device_id).catch(() =>
-          log(`remove ${entry.device_id} failed`)
-        );
-      else
+      if (!local || local.revoked_at !== null) {
+        await remove(entry.device_id).catch(() => {
+          log(`remove ${entry.device_id} failed`);
+        });
+      } else {
         devices.setCarriage(local.id, entry.carriage, new Date().toISOString());
+      }
     }
     for (const device of devices.list()) {
-      if (device.carriage && !listed.has(device.id))
-        await register(device).catch(() => log(`register ${device.id} failed`));
+      if (device.carriage && !listed.has(device.id)) {
+        await register(device).catch(() => {
+          log(`register ${device.id} failed`);
+        });
+      }
     }
     // Resume each listed phone with carriage on from the cursor the relay holds; a phone registered just now starts at the store's cursor then.
     for (const entry of frame.devices) {
       const local = devices.get(entry.device_id);
-      if (local && local.revoked_at === null && entry.carriage)
+      if (local && local.revoked_at === null && entry.carriage) {
         sent.set(local.id, entry.cursor);
+      }
     }
-    for (const id of sent.keys()) void pump(id);
+    for (const id of sent.keys()) {
+      void pump(id);
+    }
   };
 
   const send = (frame: unknown): boolean => {
-    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return false;
+    }
     socket.send(JSON.stringify(frame));
     return true;
   };
@@ -431,9 +455,11 @@ export function createInboxRelay(context: InboxRelayContext) {
       after,
       ...(context.payload(line) as object),
     });
-    if (Buffer.byteLength(frame) <= WEBSOCKET_MESSAGE_LIMIT) return frame;
+    if (Buffer.byteLength(frame) <= WEBSOCKET_MESSAGE_LIMIT) {
+      return frame;
+    }
     log(`record ${line.seq} too large for ${deviceId}`);
-    return seal({
+    return await seal({
       v: 1,
       type: "record",
       after,
@@ -459,20 +485,32 @@ export function createInboxRelay(context: InboxRelayContext) {
       do {
         again.delete(deviceId);
         const secret = devices.secret(deviceId);
-        if (!secret) return;
+        if (!secret) {
+          return;
+        }
         const { key } = await deriveRelayKeys(secret, deviceId);
         pass: for (;;) {
           const from = sent.get(deviceId);
-          if (from === undefined) return;
+          if (from === undefined) {
+            return;
+          }
           const lines = store.changesSince(from);
-          if (lines.length === 0) break;
+          if (lines.length === 0) {
+            break;
+          }
           let reached = from;
           for (const line of lines) {
-            if (!devices.get(deviceId)?.carriage) return;
+            if (!devices.get(deviceId)?.carriage) {
+              return;
+            }
             const frame = await recordFrame(deviceId, line, reached, key);
             // A carriage frame moved the cursor meanwhile: start again from it.
-            if (sent.get(deviceId) !== reached) continue pass;
-            if (!socket || socket.readyState !== WebSocket.OPEN) return;
+            if (sent.get(deviceId) !== reached) {
+              continue pass;
+            }
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+              return;
+            }
             socket.send(frame);
             reached = line.seq;
             sent.set(deviceId, reached);
@@ -536,7 +574,9 @@ export function createInboxRelay(context: InboxRelayContext) {
         answer.headers.get("content-type") ?? "application/octet-stream",
         bytes
       );
-      if (Buffer.byteLength(frame) <= WEBSOCKET_MESSAGE_LIMIT) return frame;
+      if (Buffer.byteLength(frame) <= WEBSOCKET_MESSAGE_LIMIT) {
+        return frame;
+      }
       log(`command ${deviceId} result too large: ${bytes.length} bytes`);
     } else {
       log(
@@ -549,7 +589,7 @@ export function createInboxRelay(context: InboxRelayContext) {
       code: "result_too_large",
       limit_bytes: WEBSOCKET_MESSAGE_LIMIT,
     };
-    return seal(
+    return await seal(
       413,
       "application/json; charset=utf-8",
       Buffer.from(JSON.stringify(refusal))
@@ -567,10 +607,11 @@ export function createInboxRelay(context: InboxRelayContext) {
     const keys = secret ? await deriveRelayKeys(secret, frame.device_id) : null;
     const opened = keys ? await openCommand(frame, keys.upKey) : null;
     const command = opened && opened.id === frame.id ? opened : null;
-    if (opened && !command)
+    if (opened && !command) {
       log(
         `command ${frame.device_id} refused: its sealed id is not the frame's`
       );
+    }
     if (keys && command) {
       const answer = await context.apply(frame.device_id, {
         method: command.method,
@@ -585,7 +626,9 @@ export function createInboxRelay(context: InboxRelayContext) {
           answer,
           keys.key
         );
-        if (socket && socket.readyState === WebSocket.OPEN) socket.send(item);
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(item);
+        }
       }
     } else {
       // Refused the same way whatever the reason: reported applied, so the relay lets it go.
@@ -629,8 +672,9 @@ export function createInboxRelay(context: InboxRelayContext) {
 
   /** The one socket, open while the mailbox has a paired phone; it reconnects when it drops. */
   const connect = () => {
-    if (stopped || socket || retry || !mailbox || devices.list().length === 0)
+    if (stopped || socket || retry || !mailbox || devices.list().length === 0) {
       return;
+    }
     const url = `${mailbox.url.replace(/^http/, "ws")}${mailboxPath("/socket")}`;
     // Bun's WebSocket takes headers: the Inbox's bearer goes in Authorization, never in the URL.
     const ws = new WebSocket(url, {
@@ -638,21 +682,27 @@ export function createInboxRelay(context: InboxRelayContext) {
     } as unknown as string[]);
     socket = ws;
     ws.onmessage = (event) => {
-      if (typeof event.data !== "string") return;
+      if (typeof event.data !== "string") {
+        return;
+      }
       const text = event.data;
       frames = frames
         .then(() => (socket === ws ? onFrame(text) : undefined))
-        .catch((error) =>
+        .catch((error) => {
           log(
             `frame failed: ${error instanceof Error ? error.message : String(error)}`
-          )
-        );
+          );
+        });
     };
     ws.onclose = () => {
-      if (socket !== ws) return;
+      if (socket !== ws) {
+        return;
+      }
       socket = null;
       sent.clear();
-      if (stopped || devices.list().length === 0) return;
+      if (stopped || devices.list().length === 0) {
+        return;
+      }
       retry = setTimeout(() => {
         retry = null;
         connect();
@@ -662,7 +712,9 @@ export function createInboxRelay(context: InboxRelayContext) {
   };
 
   const disconnect = () => {
-    if (retry) clearTimeout(retry);
+    if (retry) {
+      clearTimeout(retry);
+    }
     retry = null;
     const ws = socket;
     socket = null;
@@ -678,13 +730,17 @@ export function createInboxRelay(context: InboxRelayContext) {
    */
   const pushFor = async (messageId: string): Promise<void> => {
     const message = store.message(messageId);
-    if (!mailbox || !message) return;
+    if (!mailbox || !message) {
+      return;
+    }
     const questions = store.questionsOf(messageId);
     const supersedes = store.supersededBy(messageId).length > 0;
-    if (questions.length === 0 && !message.guide && !supersedes) return;
+    if (questions.length === 0 && !message.guide && !supersedes) {
+      return;
+    }
     // Only an open question is ever offered for a lock-screen answer.
     const open = questions.filter((q) => q.state === "open");
-    const only = open.length === 1 ? open[0]! : null;
+    const only = open.length === 1 ? open[0] : null;
     const summary: PushPlaintext = {
       v: 1,
       type: "push",
@@ -712,9 +768,13 @@ export function createInboxRelay(context: InboxRelayContext) {
           : null,
     };
     for (const device of devices.list()) {
-      if (!device.carriage) continue;
+      if (!device.carriage) {
+        continue;
+      }
       const secret = devices.secret(device.id);
-      if (!secret) continue;
+      if (!secret) {
+        continue;
+      }
       try {
         const { key, collapseKey } = await deriveRelayKeys(secret, device.id);
         const ciphertext = await sizedEnvelope(summary, key);
@@ -752,9 +812,13 @@ export function createInboxRelay(context: InboxRelayContext) {
       device: InboxDevice
     ): Promise<{ url: string; mailbox_id: string } | null> {
       const made = await ensureMailbox();
-      if (!made) return null;
+      if (!made) {
+        return null;
+      }
       // A registration that fails here is made when the socket next says hello.
-      await register(device).catch(() => log(`register ${device.id} failed`));
+      await register(device).catch(() => {
+        log(`register ${device.id} failed`);
+      });
       connect();
       return { url: made.url, mailbox_id: made.mailbox_id };
     },
@@ -762,21 +826,28 @@ export function createInboxRelay(context: InboxRelayContext) {
     revoked(device: InboxDevice): void {
       // One that fails here is removed when the socket next says hello.
       sent.delete(device.id);
-      void remove(device.id).catch(() => log(`remove ${device.id} failed`));
-      if (devices.list().length === 0) disconnect();
+      void remove(device.id).catch(() => {
+        log(`remove ${device.id} failed`);
+      });
+      if (devices.list().length === 0) {
+        disconnect();
+      }
     },
     start(): void {
       unsubscribe = store.subscribe((line) => {
         // Every line goes down to each phone this socket is carrying.
-        for (const id of sent.keys()) void pump(id);
+        for (const id of sent.keys()) {
+          void pump(id);
+        }
         // A message's first line: `at` is its `created_at`. Its questions are written in the same turn, so they are read after it.
         if (
           line.kind !== "message" ||
           line.record.author.kind !== "agent" ||
           line.at !== line.record.created_at
-        )
+        ) {
           return;
-        const id = line.record.id;
+        }
+        const { id } = line.record;
         queueMicrotask(() => void pushFor(id));
       });
       connect();

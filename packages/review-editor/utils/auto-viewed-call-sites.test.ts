@@ -18,7 +18,7 @@ import { join } from "node:path";
 
 import { callArguments } from "../../../tests/helpers/source-text";
 
-const APP = readFileSync(join(import.meta.dir, "..", "app.tsx"), "utf8");
+const APP = readFileSync(join(import.meta.dir, "..", "app.tsx"), "utf-8");
 
 /** Every `fetchDiffSwitch(...)` call in app.tsx, with its argument text. */
 function fetchDiffSwitchCalls(): string[] {
@@ -36,7 +36,9 @@ describe("Rule 5 call-site scope", () => {
     expect(optedIn).toHaveLength(2);
     // Both are the "same selection, fresh snapshot" shape: they also preserve
     // the active file, which is what a refresh does and a switch does not.
-    for (const args of optedIn) expect(args).toContain("preserveFile:true");
+    for (const args of optedIn) {
+      expect(args).toContain("preserveFile:true");
+    }
   });
 
   test("the hide-whitespace toggle does not opt in", () => {

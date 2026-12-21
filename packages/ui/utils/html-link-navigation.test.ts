@@ -260,8 +260,9 @@ describe("resolveHtmlLinkIntent — which surface the target opens on", () => {
     expect(documentRendersHtml("/site/a.html", true)).toBe(false);
     for (const link of ["a.html", "../b.HTM", "notes.md", "log.txt"]) {
       const intent = resolveHtmlLinkIntent(link, CTX);
-      if (intent.kind !== "document")
+      if (intent.kind !== "document") {
         throw new Error(`expected a document intent for ${link}`);
+      }
       expect(documentRendersHtml(intent.path)).toBe(intent.rendersHtml);
     }
   });

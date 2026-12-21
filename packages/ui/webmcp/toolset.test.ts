@@ -17,14 +17,8 @@ import type {
   ModelContextLike,
   ModelContextToolDescriptor,
 } from "./model-context";
-import {
-  createToolRegistry,
-  defineTool,
-  fail,
-  ok,
-  runTool,
-  type ToolsetHooks,
-} from "./toolset";
+import { createToolRegistry, defineTool, fail, ok, runTool } from "./toolset";
+import type { ToolsetHooks } from "./toolset";
 
 interface FakeContext extends ModelContextLike {
   tools: Map<string, ModelContextToolDescriptor>;
@@ -39,10 +33,11 @@ function fakeContext(): FakeContext {
     registrations: 0,
     registerTool(tool, options) {
       ctx.registrations += 1;
-      if (tools.has(tool.name))
+      if (tools.has(tool.name)) {
         return Promise.reject(
           new DOMException("duplicate", "InvalidStateError")
         );
+      }
       tools.set(tool.name, tool);
       return new Promise((_resolve, reject) => {
         options?.signal?.addEventListener(
@@ -51,8 +46,7 @@ function fakeContext(): FakeContext {
             // Spec: abort steps unregister synchronously and reject the registration.
             tools.delete(tool.name);
             reject(
-              options.signal!.reason ??
-                new DOMException("aborted", "AbortError")
+              options.signal.reason ?? new DOMException("aborted", "AbortError")
             );
           },
           { once: true }
@@ -61,7 +55,9 @@ function fakeContext(): FakeContext {
     },
     async call(name, input) {
       const tool = tools.get(name);
-      if (!tool) throw new Error(`no tool ${name}`);
+      if (!tool) {
+        throw new Error(`no tool ${name}`);
+      }
       return tool.execute(input, { signal: new AbortController().signal });
     },
   };
@@ -204,7 +200,7 @@ describe("runTool envelope", () => {
       },
     });
     const response = await runTool(
-      boom as never,
+      boom,
       nudgeHooks,
       {},
       { signal: new AbortController().signal }
@@ -226,7 +222,7 @@ describe("runTool envelope", () => {
       },
     });
     const response = await runTool(
-      reject as never,
+      reject,
       quietHooks,
       {},
       { signal: new AbortController().signal }
@@ -241,7 +237,7 @@ describe("runTool envelope", () => {
       execute: () => ok(undefined),
     });
     const response = await runTool(
-      empty as never,
+      empty,
       quietHooks,
       {},
       { signal: new AbortController().signal }
@@ -256,7 +252,7 @@ describe("runTool envelope", () => {
       execute: () => 42 as never,
     });
     const response = await runTool(
-      raw as never,
+      raw,
       quietHooks,
       {},
       { signal: new AbortController().signal }
@@ -273,14 +269,15 @@ describe("runTool envelope", () => {
       execute: () => ok(cyclic),
     });
     const response = await runTool(
-      cycle as never,
+      cycle,
       quietHooks,
       {},
       { signal: new AbortController().signal }
     );
     expect(response.ok).toBe(false);
-    if (response.ok === false)
+    if (response.ok === false) {
       expect(response.error.message).toContain("unserializable");
+    }
   });
 
   test("schema violations answer invalid_input before the handler runs", async () => {
@@ -294,19 +291,20 @@ describe("runTool envelope", () => {
       },
     });
     const response = await runTool(
-      strict as never,
+      strict,
       quietHooks,
       { value: "toolong" },
       { signal: new AbortController().signal }
     );
     expect(response.ok).toBe(false);
-    if (response.ok === false)
+    if (response.ok === false) {
       expect(response.error.code).toBe("invalid_input");
+    }
     expect(ran).toBe(false);
   });
 
   test("a missing input object is treated as the empty call", async () => {
-    const response = await runTool(echo as never, quietHooks, undefined, {
+    const response = await runTool(echo, quietHooks, undefined, {
       signal: new AbortController().signal,
     });
     expect(response).toEqual({ ok: true, data: { value: "none" }, nudges: [] });
@@ -320,7 +318,7 @@ describe("runTool envelope", () => {
       execute: () => ok("x", "w:3"),
     });
     const response = await runTool(
-      cursored as never,
+      cursored,
       { buildNudges: () => [], afterResponse: (r) => seen.push(r) },
       {},
       { signal: new AbortController().signal }
@@ -331,7 +329,7 @@ describe("runTool envelope", () => {
 
   test("nudge builder failures degrade to an empty list instead of failing the call", async () => {
     const response = await runTool(
-      echo as never,
+      echo,
       {
         buildNudges: () => {
           throw new Error("nudge boom");
@@ -354,14 +352,14 @@ describe("runTool envelope", () => {
       },
     });
     await runTool(
-      boom as never,
+      boom,
       quietHooks,
       {},
       { signal: new AbortController().signal }
     );
     expect(getWebMcpActivity().calls).toBe(0);
     await runTool(
-      echo as never,
+      echo,
       quietHooks,
       {},
       { signal: new AbortController().signal }
@@ -380,19 +378,20 @@ describe("runTool envelope", () => {
         }),
     });
     const response = await runTool(
-      ambiguous as never,
+      ambiguous,
       quietHooks,
       {},
       { signal: new AbortController().signal }
     );
     expect(response.ok).toBe(false);
-    if (response.ok === false)
+    if (response.ok === false) {
       expect(response.error).toEqual({
         code: "ambiguous",
         message: "two matches",
         hint: "add section",
         candidates: ["a", "b"],
       });
+    }
   });
 });
 

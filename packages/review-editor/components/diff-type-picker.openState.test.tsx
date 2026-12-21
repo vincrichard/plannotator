@@ -9,9 +9,9 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { DiffTypePicker } from "./diff-type-picker";
 
@@ -22,7 +22,7 @@ let root: Root | null = null;
 
 async function mount(node: React.ReactElement): Promise<HTMLDivElement> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(node);
@@ -32,7 +32,9 @@ async function mount(node: React.ReactElement): Promise<HTMLDivElement> {
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
     root = null;
   }
   host?.remove();

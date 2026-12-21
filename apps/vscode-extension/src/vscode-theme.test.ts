@@ -72,10 +72,12 @@ function mountBridge(classes: string, cookie = ""): Bridge {
   const root = document.createElement("html");
   root.className = classes;
 
-  const listeners: Array<(e: { data: unknown }) => void> = [];
+  const listeners: ((e: { data: unknown }) => void)[] = [];
   const fakeWindow: Record<string, unknown> = {
     addEventListener(type: string, fn: (e: { data: unknown }) => void) {
-      if (type === "message") listeners.push(fn);
+      if (type === "message") {
+        listeners.push(fn);
+      }
     },
   };
   const fakeDocument = { documentElement: root, cookie };
@@ -92,7 +94,9 @@ function mountBridge(classes: string, cookie = ""): Bridge {
   return {
     root,
     post: (msg) => {
-      for (const fn of listeners) fn({ data: msg });
+      for (const fn of listeners) {
+        fn({ data: msg });
+      }
     },
     override: (name) => root.style.getPropertyValue(name),
     vscodeFlag: () => fakeWindow.__PLANNOTATOR_VSCODE,

@@ -69,7 +69,7 @@ export const FALLBACK_IDENTITY_POOL: {
 };
 
 function pick<T>(list: readonly T[]): T {
-  return list[Math.floor(Math.random() * list.length)]!;
+  return list[Math.floor(Math.random() * list.length)];
 }
 
 /** Built-in generator: same shape as the dictionary one, from a 16 x 16 pool. */

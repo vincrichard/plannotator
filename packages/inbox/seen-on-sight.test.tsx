@@ -22,7 +22,8 @@ import type {
   InboxThread,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   FIRST_LINES_PX,
@@ -116,7 +117,7 @@ let boxes: Record<string, { top: number; height: number }> = {};
 /** Things drawn over the thread (a sheet, a popover, the toast): the vertical span each covers. */
 let covers: { top: number; bottom: number }[] = [];
 const coverElement =
-  typeof document !== "undefined" ? document.createElement("div") : null;
+  typeof document === "undefined" ? null : document.createElement("div");
 const observers: { fire: () => void; observed: Element[] }[] = [];
 let visibility: DocumentVisibilityState = "visible";
 let focused = true;
@@ -155,7 +156,9 @@ const rect = (top: number, height: number) => ({
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   jest.useFakeTimers();
   boxes = {};
   covers = [];
@@ -165,20 +168,26 @@ beforeEach(() => {
   savedFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
-    if (init?.method === "POST") return Response.json({ questions: [] });
-    if (path.includes("/attachments"))
+    if (init?.method === "POST") {
+      return Response.json({ questions: [] });
+    }
+    if (path.includes("/attachments")) {
       return Response.json({
         serverSession: "s",
         attachments: [],
         annotations: [],
       });
-    if (path.includes("/sessions"))
+    }
+    if (path.includes("/sessions")) {
       return Response.json({ home: null, project: PROJECT, sessions: [] });
+    }
     return Response.json({});
   }) as typeof fetch;
   stub(HTMLElement.prototype, "getBoundingClientRect", {
     value(this: HTMLElement) {
-      if (this.classList.contains("ib-pbody")) return rect(0, 800);
+      if (this.classList.contains("ib-pbody")) {
+        return rect(0, 800);
+      }
       const article = this.closest<HTMLElement>("[data-message-article]");
       const box = article
         ? (boxes[article.getAttribute("data-message-article")!] ?? {
@@ -186,26 +195,32 @@ beforeEach(() => {
             height: 300,
           })
         : null;
-      if (!box) return rect(0, 0);
+      if (!box) {
+        return rect(0, 0);
+      }
       // The sender row: the top 30 px of its message.
       if (
         this.classList.contains("ib-sender") ||
         this.classList.contains("ib-fline")
-      )
+      ) {
         return rect(box.top, 30);
+      }
       return this === article ? rect(box.top, box.height) : rect(box.top, 0);
     },
   });
   // What is drawn on top at a point: a cover over it, else the message whose box holds it, else the thread's body.
   stub(document, "elementFromPoint", {
     value: (_x: number, y: number) => {
-      if (covers.some((c) => y >= c.top && y < c.bottom)) return coverElement;
+      if (covers.some((c) => y >= c.top && y < c.bottom)) {
+        return coverElement;
+      }
       for (const article of document.querySelectorAll<HTMLElement>(
         "[data-message-article]"
       )) {
         const box = boxes[article.getAttribute("data-message-article")!];
-        if (box && y >= box.top && y < box.top + box.height)
+        if (box && y >= box.top && y < box.top + box.height) {
           return article.querySelector(".ib-sender, .ib-fline") ?? article;
+        }
       }
       return document.querySelector(".ib-pbody");
     },
@@ -239,7 +254,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   // Real timers come back even when the unmount or a restore throws, so fake
   // timers never leak into the next file.
   try {
@@ -250,7 +267,9 @@ afterEach(() => {
     host = null;
     globalThis.fetch = savedFetch;
     try {
-      for (const undo of restore.splice(0).reverse()) undo();
+      for (const undo of restore.splice(0).reverse()) {
+        undo();
+      }
     } finally {
       jest.useRealTimers();
     }
@@ -325,23 +344,33 @@ async function openThenArrive(
   ...arrivals: InboxMessageWire[]
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
     root = createRoot(host!);
     root.render(pane({ ...props, thread: threadOf(props.base ?? OPENED) }));
   });
   await wait(0);
-  act(() =>
+  act(() => {
     root!.render(
       pane({ ...props, thread: threadOf(props.base ?? OPENED, ...arrivals) })
-    )
-  );
+    );
+  });
   await wait(0);
   return host;
 }
 
-const rerender = (props: PaneProps) => act(() => root!.render(pane(props)));
-const fireObservers = () => act(() => observers.forEach((o) => o.fire()));
+const rerender = (props: PaneProps) => {
+  act(() => {
+    root!.render(pane(props));
+  });
+};
+const fireObservers = () => {
+  act(() => {
+    observers.forEach((o) => {
+      o.fire();
+    });
+  });
+};
 
 describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
   test("an arrival whose first lines stay on screen for a second is seen; the look goes up to it; a screen reader hears it", async () => {
@@ -499,7 +528,9 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     expect(pill.hasAttribute("data-off")).toBe(false);
     await wait(SEEN_DWELL_MS + 200);
     expect(seen).toEqual([]);
-    act(() => pill.click());
+    act(() => {
+      pill.click();
+    });
     // The first new message below: the arrival, here also the first new one, so it lands at its divider.
     expect(scrolled.at(-1)).toBe("divider");
     expect(document.activeElement).toBe(
@@ -594,7 +625,9 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     ).toBe(true);
     expect(pill.textContent).toBe("1 new");
     // One click lands on the arrival, not the first new message.
-    act(() => pill.click());
+    act(() => {
+      pill.click();
+    });
     expect(scrolled).toEqual(["msg_C"]);
     expect(document.activeElement).toBe(
       el.querySelector('[data-message-article="msg_C"] [data-fold-head]')
@@ -613,7 +646,9 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
         void el.querySelector(".ib-pbody")!.dispatchEvent(new Event("scroll"))
     );
     expect(pill.textContent).toBe("3 new");
-    act(() => pill.click());
+    act(() => {
+      pill.click();
+    });
     expect(scrolled.at(-1)).toBe("divider");
   });
 
@@ -665,13 +700,11 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
       { onSeen: (through) => seen.push(through) },
       A2
     );
-    act(() =>
-      el
-        .querySelector<HTMLButtonElement>(
-          '[data-message-article="msg_A2"] [data-fold-head]'
-        )!
-        .click()
-    );
+    act(() => {
+      el.querySelector<HTMLButtonElement>(
+        '[data-message-article="msg_A2"] [data-fold-head]'
+      )!.click();
+    });
     expect(
       el
         .querySelector('[data-message-article="msg_A2"]')!
@@ -699,7 +732,9 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     await openThenArrive({ onSeen: () => {} }, A2);
     // Its first lines end at 760 + 30 + 96 = 886; the view ends at 800, with 12 px of room.
     expect(scrolls).toEqual([886 - (800 - 12)]);
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     root = null;
     end = false;
     scrolls.length = 0;
@@ -712,8 +747,8 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     article.setAttribute("data-message-article", "msg_X");
     const sender = document.createElement("div");
     sender.className = "ib-sender";
-    article.appendChild(sender);
-    document.body.appendChild(article);
+    article.append(sender);
+    document.body.append(article);
     try {
       // Drawn 6 px low while its entrance runs.
       boxes = { msg_X: { top: 406, height: 200 } };
@@ -839,7 +874,7 @@ describe("the rules", () => {
     expect(unseenArrivals(messages, null)).toEqual([]);
     expect(latestAgentSeq({ messages })).toBe(8);
     expect(
-      latestAgentSeq({ messages: [{ ...messages[0]!, seq: undefined }] })
+      latestAgentSeq({ messages: [{ ...messages[0], seq: undefined }] })
     ).toBeNull();
   });
 

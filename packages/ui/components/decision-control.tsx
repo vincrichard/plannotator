@@ -13,7 +13,8 @@ import type {
   DecisionTone,
 } from "../utils/decision-spec";
 import { ActionMenuDivider, ActionMenuItem } from "./action-menu";
-import { ConfirmDialog, type ConfirmDialogProps } from "./confirm-dialog";
+import { ConfirmDialog } from "./confirm-dialog";
+import type { ConfirmDialogProps } from "./confirm-dialog";
 import { Tooltip } from "./tooltip";
 import { Button } from "./ui/button";
 import {
@@ -80,8 +81,12 @@ function toneButtonVariant(
 }
 
 function itemToneClass(tone: DecisionTone): string | undefined {
-  if (tone === "destructive") return "text-destructive";
-  if (tone === "success") return "text-success";
+  if (tone === "destructive") {
+    return "text-destructive";
+  }
+  if (tone === "success") {
+    return "text-success";
+  }
   return undefined;
 }
 
@@ -89,7 +94,9 @@ function useAutoGrow(text: string) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, NOTE_MAX_HEIGHT_PX)}px`;
   }, [text]);
@@ -127,7 +134,9 @@ export const DecisionNoteField: React.FC<DecisionNoteFieldProps> = ({
   const ref = useAutoGrow(text);
 
   useEffect(() => {
-    if (autoFocus) ref.current?.focus();
+    if (autoFocus) {
+      ref.current?.focus();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoFocus]);
 
@@ -144,7 +153,9 @@ export const DecisionNoteField: React.FC<DecisionNoteFieldProps> = ({
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         event.stopPropagation();
-        if (!disabled) onSubmit();
+        if (!disabled) {
+          onSubmit();
+        }
       }
       // Plain Enter falls through: the field is multi-line and Enter's job is
       // a newline.
@@ -157,7 +168,9 @@ export const DecisionNoteField: React.FC<DecisionNoteFieldProps> = ({
       ref={ref}
       rows={2}
       value={text}
-      onChange={(event) => onTextChange(event.target.value)}
+      onChange={(event) => {
+        onTextChange(event.target.value);
+      }}
       onKeyDown={handleKeyDown}
       placeholder={placeholder}
       aria-label={placeholder}
@@ -201,11 +214,15 @@ export const DecisionNoteDialog: React.FC<{
   // If the surface goes busy while the dialog is open, close it rather than
   // leaving an editable field whose action can no longer do anything.
   useEffect(() => {
-    if (disabled && isOpen) onClose();
+    if (disabled && isOpen) {
+      onClose();
+    }
   }, [disabled, isOpen, onClose]);
 
   const submit = useCallback(() => {
-    if (disabled) return;
+    if (disabled) {
+      return;
+    }
     const trimmed = text.trim();
     if (trimmed.length === 0) {
       // Same contract as the popover composer: the action stays full-strength
@@ -225,7 +242,9 @@ export const DecisionNoteDialog: React.FC<{
     <Dialog
       open={isOpen}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) {
+          onClose();
+        }
       }}
     >
       <DialogContent
@@ -301,10 +320,10 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
     DecisionMenuItem["id"] | null
   >(null);
   const confirmItem =
-    confirmItemId !== null
-      ? (spec.items.find((item) => item.id === confirmItemId && item.confirm) ??
-        null)
-      : null;
+    confirmItemId === null
+      ? null
+      : (spec.items.find((item) => item.id === confirmItemId && item.confirm) ??
+        null);
 
   const activeItem =
     popover === "composer" && activeItemId
@@ -314,7 +333,9 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
   const closePopover = useCallback((options?: { focusCaret?: boolean }) => {
     setPopover(null);
     setActiveItemId(null);
-    if (options?.focusCaret) caretRef.current?.focus();
+    if (options?.focusCaret) {
+      caretRef.current?.focus();
+    }
   }, []);
 
   // Outside-dismissal (outside pointerdown, iframe focus, or an Escape whose
@@ -323,7 +344,9 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
   // intermediate menu rung would fight where they are — and the draft is kept
   // in `drafts` either way. The three-rung Esc ladder applies only while
   // focus is inside the popover (handlePopoverKeyDown / the note field).
-  const dismiss = useCallback(() => closePopover(), [closePopover]);
+  const dismiss = useCallback(() => {
+    closePopover();
+  }, [closePopover]);
 
   useDismissablePopover({
     enabled: popover !== null,
@@ -351,19 +374,26 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
   // cannot occur). Lives in the control rather than the adopting apps so the
   // annotate and review wirings cannot diverge on it.
   useEffect(() => {
-    if (popover !== "composer") return;
+    if (popover !== "composer") {
+      return;
+    }
     const stillPresent =
       activeItemId !== null &&
       spec.items.some((item) => item.id === activeItemId && item.composer);
-    if (stillPresent) return;
+    if (stillPresent) {
+      return;
+    }
     setPopover("menu");
     setActiveItemId(null);
   }, [activeItemId, popover, spec]);
 
   useEffect(() => {
-    if (confirmItemId === null) return;
-    if (spec.items.some((item) => item.id === confirmItemId && item.confirm))
+    if (confirmItemId === null) {
       return;
+    }
+    if (spec.items.some((item) => item.id === confirmItemId && item.confirm)) {
+      return;
+    }
     setConfirmItemId(null);
     setPopover("menu");
   }, [confirmItemId, spec]);
@@ -371,7 +401,9 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
   // Roving focus entry point: whenever the menu (re)appears — caret click,
   // back from the composer, confirm cancel — focus its first row.
   useEffect(() => {
-    if (popover !== "menu") return;
+    if (popover !== "menu") {
+      return;
+    }
     // :not(:disabled) — a muted (platform self-approval) row cannot take
     // focus, so land on the first live row instead.
     popoverRef.current
@@ -400,7 +432,9 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
   );
 
   const submitComposer = useCallback(() => {
-    if (!activeItem) return;
+    if (!activeItem) {
+      return;
+    }
     const trimmed = (drafts[activeItem.id] ?? "").trim();
     if (trimmed.length === 0) {
       // Empty note: the action stays visually enabled and the click puts the
@@ -431,31 +465,43 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
         // its own Escape before it reaches here — same first rung.)
         event.preventDefault();
         event.stopPropagation();
-        if (popover === "composer") backToMenu();
-        else closePopover({ focusCaret: true });
+        if (popover === "composer") {
+          backToMenu();
+        } else {
+          closePopover({ focusCaret: true });
+        }
         return;
       }
-      if (popover !== "menu") return;
+      if (popover !== "menu") {
+        return;
+      }
       const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
-      if (!keys.includes(event.key)) return;
-      const items = Array.from(
-        popoverRef.current?.querySelectorAll<HTMLButtonElement>(
+      if (!keys.includes(event.key)) {
+        return;
+      }
+      const items = [
+        ...(popoverRef.current?.querySelectorAll<HTMLButtonElement>(
           '[role="menuitem"]:not(:disabled)'
-        ) ?? []
-      );
-      if (items.length === 0) return;
+        ) ?? []),
+      ];
+      if (items.length === 0) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       const current = items.indexOf(
         document.activeElement as HTMLButtonElement
       );
       let next = 0;
-      if (event.key === "ArrowDown")
-        next = current < 0 ? 0 : (current + 1) % items.length;
-      else if (event.key === "ArrowUp")
+      if (event.key === "ArrowDown") {
+        next = current === -1 ? 0 : (current + 1) % items.length;
+      } else if (event.key === "ArrowUp") {
         next = current <= 0 ? items.length - 1 : current - 1;
-      else if (event.key === "Home") next = 0;
-      else next = items.length - 1;
+      } else if (event.key === "Home") {
+        next = 0;
+      } else {
+        next = items.length - 1;
+      }
       items[next]?.focus();
     },
     [backToMenu, closePopover, popover]
@@ -478,7 +524,9 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
         // Muted (platform self-approval, PR6 §3.4): the click is a no-op.
         // Deliberately NOT `disabled` — a disabled button would also lose
         // hover/focus, and the Tooltip below carries the reason.
-        if (spec.primary.muted) return;
+        if (spec.primary.muted) {
+          return;
+        }
         handlers.primary?.();
       }}
       disabled={busy}
@@ -562,8 +610,11 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
         variant={primaryVariant}
         size="xs"
         onClick={() => {
-          if (popover) closePopover();
-          else setPopover("menu");
+          if (popover) {
+            closePopover();
+          } else {
+            setPopover("menu");
+          }
         }}
         disabled={busy}
         aria-haspopup="menu"
@@ -607,7 +658,9 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
                     // live so the menu is never a dead end.
                     disabled={item.muted}
                     className={itemToneClass(item.tone)}
-                    onClick={() => selectItem(item)}
+                    onClick={() => {
+                      selectItem(item);
+                    }}
                   />
                 </React.Fragment>
               ))}
@@ -625,9 +678,9 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
               </button>
               <DecisionNoteField
                 text={drafts[activeItem.id] ?? ""}
-                onTextChange={(value) =>
-                  setDrafts((prev) => ({ ...prev, [activeItem.id]: value }))
-                }
+                onTextChange={(value) => {
+                  setDrafts((prev) => ({ ...prev, [activeItem.id]: value }));
+                }}
                 onSubmit={submitComposer}
                 onCancel={backToMenu}
                 placeholder={activeItem.composer.placeholder}
@@ -661,7 +714,7 @@ export const DecisionControl: React.FC<DecisionControlProps> = ({
             setPopover("menu");
           }}
           onConfirm={() => {
-            const id = confirmItem.id;
+            const { id } = confirmItem;
             setConfirmItemId(null);
             handlers[id]?.();
           }}

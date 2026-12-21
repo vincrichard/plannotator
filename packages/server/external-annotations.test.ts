@@ -57,7 +57,7 @@ describe("POST /api/external-annotations: diagram anchors", () => {
       new Request(snapshotUrl),
       new URL(snapshotUrl)
     ))!.json()) as {
-      annotations: Array<{ id: string; diagramAnchor?: unknown }>;
+      annotations: { id: string; diagramAnchor?: unknown }[];
     };
     expect(
       snapshot.annotations.find((a) => a.id === ok.body.ids?.[0])?.diagramAnchor
@@ -83,7 +83,9 @@ describe("PATCH /api/external-annotations", () => {
       scope: "general",
       text: "apply $some-human-only-skill",
     });
-    if ("error" in added) throw new Error(added.error);
+    if ("error" in added) {
+      throw new Error(added.error);
+    }
     const [id] = added.ids;
 
     const patch = async (body: unknown) => {
@@ -130,7 +132,9 @@ describe("PATCH /api/external-annotations", () => {
         { source: "tool", text: "second" },
       ],
     });
-    if ("error" in added) throw new Error(added.error);
+    if ("error" in added) {
+      throw new Error(added.error);
+    }
     const [first, second] = added.ids;
 
     const patch = async (id: string, body: unknown) => {
@@ -187,8 +191,10 @@ describe("PATCH /api/external-annotations: body validation", () => {
     body: unknown
   ) => {
     const added = handler.addAnnotations(body);
-    if ("error" in added) throw new Error(added.error);
-    return added.ids[0]!;
+    if ("error" in added) {
+      throw new Error(added.error);
+    }
+    return added.ids[0];
   };
 
   const patchWith =
@@ -262,7 +268,7 @@ describe("PATCH /api/external-annotations: body validation", () => {
       new Request(url),
       new URL(url)
     ))!.json()) as {
-      annotations: Array<{ id: string; diagramAnchor?: unknown }>;
+      annotations: { id: string; diagramAnchor?: unknown }[];
     };
     expect(
       snapshot.annotations.find((a) => a.id === id)?.diagramAnchor

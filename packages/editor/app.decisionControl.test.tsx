@@ -27,10 +27,11 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { ANNOTATE_NO_FEEDBACK_SENTENCE } from "./annotate-submission";
 
@@ -112,7 +113,7 @@ class StubEventSource {
 interface SubmittedBody {
   endpoint: "feedback" | "approve";
   feedback?: string;
-  annotations?: Array<{ type?: string; text?: string; originalText?: string }>;
+  annotations?: { type?: string; text?: string; originalText?: string }[];
   codeAnnotations?: unknown[];
   nothingToSend?: boolean;
 }
@@ -141,15 +142,20 @@ function makeFetch(plan: unknown): typeof fetch {
   // that call signature and not `fetch.preconnect`.
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/"))
+    if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
+    }
 
     const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/plan") return Response.json(plan);
-    if (url.pathname === "/api/ai/capabilities")
+    if (url.pathname === "/api/plan") {
+      return Response.json(plan);
+    }
+    if (url.pathname === "/api/ai/capabilities") {
       return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft")
+    }
+    if (url.pathname === "/api/draft") {
       return Response.json({ error: "Not found" }, { status: 404 });
+    }
     if (url.pathname === "/api/draft/document") {
       const saved = savedDocumentDrafts.get(url.searchParams.get("path") ?? "");
       if (!saved || (init?.method ?? "GET") !== "GET") {
@@ -205,9 +211,9 @@ function noteInput(): HTMLTextAreaElement | null {
 }
 
 function menuItem(labelPart: string): HTMLButtonElement | undefined {
-  return Array.from(
-    document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
-  ).find((el) => el.textContent?.includes(labelPart));
+  return [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+  ].find((el) => el.textContent?.includes(labelPart));
 }
 
 async function settle(): Promise<void> {
@@ -219,9 +225,9 @@ async function settle(): Promise<void> {
 async function mount(plan: unknown, waitFor: () => unknown): Promise<void> {
   globalThis.fetch = makeFetch(plan);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = StubEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
@@ -229,24 +235,34 @@ async function mount(plan: unknown, waitFor: () => unknown): Promise<void> {
   for (let attempt = 0; attempt < 20 && !waitFor(); attempt += 1) {
     await settle();
   }
-  if (!waitFor()) throw new Error("app did not finish mounting");
+  if (!waitFor()) {
+    throw new Error("app did not finish mounting");
+  }
 }
 
 const mountAnnotate = (extra: Record<string, unknown> = {}) =>
   mount(annotatePlan(extra), () => caretButton());
 
 async function openComposer(labelPart: string): Promise<void> {
-  await act(async () => caretButton()!.click());
+  await act(async () => {
+    caretButton()!.click();
+  });
   await settle();
   const item = menuItem(labelPart);
-  if (!item) throw new Error(`menu item containing "${labelPart}" not found`);
-  await act(async () => item.click());
+  if (!item) {
+    throw new Error(`menu item containing "${labelPart}" not found`);
+  }
+  await act(async () => {
+    item.click();
+  });
   await settle();
 }
 
 async function typeNote(text: string): Promise<void> {
   const input = noteInput();
-  if (!input) throw new Error("note field is not open");
+  if (!input) {
+    throw new Error("note field is not open");
+  }
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
@@ -262,7 +278,9 @@ async function pressNoteKey(
   init: KeyboardEventInit = {}
 ): Promise<void> {
   const input = noteInput();
-  if (!input) throw new Error("note field is not open");
+  if (!input) {
+    throw new Error("note field is not open");
+  }
   await act(async () => {
     input.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -281,13 +299,17 @@ function globalComments(body: SubmittedBody) {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   globalThis.fetch = originalFetch;
   globalThis.EventSource = originalEventSource;
-  if (hasDom && originalMatchMedia) window.matchMedia = originalMatchMedia;
+  if (hasDom && originalMatchMedia) {
+    window.matchMedia = originalMatchMedia;
+  }
   submissions = [];
   failFeedbackPosts = 0;
   seededExternalAnnotations = [];
@@ -295,7 +317,9 @@ afterEach(async () => {
   fileBrowserModule?.resetFileTreeBackend();
   memory.clear();
   resetStorageBackend();
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 afterAll(() => {
@@ -308,11 +332,13 @@ describe.if(hasDom)("annotate decision control", () => {
     seedAnnouncementsSeen();
     await mountAnnotate();
 
-    await act(async () => primaryButton()!.click());
+    await act(async () => {
+      primaryButton()!.click();
+    });
     await settle();
 
     expect(submissions).toHaveLength(1);
-    const body = submissions[0]!;
+    const body = submissions[0];
     expect(body.endpoint).toBe("feedback"); // NEVER /api/approve (spec §5.3)
     expect(body.feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
     expect(body.annotations).toEqual([]);
@@ -339,8 +365,8 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
 
     expect(submissions).toHaveLength(1);
-    expect(submissions[0]!.endpoint).toBe("feedback");
-    expect(submissions[0]!.feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
+    expect(submissions[0].endpoint).toBe("feedback");
+    expect(submissions[0].feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
   });
 
   test("Send a note… posts one GLOBAL_COMMENT without approval framing", async () => {
@@ -353,11 +379,11 @@ describe.if(hasDom)("annotate decision control", () => {
     await pressNoteKey("Enter", { metaKey: true });
 
     expect(submissions).toHaveLength(1);
-    const body = submissions[0]!;
+    const body = submissions[0];
     expect(body.endpoint).toBe("feedback");
     const notes = globalComments(body);
     expect(notes).toHaveLength(1);
-    expect(notes[0]!.text).toBe("tighten the intro");
+    expect(notes[0].text).toBe("tighten the intro");
     expect(body.feedback).toContain("tighten the intro");
     expect(body.feedback!.startsWith(ANNOTATE_NO_FEEDBACK_SENTENCE)).toBe(
       false
@@ -373,12 +399,14 @@ describe.if(hasDom)("annotate decision control", () => {
     seedAnnouncementsSeen();
     await mountAnnotate();
 
-    await act(async () => caretButton()!.click());
+    await act(async () => {
+      caretButton()!.click();
+    });
     await settle();
 
-    const items = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
-    );
+    const items = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ];
     expect(items).toHaveLength(1);
     expect(menuItem("Done with a note")).toBeUndefined();
   });
@@ -408,15 +436,15 @@ describe.if(hasDom)("annotate decision control", () => {
     await pressNoteKey("Enter", { metaKey: true });
 
     expect(submissions).toHaveLength(1);
-    const annotations = submissions[0]!.annotations ?? [];
+    const annotations = submissions[0].annotations ?? [];
     expect(annotations.some((a) => a.text === "existing finding")).toBe(true);
     expect(
       annotations.some(
         (a) => a.type === "GLOBAL_COMMENT" && a.text === "also: ship it"
       )
     ).toBe(true);
-    expect(submissions[0]!.feedback).toContain("existing finding");
-    expect(submissions[0]!.feedback).toContain("also: ship it");
+    expect(submissions[0].feedback).toContain("existing finding");
+    expect(submissions[0].feedback).toContain("also: ship it");
   });
 
   test("gate: the empty primary approves through /api/approve", async () => {
@@ -424,11 +452,13 @@ describe.if(hasDom)("annotate decision control", () => {
     seedAnnouncementsSeen();
     await mountAnnotate({ gate: true });
 
-    await act(async () => primaryButton()!.click());
+    await act(async () => {
+      primaryButton()!.click();
+    });
     await settle();
 
     expect(submissions).toHaveLength(1);
-    expect(submissions[0]!.endpoint).toBe("approve");
+    expect(submissions[0].endpoint).toBe("approve");
   });
 
   test("discard confirm drops the annotations from the posted body", async () => {
@@ -451,24 +481,34 @@ describe.if(hasDom)("annotate decision control", () => {
     await settle();
     await settle();
 
-    await act(async () => caretButton()!.click());
+    await act(async () => {
+      caretButton()!.click();
+    });
     await settle();
     const discardItem = menuItem("discard 1 annotation");
-    if (!discardItem) throw new Error("discard menu item not found");
-    await act(async () => discardItem.click());
+    if (!discardItem) {
+      throw new Error("discard menu item not found");
+    }
+    await act(async () => {
+      discardItem.click();
+    });
     await settle();
 
     // Frozen copy (maintainer-approved): 'Discard & finish' is the confirm.
-    const confirm = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find((el) => el.textContent === "Discard & finish");
-    if (!confirm) throw new Error("discard confirm did not open");
+    const confirm = [
+      ...document.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((el) => el.textContent === "Discard & finish");
+    if (!confirm) {
+      throw new Error("discard confirm did not open");
+    }
     expect(submissions).toHaveLength(0); // nothing sent before the confirm
-    await act(async () => confirm.click());
+    await act(async () => {
+      confirm.click();
+    });
     await settle();
 
     expect(submissions).toHaveLength(1);
-    const body = submissions[0]!;
+    const body = submissions[0];
     expect(body.endpoint).toBe("feedback");
     expect(body.feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
     expect(body.annotations).toEqual([]);
@@ -489,7 +529,9 @@ describe.if(hasDom)("annotate decision control", () => {
     expect(submissions).toHaveLength(0);
 
     const item = menuItem("Send a note")!;
-    await act(async () => item.click());
+    await act(async () => {
+      item.click();
+    });
     await settle();
     expect(noteInput()?.value).toBe("not ready to send");
   });
@@ -511,23 +553,25 @@ describe.if(hasDom)("annotate decision control", () => {
     // First attempt: captured decision posted, but the POST failed — no
     // completion overlay, the session stays reviewable.
     expect(submissions).toHaveLength(1);
-    expect(submissions[0]!.endpoint).toBe("feedback");
-    expect(submissions[0]!.feedback).toContain("hold the line");
+    expect(submissions[0].endpoint).toBe("feedback");
+    expect(submissions[0].feedback).toContain("hold the line");
     const primary = primaryButton();
     expect(primary).not.toBeNull(); // still reviewable, not submitted
 
     // Retry via the primary: the armed decision replays with the SAME single
     // note — never a re-commit, never a dropped note.
-    await act(async () => primary!.click());
+    await act(async () => {
+      primary!.click();
+    });
     await settle();
 
     expect(submissions).toHaveLength(2);
-    const retry = submissions[1]!;
+    const retry = submissions[1];
     expect(retry.endpoint).toBe("feedback");
     expect(retry.feedback).toContain("hold the line");
     const notes = globalComments(retry);
     expect(notes).toHaveLength(1);
-    expect(notes[0]!.text).toBe("hold the line");
+    expect(notes[0].text).toBe("hold the line");
   });
 
   // The HTML pinpoint Esc ladder must still receive Escape when the popover
@@ -544,7 +588,9 @@ describe.if(hasDom)("annotate decision control", () => {
       plan: "",
     });
 
-    await act(async () => caretButton()!.click());
+    await act(async () => {
+      caretButton()!.click();
+    });
     await settle();
     expect(document.querySelector("[data-decision-popover]")).not.toBeNull();
 
@@ -582,7 +628,7 @@ describe.if(hasDom)("annotate decision control", () => {
     seedAnnouncementsSeen();
     // SAFETY: implements the MediaQueryList surface the shell hooks consume;
     // coarse-pointer matches put the app in its compact touch layout.
-    window.matchMedia = ((query: string) => ({
+    window.matchMedia = (query: string) => ({
       matches: query.includes("pointer: coarse"),
       media: query,
       onchange: null,
@@ -591,14 +637,14 @@ describe.if(hasDom)("annotate decision control", () => {
       addEventListener: () => {},
       removeEventListener: () => {},
       dispatchEvent: () => true,
-    })) as unknown as typeof window.matchMedia;
+    });
 
     await mount(annotatePlan(), () =>
-      document.getElementById("pn-compact-plan-review-trigger")
+      document.querySelector("#pn-compact-plan-review-trigger")
     );
 
     await act(async () => {
-      document.getElementById("pn-compact-plan-review-trigger")!.click();
+      document.querySelector("#pn-compact-plan-review-trigger")!.click();
     });
     await settle();
 
@@ -606,21 +652,23 @@ describe.if(hasDom)("annotate decision control", () => {
       '[data-pn-compact-review-action="approve"]'
     );
     expect(positive).not.toBeNull();
-    await act(async () => positive!.click());
+    await act(async () => {
+      positive!.click();
+    });
     await settle();
 
     expect(submissions).toHaveLength(1);
-    expect(submissions[0]!.endpoint).toBe("feedback");
-    expect(submissions[0]!.feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
-    expect(submissions[0]!.annotations).toEqual([]);
+    expect(submissions[0].endpoint).toBe("feedback");
+    expect(submissions[0].feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
+    expect(submissions[0].annotations).toEqual([]);
   });
 });
 
 /** A file row in the folder session's sidebar tree (labelled without `.md`). */
 function fileButton(name: string): HTMLButtonElement | undefined {
-  return Array.from(
-    document.querySelectorAll<HTMLButtonElement>("button")
-  ).find((button) => button.textContent?.trim() === name);
+  return [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (button) => button.textContent?.trim() === name
+  );
 }
 
 /** The completion overlay's state attribute, or null while no overlay shows. */
@@ -663,7 +711,9 @@ describe.if(hasDom)("annotate completion screen", () => {
   }
 
   async function clickPrimary(): Promise<void> {
-    await act(async () => primaryButton()!.click());
+    await act(async () => {
+      primaryButton()!.click();
+    });
     await settle();
   }
 
@@ -686,7 +736,7 @@ describe.if(hasDom)("annotate completion screen", () => {
 
     await clickPrimary();
 
-    expect(submissions[0]!.nothingToSend).toBe(true);
+    expect(submissions[0].nothingToSend).toBe(true);
     expect(completionState()).toBe("done");
     // Deliberate label: the title names the decision the reviewer made.
     expect(completionTitle()).toBe("Done");
@@ -703,7 +753,7 @@ describe.if(hasDom)("annotate completion screen", () => {
     await typeNote("tighten the intro");
     await pressNoteKey("Enter", { metaKey: true });
 
-    expect(submissions[0]!.nothingToSend).toBeUndefined();
+    expect(submissions[0].nothingToSend).toBeUndefined();
     expect(completionState()).toBe("denied");
     expect(completionTitle()).toBe("Feedback Sent");
     // Something was sent, so the footer still says so (this also proves the
@@ -720,8 +770,12 @@ describe.if(hasDom)("annotate completion screen", () => {
     const close = document.querySelector<HTMLButtonElement>(
       'button[aria-label^="Close session without sending"]'
     );
-    if (!close) throw new Error("Close button not found");
-    await act(async () => close.click());
+    if (!close) {
+      throw new Error("Close button not found");
+    }
+    await act(async () => {
+      close.click();
+    });
     await settle();
 
     expect(submissions).toHaveLength(0);
@@ -744,7 +798,7 @@ describe.if(hasDom)("annotate completion screen", () => {
         }),
       loadVaultTree: async () =>
         Response.json({ error: "Unavailable" }, { status: 404 }),
-      watchTrees: () => undefined,
+      watchTrees: () => {},
     });
     // alpha.md carries a saved comment, merged in when the file opens.
     savedDocumentDrafts.set("/repo/alpha.md", [
@@ -771,8 +825,12 @@ describe.if(hasDom)("annotate completion screen", () => {
     );
 
     async function openFile(name: string): Promise<void> {
-      await act(async () => fileButton(name)!.click());
-      for (let attempt = 0; attempt < 20; attempt += 1) await settle();
+      await act(async () => {
+        fileButton(name)!.click();
+      });
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        await settle();
+      }
     }
     await openFile("alpha");
     await openFile("beta"); // the comment now lives on a document that is not open
@@ -780,7 +838,7 @@ describe.if(hasDom)("annotate completion screen", () => {
     await clickPrimary();
 
     expect(submissions).toHaveLength(1);
-    const body = submissions[0]!;
+    const body = submissions[0];
     expect(body.endpoint).toBe("feedback");
     expect(body.feedback).toContain("alpha needs work");
     expect(body.nothingToSend).toBeUndefined();
@@ -808,14 +866,20 @@ describe.if(hasDom)("annotate completion screen", () => {
     await settle();
     await settle();
 
-    await act(async () => caretButton()!.click());
+    await act(async () => {
+      caretButton()!.click();
+    });
     await settle();
-    await act(async () => menuItem("discard 1 annotation")!.click());
+    await act(async () => {
+      menuItem("discard 1 annotation")!.click();
+    });
     await settle();
-    const confirm = Array.from(
-      document.querySelectorAll<HTMLButtonElement>("button")
-    ).find((el) => el.textContent === "Discard & finish");
-    await act(async () => confirm!.click());
+    const confirm = [
+      ...document.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((el) => el.textContent === "Discard & finish");
+    await act(async () => {
+      confirm!.click();
+    });
     await settle();
 
     expect(submissions).toHaveLength(1);
@@ -830,7 +894,7 @@ describe.if(hasDom)("annotate completion screen", () => {
 
     await clickPrimary();
 
-    expect(submissions[0]!.endpoint).toBe("approve");
+    expect(submissions[0].endpoint).toBe("approve");
     expect(completionState()).toBe("approved");
   });
 
@@ -841,7 +905,7 @@ describe.if(hasDom)("annotate completion screen", () => {
 
     await clickPrimary();
 
-    expect(submissions[0]!.nothingToSend).toBe(true);
+    expect(submissions[0].nothingToSend).toBe(true);
     expect(completionState()).toBe("done");
     expectNoSentClaim();
   });
@@ -858,7 +922,7 @@ describe.if(hasDom)("annotate completion screen", () => {
 
     await clickPrimary();
 
-    expect(submissions[0]!.nothingToSend).toBe(true);
+    expect(submissions[0].nothingToSend).toBe(true);
     expect(completionState()).toBe("done");
     expectNoSentClaim();
   });

@@ -7,7 +7,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { planSettle, rowInSlot, type Box } from "./settle";
+import { planSettle, rowInSlot } from "./settle";
+import type { Box } from "./settle";
 
 const box = (top: number, width = 600, height = 50, left = 0): Box => ({
   top,

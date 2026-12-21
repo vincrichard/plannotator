@@ -25,16 +25,12 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer, type Server } from "node:net";
+import { createServer } from "node:net";
+import type { Server } from "node:net";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   DEMO_MESSAGES,
@@ -96,14 +92,15 @@ function recordNotifications(): void {
       void realRequest().then(answer);
       void navigator.permissions
         .query({ name: "notifications" })
-        .then((status) =>
+        .then((status) => {
           status.addEventListener("change", () => {
-            if (status.state !== "prompt")
+            if (status.state !== "prompt") {
               answer(status.state === "granted" ? "granted" : "denied");
-          })
-        );
+            }
+          });
+        });
     });
-  window.Notification = RecordedNotification as typeof Notification;
+  window.Notification = RecordedNotification;
   window.__notifications = { calls, instances, prompts };
   const front = { visible: true, focused: true };
   window.__front = front;
@@ -137,18 +134,18 @@ function registry(): {
   url: string;
 } {
   return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf8")
+    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
   );
 }
 
 function config(): { inboxNotifications?: Record<string, unknown> } {
-  return JSON.parse(readFileSync(join(world.dataDir, "config.json"), "utf8"));
+  return JSON.parse(readFileSync(join(world.dataDir, "config.json"), "utf-8"));
 }
 
 function startInbox(): string {
   const started = spawnSync(binary, ["inbox", "--background"], {
     env: world.env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   // Each start's pid, for the teardown (inbox-scratch.ts): the registry names only the latest.
@@ -187,7 +184,7 @@ async function moveInbox(): Promise<string> {
 }
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
@@ -296,10 +293,14 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
     await world.context.close();
-    for (const blocker of world.blockers) blocker.close();
+    for (const blocker of world.blockers) {
+      blocker.close();
+    }
   } finally {
     // Every Inbox this spec started, then its folders (inbox-scratch.ts).
     await removeInboxScratch();
@@ -413,16 +414,16 @@ test('Settings turns them on; after a port change the line returns once as "move
       enabled: true,
       allowedOrigin: new URL(world.url).origin,
     });
-  await page
-    .locator(".ib-spage")
-    .evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await page.locator(".ib-spage").evaluate((el) => {
+    el.scrollTo(0, el.scrollHeight);
+  });
   await shot("7.2-settings-notifications");
 
   // The Inbox moves: this origin has no permission yet, so the line returns, worded for the move.
   const url = await moveInbox();
   await page.goto(url);
   expect(await page.evaluate(() => Notification.permission)).toBe("default");
-  const claude = world.agents[0]!;
+  const claude = world.agents[0];
   const sent = await claude.send({
     project_path: world.billing,
     body: question("Keep the old retry window?"),
@@ -595,10 +596,11 @@ test('a burst becomes one notice, "3 waiting in 2 projects", and its click opens
   await expect(page).not.toHaveURL(/#thread=/);
   await expect(page.locator("section.ib-pane")).toHaveCount(0);
   await expect(page.locator("[data-inbox-notice]")).toHaveCount(0);
-  for (const sent of [first, second, third])
+  for (const sent of [first, second, third]) {
     await expect(
       page.locator(`.ib-lbody [data-thread-id="${sent.thread_id}"]`)
     ).toBeVisible();
+  }
   await shot("6.2-burst-opened-list");
 });
 

@@ -72,9 +72,11 @@ describe("agent terminal runtime", () => {
       expect(result.ok).toBe(false);
       expect(result.status).toBe("failed");
     } finally {
-      if (previousDataDir === undefined)
+      if (previousDataDir === undefined) {
         delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+      }
     }
   });
 
@@ -137,7 +139,7 @@ describe("agent terminal runtime", () => {
 
     for (const manifest of manifests) {
       const parsed = JSON.parse(
-        readFileSync(join(repoRoot, manifest), "utf8")
+        readFileSync(join(repoRoot, manifest), "utf-8")
       ) as {
         dependencies?: Record<string, string>;
       };
@@ -148,7 +150,7 @@ describe("agent terminal runtime", () => {
 
     const releaseWorkflow = readFileSync(
       join(repoRoot, ".github", "workflows", "release.yml"),
-      "utf8"
+      "utf-8"
     );
     const workflowVersions = [
       ...releaseWorkflow.matchAll(/webtui-(\d+\.\d+\.\d+)/g),

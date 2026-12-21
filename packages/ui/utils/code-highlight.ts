@@ -89,9 +89,9 @@ function loadPierre(): Promise<PierreModule | undefined> {
 
 function escapeHtml(value: string): string {
   return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 interface ThemedTokenish {
@@ -103,23 +103,39 @@ interface ThemedTokenish {
 }
 
 function tokenStyle(token: ThemedTokenish): string {
-  if (typeof token.htmlStyle === "string") return token.htmlStyle;
+  if (typeof token.htmlStyle === "string") {
+    return token.htmlStyle;
+  }
   const parts: string[] = [];
   if (token.htmlStyle) {
-    for (const [prop, value] of Object.entries(token.htmlStyle))
+    for (const [prop, value] of Object.entries(token.htmlStyle)) {
       parts.push(`${prop}:${value}`);
+    }
   }
-  if (token.color) parts.push(`color:${token.color}`);
-  if (token.bgColor) parts.push(`background-color:${token.bgColor}`);
+  if (token.color) {
+    parts.push(`color:${token.color}`);
+  }
+  if (token.bgColor) {
+    parts.push(`background-color:${token.bgColor}`);
+  }
   const fontStyle = token.fontStyle ?? 0;
   if (fontStyle > 0) {
-    if (fontStyle & FONT_STYLE_ITALIC) parts.push("font-style:italic");
-    if (fontStyle & FONT_STYLE_BOLD) parts.push("font-weight:bold");
+    if (fontStyle & FONT_STYLE_ITALIC) {
+      parts.push("font-style:italic");
+    }
+    if (fontStyle & FONT_STYLE_BOLD) {
+      parts.push("font-weight:bold");
+    }
     const decorations: string[] = [];
-    if (fontStyle & FONT_STYLE_UNDERLINE) decorations.push("underline");
-    if (fontStyle & FONT_STYLE_STRIKETHROUGH) decorations.push("line-through");
-    if (decorations.length)
+    if (fontStyle & FONT_STYLE_UNDERLINE) {
+      decorations.push("underline");
+    }
+    if (fontStyle & FONT_STYLE_STRIKETHROUGH) {
+      decorations.push("line-through");
+    }
+    if (decorations.length) {
       parts.push(`text-decoration:${decorations.join(" ")}`);
+    }
   }
   return parts.join(";");
 }
@@ -139,7 +155,9 @@ export function highlightToHtml(
   theme: string
 ): string | null {
   const mod = pierre;
-  if (!mod || !ready.has(pairKey(lang, theme))) return null;
+  if (!mod || !ready.has(pairKey(lang, theme))) {
+    return null;
+  }
   const highlighter = mod.getHighlighterIfLoaded();
   if (!highlighter) {
     // The shared highlighter was disposed out from under us; everything we
@@ -185,14 +203,22 @@ export function highlightToHtml(
  */
 export function ensureHighlight(lang: string, theme: string): Promise<boolean> {
   const key = pairKey(lang, theme);
-  if (ready.has(key)) return Promise.resolve(true);
-  if (rejected.has(key)) return Promise.resolve(false);
+  if (ready.has(key)) {
+    return Promise.resolve(true);
+  }
+  if (rejected.has(key)) {
+    return Promise.resolve(false);
+  }
   const existing = inflight.get(key);
-  if (existing) return existing;
+  if (existing) {
+    return existing;
+  }
 
   const load = loadPierre()
     .then(async (mod) => {
-      if (!mod) return false;
+      if (!mod) {
+        return false;
+      }
       await mod.getSharedHighlighter({
         themes: [theme],
         langs: [lang],
@@ -245,8 +271,10 @@ export function onCodeHighlightSwap(
 }
 
 function notifyHighlightSwap(el: HTMLElement): void {
-  if (swapListeners.size === 0) return;
-  for (const listener of Array.from(swapListeners)) {
+  if (swapListeners.size === 0) {
+    return;
+  }
+  for (const listener of [...swapListeners]) {
     // A misbehaving observer must never take syntax highlighting down with it.
     try {
       listener(el);
@@ -289,9 +317,13 @@ export function applyHighlight(
   el.textContent = code;
   notifyHighlightSwap(el);
   void ensureHighlight(lang, theme).then((ok) => {
-    if (!ok || renderSeq.get(el) !== seq || !el.isConnected) return;
+    if (!ok || renderSeq.get(el) !== seq || !el.isConnected) {
+      return;
+    }
     const html = highlightToHtml(code, lang, theme);
-    if (html === null) return;
+    if (html === null) {
+      return;
+    }
     el.innerHTML = html;
     notifyHighlightSwap(el);
   });

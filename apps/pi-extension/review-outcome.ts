@@ -23,8 +23,14 @@ export type ClassifiedReviewOutcome =
 export function classifyReviewOutcome(
   result: PiReviewDecision
 ): ClassifiedReviewOutcome {
-  if (result.exit) return { kind: "closed" };
-  if (result.approved) return { kind: "approved" };
-  if (!result.feedback) return { kind: "no-feedback" };
+  if (result.exit) {
+    return { kind: "closed" };
+  }
+  if (result.approved) {
+    return { kind: "approved" };
+  }
+  if (!result.feedback) {
+    return { kind: "no-feedback" };
+  }
   return { kind: "feedback", appendDeniedSuffix: result.platform !== true };
 }

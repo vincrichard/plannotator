@@ -31,10 +31,10 @@ function clearEnv() {
 
 afterEach(() => {
   for (const key of envKeys) {
-    if (savedEnv[key] !== undefined) {
-      process.env[key] = savedEnv[key];
-    } else {
+    if (savedEnv[key] === undefined) {
       delete process.env[key];
+    } else {
+      process.env[key] = savedEnv[key];
     }
   }
 });
@@ -185,7 +185,7 @@ describe("WSL configured browser launch", () => {
       process.env.PLANNOTATOR_BROWSER = script;
 
       expect(await openBrowser(URL)).toBe(true);
-      expect(readFileSync(log, "utf8")).toBe(URL);
+      expect(readFileSync(log, "utf-8")).toBe(URL);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -206,10 +206,13 @@ describe("WSL configured browser launch", () => {
       process.env.PLANNOTATOR_BROWSER = "fake-browser-wsl1472";
 
       expect(await openBrowser(URL)).toBe(true);
-      expect(readFileSync(log, "utf8")).toBe(URL);
+      expect(readFileSync(log, "utf-8")).toBe(URL);
     } finally {
-      if (originalPath === undefined) delete process.env.PATH;
-      else process.env.PATH = originalPath;
+      if (originalPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = originalPath;
+      }
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -252,7 +255,10 @@ describe("tryVscodeIpc, module imported before PLANNOTATOR_DATA_DIR is set (#150
     "plannotator-browser-ipc-"
   );
 
-  type IpcServer = { port: number; openedUrls: string[] };
+  interface IpcServer {
+    port: number;
+    openedUrls: string[];
+  }
 
   /** Runs `run` against a stand-in for the VS Code extension's IPC listener. */
   async function withIpcServer<T>(
@@ -264,8 +270,9 @@ describe("tryVscodeIpc, module imported before PLANNOTATOR_DATA_DIR is set (#150
       port: 0,
       fetch(req) {
         const requestUrl = new globalThis.URL(req.url);
-        if (requestUrl.pathname !== "/open")
+        if (requestUrl.pathname !== "/open") {
           return new Response("not found", { status: 404 });
+        }
         openedUrls.push(requestUrl.searchParams.get("url") ?? "");
         return new Response("ok");
       },
@@ -287,9 +294,13 @@ describe("tryVscodeIpc, module imported before PLANNOTATOR_DATA_DIR is set (#150
     return dir;
   }
 
-  beforeEach(() => dataDirEnv.reset());
+  beforeEach(() => {
+    dataDirEnv.reset();
+  });
 
-  afterEach(() => dataDirEnv.restore());
+  afterEach(() => {
+    dataDirEnv.restore();
+  });
 
   test("reads the registry from a PLANNOTATOR_DATA_DIR set after import", async () => {
     await withIpcServer(async (ipc) => {

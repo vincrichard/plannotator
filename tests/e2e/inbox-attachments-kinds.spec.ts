@@ -35,13 +35,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -150,7 +145,7 @@ interface World {
 let world: World;
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
@@ -175,7 +170,7 @@ async function imagesLoaded(page: Page, selector: string): Promise<number> {
     selector,
     { timeout: 15_000 }
   );
-  return page.locator(selector).count();
+  return await page.locator(selector).count();
 }
 
 test.describe.configure({ mode: "serial" });
@@ -207,7 +202,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(builtBinary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -276,14 +271,16 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
       /Content Security Policy|wasm-unsafe-eval|unsafe-eval/i.test(
         message.text()
       )
-    )
+    ) {
       csp.push(message.text());
+    }
   });
   page.on("response", (response) => {
-    if (response.status() >= 400)
+    if (response.status() >= 400) {
       errors.push(
         `HTTP ${response.status()} ${new URL(response.url()).pathname}`
       );
+    }
   });
   world = {
     root,
@@ -309,7 +306,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await world.claude.close().catch(() => {});
     await world.context.close();
   } finally {
@@ -358,15 +357,16 @@ test("an agent attaches screenshots (one from outside the project), an SVG, a PD
     name: string;
     id: string;
     path: string;
-  }[])
+  }[]) {
     world.ids[a.name] = a.id;
+  }
   expect((sent.attachments as { path: string }[]).at(-1)!.path).toBe(
     world.outsidePng
   );
 });
 
 test("the thread shows the images inline and as tiles with thumbnails; the PDF and the zip are downloads", async () => {
-  const page = world.page;
+  const { page } = world;
   await page.goto(`${world.url}#thread=${world.threadId}`);
   const gallery = page.locator("[data-image-gallery] [data-gallery-image]");
   await expect(gallery).toHaveCount(4);
@@ -393,23 +393,25 @@ test("the thread shows the images inline and as tiles with thumbnails; the PDF a
   );
   await expect(pdfTile).toHaveAttribute("download", "payments-api-refunds.pdf");
   await expect(zipTile).toContainText("Download");
-  await page.locator(".ib-pbody").evaluate((el) => el.scrollTo({ top: 0 }));
+  await page.locator(".ib-pbody").evaluate((el) => {
+    el.scrollTo({ top: 0 });
+  });
   await shot("1-thread-images-inline-and-tiles");
-  await page
-    .locator(".ib-pbody")
-    .evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await page.locator(".ib-pbody").evaluate((el) => {
+    el.scrollTo({ top: el.scrollHeight });
+  });
   await shot("2-thread-tiles");
 
   const pdfDownload = page.waitForEvent("download");
   await pdfTile.click();
   const pdf = await pdfDownload;
   expect(pdf.suggestedFilename()).toBe("payments-api-refunds.pdf");
-  expect(readFileSync((await pdf.path())!, "utf8")).toContain("%PDF-1.4");
+  expect(readFileSync(await pdf.path(), "utf-8")).toContain("%PDF-1.4");
   const zipDownload = page.waitForEvent("download");
   await zipTile.click();
   const zip = await zipDownload;
   expect(zip.suggestedFilename()).toBe("refund-fixtures.zip");
-  expect(readFileSync((await zip.path())!).equals(world.zipBytes)).toBe(true);
+  expect(readFileSync(await zip.path()).equals(world.zipBytes)).toBe(true);
   // The headers the page relies on.
   const head = await page.evaluate(async (id) => {
     const r = await fetch(`/api/inbox/attachments/${id}/download`);
@@ -429,7 +431,7 @@ test("the thread shows the images inline and as tiles with thumbnails; the PDF a
 });
 
 test("an image opens beside the thread; it is marked up with the image annotator and commented", async () => {
-  const page = world.page;
+  const { page } = world;
   await page
     .locator(`[data-gallery-image="${world.ids["retry-policy-phone.png"]}"]`)
     .click();
@@ -484,7 +486,7 @@ test("an image opens beside the thread; it is marked up with the image annotator
 });
 
 test("the code file opens in the code view and takes a line comment", async () => {
-  const page = world.page;
+  const { page } = world;
   await page
     .locator(`button[data-attachment-id="${world.ids["retry-worker.mjs"]}"]`)
     .click();
@@ -507,7 +509,7 @@ test("the code file opens in the code view and takes a line comment", async () =
 });
 
 test("Send carries the image comment with its marked-up copy and the code comment with its lines; the agent reads both", async () => {
-  const page = world.page;
+  const { page } = world;
   await page
     .locator("[data-attachment-pane]")
     .getByRole("button", { name: /^Close / })
@@ -533,20 +535,22 @@ test("Send carries the image comment with its marked-up copy and the code commen
   const markup = /- \[retry-policy-phone, marked up\] `([^`]+)`/.exec(body);
   expect(markup).not.toBeNull();
   // The agent can open the marked-up copy: a real PNG in the Inbox's data dir.
-  expect(markup![1]!.startsWith(join(world.dataDir, "inbox", "markups"))).toBe(
+  expect(markup![1].startsWith(join(world.dataDir, "inbox", "markups"))).toBe(
     true
   );
-  expect(readFileSync(markup![1]!).subarray(1, 4).toString()).toBe("PNG");
+  expect(readFileSync(markup![1]).subarray(1, 4).toString()).toBe("PNG");
   expect(body).toContain("## workers/retry-worker.mjs");
   expect(body).toContain(
     '(line 4) Feedback on: "export const MAX_ATTEMPTS = 5;"'
   );
   expect(body).toContain("> Five attempts with doubling");
-  expect(world.errors.filter((e) => !/HTTP 404 \/favicon/.test(e))).toEqual([]);
+  expect(world.errors.filter((e) => !e.includes("HTTP 404 /favicon"))).toEqual(
+    []
+  );
 });
 
 test("a Graphviz attachment renders as a diagram in the pane (WebAssembly is allowed by the window CSP)", async () => {
-  const page = world.page;
+  const { page } = world;
   const sent = await world.claude.send({
     project_path: world.billing,
     subject: "The retry worker as a graph",
@@ -555,7 +559,7 @@ test("a Graphviz attachment renders as a diagram in the pane (WebAssembly is all
   });
   const dot = (
     sent.attachments as { name: string; kind: string; id: string }[]
-  )[0]!;
+  )[0];
   expect(dot.kind).toBe("graphviz");
   await page.goto(`${world.url}#thread=${sent.thread_id}`);
   await page.locator(`button[data-attachment-id="${dot.id}"]`).click();
@@ -572,5 +576,7 @@ test("a Graphviz attachment renders as a diagram in the pane (WebAssembly is all
   ).toHaveCount(1);
   await shot("9-graphviz-diagram");
   expect(world.csp).toEqual([]);
-  expect(world.errors.filter((e) => !/HTTP 404 \/favicon/.test(e))).toEqual([]);
+  expect(world.errors.filter((e) => !e.includes("HTTP 404 /favicon"))).toEqual(
+    []
+  );
 });

@@ -2,10 +2,8 @@ import type {
   CodeNavHoverResponse,
   CodeNavRequest,
 } from "@plannotator/shared/code-nav";
-import {
-  TOKEN_HOVER_TRIGGERS,
-  type TokenHoverTrigger,
-} from "@plannotator/shared/token-hover";
+import { TOKEN_HOVER_TRIGGERS } from "@plannotator/shared/token-hover";
+import type { TokenHoverTrigger } from "@plannotator/shared/token-hover";
 import { configStore, useConfigValue } from "@plannotator/ui/config";
 import { modKeyWord } from "@plannotator/ui/utils/platform";
 import React, { useCallback, useEffect, useRef } from "react";
@@ -146,7 +144,9 @@ function HoverCardTryIt({
   // Turning the try-it off (the Off option) must take any open card with it;
   // no leave event arrives when the handlers simply stop being wired.
   useEffect(() => {
-    if (!enabled) close();
+    if (!enabled) {
+      close();
+    }
   }, [enabled, close]);
 
   return (
@@ -195,11 +195,15 @@ function HoverCardTryIt({
               data-token-hover-example-token
               style={TOKEN_HOVER_UNDERLINE_STYLE}
               onPointerEnter={() => {
-                if (!enabled || !tokenRef.current) return;
+                if (!enabled || !tokenRef.current) {
+                  return;
+                }
                 onTokenHoverEnter(EXAMPLE_REQUEST, tokenRef.current);
               }}
               onPointerLeave={() => {
-                if (!enabled) return;
+                if (!enabled) {
+                  return;
+                }
                 onTokenHoverLeave();
               }}
             >
@@ -252,7 +256,9 @@ export function TokenHoverAnnouncementDialog({
   }, [onDismiss]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
 
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement
@@ -266,22 +272,21 @@ export function TokenHoverAnnouncementDialog({
         onDismissRef.current();
         return;
       }
-      if (event.key !== "Tab") return;
+      if (event.key !== "Tab") {
+        return;
+      }
 
       const dialog = document.querySelector<HTMLElement>(
         "[data-token-hover-announcement-dialog]"
       );
-      const focusable = Array.from(
-        // `:not([tabindex="-1"])` has to apply to the BUTTONS too, not just the
-        // [tabindex] arm: the roving radio group parks two unselected options
-        // at -1 and neither belongs in the Tab cycle. (The try-it's card is
-        // not a factor either way — it portals to <body>, so this query never
-        // reaches it; its own locations leave the tab order via `inert`.)
-        dialog?.querySelectorAll<HTMLElement>(
+      const focusable = [
+        ...(dialog?.querySelectorAll<HTMLElement>(
           'button:not([disabled]):not([tabindex="-1"]), [href], [tabindex]:not([tabindex="-1"])'
-        ) ?? []
-      );
-      if (focusable.length === 0) return;
+        ) ?? []),
+      ];
+      if (focusable.length === 0) {
+        return;
+      }
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -311,7 +316,9 @@ export function TokenHoverAnnouncementDialog({
   const handleOptionKeyDown = (event: React.KeyboardEvent, index: number) => {
     const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
     const backward = event.key === "ArrowUp" || event.key === "ArrowLeft";
-    if (!forward && !backward) return;
+    if (!forward && !backward) {
+      return;
+    }
     event.preventDefault();
     const count = TOKEN_HOVER_TRIGGERS.length;
     const next = (index + (forward ? 1 : -1) + count) % count;
@@ -319,7 +326,9 @@ export function TokenHoverAnnouncementDialog({
     optionRefs.current[next]?.focus();
   };
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return createPortal(
     <div className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
@@ -389,9 +398,13 @@ export function TokenHoverAnnouncementDialog({
                     // focus trap's selector excludes [tabindex="-1"] on buttons
                     // too, so the unselected options stay out of the Tab cycle.
                     tabIndex={selected ? 0 : -1}
-                    onKeyDown={(event) => handleOptionKeyDown(event, index)}
+                    onKeyDown={(event) => {
+                      handleOptionKeyDown(event, index);
+                    }}
                     data-token-hover-trigger-option={value}
-                    onClick={() => configStore.set("tokenHoverTrigger", value)}
+                    onClick={() => {
+                      configStore.set("tokenHoverTrigger", value);
+                    }}
                     className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors ${
                       selected
                         ? "border-primary bg-primary/[0.06]"

@@ -39,18 +39,25 @@ function skipWs(t: string, i: number): number {
   while (
     i < t.length &&
     (t[i] === " " || t[i] === "\t" || t[i] === "\n" || t[i] === "\r")
-  )
+  ) {
     i += 1;
+  }
   return i;
 }
 
 function scanString(t: string, i: number): number {
-  if (t[i] !== '"') throw new ScanError("expected a string");
+  if (t[i] !== '"') {
+    throw new ScanError("expected a string");
+  }
   i += 1;
   while (i < t.length) {
-    if (t[i] === "\\") i += 2;
-    else if (t[i] === '"') return i + 1;
-    else i += 1;
+    if (t[i] === "\\") {
+      i += 2;
+    } else if (t[i] === '"') {
+      return i + 1;
+    } else {
+      i += 1;
+    }
   }
   throw new ScanError("unterminated string");
 }
@@ -59,13 +66,17 @@ function scanObject(t: string, i: number): ObjectSpan {
   const open = i;
   i = skipWs(t, i + 1);
   const members: Member[] = [];
-  if (t[i] === "}") return { open, close: i, members };
+  if (t[i] === "}") {
+    return { open, close: i, members };
+  }
   for (;;) {
     const start = i;
     const keyEnd = scanString(t, i);
     const key = JSON.parse(t.slice(start, keyEnd)) as string;
     i = skipWs(t, keyEnd);
-    if (t[i] !== ":") throw new ScanError("expected a colon");
+    if (t[i] !== ":") {
+      throw new ScanError("expected a colon");
+    }
     const valueStart = skipWs(t, i + 1);
     const valueEnd = scanValue(t, valueStart);
     members.push({ key, start, valueStart, valueEnd });
@@ -74,33 +85,45 @@ function scanObject(t: string, i: number): ObjectSpan {
       i = skipWs(t, i + 1);
       continue;
     }
-    if (t[i] === "}") return { open, close: i, members };
+    if (t[i] === "}") {
+      return { open, close: i, members };
+    }
     throw new ScanError("expected a comma or a closing brace");
   }
 }
 
 function scanValue(t: string, i: number): number {
   const c = t[i];
-  if (c === "{") return scanObject(t, i).close + 1;
+  if (c === "{") {
+    return scanObject(t, i).close + 1;
+  }
   if (c === "[") {
     i = skipWs(t, i + 1);
-    if (t[i] === "]") return i + 1;
+    if (t[i] === "]") {
+      return i + 1;
+    }
     for (;;) {
       i = skipWs(t, scanValue(t, i));
       if (t[i] === ",") {
         i = skipWs(t, i + 1);
         continue;
       }
-      if (t[i] === "]") return i + 1;
+      if (t[i] === "]") {
+        return i + 1;
+      }
       throw new ScanError("expected a comma or a closing bracket");
     }
   }
-  if (c === '"') return scanString(t, i);
+  if (c === '"') {
+    return scanString(t, i);
+  }
   const literal =
     /^(?:-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(
       t.slice(i, i + 400)
     );
-  if (!literal) throw new ScanError("unexpected character");
+  if (!literal) {
+    throw new ScanError("unexpected character");
+  }
   return i + literal[0].length;
 }
 
@@ -110,16 +133,23 @@ function walk(
   start: number,
   path: readonly string[]
 ): { chain: ObjectSpan[]; missingAt: number | null } | { error: string } {
-  if (t[start] !== "{") return { error: "it is not a JSON object" };
+  if (t[start] !== "{") {
+    return { error: "it is not a JSON object" };
+  }
   const chain = [scanObject(t, start)];
   for (let depth = 0; depth < path.length; depth += 1) {
-    const object = chain[depth]!;
+    const object = chain[depth];
     const named = object.members.filter((m) => m.key === path[depth]);
-    if (named.length > 1) return { error: `it has "${path[depth]}" twice` };
-    if (named.length === 0) return { chain, missingAt: depth };
-    const member = named[0]!;
-    if (t[member.valueStart] !== "{")
+    if (named.length > 1) {
+      return { error: `it has "${path[depth]}" twice` };
+    }
+    if (named.length === 0) {
+      return { chain, missingAt: depth };
+    }
+    const member = named[0];
+    if (t[member.valueStart] !== "{") {
       return { error: `its "${path[depth]}" is not an object` };
+    }
     chain.push(scanObject(t, member.valueStart));
   }
   return { chain, missingAt: null };
@@ -134,7 +164,7 @@ function lineIndent(t: string, index: number): string {
 /** The file's indent unit: its first indented line, else two spaces. */
 function indentUnit(t: string): string {
   const match = /\n([ \t]+)\S/.exec(t);
-  return match ? (match[1]!.includes("\t") ? "\t" : match[1]!) : "  ";
+  return match ? (match[1].includes("\t") ? "\t" : match[1]) : "  ";
 }
 
 /** `value` as JSON whose lines after the first are indented by `indent` (pretty) or on one line (compact), with `nl` line endings. */
@@ -145,8 +175,10 @@ function render(
   indent: string,
   nl: string
 ): string {
-  if (!pretty) return JSON.stringify(value);
-  return JSON.stringify(value, null, unit).replace(/\n/g, `${nl}${indent}`);
+  if (!pretty) {
+    return JSON.stringify(value);
+  }
+  return JSON.stringify(value, null, unit).replaceAll("\n", `${nl}${indent}`);
 }
 
 /** The file's dominant line ending (more CRLF than lone LF: CRLF). */
@@ -166,8 +198,8 @@ function insertMember(
   const nl = newlineOf(t);
   const keyText = JSON.stringify(key);
   if (span.members.length > 0) {
-    const first = span.members[0]!;
-    const last = span.members[span.members.length - 1]!;
+    const first = span.members[0];
+    const last = span.members[span.members.length - 1];
     const sep = t.slice(span.open + 1, first.start);
     const colon = t.slice(scanString(t, first.start), first.valueStart);
     const pretty = sep.includes("\n");
@@ -178,8 +210,9 @@ function insertMember(
   // An empty object: pretty when the file is (it holds a line break), one line otherwise.
   const pretty = t.includes("\n");
   const outer = lineIndent(t, span.open);
-  if (!pretty)
+  if (!pretty) {
     return `${t.slice(0, span.open + 1)}${keyText}:${JSON.stringify(value)}${t.slice(span.close)}`;
+  }
   const inner = outer + unit;
   return `${t.slice(0, span.open + 1)}${nl}${inner}${keyText}: ${render(value, true, unit, inner, nl)}${nl}${outer}${t.slice(span.close)}`;
 }
@@ -189,10 +222,12 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 function sortKeys(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortKeys);
+  if (Array.isArray(value)) {
+    return value.map(sortKeys);
+  }
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.keys(value as object)
+      Object.keys(value)
         .sort()
         .map((k) => [k, sortKeys((value as Record<string, unknown>)[k])])
     );
@@ -203,7 +238,7 @@ function sortKeys(value: unknown): unknown {
 function prepare(
   text: string
 ): { bom: string; body: string; start: number } | { error: string } {
-  const bom = text.charCodeAt(0) === 0xfeff ? "﻿" : "";
+  const bom = text.charCodeAt(0) === 0xfe_ff ? "﻿" : "";
   const body = bom ? text.slice(1) : text;
   try {
     JSON.parse(body);
@@ -222,7 +257,9 @@ export function addJsonMember(
 ): JsonEdit {
   if (!text.trim()) {
     let next: unknown = { [key]: value };
-    for (const name of [...path].reverse()) next = { [name]: next };
+    for (const name of [...path].reverse()) {
+      next = { [name]: next };
+    }
     return {
       ok: true,
       text: `${JSON.stringify(next, null, 2)}\n`,
@@ -230,30 +267,38 @@ export function addJsonMember(
     };
   }
   const prep = prepare(text);
-  if ("error" in prep) return { ok: false, reason: prep.error };
+  if ("error" in prep) {
+    return { ok: false, reason: prep.error };
+  }
   let out: string;
   try {
     const found = walk(prep.body, prep.start, path);
-    if ("error" in found) return { ok: false, reason: found.error };
+    if ("error" in found) {
+      return { ok: false, reason: found.error };
+    }
     const unit = indentUnit(prep.body);
     // The scan works on the file as it is: every byte outside the new member stays, line endings included.
     const lf = prep.body;
     const scanned = found;
     if (scanned.missingAt === null) {
-      const target = scanned.chain[scanned.chain.length - 1]!;
+      const target = scanned.chain[scanned.chain.length - 1];
       const named = target.members.filter((m) => m.key === key);
-      if (named.length > 1)
+      if (named.length > 1) {
         return { ok: false, reason: `it has "${key}" twice` };
-      if (named.length === 1) return { ok: true, text, changed: false };
+      }
+      if (named.length === 1) {
+        return { ok: true, text, changed: false };
+      }
       out = insertMember(lf, target, key, value, unit);
     } else {
       let nested: unknown = { [key]: value };
-      for (const name of [...path.slice(scanned.missingAt + 1)].reverse())
+      for (const name of path.slice(scanned.missingAt + 1).reverse()) {
         nested = { [name]: nested };
+      }
       out = insertMember(
         lf,
-        scanned.chain[scanned.missingAt]!,
-        path[scanned.missingAt]!,
+        scanned.chain[scanned.missingAt],
+        path[scanned.missingAt],
         nested,
         unit
       );
@@ -279,8 +324,9 @@ export function addJsonMember(
   } catch {
     return { ok: false, reason: "the edit would not stay plain JSON" };
   }
-  if (!sameJson(after, before))
+  if (!sameJson(after, before)) {
     return { ok: false, reason: "the edit would change more than one entry" };
+  }
   return { ok: true, text: prep.bom + out, changed: true };
 }
 
@@ -290,27 +336,39 @@ export function removeJsonMember(
   path: readonly string[],
   key: string
 ): JsonEdit {
-  if (!text.trim()) return { ok: true, text, changed: false };
+  if (!text.trim()) {
+    return { ok: true, text, changed: false };
+  }
   const prep = prepare(text);
-  if ("error" in prep) return { ok: false, reason: prep.error };
+  if ("error" in prep) {
+    return { ok: false, reason: prep.error };
+  }
   let out: string;
   try {
     const found = walk(prep.body, prep.start, path);
-    if ("error" in found) return { ok: false, reason: found.error };
-    if (found.missingAt !== null) return { ok: true, text, changed: false };
-    const target = found.chain[found.chain.length - 1]!;
+    if ("error" in found) {
+      return { ok: false, reason: found.error };
+    }
+    if (found.missingAt !== null) {
+      return { ok: true, text, changed: false };
+    }
+    const target = found.chain[found.chain.length - 1];
     const index = target.members.findIndex((m) => m.key === key);
-    if (index === -1) return { ok: true, text, changed: false };
-    if (target.members.filter((m) => m.key === key).length > 1)
+    if (index === -1) {
+      return { ok: true, text, changed: false };
+    }
+    if (target.members.filter((m) => m.key === key).length > 1) {
       return { ok: false, reason: `it has "${key}" twice` };
-    const member = target.members[index]!;
+    }
+    const member = target.members[index];
     const t = prep.body;
-    if (target.members.length === 1)
+    if (target.members.length === 1) {
       out = `${t.slice(0, target.open + 1)}${t.slice(target.close)}`;
-    else if (index > 0)
-      out = `${t.slice(0, target.members[index - 1]!.valueEnd)}${t.slice(member.valueEnd)}`;
-    else
-      out = `${t.slice(0, member.start)}${t.slice(target.members[1]!.start)}`;
+    } else if (index > 0) {
+      out = `${t.slice(0, target.members[index - 1].valueEnd)}${t.slice(member.valueEnd)}`;
+    } else {
+      out = `${t.slice(0, member.start)}${t.slice(target.members[1].start)}`;
+    }
   } catch (error) {
     return {
       ok: false,
@@ -320,7 +378,9 @@ export function removeJsonMember(
   }
   const before = JSON.parse(prep.body) as Record<string, unknown>;
   let parent: Record<string, unknown> = before;
-  for (const name of path) parent = parent[name] as Record<string, unknown>;
+  for (const name of path) {
+    parent = parent[name] as Record<string, unknown>;
+  }
   delete parent[key];
   let after: unknown;
   try {
@@ -328,7 +388,8 @@ export function removeJsonMember(
   } catch {
     return { ok: false, reason: "the edit would not stay plain JSON" };
   }
-  if (!sameJson(after, before))
+  if (!sameJson(after, before)) {
     return { ok: false, reason: "the edit would change more than one entry" };
+  }
   return { ok: true, text: prep.bom + out, changed: true };
 }

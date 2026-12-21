@@ -64,43 +64,46 @@ export function wifiCheckLines(checks: PairingChecks["wifi"]): CheckLine[] {
       fix: "Join a network, then Check again.",
     });
   }
-  if (checks.certificate || checks.openssl)
+  if (checks.certificate || checks.openssl) {
     lines.push({
       status: "ok",
       text: "Can make the certificate your phone checks",
     });
-  else
+  } else {
     lines.push({
       status: "fail",
       text: "openssl is not installed, so the Inbox cannot make the certificate your phone checks.",
       fix: "Install OpenSSL (on Debian or Ubuntu: sudo apt install openssl), then Check again.",
     });
-  if (checks.bonjour)
+  }
+  if (checks.bonjour) {
     lines.push({
       status: "ok",
       text: "Phones nearby can find it by name (Bonjour)",
     });
-  else
+  } else {
     lines.push({
       status: "warn",
       text: "Phones nearby will not list this computer by name.",
       fix: "Scanning the code still pairs them.",
     });
+  }
   // Only the macOS application firewall can be read; elsewhere (`unknown`) nothing is claimed.
-  if (checks.firewall === "off")
+  if (checks.firewall === "off") {
     lines.push({ status: "ok", text: "The macOS firewall is off" });
-  else if (checks.firewall === "on")
+  } else if (checks.firewall === "on") {
     lines.push({
       status: "warn",
       text: "The macOS firewall is on.",
       fix: "If macOS asks whether Plannotator may accept incoming connections, choose Allow.",
     });
-  else if (checks.firewall === "block_all")
+  } else if (checks.firewall === "block_all") {
     lines.push({
       status: "warn",
       text: "The macOS firewall blocks incoming connections.",
       fix: "Phones cannot connect until you allow Plannotator in System Settings → Network → Firewall.",
     });
+  }
   return lines;
 }
 
@@ -114,7 +117,7 @@ export function tailscaleCheckLines(
     text: "The rest is checked once it runs.",
   };
   switch (checks.state) {
-    case "cli_missing":
+    case "cli_missing": {
       // ENOENT: the command is missing, which the Mac App Store app is until its command-line tool is turned on.
       return [
         {
@@ -123,7 +126,8 @@ export function tailscaleCheckLines(
           fix: "With the Tailscale app, turn on its command-line tool (Tailscale → Settings → Install CLI); otherwise install Tailscale from https://tailscale.com/download and sign in with tailscale up. Then Check again.",
         },
       ];
-    case "no_answer":
+    }
+    case "no_answer": {
       return [
         {
           status: "warn",
@@ -131,7 +135,8 @@ export function tailscaleCheckLines(
           fix: "Check again in a moment.",
         },
       ];
-    case "stopped":
+    }
+    case "stopped": {
       return [
         installed,
         {
@@ -141,7 +146,8 @@ export function tailscaleCheckLines(
         },
         later,
       ];
-    case "signed_out":
+    }
+    case "signed_out": {
       return [
         installed,
         {
@@ -151,7 +157,8 @@ export function tailscaleCheckLines(
         },
         later,
       ];
-    case "needs_approval":
+    }
+    case "needs_approval": {
       return [
         installed,
         {
@@ -161,7 +168,8 @@ export function tailscaleCheckLines(
         },
         later,
       ];
-    case "starting":
+    }
+    case "starting": {
       return [
         installed,
         {
@@ -170,7 +178,8 @@ export function tailscaleCheckLines(
           fix: "Check again in a moment.",
         },
       ];
-    case "unknown":
+    }
+    case "unknown": {
       return [
         {
           status: "warn",
@@ -180,6 +189,7 @@ export function tailscaleCheckLines(
             : "Check again in a moment.",
         },
       ];
+    }
     case "running": {
       const lines: CheckLine[] = [
         {
@@ -189,25 +199,27 @@ export function tailscaleCheckLines(
             : "Tailscale is running",
         },
       ];
-      if (checks.https_certs === true)
+      if (checks.https_certs === true) {
         lines.push({
           status: "ok",
           text: "HTTPS certificates are on for your tailnet",
         });
-      else if (checks.https_certs === false)
+      } else if (checks.https_certs === false) {
         lines.push({
           status: "fail",
           text: "HTTPS certificates are off for your tailnet.",
           fix: "Turn on HTTPS Certificates in the Tailscale admin console (DNS), then Check again.",
         });
-      if (checks.port_free === true)
+      }
+      if (checks.port_free === true) {
         lines.push({ status: "ok", text: "Port 8443 is free for the Inbox" });
-      else if (checks.port_free === false)
+      } else if (checks.port_free === false) {
         lines.push({
           status: "fail",
           text: "Another tailscale serve mapping uses port 8443.",
           fix: 'Remove it with "tailscale serve --https=8443 off" if nothing needs it.',
         });
+      }
       return lines;
     }
   }
@@ -237,11 +249,16 @@ export function continueHint(
   on: { wifi: boolean; tailscale: boolean },
   network: string | null
 ): string {
-  if (!on.wifi && !on.tailscale) return "Turn on a way to continue.";
+  if (!on.wifi && !on.tailscale) {
+    return "Turn on a way to continue.";
+  }
   const wifi = network ? `on “${network}”` : "on this Wi-Fi";
-  if (on.wifi && on.tailscale)
+  if (on.wifi && on.tailscale) {
     return `Your phone will reach this computer ${wifi}, or over Tailscale from anywhere.`;
-  if (on.wifi) return `Your phone will reach this computer ${wifi}.`;
+  }
+  if (on.wifi) {
+    return `Your phone will reach this computer ${wifi}.`;
+  }
   return "Your phone will reach this computer over Tailscale, at home or away.";
 }
 
@@ -272,7 +289,9 @@ export function attemptNotes(
   const notes: AttemptNote[] = [];
   const seen = new Set<string>();
   for (const attempt of [...attempts].reverse()) {
-    if (attempt.result === "redeemed" || seen.has(attempt.result)) continue;
+    if (attempt.result === "redeemed" || seen.has(attempt.result)) {
+      continue;
+    }
     seen.add(attempt.result);
     const key = `${attempt.result}-${attempt.at}`;
     if (attempt.result === "wrong_code") {

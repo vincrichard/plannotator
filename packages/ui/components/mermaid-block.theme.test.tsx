@@ -29,7 +29,8 @@ import {
 } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { configStore } from "../config";
 import { installInertDiagramSvgParser } from "../test-setup/diagram-svg";
@@ -49,9 +50,13 @@ const hasDom = typeof document !== "undefined";
 // template parse for these tests (the scrub still runs).
 let restoreParser: (() => void) | null = null;
 beforeAll(() => {
-  if (hasDom) restoreParser = installInertDiagramSvgParser();
+  if (hasDom) {
+    restoreParser = installInertDiagramSvgParser();
+  }
 });
-afterAll(() => restoreParser?.());
+afterAll(() => {
+  restoreParser?.();
+});
 
 const block: Block = {
   id: "themeSweep",
@@ -106,10 +111,10 @@ async function mount(
   withProvider = true
 ): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(
+    root.render(
       withProvider ? (
         <ThemeProvider defaultTheme="dark" defaultColorTheme="github">
           <ModeHandle />
@@ -137,7 +142,9 @@ function svgCount(): number {
 
 describe("MermaidBlock theming", () => {
   beforeEach(() => {
-    if (!hasDom) return;
+    if (!hasDom) {
+      return;
+    }
     stored.clear();
     setStorageBackend({
       getItem: (key) => stored.get(key) ?? null,
@@ -151,14 +158,16 @@ describe("MermaidBlock theming", () => {
     __resetMermaidThemeForTests();
     styleEl = document.createElement("style");
     styleEl.textContent = TOKENS_CSS;
-    document.head.appendChild(styleEl);
+    document.head.append(styleEl);
   });
 
   afterEach(async () => {
-    if (!hasDom) return;
+    if (!hasDom) {
+      return;
+    }
     if (root) {
       await act(async () => {
-        root!.unmount();
+        root.unmount();
       });
     }
     root = null;
@@ -167,9 +176,10 @@ describe("MermaidBlock theming", () => {
     styleEl?.remove();
     styleEl = null;
     setModeFromTest = null;
-    for (const cls of Array.from(document.documentElement.classList)) {
-      if (cls.startsWith("theme-") || cls === "light")
+    for (const cls of [...document.documentElement.classList]) {
+      if (cls.startsWith("theme-") || cls === "light") {
         document.documentElement.classList.remove(cls);
+      }
     }
     __setMermaidRuntimeLoaderForTests(undefined);
     __resetMermaidThemeForTests();
@@ -206,7 +216,7 @@ describe("MermaidBlock theming", () => {
       expect(dark.themeVariables.nodeBkg).toBe("#1f2428");
 
       await act(async () => {
-        setModeFromTest!("light");
+        setModeFromTest("light");
       });
       await settle();
 

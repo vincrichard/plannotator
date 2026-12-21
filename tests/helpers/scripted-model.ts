@@ -31,8 +31,12 @@ export interface ScriptedModel {
 
 /** The text of a chat message's content (a string, or text parts). */
 export function messageText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
+  if (typeof content === "string") {
+    return content;
+  }
+  if (!Array.isArray(content)) {
+    return "";
+  }
   return content
     .map((part) =>
       part && typeof part === "object" && typeof part.text === "string"
@@ -62,13 +66,15 @@ export function startScriptedModel(
     idleTimeout: 0,
     async fetch(req) {
       const url = new URL(req.url);
-      if (url.pathname.endsWith("/models"))
+      if (url.pathname.endsWith("/models")) {
         return Response.json({
           object: "list",
           data: [{ id: "scripted", object: "model" }],
         });
-      if (!url.pathname.endsWith("/chat/completions"))
+      }
+      if (!url.pathname.endsWith("/chat/completions")) {
         return new Response("not found", { status: 404 });
+      }
       const body = (await req.json()) as {
         tools?: {
           function?: {
@@ -98,14 +104,17 @@ export function startScriptedModel(
           const send = (
             delta: Record<string, unknown>,
             finish: string | null
-          ) =>
+          ) => {
             controller.enqueue(
               encoder.encode(
                 `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created: 1, model: "scripted", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
               )
             );
+          };
           send({ role: "assistant", content: "" }, null);
-          if (turn.hold) await turn.hold;
+          if (turn.hold) {
+            await turn.hold;
+          }
           if ("text" in turn) {
             send({ content: turn.text }, null);
             send({}, "stop");

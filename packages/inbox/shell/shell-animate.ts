@@ -19,12 +19,8 @@
  * of `animate` leaves out the sequence and element-subject arms, which the
  * shell never calls, so the chunk the first toggle may wait for is smaller.
  */
-import {
-  GroupAnimationWithThen,
-  animateSingleValue,
-  type MotionValue,
-  type ValueAnimationTransition,
-} from "motion/react";
+import { GroupAnimationWithThen, animateSingleValue } from "motion/react";
+import type { MotionValue, ValueAnimationTransition } from "motion/react";
 
 export function animate(
   value: MotionValue<number>,
@@ -35,8 +31,9 @@ export function animate(
   const animation = new GroupAnimationWithThen([
     animateSingleValue(value, target, rest),
   ]);
-  if (typeof onComplete === "function")
+  if (typeof onComplete === "function") {
     void animation.finished.then(onComplete);
+  }
   return animation;
 }
 

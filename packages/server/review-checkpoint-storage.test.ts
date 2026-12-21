@@ -38,18 +38,23 @@ test("checkpoint state refuses unsafe files and keeps durable draft revisions pr
     symlinkSync(join(root, "composer-drafts.json"), path);
     expect(() => reviewCheckpointStore()).toThrow();
     expect(
-      JSON.parse(readFileSync(join(root, "composer-drafts.json"), "utf8"))
+      JSON.parse(readFileSync(join(root, "composer-drafts.json"), "utf-8"))
         .revision
     ).toBe(1);
     unlinkSync(path);
     chmodSync(root, 0o755);
     expect(() => reviewCheckpointStore()).toThrow();
   } finally {
-    if (originalPath === undefined)
+    if (originalPath === undefined) {
       delete process.env.PLANNOTATOR_REVIEW_CHECKPOINT;
-    else process.env.PLANNOTATOR_REVIEW_CHECKPOINT = originalPath;
-    if (originalId === undefined) delete process.env.PLANNOTATOR_REVIEW_ID;
-    else process.env.PLANNOTATOR_REVIEW_ID = originalId;
+    } else {
+      process.env.PLANNOTATOR_REVIEW_CHECKPOINT = originalPath;
+    }
+    if (originalId === undefined) {
+      delete process.env.PLANNOTATOR_REVIEW_ID;
+    } else {
+      process.env.PLANNOTATOR_REVIEW_ID = originalId;
+    }
     rmSync(root, { recursive: true, force: true });
   }
 });

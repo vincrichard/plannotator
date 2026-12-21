@@ -14,8 +14,8 @@ import {
   readdirSync,
   statSync,
   existsSync,
-} from "fs";
-import { join, resolve, sep } from "path";
+} from "node:fs";
+import { join, resolve, sep } from "node:path";
 
 import { getPlannotatorDataDir } from "./data-dir";
 import { sanitizeTag } from "./project";
@@ -43,8 +43,10 @@ export function getPlanDir(customPath?: string | null): string {
  * Extract the first heading from markdown content.
  */
 function extractFirstHeading(markdown: string): string | null {
-  const match = markdown.match(/^#\s+(.+)$/m);
-  if (!match) return null;
+  const match = /^#\s+(.+)$/m.exec(markdown);
+  if (!match) {
+    return null;
+  }
   return match[1].trim();
 }
 
@@ -109,7 +111,7 @@ export function saveFinalSnapshot(
   // Combine plan with annotations appended
   let content = plan;
   if (annotations && annotations !== "No changes detected.") {
-    content += "\n\n---\n\n" + annotations;
+    content += `\n\n---\n\n${annotations}`;
   }
 
   writeFileSync(filePath, content, "utf-8");
@@ -119,6 +121,7 @@ export function saveFinalSnapshot(
 // --- Plan Archive ---
 
 import type { ArchivedPlan } from "@plannotator/core/storage-types";
+
 export type { ArchivedPlan };
 
 /**
@@ -127,8 +130,9 @@ export type { ArchivedPlan };
  */
 export function parseArchiveFilename(filename: string): ArchivedPlan | null {
   // Skip non-decision files
-  if (filename.endsWith(".annotations.md") || filename.endsWith(".diff.md"))
+  if (filename.endsWith(".annotations.md") || filename.endsWith(".diff.md")) {
     return null;
+  }
 
   const base = filename.replace(/\.md$/, "");
 
@@ -147,15 +151,15 @@ export function parseArchiveFilename(filename: string): ArchivedPlan | null {
   }
 
   // Extract date (YYYY-MM-DD) — could be anywhere in the slug
-  const dateMatch = slug.match(/(\d{4}-\d{2}-\d{2})/);
+  const dateMatch = /(\d{4}-\d{2}-\d{2})/.exec(slug);
   const date = dateMatch ? dateMatch[1] : "";
 
   // Title: remove date, convert hyphens to spaces, trim
   const title =
     slug
       .replace(/\d{4}-\d{2}-\d{2}/, "")
-      .replace(/^-+|-+$/g, "")
-      .replace(/-+/g, " ")
+      .replaceAll(/^-+|-+$/g, "")
+      .replaceAll(/-+/g, " ")
       .trim() || "Untitled Plan";
 
   return { filename, title, date, timestamp: "", status, size: 0 };
@@ -171,9 +175,13 @@ export function listArchivedPlans(customPath?: string | null): ArchivedPlan[] {
     const entries = readdirSync(planDir);
     const plans: ArchivedPlan[] = [];
     for (const entry of entries) {
-      if (!entry.endsWith(".md")) continue;
+      if (!entry.endsWith(".md")) {
+        continue;
+      }
       const parsed = parseArchiveFilename(entry);
-      if (!parsed) continue;
+      if (!parsed) {
+        continue;
+      }
       try {
         const stat = statSync(join(planDir, entry));
         parsed.size = stat.size;
@@ -203,7 +211,9 @@ export function readArchivedPlan(
   const planDir = getPlanDir(customPath);
   const filePath = resolve(planDir, filename);
   // Guard against path traversal (resolve + trailing separator, matching reference-handlers.ts)
-  if (!filePath.startsWith(planDir + sep)) return null;
+  if (!filePath.startsWith(planDir + sep)) {
+    return null;
+  }
   try {
     return readFileSync(filePath, "utf-8");
   } catch {
@@ -233,10 +243,12 @@ function getNextVersionNumber(historyDir: string): number {
     const entries = readdirSync(historyDir);
     let max = 0;
     for (const entry of entries) {
-      const match = entry.match(/^(\d+)\.md$/);
+      const match = /^(\d+)\.md$/.exec(entry);
       if (match) {
-        const num = parseInt(match[1], 10);
-        if (num > max) max = num;
+        const num = Number.parseInt(match[1], 10);
+        if (num > max) {
+          max = num;
+        }
       }
     }
     return max + 1;
@@ -307,7 +319,7 @@ export function saveAnnotateSubmission(
 ): string {
   const submissionsDir = join(getHistoryDir(project, slug), "submissions");
   mkdirSync(submissionsDir, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const stamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
   let filePath = join(submissionsDir, `${stamp}.md`);
   for (let n = 2; existsSync(filePath); n++) {
     filePath = join(submissionsDir, `${stamp}-${n}.md`);
@@ -372,15 +384,15 @@ export function getVersionCount(project: string, slug: string): number {
 export function listVersions(
   project: string,
   slug: string
-): Array<{ version: number; timestamp: string }> {
+): { version: number; timestamp: string }[] {
   const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
   try {
     const entries = readdirSync(historyDir);
-    const versions: Array<{ version: number; timestamp: string }> = [];
+    const versions: { version: number; timestamp: string }[] = [];
     for (const entry of entries) {
-      const match = entry.match(/^(\d+)\.md$/);
+      const match = /^(\d+)\.md$/.exec(entry);
       if (match) {
-        const version = parseInt(match[1], 10);
+        const version = Number.parseInt(match[1], 10);
         const filePath = join(historyDir, entry);
         try {
           const stat = statSync(filePath);
@@ -402,27 +414,33 @@ export function listVersions(
  */
 export function listProjectPlans(
   project: string
-): Array<{ slug: string; versions: number; lastModified: string }> {
+): { slug: string; versions: number; lastModified: string }[] {
   const projectDir = join(getPlannotatorDataDir(), "history", project);
   try {
     const entries = readdirSync(projectDir, { withFileTypes: true });
-    const plans: Array<{
+    const plans: {
       slug: string;
       versions: number;
       lastModified: string;
-    }> = [];
+    }[] = [];
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory()) {
+        continue;
+      }
       const slugDir = join(projectDir, entry.name);
       const files = readdirSync(slugDir).filter((f) => /^\d+\.md$/.test(f));
-      if (files.length === 0) continue;
+      if (files.length === 0) {
+        continue;
+      }
 
       // Find most recent file modification time
       let latest = 0;
       for (const file of files) {
         try {
           const mtime = statSync(join(slugDir, file)).mtime.getTime();
-          if (mtime > latest) latest = mtime;
+          if (mtime > latest) {
+            latest = mtime;
+          }
         } catch {
           /* skip */
         }

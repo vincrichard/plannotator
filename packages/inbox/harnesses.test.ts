@@ -17,8 +17,8 @@ import {
   shellLine,
   shellWord,
   vscodeInstallLink,
-  type ConnectContext,
 } from "./harnesses";
+import type { ConnectContext } from "./harnesses";
 
 const ctx = (binary: string): ConnectContext => ({
   command: [binary, "inbox", "mcp"],
@@ -39,7 +39,7 @@ describe("connect snippets", () => {
             const out = spawnSync(
               "/bin/sh",
               ["-c", `printf '%s' ${shellWord(word)}`],
-              { encoding: "utf8" }
+              { encoding: "utf-8" }
             );
             expect(out.stdout).toBe(word);
           }
@@ -62,7 +62,7 @@ describe("connect snippets", () => {
     expect(
       JSON.parse(
         Buffer.from(cursor.searchParams.get("config")!, "base64").toString(
-          "utf8"
+          "utf-8"
         )
       )
     ).toEqual({ command: binary, args: ["inbox", "mcp"] });
@@ -91,8 +91,9 @@ describe("connect snippets", () => {
         if (
           artefact.kind === "code" &&
           artefact.text.trimStart().startsWith("{")
-        )
+        ) {
           expect(() => JSON.parse(artefact.text)).not.toThrow();
+        }
       }
     }
   });

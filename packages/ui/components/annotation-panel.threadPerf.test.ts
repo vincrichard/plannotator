@@ -11,7 +11,8 @@ import { describe, expect, test } from "bun:test";
 
 import { resolveThreadRootTimestamps } from "@plannotator/core/annotation-threads";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { threadReplies } from "./annotation-panel";
 
 function comment(id: string, extra: Partial<Annotation> = {}): Annotation {
@@ -32,8 +33,9 @@ function comment(id: string, extra: Partial<Annotation> = {}): Annotation {
 describe("AnnotationPanel threading on a deep chain", () => {
   test("5,000 chained replies thread and sort in well under 100 ms, in order, dropping nothing", () => {
     const anns: Annotation[] = [comment("0")];
-    for (let i = 1; i < 5000; i++)
+    for (let i = 1; i < 5000; i++) {
       anns.push(comment(String(i), { inReplyTo: String(i - 1) }));
+    }
     const sorted = [...anns].sort((a, b) => a.createdA - b.createdA);
 
     const start = performance.now();
@@ -41,12 +43,12 @@ describe("AnnotationPanel threading on a deep chain", () => {
     const rootTs = resolveThreadRootTimestamps(sorted);
     const entries = threaded.map(({ annotation, isReply }) => ({
       ts: annotation.createdA,
-      threadTs: rootTs.get(annotation.id)!,
+      threadTs: rootTs.get(annotation.id),
       annotation,
       isReply,
     }));
     entries.sort((a, b) =>
-      a.threadTs !== b.threadTs ? a.threadTs - b.threadTs : a.ts - b.ts
+      a.threadTs === b.threadTs ? a.ts - b.ts : a.threadTs - b.threadTs
     );
     const elapsed = performance.now() - start;
 

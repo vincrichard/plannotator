@@ -17,8 +17,9 @@ import { resolveClaudePlan } from "./claude-plan";
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  for (const d of tempDirs.splice(0))
+  for (const d of tempDirs.splice(0)) {
     rmSync(d, { recursive: true, force: true });
+  }
 });
 
 function tempDir(): string {

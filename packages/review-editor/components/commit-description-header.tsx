@@ -59,7 +59,9 @@ export const CommitDescriptionHeader: React.FC<{ info: CommitDiffInfo }> = ({
             </div>
             {isLong && (
               <button
-                onClick={() => setExpanded((v) => !v)}
+                onClick={() => {
+                  setExpanded((v) => !v);
+                }}
                 className="text-primary/80 decoration-primary/40 hover:text-primary mt-1.5 text-[11px] underline underline-offset-2 transition-colors"
               >
                 {expanded ? "Show less" : "Show more"}

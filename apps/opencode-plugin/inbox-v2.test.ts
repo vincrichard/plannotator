@@ -48,21 +48,23 @@ import {
   thread,
   waitFor,
   worldEnv,
-  type InboxWorld,
 } from "../../tests/helpers/inbox-world";
+import type { InboxWorld } from "../../tests/helpers/inbox-world";
 import {
   lastMessage,
   messageText,
   startScriptedModel,
-  type ScriptedModel,
-  type ScriptedRequest,
-  type ScriptedTurn,
+} from "../../tests/helpers/scripted-model";
+import type {
+  ScriptedModel,
+  ScriptedRequest,
+  ScriptedTurn,
 } from "../../tests/helpers/scripted-model";
 
 const opencodeBin = process.env.OPENCODE2_BIN;
 const tarball = process.env.OPENCODE_PLUGIN_TARBALL;
 const packageJson = JSON.parse(
-  readFileSync(path.join(import.meta.dir, "package.json"), "utf8")
+  readFileSync(path.join(import.meta.dir, "package.json"), "utf-8")
 ) as { name: string; version: string };
 const AUTH = {
   Authorization: `Basic ${Buffer.from("opencode:plannotator-proof").toString("base64")}`,
@@ -82,9 +84,15 @@ afterAll(() => {
   removeStubbedHtml(stubs);
 });
 afterEach(async () => {
-  for (const host of hosts.splice(0)) await host.stop();
-  for (const model of models.splice(0)) model.stop();
-  for (const w of worlds.splice(0)) await destroyInboxWorld(w);
+  for (const host of hosts.splice(0)) {
+    await host.stop();
+  }
+  for (const model of models.splice(0)) {
+    model.stop();
+  }
+  for (const w of worlds.splice(0)) {
+    await destroyInboxWorld(w);
+  }
 });
 
 async function freePort(): Promise<number> {
@@ -94,7 +102,9 @@ async function freePort(): Promise<number> {
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
       const port = address && typeof address === "object" ? address.port : 0;
-      server.close(() => resolve(port));
+      server.close(() => {
+        resolve(port);
+      });
     });
   });
 }
@@ -120,7 +130,7 @@ async function openOpenCode(
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
-      const pathname = new URL(request.url).pathname;
+      const { pathname } = new URL(request.url);
       if (decodeURIComponent(pathname.slice(1)) === packageJson.name) {
         return Response.json({
           name: packageJson.name,
@@ -133,8 +143,9 @@ async function openOpenCode(
           },
         });
       }
-      if (pathname === "/plugin.tgz")
+      if (pathname === "/plugin.tgz") {
         return new Response(Bun.file(path.resolve(tarball!)));
+      }
       // The plugin has no runtime dependencies: nothing else is served.
       return new Response("not found", { status: 404 });
     },
@@ -143,8 +154,9 @@ async function openOpenCode(
   const port = await freePort();
   // One OpenCode home per world, so the second server reuses the installed plugin.
   const xdg = path.join(w.root, "opencode");
-  for (const dir of ["config", "data", "cache"])
+  for (const dir of ["config", "data", "cache"]) {
     mkdirSync(path.join(xdg, dir), { recursive: true });
+  }
   const server = Bun.spawn(
     [opencodeBin!, "serve", "--hostname", "127.0.0.1", "--port", String(port)],
     {
@@ -199,10 +211,11 @@ async function openOpenCode(
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await response.text();
-    if (!response.ok)
+    if (!response.ok) {
       throw new Error(
         `${method} ${route} answered ${response.status}: ${text}`
       );
+    }
     return (text ? JSON.parse(text) : null) as T;
   };
   const events: OpenCodeEvent[] = [];
@@ -211,7 +224,9 @@ async function openOpenCode(
     stopEvents.abort();
     server.kill();
     await Promise.race([server.exited, Bun.sleep(10_000)]);
-    if (server.exitCode === null) server.kill("SIGKILL");
+    if (server.exitCode === null) {
+      server.kill("SIGKILL");
+    }
     npmRegistry.stop(true);
   };
   const host: OpenCodeHost = { url, events, api, stop };
@@ -235,8 +250,9 @@ async function openOpenCode(
             ? plugin === "plannotator"
             : plugin.id === "plannotator"
         );
-        if (entry && typeof entry !== "string" && entry.status === "failed")
+        if (entry && typeof entry !== "string" && entry.status === "failed") {
           throw new Error(`plugin failed: ${entry.error}`);
+        }
         return !!entry;
       },
       PLUGIN_TIMEOUT_MS
@@ -244,7 +260,8 @@ async function openOpenCode(
   } catch (error) {
     await stop();
     throw new Error(
-      `${error instanceof Error ? error.message : String(error)}\n--- opencode2 stderr ---\n${await stderr}`
+      `${error instanceof Error ? error.message : String(error)}\n--- opencode2 stderr ---\n${await stderr}`,
+      { cause: error }
     );
   }
   // OpenCode's own event stream, kept for the proofs.
@@ -260,7 +277,9 @@ async function openOpenCode(
       let buffer = "";
       for (;;) {
         const { value, done } = await reader.read();
-        if (done) return;
+        if (done) {
+          return;
+        }
         buffer += value;
         let cut: number;
         while ((cut = buffer.indexOf("\n\n")) >= 0) {
@@ -271,7 +290,9 @@ async function openOpenCode(
             .filter((line) => line.startsWith("data:"))
             .map((line) => line.slice(5).trim())
             .join("\n");
-          if (!data) continue;
+          if (!data) {
+            continue;
+          }
           try {
             events.push(JSON.parse(data) as OpenCodeEvent);
           } catch {
@@ -342,18 +363,25 @@ function model(
   script: (request: ScriptedRequest) => ScriptedTurn | null
 ): ScriptedModel {
   const m = startScriptedModel((request) => {
-    if (request.tools.length === 0) return { text: "Refund webhook 409" }; // the title request
+    if (request.tools.length === 0) {
+      return { text: "Refund webhook 409" };
+    } // the title request
     const own = script(request);
-    if (own) return own;
+    if (own) {
+      return own;
+    }
     const last = lastMessage(request);
-    if (last.role === "tool") return { text: "Done." };
-    if (last.text.includes("Ask the person"))
+    if (last.role === "tool") {
+      return { text: "Done." };
+    }
+    if (last.text.includes("Ask the person")) {
       return {
         toolCall: {
           name: "plannotator_inbox",
           arguments: { action: "send_message", body: QUESTION },
         },
       };
+    }
     return { text: "OK." };
   });
   models.push(m);
@@ -364,7 +392,9 @@ function sentFrom(m: ScriptedModel): { message_id: string; thread_id: string } {
   const result = m.requests
     .map((request) => lastMessage(request))
     .find((last) => last.role === "tool" && last.text.includes('"message_id"'));
-  if (!result) throw new Error("no send_message result reached the model");
+  if (!result) {
+    throw new Error("no send_message result reached the model");
+  }
   return JSON.parse(result.text.slice(result.text.indexOf("{")));
 }
 
@@ -497,8 +527,9 @@ describe.skipIf(!opencodeBin || !tarball)(
         if (
           last.role === "user" &&
           last.text === "Refactor the webhook handler."
-        )
+        ) {
           return { text: "Refactoring.", hold: personTurn.promise };
+        }
         const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/.exec(
           last.text.split("\n", 1)[0] ?? ""
         );
@@ -553,7 +584,7 @@ describe.skipIf(!opencodeBin || !tarball)(
       );
       const words = "Retry with the same key.\n\nAnd log the 409 body.";
       const replyId = await personSends(w, asked.message_id, words);
-      await Bun.sleep(4_000);
+      await Bun.sleep(4000);
       expect(wakeRequests(m)).toEqual([]);
       expect(wakeRows(host, session)).toEqual([]);
       w.proof(
@@ -577,9 +608,9 @@ describe.skipIf(!opencodeBin || !tarball)(
       );
       const rows = wakeRows(host, session);
       expect(rows).toHaveLength(1);
-      expect(rows[0]!.delivery).toBe("queue");
+      expect(rows[0].delivery).toBe("queue");
       w.proof(
-        `OpenCode admitted the wake as ONE row: type ${rows[0]!.type}, delivery ${rows[0]!.delivery}; the model received it:\n${wake}\n`
+        `OpenCode admitted the wake as ONE row: type ${rows[0].type}, delivery ${rows[0].delivery}; the model received it:\n${wake}\n`
       );
 
       const delivered = await waitFor(
@@ -604,7 +635,7 @@ describe.skipIf(!opencodeBin || !tarball)(
 
       // The person types into the wake's own turn: theirs from here; nothing is interrupted or sent again.
       await type(host, session, "Actually, hold off on that.");
-      await Bun.sleep(1_000);
+      await Bun.sleep(1000);
       wakeTurn.release();
       await waitFor(
         "the typed prompt at the model",
@@ -621,7 +652,7 @@ describe.skipIf(!opencodeBin || !tarball)(
         60_000
       );
       await idle(host, session);
-      await Bun.sleep(3_000);
+      await Bun.sleep(3000);
       expect(wakeRows(host, session)).toHaveLength(1);
       expect(
         host.events.filter(
@@ -653,15 +684,17 @@ describe.skipIf(!opencodeBin || !tarball)(
         if (
           last.role === "user" &&
           last.text === "Refactor the webhook handler."
-        )
+        ) {
           return {
             toolCall: {
               name: "plannotator_inbox",
               arguments: { action: "list_decisions" },
             },
           };
-        if (last.role === "tool" && last.text.includes("decision"))
+        }
+        if (last.role === "tool" && last.text.includes("decision")) {
           return { text: "Refactoring.", hold: personTurn.promise };
+        }
         return null;
       });
       // A and B share one OpenCode home and database: one session, two processes.
@@ -695,7 +728,7 @@ describe.skipIf(!opencodeBin || !tarball)(
         asked.message_id,
         "Retry with the same key."
       );
-      await Bun.sleep(8_000);
+      await Bun.sleep(8000);
       expect(wakeRequests(m)).toEqual([]);
       expect(wakeRows(a, session)).toEqual([]);
       w.proof(
@@ -709,7 +742,7 @@ describe.skipIf(!opencodeBin || !tarball)(
         60_000
       );
       await idle(b, session);
-      await Bun.sleep(5_000);
+      await Bun.sleep(5000);
       expect(wakeRequests(m)).toHaveLength(1);
       expect(wakeRows(b, session)).toHaveLength(1);
       expect(wakeRows(a, session)).toEqual([]);

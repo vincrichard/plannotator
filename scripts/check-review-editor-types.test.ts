@@ -19,7 +19,7 @@ describe("review-editor type baseline", () => {
         baseline
       )
     ).toEqual({ added: [], stale: [] });
-    expect(normalizeDiagnostics("/repo/" + diagnostic, "/repo")).toEqual(
+    expect(normalizeDiagnostics(`/repo/${diagnostic}`, "/repo")).toEqual(
       baseline
     );
     const imported =
@@ -75,7 +75,7 @@ describe("review-editor type baseline", () => {
     expect(() =>
       checkCompilerResult(
         2,
-        diagnostic + "compiler crashed\n",
+        `${diagnostic}compiler crashed\n`,
         "/repo",
         baseline
       )

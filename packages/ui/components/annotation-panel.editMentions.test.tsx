@@ -14,9 +14,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import type { MentionPerson, MentionSource } from "../utils/mentions";
 import { AnnotationPanel } from "./annotation-panel";
 
@@ -45,7 +47,7 @@ const ANNOTATION: Annotation = {
   type: AnnotationType.COMMENT,
   text: "ping",
   originalText: "hello world",
-  createdA: 1700000000000,
+  createdA: 1_700_000_000_000,
   author: "brave-yam-tater",
 };
 
@@ -53,7 +55,7 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 interface Edits {
-  updates: Array<Partial<Annotation>>;
+  updates: Partial<Annotation>[];
 }
 
 async function mountEditing(
@@ -61,7 +63,7 @@ async function mountEditing(
   edits: Edits
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(
@@ -83,7 +85,9 @@ async function mountEditing(
   const pencil = document.querySelector<HTMLButtonElement>(
     'button[title="Edit annotation"]'
   );
-  if (!pencil) throw new Error("the card rendered no edit affordance");
+  if (!pencil) {
+    throw new Error("the card rendered no edit affordance");
+  }
   await act(async () => {
     pencil.click();
   });
@@ -91,18 +95,26 @@ async function mountEditing(
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root!.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 function editBox(): HTMLTextAreaElement {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-annotation-id] textarea"
   );
-  if (!el) throw new Error("the card is not in edit mode");
+  if (!el) {
+    throw new Error("the card is not in edit mode");
+  }
   return el;
 }
 
@@ -112,8 +124,11 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
     "value"
   )?.set;
   await act(async () => {
-    if (setter) setter.call(el, value);
-    else el.value = value;
+    if (setter) {
+      setter.call(el, value);
+    } else {
+      el.value = value;
+    }
     el.selectionStart = el.selectionEnd = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -138,7 +153,7 @@ async function press(
 
 const picker = () => document.querySelector("[data-mention-picker]");
 const options = () =>
-  Array.from(document.querySelectorAll("[data-mention-option]")).map((b) =>
+  [...document.querySelectorAll("[data-mention-option]")].map((b) =>
     b.getAttribute("data-mention-option")!
   );
 
@@ -308,11 +323,11 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
     await type(el, "ping @dan");
     await press(el, "ArrowDown");
     await press(el, "Enter");
-    const save = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
+    const save = [
+      ...document.querySelectorAll<HTMLButtonElement>(
         "[data-annotation-id] button"
-      )
-    ).find((b) => b.textContent === "Save");
+      ),
+    ].find((b) => b.textContent === "Save");
     expect(save).toBeDefined();
     await act(async () => {
       save!.click();

@@ -191,12 +191,14 @@ export function shouldUseExpandedComposer({
 export function hasPrimaryCoarsePointer(targetWindow?: Window): boolean {
   const resolvedWindow =
     targetWindow ?? (typeof window === "undefined" ? undefined : window);
-  if (!resolvedWindow?.matchMedia) return false;
+  if (!resolvedWindow?.matchMedia) {
+    return false;
+  }
   return resolvedWindow.matchMedia("(pointer: coarse)").matches;
 }
 
 function readViewportEnvironment(targetWindow: Window): ViewportEnvironment {
-  const visualViewport = targetWindow.visualViewport;
+  const { visualViewport } = targetWindow;
   return calculateViewportEnvironment({
     layoutWidth: targetWindow.innerWidth,
     layoutHeight: targetWindow.innerHeight,
@@ -227,8 +229,12 @@ function environmentsEqual(
 }
 
 function getViewportEnvironmentSnapshot(): ViewportEnvironment {
-  if (currentEnvironment) return currentEnvironment;
-  if (typeof window === "undefined") return ZERO_ENVIRONMENT;
+  if (currentEnvironment) {
+    return currentEnvironment;
+  }
+  if (typeof window === "undefined") {
+    return ZERO_ENVIRONMENT;
+  }
   currentEnvironment = readViewportEnvironment(window);
   return currentEnvironment;
 }
@@ -266,19 +272,27 @@ function startViewportEnvironmentObserver(
     const nextValues = cssValues(nextEnvironment);
     for (const property of VIEWPORT_PROPERTIES) {
       const nextValue = nextValues[property];
-      if (writtenValues.get(property) === nextValue) continue;
+      if (writtenValues.get(property) === nextValue) {
+        continue;
+      }
       rootStyle.setProperty(property, nextValue);
       writtenValues.set(property, nextValue);
     }
-    if (changed) environmentListeners.forEach((listener) => listener());
+    if (changed) {
+      environmentListeners.forEach((listener) => {
+        listener();
+      });
+    }
   };
 
   const scheduleWrite = () => {
-    if (animationFrame !== null) return;
+    if (animationFrame !== null) {
+      return;
+    }
     animationFrame = targetWindow.requestAnimationFrame(write);
   };
 
-  const visualViewport = targetWindow.visualViewport;
+  const { visualViewport } = targetWindow;
   targetWindow.addEventListener("resize", scheduleWrite);
   targetWindow.addEventListener("orientationchange", scheduleWrite);
   targetWindow.addEventListener("pageshow", scheduleWrite);
@@ -294,20 +308,25 @@ function startViewportEnvironmentObserver(
     targetDocument.removeEventListener("visibilitychange", scheduleWrite);
     visualViewport?.removeEventListener("resize", scheduleWrite);
     visualViewport?.removeEventListener("scroll", scheduleWrite);
-    if (animationFrame !== null)
+    if (animationFrame !== null) {
       targetWindow.cancelAnimationFrame(animationFrame);
+    }
 
     for (const property of VIEWPORT_PROPERTIES) {
       const previousValue = previousValues.get(property) ?? "";
-      if (previousValue) rootStyle.setProperty(property, previousValue);
-      else rootStyle.removeProperty(property);
+      if (previousValue) {
+        rootStyle.setProperty(property, previousValue);
+      } else {
+        rootStyle.removeProperty(property);
+      }
     }
   };
 }
 
 function acquireViewportEnvironment(): () => void {
-  if (typeof window === "undefined" || typeof document === "undefined")
+  if (typeof window === "undefined" || typeof document === "undefined") {
     return () => {};
+  }
 
   subscriberCount += 1;
   if (subscriberCount === 1) {
@@ -316,10 +335,14 @@ function acquireViewportEnvironment(): () => void {
 
   let released = false;
   return () => {
-    if (released) return;
+    if (released) {
+      return;
+    }
     released = true;
     subscriberCount = Math.max(0, subscriberCount - 1);
-    if (subscriberCount !== 0) return;
+    if (subscriberCount !== 0) {
+      return;
+    }
     stopObserving?.();
     stopObserving = null;
     currentEnvironment = null;

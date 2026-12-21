@@ -10,8 +10,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { Annotation } from "../../types";
@@ -26,12 +25,16 @@ const htmlViewerModule = hasDom ? await import("./html-viewer") : null;
 // Unmount every root before clearing the DOM: leaving HtmlViewer instances
 // mounted would keep their window message listeners alive and leak into other
 // test files sharing this process.
-const mountedRoots: Array<{ unmount: () => void }> = [];
+const mountedRoots: { unmount: () => void }[] = [];
 
 afterEach(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   await act(async () => {
-    for (const root of mountedRoots.splice(0)) root.unmount();
+    for (const root of mountedRoots.splice(0)) {
+      root.unmount();
+    }
   });
   document.body.replaceChildren();
 });
@@ -134,7 +137,7 @@ describe.if(hasDom)("parseHtmlElementAnchor (validated DTO)", () => {
     for (const point of [
       { x: "left", y: 0.5 },
       { x: Infinity, y: 0.5 },
-      { x: NaN, y: 0.5 },
+      { x: Number.NaN, y: 0.5 },
       { x: 0.5 },
       "center",
       42,
@@ -186,7 +189,7 @@ describe.if(hasDom)("parseBridgeMessage selection additions", () => {
     // surrogate that turns into U+FFFD once UTF-8-encoded (drafts, feedback,
     // share URLs) — the cut must back off one unit instead.
     const cap = hookModule!.MAX_SELECTION_TEXT_LENGTH;
-    const straddling = "x".repeat(cap - 1) + "\u{1F600}" + "tail";
+    const straddling = `${"x".repeat(cap - 1)}\u{1F600}` + `tail`;
     const parsed = hookModule!.parseBridgeMessage({
       type: "plannotator-bridge-selection",
       text: straddling,
@@ -196,7 +199,7 @@ describe.if(hasDom)("parseBridgeMessage selection additions", () => {
     expect(parsed.text.endsWith("x")).toBe(true);
     expect(/[\uD800-\uDBFF]$/.test(parsed.text)).toBe(false);
     // A pair that fits entirely under the cap is untouched.
-    const fitting = "y".repeat(cap - 2) + "\u{1F600}";
+    const fitting = `${"y".repeat(cap - 2)}\u{1F600}`;
     const kept = hookModule!.parseBridgeMessage({
       type: "plannotator-bridge-selection",
       text: fitting,
@@ -232,11 +235,12 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     mode: "selection" | "redline" | "comment";
     onAdd: (ann: Annotation) => void;
   }) {
-    if (!htmlViewerModule)
+    if (!htmlViewerModule) {
       throw new Error("DOM test environment is not registered");
-    const HtmlViewer = htmlViewerModule.HtmlViewer;
+    }
+    const { HtmlViewer } = htmlViewerModule;
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
     mountedRoots.push(root);
     await act(async () => {
@@ -253,7 +257,9 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
       );
     });
     const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
+    if (!iframe?.contentWindow) {
+      throw new Error("HTML iframe missing");
+    }
     const postSelection = async (data: Record<string, unknown>) => {
       await act(async () => {
         window.dispatchEvent(
@@ -282,25 +288,32 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     const el = document.querySelector<HTMLTextAreaElement>(
       "[data-comment-popover] textarea"
     );
-    if (!el) throw new Error("composer textarea missing");
+    if (!el) {
+      throw new Error("composer textarea missing");
+    }
     const setter = Object.getOwnPropertyDescriptor(
       Object.getPrototypeOf(el),
       "value"
     )?.set;
     await act(async () => {
-      if (setter) setter.call(el, value);
-      else el.value = value;
+      if (setter) {
+        setter.call(el, value);
+      } else {
+        el.value = value;
+      }
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
   }
 
   async function saveComment() {
-    const button = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
+    const button = [
+      ...document.querySelectorAll<HTMLButtonElement>(
         "[data-comment-popover] button"
-      )
-    ).find((b) => b.textContent === "Save");
-    if (!button) throw new Error("Save button missing");
+      ),
+    ].find((b) => b.textContent === "Save");
+    if (!button) {
+      throw new Error("Save button missing");
+    }
     await act(async () => {
       button.click();
     });
@@ -336,10 +349,10 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     });
     await postSelection({ ...selectionMessage, anchor: undefined });
     const toolbar = document.querySelector(".annotation-toolbar");
-    if (!toolbar) throw new Error("toolbar missing");
-    const titles = Array.from(toolbar.querySelectorAll("button")).map(
-      (b) => b.title
-    );
+    if (!toolbar) {
+      throw new Error("toolbar missing");
+    }
+    const titles = [...toolbar.querySelectorAll("button")].map((b) => b.title);
     expect(titles).toContain("Comment");
     expect(titles).toContain("Looks good");
     expect(titles).not.toContain("Delete");
@@ -357,12 +370,18 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     });
     await postSelection({ ...selectionMessage, anchor: undefined });
     const toolbar = document.querySelector(".annotation-toolbar");
-    if (!toolbar) throw new Error("toolbar missing");
-    const thumbs = Array.from(
-      toolbar.querySelectorAll<HTMLButtonElement>("button")
-    ).find((b) => b.title === "Looks good");
-    if (!thumbs) throw new Error("thumbs-up missing");
-    await act(async () => thumbs.click());
+    if (!toolbar) {
+      throw new Error("toolbar missing");
+    }
+    const thumbs = [
+      ...toolbar.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((b) => b.title === "Looks good");
+    if (!thumbs) {
+      throw new Error("thumbs-up missing");
+    }
+    await act(async () => {
+      thumbs.click();
+    });
     expect(added).toHaveLength(1);
     expect(added[0]?.type).toBe(AnnotationType.COMMENT);
     expect(added[0]?.isQuickLabel).toBe(true);
@@ -391,10 +410,14 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
       context: { tag: "p", path: "body > p" },
     });
     const thumbs = composerThumbsUp();
-    if (!thumbs) throw new Error("composer thumbs-up missing");
+    if (!thumbs) {
+      throw new Error("composer thumbs-up missing");
+    }
     // Emoji only: the "Looks good" name lives in aria-label / tooltip.
     expect(thumbs.textContent).toBe("👍");
-    await act(async () => thumbs.click());
+    await act(async () => {
+      thumbs.click();
+    });
     expect(added).toHaveLength(1);
     expect(added[0]!.type).toBe(AnnotationType.COMMENT);
     expect(added[0]!.isQuickLabel).toBe(true);
@@ -419,7 +442,9 @@ describe.if(hasDom)("pinpoint click-to-pin flow", () => {
     const textarea = document.querySelector<HTMLTextAreaElement>(
       "[data-comment-popover] textarea"
     );
-    if (!textarea) throw new Error("composer textarea missing");
+    if (!textarea) {
+      throw new Error("composer textarea missing");
+    }
     const pressModEnter = async () => {
       await act(async () => {
         textarea.dispatchEvent(
@@ -540,11 +565,12 @@ describe.if(hasDom)(
   "ordered saved-annotation sync (placed-marker numbering)",
   () => {
     async function mountWithAnnotations(annotations: Annotation[]) {
-      if (!htmlViewerModule)
+      if (!htmlViewerModule) {
         throw new Error("DOM test environment is not registered");
-      const HtmlViewer = htmlViewerModule.HtmlViewer;
+      }
+      const { HtmlViewer } = htmlViewerModule;
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       mountedRoots.push(root);
       await act(async () => {
@@ -561,8 +587,10 @@ describe.if(hasDom)(
         );
       });
       const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
-      const postedToIframe: Array<Record<string, unknown>> = [];
+      if (!iframe?.contentWindow) {
+        throw new Error("HTML iframe missing");
+      }
+      const postedToIframe: Record<string, unknown>[] = [];
       const realPost = iframe.contentWindow.postMessage.bind(
         iframe.contentWindow
       );
@@ -571,8 +599,9 @@ describe.if(hasDom)(
           postMessage: (data: unknown) => void;
         }
       ).postMessage = ((data: unknown, ...rest: unknown[]) => {
-        if (data && typeof data === "object")
+        if (data && typeof data === "object") {
           postedToIframe.push(data as Record<string, unknown>);
+        }
         return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
       }) as typeof iframe.contentWindow.postMessage;
       const postReady = async () => {
@@ -658,10 +687,10 @@ describe.if(hasDom)(
       const syncs = postedToIframe.filter(
         (m) => m.type === "plannotator-bridge-sync-annotations"
       );
-      const list = syncs.at(-1)!.annotations as Array<{
+      const list = syncs.at(-1)!.annotations as {
         id: string;
         number: number;
-      }>;
+      }[];
       expect(list.length).toBe(512);
       expect(list[0]).toEqual({ id: "bulk-0", number: 1 });
       expect(list[511]).toEqual({ id: "bulk-511", number: 512 });
@@ -912,11 +941,12 @@ describe.if(hasDom)(
       mode: "selection" | "quickLabel" = "selection",
       extraProps: { maxAdditionalTargets?: number } = {}
     ) {
-      if (!htmlViewerModule)
+      if (!htmlViewerModule) {
         throw new Error("DOM test environment is not registered");
-      const HtmlViewer = htmlViewerModule.HtmlViewer;
+      }
+      const { HtmlViewer } = htmlViewerModule;
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       mountedRoots.push(root);
       await act(async () => {
@@ -934,10 +964,12 @@ describe.if(hasDom)(
         );
       });
       const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
+      if (!iframe?.contentWindow) {
+        throw new Error("HTML iframe missing");
+      }
       // Record everything the parent posts INTO the iframe (arm-multi-select,
       // remove-target echoes, ...) by wrapping contentWindow.postMessage.
-      const postedToIframe: Array<Record<string, unknown>> = [];
+      const postedToIframe: Record<string, unknown>[] = [];
       const realPost = iframe.contentWindow.postMessage.bind(
         iframe.contentWindow
       );
@@ -946,8 +978,9 @@ describe.if(hasDom)(
           postMessage: (data: unknown) => void;
         }
       ).postMessage = ((data: unknown, ...rest: unknown[]) => {
-        if (data && typeof data === "object")
+        if (data && typeof data === "object") {
           postedToIframe.push(data as Record<string, unknown>);
+        }
         return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
       }) as typeof iframe.contentWindow.postMessage;
       const post = async (data: Record<string, unknown>) => {
@@ -993,34 +1026,39 @@ describe.if(hasDom)(
     }
 
     function chips(): HTMLElement[] {
-      return Array.from(
-        document.querySelectorAll<HTMLElement>("[data-target-chip]")
-      );
+      return [...document.querySelectorAll<HTMLElement>("[data-target-chip]")];
     }
 
     async function typeComment(value: string) {
       const el = document.querySelector<HTMLTextAreaElement>(
         "[data-comment-popover] textarea"
       );
-      if (!el) throw new Error("composer textarea missing");
+      if (!el) {
+        throw new Error("composer textarea missing");
+      }
       const setter = Object.getOwnPropertyDescriptor(
         Object.getPrototypeOf(el),
         "value"
       )?.set;
       await act(async () => {
-        if (setter) setter.call(el, value);
-        else el.value = value;
+        if (setter) {
+          setter.call(el, value);
+        } else {
+          el.value = value;
+        }
         el.dispatchEvent(new Event("input", { bubbles: true }));
       });
     }
 
     async function save() {
-      const button = Array.from(
-        document.querySelectorAll<HTMLButtonElement>(
+      const button = [
+        ...document.querySelectorAll<HTMLButtonElement>(
           "[data-comment-popover] button"
-        )
-      ).find((b) => b.textContent === "Save");
-      if (!button) throw new Error("Save button missing");
+        ),
+      ].find((b) => b.textContent === "Save");
+      if (!button) {
+        throw new Error("Save button missing");
+      }
       await act(async () => {
         button.click();
       });
@@ -1134,7 +1172,9 @@ describe.if(hasDom)(
       const removeButton = document.querySelector<HTMLButtonElement>(
         '[data-target-chip-remove="ht-2"]'
       );
-      if (!removeButton) throw new Error("chip remove button missing");
+      if (!removeButton) {
+        throw new Error("chip remove button missing");
+      }
       await act(async () => {
         removeButton.click();
       });
@@ -1193,7 +1233,9 @@ describe.if(hasDom)(
       const thumbs = document.querySelector<HTMLButtonElement>(
         '[data-comment-popover] button[aria-label="Looks good"]'
       );
-      if (!thumbs) throw new Error("composer thumbs-up missing");
+      if (!thumbs) {
+        throw new Error("composer thumbs-up missing");
+      }
       await act(async () => {
         thumbs.click();
       });
@@ -1294,7 +1336,9 @@ describe.if(hasDom)(
       const popover = document.querySelector<HTMLElement>(
         "[data-comment-popover]"
       );
-      if (!popover) throw new Error("composer missing");
+      if (!popover) {
+        throw new Error("composer missing");
+      }
       expect(popover.className).toContain("pn-composer-yieldable");
       expect(popover.className).not.toContain("pn-composer-yield-over");
 
@@ -1330,11 +1374,12 @@ describe.if(hasDom)("readOnly view-only contract", () => {
     annotations: Annotation[],
     onSelect: (id: string | null) => void = () => {}
   ) {
-    if (!htmlViewerModule)
+    if (!htmlViewerModule) {
       throw new Error("DOM test environment is not registered");
-    const HtmlViewer = htmlViewerModule.HtmlViewer;
+    }
+    const { HtmlViewer } = htmlViewerModule;
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
     mountedRoots.push(root);
     await act(async () => {
@@ -1352,8 +1397,10 @@ describe.if(hasDom)("readOnly view-only contract", () => {
       );
     });
     const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
-    const postedToIframe: Array<Record<string, unknown>> = [];
+    if (!iframe?.contentWindow) {
+      throw new Error("HTML iframe missing");
+    }
+    const postedToIframe: Record<string, unknown>[] = [];
     const realPost = iframe.contentWindow.postMessage.bind(
       iframe.contentWindow
     );
@@ -1362,8 +1409,9 @@ describe.if(hasDom)("readOnly view-only contract", () => {
         postMessage: (data: unknown) => void;
       }
     ).postMessage = ((data: unknown, ...rest: unknown[]) => {
-      if (data && typeof data === "object")
+      if (data && typeof data === "object") {
         postedToIframe.push(data as Record<string, unknown>);
+      }
       return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
     }) as typeof iframe.contentWindow.postMessage;
     const post = async (data: Record<string, unknown>) => {
@@ -1397,12 +1445,13 @@ describe.if(hasDom)("readOnly view-only contract", () => {
     // Reduced motion cannot be observed inside the sandbox, so the host
     // passes it. Absent, the message must be exactly today's shape so the
     // bridge keeps scrolling smoothly for hosts that never set it.
-    if (!htmlViewerModule)
+    if (!htmlViewerModule) {
       throw new Error("DOM test environment is not registered");
-    const HtmlViewer = htmlViewerModule.HtmlViewer;
+    }
+    const { HtmlViewer } = htmlViewerModule;
     const mountWith = async (scrollBehavior?: "smooth" | "auto") => {
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       mountedRoots.push(root);
       await act(async () => {
@@ -1420,8 +1469,10 @@ describe.if(hasDom)("readOnly view-only contract", () => {
         );
       });
       const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
-      const posted: Array<Record<string, unknown>> = [];
+      if (!iframe?.contentWindow) {
+        throw new Error("HTML iframe missing");
+      }
+      const posted: Record<string, unknown>[] = [];
       const realPost = iframe.contentWindow.postMessage.bind(
         iframe.contentWindow
       );
@@ -1430,8 +1481,9 @@ describe.if(hasDom)("readOnly view-only contract", () => {
           postMessage: (data: unknown) => void;
         }
       ).postMessage = ((data: unknown, ...rest: unknown[]) => {
-        if (data && typeof data === "object")
+        if (data && typeof data === "object") {
           posted.push(data as Record<string, unknown>);
+        }
         return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
       }) as typeof iframe.contentWindow.postMessage;
       await act(async () => {
@@ -1486,7 +1538,7 @@ describe.if(hasDom)("readOnly view-only contract", () => {
   });
 
   test("readOnly marker clicks still navigate via onSelectAnnotation", async () => {
-    const selected: Array<string | null> = [];
+    const selected: (string | null)[] = [];
     const { post } = await mountReadOnly([committed("ro-1")], (id) =>
       selected.push(id)
     );
@@ -1554,12 +1606,13 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
   test("delivery reaches onUnanchoredChange even in readOnly mode", async () => {
     // View-only surfaces are exactly where silently missing markers would go
     // unnoticed, so the report must bypass the enabled gate like mark-click.
-    if (!htmlViewerModule)
+    if (!htmlViewerModule) {
       throw new Error("DOM test environment is not registered");
-    const HtmlViewer = htmlViewerModule.HtmlViewer;
+    }
+    const { HtmlViewer } = htmlViewerModule;
     const received: string[][] = [];
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
     mountedRoots.push(root);
     await act(async () => {
@@ -1578,7 +1631,9 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
       );
     });
     const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
+    if (!iframe?.contentWindow) {
+      throw new Error("HTML iframe missing");
+    }
     await act(async () => {
       window.dispatchEvent(
         new MessageEvent("message", {
@@ -1608,11 +1663,12 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
   }
 
   async function mountUnion(initial: Annotation[], received: string[][]) {
-    if (!htmlViewerModule)
+    if (!htmlViewerModule) {
       throw new Error("DOM test environment is not registered");
-    const HtmlViewer = htmlViewerModule.HtmlViewer;
+    }
+    const { HtmlViewer } = htmlViewerModule;
     const host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     const root = createRoot(host);
     mountedRoots.push(root);
     const added: Annotation[] = [];
@@ -1637,8 +1693,10 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
     };
     await render(initial);
     const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-    if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
-    const postedToIframe: Array<Record<string, unknown>> = [];
+    if (!iframe?.contentWindow) {
+      throw new Error("HTML iframe missing");
+    }
+    const postedToIframe: Record<string, unknown>[] = [];
     const realPost = iframe.contentWindow.postMessage.bind(
       iframe.contentWindow
     );
@@ -1647,8 +1705,9 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
         postMessage: (data: unknown) => void;
       }
     ).postMessage = ((data: unknown, ...rest: unknown[]) => {
-      if (data && typeof data === "object")
+      if (data && typeof data === "object") {
         postedToIframe.push(data as Record<string, unknown>);
+      }
       return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
     }) as typeof iframe.contentWindow.postMessage;
     const post = async (data: Record<string, unknown>) => {
@@ -1798,27 +1857,36 @@ describe.if(hasDom)("unanchored report (trust boundary + delivery)", () => {
     const textarea = document.querySelector<HTMLTextAreaElement>(
       "[data-comment-popover] textarea"
     );
-    if (!textarea) throw new Error("composer textarea missing");
+    if (!textarea) {
+      throw new Error("composer textarea missing");
+    }
     const setter = Object.getOwnPropertyDescriptor(
       Object.getPrototypeOf(textarea),
       "value"
     )?.set;
     await act(async () => {
-      if (setter) setter.call(textarea, "swap me");
-      else textarea.value = "swap me";
+      if (setter) {
+        setter.call(textarea, "swap me");
+      } else {
+        textarea.value = "swap me";
+      }
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const save = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
+    const save = [
+      ...document.querySelectorAll<HTMLButtonElement>(
         "[data-comment-popover] button"
-      )
-    ).find((b) => b.textContent === "Save");
-    if (!save) throw new Error("Save button missing");
+      ),
+    ].find((b) => b.textContent === "Save");
+    if (!save) {
+      throw new Error("Save button missing");
+    }
     await act(async () => {
       save.click();
     });
     const localId = added[0]?.id;
-    if (!localId) throw new Error("no created annotation");
+    if (!localId) {
+      throw new Error("no created annotation");
+    }
 
     // Host swapped: its list carries the server row only.
     await render([pageRow("srv-1")]);
@@ -1846,11 +1914,12 @@ describe.if(hasDom)(
         onStep?: (dir: 1 | -1) => void;
       } = {}
     ) {
-      if (!htmlViewerModule)
+      if (!htmlViewerModule) {
         throw new Error("DOM test environment is not registered");
-      const HtmlViewer = htmlViewerModule.HtmlViewer;
+      }
+      const { HtmlViewer } = htmlViewerModule;
       const host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       const root = createRoot(host);
       mountedRoots.push(root);
       await act(async () => {
@@ -1871,8 +1940,10 @@ describe.if(hasDom)(
         );
       });
       const iframe = host.querySelector<HTMLIFrameElement>("iframe");
-      if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
-      const postedToIframe: Array<Record<string, unknown>> = [];
+      if (!iframe?.contentWindow) {
+        throw new Error("HTML iframe missing");
+      }
+      const postedToIframe: Record<string, unknown>[] = [];
       const realPost = iframe.contentWindow.postMessage.bind(
         iframe.contentWindow
       );
@@ -1881,8 +1952,9 @@ describe.if(hasDom)(
           postMessage: (data: unknown) => void;
         }
       ).postMessage = ((data: unknown, ...rest: unknown[]) => {
-        if (data && typeof data === "object")
+        if (data && typeof data === "object") {
           postedToIframe.push(data as Record<string, unknown>);
+        }
         return (realPost as (...args: unknown[]) => unknown)(data, ...rest);
       }) as typeof iframe.contentWindow.postMessage;
       const post = async (data: Record<string, unknown>) => {
@@ -2157,7 +2229,7 @@ describe.if(hasDom)("parseHtmlElementContext (validated DTO)", () => {
   test("a rect with a non-finite member is dropped whole; children is floored and clamped", () => {
     const context = parse()({
       tag: "div",
-      rect: { x: 1, y: 2, w: NaN, h: 4, vw: 5, vh: 6 },
+      rect: { x: 1, y: 2, w: Number.NaN, h: 4, vw: 5, vh: 6 },
       children: 3.7,
     })!;
     expect(context.rect).toBeUndefined();

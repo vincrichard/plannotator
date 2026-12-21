@@ -10,7 +10,8 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { Sidebar } = (
@@ -32,7 +33,7 @@ test.skipIf(!hasDom)(
   () => {
     const host = document.createElement("div");
     host.className = "pn-inbox";
-    document.body.appendChild(host);
+    document.body.append(host);
     const project = {
       id: "prj_q",
       key: "quiet-abc123",
@@ -51,7 +52,7 @@ test.skipIf(!hasDom)(
     };
     root = createRoot(host);
     const noop = () => {};
-    act(() =>
+    act(() => {
       root!.render(
         <SidebarProvider>
           <Sidebar
@@ -72,8 +73,8 @@ test.skipIf(!hasDom)(
             onWhatsNew={noop}
           />
         </SidebarProvider>
-      )
-    );
+      );
+    });
     const folders = [...host.querySelectorAll<HTMLButtonElement>(".ib-proj")];
     const quiet = folders.find((b) => b.textContent?.includes("quiet"))!;
     const busyFolder = folders.find((b) => b.textContent?.includes("busy"))!;

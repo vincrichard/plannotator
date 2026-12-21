@@ -6,11 +6,13 @@
 import {
   INBOX_AGENT_LABELS,
   INBOX_NOTE_AGENT_IDS,
-  type InboxAgentId,
-  type InboxAgentRow,
-  type InboxAgentsModel,
-  type InboxConnectReport,
-  type InboxNoteAgentId,
+} from "@plannotator/core/inbox-types";
+import type {
+  InboxAgentId,
+  InboxAgentRow,
+  InboxAgentsModel,
+  InboxConnectReport,
+  InboxNoteAgentId,
 } from "@plannotator/core/inbox-types";
 
 /** Agents that can take a note now: found, reaching the Inbox, no note yet, a file to put it in, and not failed this run. */
@@ -30,7 +32,9 @@ export function noteCandidates(model: InboxAgentsModel): InboxAgentRow[] {
 export function notesAskedOf(
   model: InboxAgentsModel
 ): readonly InboxNoteAgentId[] {
-  if (model.notes_asked) return model.notes_asked;
+  if (model.notes_asked) {
+    return model.notes_asked;
+  }
   return model.notes_offered ? INBOX_NOTE_AGENT_IDS : [];
 }
 
@@ -40,7 +44,9 @@ export function notesAskedOf(
  * Gemini CLI and Claude Code"). None with PLANNOTATOR_INBOX_NOTES=0.
  */
 export function noteQuestionRows(model: InboxAgentsModel): InboxAgentRow[] {
-  if (model.notes_env_off) return [];
+  if (model.notes_env_off) {
+    return [];
+  }
   const asked = new Set<string>(notesAskedOf(model));
   const rows = noteCandidates(model).filter((row) => !asked.has(row.id));
   return [
@@ -57,7 +63,9 @@ export function noteQuestionOpen(model: InboxAgentsModel): boolean {
 /** The last run's news the person has not seen yet: the dialog's band. */
 export function cardReport(model: InboxAgentsModel): InboxConnectReport | null {
   const report = model.last_report;
-  if (!report || report.seen || report.skipped) return null;
+  if (!report || report.seen || report.skipped) {
+    return null;
+  }
   const news =
     report.added.length +
     report.failed.length +
@@ -105,12 +113,17 @@ export function bandLines(report: InboxConnectReport): BandLines {
  */
 export function tidyReason(reason: string): string {
   const text = reason.trim();
-  if (!text.endsWith("))")) return text;
+  if (!text.endsWith("))")) {
+    return text;
+  }
   let depth = 0;
   for (let i = text.length - 1; i >= 0; i--) {
-    if (text[i] === ")") depth++;
-    else if (text[i] === "(" && --depth === 0) {
-      if (i === 0 || text[i - 1] !== " ") return text;
+    if (text[i] === ")") {
+      depth++;
+    } else if (text[i] === "(" && --depth === 0) {
+      if (i === 0 || text[i - 1] !== " ") {
+        return text;
+      }
       return `${text.slice(0, i - 1)}: ${text.slice(i + 1, -1)}`;
     }
   }
@@ -124,7 +137,9 @@ export function sentence(text: string): string {
 
 /** "Codex", "Codex and Gemini CLI", "Codex, Gemini CLI and Claude Code". */
 export function joinNames(names: readonly string[]): string {
-  if (names.length <= 1) return names.join("");
+  if (names.length <= 1) {
+    return names.join("");
+  }
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
@@ -138,7 +153,9 @@ export function primaryAction(names: readonly string[]): {
   label: string;
   add: boolean;
 } {
-  if (names.length === 0) return { label: "Don't add a note", add: false };
+  if (names.length === 0) {
+    return { label: "Don't add a note", add: false };
+  }
   return { label: `Add to ${whoLabel(names)}`, add: true };
 }
 
@@ -153,7 +170,9 @@ export function defaultPicks(
 export function noteResultLabel(
   result: { ok: true; action: string } | { ok: false }
 ): "Created" | "Added" | "Not added" {
-  if (!result.ok) return "Not added";
+  if (!result.ok) {
+    return "Not added";
+  }
   return result.action === "created" ? "Created" : "Added";
 }
 

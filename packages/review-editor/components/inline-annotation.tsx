@@ -1,4 +1,5 @@
-import { SEVERITY_STYLES, DiffAnnotationMetadata } from "@plannotator/ui/types";
+import type { DiffAnnotationMetadata } from "@plannotator/ui/types";
+import { SEVERITY_STYLES } from "@plannotator/ui/types";
 import React from "react";
 
 import {
@@ -45,7 +46,9 @@ export const InlineAnnotation: React.FC<InlineAnnotationProps> = ({
     <div
       className={`review-comment group${isSelected ? " is-selected" : ""}`}
       data-annotation-id={metadata.annotationId}
-      onClick={() => onSelect(metadata.annotationId)}
+      onClick={() => {
+        onSelect(metadata.annotationId);
+      }}
     >
       <CommentMeta
         leading={
@@ -79,9 +82,13 @@ export const InlineAnnotation: React.FC<InlineAnnotationProps> = ({
         </div>
       )}
       <CommentActions
-        onEdit={() => onEdit(metadata.annotationId)}
+        onEdit={() => {
+          onEdit(metadata.annotationId);
+        }}
         copyText={metadata.copyText}
-        onDelete={() => onDelete(metadata.annotationId)}
+        onDelete={() => {
+          onDelete(metadata.annotationId);
+        }}
       />
     </div>
   );

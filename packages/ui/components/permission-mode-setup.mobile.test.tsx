@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { PermissionModeSetup } from "./permission-mode-setup";
 
@@ -16,28 +17,36 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 describe.if(hasDom)("PermissionModeSetup shell", () => {
   test("caps the card to the visible viewport and scrolls its options", async () => {
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     await act(async () => {
       root?.render(<PermissionModeSetup isOpen onComplete={() => {}} />);
     });
 
     const card = document.querySelector<HTMLElement>(".bg-card.max-w-lg");
-    if (!card) throw new Error("permission mode card did not render");
+    if (!card) {
+      throw new Error("permission mode card did not render");
+    }
     expect(card.style.maxHeight).toContain("--pn-viewport-height");
     expect(card.className).toContain("flex-col");
 
-    const scroller = Array.from(card.children).find(
+    const scroller = [...card.children].find(
       (child) =>
         child instanceof HTMLElement &&
         child.className.includes("overflow-y-auto")
@@ -46,7 +55,7 @@ describe.if(hasDom)("PermissionModeSetup shell", () => {
 
     // The confirm control stays inside the card, below the scrolling region,
     // so it can never be pushed past the viewport edge.
-    const confirm = Array.from(card.querySelectorAll("button")).find(
+    const confirm = [...card.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "Continue"
     );
     expect(confirm).not.toBeUndefined();

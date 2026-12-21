@@ -1,13 +1,15 @@
 import {
-  type DiffType,
-  type GitDiffOptions,
-  type VcsProvider,
   createGitButlerProvider,
   createGitProvider,
   createJjProvider,
   createVcsApi,
   resolveAvailableDiffType,
   resolveInitialDiffType,
+} from "@plannotator/shared/vcs-core";
+import type {
+  DiffType,
+  GitDiffOptions,
+  VcsProvider,
 } from "@plannotator/shared/vcs-core";
 
 import { runtime as gitRuntime } from "./git";

@@ -6,7 +6,8 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { UpdateInfo } from "../hooks/use-update-check";
 import { MenuVersionSection } from "./menu-version-section";
@@ -16,7 +17,9 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(() => {
-  act(() => root?.unmount());
+  act(() => {
+    root?.unmount();
+  });
   host?.remove();
   root = null;
   host = null;
@@ -38,9 +41,9 @@ const info = (over: Partial<UpdateInfo>): UpdateInfo => ({
 
 function render(updateInfo: UpdateInfo | null) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <MenuVersionSection
         appVersion="0.28.10"

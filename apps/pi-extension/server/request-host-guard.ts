@@ -21,8 +21,8 @@ import {
   isAllowedRequestHost,
   machineHostnames,
   parseAllowedHosts,
-  type RequestHostPolicy,
 } from "../generated/request-host.ts";
+import type { RequestHostPolicy } from "../generated/request-host.ts";
 import {
   isAutoUrlHost,
   resolveAutoHostCached,
@@ -35,7 +35,9 @@ function remoteExtraHosts(): string[] {
     const urlHost = resolveUrlHost(loadConfig());
     const resolved =
       urlHost && isAutoUrlHost(urlHost) ? resolveAutoHostCached() : urlHost;
-    if (resolved) hosts.push(resolved);
+    if (resolved) {
+      hosts.push(resolved);
+    }
   } catch {
     // A broken config never widens the allowlist.
   }
@@ -68,8 +70,12 @@ export function createRequestHostGuard(): PiRequestHostGuard {
   const allows = (req: IncomingMessage): boolean => {
     const host = hostHeader(req);
     const policy: RequestHostPolicy = { remote, allowed, portHostPatterns };
-    if (isAllowedRequestHost(host, policy)) return true;
-    if (!remote) return false;
+    if (isAllowedRequestHost(host, policy)) {
+      return true;
+    }
+    if (!remote) {
+      return false;
+    }
     remoteHosts ??= remoteExtraHosts();
     return isAllowedRequestHost(host, { ...policy, extraHosts: remoteHosts });
   };
@@ -98,7 +104,9 @@ export function createRequestHostGuard(): PiRequestHostGuard {
       }) as typeof server.emit;
     },
     refuse(req, res) {
-      if (allows(req)) return false;
+      if (allows(req)) {
+        return false;
+      }
       const body = hostNotAllowedMessage(hostHeader(req));
       res.writeHead(403, {
         "Content-Type": "text/plain; charset=utf-8",

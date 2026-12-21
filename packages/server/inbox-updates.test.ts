@@ -23,11 +23,12 @@ import {
   readUpdateState,
   writeReleaseNotes,
   writeUpdateState,
-  type FetchReleaseResult,
 } from "@plannotator/shared/update-check";
+import type { FetchReleaseResult } from "@plannotator/shared/update-check";
 
 import type { InstallerLaunch } from "./auto-update";
-import { inboxUsedBefore, startInboxServer, type InboxServer } from "./inbox";
+import { inboxUsedBefore, startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { deriveInboxUpdate } from "./inbox-updates";
 
 const NOW = Date.now();
@@ -66,13 +67,24 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const server of servers.splice(0)) server.stop();
-  if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
-  if (savedCheck === undefined) delete process.env.PLANNOTATOR_UPDATE_CHECK;
-  else process.env.PLANNOTATOR_UPDATE_CHECK = savedCheck;
-  if (savedAuto === undefined) delete process.env.PLANNOTATOR_AUTO_UPDATE;
-  else process.env.PLANNOTATOR_AUTO_UPDATE = savedAuto;
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  if (savedDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+  }
+  if (savedCheck === undefined) {
+    delete process.env.PLANNOTATOR_UPDATE_CHECK;
+  } else {
+    process.env.PLANNOTATOR_UPDATE_CHECK = savedCheck;
+  }
+  if (savedAuto === undefined) {
+    delete process.env.PLANNOTATOR_AUTO_UPDATE;
+  } else {
+    process.env.PLANNOTATOR_AUTO_UPDATE = savedAuto;
+  }
   rmSync(dataDir, { recursive: true, force: true });
 });
 
@@ -442,9 +454,11 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
       fetch(req) {
         const path = new URL(req.url).pathname;
         const m = /\/releases\/tags\/v(\d+\.\d+\.\d+)$/.exec(path);
-        if (!m) return new Response("not found", { status: 404 });
-        tagRequests.push(m[1]!);
-        return answer(m[1]!);
+        if (!m) {
+          return new Response("not found", { status: 404 });
+        }
+        tagRequests.push(m[1]);
+        return answer(m[1]);
       },
     });
     savedUrl = process.env.PLANNOTATOR_UPDATE_API_URL;
@@ -455,8 +469,11 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
 
   afterEach(() => {
     api.stop(true);
-    if (savedUrl === undefined) delete process.env.PLANNOTATOR_UPDATE_API_URL;
-    else process.env.PLANNOTATOR_UPDATE_API_URL = savedUrl;
+    if (savedUrl === undefined) {
+      delete process.env.PLANNOTATOR_UPDATE_API_URL;
+    } else {
+      process.env.PLANNOTATOR_UPDATE_API_URL = savedUrl;
+    }
   });
 
   /** The real tag fetch (no fetchReleaseTag stub). */
@@ -759,7 +776,9 @@ describe("inboxUsedBefore", () => {
     const evidence: [string, () => void][] = [
       [
         "a recorded version",
-        () => writeUpdateState({ inboxVersion: "0.28.12" }, dataDir),
+        () => {
+          writeUpdateState({ inboxVersion: "0.28.12" }, dataDir);
+        },
       ],
       [
         "the registry",
@@ -777,9 +796,16 @@ describe("inboxUsedBefore", () => {
       ],
       [
         "the notification settings",
-        () => saveConfig({ inboxNotifications: { dismissed: true } }),
+        () => {
+          saveConfig({ inboxNotifications: { dismissed: true } });
+        },
       ],
-      ["the inbox tool switch", () => saveConfig({ inboxTool: { pi: true } })],
+      [
+        "the inbox tool switch",
+        () => {
+          saveConfig({ inboxTool: { pi: true } });
+        },
+      ],
     ];
     for (const [what, leave] of evidence) {
       rmSync(dataDir, { recursive: true, force: true });

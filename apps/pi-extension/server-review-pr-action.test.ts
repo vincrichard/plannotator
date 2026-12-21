@@ -44,14 +44,26 @@ function makeTempDir(prefix: string): string {
 }
 
 afterEach(() => {
-  if (originalAI === undefined) delete process.env.PLANNOTATOR_AI;
-  else process.env.PLANNOTATOR_AI = originalAI;
-  if (originalDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-  if (originalPath === undefined) delete process.env.PATH;
-  else process.env.PATH = originalPath;
-  if (originalPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = originalPort;
+  if (originalAI === undefined) {
+    delete process.env.PLANNOTATOR_AI;
+  } else {
+    process.env.PLANNOTATOR_AI = originalAI;
+  }
+  if (originalDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+  }
+  if (originalPath === undefined) {
+    delete process.env.PATH;
+  } else {
+    process.env.PATH = originalPath;
+  }
+  if (originalPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = originalPort;
+  }
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -72,7 +84,7 @@ async function withReviewServer(
     gitRef: "MR !7",
     htmlContent: "<!doctype html><html><body>review</body></html>",
     prMetadata,
-    prReviewSubmitter: async (...args) => submit(...args),
+    prReviewSubmitter: async (...args) => await submit(...args),
   });
   try {
     await run(server.url);
@@ -82,7 +94,7 @@ async function withReviewServer(
 }
 
 async function postReview(url: string): Promise<Response> {
-  return fetch(`${url}/api/pr-action`, {
+  return await fetch(`${url}/api/pr-action`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

@@ -2,10 +2,8 @@ import { diagramTargetName } from "@plannotator/core/diagram-anchor";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
-import {
-  projectElement,
-  type ScreenRect,
-} from "../../utils/diagram-projection";
+import { projectElement } from "../../utils/diagram-projection";
+import type { ScreenRect } from "../../utils/diagram-projection";
 import type { DiagramCanvasHandle } from "./diagram-canvas";
 import type {
   DiagramComposerDraft,
@@ -86,13 +84,19 @@ export function DiagramOverlay({
     const run = () => {
       frameRef.current = null;
       const host = hostRef.current;
-      if (host === null) return;
+      if (host === null) {
+        return;
+      }
       const hostRect = host.getBoundingClientRect();
       const next: Projected[] = [];
       for (const entry of resolved) {
-        if (entry.element === null) continue;
+        if (entry.element === null) {
+          continue;
+        }
         const rect = projectElement(entry.element, hostRect);
-        if (rect === null) continue;
+        if (rect === null) {
+          continue;
+        }
         next.push({
           id: entry.id,
           number: entry.number,
@@ -127,14 +131,18 @@ export function DiagramOverlay({
         );
       }
     };
-    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current);
+    }
     if (typeof requestAnimationFrame === "function") {
       frameRef.current = requestAnimationFrame(run);
     } else {
       run();
     }
     return () => {
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current);
+      }
       frameRef.current = null;
     };
   }, [composer, hostRef, hover, resolved, viewport]);
@@ -146,13 +154,19 @@ export function DiagramOverlay({
   )?.rect;
   const pannedForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (selectedRect === undefined || selectedCommentId === null) return;
-    if (pannedForRef.current === selectedCommentId) return;
+    if (selectedRect === undefined || selectedCommentId === null) {
+      return;
+    }
+    if (pannedForRef.current === selectedCommentId) {
+      return;
+    }
     pannedForRef.current = selectedCommentId;
     panIntoView(selectedRect);
   }, [panIntoView, selectedCommentId, selectedRect]);
   useEffect(() => {
-    if (selectedCommentId === null) pannedForRef.current = null;
+    if (selectedCommentId === null) {
+      pannedForRef.current = null;
+    }
   }, [selectedCommentId]);
 
   return (
@@ -210,8 +224,12 @@ export function DiagramOverlay({
               event.stopPropagation();
               onSelectComment?.(entry.id);
             }}
-            onPointerDown={(event) => event.stopPropagation()}
-            onPointerUp={(event) => event.stopPropagation()}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+            }}
+            onPointerUp={(event) => {
+              event.stopPropagation();
+            }}
           >
             {entry.number}
           </button>
@@ -228,9 +246,9 @@ export function DiagramOverlay({
             className="border-border bg-card text-muted-foreground absolute -translate-y-full rounded-sm border px-1.5 py-0.5 text-[10px] whitespace-nowrap"
             style={{ left: hoverRect.left, top: hoverRect.top - 4 }}
           >
-            {hover.target.label !== ""
-              ? hover.target.label
-              : diagramTargetName(hover.target)}
+            {hover.target.label === ""
+              ? diagramTargetName(hover.target)
+              : hover.target.label}
             {hover.target.label !== "" && (
               <span className="text-muted-foreground/70">
                 {" "}

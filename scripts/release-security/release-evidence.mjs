@@ -66,23 +66,33 @@ function parseArgs(argv) {
 
 function requireArg(args, name) {
   const value = args.get(name);
-  if (!value) fail(`Missing required --${name} argument`);
+  if (!value) {
+    fail(`Missing required --${name} argument`);
+  }
   return value;
 }
 
 function packageNameFromIdentity(identity) {
-  if (typeof identity !== "string") return null;
+  if (typeof identity !== "string") {
+    return null;
+  }
   const separator = identity.lastIndexOf("@");
-  if (separator <= 0) return null;
+  if (separator <= 0) {
+    return null;
+  }
   return identity.slice(0, separator);
 }
 
 function packageEntriesByName(lock) {
   const entries = new Map();
   for (const value of Object.values(lock.packages ?? {})) {
-    if (!Array.isArray(value)) continue;
+    if (!Array.isArray(value)) {
+      continue;
+    }
     const name = packageNameFromIdentity(value[0]);
-    if (!name) continue;
+    if (!name) {
+      continue;
+    }
     const existing = entries.get(name) ?? [];
     existing.push(value);
     entries.set(name, existing);
@@ -97,8 +107,9 @@ export function buildApplicability(lock) {
 
   const workspaceByName = new Map();
   for (const [workspacePath, workspace] of Object.entries(lock.workspaces)) {
-    if (workspace?.name)
+    if (workspace?.name) {
       workspaceByName.set(workspace.name, { path: workspacePath, workspace });
+    }
   }
 
   for (const workspacePath of RELEASE_WORKSPACES) {
@@ -116,8 +127,9 @@ export function buildApplicability(lock) {
 
   const enqueueDependencies = (manifest) => {
     for (const field of ["dependencies", "optionalDependencies"]) {
-      for (const name of Object.keys(manifest?.[field] ?? {}))
+      for (const name of Object.keys(manifest?.[field] ?? {})) {
         pending.push(name);
+      }
     }
   };
 
@@ -129,7 +141,9 @@ export function buildApplicability(lock) {
 
   while (pending.length > 0) {
     const name = pending.pop();
-    if (!name) continue;
+    if (!name) {
+      continue;
+    }
 
     const internal = workspaceByName.get(name);
     if (internal) {
@@ -140,7 +154,9 @@ export function buildApplicability(lock) {
       continue;
     }
 
-    if (runtimeNames.has(name)) continue;
+    if (runtimeNames.has(name)) {
+      continue;
+    }
     runtimeNames.add(name);
 
     // Bun can lock several versions under dependent-prefixed keys. Treat every
@@ -182,14 +198,15 @@ async function sha256(filePath) {
 async function validateSubject(subjectsRoot, relativePath) {
   const filePath = path.join(subjectsRoot, relativePath);
   const details = await stat(filePath).catch(() => null);
-  if (!details?.isFile() || details.size === 0)
+  if (!details?.isFile() || details.size === 0) {
     fail(`Release subject is missing or empty: ${relativePath}`);
+  }
 
   const digest = await sha256(filePath);
   if (NATIVE_SUBJECTS.includes(relativePath)) {
     const sidecarPath = `${filePath}.sha256`;
-    const sidecar = await readFile(sidecarPath, "utf8").catch(() => "");
-    const match = sidecar.trim().match(/^([0-9a-f]{64})\s+\*?(.+)$/i);
+    const sidecar = await readFile(sidecarPath, "utf-8").catch(() => "");
+    const match = /^([0-9a-f]{64})\s+\*?(.+)$/i.exec(sidecar.trim());
     if (
       !match ||
       match[1].toLowerCase() !== digest ||
@@ -208,15 +225,16 @@ export async function prepareReleaseEvidence(options) {
   const sbomInput = path.resolve(options.sbomInput);
   const evidenceDirectory = path.resolve(options.evidenceDirectory);
   const packageJson = JSON.parse(
-    await readFile(path.join(repositoryRoot, "package.json"), "utf8")
+    await readFile(path.join(repositoryRoot, "package.json"), "utf-8")
   );
   if (packageJson.version !== options.version) {
     fail(
       `Release version ${options.version} does not match package.json ${packageJson.version}`
     );
   }
-  if (!/^[0-9a-f]{40}$/.test(options.commit))
+  if (!/^[0-9a-f]{40}$/.test(options.commit)) {
     fail("Commit must be a full 40-character SHA");
+  }
   if (
     !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(
       options.repository
@@ -236,13 +254,14 @@ export async function prepareReleaseEvidence(options) {
   await mkdir(evidenceDirectory, { recursive: true });
   const lockText = await readFile(
     path.join(repositoryRoot, "bun.lock"),
-    "utf8"
+    "utf-8"
   );
   const lock = globalThis.Bun?.JSONC?.parse(lockText);
-  if (!lock)
+  if (!lock) {
     fail(
       "This command must run with Bun so bun.lock JSONC can be parsed safely"
     );
+  }
 
   await writeFile(
     path.join(sbomInput, "package.json"),
@@ -277,7 +296,7 @@ export async function prepareReleaseEvidence(options) {
 
 export async function verifyReleaseSubjects(options) {
   const evidence = requireObject(
-    JSON.parse(await readFile(options.subjectsPath, "utf8")),
+    JSON.parse(await readFile(options.subjectsPath, "utf-8")),
     "subject evidence"
   );
   if (
@@ -299,11 +318,14 @@ export async function verifyReleaseSubjects(options) {
   const byPath = new Map(
     evidence.subjects.map((subject) => [subject?.path, subject])
   );
-  if (byPath.size !== expectedPaths.length)
+  if (byPath.size !== expectedPaths.length) {
     fail("Subject evidence contains duplicate paths");
+  }
   for (const relativePath of expectedPaths) {
     const expected = byPath.get(relativePath);
-    if (!expected) fail(`Subject evidence is missing ${relativePath}`);
+    if (!expected) {
+      fail(`Subject evidence is missing ${relativePath}`);
+    }
     const actual = await validateSubject(
       path.resolve(options.subjectsRoot),
       relativePath
@@ -316,30 +338,32 @@ export async function verifyReleaseSubjects(options) {
 }
 
 function requireObject(value, label) {
-  if (!value || typeof value !== "object" || Array.isArray(value))
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     fail(`${label} must be an object`);
+  }
   return value;
 }
 
 export async function finalizeSbom(options) {
   const cyclonedxFile = await stat(options.cyclonedxPath).catch(() => null);
-  if (!cyclonedxFile?.isFile() || cyclonedxFile.size === 0)
+  if (!cyclonedxFile?.isFile() || cyclonedxFile.size === 0) {
     fail("CycloneDX SBOM is missing or empty");
+  }
   if (cyclonedxFile.size > 16 * 1024 * 1024) {
     fail(
       "CycloneDX SBOM exceeds the 16 MiB GitHub attestation predicate limit"
     );
   }
   const cyclonedx = requireObject(
-    JSON.parse(await readFile(options.cyclonedxPath, "utf8")),
+    JSON.parse(await readFile(options.cyclonedxPath, "utf-8")),
     "CycloneDX SBOM"
   );
   const syft = requireObject(
-    JSON.parse(await readFile(options.syftPath, "utf8")),
+    JSON.parse(await readFile(options.syftPath, "utf-8")),
     "Syft SBOM"
   );
   const subjects = requireObject(
-    JSON.parse(await readFile(options.subjectsPath, "utf8")),
+    JSON.parse(await readFile(options.subjectsPath, "utf-8")),
     "subject evidence"
   );
 
@@ -350,16 +374,18 @@ export async function finalizeSbom(options) {
   ) {
     fail("Public SBOM must be CycloneDX JSON 1.6 with document version 1");
   }
-  if (!/^urn:uuid:[0-9a-f-]{36}$/i.test(cyclonedx.serialNumber ?? ""))
+  if (!/^urn:uuid:[0-9a-f-]{36}$/i.test(cyclonedx.serialNumber ?? "")) {
     fail("CycloneDX serialNumber is invalid");
+  }
   if (
     !Array.isArray(cyclonedx.components) ||
     cyclonedx.components.length === 0
   ) {
     fail("CycloneDX SBOM contains zero components");
   }
-  if (!Array.isArray(syft.artifacts) || syft.artifacts.length === 0)
+  if (!Array.isArray(syft.artifacts) || syft.artifacts.length === 0) {
     fail("Syft scan contains zero packages");
+  }
   if (
     subjects.version !== options.version ||
     subjects.repository !== options.repository ||
@@ -379,8 +405,9 @@ export async function finalizeSbom(options) {
   }
 
   const metadata = requireObject(cyclonedx.metadata, "CycloneDX metadata");
-  if (Number.isNaN(Date.parse(metadata.timestamp ?? "")))
+  if (Number.isNaN(Date.parse(metadata.timestamp ?? ""))) {
     fail("CycloneDX generation timestamp is invalid");
+  }
   const tools = metadata.tools?.components;
   const syftTool = Array.isArray(tools)
     ? tools.find((tool) => tool?.name === "syft")
@@ -435,10 +462,11 @@ export async function finalizeSbom(options) {
     "/home/runner/",
     "/private/var/",
   ]) {
-    if (serialized.includes(forbidden))
+    if (serialized.includes(forbidden)) {
       fail(
         `Public SBOM contains forbidden runner or private path marker: ${forbidden}`
       );
+    }
   }
   await writeFile(options.cyclonedxPath, serialized);
 

@@ -48,8 +48,11 @@ export function isNewTabClick(event: {
  */
 export function isLocalLinkTarget(href: string): boolean {
   const target = href.trim();
-  if (target === "" || target.startsWith("#") || target.startsWith("//"))
+  if (target === "" || target.startsWith("#") || target.startsWith("//")) {
     return false;
-  if (/^[a-z]:[\\/]/i.test(target)) return true;
+  }
+  if (/^[a-z]:[\\/]/i.test(target)) {
+    return true;
+  }
   return !/^[a-z][a-z0-9+.-]*:/i.test(target);
 }

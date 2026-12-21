@@ -55,9 +55,9 @@ export class OpenCodeProvider implements AIProvider {
     streaming: true,
     tools: true,
   };
-  models?: Array<{ id: string; label: string; default?: boolean }>;
+  models?: { id: string; label: string; default?: boolean }[];
 
-  private config: OpenCodeConfig;
+  private readonly config: OpenCodeConfig;
   // biome-ignore lint/suspicious/noExplicitAny: SDK types not available at compile time
   private server: { url: string; close: () => void } | null = null;
   private client: OpencodeClient | null = null;
@@ -76,12 +76,14 @@ export class OpenCodeProvider implements AIProvider {
 
   /** Spawn this process's OpenCode server if it is not already running. */
   async ensureServer(): Promise<void> {
-    if (this.client) return;
-    this.startPromise ??= this.doStart().catch((err) => {
+    if (this.client) {
+      return;
+    }
+    this.startPromise ??= this.doStart().catch((error) => {
       this.startPromise = null;
-      throw err;
+      throw error;
     });
-    return this.startPromise;
+    await this.startPromise;
   }
 
   private async doStart(): Promise<void> {
@@ -98,20 +100,20 @@ export class OpenCodeProvider implements AIProvider {
         port: this.config.port ?? 0,
         timeout: 15_000,
       });
-    } catch (err: unknown) {
+    } catch (error: unknown) {
       // A missing CLI is a spawn error with code ENOENT in every runtime
       // (Node: "spawn opencode ENOENT"; Bun: "Executable not found in
       // $PATH"; cross-spawn re-emits the Windows cmd.exe miss the same
       // way). Match the code only: the SDK's other failures embed the
       // child's stderr in the message, which can say "not found" for
       // reasons that have nothing to do with the binary.
-      if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+      if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") {
         throw new Error(
           "OpenCode CLI (`opencode`) was not found on PATH. Install it (https://opencode.ai) or choose a different AI provider.",
-          { cause: err }
+          { cause: error }
         );
       }
-      throw err;
+      throw error;
     }
     // A SIGINT/SIGTERM death is routed through process.exit() by the CLI, so
     // an "exit" handler is what keeps Ctrl-C from orphaning the spawned
@@ -151,11 +153,11 @@ export class OpenCodeProvider implements AIProvider {
         baseUrl: server.url,
         directory: this.config.cwd ?? process.cwd(),
       });
-    } catch (err) {
+    } catch (error) {
       // A post-spawn failure must not leak the child: close it and drop the
       // handler so a retry starts from a clean slate.
       reap();
-      throw err;
+      throw error;
     }
     this.server = server;
     this.exitHandler = exitHandler;
@@ -257,17 +259,18 @@ export class OpenCodeProvider implements AIProvider {
       const result = await client.provider.list({
         query: { directory: this.config.cwd ?? process.cwd() },
       });
-      const data = result.data;
+      const { data } = result;
       if (!data) {
         return;
       }
       const connected = new Set(data.connected ?? []);
       const allProviders = data.all ?? [];
 
-      const models: Array<{ id: string; label: string; default?: boolean }> =
-        [];
+      const models: { id: string; label: string; default?: boolean }[] = [];
       for (const provider of allProviders) {
-        if (!connected.has(provider.id)) continue;
+        if (!connected.has(provider.id)) {
+          continue;
+        }
         for (const model of Object.values(provider.models)) {
           models.push({
             id: `${provider.id}/${model.id}`,
@@ -306,7 +309,7 @@ interface SessionConfig {
 }
 
 class OpenCodeSession extends BaseSession {
-  private config: SessionConfig;
+  private readonly config: SessionConfig;
 
   constructor(config: SessionConfig) {
     super({
@@ -353,10 +356,10 @@ class OpenCodeSession extends BaseSession {
               parts: [{ type: "text", text: prompt }],
             },
           });
-        } catch (err) {
+        } catch (error) {
           yield {
             type: "error",
-            error: `OpenCode rejected prompt: ${err instanceof Error ? err.message : String(err)}`,
+            error: `OpenCode rejected prompt: ${error instanceof Error ? error.message : String(error)}`,
             code: "opencode_prompt_rejected",
           };
           return;
@@ -367,15 +370,18 @@ class OpenCodeSession extends BaseSession {
         for await (const event of stream) {
           const eventType = event.type as string;
           const props = event.properties as Record<string, unknown> | undefined;
-          if (!props) continue;
+          if (!props) {
+            continue;
+          }
 
           // Filter: only events for our session
           const eventSessionId =
             (props.sessionID as string) ??
             ((props.info as Record<string, unknown>)?.sessionID as string) ??
             ((props.part as Record<string, unknown>)?.sessionID as string);
-          if (eventSessionId && eventSessionId !== this.config.sessionId)
+          if (eventSessionId && eventSessionId !== this.config.sessionId) {
             continue;
+          }
 
           const mapped = mapOpenCodeEvent(eventType, props, this.id);
           for (const msg of mapped) {
@@ -391,10 +397,10 @@ class OpenCodeSession extends BaseSession {
       } finally {
         stream.return?.();
       }
-    } catch (err) {
+    } catch (error) {
       yield {
         type: "error",
-        error: err instanceof Error ? err.message : String(err),
+        error: error instanceof Error ? error.message : String(error),
         code: "provider_error",
       };
     } finally {
@@ -459,20 +465,24 @@ export function mapOpenCodeEvent(
 
     case "message.part.updated": {
       const part = props.part as Record<string, unknown>;
-      if (!part) return [];
+      if (!part) {
+        return [];
+      }
 
       const partType = part.type as string;
 
       if (partType === "tool") {
         const state = part.state as Record<string, unknown>;
-        if (!state) return [];
+        if (!state) {
+          return [];
+        }
 
         const status = state.status as string;
         const callID = (part.callID as string) ?? (part.id as string);
         const toolName = part.tool as string;
 
         switch (status) {
-          case "running":
+          case "running": {
             return [
               {
                 type: "tool_use",
@@ -481,6 +491,7 @@ export function mapOpenCodeEvent(
                 toolUseId: callID,
               },
             ];
+          }
 
           case "completed": {
             const output = (state.output as string) ?? "";
@@ -504,8 +515,9 @@ export function mapOpenCodeEvent(
             ];
           }
 
-          default:
+          default: {
             return [];
+          }
         }
       }
 
@@ -562,7 +574,9 @@ export function mapOpenCodeEvent(
 
     case "message.updated": {
       const info = props.info as Record<string, unknown>;
-      if (!info) return [];
+      if (!info) {
+        return [];
+      }
 
       const msgError = info.error as Record<string, unknown>;
       if (msgError) {
@@ -582,8 +596,9 @@ export function mapOpenCodeEvent(
       return [];
     }
 
-    default:
+    default: {
       return [];
+    }
   }
 }
 

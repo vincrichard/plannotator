@@ -15,18 +15,18 @@ import { INBOX_DATA_CHECK_MS } from "@plannotator/server/inbox";
 import { isPidAlive } from "@plannotator/shared/inbox/registry";
 
 import {
-  type InboxEntry,
   inboxEntryOf,
   stopProvenInboxes,
 } from "../../../tests/helpers/inbox-process";
+import type { InboxEntry } from "../../../tests/helpers/inbox-process";
 import {
   createInboxWorld,
   registry,
   removeStubbedHtml,
   stubBuiltHtml,
   worldEnv,
-  type InboxWorld,
 } from "../../../tests/helpers/inbox-world";
+import type { InboxWorld } from "../../../tests/helpers/inbox-world";
 
 const worlds: InboxWorld[] = [];
 /** Each Inbox started, with its world: killed after only when still provably that Inbox (its data folder may be gone). */
@@ -35,8 +35,9 @@ let stubs: string[] = [];
 
 afterEach(async () => {
   await stopProvenInboxes(started.splice(0), { signal: "SIGKILL" });
-  for (const w of worlds.splice(0))
+  for (const w of worlds.splice(0)) {
     rmSync(w.root, { recursive: true, force: true });
+  }
   removeStubbedHtml(stubs.splice(0));
 });
 
@@ -67,14 +68,18 @@ function startBackground(w: InboxWorld, args: string[]): number {
   expect(run.exitCode, run.stderr.toString()).toBe(0);
   const { pid } = registry(w);
   const entry = inboxEntryOf(w.dataDir);
-  if (entry) started.push({ entry, root: w.root });
+  if (entry) {
+    started.push({ entry, root: w.root });
+  }
   return pid;
 }
 
 async function exitsWithin(pid: number, ms: number): Promise<boolean> {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
-    if (!isPidAlive(pid)) return true;
+    if (!isPidAlive(pid)) {
+      return true;
+    }
     await Bun.sleep(100);
   }
   return !isPidAlive(pid);
@@ -90,13 +95,16 @@ describe("plannotator inbox: the data folder removed while it runs", () => {
         "data-gone"
       );
       worlds.push(w);
-      if (args.includes("--tailscale")) fakeTailscale(w);
+      if (args.includes("--tailscale")) {
+        fakeTailscale(w);
+      }
       const pid = startBackground(w, args);
       expect(isPidAlive(pid)).toBe(true);
-      if (args.includes("--tailscale"))
+      if (args.includes("--tailscale")) {
         expect(registry(w)).toMatchObject({
           tailscale: { url: expect.stringContaining("box.tail0000.ts.net") },
         });
+      }
 
       rmSync(w.root, { recursive: true, force: true });
       // Two misses in a row, plus slack for a loaded machine.

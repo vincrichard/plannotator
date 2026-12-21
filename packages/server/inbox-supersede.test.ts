@@ -27,7 +27,8 @@ import {
   parseInboxToolList,
 } from "@plannotator/shared/inbox/connection";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
@@ -50,10 +51,15 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
   process.env.PATH = savedPath;
 });
 
@@ -109,14 +115,15 @@ async function world() {
 
 function structured<T>(result: unknown): T {
   const value = (result as { structuredContent?: unknown }).structuredContent;
-  if (!value)
+  if (!value) {
     throw new Error(`no structuredContent: ${JSON.stringify(result)}`);
+  }
   return value as T;
 }
 
 function errorText(result: unknown): string {
   expect((result as { isError?: boolean }).isError).toBe(true);
-  return (result as { content: { text: string }[] }).content[0]!.text;
+  return (result as { content: { text: string }[] }).content[0].text;
 }
 
 const WORKER = [
@@ -146,12 +153,12 @@ const QUEUE = [
   ":::",
 ].join("\n");
 
-type Sent = {
+interface Sent {
   message_id: string;
   thread_id: string;
   questions: { key: string; prompt: string }[];
   superseded: string[];
-};
+}
 
 describe("send_message supersedes earlier questions", () => {
   test("the supersedes argument: the old card reads superseded by the new question, and the result names it", async () => {
@@ -163,21 +170,21 @@ describe("send_message supersedes earlier questions", () => {
     const result = await w.call("send_message", {
       body: QUEUE,
       reply_to: first.message_id,
-      supersedes: [`${first.message_id}/${q1!.key}`],
+      supersedes: [`${first.message_id}/${q1.key}`],
     });
     const sent = structured<Sent>(result);
-    expect(sent.superseded).toEqual([`${first.message_id}/${q1!.key}`]);
+    expect(sent.superseded).toEqual([`${first.message_id}/${q1.key}`]);
     expect(
-      (result as { content: { text: string }[] }).content[0]!.text
+      (result as { content: { text: string }[] }).content[0].text
     ).toContain("superseding 1 earlier question");
     const thread = await w.thread(first.thread_id);
-    const old = thread.messages[0]!.questions![0]!;
+    const old = thread.messages[0].questions![0];
     expect(old.state).toBe("superseded");
     expect(old.superseded_by).toEqual({
       message_id: sent.message_id,
-      key: sent.questions[0]!.key,
+      key: sent.questions[0].key,
     });
-    expect(thread.messages[0]!.questions![1]!.state).toBe("open");
+    expect(thread.messages[0].questions![1].state).toBe("open");
     // The subject was the first question's prompt: it follows the replacement.
     expect(thread.subject).toBe(
       "How many times should the jobs queue retry a Stripe 409?"
@@ -189,7 +196,7 @@ describe("send_message supersedes earlier questions", () => {
     const first = structured<Sent>(
       await w.call("send_message", { body: WORKER })
     );
-    const key = first.questions[1]!.key;
+    const { key } = first.questions[1];
     const body = QUEUE.replace(
       ":::question\n",
       `:::question\nReplaces: ${first.message_id}/${key}\n`
@@ -197,7 +204,7 @@ describe("send_message supersedes earlier questions", () => {
     const sent = structured<Sent>(
       await w.call("send_message", { body, reply_to: first.message_id })
     );
-    expect(sent.questions[0]!.prompt).toBe(
+    expect(sent.questions[0].prompt).toBe(
       "How many times should the jobs queue retry a Stripe 409?"
     );
     expect(sent.superseded).toEqual([`${first.message_id}/${key}`]);
@@ -207,7 +214,7 @@ describe("send_message supersedes earlier questions", () => {
         arguments: { thread_id: first.thread_id },
       })
     );
-    const states = read.thread.messages[0]!.questions!.map(
+    const states = read.thread.messages[0].questions!.map(
       (q: InboxQuestion) => q.state
     );
     expect(states).toEqual(["open", "superseded"]);
@@ -227,8 +234,8 @@ describe("send_message supersedes earlier questions", () => {
       })
     );
     expect(text.startsWith("invalid_supersedes:")).toBe(true);
-    expect(text).toContain(`${first.message_id}/${q1!.key}`);
-    expect(text).toContain(`${first.message_id}/${q2!.key}`);
+    expect(text).toContain(`${first.message_id}/${q1.key}`);
+    expect(text).toContain(`${first.message_id}/${q2.key}`);
     const lines = errorText(
       await w.call("send_message", {
         body: QUEUE.replace(
@@ -268,7 +275,7 @@ describe("the window's routes refuse to answer a superseded question (422 questi
     const first = structured<Sent>(
       await w.call("send_message", { body: WORKER })
     );
-    const q1 = (await w.thread(first.thread_id)).messages[0]!.questions![0]!;
+    const q1 = (await w.thread(first.thread_id)).messages[0].questions![0];
     const answer = (label: string) => ({
       v: 1,
       key: q1.key,
@@ -334,9 +341,9 @@ describe("the window's routes refuse to answer a superseded question (422 questi
     // The pick stays visible on the card, never sent; nothing was written.
     const after = (await w.thread(first.thread_id)).messages;
     expect(after.length).toBe(2);
-    expect(after[0]!.questions![0]!.answer?.selected).toEqual([
+    expect(after[0].questions![0].answer?.selected).toEqual([
       "Fail the job and send it to the dead-letter queue",
     ]);
-    expect(after[0]!.questions![0]!.state).toBe("superseded");
+    expect(after[0].questions![0].state).toBe("superseded");
   });
 });

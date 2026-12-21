@@ -17,8 +17,8 @@ import { runPullSessionBridgeClient } from "@plannotator/ai/session-bridge-pull-
 import {
   classifyHostCloseAnswer,
   readHostStatusAnswer,
-  type HostHttpAnswer,
 } from "@plannotator/shared/host-control";
+import type { HostHttpAnswer } from "@plannotator/shared/host-control";
 import {
   parsePlannotatorToolInput,
   plannotatorToolArgs,
@@ -27,16 +27,20 @@ import {
   plannotatorToolCloseText,
   plannotatorUnknownSessionText,
   plannotatorTargetSubject,
-  type PlannotatorToolInput,
-  type PlannotatorSessionSummary,
-  type PlannotatorCloseOutcome,
+} from "@plannotator/shared/plannotator-tool";
+import type {
+  PlannotatorToolInput,
+  PlannotatorSessionSummary,
+  PlannotatorCloseOutcome,
 } from "@plannotator/shared/plannotator-tool";
 
 import { privateWrite } from "./auth";
 import { hostResultSchema, t3Decision } from "./decision";
-import { T3Delivery, T3DeliveryRefused } from "./delivery";
-import { T3SessionBridge } from "./session-bridge";
-import { T3_TERMINAL, pause, type T3ThreadRead } from "./t3-client";
+import type { T3Delivery } from "./delivery";
+import { T3DeliveryRefused } from "./delivery";
+import type { T3SessionBridge } from "./session-bridge";
+import { T3_TERMINAL, pause } from "./t3-client";
+import type { T3ThreadRead } from "./t3-client";
 
 /**
  * The assistant message `last` opens: the newest one from a run that has
@@ -52,7 +56,9 @@ export function lastFinishedAssistantMessage(
       .filter((run) => !T3_TERMINAL.has(run.status))
       .map((run) => run.runId)
   );
-  if (snapshot.thread.activeRunId) unfinished.add(snapshot.thread.activeRunId);
+  if (snapshot.thread.activeRunId) {
+    unfinished.add(snapshot.thread.activeRunId);
+  }
   return snapshot.items
     .filter(
       (item) =>
@@ -122,13 +128,16 @@ export class T3Reviews {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.prune();
     for (const id of readdirSync(directory)) {
-      if (!/^pn-[0-9a-f]{6}$/.test(id)) continue;
+      if (!/^pn-[0-9a-f]{6}$/.test(id)) {
+        continue;
+      }
       try {
         const review = JSON.parse(
-          readFileSync(join(directory, id, "launch.json"), "utf8")
+          readFileSync(join(directory, id, "launch.json"), "utf-8")
         ) as Review;
-        if (review.id === id && !review.delivered && !review.failure)
+        if (review.id === id && !review.delivered && !review.failure) {
           this.reviews.set(id, review);
+        }
       } catch {
         /* An incomplete launch has no review to adopt. */
       }
@@ -143,12 +152,16 @@ export class T3Reviews {
    */
   prune(now = Date.now()): void {
     for (const id of readdirSync(this.directory)) {
-      if (!/^pn-[0-9a-f]{6}$/.test(id) || this.reviews.has(id)) continue;
+      if (!/^pn-[0-9a-f]{6}$/.test(id) || this.reviews.has(id)) {
+        continue;
+      }
       const folder = join(this.directory, id);
       try {
         const path = join(folder, "launch.json");
-        const review = JSON.parse(readFileSync(path, "utf8")) as Review;
-        if (review.id !== id || !(review.delivered || review.failure)) continue;
+        const review = JSON.parse(readFileSync(path, "utf-8")) as Review;
+        if (review.id !== id || !(review.delivered || review.failure)) {
+          continue;
+        }
         const settledAt = review.settledAt ?? statSync(path).mtimeMs;
         if (
           now - settledAt >
@@ -179,10 +192,14 @@ export class T3Reviews {
   }
 
   private ready(review: Review): void {
-    if (review.port) return;
+    if (review.port) {
+      return;
+    }
     const path = this.path(review, "ready.jsonl");
-    if (!existsSync(path)) return;
-    for (const line of readFileSync(path, "utf8").trim().split("\n")) {
+    if (!existsSync(path)) {
+      return;
+    }
+    for (const line of readFileSync(path, "utf-8").trim().split("\n")) {
       try {
         const value = JSON.parse(line) as {
           port?: number;
@@ -194,10 +211,11 @@ export class T3Reviews {
           !Number.isInteger(value.port) ||
           !value.port ||
           value.port < 1 ||
-          value.port > 65535 ||
+          value.port > 65_535 ||
           value.isRemote !== false
-        )
+        ) {
           continue;
+        }
         review.port = value.port;
         review.url = value.url;
         review.target = value.target;
@@ -215,7 +233,9 @@ export class T3Reviews {
   }
 
   private attach(review: Review): void {
-    if (!review.port || this.bridges.has(review.id)) return;
+    if (!review.port || this.bridges.has(review.id)) {
+      return;
+    }
     const abort = new AbortController();
     this.bridges.set(review.id, abort);
     void runPullSessionBridgeClient({
@@ -224,12 +244,16 @@ export class T3Reviews {
       bridge: this.bridge,
       signal: abort.signal,
       log: this.notify,
-    }).catch((error: unknown) => this.notify(String(error)));
+    }).catch((error: unknown) => {
+      this.notify(String(error));
+    });
   }
 
   private async tick(): Promise<void> {
     for (const review of this.reviews.values()) {
-      if (review.delivered || review.failure) continue;
+      if (review.delivered || review.failure) {
+        continue;
+      }
       try {
         this.ready(review);
         const resultPath = this.path(review, "result.json");
@@ -280,7 +304,9 @@ export class T3Reviews {
           this.notify(
             `T3 review ${review.id}: ${failure} See ${this.path(review, "cli.log")}`
           );
-        } else this.attach(review);
+        } else {
+          this.attach(review);
+        }
       } catch (error) {
         this.notify(`T3 review ${review.id}: ${String(error)}`);
       }
@@ -289,7 +315,7 @@ export class T3Reviews {
 
   private async settle(review: Review, path: string): Promise<void> {
     const result = hostResultSchema.parse(
-      JSON.parse(readFileSync(path, "utf8")) as unknown
+      JSON.parse(readFileSync(path, "utf-8")) as unknown
     );
     const decision = t3Decision(result, {
       kind: review.kind,
@@ -301,15 +327,18 @@ export class T3Reviews {
     });
     if (decision.action === "send") {
       // Written before the send, so the file Claude is told to Read exists.
-      if (decision.overflow)
+      if (decision.overflow) {
         writeFileSync(decision.overflow.path, decision.overflow.text, {
           mode: 0o600,
         });
+      }
       await this.delivery.send(
         decision.text,
         `plannotator-review:${review.id}`
       );
-    } else this.notify(decision.text);
+    } else {
+      this.notify(decision.text);
+    }
     this.finish(review, { delivered: true });
   }
 
@@ -328,7 +357,9 @@ export class T3Reviews {
 
   /** A launch nobody will ever finish: its server is gone, or it never came up. */
   private abandoned(review: Review): boolean {
-    if (review.port) return !!review.pid && !processAlive(review.pid);
+    if (review.port) {
+      return !!review.pid && !processAlive(review.pid);
+    }
     // No ready line yet: give it the opening window (30 s) and some slack.
     return (
       !review.pid ||
@@ -339,11 +370,17 @@ export class T3Reviews {
 
   async call(value: unknown): Promise<string> {
     const parsed = parsePlannotatorToolInput(value);
-    if (!parsed.ok) throw new Error(parsed.error);
-    const input = parsed.input;
-    if (input.action === "list") return this.list();
-    if (input.action === "close") return this.close(input.session!);
-    return this.open(
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+    const { input } = parsed;
+    if (input.action === "list") {
+      return await this.list();
+    }
+    if (input.action === "close") {
+      return await this.close(input.session!);
+    }
+    return await this.open(
       input as PlannotatorToolInput & { action: Review["kind"] }
     );
   }
@@ -372,10 +409,11 @@ export class T3Reviews {
         snapshot,
         this.bridge.thread.id
       );
-      if (!last)
+      if (!last) {
         throw new Error(
           "This T3 thread has no finished assistant message to annotate."
         );
+      }
       stdin = await this.bridge.thread.fullText(last);
     }
     let id: string;
@@ -404,7 +442,7 @@ export class T3Reviews {
     this.openingIds.add(id);
     try {
       const [executable, ...prefix] = this.command;
-      const child = spawn(executable!, [...prefix, ...args], {
+      const child = spawn(executable, [...prefix, ...args], {
         cwd: this.cwd,
         detached: true,
         stdio: [stdin === undefined ? "ignore" : "pipe", log, log],
@@ -438,14 +476,17 @@ export class T3Reviews {
       const deadline = Date.now() + 30_000;
       while (!review.port && Date.now() < deadline) {
         this.ready(review);
-        if (failure || exited)
+        if (failure || exited) {
           throw (
             failure ??
             new Error(
               `Plannotator exited before opening. See ${this.path(review, "cli.log")}`
             )
           );
-        if (!review.port) await pause(100);
+        }
+        if (!review.port) {
+          await pause(100);
+        }
       }
       if (!review.port) {
         child.kill();
@@ -475,7 +516,9 @@ export class T3Reviews {
     path: string,
     method = "GET"
   ): Promise<HostHttpAnswer> {
-    if (!review.port) throw new Error("The review is still starting.");
+    if (!review.port) {
+      throw new Error("The review is still starting.");
+    }
     const response = await fetch(`http://127.0.0.1:${review.port}${path}`, {
       method,
       headers: { authorization: `Bearer ${review.token}` },
@@ -520,29 +563,30 @@ export class T3Reviews {
       id === "all"
         ? [...this.reviews.values()]
         : [this.reviews.get(id)].filter((item): item is Review => !!item);
-    if (id !== "all" && reviews.length === 0)
+    if (id !== "all" && reviews.length === 0) {
       return plannotatorUnknownSessionText(id);
+    }
     const outcomes: PlannotatorCloseOutcome[] = [];
     for (const review of reviews) {
       try {
         const result = classifyHostCloseAnswer(
           await this.control(review, "/api/host/close", "POST")
         );
-        if (result.kind === "closed")
+        if (result.kind === "closed") {
           outcomes.push({
             id: review.id,
             subject: review.subject,
             closed: true,
             unsent: result.unsent,
           });
-        else if (result.kind === "decided")
+        } else if (result.kind === "decided") {
           outcomes.push({
             id: review.id,
             subject: review.subject,
             closed: false,
             reason: "decided",
           });
-        else
+        } else {
           outcomes.push({
             id: review.id,
             subject: review.subject,
@@ -550,6 +594,7 @@ export class T3Reviews {
             reason: "failed",
             detail: `Plannotator close: ${result.kind}`,
           });
+        }
       } catch (error) {
         outcomes.push({
           id: review.id,
@@ -572,6 +617,8 @@ export class T3Reviews {
 
   dispose(): void {
     clearInterval(this.timer);
-    for (const abort of this.bridges.values()) abort.abort();
+    for (const abort of this.bridges.values()) {
+      abort.abort();
+    }
   }
 }

@@ -41,8 +41,8 @@ import {
   resolveClaudeSessionLog,
   resolveSessionLogByAncestorPids,
   resolveSessionLogByCwdScan,
-  type SessionLogEntry,
 } from "./session-log";
+import type { SessionLogEntry } from "./session-log";
 
 // --- Fixture Helpers ---
 
@@ -466,7 +466,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("Simple response");
@@ -483,7 +483,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.messageId).toBe("msg_2");
@@ -499,7 +499,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.messageId).toBe("msg_2");
@@ -521,7 +521,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.messageId).toBe("msg_4");
@@ -537,7 +537,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("New turn response");
@@ -553,7 +553,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("The actual response");
@@ -569,7 +569,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("Deep response");
@@ -586,7 +586,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("The real message");
@@ -603,7 +603,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("All done.");
@@ -618,7 +618,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("Part one.\nPart two.\nPart three.");
@@ -643,7 +643,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("Real content");
@@ -652,7 +652,7 @@ describe("extractLastRenderedMessage", () => {
   test("returns null when no assistant messages exist before anchor", () => {
     const log = buildLog(userPrompt("ANCHOR"));
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).toBeNull();
   });
@@ -665,7 +665,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).toBeNull();
   });
@@ -679,7 +679,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("Response");
@@ -694,7 +694,7 @@ describe("extractLastRenderedMessage", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("Response before queue op");
@@ -715,7 +715,7 @@ describe("extractLastRenderedMessage", () => {
       droidMessage("u2", "user", "ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.messageId).toBe("a1");
@@ -729,7 +729,7 @@ describe("extractLastRenderedMessage", () => {
       droidMessage("u2", "user", "ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.messageId).toBe("a-top-level-id");
@@ -758,7 +758,7 @@ describe("extractLastRenderedMessage — edge cases", () => {
       userPrompt("ANCHOR")
     );
     const entries = parseSessionLog(log);
-    const anchor = findAnchorIndex(entries, "ANCHOR")!;
+    const anchor = findAnchorIndex(entries, "ANCHOR");
     const result = extractLastRenderedMessage(entries, anchor);
     expect(result).not.toBeNull();
     expect(result!.text).toBe("Here is my response.");
@@ -1096,7 +1096,10 @@ describe("findSessionLogsByAncestorWalk", () => {
     try {
       const testId = `plannotator-test-${Date.now()}`;
       const testDir = join(tmpdir(), testId, "sub", "deep");
-      const parentSlug = join(tmpdir(), testId).replace(/[^a-zA-Z0-9-]/g, "-");
+      const parentSlug = join(tmpdir(), testId).replaceAll(
+        /[^a-zA-Z0-9-]/g,
+        "-"
+      );
       const slugDir = join(projectsDir, parentSlug);
       mkdirSync(slugDir, { recursive: true });
       const fakeLog = join(slugDir, "fake-session.jsonl");
@@ -1118,7 +1121,7 @@ describe("findSessionLogsByAncestorWalk", () => {
     try {
       const testId = `plannotator-test-exact-${Date.now()}`;
       const testDir = join(tmpdir(), testId);
-      const cwdSlug = testDir.replace(/[^a-zA-Z0-9-]/g, "-");
+      const cwdSlug = testDir.replaceAll(/[^a-zA-Z0-9-]/g, "-");
       const slugDir = join(projectsDir, cwdSlug);
       mkdirSync(slugDir, { recursive: true });
       writeFileSync(
@@ -1264,7 +1267,9 @@ function makeTempDirs(label: string): {
   return {
     sessionsDir,
     projectsDir,
-    cleanup: () => rmSync(base, { recursive: true, force: true }),
+    cleanup: () => {
+      rmSync(base, { recursive: true, force: true });
+    },
   };
 }
 
@@ -1292,7 +1297,7 @@ function writeSessionLog(
   sessionId: string,
   content = '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"hi"}]}}\n'
 ): string {
-  const slug = cwd.replace(/[^a-zA-Z0-9-]/g, "-");
+  const slug = cwd.replaceAll(/[^a-zA-Z0-9-]/g, "-");
   const dir = join(projectsDir, slug);
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${sessionId}.jsonl`);
@@ -1353,7 +1358,9 @@ describe("findClaudeSessionLogById", () => {
   });
 
   test("returns null when the matching session log is unreadable", () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
     const { projectsDir, cleanup } = makeTempDirs("session-id-unreadable");
     try {
       const dir = join(projectsDir, "project-slug");
@@ -1497,7 +1504,9 @@ describe("resolveClaudeSessionLog", () => {
   });
 
   test("falls back to the cwd scan when ancestor metadata stays unreadable", () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
     const { sessionsDir, projectsDir, cleanup } = makeTempDirs(
       "detailed-ancestor-unreadable"
     );
@@ -1661,12 +1670,12 @@ describe("resolveClaudeSessionLog", () => {
       writeSessionMeta(sessionsDir, 111, {
         sessionId: "old-session",
         cwd,
-        startedAt: 1_000,
+        startedAt: 1000,
       });
       writeSessionMeta(sessionsDir, 222, {
         sessionId: "new-session",
         cwd,
-        startedAt: 2_000,
+        startedAt: 2000,
       });
       writeSessionLog(projectsDir, cwd, "old-session");
       const newLog = writeSessionLog(projectsDir, cwd, "new-session");
@@ -1699,12 +1708,12 @@ describe("resolveClaudeSessionLog", () => {
       writeSessionMeta(sessionsDir, 111, {
         sessionId: "old-session",
         cwd,
-        startedAt: 1_000,
+        startedAt: 1000,
       });
       writeSessionMeta(sessionsDir, 222, {
         sessionId: "new-session-missing",
         cwd,
-        startedAt: 2_000,
+        startedAt: 2000,
       });
       const oldLog = writeSessionLog(projectsDir, cwd, "old-session");
       writeSessionLog(projectsDir, cwd, "unrelated-newer-session");
@@ -1737,12 +1746,12 @@ describe("resolveClaudeSessionLog", () => {
       writeSessionMeta(sessionsDir, 111, {
         sessionId: "old-session",
         cwd,
-        startedAt: 1_000,
+        startedAt: 1000,
       });
       writeSessionMeta(sessionsDir, 222, {
         sessionId: "new-session",
         cwd,
-        startedAt: 2_000,
+        startedAt: 2000,
       });
       writeSessionLog(projectsDir, cwd, "old-session");
       writeSessionLog(projectsDir, "/tmp/slug-one", "new-session");
@@ -2055,11 +2064,12 @@ describe("resolveClaudeSessionLog", () => {
           sessionsDir,
           projectsDir,
           // The writer finishes while the reader waits to retry.
-          beforeMetadataRetry: () =>
+          beforeMetadataRetry: () => {
             writeSessionMeta(sessionsDir, 600, {
               sessionId: "session-z",
               cwd: "/tmp/elsewhere",
-            }),
+            });
+          },
         })
       ).toEqual({
         status: "identified",
@@ -2366,12 +2376,12 @@ describe("resolveSessionLogByCwdScan", () => {
       writeSessionMeta(sessionsDir, 111, {
         sessionId: "old-session",
         cwd,
-        startedAt: 1_000,
+        startedAt: 1000,
       });
       writeSessionMeta(sessionsDir, 222, {
         sessionId: "new-session",
         cwd,
-        startedAt: 2_000,
+        startedAt: 2000,
       });
       writeSessionLog(projectsDir, cwd, "old-session");
       const newLog = writeSessionLog(projectsDir, cwd, "new-session");
@@ -2394,12 +2404,12 @@ describe("resolveSessionLogByCwdScan", () => {
       writeSessionMeta(sessionsDir, 111, {
         sessionId: "old-session",
         cwd,
-        startedAt: 1_000,
+        startedAt: 1000,
       });
       writeSessionMeta(sessionsDir, 222, {
         sessionId: "new-session-no-log",
         cwd,
-        startedAt: 2_000,
+        startedAt: 2000,
       });
       const oldLog = writeSessionLog(projectsDir, cwd, "old-session");
       // Note: no jsonl for new-session-no-log
@@ -2518,14 +2528,18 @@ describe("normalizeCwdForCompare", () => {
   });
 
   test("on Windows: case and slash differences are normalized", () => {
-    if (process.platform !== "win32") return;
+    if (process.platform !== "win32") {
+      return;
+    }
     expect(normalizeCwdForCompare("C:\\Users\\Admin\\Project")).toBe(
       normalizeCwdForCompare("c:/users/admin/project")
     );
   });
 
   test("on Unix: preserves exact string (case-sensitive)", () => {
-    if (process.platform === "win32") return;
+    if (process.platform === "win32") {
+      return;
+    }
     expect(normalizeCwdForCompare("/home/me/Project")).not.toBe(
       normalizeCwdForCompare("/home/me/project")
     );
@@ -2534,7 +2548,9 @@ describe("normalizeCwdForCompare", () => {
 
 describe("resolveSessionLogByCwdScan (cross-platform cwd matching)", () => {
   test("matches when Claude-stored cwd casing differs on Windows", () => {
-    if (process.platform !== "win32") return;
+    if (process.platform !== "win32") {
+      return;
+    }
     const { sessionsDir, projectsDir, cleanup } = makeTempDirs("win-case");
     try {
       // Claude writes C:\Users\... but process.cwd() may return c:\users\...

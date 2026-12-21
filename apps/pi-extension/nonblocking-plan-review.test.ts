@@ -20,13 +20,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import plannotator, { type PlannotatorExtensionDeps } from "./index.ts";
+import plannotator from "./index.ts";
+import type { PlannotatorExtensionDeps } from "./index.ts";
 import type { PlanReviewDecision } from "./plannotator-browser.ts";
 
 const tempDirs: string[] = [];
 afterEach(() => {
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function makeTempDir(prefix: string): string {
@@ -56,20 +58,20 @@ function createHarness(cwd: string) {
   >();
   const handlers = new Map<
     string,
-    Array<(event: unknown, ctx: unknown) => unknown>
+    ((event: unknown, ctx: unknown) => unknown)[]
   >();
-  const entries: Array<{ type: string; data: any }> = [];
-  const sentUserMessages: Array<{ text: string; options: unknown }> = [];
+  const entries: { type: string; data: any }[] = [];
+  const sentUserMessages: { text: string; options: unknown }[] = [];
   const reviews: FakeReview[] = [];
   const state = { activeTools: ["read", "bash", "edit", "write"] };
 
   const pi = {
-    events: { on: () => undefined, emit: () => undefined },
+    events: { on: () => {}, emit: () => {} },
     on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => {
       handlers.set(event, [...(handlers.get(event) ?? []), handler]);
     },
-    registerFlag: () => undefined,
-    registerShortcut: () => undefined,
+    registerFlag: () => {},
+    registerShortcut: () => {},
     registerCommand: (
       name: string,
       command: { handler: (args: string, ctx: unknown) => Promise<void> }
@@ -84,11 +86,11 @@ function createHarness(cwd: string) {
       state.activeTools = [...next];
     },
     getThinkingLevel: () => "medium",
-    setThinkingLevel: () => undefined,
+    setThinkingLevel: () => {},
     setModel: async () => true,
     getCommands: () => [],
     appendEntry: (type: string, data: unknown) => entries.push({ type, data }),
-    sendMessage: () => undefined,
+    sendMessage: () => {},
     sendUserMessage: (text: string, options: unknown) =>
       sentUserMessages.push({ text, options }),
   };
@@ -100,20 +102,20 @@ function createHarness(cwd: string) {
     isProjectTrusted: () => true,
     isIdle: () => true,
     hasPendingMessages: () => false,
-    abort: () => undefined,
+    abort: () => {},
     model: undefined,
-    modelRegistry: { find: () => undefined },
+    modelRegistry: { find: () => {} },
     sessionManager: {
       getBranch: () => [],
       getEntries: () => [],
       getSessionId: () => "test-session",
       getSessionFile: () => null,
-      getSessionName: () => undefined,
+      getSessionName: () => {},
     },
     ui: {
-      notify: () => undefined,
-      setStatus: () => undefined,
-      setWidget: () => undefined,
+      notify: () => {},
+      setStatus: () => {},
+      setWidget: () => {},
       theme: {
         fg: (_color: string, text: string) => text,
         strikethrough: (text: string) => text,
@@ -146,22 +148,27 @@ function createHarness(cwd: string) {
       url: `http://localhost:${4000 + reviews.length}`,
       reviewId: `review-${reviews.length}`,
       waitForDecision: () => decision,
-      onDecision: () => () => undefined,
+      onDecision: () => () => {},
       stop: () => {
-        if (review.stopped) return;
+        if (review.stopped) {
+          return;
+        }
         review.stopped = true;
         const err = new Error("Plannotator browser session was stopped.");
         err.name = "PlannotatorBrowserSessionStopped";
         reject(err);
       },
       updatePlan: (plan: string) => {
-        if (review.decided || review.claimed || review.stopped) return null;
-        if (plan === review.plan)
+        if (review.decided || review.claimed || review.stopped) {
+          return null;
+        }
+        if (plan === review.plan) {
           return {
             revision: review.pushes.length,
             version: review.pushes.length + 1,
             unchanged: true,
           };
+        }
         review.plan = plan;
         review.pushes.push(plan);
         return {
@@ -170,7 +177,7 @@ function createHarness(cwd: string) {
           unchanged: false,
         };
       },
-    } as never;
+    };
   };
 
   const lastPhase = () => {
@@ -189,8 +196,9 @@ function createHarness(cwd: string) {
         startPlanReview,
         hasPlanBrowserHtml: () => true,
       });
-      for (const handler of handlers.get("session_start") ?? [])
+      for (const handler of handlers.get("session_start") ?? []) {
         await handler({ reason: "startup" }, ctx);
+      }
     },
     submit(filePath: string) {
       return tools
@@ -204,9 +212,10 @@ function createHarness(cwd: string) {
     },
     async beforeAgentStart() {
       const results = [];
-      for (const handler of handlers.get("before_agent_start") ?? [])
+      for (const handler of handlers.get("before_agent_start") ?? []) {
         results.push(await handler({}, ctx));
-      return results as Array<{ message?: { content?: string } } | undefined>;
+      }
+      return results as ({ message?: { content?: string } } | undefined)[];
     },
     async writeAttempt(path: string) {
       for (const handler of handlers.get("tool_call") ?? []) {
@@ -214,16 +223,19 @@ function createHarness(cwd: string) {
           { toolName: "write", input: { path } },
           ctx
         );
-        if (result) return result as { block?: boolean };
+        if (result) {
+          return result as { block?: boolean };
+        }
       }
-      return undefined;
+      return;
     },
     async togglePlanMode() {
       await commands.get("plannotator-plan-mode")!.handler("", ctx);
     },
     async settle(until: () => boolean) {
-      for (let i = 0; i < 50 && !until(); i += 1)
+      for (let i = 0; i < 50 && !until(); i += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5));
+      }
     },
   };
 }
@@ -255,13 +267,13 @@ describe("non-blocking plan review", () => {
     const { harness } = await plannedSession();
     await harness.submit("PLAN.md");
 
-    harness.reviews[0]!.decide({ approved: true });
+    harness.reviews[0].decide({ approved: true });
     await harness.settle(() => harness.sentUserMessages.length > 0);
 
     expect(harness.sentUserMessages).toHaveLength(1);
-    expect(harness.sentUserMessages[0]!.text).toContain("Plan approved");
-    expect(harness.sentUserMessages[0]!.text).toContain("PLAN.md");
-    expect(harness.sentUserMessages[0]!.options).toEqual({
+    expect(harness.sentUserMessages[0].text).toContain("Plan approved");
+    expect(harness.sentUserMessages[0].text).toContain("PLAN.md");
+    expect(harness.sentUserMessages[0].options).toEqual({
       deliverAs: "followUp",
     });
     expect(harness.lastPhase()).toBe("executing");
@@ -270,7 +282,7 @@ describe("non-blocking plan review", () => {
       data: { lastSubmittedPath: "PLAN.md", approvedPlan: PLAN },
     });
     // The file still holds the approved text: no unreviewed-edit warning.
-    expect(harness.sentUserMessages[0]!.text).not.toContain(
+    expect(harness.sentUserMessages[0].text).not.toContain(
       "has changed since the reviewer saw it"
     );
     expect(await harness.writeAttempt("src/app.ts")).toBeUndefined();
@@ -279,29 +291,29 @@ describe("non-blocking plan review", () => {
   test("a deny arrives as the denied prompt and keeps planning; an answers-only deny uses the answered prompt", async () => {
     const { harness } = await plannedSession();
     await harness.submit("PLAN.md");
-    harness.reviews[0]!.decide({
+    harness.reviews[0].decide({
       approved: false,
       feedback: "Split step one.",
     });
     await harness.settle(() => harness.sentUserMessages.length > 0);
 
-    expect(harness.sentUserMessages[0]!.text).toContain("NOT APPROVED");
-    expect(harness.sentUserMessages[0]!.text).toContain("Split step one.");
+    expect(harness.sentUserMessages[0].text).toContain("NOT APPROVED");
+    expect(harness.sentUserMessages[0].text).toContain("Split step one.");
     expect(harness.lastPhase()).toBe("planning");
 
     // The resubmission opens a new review: the first one is decided.
     await harness.submit("PLAN.md");
     expect(harness.reviews).toHaveLength(2);
-    harness.reviews[1]!.decide({
+    harness.reviews[1].decide({
       approved: false,
       feedback: "## Answers",
       answersOnly: true,
     });
     await harness.settle(() => harness.sentUserMessages.length > 1);
-    expect(harness.sentUserMessages[1]!.text).toContain(
+    expect(harness.sentUserMessages[1].text).toContain(
       "answered the questions"
     );
-    expect(harness.sentUserMessages[1]!.text).not.toContain("NOT APPROVED");
+    expect(harness.sentUserMessages[1].text).not.toContain("NOT APPROVED");
   });
 
   test("a revision while the review is open updates that review instead of opening another", async () => {
@@ -313,14 +325,12 @@ describe("non-blocking plan review", () => {
     const result = await harness.submit("PLAN.md");
     expect(result.details).toMatchObject({ pending: true, revised: true });
     expect(harness.reviews).toHaveLength(1);
-    expect(harness.reviews[0]!.pushes).toEqual([revised]);
+    expect(harness.reviews[0].pushes).toEqual([revised]);
 
     // The approval executes the revised checklist.
-    harness.reviews[0]!.decide({ approved: true });
+    harness.reviews[0].decide({ approved: true });
     await harness.settle(() => harness.sentUserMessages.length > 0);
-    expect(harness.sentUserMessages[0]!.text).toContain(
-      "plannotator_mark_done"
-    );
+    expect(harness.sentUserMessages[0].text).toContain("plannotator_mark_done");
     expect(harness.lastPhase()).toBe("executing");
   });
 
@@ -328,7 +338,7 @@ describe("non-blocking plan review", () => {
     const { cwd, harness } = await plannedSession();
     await harness.submit("PLAN.md");
     // The reviewer denied; the server is still recording it (note integrations).
-    harness.reviews[0]!.claimed = true;
+    harness.reviews[0].claimed = true;
     writeFileSync(join(cwd, "PLAN.md"), `${PLAN}- [ ] Add a test\n`);
 
     const result = await harness.submit("PLAN.md");
@@ -339,14 +349,14 @@ describe("non-blocking plan review", () => {
     expect(result.terminate).toBe(true);
     // No second review, and the first one is not stopped (that would drop the deny).
     expect(harness.reviews).toHaveLength(1);
-    expect(harness.reviews[0]!.stopped).toBe(false);
+    expect(harness.reviews[0].stopped).toBe(false);
 
-    harness.reviews[0]!.decide({
+    harness.reviews[0].decide({
       approved: false,
       feedback: "Split step one.",
     });
     await harness.settle(() => harness.sentUserMessages.length > 0);
-    expect(harness.sentUserMessages[0]!.text).toContain("Split step one.");
+    expect(harness.sentUserMessages[0].text).toContain("Split step one.");
     expect(harness.lastPhase()).toBe("planning");
   });
 
@@ -357,10 +367,10 @@ describe("non-blocking plan review", () => {
     // version on screen (the server names it on the decision).
     const unreviewed = `${PLAN}- [ ] Drop the production database\n`;
     writeFileSync(join(cwd, "PLAN.md"), unreviewed);
-    harness.reviews[0]!.decide({ approved: true, plan: PLAN });
+    harness.reviews[0].decide({ approved: true, plan: PLAN });
     await harness.settle(() => harness.sentUserMessages.length > 0);
 
-    const message = harness.sentUserMessages[0]!.text;
+    const message = harness.sentUserMessages[0].text;
     expect(message).toContain("## Approved plan");
     expect(message).toContain("- [ ] Implement the change");
     expect(message).toContain("PLAN.md has changed since the reviewer saw it");
@@ -386,9 +396,9 @@ describe("non-blocking plan review", () => {
   test("approval falls back to the open review's text when the decision names none", async () => {
     const { harness } = await plannedSession();
     await harness.submit("PLAN.md");
-    harness.reviews[0]!.decide({ approved: true });
+    harness.reviews[0].decide({ approved: true });
     await harness.settle(() => harness.sentUserMessages.length > 0);
-    expect(harness.sentUserMessages[0]!.text).toContain(
+    expect(harness.sentUserMessages[0].text).toContain(
       "- [ ] Implement the change"
     );
     // Progress persists into the file while it still holds the approved checklist.
@@ -403,10 +413,10 @@ describe("non-blocking plan review", () => {
     await harness.submit("PLAN.md");
 
     await harness.togglePlanMode();
-    expect(harness.reviews[0]!.stopped).toBe(true);
+    expect(harness.reviews[0].stopped).toBe(true);
     expect(harness.lastPhase()).toBe("idle");
 
-    harness.reviews[0]!.decide({ approved: true });
+    harness.reviews[0].decide({ approved: true });
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(harness.sentUserMessages).toEqual([]);
     expect(harness.lastPhase()).toBe("idle");

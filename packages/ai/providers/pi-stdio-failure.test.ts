@@ -139,7 +139,7 @@ describeE2E("Pi provider stdio failure (real node child)", () => {
         );
       }
       const entry = join(dir, "child.mjs");
-      writeFileSync(entry, await build.outputs[0]!.text());
+      writeFileSync(entry, await build.outputs[0].text());
 
       const child = Bun.spawn(["node", entry], {
         cwd: dir,
@@ -254,7 +254,7 @@ describe("writeChildLine", () => {
     expect(returned).toBeNull();
     await new Promise((r) => setTimeout(r, 5));
     expect(failures).toHaveLength(1);
-    expect(failures[0]!.message).toContain("EPIPE");
+    expect(failures[0].message).toContain("EPIPE");
   });
 
   test("treats an absent, destroyed, or ended stdin as a failure rather than a silent no-op", () => {

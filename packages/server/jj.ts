@@ -1,18 +1,18 @@
 import {
   JJ_COLOR_FREE_ARGS,
-  type ReviewJjRuntime,
   detectJjWorkspace as detectJjWorkspaceCore,
   getJjContext as getJjContextCore,
   getJjFileContentsForDiff as getJjFileContentsForDiffCore,
   runJjDiff as runJjDiffCore,
 } from "@plannotator/shared/jj-core";
-import {
-  type DiffResult,
-  type DiffType,
-  type GitBytesCommandResult,
-  type GitCommandResult,
-  type GitContext,
-  type GitDiffOptions,
+import type { ReviewJjRuntime } from "@plannotator/shared/jj-core";
+import type {
+  DiffResult,
+  DiffType,
+  GitBytesCommandResult,
+  GitCommandResult,
+  GitContext,
+  GitDiffOptions,
 } from "@plannotator/shared/review-core";
 
 import { readCappedBytes } from "./git";
@@ -49,7 +49,9 @@ async function readCappedStdout(
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       bytes += value.byteLength;
       if (maxOutputBytes !== undefined && bytes > maxOutputBytes) {
         truncated = true;
@@ -81,20 +83,26 @@ async function runJj(
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (options?.timeoutMs) {
-      timer = setTimeout(() => proc.kill(), options.timeoutMs);
+      timer = setTimeout(() => {
+        proc.kill();
+      }, options.timeoutMs);
     }
 
     const [captured, stderr, exitCode] = await Promise.all([
       readCappedStdout(
         proc.stdout as ReadableStream<Uint8Array>,
-        () => proc.kill(),
+        () => {
+          proc.kill();
+        },
         options?.maxOutputBytes
       ),
       new Response(proc.stderr).text(),
       proc.exited,
     ]);
 
-    if (timer) clearTimeout(timer);
+    if (timer) {
+      clearTimeout(timer);
+    }
 
     return captured.truncated
       ? { stdout: captured.stdout, stderr, exitCode, truncated: true }
@@ -115,18 +123,25 @@ async function runJjBytes(
       stderr: "pipe",
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (options?.timeoutMs)
-      timer = setTimeout(() => proc.kill(), options.timeoutMs);
+    if (options?.timeoutMs) {
+      timer = setTimeout(() => {
+        proc.kill();
+      }, options.timeoutMs);
+    }
     const [captured, stderr, exitCode] = await Promise.all([
       readCappedBytes(
         proc.stdout as ReadableStream<Uint8Array>,
-        () => proc.kill(),
+        () => {
+          proc.kill();
+        },
         options?.maxOutputBytes
       ),
       new Response(proc.stderr).text(),
       proc.exited,
     ]);
-    if (timer) clearTimeout(timer);
+    if (timer) {
+      clearTimeout(timer);
+    }
     return captured.truncated
       ? { stdout: captured.bytes, stderr, exitCode, truncated: true }
       : { stdout: captured.bytes, stderr, exitCode };

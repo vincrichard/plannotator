@@ -28,11 +28,13 @@ const environment = createTestEnvironment(
   "plannotator-pi-annotate-fixed-port-"
 );
 
-afterEach(() => environment.restore());
+afterEach(() => {
+  environment.restore();
+});
 
 async function reserveFreePort(): Promise<number> {
   const { start, servers } = await occupyConsecutivePorts(1);
-  await closeServer(servers[0]!);
+  await closeServer(servers[0]);
   return start;
 }
 

@@ -38,7 +38,9 @@ export function CallFlowSearchControls({
           ref={inputRef}
           type="search"
           value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
+          onChange={(event) => {
+            onQueryChange(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();
@@ -63,7 +65,9 @@ export function CallFlowSearchControls({
       <button
         type="button"
         className="call-flow-icon-button"
-        onClick={() => onMoveMatch(-1)}
+        onClick={() => {
+          onMoveMatch(-1);
+        }}
         disabled={matchCount === 0}
         aria-label="Previous match"
         title="Previous match (Shift+Enter)"
@@ -73,7 +77,9 @@ export function CallFlowSearchControls({
       <button
         type="button"
         className="call-flow-icon-button"
-        onClick={() => onMoveMatch(1)}
+        onClick={() => {
+          onMoveMatch(1);
+        }}
         disabled={matchCount === 0}
         aria-label="Next match"
         title="Next match (Enter)"

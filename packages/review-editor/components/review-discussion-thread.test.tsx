@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { ReviewDiscussion } from "../../core/review-discussions";
 import {
@@ -53,20 +54,28 @@ function Harness({
   );
 }
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root!.unmount();
+    });
+  }
   root = undefined;
   host?.remove();
   host = undefined;
-  if (originalFetch) globalThis.fetch = originalFetch;
+  if (originalFetch) {
+    globalThis.fetch = originalFetch;
+  }
 });
 describe.if(typeof document !== "undefined")("discussion conversion", () => {
   test("responses render headings, tables, blockquotes and reference links", async () => {
     const response =
       "# Result\n\n| Change | Status |\n| --- | --- |\n| **Guard** | Kept |\n\n> Retain failures.\n\nSee [details][ref].\n\n[ref]: https://example.com/details";
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(<DiscussionResponse text={response} />));
+    await act(async () => {
+      root!.render(<DiscussionResponse text={response} />);
+    });
     expect(host.querySelector("h1")?.textContent).toBe("Result");
     expect(host.querySelectorAll("th")).toHaveLength(2);
     expect(host.querySelector("td strong")?.textContent).toBe("Guard");
@@ -81,9 +90,11 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
     const response =
       "```python\ndef f():\n    return 1\n```\n\n```\nplain = 1\n```";
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(<DiscussionResponse text={response} />));
+    await act(async () => {
+      root!.render(<DiscussionResponse text={response} />);
+    });
     const [python, plain] = [...host.querySelectorAll("pre code")];
     for (
       let i = 0;
@@ -114,11 +125,11 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
         "**Proposed reply**\n\n- Keep this list\n  - Nested item\n\n```go\n  run()\n```\n<script>literal text</script>";
       const response = `Here is the reply.\n\n\`\`\`\`draft\n${draft}\n\`\`\`\`\n\nAnother option:\n\n\`\`\`draft\nSecond draft\n\`\`\`\n\nExplanation stays outside.`;
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
-      await act(async () =>
-        root!.render(<DiscussionResponse text={response} />)
-      );
+      await act(async () => {
+        root!.render(<DiscussionResponse text={response} />);
+      });
       const button = (label: string) =>
         [...host!.querySelectorAll("button")].find(
           (node) => node.textContent === label
@@ -126,13 +137,22 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       expect(host.querySelectorAll("pre")).toHaveLength(2);
       expect(host.querySelector("pre")!.textContent).toBe(draft);
       expect(host.querySelector("script")).toBeNull();
-      await act(async () => button("Copy response").click());
-      await act(async () => button("Copy draft").click());
-      await act(async () => button("Copy draft").click());
+      await act(async () => {
+        button("Copy response").click();
+      });
+      await act(async () => {
+        button("Copy draft").click();
+      });
+      await act(async () => {
+        button("Copy draft").click();
+      });
       expect(copied).toEqual([response, draft, "Second draft"]);
     } finally {
-      if (previous) Object.defineProperty(navigator, "clipboard", previous);
-      else delete (navigator as { clipboard?: Clipboard }).clipboard;
+      if (previous) {
+        Object.defineProperty(navigator, "clipboard", previous);
+      } else {
+        delete (navigator as { clipboard?: Clipboard }).clipboard;
+      }
     }
   });
   test("folds history per new question while keeping its pending and completed answer visible", async () => {
@@ -143,7 +163,7 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       { preconnect: originalFetch.preconnect }
     );
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     const messages = [
       ...thread.messages,
@@ -154,19 +174,20 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
         createdAt: 2,
       },
     ];
-    const render = async () =>
-      act(async () =>
+    const render = async () => {
+      await act(async () => {
         root!.render(
           <Harness
             ready
             currentThread={{ ...thread, messages: [...messages] }}
           />
-        )
-      );
+        );
+      });
+    };
     await render();
-    await act(async () =>
-      host!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click()
-    );
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    });
     expect(host.querySelector("details")).toBeNull();
     messages.push({
       id: "question-two",
@@ -245,12 +266,14 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       { preconnect: originalFetch.preconnect }
     );
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(<Harness ready />));
-    await act(async () =>
-      host!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click()
-    );
+    await act(async () => {
+      root!.render(<Harness ready />);
+    });
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    });
     const button = (label: string) =>
       [...host!.querySelectorAll("button")].find(
         (item) => item.textContent === label
@@ -258,11 +281,15 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
     // These action labels and the quiet state are deliberate user controls.
     expect(host.textContent).toContain("No activity received");
     expect(button("Send question")!.disabled).toBe(true);
-    await act(async () => button("Keep waiting")!.click());
+    await act(async () => {
+      button("Keep waiting")!.click();
+    });
     expect(button("Keep waiting")).toBeUndefined();
     expect(current.activity!.lastActivityAt).toBe(startedAt);
     expect(current.status).toBe("answering");
-    await act(async () => button("Cancel answer")!.click());
+    await act(async () => {
+      button("Cancel answer")!.click();
+    });
     expect(mutations.map((m) => [m.action, m.messageId])).toEqual([
       ["keep-waiting", "message-one"],
       ["cancel", "message-one"],
@@ -277,7 +304,9 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
     const mutations: unknown[] = [];
     globalThis.fetch = Object.assign(
       async (_url: string | URL | Request, options?: RequestInit) => {
-        if (options) mutations.push(JSON.parse(String(options.body)));
+        if (options) {
+          mutations.push(JSON.parse(String(options.body)));
+        }
         return Response.json({
           supported: true,
           available: true,
@@ -287,30 +316,39 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
       { preconnect: originalFetch.preconnect }
     );
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
-    const render = async (ready: boolean) =>
-      act(async () => root!.render(<Harness ready={ready} />));
+    const render = async (ready: boolean) => {
+      await act(async () => {
+        root!.render(<Harness ready={ready} />);
+      });
+    };
     const button = (text: string) =>
       [...host!.querySelectorAll("button")].find(
         (item) => item.textContent === text
       )!;
     await render(false);
-    await act(async () =>
-      host!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click()
-    );
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    });
     expect(button("Request change").disabled).toBe(true);
-    await act(async () => button("Request change").click());
+    await act(async () => {
+      button("Request change").click();
+    });
     expect(mutations).toHaveLength(0);
     expect(host.textContent).toContain("Restore saved comments first");
     await render(true);
-    await act(async () => button("Request change").click());
+    await act(async () => {
+      button("Request change").click();
+    });
     expect(button("Save change request").disabled).toBe(false);
     // Readiness may change while the conversion composer is already open.
     await render(false);
     expect(button("Save change request").disabled).toBe(true);
     await render(true);
-    await act(async () => button("Save change request").click());
+    await act(async () => {
+      button("Save change request").click();
+    });
     expect(mutations).toEqual([
       { action: "convert", text: "Use the earlier guard" },
     ]);

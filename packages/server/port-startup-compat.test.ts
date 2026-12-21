@@ -14,7 +14,9 @@ const envKeys = [
 ] as const;
 const environment = createTestEnvironment(envKeys, "plannotator-port-compat-");
 
-afterEach(() => environment.restore());
+afterEach(() => {
+  environment.restore();
+});
 
 describe("Bun startup port compatibility", () => {
   test("unset local startup keeps its random URL and browser-ready handoff", async () => {

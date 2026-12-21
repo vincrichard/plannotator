@@ -12,9 +12,9 @@ import { afterEach, describe, expect, it } from "bun:test";
 
 import * as uploadModule from "./upload";
 
-const setUploadTransport = uploadModule.setUploadTransport;
-const resetUploadTransport = uploadModule.resetUploadTransport;
-const getUploadTransport = uploadModule.getUploadTransport;
+const { setUploadTransport } = uploadModule;
+const { resetUploadTransport } = uploadModule;
+const { getUploadTransport } = uploadModule;
 
 afterEach(() => {
   resetUploadTransport();

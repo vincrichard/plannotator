@@ -9,18 +9,25 @@ import type { PointerEvent as ReactPointerEvent } from "react";
  * `onPointerOver`: one listener for every row in it.
  */
 export function titleIfClipped(event: ReactPointerEvent<HTMLElement>): void {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
+  const { target } = event;
+  if (!(target instanceof Element)) {
+    return;
+  }
   const el = target.closest<HTMLElement>("[data-clip]");
-  if (!el) return;
+  if (!el) {
+    return;
+  }
   const part = el.classList.contains("ib-fname")
     ? el.querySelector<HTMLElement>(".ib-fname-h")
     : el;
   const cut =
     isClipped(el) || (part !== null && part !== el && isClipped(part));
   const text = el.dataset.name ?? el.textContent ?? "";
-  if (cut && text) el.title = text;
-  else el.removeAttribute("title");
+  if (cut && text) {
+    el.title = text;
+  } else {
+    el.removeAttribute("title");
+  }
 }
 
 function isClipped(el: HTMLElement): boolean {

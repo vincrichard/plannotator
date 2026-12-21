@@ -27,7 +27,7 @@ const btn =
 // The hero's "Copy install prompt": the same file /inbox/prompt.md serves
 // ([inbox]/prompt.md.ts), inlined so the copy needs no fetch. Escaped for a
 // <script type="application/json"> body.
-const promptJson = JSON.stringify(installPrompt).replace(/</g, '\\u003c');
+const promptJson = JSON.stringify(installPrompt).replaceAll('<', '\\u003c');
 const systems = [
   { id: 'unix', label: 'macOS / Linux / WSL', prompt: '$', command: install },
   { id: 'win', label: 'Windows', prompt: '>', command: 'irm https://plannotator.ai/install.ps1 | iex' },
@@ -489,7 +489,7 @@ const steps = [
       (() => {
         const live = document.querySelector('[data-copy-live]');
         const announce = (message) => {
-          if (!live) return;
+          if (!live) {return;}
           live.textContent = '';
           setTimeout(() => { live.textContent = message; }, 50);
         };
@@ -507,16 +507,16 @@ const steps = [
               ta.style.top = '0';
               ta.style.left = '0';
               ta.style.opacity = '0';
-              document.body.appendChild(ta);
+              document.body.append(ta);
               const focused = document.activeElement;
               ta.select();
               try {
                 document.execCommand('copy') ? resolve() : reject(new Error('copy failed'));
-              } catch (e) {
-                reject(e);
+              } catch (error) {
+                reject(error);
               } finally {
                 ta.remove();
-                if (focused && focused.focus) focused.focus();
+                if (focused && focused.focus) {focused.focus();}
               }
             });
           if (navigator.clipboard && window.isSecureContext) {
@@ -540,21 +540,21 @@ const steps = [
         });
 
         // "Copy install prompt": the text /inbox/prompt.md serves, inlined.
-        const promptNode = document.getElementById('ib-install-prompt');
+        const promptNode = document.querySelector('#ib-install-prompt');
         const prompt = promptNode ? JSON.parse(promptNode.textContent || '""') : '';
         document.querySelectorAll('[data-copy-prompt]').forEach((b) => {
           const label = b.querySelector('[data-label]');
           let timer;
           const reset = () => {
             b.removeAttribute('data-copied');
-            if (label) label.textContent = 'Copy install prompt';
+            if (label) {label.textContent = 'Copy install prompt';}
           };
           b.addEventListener('click', () => {
             clearTimeout(timer);
             copyText(prompt).then(
               () => {
                 b.setAttribute('data-copied', '');
-                if (label) label.textContent = 'Copied. Paste it into your agent';
+                if (label) {label.textContent = 'Copied. Paste it into your agent';}
                 announce('Install prompt copied. Paste it into your agent.');
                 timer = setTimeout(reset, 3500);
               },
@@ -566,10 +566,10 @@ const steps = [
         });
 
         // "Prefer to do it yourself?": the four manual steps.
-        const manual = document.getElementById('ib-manual');
+        const manual = document.querySelector('#ib-manual');
         document.querySelectorAll('[data-manual-toggle]').forEach((t) =>
           t.addEventListener('click', () => {
-            if (!manual) return;
+            if (!manual) {return;}
             const open = manual.hidden;
             manual.hidden = !open;
             t.setAttribute('aria-expanded', String(open));
@@ -578,25 +578,25 @@ const steps = [
 
         // Tabs: click, or arrow keys / Home / End within a tablist.
         document.querySelectorAll('.ib-setup [role="tablist"]').forEach((list) => {
-          const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+          const tabs = [...list.querySelectorAll('[role="tab"]')];
           const select = (tab, focus) => {
             tabs.forEach((t) => {
               const on = t === tab;
               t.setAttribute('aria-selected', String(on));
               t.tabIndex = on ? 0 : -1;
               const panel = document.getElementById(t.getAttribute('aria-controls') || '');
-              if (panel) panel.hidden = !on;
+              if (panel) {panel.hidden = !on;}
             });
-            if (focus) tab.focus();
+            if (focus) {tab.focus();}
           };
           tabs.forEach((t, i) => {
             t.addEventListener('click', () => select(t, false));
             t.addEventListener('keydown', (e) => {
               let j = null;
-              if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
-              else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
-              else if (e.key === 'Home') j = 0;
-              else if (e.key === 'End') j = tabs.length - 1;
+              if (e.key === 'ArrowRight') {j = (i + 1) % tabs.length;}
+              else if (e.key === 'ArrowLeft') {j = (i - 1 + tabs.length) % tabs.length;}
+              else if (e.key === 'Home') {j = 0;}
+              else if (e.key === 'End') {j = tabs.length - 1;}
               if (j !== null) {
                 e.preventDefault();
                 select(tabs[j], true);
@@ -625,7 +625,7 @@ const steps = [
         // Lightbox: the 2x render of the mode on screen.
         const lb = document.querySelector('[data-lightbox-modal]');
         const img = lb?.querySelector('.ib-lightbox-img');
-        if (!lb || !img) return;
+        if (!lb || !img) {return;}
         const close = () => {
           lb.hidden = true;
           document.body.style.overflow = '';
@@ -642,7 +642,7 @@ const steps = [
         );
         document.querySelectorAll('[data-close-lightbox]').forEach((b) => b.addEventListener('click', close));
         document.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape' && !lb.hidden) close();
+          if (e.key === 'Escape' && !lb.hidden) {close();}
         });
       })();
     </script>

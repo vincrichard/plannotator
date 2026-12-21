@@ -19,8 +19,8 @@ import {
   handleGuideShareRequest,
   isGuideShareRoute,
   sha256Hex,
-  type GuideShareContext,
 } from "./handler";
+import type { GuideShareContext } from "./handler";
 
 const ORIGIN = "https://guides.show";
 const MANIFEST = {

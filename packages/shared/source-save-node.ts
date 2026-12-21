@@ -1,4 +1,4 @@
-import { createHash } from "crypto";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -9,8 +9,8 @@ import {
   statSync,
   unlinkSync,
   writeFileSync,
-} from "fs";
-import { basename, dirname, join } from "path";
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 import { isWithinProjectRoot, resolveUserPath } from "./resolve-file";
 import {
@@ -18,11 +18,13 @@ import {
   enabledSourceSave,
   isSourceFileEol,
   isSourceSaveFilePath,
-  type SourceFileEol,
-  type SourceFileSnapshot,
-  type SourceSaveCapability,
-  type SourceSaveResponse,
-  type SourceSaveScope,
+} from "./source-save";
+import type {
+  SourceFileEol,
+  SourceFileSnapshot,
+  SourceSaveCapability,
+  SourceSaveResponse,
+  SourceSaveScope,
 } from "./source-save";
 
 export function hashSourceBytes(bytes: Uint8Array): string {
@@ -40,27 +42,35 @@ function isFileExistsError(error: unknown): boolean {
 
 export function detectSourceEol(text: string): SourceFileEol {
   const crlf = (text.match(/\r\n/g) ?? []).length;
-  const withoutCrlf = text.replace(/\r\n/g, "");
+  const withoutCrlf = text.replaceAll("\r\n", "");
   const loneCr = (withoutCrlf.match(/\r/g) ?? []).length;
   const loneLf = (withoutCrlf.match(/\n/g) ?? []).length;
   const lf = loneLf + loneCr;
 
-  if (crlf === 0 && lf === 0) return "none";
-  if (crlf > 0 && lf === 0) return "crlf";
-  if (crlf === 0 && lf > 0) return "lf";
+  if (crlf === 0 && lf === 0) {
+    return "none";
+  }
+  if (crlf > 0 && lf === 0) {
+    return "crlf";
+  }
+  if (crlf === 0 && lf > 0) {
+    return "lf";
+  }
   return "mixed";
 }
 
 export function applySourceEolPolicy(text: string, eol: SourceFileEol): string {
-  const normalized = text.replace(/\r\n?/g, "\n");
-  if (eol === "crlf") return normalized.replace(/\n/g, "\r\n");
+  const normalized = text.replaceAll(/\r\n?/g, "\n");
+  if (eol === "crlf") {
+    return normalized.replaceAll("\n", "\r\n");
+  }
   return normalized;
 }
 
 export function readSourceFileSnapshot(filePath: string): SourceFileSnapshot {
   const bytes = readFileSync(filePath);
   const stat = statSync(filePath);
-  const text = bytes.toString("utf8");
+  const text = bytes.toString("utf-8");
   return {
     text,
     hash: hashSourceBytes(bytes),
@@ -71,7 +81,7 @@ export function readSourceFileSnapshot(filePath: string): SourceFileSnapshot {
 }
 
 export function sourceFileSnapshotFromText(text: string): SourceFileSnapshot {
-  const bytes = Buffer.from(text, "utf8");
+  const bytes = Buffer.from(text, "utf-8");
   return {
     text,
     hash: hashSourceBytes(bytes),
@@ -85,20 +95,26 @@ export function resolveFolderSourceFile(
   filePath: string,
   folderPath: string
 ): string | null {
-  if (!isSourceSaveFilePath(filePath)) return null;
+  if (!isSourceSaveFilePath(filePath)) {
+    return null;
+  }
 
   let root: string;
   let candidate: string;
   try {
     root = realpathSync(resolveUserPath(folderPath));
     candidate = resolveUserPath(filePath, root);
-    if (!existsSync(candidate)) return null;
+    if (!existsSync(candidate)) {
+      return null;
+    }
     candidate = realpathSync(candidate);
   } catch {
     return null;
   }
 
-  if (!isWithinProjectRoot(candidate, root)) return null;
+  if (!isWithinProjectRoot(candidate, root)) {
+    return null;
+  }
   return candidate;
 }
 
@@ -106,7 +122,9 @@ export function resolveFolderSourceFileForSave(
   filePath: string,
   folderPath: string
 ): string | null {
-  if (!isSourceSaveFilePath(filePath)) return null;
+  if (!isSourceSaveFilePath(filePath)) {
+    return null;
+  }
 
   let root: string;
   let candidate: string;
@@ -118,12 +136,18 @@ export function resolveFolderSourceFileForSave(
   }
 
   try {
-    if (existsSync(candidate)) return resolveFolderSourceFile(candidate, root);
+    if (existsSync(candidate)) {
+      return resolveFolderSourceFile(candidate, root);
+    }
 
     const realParent = realpathSync(dirname(candidate));
-    if (!isWithinProjectRoot(realParent, root)) return null;
+    if (!isWithinProjectRoot(realParent, root)) {
+      return null;
+    }
     const resolvedMissingLeaf = join(realParent, basename(candidate));
-    if (!isWithinProjectRoot(resolvedMissingLeaf, root)) return null;
+    if (!isWithinProjectRoot(resolvedMissingLeaf, root)) {
+      return null;
+    }
     return resolvedMissingLeaf;
   } catch {
     return null;
@@ -135,24 +159,34 @@ export function resolveExistingSourceSaveFile(
   filePath: string,
   folderPath?: string
 ): string | null {
-  if (!isSourceSaveFilePath(filePath)) return null;
+  if (!isSourceSaveFilePath(filePath)) {
+    return null;
+  }
 
   const resolved =
     scope === "folder-file" && folderPath
       ? resolveFolderSourceFile(filePath, folderPath)
       : resolveUserPath(filePath);
 
-  if (!resolved) return null;
-  if (!existsSync(resolved)) return null;
+  if (!resolved) {
+    return null;
+  }
+  if (!existsSync(resolved)) {
+    return null;
+  }
 
   try {
     const real = realpathSync(resolved);
     if (scope === "folder-file" && folderPath) {
       const root = realpathSync(resolveUserPath(folderPath));
-      if (!isWithinProjectRoot(real, root)) return null;
+      if (!isWithinProjectRoot(real, root)) {
+        return null;
+      }
     }
     const stat = statSync(real);
-    if (!stat.isFile()) return null;
+    if (!stat.isFile()) {
+      return null;
+    }
     return real;
   } catch {
     return null;
@@ -170,7 +204,9 @@ export function createSourceSaveCapabilityFromSnapshot(
   }
 
   const resolved = resolveExistingSourceSaveFile(scope, filePath, folderPath);
-  if (!resolved) return disabledSourceSave("not-local-file");
+  if (!resolved) {
+    return disabledSourceSave("not-local-file");
+  }
   return enabledSourceSave(scope, resolved, snapshot);
 }
 
@@ -188,9 +224,13 @@ export function createSourceSaveCapabilityFromText(
   }
 
   if (scope === "folder-file") {
-    if (!folderPath) return disabledSourceSave("not-local-file");
+    if (!folderPath) {
+      return disabledSourceSave("not-local-file");
+    }
     const resolved = resolveFolderSourceFileForSave(filePath, folderPath);
-    if (!resolved) return disabledSourceSave("not-local-file");
+    if (!resolved) {
+      return disabledSourceSave("not-local-file");
+    }
     return enabledSourceSave(scope, resolved, sourceFileSnapshotFromText(text));
   }
 
@@ -199,7 +239,9 @@ export function createSourceSaveCapabilityFromText(
     if (existsSync(resolved)) {
       const real = realpathSync(resolved);
       const stat = statSync(real);
-      if (!stat.isFile()) return disabledSourceSave("unsupported-extension");
+      if (!stat.isFile()) {
+        return disabledSourceSave("unsupported-extension");
+      }
       return enabledSourceSave(scope, real, sourceFileSnapshotFromText(text));
     }
 
@@ -228,8 +270,12 @@ export function createSourceSaveCapability(
       ? resolveFolderSourceFile(filePath, folderPath)
       : resolveUserPath(filePath);
 
-  if (!resolved) return disabledSourceSave("not-local-file");
-  if (!existsSync(resolved)) return disabledSourceSave("missing-file");
+  if (!resolved) {
+    return disabledSourceSave("not-local-file");
+  }
+  if (!existsSync(resolved)) {
+    return disabledSourceSave("missing-file");
+  }
 
   try {
     const real = realpathSync(resolved);
@@ -240,7 +286,9 @@ export function createSourceSaveCapability(
       }
     }
     const stat = statSync(real);
-    if (!stat.isFile()) return disabledSourceSave("unsupported-extension");
+    if (!stat.isFile()) {
+      return disabledSourceSave("unsupported-extension");
+    }
     const snapshot = readSourceFileSnapshot(real);
     return enabledSourceSave(scope, real, snapshot);
   } catch {
@@ -260,9 +308,13 @@ export function createSourceSaveCapability(
 /** Where `filePath` lives: its real path, or for a missing file its real parent plus its name. */
 function resolveSourceSaveLocation(filePath: string): string | null {
   const resolved = resolveUserPath(filePath);
-  if (!resolved) return null;
+  if (!resolved) {
+    return null;
+  }
   try {
-    if (existsSync(resolved)) return realpathSync(resolved);
+    if (existsSync(resolved)) {
+      return realpathSync(resolved);
+    }
     return join(realpathSync(dirname(resolved)), basename(resolved));
   } catch {
     return null;
@@ -280,13 +332,19 @@ export function resolveBundleSourceSavePaths(
 ): Set<string> {
   const allowed = new Set<string>();
   for (const path of paths) {
-    if (!isSourceSaveFilePath(path)) continue;
+    if (!isSourceSaveFilePath(path)) {
+      continue;
+    }
     // A symlinked entry is writable at its target even when that lies outside
     // every reference root: the user named this file, as a single-file session would write it.
     const real = resolveSourceSaveLocation(path);
-    if (!real || !isSourceSaveFilePath(real)) continue;
+    if (!real || !isSourceSaveFilePath(real)) {
+      continue;
+    }
     try {
-      if (!statSync(real).isFile()) continue;
+      if (!statSync(real).isFile()) {
+        continue;
+      }
     } catch {
       continue;
     }
@@ -300,7 +358,9 @@ export function resolveBundleSourceSaveTarget(
   filePath: string,
   allowed: ReadonlySet<string>
 ): string | null {
-  if (!isSourceSaveFilePath(filePath)) return null;
+  if (!isSourceSaveFilePath(filePath)) {
+    return null;
+  }
   const real = resolveSourceSaveLocation(filePath);
   return real && allowed.has(real) ? real : null;
 }
@@ -316,7 +376,9 @@ export function createBundleSourceSaveCapability(
   allowed: ReadonlySet<string>,
   snapshot?: SourceFileSnapshot
 ): SourceSaveCapability | null {
-  if (!resolveBundleSourceSaveTarget(filePath, allowed)) return null;
+  if (!resolveBundleSourceSaveTarget(filePath, allowed)) {
+    return null;
+  }
   const capability = snapshot
     ? createSourceSaveCapabilityFromSnapshot("folder-file", filePath, snapshot)
     : createSourceSaveCapability("folder-file", filePath);
@@ -461,8 +523,10 @@ export function saveSourceFileAtomic(
   );
 
   try {
-    writeFileSync(tmp, output, { encoding: "utf8", mode });
-    if (mode !== undefined) chmodSync(tmp, mode);
+    writeFileSync(tmp, output, { encoding: "utf-8", mode });
+    if (mode !== undefined) {
+      chmodSync(tmp, mode);
+    }
     if (recreateMissingBase) {
       try {
         // Create the final path only if it is still absent. A plain rename

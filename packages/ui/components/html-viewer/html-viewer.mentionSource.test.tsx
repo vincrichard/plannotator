@@ -10,7 +10,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { Annotation } from "../../types";
 import type { MentionPerson, MentionSource } from "../../utils/mentions";
@@ -51,22 +52,28 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 async function mountViewer(
   mentionSource: MentionSource | undefined,
   added: Annotation[]
 ) {
-  const HtmlViewer = htmlViewerModule!.HtmlViewer;
+  const { HtmlViewer } = htmlViewerModule;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <HtmlViewer
         rawHtml="<html><body><p>Pinpoint target</p></body></html>"
@@ -80,8 +87,10 @@ async function mountViewer(
       />
     );
   });
-  const iframe = host!.querySelector<HTMLIFrameElement>("iframe");
-  if (!iframe?.contentWindow) throw new Error("HTML iframe missing");
+  const iframe = host.querySelector<HTMLIFrameElement>("iframe");
+  if (!iframe?.contentWindow) {
+    throw new Error("HTML iframe missing");
+  }
   return {
     async openPinpointComposer() {
       await act(async () => {
@@ -94,10 +103,12 @@ async function mountViewer(
       });
     },
     async openGlobalComposer() {
-      const button = host!.querySelector<HTMLButtonElement>(
+      const button = host.querySelector<HTMLButtonElement>(
         'button[title="Add global comment"]'
       );
-      if (!button) throw new Error("Global comment button missing");
+      if (!button) {
+        throw new Error("Global comment button missing");
+      }
       await act(async () => {
         button.click();
       });
@@ -109,7 +120,9 @@ function textarea(): HTMLTextAreaElement {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
-  if (!el) throw new Error("composer textarea missing");
+  if (!el) {
+    throw new Error("composer textarea missing");
+  }
   return el;
 }
 
@@ -119,8 +132,11 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
     "value"
   )?.set;
   await act(async () => {
-    if (setter) setter.call(el, value);
-    else el.value = value;
+    if (setter) {
+      setter.call(el, value);
+    } else {
+      el.value = value;
+    }
     el.selectionStart = el.selectionEnd = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(
@@ -199,6 +215,8 @@ describe.if(hasDom)("HtmlViewer mentionSource", () => {
     await press(globalEl, "Enter", { metaKey: true });
 
     expect(added).toHaveLength(2);
-    for (const ann of added) expect("mentions" in (ann as object)).toBe(false);
+    for (const ann of added) {
+      expect("mentions" in (ann as object)).toBe(false);
+    }
   });
 });

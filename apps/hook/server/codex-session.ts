@@ -125,17 +125,23 @@ export function findCodexRolloutsByThreadId(threadId: string): string[] {
     const years = readdirSync(sessionsDir).sort().reverse();
     for (const year of years) {
       const yearDir = join(sessionsDir, year);
-      if (!isDir(yearDir)) continue;
+      if (!isDir(yearDir)) {
+        continue;
+      }
 
       const months = readdirSync(yearDir).sort().reverse();
       for (const month of months) {
         const monthDir = join(yearDir, month);
-        if (!isDir(monthDir)) continue;
+        if (!isDir(monthDir)) {
+          continue;
+        }
 
         const days = readdirSync(monthDir).sort().reverse();
         for (const day of days) {
           const dayDir = join(monthDir, day);
-          if (!isDir(dayDir)) continue;
+          if (!isDir(dayDir)) {
+            continue;
+          }
 
           for (const file of readdirSync(dayDir)) {
             if (file.endsWith(".jsonl") && file.includes(threadId)) {
@@ -150,7 +156,7 @@ export function findCodexRolloutsByThreadId(threadId: string): string[] {
     // filename comparison breaks ties and covers a failed stat.
     return matches.sort((a, b) => {
       const byMtime = mtimeMs(b) - mtimeMs(a);
-      return byMtime !== 0 ? byMtime : b.localeCompare(a);
+      return byMtime === 0 ? b.localeCompare(a) : byMtime;
     });
   } catch {
     return [];
@@ -178,7 +184,9 @@ function isDir(path: string): boolean {
 
 function parseRolloutEntries(rolloutPath: string): RolloutEntry[] {
   const content = readFileSync(rolloutPath, "utf-8");
-  if (!content.trim()) return [];
+  if (!content.trim()) {
+    return [];
+  }
 
   return content
     .split(/\r?\n/)
@@ -196,24 +204,32 @@ function getMessageText(
   entry: RolloutEntry,
   allowedContentTypes: readonly string[]
 ): string | null {
-  if (entry.type !== "response_item") return null;
-  if (entry.payload?.type !== "message") return null;
+  if (entry.type !== "response_item") {
+    return null;
+  }
+  if (entry.payload?.type !== "message") {
+    return null;
+  }
 
   const contentBlocks = entry.payload?.content;
-  if (!Array.isArray(contentBlocks)) return null;
+  if (!Array.isArray(contentBlocks)) {
+    return null;
+  }
 
   const textParts = contentBlocks
     .filter((block) => allowedContentTypes.includes(block.type))
     .map((block) => (typeof block.text === "string" ? block.text.trim() : ""))
     .filter(Boolean);
 
-  if (textParts.length === 0) return null;
+  if (textParts.length === 0) {
+    return null;
+  }
 
   return textParts.join("\n");
 }
 
 function extractLastProposedPlan(text: string): string | null {
-  const matches = Array.from(text.matchAll(PROPOSED_PLAN_RE));
+  const matches = [...text.matchAll(PROPOSED_PLAN_RE)];
   const latest = matches.at(-1)?.[1]?.trim();
   return latest || null;
 }
@@ -223,7 +239,9 @@ function findLastIndex(
   predicate: (entry: RolloutEntry) => boolean
 ): number {
   for (let i = entries.length - 1; i >= 0; i--) {
-    if (predicate(entries[i])) return i;
+    if (predicate(entries[i])) {
+      return i;
+    }
   }
   return -1;
 }
@@ -273,9 +291,13 @@ function findTurnStartIndex(entries: RolloutEntry[], turnId: string): number {
 function findLatestRolloutTurnId(entries: RolloutEntry[]): string | null {
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i];
-    if (!isTurnMarker(entry)) continue;
+    if (!isTurnMarker(entry)) {
+      continue;
+    }
     const turnId = getTurnId(entry);
-    if (turnId) return turnId;
+    if (turnId) {
+      return turnId;
+    }
   }
   return null;
 }
@@ -287,7 +309,9 @@ function findActiveTurnStartIndex(entries: RolloutEntry[]): number {
       entry.type === "event_msg" &&
       TURN_START_TYPES.has(entry.payload?.type || "")
   );
-  if (latestTurnStart === -1) return -1;
+  if (latestTurnStart === -1) {
+    return -1;
+  }
 
   const latestTurnComplete = findLastIndex(
     entries,
@@ -299,9 +323,15 @@ function findActiveTurnStartIndex(entries: RolloutEntry[]): number {
 }
 
 function isHookPromptMessage(entry: RolloutEntry): boolean {
-  if (entry.type !== "response_item") return false;
-  if (entry.payload?.type !== "message") return false;
-  if (entry.payload?.role !== "user") return false;
+  if (entry.type !== "response_item") {
+    return false;
+  }
+  if (entry.payload?.type !== "message") {
+    return false;
+  }
+  if (entry.payload?.role !== "user") {
+    return false;
+  }
 
   const messageText = getMessageText(entry, ["input_text"]);
   return !!messageText?.includes("<hook_prompt");
@@ -312,7 +342,9 @@ function findLastHookPromptIndex(
   startIndex: number
 ): number {
   for (let i = entries.length - 1; i >= Math.max(startIndex, 0); i--) {
-    if (isHookPromptMessage(entries[i])) return i;
+    if (isHookPromptMessage(entries[i])) {
+      return i;
+    }
   }
   return -1;
 }
@@ -337,8 +369,12 @@ function findLastHookPromptIndex(
  * the block.
  */
 function isDeveloperMessage(entry: RolloutEntry): boolean {
-  if (entry.type !== "response_item") return false;
-  if (entry.payload?.type !== "message") return false;
+  if (entry.type !== "response_item") {
+    return false;
+  }
+  if (entry.payload?.type !== "message") {
+    return false;
+  }
   return entry.payload?.role === "developer";
 }
 
@@ -347,30 +383,48 @@ function findLastDeveloperMessageIndex(
   startIndex: number
 ): number {
   for (let i = entries.length - 1; i >= Math.max(startIndex, 0); i--) {
-    if (isDeveloperMessage(entries[i])) return i;
+    if (isDeveloperMessage(entries[i])) {
+      return i;
+    }
   }
   return -1;
 }
 
 function getPlanItemText(entry: RolloutEntry, turnId: string): string | null {
-  if (entry.type !== "event_msg") return null;
-  if (entry.payload?.type !== "item_completed") return null;
-  if (entry.payload?.turn_id !== turnId) return null;
+  if (entry.type !== "event_msg") {
+    return null;
+  }
+  if (entry.payload?.type !== "item_completed") {
+    return null;
+  }
+  if (entry.payload?.turn_id !== turnId) {
+    return null;
+  }
 
   const itemType = entry.payload?.item?.type;
-  if (itemType !== "Plan" && itemType !== "plan") return null;
+  if (itemType !== "Plan" && itemType !== "plan") {
+    return null;
+  }
 
   const text = entry.payload?.item?.text;
   return typeof text === "string" && text.trim() ? text.trim() : null;
 }
 
 function getAssistantProposedPlanText(entry: RolloutEntry): string | null {
-  if (entry.type !== "response_item") return null;
-  if (entry.payload?.type !== "message") return null;
-  if (entry.payload?.role !== "assistant") return null;
+  if (entry.type !== "response_item") {
+    return null;
+  }
+  if (entry.payload?.type !== "message") {
+    return null;
+  }
+  if (entry.payload?.role !== "assistant") {
+    return null;
+  }
 
   const messageText = getMessageText(entry, ["output_text"]);
-  if (!messageText) return null;
+  if (!messageText) {
+    return null;
+  }
 
   return extractLastProposedPlan(messageText);
 }
@@ -382,7 +436,9 @@ export function logCodexStopSkip(
     write?: (message: string) => void;
   } = {}
 ): void {
-  if (!opts.debug) return;
+  if (!opts.debug) {
+    return;
+  }
   const detail =
     reason === "missing-turn-id"
       ? "unusable Stop payload turn_id (present but blank or not a string)."
@@ -423,7 +479,9 @@ function collectPlanCandidates(
     if (isTurnMarker(entry)) {
       // A `turn_context` line may omit the id; those keep the active turn.
       const boundaryTurnId = getTurnId(entry);
-      if (boundaryTurnId) activeTurnId = boundaryTurnId;
+      if (boundaryTurnId) {
+        activeTurnId = boundaryTurnId;
+      }
     }
 
     const planItemText = getPlanItemText(entry, turnId);
@@ -453,7 +511,9 @@ function pickLatestPreferredPlan(
   const latestPlanItem = [...candidates]
     .reverse()
     .find((candidate) => candidate.source === "plan-item");
-  if (latestPlanItem) return latestPlanItem;
+  if (latestPlanItem) {
+    return latestPlanItem;
+  }
 
   return candidates.at(-1) || null;
 }
@@ -482,12 +542,20 @@ export function getLastCodexMessage(
   // Walk backward
   for (let i = endIndex; i >= 0; i--) {
     const entry = entries[i];
-    if (entry.type !== "response_item") continue;
-    if (entry.payload?.type !== "message") continue;
-    if (entry.payload?.role !== "assistant") continue;
+    if (entry.type !== "response_item") {
+      continue;
+    }
+    if (entry.payload?.type !== "message") {
+      continue;
+    }
+    if (entry.payload?.role !== "assistant") {
+      continue;
+    }
 
     const messageText = getMessageText(entry, ["output_text"]);
-    if (messageText) return { text: messageText };
+    if (messageText) {
+      return { text: messageText };
+    }
   }
 
   return null;
@@ -512,7 +580,9 @@ export function getRecentCodexMessages(
   limit: number,
   options: GetLastCodexMessageOptions = {}
 ): CodexRecentMessage[] {
-  if (limit <= 0) return [];
+  if (limit <= 0) {
+    return [];
+  }
   const entries = parseRolloutEntries(rolloutPath);
   const activeTurnStart = options.beforeActiveTurn
     ? findActiveTurnStartIndex(entries)
@@ -522,14 +592,24 @@ export function getRecentCodexMessages(
 
   const messages: CodexRecentMessage[] = [];
   for (let i = endIndex; i >= 0; i--) {
-    if (messages.length >= limit) break;
+    if (messages.length >= limit) {
+      break;
+    }
     const entry = entries[i];
-    if (entry.type !== "response_item") continue;
-    if (entry.payload?.type !== "message") continue;
-    if (entry.payload?.role !== "assistant") continue;
+    if (entry.type !== "response_item") {
+      continue;
+    }
+    if (entry.payload?.type !== "message") {
+      continue;
+    }
+    if (entry.payload?.role !== "assistant") {
+      continue;
+    }
 
     const text = getMessageText(entry, ["output_text"]);
-    if (!text) continue;
+    if (!text) {
+      continue;
+    }
     // Codex doesn't expose a stable message id in the rollout format we read,
     // so fall back to an index-based id. Stable within a single rollout read.
     messages.push({
@@ -602,7 +682,9 @@ export function resolveCodexStopPlan(
   // writes `turn_id: Some(sub_id)`), so derive the current turn from the file
   // rather than failing closed and silently disabling plan review there.
   const turnId = payloadTurnId ?? findLatestRolloutTurnId(entries);
-  if (!turnId) return { plan: null, skipReason: "missing-turn-marker" };
+  if (!turnId) {
+    return { plan: null, skipReason: "missing-turn-marker" };
+  }
 
   // The named turn must be anchored in THIS rollout file. Without an anchor,
   // every plan in the file belongs to some other turn — the normal shape of an
@@ -627,7 +709,7 @@ export function resolveCodexStopPlan(
 }
 
 function normalizePlan(text: string): string {
-  return text.replace(/\r\n/g, "\n").trim();
+  return text.replaceAll("\r\n", "\n").trim();
 }
 
 function toPlanResult(
@@ -650,10 +732,14 @@ function planChangedAcrossBoundary(
   const plansAfter = candidates.filter(
     (candidate) => candidate.index > boundaryIndex
   );
-  if (plansAfter.length === 0) return null;
+  if (plansAfter.length === 0) {
+    return null;
+  }
 
   const latestAfter = pickLatestPreferredPlan(plansAfter);
-  if (!latestAfter) return null;
+  if (!latestAfter) {
+    return null;
+  }
 
   const latestBefore = pickLatestPreferredPlan(
     candidates.filter((candidate) => candidate.index < boundaryIndex)
@@ -676,7 +762,9 @@ function findPlanInTurn(
   options: { stopHookActive: boolean; allowDeveloperBoundary: boolean }
 ): CodexPlanResult | null {
   const candidates = collectPlanCandidates(entries, turnStartIndex, turnId);
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0) {
+    return null;
+  }
 
   if (!options.stopHookActive) {
     return toPlanResult(pickLatestPreferredPlan(candidates));

@@ -144,7 +144,7 @@ describe("resolveMarkdownFile", () => {
     writeFileSync(absPath, "# Plan");
     const relativeToHome = absPath
       .slice(homedir().length + 1)
-      .replace(/\\/g, "/");
+      .replaceAll("\\", "/");
     const result = resolveMarkdownFile(`~/${relativeToHome}`, "/unused");
     expect(result).toEqual({ kind: "found", path: absPath });
   });

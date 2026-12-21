@@ -103,23 +103,34 @@ export const DIAGRAM_ADDITIONAL_TARGETS_KEY = "diagramAdditionalTargets";
  * from and to. The family is not compared: a foreign family with the same
  * id grammar would match by construction, and the render decides. */
 export function sameTarget(a: DiagramTarget, b: DiagramTarget): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === "diagram") return true;
-  if (a.id !== undefined || b.id !== undefined) return a.id === b.id;
+  if (a.kind !== b.kind) {
+    return false;
+  }
+  if (a.kind === "diagram") {
+    return true;
+  }
+  if (a.id !== undefined || b.id !== undefined) {
+    return a.id === b.id;
+  }
   return a.from === b.from && a.to === b.to;
 }
 
 /** The comment's context line: the node label, else the edge's ends. */
 export function diagramTargetText(target: DiagramTarget): string {
-  if (target.label !== "") return target.label;
-  if (target.from !== undefined && target.to !== undefined)
+  if (target.label !== "") {
+    return target.label;
+  }
+  if (target.from !== undefined && target.to !== undefined) {
     return `${target.from} → ${target.to}`;
+  }
   return target.id ?? "";
 }
 
 /** The short part name for chips and the composer ("node C", "edge B → C"). */
 export function diagramTargetName(target: DiagramTarget): string {
-  if (target.kind === "diagram") return "whole diagram";
+  if (target.kind === "diagram") {
+    return "whole diagram";
+  }
   if (target.kind === "edge") {
     return target.from !== undefined && target.to !== undefined
       ? `edge ${target.from} → ${target.to}`
@@ -144,14 +155,16 @@ export function diagramAnchorLocationLine(anchor: DiagramAnchor): string {
     return whole;
   }
   const ref =
-    anchor.id !== undefined
-      ? anchor.id
-      : anchor.from !== undefined && anchor.to !== undefined
+    anchor.id === undefined
+      ? anchor.from !== undefined && anchor.to !== undefined
         ? `${anchor.from} → ${anchor.to}`
-        : "";
-  const label = anchor.label !== "" ? anchor.label : ref;
+        : ""
+      : anchor.id;
+  const label = anchor.label === "" ? ref : anchor.label;
   let line = `Diagram ${anchor.kind} ${label}`;
-  if (ref !== "" && ref !== label) line += ` (${ref})`;
+  if (ref !== "" && ref !== label) {
+    line += ` (${ref})`;
+  }
   if (anchor.sourceLine !== null) {
     const [first, last] = anchor.sourceLine;
     line += last > first ? `, lines ${first}–${last}` : `, line ${first}`;
@@ -164,7 +177,9 @@ export function diagramAnchorLocationLine(anchor: DiagramAnchor): string {
  * character (a dot, a dash) ends the token, which is what the source text
  * does too. */
 function isWordChar(ch: string | undefined): boolean {
-  if (ch === undefined) return false;
+  if (ch === undefined) {
+    return false;
+  }
   return (
     (ch >= "a" && ch <= "z") ||
     (ch >= "A" && ch <= "Z") ||
@@ -180,7 +195,9 @@ function isWordChar(ch: string | undefined): boolean {
  * pattern.
  */
 export function lineMentions(line: string, token: string): boolean {
-  if (token === "") return false;
+  if (token === "") {
+    return false;
+  }
   for (
     let at = line.indexOf(token);
     at !== -1;
@@ -188,7 +205,9 @@ export function lineMentions(line: string, token: string): boolean {
   ) {
     const before = at === 0 ? undefined : line[at - 1];
     const after = line[at + token.length];
-    if (!isWordChar(before) && !isWordChar(after)) return true;
+    if (!isWordChar(before) && !isWordChar(after)) {
+      return true;
+    }
   }
   return false;
 }
@@ -217,9 +236,13 @@ function nthMatchingLine(
 ): readonly [number, number] | null {
   let seen = 0;
   for (let i = 0; i < lines.length; i += 1) {
-    if (!pattern.test(lines[i] ?? "")) continue;
+    if (!pattern.test(lines[i] ?? "")) {
+      continue;
+    }
     seen += 1;
-    if (seen === n) return [i + 1, i + 1];
+    if (seen === n) {
+      return [i + 1, i + 1];
+    }
   }
   return null;
 }
@@ -231,9 +254,13 @@ export function diagramWholeSourceLines(
 ): readonly [number, number] | null {
   const lines = source.split("\n");
   let last = lines.length;
-  while (last > 0 && (lines[last - 1] ?? "").trim() === "") last -= 1;
+  while (last > 0 && (lines[last - 1] ?? "").trim() === "") {
+    last -= 1;
+  }
   let first = 1;
-  while (first <= last && (lines[first - 1] ?? "").trim() === "") first += 1;
+  while (first <= last && (lines[first - 1] ?? "").trim() === "") {
+    first += 1;
+  }
   return last === 0 || first > last ? null : [first, last];
 }
 
@@ -241,8 +268,9 @@ export function diagramWholeSourceLines(
 export function diagramFirstSourceLine(source: string): string {
   for (const line of source.split("\n")) {
     const trimmed = line.trim();
-    if (trimmed !== "")
+    if (trimmed !== "") {
       return trimmed.length > 120 ? `${trimmed.slice(0, 120)}…` : trimmed;
+    }
   }
   return "";
 }
@@ -251,7 +279,9 @@ export function diagramSourceLine(
   source: string,
   target: DiagramTarget
 ): readonly [number, number] | null {
-  if (target.kind === "diagram") return diagramWholeSourceLines(source);
+  if (target.kind === "diagram") {
+    return diagramWholeSourceLines(source);
+  }
   const lines = source.split("\n");
   if (target.family === "sequence" && target.id !== undefined) {
     // Sequence ids are ordinals by document order, and the statements of a
@@ -274,7 +304,9 @@ export function diagramSourceLine(
       }
       return false;
     }
-    if (target.id === undefined) return false;
+    if (target.id === undefined) {
+      return false;
+    }
     if (target.kind === "cluster") {
       return /^\s*subgraph\b/u.test(line) && lineMentions(line, target.id);
     }
@@ -289,9 +321,9 @@ function targetWire(target: DiagramTarget): Record<string, unknown> {
   return {
     family: target.family,
     kind: target.kind,
-    ...(target.id !== undefined ? { id: target.id } : {}),
-    ...(target.from !== undefined ? { from: target.from } : {}),
-    ...(target.to !== undefined ? { to: target.to } : {}),
+    ...(target.id === undefined ? {} : { id: target.id }),
+    ...(target.from === undefined ? {} : { from: target.from }),
+    ...(target.to === undefined ? {} : { to: target.to }),
     label: target.label,
   };
 }
@@ -305,9 +337,9 @@ export function buildDiagramAnchorValue(
     v: 1,
     family: primary.family,
     kind: primary.kind,
-    ...(primary.id !== undefined ? { id: primary.id } : {}),
-    ...(primary.from !== undefined ? { from: primary.from } : {}),
-    ...(primary.to !== undefined ? { to: primary.to } : {}),
+    ...(primary.id === undefined ? {} : { id: primary.id }),
+    ...(primary.from === undefined ? {} : { from: primary.from }),
+    ...(primary.to === undefined ? {} : { to: primary.to }),
     label: primary.label,
     sourceLine: sourceLine === null ? null : [sourceLine[0], sourceLine[1]],
   };
@@ -334,7 +366,9 @@ export function buildDiagramAnchor(
 }
 
 function boundedString(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
+  if (typeof value !== "string") {
+    return undefined;
+  }
   return value.length > MAX_DIAGRAM_ANCHOR_STRING_LENGTH
     ? value.slice(0, MAX_DIAGRAM_ANCHOR_STRING_LENGTH)
     : value;
@@ -342,28 +376,35 @@ function boundedString(value: unknown): string | undefined {
 
 /** Read one target tolerantly: a foreign or partial value is null. */
 export function parseDiagramTarget(value: unknown): DiagramTarget | null {
-  if (typeof value !== "object" || value === null) return null;
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
   const raw = value as Record<string, unknown>;
-  const family = raw["family"];
-  const kind = raw["kind"];
-  if (typeof family !== "string" || !FAMILIES.has(family)) return null;
-  if (typeof kind !== "string" || !KINDS.has(kind)) return null;
-  const id = boundedString(raw["id"]);
-  const from = boundedString(raw["from"]);
-  const to = boundedString(raw["to"]);
+  const { family } = raw;
+  const { kind } = raw;
+  if (typeof family !== "string" || !FAMILIES.has(family)) {
+    return null;
+  }
+  if (typeof kind !== "string" || !KINDS.has(kind)) {
+    return null;
+  }
+  const id = boundedString(raw.id);
+  const from = boundedString(raw.from);
+  const to = boundedString(raw.to);
   if (
     kind !== "diagram" &&
     id === undefined &&
     (from === undefined || to === undefined)
-  )
+  ) {
     return null;
-  const label = boundedString(raw["label"]) ?? "";
+  }
+  const label = boundedString(raw.label) ?? "";
   return {
     family: family as DiagramFamily,
     kind: kind as DiagramTargetKind,
-    ...(id !== undefined ? { id } : {}),
-    ...(from !== undefined ? { from } : {}),
-    ...(to !== undefined ? { to } : {}),
+    ...(id === undefined ? {} : { id }),
+    ...(from === undefined ? {} : { from }),
+    ...(to === undefined ? {} : { to }),
     label,
   };
 }
@@ -373,10 +414,14 @@ export function parseDiagramTarget(value: unknown): DiagramTarget | null {
  * rule). A malformed `sourceLine` drops to null while the target survives. */
 export function parseDiagramAnchor(value: unknown): DiagramAnchor | null {
   const target = parseDiagramTarget(value);
-  if (target === null) return null;
+  if (target === null) {
+    return null;
+  }
   const raw = value as Record<string, unknown>;
-  if (raw["v"] !== 1) return null;
-  const line = raw["sourceLine"];
+  if (raw.v !== 1) {
+    return null;
+  }
+  const line = raw.sourceLine;
   const sourceLine =
     Array.isArray(line) &&
     line.length === 2 &&
@@ -392,12 +437,18 @@ export function parseDiagramAdditionalTargets(
   value: unknown,
   max: number
 ): DiagramTarget[] {
-  if (!Array.isArray(value)) return [];
+  if (!Array.isArray(value)) {
+    return [];
+  }
   const targets: DiagramTarget[] = [];
   for (const entry of value) {
-    if (targets.length >= max) break;
+    if (targets.length >= max) {
+      break;
+    }
     const target = parseDiagramTarget(entry);
-    if (target !== null) targets.push(target);
+    if (target !== null) {
+      targets.push(target);
+    }
   }
   return targets;
 }

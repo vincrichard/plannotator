@@ -48,30 +48,32 @@ import {
   InboxDevices,
   JsonLines,
   publicDevice,
-  type InboxDevice,
 } from "@plannotator/shared/inbox/devices";
+import type { InboxDevice } from "@plannotator/shared/inbox/devices";
 import {
   readInboxRegistry,
   updateOwnInboxRegistry,
-  type InboxRegistryEntry,
 } from "@plannotator/shared/inbox/registry";
+import type { InboxRegistryEntry } from "@plannotator/shared/inbox/registry";
 import { InboxError, inboxDir } from "@plannotator/shared/inbox/schema";
 import { isSameOriginOrNoOrigin } from "@plannotator/shared/request-origin";
 import {
   runTailscale,
   serveStatusProxy,
   TAILSCALE_SERVE_TIMEOUT_MS,
-  type TailscaleRunner,
 } from "@plannotator/shared/tailscale";
+import type { TailscaleRunner } from "@plannotator/shared/tailscale";
 
 import { createInboxLan, LanUnavailableError } from "./inbox-lan";
 import {
   PAIRING_CHECKS_DEADLINE_MS,
   readPairingChecks,
   runTailscaleQuietly,
-  type PairingChecks,
-  type PairingProbes,
-  type PairingTailscaleRunner,
+} from "./inbox-pairing-checks";
+import type {
+  PairingChecks,
+  PairingProbes,
+  PairingTailscaleRunner,
 } from "./inbox-pairing-checks";
 import {
   enableTailscaleServe,
@@ -256,7 +258,7 @@ export interface PairingAttempt {
 }
 
 /** How long one read of Pair a phone's checks answers again: the flow asks on open, on Check again and after each switch. */
-export const PAIRING_CHECKS_FRESH_MS = 3_000;
+export const PAIRING_CHECKS_FRESH_MS = 3000;
 
 /** The most attempts one offer keeps (a phone retrying in a loop must not grow it without end). */
 const PAIRING_ATTEMPTS_KEPT = 20;
@@ -321,11 +323,13 @@ function computerName(): string {
   if (process.platform === "darwin") {
     try {
       const out = spawnSync("scutil", ["--get", "ComputerName"], {
-        encoding: "utf8",
+        encoding: "utf-8",
         timeout: 2000,
       });
       const name = out.status === 0 ? out.stdout.trim() : "";
-      if (name) return name;
+      if (name) {
+        return name;
+      }
     } catch {
       // Fall through.
     }
@@ -343,7 +347,7 @@ function bearer(req: Request): string | null {
   const match = /^Bearer\s+(\S+)$/i.exec(
     (req.headers.get("authorization") ?? "").trim()
   );
-  return match ? match[1]! : null;
+  return match ? match[1] : null;
 }
 
 /**
@@ -356,11 +360,16 @@ function takeDownOwnMapping(
   targets: readonly string[]
 ): "removed" | "none" | "failed" {
   const status = run(["serve", "status", "--json"], TAILSCALE_SERVE_TIMEOUT_MS);
-  if (status.error || status.status !== 0) return "failed";
+  if (status.error || status.status !== 0) {
+    return "failed";
+  }
   const existing = serveStatusProxy(status.stdout, INBOX_TAILNET_HTTPS_PORT);
-  if (existing.state === "malformed") return "failed";
-  if (existing.state !== "mapped" || !targets.includes(existing.proxy))
+  if (existing.state === "malformed") {
+    return "failed";
+  }
+  if (existing.state !== "mapped" || !targets.includes(existing.proxy)) {
     return "none";
+  }
   return removeTailscaleServe(INBOX_TAILNET_HTTPS_PORT, run)
     ? "removed"
     : "failed";
@@ -392,8 +401,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
       line.v === 1 &&
       typeof line.device_id === "string" &&
       typeof line.key === "string"
-    )
+    ) {
       commands.set(`${line.device_id}\n${line.key}`, line);
+    }
   }
   const inFlight = new Map<string, Promise<unknown>>();
   /** Each device's open event streams, closed when it is removed. */
@@ -415,13 +425,17 @@ export function createInboxDevices(context: InboxDevicesContext) {
   };
 
   const openOffer = (): Offer | null => {
-    if (offer && offer.expiresAt <= now().getTime()) offer = null;
+    if (offer && offer.expiresAt <= now().getTime()) {
+      offer = null;
+    }
     return offer;
   };
 
   const revoke = (device: InboxDevice): InboxDevice => {
     const revoked = devices.revoke(device.id, now().toISOString()) ?? device;
-    for (const stream of streams.get(device.id) ?? []) stream.abort();
+    for (const stream of streams.get(device.id) ?? []) {
+      stream.abort();
+    }
     streams.delete(device.id);
     context.relay?.revoked(revoked);
     return revoked;
@@ -444,13 +458,15 @@ export function createInboxDevices(context: InboxDevicesContext) {
     lastOffer = offer;
     const reach = addresses();
     const params = [`v=1`, `name=${encodeURIComponent(computer().name)}`];
-    if (reach.tailnet)
+    if (reach.tailnet) {
       params.push(`tailnet=${encodeURIComponent(reach.tailnet)}`);
-    if (reach.lan && reach.fingerprint)
+    }
+    if (reach.lan && reach.fingerprint) {
       params.push(
         `lan=${encodeURIComponent(reach.lan)}`,
         `fp=${reach.fingerprint}`
       );
+    }
     params.push(`secret=${secret}`, `code=${code}`);
     return {
       offer: { code, expires_at: new Date(expiresAt).toISOString() },
@@ -465,15 +481,20 @@ export function createInboxDevices(context: InboxDevicesContext) {
   };
 
   const attempt = (target: Offer | null, entry: Omit<PairingAttempt, "at">) => {
-    if (!target) return;
+    if (!target) {
+      return;
+    }
     target.attempts.push({ ...entry, at: now().toISOString() });
-    if (target.attempts.length > PAIRING_ATTEMPTS_KEPT)
+    if (target.attempts.length > PAIRING_ATTEMPTS_KEPT) {
       target.attempts.splice(0, target.attempts.length - PAIRING_ATTEMPTS_KEPT);
+    }
   };
 
   /** The last offer as the window reads it: never its secret or its code. */
   const offerView = () => {
-    if (!lastOffer) return null;
+    if (!lastOffer) {
+      return null;
+    }
     const state = lastOffer.redeemed
       ? "redeemed"
       : lastOffer.wrong >= PAIRING_CODE_TRIES
@@ -502,17 +523,19 @@ export function createInboxDevices(context: InboxDevicesContext) {
     const secretOnly = via === "wifi";
     const body = await context.readBody(req);
     const byName = checkInboxThreadName(body.name);
-    if (!byName.ok)
+    if (!byName.ok) {
       throw new InboxError("validation_error", `name: ${byName.message}`, {
         field: "name",
       });
+    }
     const platform = checkInboxThreadName(body.platform);
-    if (!platform.ok)
+    if (!platform.ok) {
       throw new InboxError(
         "validation_error",
         `platform: ${platform.message}`,
         { field: "platform" }
       );
+    }
     const secret =
       typeof body.secret === "string" && body.secret ? body.secret : null;
     const code = typeof body.code === "string" && body.code ? body.code : null;
@@ -524,12 +547,13 @@ export function createInboxDevices(context: InboxDevicesContext) {
         "Over the Wi-Fi, pair by scanning the QR code on your computer's screen."
       );
     }
-    if (!secret && !code)
+    if (!secret && !code) {
       throw new InboxError(
         "validation_error",
         "secret or code: one is required.",
         { field: "secret" }
       );
+    }
     const open = openOffer();
     const expired = () =>
       refuse(
@@ -549,7 +573,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
       open.wrong += 1;
       const triesLeft = Math.max(PAIRING_CODE_TRIES - open.wrong, 0);
       attempt(open, { via, result: "wrong_code", tries_left: triesLeft });
-      if (triesLeft === 0) offer = null;
+      if (triesLeft === 0) {
+        offer = null;
+      }
       return refuse(
         401,
         "pairing_code_wrong",
@@ -595,9 +621,13 @@ export function createInboxDevices(context: InboxDevicesContext) {
     signal: AbortSignal
   ): Promise<Response> => {
     const headers = new Headers({ Accept: "application/json" });
-    if (body !== null) headers.set("Content-Type", "application/json");
+    if (body !== null) {
+      headers.set("Content-Type", "application/json");
+    }
     const lastEventId = req.headers.get("last-event-id");
-    if (lastEventId) headers.set("Last-Event-ID", lastEventId);
+    if (lastEventId) {
+      headers.set("Last-Event-ID", lastEventId);
+    }
     return context.dispatch(
       new Request(`http://127.0.0.1:${context.port()}${windowPath}${search}`, {
         method: req.method,
@@ -623,8 +653,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
     } catch {
       throw new InboxError("validation_error", "body: expected a JSON object.");
     }
-    if (!body || typeof body !== "object" || Array.isArray(body))
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
       throw new InboxError("validation_error", "body: expected a JSON object.");
+    }
     const key = (body as Record<string, unknown>).idempotency_key;
     if (typeof key !== "string" || !key.trim()) {
       throw new InboxError(
@@ -635,7 +666,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
     }
     const slot = `${device.id}\n${key}`;
     // Wait while the same command runs; no await when none does, so the check and the claim below happen in one turn.
-    while (inFlight.has(slot)) await inFlight.get(slot);
+    while (inFlight.has(slot)) {
+      await inFlight.get(slot);
+    }
     const seen = commands.get(slot);
     if (seen) {
       if (seen.method !== req.method || seen.path !== doorPath) {
@@ -688,11 +721,12 @@ export function createInboxDevices(context: InboxDevicesContext) {
   };
 
   const caught = (error: unknown): Response => {
-    if (error instanceof InboxError)
+    if (error instanceof InboxError) {
       return json(
         { error: error.message, code: error.code, ...error.details },
         error.code === "validation_error" ? 422 : 400
       );
+    }
     return refuse(500, "internal_error", "Internal error.");
   };
 
@@ -704,20 +738,29 @@ export function createInboxDevices(context: InboxDevicesContext) {
     device: InboxDevice
   ): Promise<Response> => {
     devices.touch(device.id, now().toISOString());
-    if (route === "revoke" && req.method === "POST")
+    if (route === "revoke" && req.method === "POST") {
       return json({ device: publicDevice(revoke(device)) });
+    }
     for (const entry of ALLOWLIST) {
-      if (entry.method !== req.method) continue;
+      if (entry.method !== req.method) {
+        continue;
+      }
       const match = entry.route.exec(route);
-      if (!match) continue;
+      if (!match) {
+        continue;
+      }
       const windowPath = entry.window(match);
-      if (req.method === "POST")
+      if (req.method === "POST") {
         return await command(req, device, url.pathname, windowPath);
-      if (route !== "events")
+      }
+      if (route !== "events") {
         return await toWindow(req, windowPath, url.search, null, req.signal);
+      }
       // The event stream lives until the phone leaves or is removed.
       const stream = new AbortController();
-      req.signal.addEventListener("abort", () => stream.abort());
+      req.signal.addEventListener("abort", () => {
+        stream.abort();
+      });
       const open = streams.get(device.id) ?? new Set();
       open.add(stream);
       streams.set(device.id, open);
@@ -734,37 +777,42 @@ export function createInboxDevices(context: InboxDevicesContext) {
     via: PairingVia = "local"
   ): Promise<Response> => {
     try {
-      if (req.headers.get("origin") !== null)
+      if (req.headers.get("origin") !== null) {
         return refuse(
           403,
           "origin_not_allowed",
           "Browser requests are not accepted here."
         );
+      }
       const route = url.pathname.startsWith(DOOR_PREFIX)
         ? url.pathname.slice(DOOR_PREFIX.length)
         : "";
-      if (route === "pair" && req.method === "POST")
+      if (route === "pair" && req.method === "POST") {
         return await redeem(req, via);
+      }
       const token = bearer(req);
-      if (!token)
+      if (!token) {
         return refuse(
           401,
           "device_token_missing",
           "This request needs the phone's token."
         );
+      }
       const device = devices.byToken(token);
-      if (!device)
+      if (!device) {
         return refuse(
           401,
           "device_token_invalid",
           "This token does not belong to a paired phone."
         );
-      if (device.revoked_at !== null)
+      }
+      if (device.revoked_at !== null) {
         return refuse(
           401,
           "device_revoked",
           "This phone was removed from the Inbox. Pair it again."
         );
+      }
       return await serve(req, url, route, device);
     } catch (error) {
       return caught(error);
@@ -785,20 +833,23 @@ export function createInboxDevices(context: InboxDevicesContext) {
   ): Promise<Response> => {
     try {
       const device = devices.get(deviceId);
-      if (!device)
+      if (!device) {
         return refuse(
           401,
           "device_token_invalid",
           "This token does not belong to a paired phone."
         );
-      if (device.revoked_at !== null)
+      }
+      if (device.revoked_at !== null) {
         return refuse(
           401,
           "device_revoked",
           "This phone was removed from the Inbox. Pair it again."
         );
-      if (input.method !== "GET" && input.method !== "POST")
+      }
+      if (input.method !== "GET" && input.method !== "POST") {
         return refuse(404, "device_route_not_found", "Not a phone route.");
+      }
       let url: URL;
       try {
         url = new URL(input.path, `http://127.0.0.1:${context.port()}`);
@@ -854,8 +905,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
       if (
         url.pathname !== "/api/inbox/device" &&
         !url.pathname.startsWith(DOOR_PREFIX)
-      )
+      ) {
         return refuse(404, "device_route_not_found", "Not a phone route.");
+      }
       return door(req, url, via);
     };
 
@@ -887,14 +939,16 @@ export function createInboxDevices(context: InboxDevicesContext) {
 
   /** The door listener, on the port it had last time when it is free. */
   const openDoorListener = (): number => {
-    if (doorServer) return doorServer.port as number;
+    if (doorServer) {
+      return doorServer.port as number;
+    }
     const serve = (port: number) =>
       Bun.serve({
         hostname: "127.0.0.1",
         port,
         idleTimeout: 0,
         fetch: doorOnly("tailnet"),
-      } as Parameters<typeof Bun.serve>[0]);
+      });
     const last = context.registry().tailnet?.door_port;
     try {
       doorServer = last ? serve(last) : serve(0);
@@ -924,8 +978,11 @@ export function createInboxDevices(context: InboxDevicesContext) {
           }
         : undefined;
     const apply = (target: InboxRegistryEntry) => {
-      if (value) target.tailnet = { ...value };
-      else delete target.tailnet;
+      if (value) {
+        target.tailnet = { ...value };
+      } else {
+        delete target.tailnet;
+      }
     };
     // Never another Inbox's entry, never into a removed data folder.
     updateOwnInboxRegistry(
@@ -991,13 +1048,17 @@ export function createInboxDevices(context: InboxDevicesContext) {
   };
   const hangup = (on: boolean) => {
     process.removeListener("SIGHUP", onHangup);
-    if (on) process.once("SIGHUP", onHangup);
+    if (on) {
+      process.once("SIGHUP", onHangup);
+    }
   };
 
   /** Take this Inbox's own mapping down (never someone else's); the listener closes unless the take-down failed. */
   const unpublish = (): "removed" | "none" | "failed" => {
     const result = takeDownOwnMapping(tailscale, ownTargets());
-    if (result === "failed") return result;
+    if (result === "failed") {
+      return result;
+    }
     closeDoorListener();
     hangup(false);
     tailnet.address = null;
@@ -1011,10 +1072,15 @@ export function createInboxDevices(context: InboxDevicesContext) {
    * port for longer than this start.
    */
   const startTailnet = () => {
-    if (!context.registry().tailnet) return;
+    if (!context.registry().tailnet) {
+      return;
+    }
     tailnet.on = true;
-    if (publish().ok) saveSwitch(true);
-    else takeDownOwnMapping(tailscale, ownTargets());
+    if (publish().ok) {
+      saveSwitch(true);
+    } else {
+      takeDownOwnMapping(tailscale, ownTargets());
+    }
   };
 
   /**
@@ -1026,7 +1092,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
    * again.
    */
   const stopTailnet = () => {
-    if (tailnet.address === null && !doorServer) return;
+    if (tailnet.address === null && !doorServer) {
+      return;
+    }
     unpublish();
     closeDoorListener();
     hangup(false);
@@ -1035,7 +1103,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
   const setTailnet = (on: boolean): Response => {
     if (on) {
       const result = publish();
-      if (!result.ok) return refuse(409, result.code, result.message);
+      if (!result.ok) {
+        return refuse(409, result.code, result.message);
+      }
       tailnet.on = true;
       saveSwitch(true);
       return json({ tailnet });
@@ -1071,7 +1141,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
    */
   const crossSiteRead = (req: Request): boolean => {
     const site = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
-    if (site === "cross-site" || site === "same-site") return true;
+    if (site === "cross-site" || site === "same-site") {
+      return true;
+    }
     return !isSameOriginOrNoOrigin(
       req.headers.get("origin"),
       req.headers.get("host") ?? "",
@@ -1096,15 +1168,16 @@ export function createInboxDevices(context: InboxDevicesContext) {
     // A read in flight is joined only while it is within its deadline (readPairingChecks settles by then; this
     // is the backstop), so a read that never settled can never stay the shared one.
     const inFlight =
-      checks && !checks.done && Date.now() - checks.at < deadline + 1_000;
+      checks && !checks.done && Date.now() - checks.at < deadline + 1000;
     if (
       checks &&
       (inFlight ||
         (checks.done &&
           !fresh &&
           Date.now() - checks.at < PAIRING_CHECKS_FRESH_MS))
-    )
+    ) {
       return checks.value;
+    }
     const value = readPairingChecks({
       dataDir: context.dataDir,
       // Tests hand in a scripted runner; this computer's own `tailscale` runs as a child process, never blocking the Inbox.
@@ -1123,7 +1196,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
         entry.at = Date.now();
       },
       () => {
-        if (checks === entry) checks = null;
+        if (checks === entry) {
+          checks = null;
+        }
       }
     );
     return value;
@@ -1136,68 +1211,95 @@ export function createInboxDevices(context: InboxDevicesContext) {
     const path = url.pathname;
     if (path === "/api/inbox/pairing") {
       // The last offer's state and what reached the door while it showed; never its secret or code.
-      if (req.method === "GET")
+      if (req.method === "GET") {
         return crossSiteRead(req)
           ? crossOrigin()
           : json({ offer: offerView() });
-      if (req.method !== "POST")
+      }
+      if (req.method !== "POST") {
         return json({ error: "Use GET or POST." }, 405);
+      }
       const stale = staleTab(await context.readBody(req));
       return stale ?? json(makeOffer(), 201);
     }
     if (path === "/api/inbox/pairing/checks") {
-      if (req.method !== "GET") return json({ error: "Use GET." }, 405);
-      if (crossSiteRead(req)) return crossOrigin();
+      if (req.method !== "GET") {
+        return json({ error: "Use GET." }, 405);
+      }
+      if (crossSiteRead(req)) {
+        return crossOrigin();
+      }
       // Step 1 of Pair a phone: advisory only. Reads, never turns anything on.
       const answer = await pairingChecks(url.searchParams.get("fresh") === "1");
       return json({ checks: answer, lan: lan.state(), tailnet });
     }
     if (path === "/api/inbox/devices") {
-      if (req.method !== "GET") return json({ error: "Use GET." }, 405);
+      if (req.method !== "GET") {
+        return json({ error: "Use GET." }, 405);
+      }
       return json({ devices: devices.list().map(publicDevice) });
     }
     const revokeMatch = /^\/api\/inbox\/devices\/([A-Za-z0-9_]+)\/revoke$/.exec(
       path
     );
     if (revokeMatch) {
-      if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+      if (req.method !== "POST") {
+        return json({ error: "Use POST." }, 405);
+      }
       const stale = staleTab(await context.readBody(req));
-      if (stale) return stale;
-      const device = devices.get(revokeMatch[1]!);
-      if (!device) return refuse(404, "device_not_found", "No such phone.");
+      if (stale) {
+        return stale;
+      }
+      const device = devices.get(revokeMatch[1]);
+      if (!device) {
+        return refuse(404, "device_not_found", "No such phone.");
+      }
       return json({ device: publicDevice(revoke(device)) });
     }
     if (path === "/api/inbox/tailnet") {
-      if (req.method === "GET") return json({ tailnet });
-      if (req.method !== "POST")
+      if (req.method === "GET") {
+        return json({ tailnet });
+      }
+      if (req.method !== "POST") {
         return json({ error: "Use GET or POST." }, 405);
+      }
       const body = await context.readBody(req);
       const stale = staleTab(body);
-      if (stale) return stale;
-      if (typeof body.on !== "boolean")
+      if (stale) {
+        return stale;
+      }
+      if (typeof body.on !== "boolean") {
         throw new InboxError("validation_error", "on: must be a boolean.", {
           field: "on",
         });
+      }
       checks = null;
       return setTailnet(body.on);
     }
     if (path === "/api/inbox/lan") {
-      if (req.method === "GET") return json({ lan: lan.state() });
-      if (req.method !== "POST")
+      if (req.method === "GET") {
+        return json({ lan: lan.state() });
+      }
+      if (req.method !== "POST") {
         return json({ error: "Use GET or POST." }, 405);
+      }
       const body = await context.readBody(req);
       const stale = staleTab(body);
-      if (stale) return stale;
-      if (typeof body.on !== "boolean")
+      if (stale) {
+        return stale;
+      }
+      if (typeof body.on !== "boolean") {
         throw new InboxError("validation_error", "on: must be a boolean.", {
           field: "on",
         });
+      }
       checks = null;
       try {
         return json({ lan: lan.set(body.on) });
       } catch (error) {
-        if (error instanceof LanUnavailableError)
+        if (error instanceof LanUnavailableError) {
           return refuse(409, "lan_unavailable", error.message);
+        }
         throw error;
       }
     }

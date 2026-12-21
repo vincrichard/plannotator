@@ -87,8 +87,9 @@ export function loadReviewDraft(keys: ReviewDraftKeys): ReviewDraftLoadResult {
 
   const tombstone = getDraftTombstoneGeneration(targetKey);
   let patchDraft = loadDraft(patchKey) as Record<string, unknown> | null;
-  if (patchDraft && killedByTombstone(generationOf(patchDraft), tombstone))
+  if (patchDraft && killedByTombstone(generationOf(patchDraft), tombstone)) {
     patchDraft = null;
+  }
   const targetDraft = loadDraft(targetKey) as Record<string, unknown> | null;
 
   if (patchDraft) {
@@ -98,7 +99,9 @@ export function loadReviewDraft(keys: ReviewDraftKeys): ReviewDraftLoadResult {
       targetDraft !== null &&
       targetGen !== null &&
       (patchGen === null || targetGen > patchGen);
-    if (!targetIsNewer) return { found: true, draft: patchDraft };
+    if (!targetIsNewer) {
+      return { found: true, draft: patchDraft };
+    }
   }
 
   if (targetDraft) {
@@ -132,7 +135,9 @@ const PATCH_KEY_RE = /^[0-9a-f]{16}$/;
 
 /** Every patch key a stored target copy has been saved under (#1590). */
 function rememberedPatchKeys(stored: Record<string, unknown> | null): string[] {
-  if (!stored) return [];
+  if (!stored) {
+    return [];
+  }
   const list = Array.isArray(stored.patchKeys) ? stored.patchKeys : [];
   const keys = [...list, stored.patchKey].filter(
     (k): k is string => typeof k === "string" && PATCH_KEY_RE.test(k)
@@ -143,15 +148,18 @@ function rememberedPatchKeys(stored: Record<string, unknown> | null): string[] {
 /** Returns false when the save was rejected (stale generation / tombstone). */
 export function saveReviewDraft(keys: ReviewDraftKeys, body: object): boolean {
   const { patchKey, targetKey } = keys;
-  if (!targetKey) return saveDraft(patchKey, body);
+  if (!targetKey) {
+    return saveDraft(patchKey, body);
+  }
 
   if (
     killedByTombstone(
       generationOf(body),
       getDraftTombstoneGeneration(targetKey)
     )
-  )
+  ) {
     return false;
+  }
   // Never let a client-supplied field masquerade as the server's stamps.
   const {
     patchChanged: _changed,
@@ -191,8 +199,11 @@ export function deleteReviewDraft(
   );
   deleteDraft(patchKey, draftGeneration);
   deleteDraft(targetKey, draftGeneration);
-  for (const key of previous)
-    if (key !== patchKey) deleteDraft(key, draftGeneration);
+  for (const key of previous) {
+    if (key !== patchKey) {
+      deleteDraft(key, draftGeneration);
+    }
+  }
 }
 
 /** What a client needs after switching onto a draft target in place. */
@@ -207,8 +218,9 @@ export interface ReviewDraftState {
 
 export function reviewDraftState(keys: ReviewDraftKeys): ReviewDraftState {
   const loaded = loadReviewDraft(keys);
-  if (!loaded.found)
+  if (!loaded.found) {
     return { found: false, draftGeneration: loaded.draftGeneration };
+  }
   const gens = [
     generationOf(loaded.draft),
     getDraftGeneration(keys.patchKey),
@@ -232,13 +244,16 @@ export function reviewDraftState(keys: ReviewDraftKeys): ReviewDraftState {
 export function createReviewDraftSession() {
   const touched = new Map<string, ReviewDraftKeys>();
   const remember = (keys: ReviewDraftKeys) => {
-    if (keys.targetKey)
+    if (keys.targetKey) {
       touched.set(`${keys.patchKey}|${keys.targetKey}`, { ...keys });
+    }
   };
   return {
     load(keys: ReviewDraftKeys): ReviewDraftLoadResult {
       const result = loadReviewDraft(keys);
-      if (result.found) remember(keys);
+      if (result.found) {
+        remember(keys);
+      }
       return result;
     },
     save(keys: ReviewDraftKeys, body: object): boolean {
@@ -256,8 +271,9 @@ export function createReviewDraftSession() {
         if (
           other.patchKey === keys.patchKey &&
           other.targetKey === keys.targetKey
-        )
+        ) {
           continue;
+        }
         deleteReviewDraft(other, draftGeneration);
       }
       touched.clear();

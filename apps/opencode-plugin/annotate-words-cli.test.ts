@@ -37,7 +37,8 @@ import {
   removeStubbedHtml,
   stubHookDistHtml,
 } from "../../tests/helpers/hook-dist-stub";
-import { runNativeCommand, type NativeCommandDeps } from "./native-commands";
+import { runNativeCommand } from "./native-commands";
+import type { NativeCommandDeps } from "./native-commands";
 import { OpenCodeLaunchRegistry } from "./plannotator-tool";
 
 const ENTRY = path.resolve(import.meta.dir, "../hook/server/index.ts");
@@ -57,8 +58,9 @@ beforeEach(() => {
   root = realpathSync(
     mkdtempSync(path.join(tmpdir(), "plannotator-oc2-annotate-words-"))
   );
-  for (const dir of ["home", "config", "cache", "data", "pn"])
+  for (const dir of ["home", "config", "cache", "data", "pn"]) {
     mkdirSync(path.join(root, dir));
+  }
   writeFileSync(path.join(root, "notes.md"), "# Notes\n\nHello.\n");
   writeFileSync(path.join(root, "my notes.md"), "# My notes\n");
   // The real CLI, with its environment sandboxed inside the wrapper so the
@@ -91,20 +93,23 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (savedBin === undefined) delete process.env.PLANNOTATOR_BIN;
-  else process.env.PLANNOTATOR_BIN = savedBin;
+  if (savedBin === undefined) {
+    delete process.env.PLANNOTATOR_BIN;
+  } else {
+    process.env.PLANNOTATOR_BIN = savedBin;
+  }
   rmSync(root, { recursive: true, force: true });
 });
 
 /** A fake OpenCode 2 context: transcript notices and prompts are recorded. */
 function makeHost() {
-  const prompts: Array<{ sessionID: string; text: string }> = [];
-  const notices: Array<{
+  const prompts: { sessionID: string; text: string }[] = [];
+  const notices: {
     sessionID: string;
     text: string;
     description?: string;
     resume?: boolean;
-  }> = [];
+  }[] = [];
   const ctx: any = {
     session: {
       get: async () => ({ location: { directory: root } }),
@@ -144,8 +149,12 @@ async function waitFor<T>(
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error("timed out waiting");
+    if (value) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error("timed out waiting");
+    }
     await Bun.sleep(25);
   }
 }
@@ -195,10 +204,10 @@ describe.skipIf(process.platform === "win32")(
         const { host, plan } = await openAndSendFeedback(words);
         expect(plan.filePath).toBe(path.join(root, "notes.md"));
         expect(host.prompts).toHaveLength(1);
-        expect(host.prompts[0]!.text).toContain(
+        expect(host.prompts[0].text).toContain(
           `Target: ${path.join(root, "notes.md")}`
         );
-        expect(host.prompts[0]!.text).toContain("Tighten the intro.");
+        expect(host.prompts[0].text).toContain("Tighten the intro.");
       }, 30_000);
     }
 
@@ -221,7 +230,7 @@ describe.skipIf(process.platform === "win32")(
       );
       expect(host.prompts).toHaveLength(0);
       expect(host.notices).toHaveLength(1);
-      const notice = host.notices[0]!;
+      const notice = host.notices[0];
       expect(notice.sessionID).toBe("ses_a");
       expect(notice.resume).toBe(false);
       expect(
@@ -244,10 +253,10 @@ describe.skipIf(process.platform === "win32")(
       );
       expect(host.prompts).toHaveLength(0);
       expect(host.notices).toHaveLength(1);
-      expect(host.notices[0]!.description).toContain(
+      expect(host.notices[0].description).toContain(
         "Ambiguous annotate arguments"
       );
-      expect(host.notices[0]!.description).toContain(
+      expect(host.notices[0].description).toContain(
         path.join(root, "notes.md")
       );
     }, 30_000);

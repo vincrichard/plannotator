@@ -15,23 +15,25 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { AIContext } from "@plannotator/core";
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import * as useAIChatModule from "./use-ai-chat";
 import type { AITransport } from "./use-ai-chat";
 
 // Capture real function references at import time.
-const setAITransport = useAIChatModule.setAITransport;
-const resetAITransport = useAIChatModule.resetAITransport;
-const useAIChat = useAIChatModule.useAIChat;
+const { setAITransport } = useAIChatModule;
+const { resetAITransport } = useAIChatModule;
+const { useAIChat } = useAIChatModule;
 
 const hasDom = typeof document !== "undefined";
 
 afterEach(() => {
   resetAITransport();
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 type HookResult = ReturnType<typeof useAIChat>;
@@ -85,7 +87,7 @@ async function mountHook(context: AIContext | null): Promise<{
   unmount: () => Promise<void>;
 }> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
   let root: Root;
   await act(async () => {
@@ -133,15 +135,15 @@ async function expectResetAbortsActiveTurn(
   let askPromise: Promise<void> = Promise.resolve();
 
   await act(async () => {
-    askPromise = session.result.current!.ask({ prompt: "slow question" });
+    askPromise = session.result.current.ask({ prompt: "slow question" });
   });
   await queryStarted;
 
   await act(async () => {
     if (resetKind === "session") {
-      session.result.current!.resetSession();
+      session.result.current.resetSession();
     } else {
-      session.result.current!.resetThread();
+      session.result.current.resetThread();
     }
   });
 
@@ -183,7 +185,7 @@ describe("AITransport seam", () => {
       const session = await mountHook(TEST_CONTEXT);
 
       await act(async () => {
-        await session.result.current!.ask({
+        await session.result.current.ask({
           prompt: "What is this plan about?",
         });
       });
@@ -240,7 +242,7 @@ describe("AITransport seam", () => {
 
       await act(async () => {
         // Fire-and-forget: we just want to trigger the session creation path.
-        session.result.current!.ask({ prompt: "test" }).catch(() => {});
+        session.result.current.ask({ prompt: "test" }).catch(() => {});
       });
 
       // Give the async session call a tick to fire.

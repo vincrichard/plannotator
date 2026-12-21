@@ -226,7 +226,7 @@ export const PRChecksTab: React.FC<PRChecksTabProps> = ({
           </div>
 
           <div className="space-y-4">
-            {Array.from(groupedChecks.entries()).map(([workflow, checks]) => (
+            {[...groupedChecks.entries()].map(([workflow, checks]) => (
               <div key={workflow}>
                 <div className="text-muted-foreground mb-1.5 text-[10px] font-semibold tracking-wider uppercase">
                   {workflow}

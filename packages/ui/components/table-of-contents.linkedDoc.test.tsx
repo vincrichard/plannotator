@@ -6,8 +6,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { Block } from "../types";
@@ -15,20 +14,24 @@ import type { Block } from "../types";
 const hasDom = typeof document !== "undefined";
 const tocModule = hasDom ? await import("./table-of-contents") : null;
 
-const mountedRoots: Array<{ unmount: () => void }> = [];
+const mountedRoots: { unmount: () => void }[] = [];
 
 afterEach(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   await act(async () => {
-    for (const root of mountedRoots.splice(0)) root.unmount();
+    for (const root of mountedRoots.splice(0)) {
+      root.unmount();
+    }
   });
   document.body.replaceChildren();
 });
 
 async function mount(props: Record<string, unknown>) {
-  const TableOfContents = tocModule!.TableOfContents;
+  const { TableOfContents } = tocModule;
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const root = createRoot(host);
   mountedRoots.push(root);
   await act(async () => {
@@ -68,7 +71,7 @@ describe.if(hasDom)("TableOfContents linked-document header", () => {
     expect(button).not.toBeNull();
     expect(host.textContent).toContain("01-entry-point.html");
     await act(async () => {
-      button!.click();
+      button.click();
     });
     expect(backs).toBe(1);
   });

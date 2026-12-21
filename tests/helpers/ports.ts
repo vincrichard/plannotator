@@ -1,4 +1,5 @@
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
 
 function bindServer(server: Server, port: number): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -28,9 +29,13 @@ function bindServer(server: Server, port: number): Promise<void> {
 
 /** Close a listening test server, or resolve immediately if it is already closed. */
 export function closeServer(server: Server): Promise<void> {
-  if (!server.listening) return Promise.resolve();
+  if (!server.listening) {
+    return Promise.resolve();
+  }
   return new Promise((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()));
+    server.close((error) => {
+      error ? reject(error) : resolve();
+    });
   });
 }
 
@@ -56,7 +61,7 @@ export async function occupyConsecutivePorts(count: number): Promise<{
       if (!address || typeof address === "string") {
         throw new Error("Test server did not expose a TCP port");
       }
-      if (address.port + count - 1 > 65535) {
+      if (address.port + count - 1 > 65_535) {
         throw new Error("Ephemeral port is too close to the upper bound");
       }
 

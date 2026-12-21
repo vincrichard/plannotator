@@ -19,10 +19,11 @@ import { configStore } from "@plannotator/ui/config";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 // Vite-only virtual module (`?worker&inline`), stubbed like app.panelView.test.tsx.
 mock.module("./worker-pool", () => ({
@@ -115,15 +116,16 @@ class StubEventSource {
   close(): void {}
 }
 
-let switchRequests: Array<{ diffType: string; base?: string }> = [];
+let switchRequests: { diffType: string; base?: string }[] = [];
 
 function makeFetch(initialDiffType: string): typeof fetch {
   // SAFETY: the app only ever calls fetch(input, init); the double implements
   // that call signature and not `fetch.preconnect`.
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://"))
+    if (rawUrl.startsWith("https://")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
     if (url.pathname === "/api/diff") {
       return Response.json({
@@ -166,10 +168,13 @@ function makeFetch(initialDiffType: string): typeof fetch {
         }),
       });
     }
-    if (url.pathname === "/api/commits") return Response.json(COMMITS_PAGE);
-    if (url.pathname === "/api/diff/fresh")
+    if (url.pathname === "/api/commits") {
+      return Response.json(COMMITS_PAGE);
+    }
+    if (url.pathname === "/api/diff/fresh") {
       return Response.json({ fresh: true });
-    if (url.pathname === "/api/review-discussions")
+    }
+    if (url.pathname === "/api/review-discussions") {
       return Response.json({
         supported: false,
         available: false,
@@ -177,10 +182,13 @@ function makeFetch(initialDiffType: string): typeof fetch {
         version: 0,
         threads: [],
       });
-    if (url.pathname === "/api/ai/capabilities")
+    }
+    if (url.pathname === "/api/ai/capabilities") {
       return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft")
+    }
+    if (url.pathname === "/api/draft") {
       return Response.json({ error: "Not found" }, { status: 404 });
+    }
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
@@ -193,9 +201,9 @@ function panelSegment(label: string): HTMLButtonElement | undefined {
   const group = document.querySelector<HTMLElement>(
     '[role="group"][aria-label="Panel view"]'
   );
-  return Array.from(
-    group?.querySelectorAll<HTMLButtonElement>("button") ?? []
-  ).find((el) => el.textContent?.trim() === label);
+  return [...(group?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
+    (el) => el.textContent?.trim() === label
+  );
 }
 
 async function settle(): Promise<void> {
@@ -205,8 +213,12 @@ async function settle(): Promise<void> {
 }
 
 async function waitFor(check: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 60 && !check(); attempt += 1) await settle();
-  if (!check()) throw new Error(`timed out waiting for ${what}`);
+  for (let attempt = 0; attempt < 60 && !check(); attempt += 1) {
+    await settle();
+  }
+  if (!check()) {
+    throw new Error(`timed out waiting for ${what}`);
+  }
 }
 
 function seedUnrelatedAnnouncementsSeen(): void {
@@ -228,7 +240,7 @@ async function mount(initialDiffType = "jj-current"): Promise<void> {
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
   globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
@@ -237,7 +249,9 @@ async function mount(initialDiffType = "jj-current"): Promise<void> {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -245,7 +259,9 @@ afterEach(async () => {
   globalThis.EventSource = originalEventSource;
   memory.clear();
   resetStorageBackend();
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 afterAll(() => {
@@ -260,7 +276,9 @@ describe.if(hasDom)("Commits view in a jj session", () => {
     const commits = panelSegment("Commits");
     expect(commits).toBeDefined();
 
-    await act(async () => commits!.click());
+    await act(async () => {
+      commits!.click();
+    });
     await waitFor(() => switchRequests.length > 0, "the auto-select switch");
     expect(switchRequests[0].diffType).toBe(`jj-commit:${HEAD_ID}`);
     // The working copy row carries jj's own badge.
@@ -268,13 +286,15 @@ describe.if(hasDom)("Commits view in a jj session", () => {
       () => document.body.textContent?.includes("wire the parser") ?? false,
       "the rail"
     );
-    const badges = Array.from(document.querySelectorAll("span")).map((el) =>
+    const badges = [...document.querySelectorAll("span")].map((el) =>
       el.textContent?.trim()
     );
     expect(badges).toContain("@");
     expect(badges).not.toContain("HEAD");
 
-    await act(async () => panelSegment("Tree")!.click());
+    await act(async () => {
+      panelSegment("Tree")!.click();
+    });
     await waitFor(() => switchRequests.length > 1, "the restore switch");
     expect(switchRequests[1].diffType).toBe("jj-current");
   });

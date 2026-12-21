@@ -3,9 +3,11 @@ import { pathIsInsideDir } from "@plannotator/shared/browser-paths";
 import {
   canApplyEditableDocumentDiskSnapshot,
   getEditableDocumentKnownDiskHash,
-  type DiskSnapshotReconcileResult,
-  type EditableDocumentRecord,
-  type EnabledSourceSaveCapability,
+} from "./editable-documents";
+import type {
+  DiskSnapshotReconcileResult,
+  EditableDocumentRecord,
+  EnabledSourceSaveCapability,
 } from "./editable-documents";
 import type { SourceDocumentSnapshotResult } from "./source-document-client";
 
@@ -71,25 +73,38 @@ export async function reconcileSourceDocuments({
 
   for (const doc of docs) {
     const startRecord = getDocument(doc.key);
-    if (startRecord?.saveStatus === "saving") continue;
+    if (startRecord?.saveStatus === "saving") {
+      continue;
+    }
     const expectedDiskHash = getEditableDocumentKnownDiskHash(startRecord);
     const seq = (sequenceByKey.get(doc.key) ?? 0) + 1;
     sequenceByKey.set(doc.key, seq);
     const snapshotResult = await fetchSnapshot(doc.sourceSave.path);
-    if (sequenceByKey.get(doc.key) !== seq) continue;
-    const currentRecord = getDocument(doc.key);
-    if (!canApplyEditableDocumentDiskSnapshot(currentRecord, expectedDiskHash))
+    if (sequenceByKey.get(doc.key) !== seq) {
       continue;
+    }
+    const currentRecord = getDocument(doc.key);
+    if (
+      !canApplyEditableDocumentDiskSnapshot(currentRecord, expectedDiskHash)
+    ) {
+      continue;
+    }
 
     if (snapshotResult.status === "missing") {
       const result = markFileMissing(doc.key);
-      if (!result) continue;
-      if (!result.alreadyMissing || result.clearedSavedChange) changed = true;
+      if (!result) {
+        continue;
+      }
+      if (!result.alreadyMissing || result.clearedSavedChange) {
+        changed = true;
+      }
       onEvent({ type: "file-missing", result });
       continue;
     }
 
-    if (snapshotResult.status === "unavailable") continue;
+    if (snapshotResult.status === "unavailable") {
+      continue;
+    }
 
     const { snapshot } = snapshotResult;
     const result = reconcileDiskSnapshot({

@@ -16,11 +16,17 @@ export const PHONE_QUERY =
   "(max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse)";
 
 function subscribe(onChange: () => void): () => void {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function")
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
     return () => {};
+  }
   const mql = window.matchMedia(PHONE_QUERY);
   mql.addEventListener("change", onChange);
-  return () => mql.removeEventListener("change", onChange);
+  return () => {
+    mql.removeEventListener("change", onChange);
+  };
 }
 
 export function isPhone(): boolean {
@@ -60,7 +66,9 @@ export function keyboardLayout(
 ): { height: number | null; resetScroll: boolean } {
   const unzoomed = Math.abs(vv.scale - 1) < 0.01;
   const covered = phone && unzoomed && innerHeight - vv.height > 80;
-  if (!covered) return { height: null, resetScroll: false };
+  if (!covered) {
+    return { height: null, resetScroll: false };
+  }
   return {
     height: Math.round(vv.height),
     resetScroll: scrollY !== 0 || vv.offsetTop !== 0,
@@ -68,8 +76,10 @@ export function keyboardLayout(
 }
 
 export function trackKeyboard(): () => void {
-  const vv = typeof window !== "undefined" ? window.visualViewport : null;
-  if (!vv) return () => {};
+  const vv = typeof window === "undefined" ? null : window.visualViewport;
+  if (!vv) {
+    return () => {};
+  }
   const root = document.documentElement;
   let frame = 0;
   const apply = () => {
@@ -81,17 +91,21 @@ export function trackKeyboard(): () => void {
       window.scrollY,
       isPhone()
     );
-    if (layout.height !== null) {
-      root.style.setProperty("--ib-vvh", `${layout.height}px`);
-      root.dataset.ibKeyboard = "";
-      if (layout.resetScroll) window.scrollTo(0, 0);
-    } else {
+    if (layout.height === null) {
       root.style.removeProperty("--ib-vvh");
       delete root.dataset.ibKeyboard;
+    } else {
+      root.style.setProperty("--ib-vvh", `${layout.height}px`);
+      root.dataset.ibKeyboard = "";
+      if (layout.resetScroll) {
+        window.scrollTo(0, 0);
+      }
     }
   };
   const schedule = () => {
-    if (!frame) frame = requestAnimationFrame(apply);
+    if (!frame) {
+      frame = requestAnimationFrame(apply);
+    }
   };
   vv.addEventListener("resize", schedule);
   vv.addEventListener("scroll", schedule);
@@ -99,7 +113,9 @@ export function trackKeyboard(): () => void {
   return () => {
     vv.removeEventListener("resize", schedule);
     vv.removeEventListener("scroll", schedule);
-    if (frame) cancelAnimationFrame(frame);
+    if (frame) {
+      cancelAnimationFrame(frame);
+    }
     root.style.removeProperty("--ib-vvh");
     delete root.dataset.ibKeyboard;
   };

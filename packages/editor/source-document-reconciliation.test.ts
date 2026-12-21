@@ -5,10 +5,8 @@ import type {
   EnabledSourceSaveCapability,
 } from "./editable-documents";
 import type { SourceDocumentSnapshotResult } from "./source-document-client";
-import {
-  reconcileSourceDocuments,
-  type OpenSourceDocumentRecord,
-} from "./source-document-reconciliation";
+import { reconcileSourceDocuments } from "./source-document-reconciliation";
+import type { OpenSourceDocumentRecord } from "./source-document-reconciliation";
 
 function sourceSave(
   hash: string,

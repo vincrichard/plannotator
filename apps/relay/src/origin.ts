@@ -14,7 +14,9 @@ export function loopbackOverride(
   name: string,
   value: string | undefined
 ): string | undefined {
-  if (!value) return undefined;
+  if (!value) {
+    return undefined;
+  }
   let url: URL | null = null;
   try {
     url = new URL(value);
@@ -25,9 +27,12 @@ export function loopbackOverride(
     url &&
     (url.protocol === "http:" || url.protocol === "https:") &&
     LOOPBACK.has(url.hostname)
-  )
+  ) {
     return value;
-  if (!logged.has(name)) console.log(`relay: ${name} ignored (not loopback)`);
+  }
+  if (!logged.has(name)) {
+    console.log(`relay: ${name} ignored (not loopback)`);
+  }
   logged.add(name);
   return undefined;
 }

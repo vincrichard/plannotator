@@ -35,17 +35,25 @@ export function inboxMessageImageUrl(messageId: string, src: string): string {
  * the Inbox answers with a 404 as it always has.
  */
 export const inboxImageSrcResolver: ImageSrcResolver = (path, base) => {
-  if (/^https?:\/\//i.test(path)) return path;
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
   // A marked-up image the person drew on an image attachment: kept in the
   // Inbox's data dir, shown back by its file name only.
   const markup = INBOX_MARKUP_PATH_RE.exec(path);
-  if (markup) return `/api/inbox/markups/${markup[1]}`;
+  if (markup) {
+    return `/api/inbox/markups/${markup[1]}`;
+  }
   if (base?.startsWith(MESSAGE_BASE_PREFIX)) {
     const id = base.slice(MESSAGE_BASE_PREFIX.length);
-    if (MESSAGE_ID_RE.test(id)) return inboxMessageImageUrl(id, path);
+    if (MESSAGE_ID_RE.test(id)) {
+      return inboxMessageImageUrl(id, path);
+    }
   }
   let url = `/api/image?path=${encodeURIComponent(path)}`;
-  if (base && !path.startsWith("/")) url += `&base=${encodeURIComponent(base)}`;
+  if (base && !path.startsWith("/")) {
+    url += `&base=${encodeURIComponent(base)}`;
+  }
   return url;
 };
 
@@ -60,7 +68,9 @@ export const TALL_MESSAGE_IMAGE_PX = 480;
  */
 export function markTallImage(img: HTMLImageElement): void {
   const { naturalWidth: width, naturalHeight: height } = img;
-  if (width <= 0 || height <= 0) return;
+  if (width <= 0 || height <= 0) {
+    return;
+  }
   if (height <= TALL_MESSAGE_IMAGE_PX || height <= width * 1.5) {
     img.removeAttribute("data-ib-tall");
     return;

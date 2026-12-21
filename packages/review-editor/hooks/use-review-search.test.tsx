@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   shouldHandleReviewSearchShortcut,
   useReviewSearch,
-  type UseReviewSearchResult,
 } from "./use-review-search";
+import type { UseReviewSearchResult } from "./use-review-search";
 
 const hasDom = typeof document !== "undefined";
 
@@ -27,14 +27,16 @@ function Harness() {
     <input
       ref={search.searchInputRef}
       value={search.searchQuery}
-      onChange={(event) => search.handleSearchInputChange(event.target.value)}
+      onChange={(event) => {
+        search.handleSearchInputChange(event.target.value);
+      }}
     />
   );
 }
 
 async function mountHarness(): Promise<HTMLInputElement> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
 
   await act(async () => {
@@ -42,7 +44,9 @@ async function mountHarness(): Promise<HTMLInputElement> {
   });
 
   const input = host.querySelector("input");
-  if (!input) throw new Error("search input did not render");
+  if (!input) {
+    throw new Error("search input did not render");
+  }
   return input;
 }
 
@@ -50,7 +54,9 @@ async function openSearch(): Promise<void> {
   await act(async () => {
     latest!.openSearch();
     await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => resolve())
+      requestAnimationFrame(() => {
+        resolve();
+      })
     );
   });
 }

@@ -60,9 +60,12 @@ function useMoreBelow<T extends HTMLElement>(deps: unknown) {
   const [more, setMore] = useState(false);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    const read = () =>
+    if (!el) {
+      return;
+    }
+    const read = () => {
       setMore(el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    };
     read();
     el.addEventListener("scroll", read, { passive: true });
     const observer =
@@ -172,7 +175,9 @@ export function Sidebar(props: SidebarProps) {
                 key={project.id}
                 type="button"
                 className={`ib-proj${n === 0 ? " ib-proj-quiet" : ""}${on ? " ib-on" : ""}`}
-                onClick={pick(() => props.onProject(project.id))}
+                onClick={pick(() => {
+                  props.onProject(project.id);
+                })}
                 aria-current={on ? "page" : undefined}
                 title={project.root}
               >
@@ -198,7 +203,11 @@ export function Sidebar(props: SidebarProps) {
           restarting={props.restarting}
           updated={props.updated}
           onPress={pick(props.onUpdate)}
-          onWhatsNew={(version) => pick(() => props.onWhatsNew(version))()}
+          onWhatsNew={(version) => {
+            pick(() => {
+              props.onWhatsNew(version);
+            })();
+          }}
         />
         <CopyConnectPrompt mcpCommand={props.mcpCommand ?? null} />
         {/* Two controls side by side, never one inside the other: the row opens Settings, the icon flips light and dark. */}
@@ -247,23 +256,31 @@ function CopyConnectPrompt({
   const attempt = useRef(0);
   useEffect(
     () => () => {
-      if (timer.current) clearTimeout(timer.current);
+      if (timer.current) {
+        clearTimeout(timer.current);
+      }
     },
     []
   );
   const copy = async () => {
     const mine = ++attempt.current;
     const ok = await copyTextToClipboard(connectPrompt(mcpCommand));
-    if (mine !== attempt.current) return;
-    if (timer.current) clearTimeout(timer.current);
+    if (mine !== attempt.current) {
+      return;
+    }
+    if (timer.current) {
+      clearTimeout(timer.current);
+    }
     setState(ok ? "copied" : "failed");
     // The same words twice in a row are not read again: a trailing no-break space makes each one new.
     const words = ok
       ? CONNECT_COPIED_ANNOUNCEMENT
       : CONNECT_COPY_FAILED_ANNOUNCEMENT;
-    setAnnouncement((last) => (last === words ? `${words}\u00a0` : words));
+    setAnnouncement((last) => (last === words ? `${words}\u00A0` : words));
     timer.current = setTimeout(
-      () => setState("idle"),
+      () => {
+        setState("idle");
+      },
       ok ? CONNECT_COPIED_MS : CONNECT_COPY_FAILED_MS
     );
   };

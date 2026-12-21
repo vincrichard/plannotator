@@ -57,7 +57,9 @@ export const LookAndFeelAnnouncementDialog: React.FC<
   }, [onDismiss]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
 
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement
@@ -71,14 +73,18 @@ export const LookAndFeelAnnouncementDialog: React.FC<
         onDismissRef.current();
         return;
       }
-      if (event.key !== "Tab") return;
+      if (event.key !== "Tab") {
+        return;
+      }
 
-      const focusable = Array.from(
-        dialogRef.current?.querySelectorAll<HTMLElement>(
+      const focusable = [
+        ...(dialogRef.current?.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-        ) ?? []
-      );
-      if (focusable.length === 0) return;
+        ) ?? []),
+      ];
+      if (focusable.length === 0) {
+        return;
+      }
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -99,7 +105,9 @@ export const LookAndFeelAnnouncementDialog: React.FC<
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return createPortal(
     <div
@@ -150,7 +158,9 @@ export const LookAndFeelAnnouncementDialog: React.FC<
                 <button
                   key={option.key}
                   type="button"
-                  onClick={() => onToggleGrid(option.value)}
+                  onClick={() => {
+                    onToggleGrid(option.value);
+                  }}
                   aria-pressed={selected}
                   className={`plan-look-choice-option focus-visible:ring-primary focus-visible:ring-offset-card active:bg-muted/35 min-h-11 min-w-0 rounded-xl border p-2 text-left transition-[background-color,border-color,box-shadow] outline-none focus-visible:ring-2 focus-visible:ring-offset-2 motion-reduce:transition-none sm:p-3 ${
                     selected

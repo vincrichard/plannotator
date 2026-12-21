@@ -94,8 +94,12 @@ async function waitFor<T>(
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error("timed out");
+    if (value) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error("timed out");
+    }
     await Bun.sleep(25);
   }
 }
@@ -120,7 +124,7 @@ function start(args: string[], launch: string) {
   );
   const base = async () => {
     const line = await waitFor(() =>
-      existsSync(ready) ? readFileSync(ready, "utf8").split("\n")[0] : null
+      existsSync(ready) ? readFileSync(ready, "utf-8").split("\n")[0] : null
     );
     return `http://localhost:${(JSON.parse(line) as { port: number }).port}`;
   };
@@ -172,7 +176,7 @@ describe("annotate with several file paths", () => {
       "Tighten the intro."
     );
 
-    const record = JSON.parse(readFileSync(resultPath, "utf8"));
+    const record = JSON.parse(readFileSync(resultPath, "utf-8"));
     expect(record.decision).toBe("annotated");
     expect(record.annotationCount).toBe(2);
     expect(record.documents).toEqual([

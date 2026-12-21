@@ -28,7 +28,9 @@ describe("validateGuideOutput", () => {
       guideJson([{ title: "", overview: "", diffs: [{ file: "src/a.ts" }] }])
     );
     const result = validateGuideOutput(raw, FILES);
-    if ("error" in result) throw new Error(result.error);
+    if ("error" in result) {
+      throw new Error(result.error);
+    }
     expect(result.guide.sections[0].title).toBe("Untitled section");
     expect(result.guide.sections[0].diffs).toEqual([{ file: "src/a.ts" }]);
   });
@@ -45,7 +47,9 @@ describe("validateGuideOutput", () => {
       ])
     );
     const result = validateGuideOutput(raw, FILES);
-    if ("error" in result) throw new Error(result.error);
+    if ("error" in result) {
+      throw new Error(result.error);
+    }
     expect(result.guide.sections[0].diffs).toEqual([{ file: "src/a.ts" }]);
     expect(result.guide.sections[1].diffs).toEqual([{ file: "src/b.ts" }]);
   });
@@ -80,7 +84,9 @@ describe("validateGuideOutput", () => {
       ])
     );
     const result = validateGuideOutput(raw, FILES);
-    if (!("error" in result)) throw new Error("expected a validation error");
+    if (!("error" in result)) {
+      throw new Error("expected a validation error");
+    }
     expect(result.error).toContain("4 file(s) outside the changeset");
     expect(result.error).toContain("other/one.ts");
     expect(result.error).toContain("Commits panel");
@@ -90,8 +96,9 @@ describe("validateGuideOutput", () => {
 
   it("keeps the generic message for genuinely structural emptiness (no outside-changeset drops)", () => {
     const noSections = validateGuideOutput(JSON.parse(guideJson([])), FILES);
-    if (!("error" in noSections))
+    if (!("error" in noSections)) {
       throw new Error("expected a validation error");
+    }
     expect(noSections.error).toBe(GUIDE_NO_SECTIONS_ERROR);
 
     // A zero-diff section with a blank overview dies structurally, not
@@ -100,8 +107,9 @@ describe("validateGuideOutput", () => {
       JSON.parse(guideJson([{ title: "S", overview: "", diffs: [] }])),
       FILES
     );
-    if (!("error" in blankOverview))
+    if (!("error" in blankOverview)) {
       throw new Error("expected a validation error");
+    }
     expect(blankOverview.error).toBe(GUIDE_NO_SECTIONS_ERROR);
   });
 
@@ -118,7 +126,9 @@ describe("validateGuideOutput", () => {
       ])
     );
     const result = validateGuideOutput(raw, FILES);
-    if ("error" in result) throw new Error(result.error);
+    if ("error" in result) {
+      throw new Error(result.error);
+    }
     expect(result.guide.sections.map((s) => s.title)).toEqual([
       "Context",
       "Real",
@@ -136,7 +146,9 @@ describe("validateGuideOutput", () => {
       )
     );
     const result = validateGuideOutput(raw, FILES);
-    if ("error" in result) throw new Error(result.error);
+    if ("error" in result) {
+      throw new Error(result.error);
+    }
     expect(result.guide.unplacedFiles?.sort()).toEqual([
       "src/b.ts",
       "src/c.ts",
@@ -158,7 +170,9 @@ describe("validateGuideOutput", () => {
       ])
     );
     const result = validateGuideOutput(raw, FILES);
-    if ("error" in result) throw new Error(result.error);
+    if ("error" in result) {
+      throw new Error(result.error);
+    }
     expect(result.guide.sections[0].diffs).toEqual([
       { file: "src/a.ts", summary: "Adds the thing." },
       { file: "src/b.ts" },
@@ -173,7 +187,9 @@ describe("validateGuideOutput", () => {
     raw.title = 42;
     raw.intent = { nested: true };
     const result = validateGuideOutput(raw, FILES);
-    if ("error" in result) throw new Error(result.error);
+    if ("error" in result) {
+      throw new Error(result.error);
+    }
     expect(result.guide.title).toBe("Guided review");
     expect(result.guide.intent).toBe("");
   });

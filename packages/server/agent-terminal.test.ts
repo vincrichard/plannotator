@@ -18,7 +18,9 @@ describe("bun agent terminal bridge", () => {
   test("node sidecar rebuilds spawn options from the server-owned launch plan", async () => {
     const nodePath = Bun.which("node");
     expect(nodePath).toBeTruthy();
-    if (!nodePath) return;
+    if (!nodePath) {
+      return;
+    }
 
     const tmp = mkdtempSync(join(tmpdir(), "plannotator-agent-sidecar-"));
     const normalizedPath = join(tmp, "normalized.json");
@@ -107,9 +109,9 @@ export function createNodePtyWebSocketServer(options) {
     });
 
     try {
-      await readFirstLine(proc.stdout, 5_000);
+      await readFirstLine(proc.stdout, 5000);
       await waitForFile(normalizedPath);
-      expect(JSON.parse(readFileSync(normalizedPath, "utf8"))).toEqual({
+      expect(JSON.parse(readFileSync(normalizedPath, "utf-8"))).toEqual({
         agent: "claude",
         command: "claude",
         cwd: "/server/cwd",
@@ -187,11 +189,16 @@ export function createNodePtyWebSocketServer(options) {
       );
       bridge.dispose();
     } finally {
-      if (previousRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-      else process.env.PLANNOTATOR_REMOTE = previousRemote;
-      if (previousAgentRemote === undefined)
+      if (previousRemote === undefined) {
+        delete process.env.PLANNOTATOR_REMOTE;
+      } else {
+        process.env.PLANNOTATOR_REMOTE = previousRemote;
+      }
+      if (previousAgentRemote === undefined) {
         delete process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE;
-      else process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE = previousAgentRemote;
+      } else {
+        process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE = previousAgentRemote;
+      }
     }
   });
 
@@ -219,19 +226,26 @@ export function createNodePtyWebSocketServer(options) {
         bridge.dispose();
       }
     } finally {
-      if (previousRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-      else process.env.PLANNOTATOR_REMOTE = previousRemote;
-      if (previousAgentRemote === undefined)
+      if (previousRemote === undefined) {
+        delete process.env.PLANNOTATOR_REMOTE;
+      } else {
+        process.env.PLANNOTATOR_REMOTE = previousRemote;
+      }
+      if (previousAgentRemote === undefined) {
         delete process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE;
-      else process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE = previousAgentRemote;
+      } else {
+        process.env.PLANNOTATOR_AGENT_TERMINAL_REMOTE = previousAgentRemote;
+      }
     }
   });
 });
 
 async function waitForFile(path: string): Promise<void> {
   const started = Date.now();
-  while (Date.now() - started < 5_000) {
-    if (existsSync(path)) return;
+  while (Date.now() - started < 5000) {
+    if (existsSync(path)) {
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   throw new Error(`Timed out waiting for ${path}`);
@@ -241,7 +255,9 @@ async function readFirstLine(
   stream: ReadableStream<Uint8Array> | null,
   timeoutMs: number
 ): Promise<string> {
-  if (!stream) throw new Error("Missing stream");
+  if (!stream) {
+    throw new Error("Missing stream");
+  }
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   const timeout = setTimeout(() => {
@@ -251,10 +267,14 @@ async function readFirstLine(
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       text += decoder.decode(value, { stream: true });
       const newline = text.indexOf("\n");
-      if (newline !== -1) return text.slice(0, newline).trim();
+      if (newline !== -1) {
+        return text.slice(0, newline).trim();
+      }
     }
   } finally {
     clearTimeout(timeout);

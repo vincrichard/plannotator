@@ -21,8 +21,11 @@ function rowsById(
   sections: readonly InboxListSection[]
 ): Map<string, InboxListRow> {
   const out = new Map<string, InboxListRow>();
-  for (const section of sections)
-    for (const row of section.threads) out.set(row.thread_id, row);
+  for (const section of sections) {
+    for (const row of section.threads) {
+      out.set(row.thread_id, row);
+    }
+  }
   return out;
 }
 
@@ -34,7 +37,9 @@ function rowsById(
  * and a note written after an agent message must not hide that message.
  */
 function lastAgentAt(row: InboxListRow): string | null {
-  if (row.last_agent_at !== undefined) return row.last_agent_at;
+  if (row.last_agent_at !== undefined) {
+    return row.last_agent_at;
+  }
   return row.last_author === "agent" ? row.last_at : null;
 }
 
@@ -61,12 +66,15 @@ function hasNewAgentActivity(
   // The person's own reply came after the agent's last message (`sent` reads
   // past the notes): whatever the agent wrote before it, they answered, on
   // screen or not. Without notes this is the old `last_author === 'agent'` rule.
-  if (at === null || (row.sent ?? null) !== null) return false;
-  if (old === undefined)
+  if (at === null || (row.sent ?? null) !== null) {
+    return false;
+  }
+  if (old === undefined) {
     return !(openedHere?.has(row.thread_id) && row.unseen === 0);
+  }
   // An older row on screen without the field: compare with its last_at, as before.
   const before =
-    old.last_agent_at !== undefined ? (old.last_agent_at ?? "") : old.last_at;
+    old.last_agent_at === undefined ? old.last_at : (old.last_agent_at ?? "");
   return at > before;
 }
 
@@ -89,8 +97,12 @@ function isOpenRow(
   row: InboxListRow,
   open: OpenThread | null | undefined
 ): boolean {
-  if (!open || row.thread_id !== open.threadId) return false;
-  if (open.asOf === undefined) return true;
+  if (!open || row.thread_id !== open.threadId) {
+    return false;
+  }
+  if (open.asOf === undefined) {
+    return true;
+  }
   return open.asOf !== null && !hasNewAgentActivity(open.asOf, row);
 }
 
@@ -116,13 +128,18 @@ export function heldNotice(
   for (const row of rowsById(latest).values()) {
     // The thread the person has open (or just closed, until the list settles)
     // is never news here: its own row and its pill say what arrived there.
-    if (isOpenRow(row, open)) continue;
-    if (!hasNewAgentActivity(before.get(row.thread_id), row, openedHere))
+    if (isOpenRow(row, open)) {
       continue;
+    }
+    if (!hasNewAgentActivity(before.get(row.thread_id), row, openedHere)) {
+      continue;
+    }
     count += 1;
     projects.set(row.project.id, row.project.name);
   }
-  if (count === 0) return { count, text: null };
+  if (count === 0) {
+    return { count, text: null };
+  }
   return {
     count,
     text:
@@ -192,8 +209,11 @@ export function settleOwn(
   const buckets = new Map<string, InboxListRow[]>();
   const put = (sectionId: string, row: InboxListRow) => {
     const bucket = buckets.get(sectionId);
-    if (bucket) bucket.push(row);
-    else buckets.set(sectionId, [row]);
+    if (bucket) {
+      bucket.push(row);
+    } else {
+      buckets.set(sectionId, [row]);
+    }
   };
   for (const section of latest) {
     for (const row of section.threads) {
@@ -201,8 +221,9 @@ export function settleOwn(
       // The thread just closed settles where its state puts it, an agent
       // message that arrived while it was open included: seen, by its state
       // (often Quiet); not yet seen, back as unread (New, or Waiting when it asks).
-      if (isOpenRow(row, open) || !hasNewAgentActivity(old, row, openedHere))
+      if (isOpenRow(row, open) || !hasNewAgentActivity(old, row, openedHere)) {
         put(section.id, row);
+      }
       // Archived by the person while it was open (markHeldRowArchived), and an agent wrote in it after
       // the close (an agent message before the close made it the open row, settled above by its state:
       // back unread when not seen): the archive settles (the row leaves) and that message waits behind
@@ -211,10 +232,13 @@ export function settleOwn(
         old &&
         (old.resolved_at ?? null) !== null &&
         old.back_from_archive !== true
-      )
+      ) {
         continue;
+      }
       // Held: the state on screen, in the section that state sits in.
-      else if (old) put(known.has(old.section) ? old.section : section.id, old);
+      else if (old) {
+        put(known.has(old.section) ? old.section : section.id, old);
+      }
     }
   }
   return latest.map((section) => ({
@@ -238,12 +262,16 @@ export function settleThread(
   threadId: string
 ): InboxListSection[] {
   const next = rowsById(latest).get(threadId);
-  if (!next) return shown.map((section) => ({ ...section }));
+  if (!next) {
+    return shown.map((section) => ({ ...section }));
+  }
   return shown.map((section) => {
     const threads = section.threads.filter((row) => row.thread_id !== threadId);
-    if (section.id !== next.section) return { ...section, threads };
+    if (section.id !== next.section) {
+      return { ...section, threads };
+    }
     const at = threads.findIndex((row) => newestFirst(next, row) < 0);
-    threads.splice(at < 0 ? threads.length : at, 0, next);
+    threads.splice(at === -1 ? threads.length : at, 0, next);
     return { ...section, threads };
   });
 }
@@ -280,7 +308,9 @@ export function filterSections(
   sections: readonly InboxListSection[],
   projectId: string | null
 ): InboxListSection[] {
-  if (!projectId) return sections.map((s) => ({ ...s }));
+  if (!projectId) {
+    return sections.map((s) => ({ ...s }));
+  }
   return sections.map((s) => ({
     ...s,
     threads: s.threads.filter((row) => row.project.id === projectId),
@@ -298,10 +328,14 @@ export function waitingCount(
       section.id !== "stopped" &&
       section.id !== "holding" &&
       section.id !== "waiting"
-    )
+    ) {
       continue;
-    for (const row of section.threads)
-      if (!projectId || row.project.id === projectId) n += 1;
+    }
+    for (const row of section.threads) {
+      if (!projectId || row.project.id === projectId) {
+        n += 1;
+      }
+    }
   }
   return n;
 }

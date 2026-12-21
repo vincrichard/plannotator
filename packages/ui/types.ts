@@ -90,11 +90,11 @@ export interface Annotation {
   quickLabelTip?: string; // optional instruction tip from the label definition
   diffContext?: "added" | "removed" | "modified"; // set when annotation created in plan diff view
   artifact?: ArtifactAnnotationMeta; // code-review artifact viewer anchor + source context
-  mathTargets?: Array<{
+  mathTargets?: {
     blockId: string;
     tex: string;
     displayMode: boolean;
-  }>; // math elements covered by a mixed text+formula selection
+  }[]; // math elements covered by a mixed text+formula selection
   prUrl?: string; // code-review PR mode: the PR this note belongs to, so it isn't shown/exported against another PR after an in-place switch
   pageUrl?: string; // set only by live app annotate sessions: the page (pathname + search) the annotation was made on; restore filters to the current page and export groups by page
   inReplyTo?: string; // id of the annotation this one replies to; a reply inherits its parent's anchor, renders indented under it in the panel, and exports grouped under it. Additive: annotations without it render and export exactly as before.
@@ -171,7 +171,7 @@ export interface HtmlElementContext {
   /** Accessible name: aria-label, aria-labelledby, alt, title, <label for>, own short text. */
   name?: string;
   /** Allowlisted attributes in a fixed order (href/src scrubbed of query and fragment). */
-  attrs?: Array<[string, string]>;
+  attrs?: [string, string][];
   /** Rendered text (innerText), whitespace-collapsed, word-boundary truncated. */
   text?: string;
   /** Collapsed HTML skeleton: opening tag with allowlisted attributes, then children as bare tags. */

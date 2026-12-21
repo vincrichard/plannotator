@@ -17,8 +17,8 @@ import {
   legacyResult,
   PLAN_APPROVAL_NEXT_STEP,
   parseHostResult,
-  type HostResultRecord,
 } from "./delivery";
+import type { HostResultRecord } from "./delivery";
 import { splitShellWords } from "./shell-words";
 
 const CONTEXT = { subject: "notes.md", overflowPath: "/data/x/feedback.md" };
@@ -145,7 +145,9 @@ describe("deliveryFor", () => {
     const big = "x".repeat(13 * 1024);
     const delivery = deliveryFor(record({ message: big }), CONTEXT);
     expect(delivery.action).toBe("submit");
-    if (delivery.action !== "submit") return;
+    if (delivery.action !== "submit") {
+      return;
+    }
     expect(delivery.overflow?.text.trimEnd()).toBe(big);
     expect(delivery.text).toContain(CONTEXT.overflowPath);
     expect(delivery.text.length).toBeLessThan(1000);
@@ -231,7 +233,7 @@ describe("legacyResult (a CLI that predates the host result file)", () => {
     // Only an annotate sentence: a review's stdout never carries it.
     expect(
       deliveryFor(
-        legacyResult("review", LEGACY_ANNOTATE_NO_FEEDBACK_TEXTS[0]!),
+        legacyResult("review", LEGACY_ANNOTATE_NO_FEEDBACK_TEXTS[0]),
         CONTEXT
       ).action
     ).toBe("submit");

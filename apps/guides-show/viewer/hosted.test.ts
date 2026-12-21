@@ -21,8 +21,8 @@ import {
   loadHostedEncryptedSnapshot,
   readShareKey,
   readViewerAssetsFromDocument,
-  type ViewerDocumentLike,
 } from "./hosted";
+import type { ViewerDocumentLike } from "./hosted";
 
 const PAYLOAD_URL = "https://guides.example/api/g/abc";
 
@@ -55,7 +55,9 @@ describe("loadHostedEncryptedSnapshot", () => {
       fakeFetch(ciphertext)
     );
     expect(result.kind).toBe("ok");
-    if (result.kind === "ok") expect(result.snapshot).toEqual(FIXTURE_V1_PR);
+    if (result.kind === "ok") {
+      expect(result.snapshot).toEqual(FIXTURE_V1_PR);
+    }
   });
 
   test("a link without its fragment is missing-key and never fetches", async () => {
@@ -108,8 +110,9 @@ describe("loadHostedEncryptedSnapshot", () => {
       fakeFetch(ciphertext)
     );
     expect(result.kind).toBe("invalid");
-    if (result.kind === "invalid")
+    if (result.kind === "invalid") {
       expect(result.path.length).toBeGreaterThan(0);
+    }
   });
 });
 
@@ -189,7 +192,9 @@ describe("readViewerAssetsFromDocument + buildPortableGuideFile", () => {
       getElementById: () => (embedded ? { textContent: embedded[1] } : null),
     });
     expect(parsed?.ok).toBe(true);
-    if (parsed?.ok) expect(parsed.value).toEqual(FIXTURE_V1_PR);
+    if (parsed?.ok) {
+      expect(parsed.value).toEqual(FIXTURE_V1_PR);
+    }
   });
 
   test("refuses a viewer base createGuideHtml would not accept (plain http off localhost)", () => {

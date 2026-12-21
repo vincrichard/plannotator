@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useCallback, useRef } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useCallback, useRef, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 // The page has ONE selection. The vim hook resets it when vim is off, on every
 // mount and every `contentVersion` change; a host (Workspaces) lost selections
@@ -21,12 +21,16 @@ interface HarnessProps {
 }
 
 function Harness({ enabled, contentVersion, onArticleAttach }: HarnessProps) {
-  if (!hookModule) throw new Error("DOM test environment is not registered");
+  if (!hookModule) {
+    throw new Error("DOM test environment is not registered");
+  }
   const articleRef = useRef<HTMLElement | null>(null);
   const attach = useCallback(
     (el: HTMLElement | null) => {
       articleRef.current = el;
-      if (el) onArticleAttach?.(el);
+      if (el) {
+        onArticleAttach?.(el);
+      }
     },
     [onArticleAttach]
   );
@@ -65,10 +69,13 @@ function mount(props: HarnessProps): {
   render: (next: HarnessProps) => void;
 } {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const root = createRoot(host);
-  const render = (next: HarnessProps) =>
-    act(() => root.render(<Harness {...next} />));
+  const render = (next: HarnessProps) => {
+    act(() => {
+      root.render(<Harness {...next} />);
+    });
+  };
   render(props);
   return { root, render };
 }
@@ -84,7 +91,7 @@ describe.if(hasDom)("useVimSelection selection reset scope", () => {
   test("a selection outside the viewer survives mount and content changes with vim off", () => {
     const outside = document.createElement("p");
     outside.textContent = "Another panel";
-    document.body.appendChild(outside);
+    document.body.append(outside);
     selectContents(outside);
     expect(selectedText()).toBe("Another panel");
 
@@ -94,11 +101,15 @@ describe.if(hasDom)("useVimSelection selection reset scope", () => {
     render({ enabled: false, contentVersion: 2 });
     expect(selectedText()).toBe("Another panel");
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 
   test("a selection inside the viewer is still cleared on mount and on content changes", () => {
-    const selectInside = (article: HTMLElement) => selectContents(article);
+    const selectInside = (article: HTMLElement) => {
+      selectContents(article);
+    };
     const { root, render } = mount({
       enabled: false,
       contentVersion: 1,
@@ -108,7 +119,9 @@ describe.if(hasDom)("useVimSelection selection reset scope", () => {
     expect(selectedText()).toBe("");
 
     const article = document.querySelector("article");
-    if (!article) throw new Error("harness did not render");
+    if (!article) {
+      throw new Error("harness did not render");
+    }
     selectContents(article);
     expect(selectedText()).toBe("Inside the viewer");
 
@@ -119,6 +132,8 @@ describe.if(hasDom)("useVimSelection selection reset scope", () => {
     });
     expect(selectedText()).toBe("");
 
-    act(() => root.unmount());
+    act(() => {
+      root.unmount();
+    });
   });
 });

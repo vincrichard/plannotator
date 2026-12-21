@@ -26,21 +26,16 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import type { InboxQuestion } from "@plannotator/core/inbox-types";
-import {
-  questionKey,
-  type QuestionAnswer,
-} from "@plannotator/core/question-block";
+import { questionKey } from "@plannotator/core/question-block";
+import type { QuestionAnswer } from "@plannotator/core/question-block";
 import { INBOX_SERVER_SESSION_MISMATCH_ERROR } from "@plannotator/core/server-session";
 import {
   inboxStatus,
   readInboxRegistry,
 } from "@plannotator/shared/inbox/registry";
 
-import {
-  INBOX_FORBIDDEN_PORT,
-  startInboxServer,
-  type InboxServer,
-} from "./inbox";
+import { INBOX_FORBIDDEN_PORT, startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 import { INBOX_MCP_INSTRUCTIONS, INBOX_MCP_TOOLS } from "./inbox-mcp";
 
 const roots: string[] = [];
@@ -48,10 +43,15 @@ const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 function tempRoot(): string {
@@ -106,14 +106,14 @@ function raw(
   return new Promise((resolve, reject) => {
     const socket = connect(port, "127.0.0.1");
     let data = "";
-    socket.on("data", (chunk) => (data += chunk.toString("utf8")));
+    socket.on("data", (chunk) => (data += chunk.toString("utf-8")));
     socket.on("error", reject);
-    socket.on("end", () =>
+    socket.on("end", () => {
       resolve({
         status: Number(/^HTTP\/1\.1 (\d{3})/.exec(data)?.[1] ?? 0),
         text: data,
-      })
-    );
+      });
+    });
     const headers = [
       ...lines,
       `Content-Length: ${Buffer.byteLength(body)}`,
@@ -131,7 +131,7 @@ async function post(
   body: unknown,
   headers: Record<string, string> = {}
 ): Promise<Response> {
-  return fetch(`http://127.0.0.1:${server.port}${path}`, {
+  return await fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
@@ -160,8 +160,9 @@ const QUESTION_MESSAGE = [
 
 function structured<T = Record<string, unknown>>(result: unknown): T {
   const value = (result as { structuredContent?: unknown }).structuredContent;
-  if (!value)
+  if (!value) {
     throw new Error(`no structuredContent: ${JSON.stringify(result)}`);
+  }
   return value as T;
 }
 
@@ -193,10 +194,16 @@ describe("startup, registry and health", () => {
       process.env.PLANNOTATOR_PORT = String(INBOX_FORBIDDEN_PORT);
       server = await start(dataDir);
     } finally {
-      if (saved.remote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-      else process.env.PLANNOTATOR_REMOTE = saved.remote;
-      if (saved.port === undefined) delete process.env.PLANNOTATOR_PORT;
-      else process.env.PLANNOTATOR_PORT = saved.port;
+      if (saved.remote === undefined) {
+        delete process.env.PLANNOTATOR_REMOTE;
+      } else {
+        process.env.PLANNOTATOR_REMOTE = saved.remote;
+      }
+      if (saved.port === undefined) {
+        delete process.env.PLANNOTATOR_PORT;
+      } else {
+        process.env.PLANNOTATOR_PORT = saved.port;
+      }
     }
     expect(server.port).not.toBe(INBOX_FORBIDDEN_PORT);
 
@@ -235,7 +242,9 @@ describe("startup, registry and health", () => {
           socket.destroy();
           resolve(true);
         });
-        socket.on("error", () => resolve(false));
+        socket.on("error", () => {
+          resolve(false);
+        });
       });
       expect(reached).toBe(false);
     }
@@ -328,7 +337,7 @@ describe("startup, registry and health", () => {
   test("when the last port is taken by something else, it falls back to a random port and says so once", async () => {
     const dataDir = join(tempRoot(), "data");
     const first = await start(dataDir);
-    const port = first.port;
+    const { port } = first;
     first.stop();
     servers.splice(servers.indexOf(first), 1);
     const squatter = Bun.serve({
@@ -371,11 +380,13 @@ describe("startup, registry and health", () => {
     // freshly written executable on its first exec (about 90 ms here, far
     // more when the machine is busy), so the probe can start after 300 ms.
     const started = Date.now() + 5000;
-    while (Date.now() < started && !existsSync(runs)) await Bun.sleep(10);
+    while (Date.now() < started && !existsSync(runs)) {
+      await Bun.sleep(10);
+    }
     await Bun.sleep(300);
     expect((await health()).update).toBeNull();
     // Several ticks went by: an unchanged binary was run once, not every tick.
-    expect(readFileSync(runs, "utf8").trim().split("\n")).toHaveLength(1);
+    expect(readFileSync(runs, "utf-8").trim().split("\n")).toHaveLength(1);
 
     // install.sh renames a new binary over the running one.
     const next = join(root, "plannotator.new");
@@ -917,14 +928,14 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       arguments: { body: "hi", project_path: "relative/path" },
     });
     expect(result.isError).toBe(true);
-    expect((result.content as { text: string }[])[0]!.text).toMatch(
+    expect((result.content as { text: string }[])[0].text).toMatch(
       /^validation_error: project_path/
     );
     const missing = await client.callTool({
       name: "read_thread",
       arguments: { thread_id: "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV" },
     });
-    expect((missing.content as { text: string }[])[0]!.text).toMatch(
+    expect((missing.content as { text: string }[])[0].text).toMatch(
       /^thread_not_found: /
     );
   });
@@ -963,13 +974,17 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
       const deadline = Date.now() + 5000;
       while (!until() && Date.now() < deadline) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done) {
+          break;
+        }
         text += decoder.decode(value, { stream: true });
         let split: number;
         while ((split = text.indexOf("\n\n")) !== -1) {
           const block = text.slice(0, split);
           text = text.slice(split + 2);
-          if (!block.includes("event: record")) continue;
+          if (!block.includes("event: record")) {
+            continue;
+          }
           seen.push(
             JSON.parse(
               block
@@ -1068,7 +1083,7 @@ describe("the window's routes: settings, restart, favicon", () => {
         dataDir,
         "inbox",
         "projects",
-        readdirSync(join(dataDir, "inbox", "projects"))[0]!
+        readdirSync(join(dataDir, "inbox", "projects"))[0]
       );
       const onDisk = [
         "project.json",
@@ -1081,10 +1096,14 @@ describe("the window's routes: settings, restart, favicon", () => {
         onDisk - statSync(join(folder, "project.json")).size
       );
     } finally {
-      if (previous === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = previous;
-      if (previousEnv !== undefined)
+      if (previous === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = previous;
+      }
+      if (previousEnv !== undefined) {
         process.env.PLANNOTATOR_INBOX_TOOL = previousEnv;
+      }
     }
   });
 
@@ -1131,11 +1150,15 @@ describe("the window's routes: settings, restart, favicon", () => {
       });
       // Each host keeps its own choice; an unset host keeps its default.
       expect(
-        JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8")).inboxTool
+        JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8"))
+          .inboxTool
       ).toEqual({ pi: true, "claude-code": false });
     } finally {
-      if (previous === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = previous;
+      if (previous === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = previous;
+      }
     }
   });
 
@@ -1187,7 +1210,7 @@ describe("the window's routes: settings, restart, favicon", () => {
         allowed_origin: origin,
       });
       expect(
-        JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"))
+        JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8"))
           .inboxNotifications
       ).toEqual({
         dismissed: true,
@@ -1195,8 +1218,11 @@ describe("the window's routes: settings, restart, favicon", () => {
         allowedOrigin: origin,
       });
     } finally {
-      if (previous === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = previous;
+      if (previous === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = previous;
+      }
     }
   });
 
@@ -1263,11 +1289,14 @@ describe("the window's routes: settings, restart, favicon", () => {
         dark: "tokyo-night",
       });
       expect(
-        JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8")).theme
+        JSON.parse(readFileSync(join(dataDir, "config.json"), "utf-8")).theme
       ).toEqual({ mode: "light", light: "adwaita", dark: "tokyo-night" });
     } finally {
-      if (previous === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = previous;
+      if (previous === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = previous;
+      }
     }
   });
 
@@ -1309,8 +1338,11 @@ describe("the window's routes: settings, restart, favicon", () => {
         (await fetch(`http://127.0.0.1:${server.port}/api/inbox/health`)).status
       ).toBe(200);
     } finally {
-      if (previous === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = previous;
+      if (previous === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = previous;
+      }
     }
   });
 
@@ -1365,8 +1397,11 @@ describe("the window's routes: settings, restart, favicon", () => {
       expect(icon.status).toBe(200);
       expect(icon.headers.get("content-type")).toMatch(/^image\//);
     } finally {
-      if (previous === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-      else process.env.PLANNOTATOR_DATA_DIR = previous;
+      if (previous === undefined) {
+        delete process.env.PLANNOTATOR_DATA_DIR;
+      } else {
+        process.env.PLANNOTATOR_DATA_DIR = previous;
+      }
     }
   });
 });

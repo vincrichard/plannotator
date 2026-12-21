@@ -1,17 +1,12 @@
-import {
-  pickedCompletion,
-  startCompletion,
-  type Completion,
-  type CompletionSource,
-} from "@codemirror/autocomplete";
+import { pickedCompletion, startCompletion } from "@codemirror/autocomplete";
+import type { Completion, CompletionSource } from "@codemirror/autocomplete";
 import {
   EditorState,
   MapMode,
   StateEffect,
   StateField,
-  type Extension,
-  type StateEffectType,
 } from "@codemirror/state";
+import type { Extension, StateEffectType } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { SlashCommandItem } from "@plannotator/atomic-editor";
 import { planEmbedInsert } from "@plannotator/core/embed-insert";
@@ -61,11 +56,11 @@ type IconCompletion = Completion & {
   readonly slashCommandIcon?: string;
 };
 
-type UploadAnchor = {
+interface UploadAnchor {
   readonly from: number;
   readonly to: number;
   readonly text: string;
-};
+}
 
 type UploadState =
   | { readonly _tag: "idle" }
@@ -153,7 +148,9 @@ export function embedPicker(config: EmbedPickerConfig): Extension {
       }
 
       for (const effect of transaction.effects) {
-        if (!effect.is(uploadStateEffect)) continue;
+        if (!effect.is(uploadStateEffect)) {
+          continue;
+        }
         next =
           effect.value._tag === "start"
             ? { _tag: "uploading", anchor: effect.value.anchor }
@@ -181,12 +178,16 @@ function createEmbedPickerSource(
 ): CompletionSource {
   return (context) => {
     const match = context.matchBefore(/\/embed +[^\n]*$/);
-    if (match === null) return null;
+    if (match === null) {
+      return null;
+    }
 
     // Like the package slash source, the trigger must open its line. An embed
     // is a block insertion and belongs in its own paragraph.
     const line = context.state.doc.lineAt(match.from);
-    if (!/^\s*$/.test(line.text.slice(0, match.from - line.from))) return null;
+    if (!/^\s*$/.test(line.text.slice(0, match.from - line.from))) {
+      return null;
+    }
 
     const query = match.text.replace(/^\/embed +/, "");
     const targets = config
@@ -238,7 +239,7 @@ function createEmbedPickerSource(
       }
     }
 
-    const uploadTarget = config.uploadTarget;
+    const { uploadTarget } = config;
     if (uploadTarget !== undefined) {
       const uploadState = context.state.field(uploadStateField);
       options.push(
@@ -285,7 +286,9 @@ function filterTargets(
   query: string
 ): readonly EmbedTarget[] {
   const needle = query.trim().toLowerCase();
-  if (needle === "") return targets;
+  if (needle === "") {
+    return targets;
+  }
   return targets.filter((target) => {
     const title = (target.title ?? "").toLowerCase();
     return title.includes(needle) || target.path.toLowerCase().includes(needle);
@@ -326,7 +329,9 @@ function startUpload(
   uploadStateEffect: UploadStateEffectType
 ): void {
   const uploadState = view.state.field(uploadStateField, false);
-  if (uploadState?._tag === "uploading") return;
+  if (uploadState?._tag === "uploading") {
+    return;
+  }
 
   const anchor: UploadAnchor = {
     from,
@@ -364,9 +369,11 @@ function finishUpload(
   uploadStateEffect: UploadStateEffectType
 ): void {
   const uploadState = view.state.field(uploadStateField, false);
-  if (uploadState?._tag !== "uploading") return;
+  if (uploadState?._tag !== "uploading") {
+    return;
+  }
 
-  const anchor = uploadState.anchor;
+  const { anchor } = uploadState;
   if (target === null || anchor === null || !isLiveAnchor(view, anchor)) {
     clearUpload(view, uploadStateField, uploadStateEffect);
     return;
@@ -389,10 +396,12 @@ function finishUpload(
 }
 
 function isLiveAnchor(view: EditorView, anchor: UploadAnchor): boolean {
-  if (anchor.from > anchor.to || anchor.to > view.state.doc.length)
+  if (anchor.from > anchor.to || anchor.to > view.state.doc.length) {
     return false;
-  if (view.state.doc.sliceString(anchor.from, anchor.to) !== anchor.text)
+  }
+  if (view.state.doc.sliceString(anchor.from, anchor.to) !== anchor.text) {
     return false;
+  }
   const line = view.state.doc.lineAt(anchor.from);
   return /^\s*$/.test(line.text.slice(0, anchor.from - line.from));
 }
@@ -403,6 +412,8 @@ function clearUpload(
   uploadStateEffect: UploadStateEffectType
 ): void {
   const uploadState = view.state.field(uploadStateField, false);
-  if (uploadState?._tag !== "uploading") return;
+  if (uploadState?._tag !== "uploading") {
+    return;
+  }
   view.dispatch({ effects: uploadStateEffect.of({ _tag: "finish" }) });
 }

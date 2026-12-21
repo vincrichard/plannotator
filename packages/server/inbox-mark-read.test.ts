@@ -25,17 +25,23 @@ import type {
   InboxQuestion,
 } from "@plannotator/core/inbox-types";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 const DELAY = 150;
@@ -203,9 +209,9 @@ describe("POST /api/inbox/threads/:id/read and /unread", () => {
     // Inside the window nothing was written.
     expect(server.store.thread(threadId)!.messages).toHaveLength(1);
     await Bun.sleep(DELAY + 400);
-    const messages = server.store.thread(threadId)!.messages;
+    const { messages } = server.store.thread(threadId)!;
     expect(messages).toHaveLength(2);
-    expect(messages[1]!.body.split("\n")[0]).toBe(INBOX_SET_ASIDE_HEADING);
+    expect(messages[1].body.split("\n")[0]).toBe(INBOX_SET_ASIDE_HEADING);
     const waited = (await client.callTool({
       name: "wait_for_reply",
       arguments: {
@@ -228,9 +234,9 @@ describe("POST /api/inbox/threads/:id/read and /unread", () => {
     await post(server, `/api/inbox/threads/${threadId}/read`, {});
     await Bun.sleep(DELAY + 400);
     await post(server, `/api/inbox/threads/${threadId}/unread`, {});
-    const messages = server.store.thread(threadId)!.messages;
+    const { messages } = server.store.thread(threadId)!;
     expect(messages.map((m) => m.body.split("\n")[0])).toEqual([
-      messages[0]!.body.split("\n")[0],
+      messages[0].body.split("\n")[0],
       INBOX_SET_ASIDE_HEADING,
       INBOX_REOPENED_HEADING,
     ]);
@@ -249,9 +255,9 @@ describe("POST /api/inbox/threads/:id/read and /unread", () => {
       resolved: false,
     });
     await Bun.sleep(DELAY + 400);
-    const messages = server.store.thread(threadId)!.messages;
+    const { messages } = server.store.thread(threadId)!;
     expect(messages).toHaveLength(2);
-    expect(messages[1]!.body.split("\n")[0]).toBe(INBOX_SET_ASIDE_HEADING);
+    expect(messages[1].body.split("\n")[0]).toBe(INBOX_SET_ASIDE_HEADING);
   });
 
   test("Undo inside the window: the agent is never told", async () => {

@@ -1,15 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  AnnotationType,
-  type Annotation,
-  type CodeAnnotation,
-  type EditorAnnotation,
+import { AnnotationType } from "@plannotator/ui/types";
+import type {
+  Annotation,
+  CodeAnnotation,
+  EditorAnnotation,
 } from "@plannotator/ui/types";
-import {
-  parseMarkdownToBlocks,
-  type LinkedDocAnnotationEntry,
-} from "@plannotator/ui/utils/parser";
+import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
+import type { LinkedDocAnnotationEntry } from "@plannotator/ui/utils/parser";
 
 import {
   ANNOTATE_NO_FEEDBACK_SENTENCE,
@@ -75,7 +73,9 @@ describe("annotate approval submission", () => {
     const markdown = "# Retry\n\nRetry forever.";
     const blocks = parseMarkdownToBlocks(markdown);
     const paragraph = blocks.find((block) => block.type === "paragraph");
-    if (!paragraph) throw new Error("expected paragraph block");
+    if (!paragraph) {
+      throw new Error("expected paragraph block");
+    }
 
     const annotation: Annotation = {
       id: "a1",
@@ -179,8 +179,9 @@ describe("annotate approval submission", () => {
       (block) =>
         block.type === "paragraph" && block.content.startsWith("apiVersion: v1")
     );
-    if (!firstDocument)
+    if (!firstDocument) {
       throw new Error("expected the first YAML document to parse as a block");
+    }
     expect(firstDocument.startLine).toBe(2);
 
     const linkedAnnotation: Annotation = {
@@ -227,7 +228,9 @@ describe("annotate approval submission", () => {
     const markdown = "---\ntitle: Runbook\n---\n\nRestart the worker.\n";
     const markdownBlocks = parseMarkdownToBlocks(markdown);
     const body = markdownBlocks.find((block) => block.type === "paragraph");
-    if (!body) throw new Error("expected a body block");
+    if (!body) {
+      throw new Error("expected a body block");
+    }
     expect(body.startLine).toBe(5);
 
     const feedback = buildCompleteAnnotateFeedback({

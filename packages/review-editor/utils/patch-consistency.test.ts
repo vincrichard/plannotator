@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { isContentConsistentWithPatch } from "./patch-consistency";
 
 const lines = (n: number, prefix = "line") =>
-  Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`).join("\n") + "\n";
+  `${Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`).join("\n")}\n`;
 
 // A patch replacing 2 lines with 5 (net +3) somewhere in a 10-line file.
 const NET_PLUS_3_PATCH = [

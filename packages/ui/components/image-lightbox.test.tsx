@@ -14,21 +14,25 @@ import { createRoot } from "react-dom/client";
 const hasDom = typeof document !== "undefined";
 const lightboxModule = hasDom ? await import("./image-lightbox") : null;
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 
 afterEach(async () => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   await act(async () => {
-    for (const cleanup of cleanups.splice(0)) cleanup();
+    for (const cleanup of cleanups.splice(0)) {
+      cleanup();
+    }
   });
   document.body.replaceChildren();
 });
 
 async function mount(onClose: () => void) {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const root = createRoot(host);
-  const { ImageLightbox } = lightboxModule!;
+  const { ImageLightbox } = lightboxModule;
   await act(async () => {
     root.render(
       <ImageLightbox
@@ -38,7 +42,9 @@ async function mount(onClose: () => void) {
       />
     );
   });
-  cleanups.push(() => root.unmount());
+  cleanups.push(() => {
+    root.unmount();
+  });
   return host;
 }
 
@@ -46,7 +52,9 @@ function behindTheLightbox() {
   const seen: string[] = [];
   const listener = (e: KeyboardEvent) => seen.push(e.key);
   window.addEventListener("keydown", listener);
-  cleanups.push(() => window.removeEventListener("keydown", listener));
+  cleanups.push(() => {
+    window.removeEventListener("keydown", listener);
+  });
   return seen;
 }
 
@@ -96,7 +104,9 @@ describe.if(hasDom)("ImageLightbox", () => {
   test("once closed, keys reach the page again", async () => {
     await mount(() => {});
     await act(async () => {
-      for (const cleanup of cleanups.splice(0)) cleanup();
+      for (const cleanup of cleanups.splice(0)) {
+        cleanup();
+      }
     });
     const seen = behindTheLightbox();
     press("Escape");

@@ -7,11 +7,15 @@
  */
 import { afterEach, expect, test } from "bun:test";
 
-import type { InboxAttachmentState } from "@plannotator/core/inbox-types";
-import type { InboxAnnotationRecord } from "@plannotator/core/inbox-types";
-import { AnnotationType, type Annotation } from "@plannotator/ui/types";
+import type {
+  InboxAttachmentState,
+  InboxAnnotationRecord,
+} from "@plannotator/core/inbox-types";
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation } from "@plannotator/ui/types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   CODE_EXCERPT_MAX_CHARS,
@@ -69,7 +73,7 @@ const attachment: InboxAttachmentState = {
 
 async function render(node: React.ReactNode) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(node);
@@ -122,8 +126,9 @@ async function openPane(
       let i = 0;
       i < 200 && !host!.querySelector("[data-code-view] diffs-container");
       i++
-    )
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 10));
+    }
   });
 }
 
@@ -143,13 +148,13 @@ test.skipIf(!hasDom)(
 
 test("a code file over the highlight bound is one block with no language (plain text, no Shiki pass)", () => {
   const small = codeDocumentBlocks("const a = 1;\n", "app.ts");
-  expect(small[0]!.language).toBe("ts");
+  expect(small[0].language).toBe("ts");
   const large = codeDocumentBlocks(
     "x".repeat(CODE_HIGHLIGHT_MAX_CHARS + 1),
     "bundle.min.js"
   );
   expect(large).toHaveLength(1);
-  expect(large[0]!.language).toBeUndefined();
+  expect(large[0].language).toBeUndefined();
 });
 
 test.skipIf(!hasDom)(

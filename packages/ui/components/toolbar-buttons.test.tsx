@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { ApproveButton, ExitButton, FeedbackButton } from "./toolbar-buttons";
 
-const noop = () => undefined;
+const noop = () => {};
 
 describe("ToolbarButtons responsive labels", () => {
   test("preserves the existing medium breakpoint by default", () => {

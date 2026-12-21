@@ -45,8 +45,9 @@ function tempDir(): string {
 }
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 /** A package directory shaped like the published tarball, with the script in it. */
@@ -78,14 +79,17 @@ function fakePackage(packageDir: string, { withSkill = true } = {}): void {
 }
 
 function listFiles(dir: string): string[] {
-  if (!existsSync(dir)) return [];
+  if (!existsSync(dir)) {
+    return [];
+  }
   const out: string[] = [];
   for (const entry of readdirSync(dir, {
     recursive: true,
     withFileTypes: true,
   })) {
-    if (entry.isFile())
+    if (entry.isFile()) {
       out.push(path.relative(dir, path.join(entry.parentPath, entry.name)));
+    }
   }
   return out.sort();
 }

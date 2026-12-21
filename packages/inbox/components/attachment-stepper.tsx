@@ -85,10 +85,10 @@ function StepTip({
 export function AttachmentStepper(props: AttachmentStepperProps) {
   const { steps, index, phone, menuOpen } = props;
   const total = steps.length;
-  const current = steps[index]!;
-  const prev = index > 0 ? steps[index - 1]! : null;
-  const next = index < total - 1 ? steps[index + 1]! : null;
-  const menuId = `ib-steplist-${useId().replace(/:/g, "")}`;
+  const current = steps[index];
+  const prev = index > 0 ? steps[index - 1] : null;
+  const next = index < total - 1 ? steps[index + 1] : null;
+  const menuId = `ib-steplist-${useId().replaceAll(":", "")}`;
   const labelRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   /** Closed from the keyboard or by a choice: focus goes back to the label (not after a click elsewhere). */
@@ -111,20 +111,25 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
 
   // A click outside the list or its label closes it.
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen) {
+      return;
+    }
     const onDown = (event: PointerEvent) => {
       const target = event.target instanceof Node ? event.target : null;
       if (
         target &&
         (menuRef.current?.contains(target) ||
           labelRef.current?.contains(target))
-      )
+      ) {
         return;
+      }
       refocus.current = false;
       props.onMenuOpenChange(false);
     };
     document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+    };
   }, [menuOpen, props.onMenuOpenChange]);
 
   const onMenuKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -135,17 +140,22 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
     ];
     const at = items.indexOf(document.activeElement as HTMLElement);
     let target: HTMLElement | undefined;
-    if (event.key === "ArrowDown") target = items[(at + 1) % items.length];
-    else if (event.key === "ArrowUp")
+    if (event.key === "ArrowDown") {
+      target = items[(at + 1) % items.length];
+    } else if (event.key === "ArrowUp") {
       target = items[(at - 1 + items.length) % items.length];
-    else if (event.key === "Home") target = items[0];
-    else if (event.key === "End") target = items[items.length - 1];
-    else if (event.key === "Escape" || event.key === "Tab") {
+    } else if (event.key === "Home") {
+      target = items[0];
+    } else if (event.key === "End") {
+      target = items[items.length - 1];
+    } else if (event.key === "Escape" || event.key === "Tab") {
       event.preventDefault();
       event.stopPropagation();
       props.onMenuOpenChange(false);
       return;
-    } else return;
+    } else {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     target?.focus();
@@ -170,7 +180,7 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
       data-step-list=""
     >
       {steps.map((step, i) => {
-        const group = i === 0 || steps[i - 1]!.messageId !== step.messageId;
+        const group = i === 0 || steps[i - 1].messageId !== step.messageId;
         const { attachment } = step;
         const count = props.annotationCounts.get(attachment.path) ?? 0;
         const changed = changedLine(attachment, true);
@@ -189,7 +199,9 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
               role="menuitemradio"
               aria-checked={i === index}
               tabIndex={-1}
-              onClick={() => props.onGo(i)}
+              onClick={() => {
+                props.onGo(i);
+              }}
               data-step-item={attachment.id}
             >
               <span className="ib-steppn" aria-hidden="true">
@@ -263,7 +275,9 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
           className="ib-stepbig"
           aria-label={prevLabel}
           aria-disabled={prev ? undefined : "true"}
-          onClick={() => props.onStep(-1, "button")}
+          onClick={() => {
+            props.onStep(-1, "button");
+          }}
           data-step-prev=""
         >
           <Icon name="chevL" size={16} />
@@ -277,7 +291,9 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
           aria-expanded={menuOpen}
           aria-controls={menuOpen ? menuId : undefined}
           aria-label={label}
-          onClick={() => props.onMenuOpenChange(!menuOpen)}
+          onClick={() => {
+            props.onMenuOpenChange(!menuOpen);
+          }}
           data-step-label=""
         >
           {/* The end note takes the count's place for a moment: in the bar, never over the file. */}
@@ -301,7 +317,9 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
           className="ib-stepbig"
           aria-label={nextLabel}
           aria-disabled={next ? undefined : "true"}
-          onClick={() => props.onStep(1, "button")}
+          onClick={() => {
+            props.onStep(1, "button");
+          }}
           data-step-next=""
         >
           <span className="ib-stepbig-l">Next</span>
@@ -332,7 +350,9 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
             className="ib-stepbtn"
             aria-label={prevLabel}
             aria-disabled={prev ? undefined : "true"}
-            onClick={() => props.onStep(-1, "button")}
+            onClick={() => {
+              props.onStep(-1, "button");
+            }}
             data-step-prev=""
           >
             <Icon name="chevL" size={15} />
@@ -346,7 +366,9 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
           aria-expanded={menuOpen}
           aria-controls={menuOpen ? menuId : undefined}
           aria-label={label}
-          onClick={() => props.onMenuOpenChange(!menuOpen)}
+          onClick={() => {
+            props.onMenuOpenChange(!menuOpen);
+          }}
           data-step-label=""
         >
           <span className="ib-stepn">
@@ -373,7 +395,9 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
             className="ib-stepbtn"
             aria-label={nextLabel}
             aria-disabled={next ? undefined : "true"}
-            onClick={() => props.onStep(1, "button")}
+            onClick={() => {
+              props.onStep(1, "button");
+            }}
             data-step-next=""
           >
             <Icon name="chevR" size={15} />

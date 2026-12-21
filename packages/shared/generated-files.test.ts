@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
 
@@ -26,7 +31,9 @@ function makeTempDir(prefix: string): string {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 });
 
@@ -82,14 +89,14 @@ describe("detectGeneratedFiles", () => {
     const repo = initRepo();
     writeFileSync(
       join(repo, ".gitattributes"),
-      [
+      `${[
         "/CLAUDE.md linguist-generated=true",
         "gen/** linguist-generated",
         // Negated rule stacked after the glob: git must win this resolution,
         // not a naive first-match parser.
         "gen/keep.ts -linguist-generated",
         "docs/api.md linguist-generated=false",
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
     mkdirSync(join(repo, "gen"), { recursive: true });
 
@@ -149,13 +156,13 @@ describe("detectGeneratedFiles", () => {
     const repo = initRepo();
     writeFileSync(
       join(repo, ".gitattributes"),
-      [
+      `${[
         // Un-mark a built-in default: the lockfile must render expanded.
         "yarn.lock -linguist-generated",
         "package-lock.json linguist-generated=false",
         // Mark a file the built-in list knows nothing about.
         "src/schema.ts linguist-generated",
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
 
     const generated = await detectGeneratedFiles(makeRuntime(repo), repo, [
@@ -195,24 +202,23 @@ describe("detectGeneratedFiles", () => {
 
 describe("parseCheckAttrStates", () => {
   test("maps set/true to set, unset/false to unset, everything else to unspecified", () => {
-    const stdout =
-      [
-        "a.md",
-        "linguist-generated",
-        "true",
-        "b.sql",
-        "linguist-generated",
-        "set",
-        "c.ts",
-        "linguist-generated",
-        "unset",
-        "d.md",
-        "linguist-generated",
-        "false",
-        "e.ts",
-        "linguist-generated",
-        "unspecified",
-      ].join("\0") + "\0";
+    const stdout = `${[
+      "a.md",
+      "linguist-generated",
+      "true",
+      "b.sql",
+      "linguist-generated",
+      "set",
+      "c.ts",
+      "linguist-generated",
+      "unset",
+      "d.md",
+      "linguist-generated",
+      "false",
+      "e.ts",
+      "linguist-generated",
+      "unspecified",
+    ].join("\0")}\0`;
     expect(parseCheckAttrStates(stdout)).toEqual(
       new Map([
         ["a.md", "set"],

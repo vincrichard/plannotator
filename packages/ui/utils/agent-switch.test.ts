@@ -5,11 +5,8 @@ import {
   getEffectiveAgentName,
   saveAgentSwitchSettings,
 } from "./agent-switch";
-import {
-  resetStorageBackend,
-  setStorageBackend,
-  type StorageBackend,
-} from "./storage";
+import { resetStorageBackend, setStorageBackend } from "./storage";
+import type { StorageBackend } from "./storage";
 
 function memoryStorage(initial: Record<string, string> = {}): StorageBackend {
   const values = new Map(Object.entries(initial));

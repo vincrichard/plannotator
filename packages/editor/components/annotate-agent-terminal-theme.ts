@@ -1,7 +1,8 @@
 import { useTheme } from "@plannotator/ui/components/theme-provider";
 import { BUILT_IN_THEMES } from "@plannotator/ui/utils/theme-registry";
 import type { CreateAgentTerminalSessionOptions } from "@plannotator/webtui/browser";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 
 type TerminalOptions = NonNullable<
   CreateAgentTerminalSessionOptions["terminalOptions"]
@@ -23,7 +24,7 @@ export interface AnnotateAgentTerminalThemeState {
 
 type TerminalThemeMode = "dark" | "light";
 
-type ResolvedTerminalPalette = {
+interface ResolvedTerminalPalette {
   background: string;
   foreground: string;
   card: string;
@@ -39,7 +40,7 @@ type ResolvedTerminalPalette = {
   focus: string;
   fontMono: string;
   terminalTheme?: AnnotateAgentTerminalTheme;
-};
+}
 
 type ResolvedTerminalPaletteColorKey = Exclude<
   keyof ResolvedTerminalPalette,
@@ -535,7 +536,9 @@ export function useAnnotateAgentTerminalTheme(): AnnotateAgentTerminalThemeState
     const frame = window.requestAnimationFrame(() => {
       setPalette(readResolvedTerminalPalette(terminalMode, colorTheme));
     });
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
   }, [colorTheme, terminalMode]);
 
   return useMemo(() => {
@@ -572,8 +575,12 @@ export function resolveAnnotateAgentTerminalMode(
   requestedMode: TerminalThemeMode
 ): TerminalThemeMode {
   const themeInfo = BUILT_IN_THEMES.find((theme) => theme.id === colorTheme);
-  if (themeInfo?.modeSupport === "dark-only") return "dark";
-  if (themeInfo?.modeSupport === "light-only") return "light";
+  if (themeInfo?.modeSupport === "dark-only") {
+    return "dark";
+  }
+  if (themeInfo?.modeSupport === "light-only") {
+    return "light";
+  }
   return requestedMode;
 }
 
@@ -592,11 +599,11 @@ function resolveActiveAnnotateAgentTerminalMode(
   resolvedMode: TerminalThemeMode
 ): TerminalThemeMode {
   const domMode =
-    typeof document !== "undefined"
-      ? document.documentElement.classList.contains("light")
+    typeof document === "undefined"
+      ? resolvedMode
+      : document.documentElement.classList.contains("light")
         ? "light"
-        : "dark"
-      : resolvedMode;
+        : "dark";
   return resolveAnnotateAgentTerminalMode(colorTheme, domMode);
 }
 
@@ -671,7 +678,9 @@ function readResolvedTerminalPalette(
   colorTheme: string
 ): ResolvedTerminalPalette {
   const fallbackPalette = createFallbackTerminalPalette(colorTheme, mode);
-  if (typeof document === "undefined") return fallbackPalette;
+  if (typeof document === "undefined") {
+    return fallbackPalette;
+  }
 
   const style = window.getComputedStyle(document.documentElement);
   const probe = document.createElement("span");
@@ -681,7 +690,7 @@ function readResolvedTerminalPalette(
   probe.style.setProperty("transition", "none", "important");
   probe.style.visibility = "hidden";
   probe.style.color = fallbackPalette.foreground;
-  document.documentElement.appendChild(probe);
+  document.documentElement.append(probe);
 
   try {
     const readToken = (
@@ -874,7 +883,9 @@ function normalizeStaticColor(
   value: string | undefined,
   fallback: string
 ): string {
-  if (!value) return fallback;
+  if (!value) {
+    return fallback;
+  }
   return normalizeKnownCssColor(value) ?? value;
 }
 
@@ -885,9 +896,13 @@ function resolveTokenColor(
   fallback: string
 ): string {
   const rawValue = style.getPropertyValue(cssVar).trim();
-  if (!rawValue) return fallback;
+  if (!rawValue) {
+    return fallback;
+  }
   const normalizedToken = normalizeKnownCssColor(rawValue);
-  if (normalizedToken) return normalizedToken;
+  if (normalizedToken) {
+    return normalizedToken;
+  }
   return resolveCssColor(probe, `var(${cssVar})`, fallback);
 }
 
@@ -897,14 +912,16 @@ function mixResolvedColor(
   target: "black" | "white",
   fallback: string
 ): string {
-  if (typeof document === "undefined") return fallback;
+  if (typeof document === "undefined") {
+    return fallback;
+  }
 
   const probe = document.createElement("span");
   probe.setAttribute("aria-hidden", "true");
   probe.style.position = "fixed";
   probe.style.pointerEvents = "none";
   probe.style.visibility = "hidden";
-  document.documentElement.appendChild(probe);
+  document.documentElement.append(probe);
 
   try {
     return resolveCssColor(
@@ -925,53 +942,73 @@ function resolveCssColor(
   probe.style.color = fallback;
   probe.style.color = value;
   const resolved = window.getComputedStyle(probe).color.trim();
-  if (!resolved) return fallback;
+  if (!resolved) {
+    return fallback;
+  }
   return normalizeWithCanvas(resolved, fallback);
 }
 
 function normalizeWithCanvas(value: string, fallback: string): string {
   const knownColor = normalizeKnownCssColor(value);
-  if (knownColor) return knownColor;
+  if (knownColor) {
+    return knownColor;
+  }
 
   const canvas = document.createElement("canvas");
   canvas.width = 1;
   canvas.height = 1;
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) return value;
+  if (!context) {
+    return value;
+  }
 
   const sentinel = "#010203";
   context.fillStyle = sentinel;
   context.fillStyle = value;
-  if (context.fillStyle === sentinel && !isSentinelColor(value))
+  if (context.fillStyle === sentinel && !isSentinelColor(value)) {
     return fallback;
+  }
   context.fillRect(0, 0, 1, 1);
   const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-  if (a === 0) return fallback;
-  if (a < 255)
+  if (a === 0) {
+    return fallback;
+  }
+  if (a < 255) {
     return `rgb(${blendChannel(r, a)}, ${blendChannel(g, a)}, ${blendChannel(b, a)})`;
+  }
   return `rgb(${r}, ${g}, ${b})`;
 }
 
 function normalizeKnownCssColor(value: string): string | null {
   const rgb = parseRgb(value);
-  if (rgb) return rgbToCss(rgb);
+  if (rgb) {
+    return rgbToCss(rgb);
+  }
   const hex = parseHex(value);
-  if (hex) return rgbToCss(hex);
+  if (hex) {
+    return rgbToCss(hex);
+  }
   const oklab = parseOklab(value);
-  if (oklab) return rgbToCss(oklab);
+  if (oklab) {
+    return rgbToCss(oklab);
+  }
   const oklch = parseOklch(value);
-  if (oklch) return rgbToCss(oklch);
+  if (oklch) {
+    return rgbToCss(oklch);
+  }
   return null;
 }
 
 function isSentinelColor(value: string): boolean {
-  const normalized = value.replace(/\s+/g, "").toLowerCase();
+  const normalized = value.replaceAll(/\s+/g, "").toLowerCase();
   return normalized === "#010203" || normalized === "rgb(1,2,3)";
 }
 
 function resolveTerminalBackground(color: string, fallback: string): string {
   const rgb = parseRgb(color);
-  if (!rgb) return fallback;
+  if (!rgb) {
+    return fallback;
+  }
   return color;
 }
 
@@ -982,7 +1019,9 @@ function resolveTerminalForeground(
 ): string {
   const foreground = parseRgb(color);
   const bg = parseRgb(background);
-  if (!foreground || !bg) return fallback;
+  if (!foreground || !bg) {
+    return fallback;
+  }
   return color;
 }
 
@@ -993,7 +1032,9 @@ function resolveTerminalMutedForeground(
 ): string {
   const foreground = parseRgb(color);
   const bg = parseRgb(background);
-  if (!foreground || !bg) return fallback;
+  if (!foreground || !bg) {
+    return fallback;
+  }
   return color;
 }
 
@@ -1001,7 +1042,9 @@ function parseRgb(color: string): [number, number, number] | null {
   const match = color.match(
     /rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/i
   );
-  if (!match) return null;
+  if (!match) {
+    return null;
+  }
   return [
     clampColorChannel(Number(match[1])),
     clampColorChannel(Number(match[2])),
@@ -1014,14 +1057,20 @@ function parseHex(color: string): [number, number, number] | null {
   const short = trimmed.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
   if (short) {
     return [
-      parseInt(short[1] + short[1], 16),
-      parseInt(short[2] + short[2], 16),
-      parseInt(short[3] + short[3], 16),
+      Number.parseInt(short[1] + short[1], 16),
+      Number.parseInt(short[2] + short[2], 16),
+      Number.parseInt(short[3] + short[3], 16),
     ];
   }
   const long = trimmed.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);
-  if (!long) return null;
-  return [parseInt(long[1], 16), parseInt(long[2], 16), parseInt(long[3], 16)];
+  if (!long) {
+    return null;
+  }
+  return [
+    Number.parseInt(long[1], 16),
+    Number.parseInt(long[2], 16),
+    Number.parseInt(long[3], 16),
+  ];
 }
 
 function parseOklch(color: string): [number, number, number] | null {
@@ -1030,11 +1079,15 @@ function parseOklch(color: string): [number, number, number] | null {
     .match(
       /^oklch\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+)(?:deg)?(?:\s*\/\s*[\d.]+%?)?\s*\)$/i
     );
-  if (!match) return null;
+  if (!match) {
+    return null;
+  }
   const l = parseCssNumber(match[1], 1);
   const c = parseCssNumber(match[2], 0.4);
   const h = Number(match[3]);
-  if (![l, c, h].every(Number.isFinite)) return null;
+  if (![l, c, h].every(Number.isFinite)) {
+    return null;
+  }
   return oklchToRgb(l, c, h);
 }
 
@@ -1044,17 +1097,22 @@ function parseOklab(color: string): [number, number, number] | null {
     .match(
       /^oklab\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)(?:\s*\/\s*[\d.]+%?)?\s*\)$/i
     );
-  if (!match) return null;
+  if (!match) {
+    return null;
+  }
   const l = parseCssNumber(match[1], 1);
   const a = parseCssNumber(match[2], 0.4);
   const b = parseCssNumber(match[3], 0.4);
-  if (![l, a, b].every(Number.isFinite)) return null;
+  if (![l, a, b].every(Number.isFinite)) {
+    return null;
+  }
   return oklabToRgb(l, a, b);
 }
 
 function parseCssNumber(value: string, percentScale: number): number {
-  if (value.endsWith("%"))
+  if (value.endsWith("%")) {
     return (Number(value.slice(0, -1)) / 100) * percentScale;
+  }
   return Number(value);
 }
 
@@ -1102,7 +1160,9 @@ function rgbToCss([r, g, b]: [number, number, number]): string {
 }
 
 function clampColorChannel(value: number): number {
-  if (!Number.isFinite(value)) return 0;
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
   return Math.min(255, Math.max(0, Math.round(value)));
 }
 

@@ -27,7 +27,9 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return worktrees;
+    if (!q) {
+      return worktrees;
+    }
     return worktrees.filter((wt) => {
       const branch = (wt.branch || "").toLowerCase();
       const path = wt.path.toLowerCase();
@@ -58,7 +60,9 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
       open={open}
       onOpenChange={(v) => {
         setOpen(v);
-        if (!v) setQuery("");
+        if (!v) {
+          setQuery("");
+        }
       }}
     >
       <Popover.Trigger
@@ -104,15 +108,15 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
         >
           <Popover.Popup
             className="bg-popover text-popover-foreground border-border w-72 origin-[var(--transform-origin)] overflow-hidden rounded border shadow-lg transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0"
-            initialFocus={() => {
+            initialFocus={() =>
               // Only override the default focus when the search input is
               // actually rendered — otherwise arrow keys would bubble out to
               // the file-tree nav. For short worktree lists, returning null
               // falls back to Base UI's default focus (the popup's first
               // tabbable); undefined would mean "do nothing" and leave focus
               // on the trigger.
-              return searchRef.current;
-            }}
+              searchRef.current
+            }
           >
             {worktrees.length > 3 && (
               <div className="border-border/50 border-b p-2">
@@ -120,7 +124,9 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
                   ref={searchRef}
                   type="text"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                  }}
                   placeholder="Search worktrees…"
                   className="bg-muted text-foreground placeholder:text-muted-foreground focus:ring-primary/50 w-full rounded px-2 py-1.5 text-xs focus:ring-1 focus:outline-none"
                 />
@@ -132,7 +138,9 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
                   label={mainLabel}
                   sublabel={null}
                   isSelected={activeWorktreePath === MAIN_REPO}
-                  onClick={() => handleSelect(MAIN_REPO)}
+                  onClick={() => {
+                    handleSelect(MAIN_REPO);
+                  }}
                 />
               )}
 
@@ -152,7 +160,9 @@ export const WorktreePicker: React.FC<WorktreePickerProps> = ({
                       }
                       sublabel={wt.path}
                       isSelected={wt.path === activeWorktreePath}
-                      onClick={() => handleSelect(wt.path)}
+                      onClick={() => {
+                        handleSelect(wt.path);
+                      }}
                     />
                   ))}
                 </>

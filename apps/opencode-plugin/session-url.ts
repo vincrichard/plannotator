@@ -35,7 +35,9 @@ export function announceSessionUrl(
     });
     // A fetch-level failure (host restarting) rejects the SDK promise; swallow
     // it so a cosmetic toast can never surface an unhandled rejection.
-    if (result && typeof result.catch === "function") result.catch(() => {});
+    if (result && typeof result.catch === "function") {
+      result.catch(() => {});
+    }
   } catch {
     // Toast delivery is best-effort.
   }

@@ -21,11 +21,14 @@ export function stripComments(text: string): string {
   let out = "";
   let quote: string | null = null;
   for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
+    const c = text[i];
     if (quote) {
       out += c;
-      if (c === "\\" && i + 1 < text.length) out += text[++i];
-      else if (c === quote) quote = null;
+      if (c === "\\" && i + 1 < text.length) {
+        out += text[++i];
+      } else if (c === quote) {
+        quote = null;
+      }
       continue;
     }
     if (c === "/" && text[i + 1] === "/") {
@@ -33,17 +36,21 @@ export function stripComments(text: string): string {
         out += " ";
         i++;
       }
-      if (i < text.length) out += "\n";
+      if (i < text.length) {
+        out += "\n";
+      }
       continue;
     }
     if (c === "/" && text[i + 1] === "*") {
       const end = text.indexOf("*/", i + 2);
       const stop = end === -1 ? text.length : end + 2;
-      out += text.slice(i, stop).replace(/[^\n]/g, " ");
+      out += text.slice(i, stop).replaceAll(/[^\n]/g, " ");
       i = stop - 1;
       continue;
     }
-    if (c === '"' || c === "'" || c === "`") quote = c;
+    if (c === '"' || c === "'" || c === "`") {
+      quote = c;
+    }
     out += c;
   }
   return out;
@@ -56,15 +63,20 @@ export function callArgs(text: string, open: number): string[] {
   let start = open + 1;
   let quote: string | null = null;
   for (let i = open; i < text.length; i++) {
-    const c = text[i]!;
+    const c = text[i];
     if (quote) {
-      if (c === "\\") i++;
-      else if (c === quote) quote = null;
+      if (c === "\\") {
+        i++;
+      } else if (c === quote) {
+        quote = null;
+      }
       continue;
     }
-    if (c === '"' || c === "'" || c === "`") quote = c;
-    else if (c === "(" || c === "[" || c === "{") depth++;
-    else if (c === ")" || c === "]" || c === "}") {
+    if (c === '"' || c === "'" || c === "`") {
+      quote = c;
+    } else if (c === "(" || c === "[" || c === "{") {
+      depth++;
+    } else if (c === ")" || c === "]" || c === "}") {
       depth--;
       if (depth === 0) {
         args.push(text.slice(start, i).trim());
@@ -98,32 +110,43 @@ function ownChild(raw: string[], line: number): boolean {
  * as a shell command in a string, and `kill` taken off `process`.
  */
 export function signalFindings(source: string): string[] {
-  if (!HANDLES_INBOX.test(source)) return [];
+  if (!HANDLES_INBOX.test(source)) {
+    return [];
+  }
   const raw = source.split("\n");
   const text = stripComments(source);
   const found: string[] = [];
   const add = (index: number, what: string) => {
     const line = lineOf(text, index);
-    if (!ownChild(raw, line)) found.push(`${line}: ${what}`);
+    if (!ownChild(raw, line)) {
+      found.push(`${line}: ${what}`);
+    }
   };
   for (const m of text.matchAll(/\bprocess\.kill\s*\(/g)) {
-    const args = callArgs(text, m.index! + m[0].length - 1);
-    if (args[1] === "0") continue; // An existence probe sends nothing.
-    add(m.index!, `process.kill(${args.join(", ")})`);
+    const args = callArgs(text, m.index + m[0].length - 1);
+    if (args[1] === "0") {
+      continue;
+    } // An existence probe sends nothing.
+    add(m.index, `process.kill(${args.join(", ")})`);
   }
   // A shell command in a string or template literal, or an argv list: "kill -9 …", `kill ${pid}`, ["kill", …].
-  for (const m of text.matchAll(/["'`]\s*(?:kill|pkill|killall)(?:\s|["'`])/g))
-    add(m.index!, `${m[0].trim()}…`);
+  for (const m of text.matchAll(
+    /["'`]\s*(?:kill|pkill|killall)(?:\s|["'`])/g
+  )) {
+    add(m.index, `${m[0].trim()}…`);
+  }
   // spawn("kill", …) / execSync("pkill …") and friends.
   for (const m of text.matchAll(
     /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*["'`]\s*(?:kill|pkill|killall)\b/g
-  ))
-    add(m.index!, m[0]);
+  )) {
+    add(m.index, m[0]);
+  }
   // const { kill } = process; const kill = process.kill; process.kill.bind(…)
   for (const m of text.matchAll(
     /\{[^{}]*\bkill\b[^{}]*\}\s*=\s*(?:globalThis\.)?process\b|=\s*(?:globalThis\.)?process\.kill\b(?!\s*\()|\bprocess\.kill\.(?:bind|call|apply)\b/g
-  ))
-    add(m.index!, m[0]);
+  )) {
+    add(m.index, m[0]);
+  }
   return [...new Set(found)];
 }
 
@@ -140,12 +163,16 @@ export function homePathFindings(source: string): string[] {
   const text = stripComments(source);
   const found: string[] = [];
   const add = (index: number, what: string) =>
-    found.push(`${lineOf(text, index)}: ${what.replace(/\s+/g, " ").trim()}`);
+    found.push(
+      `${lineOf(text, index)}: ${what.replaceAll(/\s+/g, " ").trim()}`
+    );
   const sameLine = new RegExp(
     `${HOME_EXPR}[^\\n]*?["'\`/\\\\]${DOT_PLANNOTATOR}`,
     "g"
   );
-  for (const m of text.matchAll(sameLine)) add(m.index!, m[0]);
+  for (const m of text.matchAll(sameLine)) {
+    add(m.index, m[0]);
+  }
   const names = [
     ...text.matchAll(
       new RegExp(
@@ -153,7 +180,7 @@ export function homePathFindings(source: string): string[] {
         "g"
       )
     ),
-  ].map((m) => m[1]!);
+  ].map((m) => m[1]);
   const home =
     names.length > 0
       ? `(?:${HOME_EXPR}|\\b(?:${names.join("|")})\\b)`
@@ -163,28 +190,34 @@ export function homePathFindings(source: string): string[] {
       `\\b(?:join|resolve)\\(\\s*${home}\\s*,\\s*["'\`]${DOT_PLANNOTATOR}`,
       "g"
     )
-  ))
-    add(m.index!, m[0]);
+  )) {
+    add(m.index, m[0]);
+  }
   if (names.length > 0) {
     for (const m of text.matchAll(
       new RegExp(
         `\\$\\{\\s*(?:${names.join("|")})\\s*\\}[/\\\\]${DOT_PLANNOTATOR}`,
         "g"
       )
-    ))
-      add(m.index!, m[0]);
+    )) {
+      add(m.index, m[0]);
+    }
   }
   // The literal, where it is used as a path (a data dir, an fs or path call), not shown as text.
   const literalAsPath = new RegExp(
     `(?:PLANNOTATOR_DATA_DIR|dataDir|data-dir|\\b(?:join|resolve|readFileSync|writeFileSync|appendFileSync|rmSync|mkdirSync|existsSync|readdirSync|statSync|realpathSync|spawn|spawnSync|execSync)\\b)[^\\n]*["'\`]~[/\\\\]${DOT_PLANNOTATOR}`,
     "g"
   );
-  for (const m of text.matchAll(literalAsPath)) add(m.index!, m[0]);
+  for (const m of text.matchAll(literalAsPath)) {
+    add(m.index, m[0]);
+  }
   // One finding per line, whichever rule saw it first.
   const byLine = new Map<string, string>();
   for (const finding of found) {
     const line = finding.slice(0, finding.indexOf(":"));
-    if (!byLine.has(line)) byLine.set(line, finding);
+    if (!byLine.has(line)) {
+      byLine.set(line, finding);
+    }
   }
   return [...byLine.values()];
 }
@@ -203,11 +236,14 @@ export function agentHomeFindings(source: string): string[] {
   const text = stripComments(source);
   const found: string[] = [];
   const add = (index: number, what: string) =>
-    found.push(`${lineOf(text, index)}: ${what.replace(/\s+/g, " ").trim()}`);
+    found.push(
+      `${lineOf(text, index)}: ${what.replaceAll(/\s+/g, " ").trim()}`
+    );
   for (const m of text.matchAll(
     new RegExp(`${HOME_EXPR}[^\\n]*?["'\`/\\\\]${AGENT_DIR}`, "g")
-  ))
-    add(m.index!, m[0]);
+  )) {
+    add(m.index, m[0]);
+  }
   const names = [
     ...text.matchAll(
       new RegExp(
@@ -215,7 +251,7 @@ export function agentHomeFindings(source: string): string[] {
         "g"
       )
     ),
-  ].map((m) => m[1]!);
+  ].map((m) => m[1]);
   const home =
     names.length > 0
       ? `(?:${HOME_EXPR}|\\b(?:${names.join("|")})\\b)`
@@ -225,17 +261,22 @@ export function agentHomeFindings(source: string): string[] {
       `\\b(?:join|resolve)\\(\\s*${home}\\s*,\\s*["'\`]${AGENT_DIR}`,
       "g"
     )
-  ))
-    add(m.index!, m[0]);
+  )) {
+    add(m.index, m[0]);
+  }
   const literalAsPath = new RegExp(
     `\\b(?:join|resolve|readFileSync|writeFileSync|appendFileSync|rmSync|mkdirSync|existsSync|readdirSync|statSync|realpathSync|symlinkSync)\\b[^\\n]*["'\`]~[/\\\\]${AGENT_DIR}`,
     "g"
   );
-  for (const m of text.matchAll(literalAsPath)) add(m.index!, m[0]);
+  for (const m of text.matchAll(literalAsPath)) {
+    add(m.index, m[0]);
+  }
   const byLine = new Map<string, string>();
   for (const finding of found) {
     const line = finding.slice(0, finding.indexOf(":"));
-    if (!byLine.has(line)) byLine.set(line, finding);
+    if (!byLine.has(line)) {
+      byLine.set(line, finding);
+    }
   }
   return [...byLine.values()];
 }
@@ -251,13 +292,14 @@ export function agentConnectFindings(source: string): string[] {
     /\b(?:agentEnvironment|environment)\s*:|createAgentEnvironmentFor\b|PLANNOTATOR_INBOX_CONNECT["'\`]?\s*:\s*["'\`]0/.test(
       text
     )
-  )
+  ) {
     return [];
+  }
   const found: string[] = [];
   for (const m of text.matchAll(
     /\bconnectInboxAgents\s*\(|\.connectAgents\s*\(|\/api\/inbox\/control\/connect/g
   )) {
-    found.push(`${lineOf(text, m.index!)}: ${m[0]} with no agent environment`);
+    found.push(`${lineOf(text, m.index)}: ${m[0]} with no agent environment`);
   }
   return found;
 }
@@ -276,9 +318,9 @@ export function inboxServerFindings(
   const text = stripComments(source);
   const found: string[] = [];
   for (const m of text.matchAll(/\bstartInboxServer\s*\(/g)) {
-    const args = callArgs(text, m.index! + m[0].length - 1);
+    const args = callArgs(text, m.index + m[0].length - 1);
     if (!/\bdataDir\b/.test(args[0] ?? "")) {
-      found.push(`${lineOf(text, m.index!)}: startInboxServer without dataDir`);
+      found.push(`${lineOf(text, m.index)}: startInboxServer without dataDir`);
     } else if (
       isStandaloneScript &&
       !/process\.env\.PLANNOTATOR_DATA_DIR\s*=[^=]|\bdataDir\s*:\s*getPlannotatorDataDir\(\)|=\s*getPlannotatorDataDir\(\)/.test(
@@ -286,7 +328,7 @@ export function inboxServerFindings(
       )
     ) {
       found.push(
-        `${lineOf(text, m.index!)}: startInboxServer in a script that does not set PLANNOTATOR_DATA_DIR to its dataDir (config.json follows the env)`
+        `${lineOf(text, m.index)}: startInboxServer in a script that does not set PLANNOTATOR_DATA_DIR to its dataDir (config.json follows the env)`
       );
     }
   }

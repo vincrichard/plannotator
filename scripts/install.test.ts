@@ -26,7 +26,10 @@ import { quoteHookWord } from "../packages/shared/t3-hook-command";
 const scriptsDir = import.meta.dir;
 
 function readScript(name: string): string {
-  return readFileSync(join(scriptsDir, name), "utf-8").replace(/\r\n?/g, "\n");
+  return readFileSync(join(scriptsDir, name), "utf-8").replaceAll(
+    /\r\n?/g,
+    "\n"
+  );
 }
 
 // The three always-installed core skills (apps/skills/core/*). Single list so
@@ -696,7 +699,7 @@ describe("install.ps1", () => {
 
   test("uses only ASCII text so Windows PowerShell can parse UTF-8 without a BOM", () => {
     expect(script).toContain('Write-Host "Verified build provenance (SLSA)"');
-    expect(script).toMatch(/^[\x00-\x7F]*$/);
+    expect(script).toMatch(/^[\u0000-\u007F]*$/);
   });
 
   test("install.ps1 selects native arm64 binary on ARM64 Windows", () => {
@@ -1038,7 +1041,7 @@ describe("install.cmd", () => {
     // Mirrors install.ps1's ASCII guarantee (#1021): cmd.exe's default active
     // code page is not UTF-8, so em-dashes/ellipses in echoed strings render
     // as mojibake for most Windows users.
-    expect(script).toMatch(/^[\x00-\x7F]*$/);
+    expect(script).toMatch(/^[\u0000-\u007F]*$/);
   });
 
   test("verifies checksums with certutil", () => {
@@ -1566,7 +1569,9 @@ describe("Core Plannotator skills", () => {
     for (const root of skillRoots) {
       for (const dir of readdirSync(root)) {
         const skillMd = join(root, dir, "SKILL.md");
-        if (!existsSync(skillMd)) continue;
+        if (!existsSync(skillMd)) {
+          continue;
+        }
         const frontmatter =
           readFileSync(skillMd, "utf-8").split("---")[1] ?? "";
         if (MODEL_INVOCABLE_SKILLS.has(dir)) {
@@ -1624,7 +1629,7 @@ describe("install shared behavior", () => {
     // Kiro users got launchers and no CLI reference. Each script spells the
     // copy differently, so assert the source path reaches the Kiro skills dir
     // in each dialect rather than one shared string.
-    const kiroKnowledgeSkillCopy: ReadonlyArray<readonly [string, string]> = [
+    const kiroKnowledgeSkillCopy: readonly (readonly [string, string])[] = [
       [
         "install.sh",
         'copy_skill_if_present apps/skills/core/plannotator "$KIRO_SKILLS_DIR"',
@@ -1658,7 +1663,7 @@ describe("install shared behavior", () => {
       const contents = readFileSync(
         join(scriptsDir, "..", file),
         "utf-8"
-      ).replace(/\r\n?/g, "\n");
+      ).replaceAll(/\r\n?/g, "\n");
       const commandCount = contents.split(command).length - 1;
       const globalCommandCount =
         contents.split(`${command} --global`).length - 1;
@@ -2012,10 +2017,10 @@ describe("install shared behavior", () => {
     // real declaration. All three current assignments are flush-left
     // at the top of their respective files.
     const cmdScript = readScript("install.cmd");
-    const shMatch = sh.match(/^MIN_ATTESTED_VERSION="(v\d+\.\d+\.\d+)"/m);
-    const psMatch = ps.match(/^\$minAttestedVersion\s*=\s*"(v\d+\.\d+\.\d+)"/m);
-    const cmdMatch = cmdScript.match(
-      /^set "MIN_ATTESTED_VERSION=(v\d+\.\d+\.\d+)"/m
+    const shMatch = /^MIN_ATTESTED_VERSION="(v\d+\.\d+\.\d+)"/m.exec(sh);
+    const psMatch = /^\$minAttestedVersion\s*=\s*"(v\d+\.\d+\.\d+)"/m.exec(ps);
+    const cmdMatch = /^set "MIN_ATTESTED_VERSION=(v\d+\.\d+\.\d+)"/m.exec(
+      cmdScript
     );
     expect(
       shMatch,
@@ -2641,8 +2646,8 @@ describe("PlannotatorConfig schema", () => {
     );
     expect(configTs).toContain("verifyAttestation?: boolean");
     // Confirm it's part of the PlannotatorConfig interface, not unrelated code.
-    const match = configTs.match(
-      /export interface PlannotatorConfig \{([\s\S]*?)\n\}/
+    const match = /export interface PlannotatorConfig \{([\s\S]*?)\n\}/.exec(
+      configTs
     );
     expect(match).toBeTruthy();
     expect(match![1]).toContain("verifyAttestation?: boolean");
@@ -2653,8 +2658,8 @@ describe("PlannotatorConfig schema", () => {
       join(scriptsDir, "..", "packages", "shared", "config.ts"),
       "utf-8"
     );
-    const match = configTs.match(
-      /export interface PlannotatorConfig \{([\s\S]*?)\n\}/
+    const match = /export interface PlannotatorConfig \{([\s\S]*?)\n\}/.exec(
+      configTs
     );
     expect(match).toBeTruthy();
     expect(match![1]).toContain("skipInstall?: {");
@@ -2744,16 +2749,20 @@ exit 1
 
 function gitShimBody(git: GitBehavior): string {
   switch (git) {
-    case "sparse-unsupported":
+    case "sparse-unsupported": {
       return GIT_SPARSE_UNSUPPORTED_SHIM;
-    case "network-error":
+    }
+    case "network-error": {
       return GIT_NETWORK_ERROR_SHIM;
-    case "fail":
+    }
+    case "fail": {
       return "#!/bin/bash\nexit 1\n";
-    case "real-no-clone":
+    }
+    case "real-no-clone": {
       // The host git for everything but a clone (which would reach the
       // network), so the installer can inspect a real fixture repository.
       return `#!/bin/bash\nif [ "$1" = "clone" ]; then exit 1; fi\nexec "${Bun.which("git")}" "$@"\n`;
+    }
   }
 }
 
@@ -2824,7 +2833,9 @@ exit 1`
 
   // Real node for the bundle extraction.
   const nodeBin = Bun.which("node");
-  if (nodeBin) symlinkSync(nodeBin, join(stub, "node"));
+  if (nodeBin) {
+    symlinkSync(nodeBin, join(stub, "node"));
+  }
 
   if (opts.codexHome) {
     mkdirSync(join(home, ".codex"), { recursive: true });
@@ -2838,7 +2849,9 @@ exit 1`
     );
   }
   const binarySource = opts.binary ? join(root, "binary-fixture") : undefined;
-  if (binarySource) writeFileSync(binarySource, opts.binary!);
+  if (binarySource) {
+    writeFileSync(binarySource, opts.binary!);
+  }
   const binaryChecksum = opts.binary
     ? createHash("sha256").update(opts.binary).digest("hex")
     : FAKE_BINARY_SHA256;
@@ -2912,12 +2925,12 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       const env = { CLAUDE_CONFIG_DIR: profile, PLANNOTATOR_DATA_DIR: dataDir };
       const installed = runInstallSh(sandbox, [...args, "--with-t3"], env);
       expect(installed.code).toBe(0);
-      const settings = JSON.parse(readFileSync(file, "utf8"));
+      const settings = JSON.parse(readFileSync(file, "utf-8"));
       expect(settings.theme).toBe("dark");
       expect(settings.hooks.PreToolUse).toHaveLength(2);
       expect(settings.hooks.PreToolUse[0]).toEqual(customHook);
       expect(existsSync(settingsFile(sandbox.home))).toBe(false);
-      const command = settings.hooks.PreToolUse[1].hooks[0].command;
+      const { command } = settings.hooks.PreToolUse[1].hooks[0];
       const invoke = (entrypoint?: string) =>
         Bun.spawnSync(["/bin/sh", "-c", command], {
           env: {
@@ -2950,13 +2963,13 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
         expect(skipped.stderr.toString()).toBe("");
       }
       expect(
-        JSON.parse(readFileSync(join(dataDir, "install-flags.json"), "utf8"))
+        JSON.parse(readFileSync(join(dataDir, "install-flags.json"), "utf-8"))
       ).toEqual({ v: 1, flags: ["with-t3", "skip-skills"] });
-      const before = readFileSync(file, "utf8");
+      const before = readFileSync(file, "utf-8");
       expect(runInstallSh(sandbox, [...args, "--with-t3"], env).code).toBe(0);
-      expect(readFileSync(file, "utf8")).toBe(before);
+      expect(readFileSync(file, "utf-8")).toBe(before);
       expect(runInstallSh(sandbox, args, env).code).toBe(0);
-      expect(readFileSync(file, "utf8")).toBe(before);
+      expect(readFileSync(file, "utf-8")).toBe(before);
     });
 
     test("removal preserves other hooks and the saved connection", () => {
@@ -2982,21 +2995,21 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       mkdirSync(join(credential, ".."), { recursive: true });
       writeFileSync(credential, "private fixture connection");
       expect(runInstallSh(sandbox, [...args, "--without-t3"]).code).toBe(0);
-      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      expect(JSON.parse(readFileSync(file, "utf-8"))).toEqual({
         theme: "dark",
         hooks: { PreToolUse: [customHook] },
       });
-      expect(readFileSync(credential, "utf8")).toBe(
+      expect(readFileSync(credential, "utf-8")).toBe(
         "private fixture connection"
       );
-      const before = readFileSync(file, "utf8");
+      const before = readFileSync(file, "utf-8");
       expect(runInstallSh(sandbox, [...args, "--without-t3"]).code).toBe(0);
-      expect(readFileSync(file, "utf8")).toBe(before);
+      expect(readFileSync(file, "utf-8")).toBe(before);
       expect(
         JSON.parse(
           readFileSync(
             join(sandbox.home, ".plannotator", "install-flags.json"),
-            "utf8"
+            "utf-8"
           )
         )
       ).toEqual({ v: 1, flags: ["without-t3", "skip-skills"] });
@@ -3013,19 +3026,19 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(result.code).toBe(0);
       expect(result.out).not.toContain("T3 hook installed");
       expect(result.out).toContain("T3 Code hook: could not install it");
-      expect(readFileSync(file, "utf8")).toBe("{invalid settings");
+      expect(readFileSync(file, "utf-8")).toBe("{invalid settings");
       expect(
         JSON.parse(
           readFileSync(
             join(sandbox.home, ".plannotator", "install-flags.json"),
-            "utf8"
+            "utf-8"
           )
         )
       ).toEqual({ v: 1, flags: ["with-t3", "skip-skills"] });
       const removal = runInstallSh(sandbox, [...args, "--without-t3"]);
       expect(removal.code).toBe(0);
       expect(removal.out).toContain("T3 Code hook: could not remove it");
-      expect(readFileSync(file, "utf8")).toBe("{invalid settings");
+      expect(readFileSync(file, "utf-8")).toBe("{invalid settings");
     });
 
     test("minimal stays binary-only even when T3 is requested", () => {
@@ -3074,7 +3087,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(installed.code).toBe(0);
       expect(installed.out).not.toContain("DUPLICATE HOOK DETECTED");
       const file = settingsFile(sandbox.home);
-      const settings = JSON.parse(readFileSync(file, "utf8"));
+      const settings = JSON.parse(readFileSync(file, "utf-8"));
       settings.hooks.PermissionRequest = [
         {
           matcher: "ExitPlanMode",
@@ -3287,22 +3300,26 @@ function runSummaryInstall(detected: SummaryAgent[], extraArgs: string[] = []) {
     git: "sparse-unsupported",
     codexHome: detected.includes("codex"),
   });
-  if (detected.includes("gemini"))
+  if (detected.includes("gemini")) {
     mkdirSync(join(sandbox.home, ".gemini"), { recursive: true });
-  if (detected.includes("kiro"))
+  }
+  if (detected.includes("kiro")) {
     mkdirSync(join(sandbox.home, ".kiro"), { recursive: true });
+  }
   // A no-op `pi` on PATH is exactly what the Pi detection leg checks; the
   // installer's `pi install` call against it succeeds without doing anything.
-  if (detected.includes("pi"))
+  if (detected.includes("pi")) {
     writeFileSync(join(sandbox.stub, "pi"), "#!/bin/bash\nexit 0\n", {
       mode: 0o755,
     });
+  }
   // OMP is detected by `omp` on PATH. The installer never runs it (the stub
   // exits 1 so a call would show up as a failure), it only prints how to install.
-  if (detected.includes("omp"))
+  if (detected.includes("omp")) {
     writeFileSync(join(sandbox.stub, "omp"), "#!/bin/bash\nexit 1\n", {
       mode: 0o755,
     });
+  }
   const r = runInstallSh(sandbox, [
     "--version",
     "v99.9.9",
@@ -3536,7 +3553,7 @@ function extractPs1ScannerRegion(): string {
   const ps = readScript("install.ps1");
   const start = ps.indexOf("$bundles = @()");
   const end = ps.indexOf("if ($bundles.Count -gt 0) {");
-  if (start < 0 || end < 0 || end <= start) {
+  if (start === -1 || end === -1 || end <= start) {
     throw new Error(
       "could not locate the bundle scanner region in install.ps1"
     );
@@ -3549,9 +3566,10 @@ function decodeCmdFetcherBlob(): string {
   // `powershell -EncodedCommand` so no helper file ever exists on disk.
   // Decoding it yields exactly the PowerShell the installer runs.
   const cmd = readScript("install.cmd");
-  const m = cmd.match(/^set "ATT_FETCH_B64=([A-Za-z0-9+/=]+)"$/m);
-  if (!m)
+  const m = /^set "ATT_FETCH_B64=([A-Za-z0-9+/=]+)"$/m.exec(cmd);
+  if (!m) {
     throw new Error("could not locate the ATT_FETCH_B64 blob in install.cmd");
+  }
   return Buffer.from(m[1], "base64").toString("utf16le");
 }
 
@@ -3559,7 +3577,7 @@ function extractCmdScannerRegion(): string {
   const script = decodeCmdFetcherBlob();
   const start = script.indexOf("$bundles = @()");
   const end = script.indexOf("if ($bundles.Count -eq 0)");
-  if (start < 0 || end < 0 || end <= start) {
+  if (start === -1 || end === -1 || end <= start) {
     throw new Error(
       "could not locate the bundle scanner region in install.cmd's encoded fetcher"
     );
@@ -3609,7 +3627,7 @@ describe("install.cmd encoded fetcher blob", () => {
       .filter((l) => l.startsWith("REM PS: "))
       .map((l) => l.slice("REM PS: ".length));
     expect(remLines.length).toBeGreaterThan(20);
-    const documented = remLines.join("\n") + "\n";
+    const documented = `${remLines.join("\n")}\n`;
     expect(decodeCmdFetcherBlob()).toBe(documented);
   });
 
@@ -3652,7 +3670,7 @@ describe.skipIf(!pwshBin)(
   () => {
     const fixtureRaw = readFileSync(ATTESTATION_FIXTURE, "utf-8");
     const fixture = JSON.parse(fixtureRaw);
-    const scanners: Array<[string, string]> = [
+    const scanners: [string, string][] = [
       ["install.ps1 inline scanner", extractPs1ScannerRegion()],
       ["install.cmd generated fetcher scanner", extractCmdScannerRegion()],
     ];
@@ -3721,7 +3739,7 @@ function extractPs1SkillsCheckoutRegion(): string {
   const ps = readScript("install.ps1");
   const start = ps.indexOf("$checkoutFailed = $false");
   const end = ps.indexOf("# Claude Code commands are deprecated");
-  if (start < 0 || end < 0 || end <= start) {
+  if (start === -1 || end === -1 || end <= start) {
     throw new Error(
       "could not locate the skills checkout region in install.ps1"
     );
@@ -3825,7 +3843,7 @@ function extractPs1ClosingSummaryRegion(): string {
   const end = ps.indexOf(
     "# Warn if plannotator is configured in both settings.json hooks"
   );
-  if (start < 0 || end < 0 || end <= start) {
+  if (start === -1 || end === -1 || end <= start) {
     throw new Error(
       "could not locate the closing summary region in install.ps1"
     );
@@ -3889,10 +3907,12 @@ function runPs1ClosingSummary(opts: {
   const stub = join(root, "stub-bin");
   mkdirSync(home, { recursive: true });
   mkdirSync(stub, { recursive: true });
-  if (opts.pi)
+  if (opts.pi) {
     writeFileSync(join(stub, "pi"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
-  if (opts.omp)
+  }
+  if (opts.omp) {
     writeFileSync(join(stub, "omp"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
+  }
   const driver = [
     `$ErrorActionPreference = "Stop"`,
     `$skipOpencodeResolved = $false`,
@@ -4069,7 +4089,7 @@ describe("latest tag is parsed by key, not by line (#1655)", () => {
     url: "https://api.github.com/repos/backnotprop/plannotator/releases/400625228",
     html_url:
       "https://github.com/backnotprop/plannotator/releases/tag/v0.27.24",
-    id: 400625228,
+    id: 400_625_228,
     tag_name: "v0.27.24",
     body: 'Notes mention \\"tag_name\\": \\"v9.9.9\\" in text',
   };
@@ -4086,18 +4106,18 @@ describe("latest tag is parsed by key, not by line (#1655)", () => {
   });
 
   test("pretty-printed response", () => {
-    expect(runParse(JSON.stringify(release, null, 2) + "\n200")).toBe(
+    expect(runParse(`${JSON.stringify(release, null, 2)}\n200`)).toBe(
       "v0.27.24"
     );
   });
 
   test("compact single-line response", () => {
-    expect(runParse(JSON.stringify(release) + "\n200")).toBe("v0.27.24");
+    expect(runParse(`${JSON.stringify(release)}\n200`)).toBe("v0.27.24");
   });
 
   test("a response without a valid tag yields nothing", () => {
-    expect(runParse(JSON.stringify({ url: release.url }) + "\n200")).toBe("");
-    expect(runParse(JSON.stringify({ tag_name: "latest" }) + "\n200")).toBe("");
+    expect(runParse(`${JSON.stringify({ url: release.url })}\n200`)).toBe("");
+    expect(runParse(`${JSON.stringify({ tag_name: "latest" })}\n200`)).toBe("");
   });
 
   test("install.cmd parses the JSON with PowerShell, not findstr", () => {
@@ -4158,7 +4178,7 @@ function legacyPluginHooks(opts: {
     '    "PermissionRequest": [',
     "      {",
     '        "matcher": "ExitPlanMode",',
-    ...hook(opts.command, 345600),
+    ...hook(opts.command, 345_600),
     "      }",
     "    ]",
     "  }",
@@ -4218,7 +4238,7 @@ const NOT_LEGACY: Record<string, string> = {
 };
 
 function compactHooks(text: string): string {
-  return text.replace(/[\s\uFEFF]/g, "");
+  return text.replaceAll(/[\s\uFEFF]/g, "");
 }
 
 describe("legacy plugin hooks.json pattern (all three installers)", () => {
@@ -4234,7 +4254,7 @@ describe("legacy plugin hooks.json pattern (all three installers)", () => {
 
   test("install.ps1 and install.cmd carry the identical .NET pattern", () => {
     expect(ps1Re).toBeTruthy();
-    expect(cmdRe).toBe(ps1Re!);
+    expect(cmdRe).toBe(ps1Re);
     // cmd.exe would parse these: keep them out of the pattern. (A caret is
     // literal inside the quoted set as long as the line has no "!".)
     expect(cmdRe!).not.toMatch(/["|!%&<>]/);
@@ -4288,8 +4308,9 @@ function makeMarketplaceClone(
     const r = Bun.spawnSync([Bun.which("git")!, "-C", clone, ...args], {
       env: gitEnv,
     });
-    if (r.exitCode !== 0)
+    if (r.exitCode !== 0) {
       throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`);
+    }
     return r.stdout.toString();
   };
   run(["init", "-q", "-b", "main"]);
@@ -4355,7 +4376,7 @@ describe.skipIf(
       const configDir = join(sandbox.home, "claude-config");
       const clone = makeMarketplaceClone(sandbox.home, configDir);
       const hooks = join(clone, "apps", "hook", "hooks", "hooks.json");
-      writeFileSync(hooks, LEGACY_REWRITES["install.sh #689"]!);
+      writeFileSync(hooks, LEGACY_REWRITES["install.sh #689"]);
       expect(cloneStatus(sandbox.home, clone)).not.toBe("");
       const { code, out } = runInstallSh(sandbox, SANDBOX_INSTALL_ARGS, {
         CLAUDE_CONFIG_DIR: configDir,
@@ -4373,7 +4394,7 @@ describe.skipIf(
       });
       const clone = makeMarketplaceClone(sandbox.home);
       const hooks = join(clone, "apps", "hook", "hooks", "hooks.json");
-      const edited = NOT_LEGACY["a user's changed timeout"]!;
+      const edited = NOT_LEGACY["a user's changed timeout"];
       writeFileSync(hooks, edited);
       const { code, out } = runInstallSh(sandbox, SANDBOX_INSTALL_ARGS);
       expect(code).toBe(0);
@@ -4388,14 +4409,14 @@ describe.skipIf(
       });
       const clone = makeMarketplaceClone(sandbox.home);
       const hooks = join(clone, "apps", "hook", "hooks", "hooks.json");
-      writeFileSync(hooks, LEGACY_REWRITES["install.sh #689"]!);
+      writeFileSync(hooks, LEGACY_REWRITES["install.sh #689"]);
       writeFileSync(join(sandbox.stub, "git"), gitShimBody("fail"), {
         mode: 0o755,
       });
       const { code } = runInstallSh(sandbox, SANDBOX_INSTALL_ARGS);
       expect(code).toBe(0);
       expect(readFileSync(hooks, "utf-8")).toBe(
-        LEGACY_REWRITES["install.sh #689"]!
+        LEGACY_REWRITES["install.sh #689"]
       );
     });
   }
@@ -4520,7 +4541,9 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
         "--skip-opencode",
       ]);
       expect(code).toBe(0);
-      for (const p of Object.values(cache)) expect(existsSync(p)).toBe(true);
+      for (const p of Object.values(cache)) {
+        expect(existsSync(p)).toBe(true);
+      }
     });
   }
 );
@@ -4574,7 +4597,7 @@ const CLAUDE_PLUGIN_COMMANDS = [
 
 /** A v2 installed_plugins.json, as Claude Code writes it. */
 function claudePluginRegistry(
-  records: Array<{ scope?: string; version: string; sha?: string }>,
+  records: { scope?: string; version: string; sha?: string }[],
   id = "plannotator@plannotator"
 ): string {
   return JSON.stringify(
@@ -4655,8 +4678,9 @@ function setupClaudePluginSandbox(opts: {
         claudePluginRegistry([{ scope: "user", version: "0.28.7" }])
     );
   }
-  if (opts.claude !== false)
+  if (opts.claude !== false) {
     writeFileSync(join(sandbox.stub, "claude"), FAKE_CLAUDE, { mode: 0o755 });
+  }
   const log = join(sandbox.home, "claude-calls.log");
   const env: Record<string, string> = {
     // As in an auto-update started from a Claude Code session; the installers
@@ -4727,7 +4751,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       });
       const clone = makeMarketplaceClone(s.sandbox.home, s.configDir);
       const hooks = join(clone, "apps", "hook", "hooks", "hooks.json");
-      writeFileSync(hooks, LEGACY_REWRITES["install.sh #689"]!);
+      writeFileSync(hooks, LEGACY_REWRITES["install.sh #689"]);
       const { code, out } = runInstallSh(s.sandbox, PLUGIN_INSTALL_ARGS, {
         ...s.env,
         FAKE_CLAUDE_HOOKS: hooks,
@@ -4763,7 +4787,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       expect(s.calls()).toEqual(CLAUDE_PLUGIN_COMMANDS);
     });
 
-    const notInstalled: Array<[string, string | null]> = [
+    const notInstalled: [string, string | null][] = [
       ["no registry", null],
       [
         "a registry without the plugin",
@@ -4804,9 +4828,13 @@ describe.skipIf(process.platform === "win32" || !Bun.which("node"))(
       });
     }
 
-    const optOuts: Array<
-      [string, string[], Record<string, string>, string | undefined, string]
-    > = [
+    const optOuts: [
+      string,
+      string[],
+      Record<string, string>,
+      string | undefined,
+      string,
+    ][] = [
       [
         "the flag",
         ["--skip-claude-plugin"],
@@ -5058,7 +5086,7 @@ describe("Claude Code plugin update: every installer (source scan)", () => {
   });
 
   test("each installer runs the update after the legacy hooks.json repair", () => {
-    const pairs: Array<[string, string, string]> = [
+    const pairs: [string, string, string][] = [
       [
         "install.sh",
         'repair_legacy_plugin_hooks "$PLUGIN_MARKETPLACE_DIR" || true',
@@ -5123,10 +5151,11 @@ function extractCmdClaudePluginCommand(): string {
     /^powershell -NoProfile -ExecutionPolicy Bypass -Command "(.*)"$/m.exec(
       sub
     );
-  if (!m)
+  if (!m) {
     throw new Error(
       "could not locate the :UpdateClaudePlugin PowerShell in install.cmd"
     );
+  }
   return m[1];
 }
 
@@ -5135,8 +5164,9 @@ function extractPs1Function(name: string): string {
   const ps = readScript("install.ps1");
   const start = ps.indexOf(`function ${name} {`);
   const end = ps.indexOf("\n}\n", start);
-  if (start < 0 || end < 0)
+  if (start === -1 || end === -1) {
     throw new Error(`could not locate function ${name} in install.ps1`);
+  }
   return ps.slice(start, end + 2);
 }
 
@@ -5145,7 +5175,7 @@ function extractPs1ClaudePluginRegion(): string {
   const start = ps.indexOf('$claudePluginId = "plannotator@plannotator"');
   const marker = "try { Update-ClaudePluginIfInstalled } catch { }";
   const end = ps.indexOf(marker);
-  if (start < 0 || end < 0 || end <= start) {
+  if (start === -1 || end === -1 || end <= start) {
     throw new Error(
       "could not locate the Claude Code plugin region in install.ps1"
     );

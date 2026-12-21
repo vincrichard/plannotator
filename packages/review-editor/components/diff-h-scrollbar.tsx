@@ -39,12 +39,16 @@ function findDiffsHost(start: Node | null): HTMLElement | null {
 
   let node: Node | null = start;
   while (node) {
-    if (isHost(node)) return node;
+    if (isHost(node)) {
+      return node;
+    }
     if (node instanceof Element || node instanceof ShadowRoot) {
       const nested = node.querySelectorAll("diffs-container");
       // Only unambiguous when this subtree renders exactly one file; the
       // all-files surface resolves earlier, by ancestry.
-      if (nested.length === 1) return nested[0] as HTMLElement;
+      if (nested.length === 1) {
+        return nested[0] as HTMLElement;
+      }
     }
     const parent: Node | null = node.parentNode;
     node = parent instanceof ShadowRoot ? parent.host : parent;
@@ -61,9 +65,13 @@ function findDiffsHost(start: Node | null): HTMLElement | null {
 function findOverflowingCodeEl(host: HTMLElement): HTMLElement | null {
   const candidates =
     host.shadowRoot?.querySelectorAll<HTMLElement>("[data-code]");
-  if (!candidates) return null;
-  for (const el of Array.from(candidates)) {
-    if (el.scrollWidth > el.clientWidth + 1) return el;
+  if (!candidates) {
+    return null;
+  }
+  for (const el of [...candidates]) {
+    if (el.scrollWidth > el.clientWidth + 1) {
+      return el;
+    }
   }
   return null;
 }
@@ -122,7 +130,9 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({
   useEffect(() => {
     const scroller = scrollerRef.current;
     const track = trackRef.current;
-    if (!metrics || !scroller || !track) return;
+    if (!metrics || !scroller || !track) {
+      return;
+    }
 
     const sync = () => {
       const maxScroll = scroller.scrollWidth - scroller.clientWidth;
@@ -139,12 +149,16 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({
 
     sync();
     scroller.addEventListener("scroll", sync, { passive: true });
-    return () => scroller.removeEventListener("scroll", sync);
+    return () => {
+      scroller.removeEventListener("scroll", sync);
+    };
   }, [metrics]);
 
   const applyScroll = useCallback((nextThumbLeft: number, maxLeft: number) => {
     const scroller = scrollerRef.current;
-    if (!scroller) return;
+    if (!scroller) {
+      return;
+    }
     const clamped = Math.max(0, Math.min(maxLeft, nextThumbLeft));
     setThumbLeft(clamped);
     const maxScroll = scroller.scrollWidth - scroller.clientWidth;
@@ -156,7 +170,9 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({
 
   const onThumbPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const track = trackRef.current;
-    if (!track || !metrics) return;
+    if (!track || !metrics) {
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     const trackWidth = track.clientWidth;
@@ -171,7 +187,9 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({
   const onThumbPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragStateRef.current;
     const track = trackRef.current;
-    if (!drag || drag.pointerId !== e.pointerId || !track) return;
+    if (!drag || drag.pointerId !== e.pointerId || !track) {
+      return;
+    }
     applyScroll(
       e.clientX - track.getBoundingClientRect().left - drag.grabOffset,
       drag.maxLeft
@@ -179,14 +197,18 @@ export const DiffHScrollbar: React.FC<{ className?: string }> = ({
   };
 
   const onThumbPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragStateRef.current?.pointerId !== e.pointerId) return;
+    if (dragStateRef.current?.pointerId !== e.pointerId) {
+      return;
+    }
     dragStateRef.current = null;
     e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
   const onTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     // Page-jump on track click, like a native scrollbar.
-    if (e.target !== e.currentTarget || !metrics) return;
+    if (e.target !== e.currentTarget || !metrics) {
+      return;
+    }
     const trackWidth = e.currentTarget.clientWidth;
     const thumbWidth = thumbWidthFor(trackWidth);
     const clickX = e.clientX - e.currentTarget.getBoundingClientRect().left;

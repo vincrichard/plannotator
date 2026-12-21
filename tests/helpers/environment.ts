@@ -34,8 +34,11 @@ export function createTestEnvironment(
     },
     restore() {
       for (const [key, value] of savedEnv) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
+        if (value === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = value;
+        }
       }
       savedEnv.clear();
       for (const dir of tempDirs.splice(0)) {

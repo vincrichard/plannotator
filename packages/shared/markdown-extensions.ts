@@ -30,7 +30,8 @@ import {
   normalizeMarkdownExtensions,
   shouldStripFrontmatter as shouldStripFrontmatterWith,
 } from "./annotatable";
-import { loadConfig, type PlannotatorConfig } from "./config";
+import { loadConfig } from "./config";
+import type { PlannotatorConfig } from "./config";
 
 export { normalizeMarkdownExtensions };
 
@@ -53,8 +54,12 @@ let cached: string[] | null = null;
 export function getExtraMarkdownExtensions(
   config?: PlannotatorConfig
 ): string[] {
-  if (config) return resolveMarkdownExtensions(config);
-  if (cached === null) cached = resolveMarkdownExtensions(loadConfig());
+  if (config) {
+    return resolveMarkdownExtensions(config);
+  }
+  if (cached === null) {
+    cached = resolveMarkdownExtensions(loadConfig());
+  }
   return cached;
 }
 

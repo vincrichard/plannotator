@@ -10,18 +10,14 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  MARKDOWN_FILE_VIEWS,
-  type MarkdownFileView,
-} from "../utils/markdown-preview";
-import {
-  MarkdownViewMenu,
-  type MarkdownViewMenuProps,
-} from "./markdown-view-menu";
+import { MARKDOWN_FILE_VIEWS } from "../utils/markdown-preview";
+import type { MarkdownFileView } from "../utils/markdown-preview";
+import { MarkdownViewMenu } from "./markdown-view-menu";
+import type { MarkdownViewMenuProps } from "./markdown-view-menu";
 
 const hasDom = typeof document !== "undefined";
 
@@ -47,9 +43,11 @@ function Harness(props: Partial<MarkdownViewMenuProps>) {
 
 async function mount(props: Partial<MarkdownViewMenuProps> = {}) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<Harness {...props} />));
+  await act(async () => {
+    root!.render(<Harness {...props} />);
+  });
 }
 
 const settle = () =>
@@ -59,13 +57,16 @@ const settle = () =>
 const trigger = () =>
   document.querySelector<HTMLButtonElement>("[data-markdown-view-menu]")!;
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
-const items = () =>
-  Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+const items = () => [
+  ...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+];
 const names = () =>
   items().map((item) => item.getAttribute("data-markdown-view-option"));
 
 async function open() {
-  await act(async () => trigger().click());
+  await act(async () => {
+    trigger().click();
+  });
   await settle();
 }
 
@@ -83,7 +84,11 @@ async function key(target: Element, keyName: string) {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root!.unmount();
+    });
+  }
   host?.remove();
   root = null;
   host = null;
@@ -114,7 +119,9 @@ describe.if(hasDom)("MarkdownViewMenu", () => {
   test("picking a view reports it, closes the menu and relabels the button", async () => {
     await mount();
     await open();
-    await act(async () => items()[2].click());
+    await act(async () => {
+      items()[2].click();
+    });
     await settle();
     expect(chosen).toEqual(["read"]);
     expect(menu()).toBeNull();
@@ -124,7 +131,9 @@ describe.if(hasDom)("MarkdownViewMenu", () => {
 
   test("keyboard: arrows, Home/End and type-ahead move through the views; Escape returns to the button", async () => {
     await mount();
-    await act(async () => trigger().focus());
+    await act(async () => {
+      trigger().focus();
+    });
     await key(trigger(), "ArrowDown");
     expect(menu()).not.toBeNull();
     const highlighted = () =>
@@ -171,7 +180,9 @@ describe.if(hasDom)("MarkdownViewMenu", () => {
     expect(
       items().map((item) => item.querySelector("span > span")?.textContent)
     ).toEqual(["Source", "Changes", "Read"]);
-    await act(async () => items()[0].click());
+    await act(async () => {
+      items()[0].click();
+    });
     await settle();
     expect(chosen).toEqual(["source"]);
   });

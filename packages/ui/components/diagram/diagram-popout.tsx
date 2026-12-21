@@ -4,7 +4,8 @@ import { useState } from "react";
 import { cn } from "../../lib/utils";
 import { PopoutDialog } from "../popout-dialog";
 import { Button } from "../ui/button";
-import { DiagramViewer, type DiagramViewerProps } from "./diagram-viewer";
+import { DiagramViewer } from "./diagram-viewer";
+import type { DiagramViewerProps } from "./diagram-viewer";
 
 /**
  * The diagram at full size over the document: the SAME `DiagramViewer` the
@@ -73,7 +74,9 @@ export function DiagramPopout({
                 ? "Close the source pane"
                 : "Open the diagram source beside the canvas"
             }
-            onClick={() => setSourceOpen((value) => !value)}
+            onClick={() => {
+              setSourceOpen((value) => !value);
+            }}
           >
             <Code className="size-3.5" aria-hidden="true" />
             <span>Source</span>

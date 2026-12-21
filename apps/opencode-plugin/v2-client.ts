@@ -176,8 +176,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * silently rather than loudly, so both shapes are accepted here instead.
  */
 function readEntries(response: unknown): unknown[] {
-  if (Array.isArray(response)) return response;
-  if (isRecord(response) && Array.isArray(response.data)) return response.data;
+  if (Array.isArray(response)) {
+    return response;
+  }
+  if (isRecord(response) && Array.isArray(response.data)) {
+    return response.data;
+  }
   return [];
 }
 
@@ -185,7 +189,9 @@ function readEntries(response: unknown): unknown[] {
 export function readListPayload(response: unknown): V2CommandListEntry[] {
   const entries: V2CommandListEntry[] = [];
   for (const entry of readEntries(response)) {
-    if (!isRecord(entry) || typeof entry.name !== "string") continue;
+    if (!isRecord(entry) || typeof entry.name !== "string") {
+      continue;
+    }
     entries.push({
       name: entry.name,
       description:
@@ -201,14 +207,18 @@ export function normalizeAgentList(response: unknown): OpenCodeBridgeAgent[] {
 
   const agents: OpenCodeBridgeAgent[] = [];
   for (const entry of entries) {
-    if (!isRecord(entry)) continue;
+    if (!isRecord(entry)) {
+      continue;
+    }
     const name =
       typeof entry.id === "string"
         ? entry.id
         : typeof entry.name === "string"
           ? entry.name
           : undefined;
-    if (!name) continue;
+    if (!name) {
+      continue;
+    }
     agents.push({
       name,
       description:
@@ -222,12 +232,18 @@ export function normalizeAgentList(response: unknown): OpenCodeBridgeAgent[] {
 }
 
 function normalizeAgentModel(value: unknown): OpenCodeBridgeAgent["model"] {
-  if (!isRecord(value)) return undefined;
-  if (typeof value.providerID !== "string" || !value.providerID)
+  if (!isRecord(value)) {
     return undefined;
-  if (typeof value.id !== "string" || !value.id) return undefined;
-  if (value.variant !== undefined && typeof value.variant !== "string")
+  }
+  if (typeof value.providerID !== "string" || !value.providerID) {
     return undefined;
+  }
+  if (typeof value.id !== "string" || !value.id) {
+    return undefined;
+  }
+  if (value.variant !== undefined && typeof value.variant !== "string") {
+    return undefined;
+  }
   return {
     providerID: value.providerID,
     id: value.id,
@@ -256,7 +272,9 @@ export function supportsSwitchModel(ctx: V2ContextLike): boolean {
  * (`{ id, type, time, content }`); V1 nested them under `info` / `parts`.
  */
 export function toBridgeMessages(context: unknown): unknown[] {
-  if (!Array.isArray(context)) return [];
+  if (!Array.isArray(context)) {
+    return [];
+  }
   return context.filter(isRecord).map((message) => ({
     info: {
       id: typeof message.id === "string" ? message.id : undefined,
@@ -301,7 +319,9 @@ async function readSessionAgent(
 
 /** Read the session id out of the V1-shaped `{ path: { id } }` request. */
 function readSessionId(request: unknown): string | undefined {
-  if (!isRecord(request) || !isRecord(request.path)) return undefined;
+  if (!isRecord(request) || !isRecord(request.path)) {
+    return undefined;
+  }
   return typeof request.path.id === "string" ? request.path.id : undefined;
 }
 
@@ -382,17 +402,25 @@ const NOTICE_SETTLED_EVENT_TYPES = new Set([
 function readSettledInboxRef(
   event: unknown
 ): { sessionID: string; inboxID: string } | undefined {
-  if (!isRecord(event) || typeof event.type !== "string") return undefined;
-  if (!NOTICE_SETTLED_EVENT_TYPES.has(event.type)) return undefined;
+  if (!isRecord(event) || typeof event.type !== "string") {
+    return undefined;
+  }
+  if (!NOTICE_SETTLED_EVENT_TYPES.has(event.type)) {
+    return undefined;
+  }
   const data = isRecord(event.data) ? event.data : undefined;
-  if (!data || typeof data.sessionID !== "string") return undefined;
+  if (!data || typeof data.sessionID !== "string") {
+    return undefined;
+  }
   const inboxID =
     typeof data.inboxID === "string"
       ? data.inboxID
       : typeof data.inputID === "string"
         ? data.inputID
         : undefined;
-  if (!inboxID) return undefined;
+  if (!inboxID) {
+    return undefined;
+  }
   return { sessionID: data.sessionID, inboxID };
 }
 
@@ -494,17 +522,23 @@ export function createNoticePendingTracker(
 
   return {
     posting: () => {
-      if (disposed) return;
+      if (disposed) {
+        return;
+      }
       pending = true;
       const subscribe = ctx.event?.subscribe;
-      if (controller || typeof subscribe !== "function" || !sessionID) return;
+      if (controller || typeof subscribe !== "function" || !sessionID) {
+        return;
+      }
       const own = new AbortController();
       controller = own;
       void (async () => {
         try {
           for await (const event of subscribe({ signal: own.signal })) {
             const ref = readSettledInboxRef(event);
-            if (!ref || ref.sessionID !== sessionID) continue;
+            if (!ref || ref.sessionID !== sessionID) {
+              continue;
+            }
             settled.add(ref.inboxID);
             if (noticeID !== undefined && ref.inboxID === noticeID) {
               pending = false;
@@ -515,7 +549,9 @@ export function createNoticePendingTracker(
           // Best effort: an unavailable stream degrades to the old flag, never
           // to an unhandled rejection inside the host's plugin runtime.
         } finally {
-          if (controller === own) controller = undefined;
+          if (controller === own) {
+            controller = undefined;
+          }
         }
       })();
     },
@@ -523,11 +559,15 @@ export function createNoticePendingTracker(
       // After dispose nothing is watching, so a flag raised here could never be
       // lowered again — exactly the stale "still pending" this tracker exists
       // to rule out. Stay unarmed instead.
-      if (disposed) return;
+      if (disposed) {
+        return;
+      }
       noticeID = inboxID;
       // A row the host already reported settled was never pending for us.
       pending = !(inboxID !== undefined && settled.has(inboxID));
-      if (!pending) stop();
+      if (!pending) {
+        stop();
+      }
     },
     rejected: () => {
       pending = false;
@@ -594,8 +634,10 @@ const COMMAND_FAILURE_NOTICE_RE =
 
 /** Is this model-context message one of our transcript notices (session URL or command failure)? */
 function isSessionUrlNoticeMessage(message: unknown): boolean {
-  if (!isRecord(message) || message.role !== "user") return false;
-  const content = message.content;
+  if (!isRecord(message) || message.role !== "user") {
+    return false;
+  }
+  const { content } = message;
   const text =
     typeof content === "string"
       ? content
@@ -605,8 +647,12 @@ function isSessionUrlNoticeMessage(message: unknown): boolean {
           content[0].type === "text"
         ? content[0].text
         : undefined;
-  if (typeof text !== "string") return false;
-  if (COMMAND_FAILURE_NOTICE_RE.test(text)) return true;
+  if (typeof text !== "string") {
+    return false;
+  }
+  if (COMMAND_FAILURE_NOTICE_RE.test(text)) {
+    return true;
+  }
   return (
     text.startsWith(SESSION_URL_NOTICE_PREFIX) &&
     /^https?:\/\/\S+$/.test(text.slice(SESSION_URL_NOTICE_PREFIX.length))
@@ -641,23 +687,32 @@ function isSessionUrlNoticeMessage(message: unknown): boolean {
 export function dropSessionUrlNotices(messages: unknown[]): number {
   const notices: number[] = [];
   messages.forEach((message, index) => {
-    if (isSessionUrlNoticeMessage(message)) notices.push(index);
+    if (isSessionUrlNoticeMessage(message)) {
+      notices.push(index);
+    }
   });
-  if (notices.length === 0) return 0;
+  if (notices.length === 0) {
+    return 0;
+  }
 
   let keep: number | undefined;
   const lastNotice = notices[notices.length - 1];
   if (lastNotice === messages.length - 1) {
     let previous = lastNotice - 1;
-    while (previous >= 0 && notices.includes(previous)) previous--;
+    while (previous >= 0 && notices.includes(previous)) {
+      previous--;
+    }
     const before = messages[previous];
-    if (previous < 0 || (isRecord(before) && before.role === "assistant"))
+    if (previous < 0 || (isRecord(before) && before.role === "assistant")) {
       keep = lastNotice;
+    }
   }
 
   let removed = 0;
   for (let i = notices.length - 1; i >= 0; i--) {
-    if (notices[i] === keep) continue;
+    if (notices[i] === keep) {
+      continue;
+    }
     messages.splice(notices[i], 1);
     removed++;
   }
@@ -743,7 +798,9 @@ export function createSessionUrlNotifier(
   }
 ): ((input: { url: string; message: string }) => Promise<unknown>) | undefined {
   const synthetic = ctx.session?.synthetic;
-  if (typeof synthetic !== "function" || !sessionID) return undefined;
+  if (typeof synthetic !== "function" || !sessionID) {
+    return undefined;
+  }
   return async ({ url }) => {
     const text = formatSessionUrlNotice(url);
     notice?.posting?.();
@@ -775,8 +832,9 @@ export function createSessionUrlNotifier(
  * Undefined for any other shape, which degrades the tracker to the old flag.
  */
 function readAdmittedInboxID(response: unknown): string | undefined {
-  if (!isRecord(response) || typeof response.id !== "string" || !response.id)
+  if (!isRecord(response) || typeof response.id !== "string" || !response.id) {
     return undefined;
+  }
   return response.id;
 }
 
@@ -807,7 +865,9 @@ export function createCommandFailureNotifier(
   | ((input: { command: string; message: string }) => Promise<unknown>)
   | undefined {
   const synthetic = ctx.session?.synthetic;
-  if (typeof synthetic !== "function" || !sessionID) return undefined;
+  if (typeof synthetic !== "function" || !sessionID) {
+    return undefined;
+  }
   return async ({ command, message }) => {
     const description = formatCommandFailureNotice(command, message);
     const text = commandFailureNoticeText(command, message);
@@ -863,7 +923,11 @@ export function createV2BridgeClient(input: {
    */
   failureNotices?: boolean;
 }): V2BridgeClient {
-  const warn = input.warn ?? ((message: string) => console.error(message));
+  const warn =
+    input.warn ??
+    ((message: string) => {
+      console.error(message);
+    });
   const loggedUrls = new Set<string>();
   // Whether a session-URL notice of ours is still waiting in this session's
   // inbox. It is the only thing that can sit AHEAD of the reviewer's feedback,
@@ -886,7 +950,7 @@ export function createV2BridgeClient(input: {
     postNotice && noticeOpen
       ? // Checked synchronously at the call, before anything is posted.
         async (url: { url: string; message: string }) =>
-          noticeOpen() ? postNotice(url) : undefined
+          noticeOpen() ? await postNotice(url) : undefined
       : postNotice;
   const notifyFailure = input.failureNotices
     ? createCommandFailureNotifier(input.ctx, input.sessionID)
@@ -899,24 +963,31 @@ export function createV2BridgeClient(input: {
       agents: async () => ({ data: await input.getAgents() }),
       log: ({ message }) => {
         const url = /https?:\/\/\S+/.exec(message)?.[0];
-        if (url && loggedUrls.has(url)) return;
-        if (url) loggedUrls.add(url);
+        if (url && loggedUrls.has(url)) {
+          return;
+        }
+        if (url) {
+          loggedUrls.add(url);
+        }
         console.error(message);
       },
     },
     session: {
       messages: async (request) => {
         const sessionID = readSessionId(request);
-        if (!sessionID) return { data: [] };
+        if (!sessionID) {
+          return { data: [] };
+        }
         const context = await input.ctx.session?.context?.({ sessionID });
         return { data: toBridgeMessages(context) };
       },
       prompt: async (request) => {
         const sessionID = readSessionId(request);
-        if (!sessionID)
+        if (!sessionID) {
           throw new Error(
             "Plannotator feedback has no OpenCode session to deliver to."
           );
+        }
         const body =
           isRecord(request) && isRecord(request.body) ? request.body : {};
         const agent = typeof body.agent === "string" ? body.agent : undefined;
@@ -939,7 +1010,7 @@ export function createV2BridgeClient(input: {
         }
         const prompt = input.ctx.session?.prompt;
         if (typeof prompt !== "function") {
-          throw new Error(
+          throw new TypeError(
             "OpenCode 2 host exposes no session.prompt; cannot deliver Plannotator feedback."
           );
         }

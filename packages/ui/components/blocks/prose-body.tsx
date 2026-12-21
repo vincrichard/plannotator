@@ -55,7 +55,9 @@ export function renderProseBody(args: {
   let key = 0;
 
   const flushPara = () => {
-    if (paraLines.length === 0) return;
+    if (paraLines.length === 0) {
+      return;
+    }
     const text = paraLines.join("\n");
     if (text.trim()) {
       out.push(
@@ -70,7 +72,9 @@ export function renderProseBody(args: {
     paraLines = [];
   };
   const flushList = () => {
-    if (!list) return;
+    if (!list) {
+      return;
+    }
     const Tag = list.ordered ? "ol" : "ul";
     const className = `${list.ordered ? "list-decimal" : "list-disc"} pl-5 ${listClassName} ${out.length > 0 ? "mt-2" : ""}`;
     out.push(
@@ -91,7 +95,7 @@ export function renderProseBody(args: {
       flushList();
       continue;
     }
-    const listMatch = line.match(/^\s*(\*|-|\d+\.)\s+(.*)$/);
+    const listMatch = /^\s*(\*|-|\d+\.)\s+(.*)$/.exec(line);
     if (listMatch) {
       flushPara();
       const ordered = /\d/.test(listMatch[1]);

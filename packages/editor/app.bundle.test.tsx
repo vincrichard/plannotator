@@ -12,10 +12,11 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -96,8 +97,9 @@ const requests: Recorded[] = [];
 
 const fakeFetch: typeof fetch = async (input, init) => {
   const rawUrl = input instanceof Request ? input.url : String(input);
-  if (rawUrl.startsWith("https://api.github.com/"))
+  if (rawUrl.startsWith("https://api.github.com/")) {
     return new Response(null, { status: 404 });
+  }
   const url = new URL(rawUrl, "http://localhost");
   const method = (init?.method ?? "GET").toUpperCase();
   requests.push({
@@ -138,10 +140,12 @@ const fakeFetch: typeof fetch = async (input, init) => {
       globalAttachments: [],
     });
   }
-  if (url.pathname === "/api/draft" && method === "GET")
+  if (url.pathname === "/api/draft" && method === "GET") {
     return Response.json({ found: false }, { status: 404 });
-  if (url.pathname === "/api/ai/capabilities")
+  }
+  if (url.pathname === "/api/ai/capabilities") {
     return Response.json({ available: false, providers: [] });
+  }
   return Response.json({ ok: true });
 };
 
@@ -156,7 +160,9 @@ async function settle(ms = 0): Promise<void> {
 
 async function waitFor(check: () => boolean, label: string): Promise<void> {
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    if (check()) return;
+    if (check()) {
+      return;
+    }
     await settle(25);
   }
   throw new Error(`timed out waiting for ${label}`);
@@ -170,9 +176,9 @@ async function mount(): Promise<void> {
   seedAnnouncementsSeen();
   globalThis.fetch = fakeFetch;
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
@@ -184,13 +190,17 @@ async function mount(): Promise<void> {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   globalThis.fetch = originalFetch;
   globalThis.EventSource = originalEventSource;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
   memory.clear();
   requests.length = 0;
   resetStorageBackend();
@@ -238,8 +248,9 @@ async function startRealBundle(): Promise<RealBundle> {
       value !== undefined &&
       !key.startsWith("PLANNOTATOR_") &&
       key !== "DOM_TESTS"
-    )
+    ) {
       env[key] = value;
+    }
   }
   env.PLANNOTATOR_DATA_DIR = join(dir, "data");
   env.PLANNOTATOR_REMOTE = "0";
@@ -259,7 +270,9 @@ async function startRealBundle(): Promise<RealBundle> {
   let buffered = "";
   while (!buffered.includes("\n")) {
     const { value, done } = await reader.read();
-    if (done) throw new Error("the annotate server exited before it was ready");
+    if (done) {
+      throw new Error("the annotate server exited before it was ready");
+    }
     buffered += new TextDecoder().decode(value);
   }
   reader.releaseLock();
@@ -268,8 +281,9 @@ async function startRealBundle(): Promise<RealBundle> {
   };
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://"))
+    if (rawUrl.startsWith("https://")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
     const method = (init?.method ?? "GET").toUpperCase();
     const body = typeof init?.body === "string" ? init.body : undefined;
@@ -312,9 +326,9 @@ async function mountAgainstRealServer(): Promise<void> {
   setStorageBackend(memoryBackend);
   seedAnnouncementsSeen();
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
@@ -326,13 +340,13 @@ async function mountAgainstRealServer(): Promise<void> {
 }
 
 const findButton = (label: string): HTMLButtonElement | undefined =>
-  Array.from(document.querySelectorAll("button")).find(
+  [...document.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === label
   );
 
 /** The Save control carries a width-reserving "Saving" ghost span in front of its live label. */
 const saveButton = (): HTMLButtonElement | undefined =>
-  Array.from(document.querySelectorAll("button")).find((button) =>
+  [...document.querySelectorAll("button")].find((button) =>
     button.textContent?.startsWith("Saving")
   );
 
@@ -342,14 +356,17 @@ function editorView(): {
   dispatch(spec: unknown): void;
 } {
   const content = document.querySelector<HTMLElement>(".cm-editor .cm-content");
-  if (!content) throw new Error("CodeMirror content DOM did not render");
+  if (!content) {
+    throw new Error("CodeMirror content DOM did not render");
+  }
   const backRef = content as unknown as {
     cmTile?: { view?: ReturnType<typeof editorView> };
     cmView?: { view?: ReturnType<typeof editorView> };
   };
   const view = backRef.cmTile?.view ?? backRef.cmView?.view;
-  if (!view)
+  if (!view) {
     throw new Error("EditorView not found from CodeMirror DOM back-reference");
+  }
   return view;
 }
 
@@ -357,7 +374,9 @@ describe.if(hasDom)("annotate bundle Edit Mode", () => {
   let bundle: RealBundle | null = null;
 
   afterEach(async () => {
-    if (root) await act(async () => root?.unmount());
+    if (root) {
+      await act(async () => root?.unmount());
+    }
     root = null;
     await bundle?.stop();
     bundle = null;
@@ -438,15 +457,15 @@ describe.if(hasDom)("annotate bundle", () => {
 
     // The Files tab lists exactly the bundle, unsorted (beta before alpha),
     // labelled relative to the files' common directory.
-    const items = Array.from(
-      document.querySelectorAll<HTMLElement>(".file-tree-item")
-    ).map((el) => el.getAttribute("title"));
+    const items = [
+      ...document.querySelectorAll<HTMLElement>(".file-tree-item"),
+    ].map((el) => el.getAttribute("title"));
     expect(items).toEqual(["docs/beta.md", "alpha.md"]);
     // The bundle's directory is never walked as a folder.
     expect(requests.some((r) => r.path === "/api/reference/files")).toBe(false);
     // A bundle file has no in-document Close pill (it led to the folder's
     // empty "choose a file" state); the switcher moves between the files.
-    const closePills = Array.from(document.querySelectorAll("button")).filter(
+    const closePills = [...document.querySelectorAll("button")].filter(
       (button) =>
         button.textContent?.trim() === "Close" &&
         button.className.includes("text-[9px]")

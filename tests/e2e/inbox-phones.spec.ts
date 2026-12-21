@@ -44,13 +44,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { qrModules } from "../../packages/inbox/qr";
 import { pinnedRequest } from "../helpers/pinned-phone";
@@ -83,12 +78,12 @@ let world: World;
 
 function registry() {
   return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf8")
+    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
   );
 }
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
@@ -104,7 +99,9 @@ async function shot(name: string): Promise<void> {
 /** The first `name` on PATH, or null. */
 function onPath(name: string): string | null {
   for (const dir of (process.env.PATH ?? "").split(":")) {
-    if (dir && existsSync(join(dir, name))) return join(dir, name);
+    if (dir && existsSync(join(dir, name))) {
+      return join(dir, name);
+    }
   }
   return null;
 }
@@ -151,7 +148,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -167,7 +164,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await world.context.close();
   } finally {
     // Every Inbox this spec started, then its folders (inbox-scratch.ts).
@@ -209,8 +208,9 @@ test("Pair a phone: step 1 first; no code until a way is on; the QR is the offer
   await expect(showCode(page)).toHaveAttribute("aria-disabled", "true");
   let made = 0;
   page.on("request", (r) => {
-    if (r.url().endsWith("/api/inbox/pairing") && r.method() === "POST")
+    if (r.url().endsWith("/api/inbox/pairing") && r.method() === "POST") {
       made += 1;
+    }
   });
   // aria-disabled, so Playwright would wait for it to enable: the press is forced, as a person's click lands on it.
   await showCode(page).click({ force: true });
@@ -388,7 +388,7 @@ test("a code closed by five wrong tries, and the Tailscale switch's two error st
   await showCode(page).click();
   const offer = (await (await made).json()) as { offer: { code: string } };
   const wrong = offer.offer.code === "000000" ? "000001" : "000000";
-  for (let i = 0; i < 5; i++)
+  for (let i = 0; i < 5; i++) {
     expect(
       (
         await door("pair", {
@@ -397,6 +397,7 @@ test("a code closed by five wrong tries, and the Tailscale switch's two error st
         })
       ).status
     ).toBe(401);
+  }
   expect(
     (
       await door("pair", {
@@ -439,7 +440,7 @@ test("a code closed by five wrong tries, and the Tailscale switch's two error st
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -623,7 +624,7 @@ test("This Wi-Fi where nothing can announce it (no Bonjour) and where openssl fa
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -662,9 +663,9 @@ test("This Wi-Fi where nothing can announce it (no Bonjour) and where openssl fa
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     const kept = () =>
       JSON.parse(
-        readFileSync(join(root, "data", "inbox", "inbox.json"), "utf8")
+        readFileSync(join(root, "data", "inbox", "inbox.json"), "utf-8")
       );
-    const port = kept().lan.port;
+    const { port } = kept().lan;
     await stopScratchInbox(join(root, "data"));
     rmSync(join(root, "data", "inbox", "tls"), {
       recursive: true,
@@ -673,7 +674,7 @@ test("This Wi-Fi where nothing can announce it (no Bonjour) and where openssl fa
     writeFileSync(join(root, "mode"), "broken");
     const again = spawnSync(binary, ["inbox", "--background"], {
       env,
-      encoding: "utf8",
+      encoding: "utf-8",
       timeout: 60_000,
     });
     expect(again.status, again.stderr).toBe(0);
@@ -719,7 +720,7 @@ test("Tailscale for phones: the door answers at the MagicDNS name on 8443, nothi
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);

@@ -28,9 +28,11 @@ import {
   getOpenInApp,
   resolveRevealLabel,
   resolveRevealIcon,
-  type OpenInApp,
-  type OpenInKind,
-  type OpenInPlatform,
+} from "@plannotator/shared/open-in-apps";
+import type {
+  OpenInApp,
+  OpenInKind,
+  OpenInPlatform,
 } from "@plannotator/shared/open-in-apps";
 
 import { isRemoteSession } from "./remote";
@@ -39,12 +41,15 @@ export type OpenInLaunchResult = { ok: true } | { ok: false; error: string };
 
 function currentPlatform(): OpenInPlatform {
   switch (process.platform) {
-    case "darwin":
+    case "darwin": {
       return "mac";
-    case "win32":
+    }
+    case "win32": {
       return "win";
-    default:
+    }
+    default: {
       return "linux";
+    }
   }
 }
 
@@ -90,14 +95,16 @@ function runArgv(
         stdio: ["ignore", "ignore", "pipe"],
         ...(opts?.cwd && { cwd: opts.cwd }),
       });
-    } catch (err) {
-      resolve(failure(err instanceof Error ? err.message : String(err)));
+    } catch (error) {
+      resolve(failure(error instanceof Error ? error.message : String(error)));
       return;
     }
 
     let stderr = "";
     child.stderr?.on("data", (chunk: Buffer) => {
-      if (stderr.length < LAUNCH_STDERR_CAP_BYTES) stderr += chunk.toString();
+      if (stderr.length < LAUNCH_STDERR_CAP_BYTES) {
+        stderr += chunk.toString();
+      }
     });
 
     let settled = false;
@@ -106,7 +113,9 @@ function runArgv(
       signal: NodeJS.Signals | null;
     } | null = null;
     const finish = (result: OpenInLaunchResult) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
       clearTimeout(deadline);
       resolve(result);
@@ -114,7 +123,9 @@ function runArgv(
 
     // Same failure shape as before: friendly not-found, else exit + stderr.
     const concludeExit = () => {
-      if (!exitInfo) return;
+      if (!exitInfo) {
+        return;
+      }
       if (/not found|ENOENT/i.test(stderr)) {
         finish({ ok: false, error: `${friendlyName} not found` });
         return;
@@ -129,8 +140,11 @@ function runArgv(
     // Still running at the deadline: it launched. A failure observed just
     // before the deadline still reports as a failure.
     const deadline = setTimeout(() => {
-      if (exitInfo) concludeExit();
-      else finish({ ok: true });
+      if (exitInfo) {
+        concludeExit();
+      } else {
+        finish({ ok: true });
+      }
     }, LAUNCH_GRACE_MS);
 
     child.once("error", (err) => {
@@ -175,8 +189,8 @@ function spawnDetached(
   try {
     Bun.spawn([cmd, ...args], { stdout: "ignore", stderr: "ignore" });
     return Promise.resolve({ ok: true });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
     if (/ENOENT|not found/i.test(msg)) {
       return Promise.resolve({ ok: false, error: `${friendlyName} not found` });
     }
@@ -283,20 +297,20 @@ export async function openFileInApp(
   appId?: string
 ): Promise<OpenInLaunchResult> {
   if (!appId) {
-    return openSystemDefault(absPath);
+    return await openSystemDefault(absPath);
   }
 
   const app = getOpenInApp(appId);
   if (!app) {
     // Unknown id — fall back to system default.
-    return openSystemDefault(absPath);
+    return await openSystemDefault(absPath);
   }
 
   if (app.kind === "file-manager") {
-    return revealFile(absPath);
+    return await revealFile(absPath);
   }
 
-  return openWithApp(app, absPath);
+  return await openWithApp(app, absPath);
 }
 
 /**
@@ -367,10 +381,12 @@ export function getAvailableOpenInApps(): AvailableOpenInApp[] {
   const result: AvailableOpenInApp[] = [];
 
   for (const app of OPEN_IN_APPS) {
-    if (!isAppAvailable(app, platform)) continue;
+    if (!isAppAvailable(app, platform)) {
+      continue;
+    }
 
-    let label = app.label;
-    let icon = app.icon;
+    let { label } = app;
+    let { icon } = app;
     if (app.id === "reveal") {
       label = resolveRevealLabel(platform);
       icon = resolveRevealIcon(platform);

@@ -19,19 +19,17 @@ import { join, resolve } from "node:path";
 
 import { readInboxAgents } from "@plannotator/server/inbox-agents";
 
-import {
-  createFakeAgents,
-  type FakeAgents,
-} from "../../../tests/helpers/fake-agents";
+import { createFakeAgents } from "../../../tests/helpers/fake-agents";
+import type { FakeAgents } from "../../../tests/helpers/fake-agents";
 import {
   removeStubbedHtml,
   stubHookDistHtml,
 } from "../../../tests/helpers/hook-dist-stub";
 import {
-  type InboxEntry,
   inboxEntryOf,
   stopProvenInboxes,
 } from "../../../tests/helpers/inbox-process";
+import type { InboxEntry } from "../../../tests/helpers/inbox-process";
 
 const entry = resolve(import.meta.dir, "index.ts");
 let stubs: string[] = [];
@@ -41,14 +39,20 @@ const worlds: FakeAgents[] = [];
 beforeAll(() => {
   stubs = stubHookDistHtml();
 });
-afterAll(() => removeStubbedHtml(stubs));
+afterAll(() => {
+  removeStubbedHtml(stubs);
+});
 afterEach(async () => {
   for (const world of worlds) {
     const running = inboxEntryOf(join(world.home, ".plannotator"));
-    if (running) started.push({ entry: running, root: world.root });
+    if (running) {
+      started.push({ entry: running, root: world.root });
+    }
   }
   await stopProvenInboxes(started.splice(0));
-  for (const world of worlds.splice(0)) world.remove();
+  for (const world of worlds.splice(0)) {
+    world.remove();
+  }
 });
 
 function world(): FakeAgents {
@@ -166,8 +170,12 @@ test("a person's run that starts the Inbox connects once it listens; PLANNOTATOR
       pending,
       Bun.sleep(500).then(() => null),
     ]);
-    if (!chunk) continue;
-    if (chunk.done) break;
+    if (!chunk) {
+      continue;
+    }
+    if (chunk.done) {
+      break;
+    }
     err += new TextDecoder().decode(chunk.value);
     pending = reader.read();
   }
@@ -196,16 +204,17 @@ test("an older Inbox's detached start (its Restart into this binary: only the lo
     stdin: "ignore",
   });
   closeSync(fd);
-  const output = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
+  const output = () => (existsSync(log) ? readFileSync(log, "utf-8") : "");
   const deadline = Date.now() + 45_000;
   while (
     !output().includes("Plannotator Inbox: http://localhost:") &&
     Date.now() < deadline
-  )
+  ) {
     await Bun.sleep(250);
+  }
   expect(output()).toContain("Plannotator Inbox: http://localhost:");
   // A person's start connects right after this line; give it ample time to.
-  await Bun.sleep(5_000);
+  await Bun.sleep(5000);
   const err = output();
   expect(err).not.toContain("Connected");
   expect(w.calls()).toEqual([]);
@@ -235,7 +244,7 @@ test("plannotator inbox --notes adds only the notes named, starts nothing, and a
     "Codex: Added a marked section to ~/.codex/AGENTS.md."
   );
   expect(result.stderr).toContain("Gemini CLI: Created ~/.gemini/GEMINI.md.");
-  expect(readFileSync(join(w.home, ".codex", "AGENTS.md"), "utf8")).toContain(
+  expect(readFileSync(join(w.home, ".codex", "AGENTS.md"), "utf-8")).toContain(
     "<!-- plannotator-inbox:start v1"
   );
   expect(existsSync(join(w.home, ".pi"))).toBe(false);
@@ -244,7 +253,7 @@ test("plannotator inbox --notes adds only the notes named, starts nothing, and a
   );
   expect(
     JSON.parse(
-      readFileSync(join(w.home, ".plannotator", "config.json"), "utf8")
+      readFileSync(join(w.home, ".plannotator", "config.json"), "utf-8")
     ).inboxAgentNotes
   ).toEqual({ offered: true, asked: ["codex", "gemini"] });
 

@@ -40,7 +40,7 @@ describe("diagramDocumentBlocks", () => {
 
     // The same content inside a fence: offset 1, and line 1 of the fence body
     // is document line 2.
-    const fenced = parseMarkdownToBlocks("```mermaid\n" + SOURCE + "\n```");
+    const fenced = parseMarkdownToBlocks(`\`\`\`mermaid\n${SOURCE}\n\`\`\``);
     const fence = fenced.find((b) => b.type === "code");
     expect(fence?.diagramSourceLineOffset).toBeUndefined();
     expect(fence?.startLine).toBe(1);
@@ -65,7 +65,7 @@ describe("diagramDocumentBlocks", () => {
     expect(block.sourceLineCount).toBe(3);
     // A trailing newline ends the last line rather than starting another.
     expect(
-      diagramDocumentBlocks(SOURCE + "\n", "mermaid")[0].sourceLineCount
+      diagramDocumentBlocks(`${SOURCE}\n`, "mermaid")[0].sourceLineCount
     ).toBe(3);
   });
 

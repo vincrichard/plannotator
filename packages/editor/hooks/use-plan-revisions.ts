@@ -41,7 +41,9 @@ export const PLAN_REVISION_COMPOSER_SELECTOR =
   '[data-comment-popover="true"], .annotation-toolbar, [data-diagram-composer]';
 
 export function isPlanRevisionComposerOpen(): boolean {
-  if (typeof document === "undefined") return false;
+  if (typeof document === "undefined") {
+    return false;
+  }
   return document.querySelector(PLAN_REVISION_COMPOSER_SELECTOR) !== null;
 }
 
@@ -54,8 +56,12 @@ export function planRevisionBlocker(state: {
   hasDirectEdits: boolean;
   linkedDocActive: boolean;
 }): PlanRevisionBlocker {
-  if (state.isEditing || state.hasDirectEdits) return "edits";
-  if (state.linkedDocActive) return "linked-document";
+  if (state.isEditing || state.hasDirectEdits) {
+    return "edits";
+  }
+  if (state.linkedDocActive) {
+    return "linked-document";
+  }
   return null;
 }
 
@@ -117,11 +123,15 @@ export function usePlanRevisions(
 
   // The initial payload arrives after mount.
   useEffect(() => {
-    if (initialRevision === null) return;
-    if (appliedRef.current === null || initialRevision > appliedRef.current)
+    if (initialRevision === null) {
+      return;
+    }
+    if (appliedRef.current === null || initialRevision > appliedRef.current) {
       appliedRef.current = initialRevision;
-    if (latestRef.current === null || initialRevision > latestRef.current)
+    }
+    if (latestRef.current === null || initialRevision > latestRef.current) {
       latestRef.current = initialRevision;
+    }
   }, [initialRevision]);
 
   const tryApply = useCallback(async () => {
@@ -132,8 +142,9 @@ export function usePlanRevisions(
       latest === null ||
       latest <= applied ||
       loadingRef.current
-    )
+    ) {
       return;
+    }
     const blockedBy = currentBlocker();
     if (blockedBy) {
       if (blockedNoticeRef.current !== latest) {
@@ -145,7 +156,9 @@ export function usePlanRevisions(
       if (blockedBy === "composer" && composerRetryRef.current === null) {
         composerRetryRef.current = setTimeout(() => {
           composerRetryRef.current = null;
-          if (activeRef.current) void tryApplyRef.current();
+          if (activeRef.current) {
+            void tryApplyRef.current();
+          }
         }, PLAN_REVISION_COMPOSER_RETRY_MS);
       }
       return;
@@ -153,29 +166,37 @@ export function usePlanRevisions(
     loadingRef.current = true;
     try {
       const res = await fetch("/api/plan");
-      if (!res.ok) return;
+      if (!res.ok) {
+        return;
+      }
       const data = (await res.json()) as Partial<PlanRevisionSnapshot>;
       if (
         typeof data.plan !== "string" ||
         typeof data.planRevision !== "number"
-      )
+      ) {
         return;
+      }
       // Re-check: the reviewer may have started editing or commenting while
       // this loaded. The next check retries.
       if (currentBlocker()) {
         if (isComposerOpenRef.current() && composerRetryRef.current === null) {
           composerRetryRef.current = setTimeout(() => {
             composerRetryRef.current = null;
-            if (activeRef.current) void tryApplyRef.current();
+            if (activeRef.current) {
+              void tryApplyRef.current();
+            }
           }, PLAN_REVISION_COMPOSER_RETRY_MS);
         }
         return;
       }
-      const current = appliedRef.current;
-      if (current !== null && data.planRevision <= current) return;
+      const { current } = appliedRef;
+      if (current !== null && data.planRevision <= current) {
+        return;
+      }
       appliedRef.current = data.planRevision;
-      if (latestRef.current === null || data.planRevision > latestRef.current)
+      if (latestRef.current === null || data.planRevision > latestRef.current) {
         latestRef.current = data.planRevision;
+      }
       onApplyRef.current({
         plan: data.plan,
         previousPlan: data.previousPlan ?? null,
@@ -193,17 +214,22 @@ export function usePlanRevisions(
   tryApplyRef.current = tryApply;
   useEffect(
     () => () => {
-      if (composerRetryRef.current !== null)
+      if (composerRetryRef.current !== null) {
         clearTimeout(composerRetryRef.current);
+      }
     },
     []
   );
 
   const check = useCallback(async () => {
-    if (appliedRef.current === null) return;
+    if (appliedRef.current === null) {
+      return;
+    }
     try {
       const res = await fetch("/api/plan/revision");
-      if (!res.ok) return;
+      if (!res.ok) {
+        return;
+      }
       const data = (await res.json()) as { revision?: unknown };
       if (
         typeof data.revision === "number" &&
@@ -218,16 +244,22 @@ export function usePlanRevisions(
   }, [tryApply]);
 
   useEffect(() => {
-    if (initialRevision === null || !active) return;
+    if (initialRevision === null || !active) {
+      return;
+    }
     const timer = setInterval(() => {
       void check();
     }, intervalMs);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+    };
   }, [initialRevision, active, intervalMs, check]);
 
   // A held-back revision loads as soon as its blocker clears.
   useEffect(() => {
-    if (!active || blocker) return;
+    if (!active || blocker) {
+      return;
+    }
     void tryApply();
   }, [active, blocker, tryApply]);
 

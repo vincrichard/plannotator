@@ -19,6 +19,7 @@ import type {
   ParentSession,
 } from "@plannotator/core/ai-context";
 import type { CatalogModel } from "@plannotator/core/model-catalog";
+
 export type {
   AIContext,
   AIContextMode,
@@ -248,7 +249,7 @@ export interface AIProvider {
   readonly capabilities: AIProviderCapabilities;
 
   /** Available models for this provider. */
-  readonly models?: ReadonlyArray<CatalogModel>;
+  readonly models?: readonly CatalogModel[];
 
   /**
    * Where `models` came from, for providers that start on a static fallback:

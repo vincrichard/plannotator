@@ -59,7 +59,9 @@ interface CopilotEvent {
 export function findCopilotSessionForCwd(cwd: string): string | null {
   const copilotHome = process.env.COPILOT_HOME || join(homedir(), ".copilot");
   const sessionsDir = join(copilotHome, "session-state");
-  if (!existsSync(sessionsDir)) return null;
+  if (!existsSync(sessionsDir)) {
+    return null;
+  }
 
   const entries = readdirSync(sessionsDir, { withFileTypes: true })
     .filter((e) => e.isDirectory())
@@ -70,7 +72,7 @@ export function findCopilotSessionForCwd(cwd: string): string | null {
         let sessionCwd: string | undefined;
         if (existsSync(wsPath)) {
           const ws = readFileSync(wsPath, "utf-8");
-          const cwdMatch = ws.match(/^cwd:\s*(.+)$/m);
+          const cwdMatch = /^cwd:\s*(.+)$/m.exec(ws);
           sessionCwd = cwdMatch?.[1]?.trim();
         }
 
@@ -90,21 +92,21 @@ export function findCopilotSessionForCwd(cwd: string): string | null {
         return null;
       }
     })
-    .filter(Boolean) as Array<{
+    .filter(Boolean) as {
     name: string;
     path: string;
     cwd?: string;
     hasLock: boolean;
     mtime: number;
-  }>;
+  }[];
 
   // Sort by modification time (newest first)
   entries.sort((a, b) => b.mtime - a.mtime);
 
   // Normalize paths for comparison
-  const normCwd = cwd.replace(/\\/g, "/").toLowerCase();
+  const normCwd = cwd.replaceAll("\\", "/").toLowerCase();
   const matchesCwd = (entry: (typeof entries)[0]) =>
-    entry.cwd?.replace(/\\/g, "/").toLowerCase() === normCwd;
+    entry.cwd?.replaceAll("\\", "/").toLowerCase() === normCwd;
 
   return (
     entries.find((e) => e.hasLock && matchesCwd(e))?.path ??
@@ -127,7 +129,9 @@ export function matchCopilotSessionLockToPids(
   sessionStateDir: string,
   pids: number[]
 ): { sessionDir: string; pid: number } | null {
-  if (pids.length === 0) return null;
+  if (pids.length === 0) {
+    return null;
+  }
 
   let entries;
   try {
@@ -138,7 +142,9 @@ export function matchCopilotSessionLockToPids(
 
   const lockOwners = new Map<number, string>();
   for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory()) {
+      continue;
+    }
     const dirPath = join(sessionStateDir, entry.name);
     let files: string[];
     try {
@@ -147,16 +153,22 @@ export function matchCopilotSessionLockToPids(
       continue;
     }
     for (const f of files) {
-      const lockPid = f.match(/^inuse\.(\d+)\.lock$/)?.[1];
-      if (!lockPid) continue;
-      const pid = parseInt(lockPid, 10);
-      if (!lockOwners.has(pid)) lockOwners.set(pid, dirPath);
+      const lockPid = /^inuse\.(\d+)\.lock$/.exec(f)?.[1];
+      if (!lockPid) {
+        continue;
+      }
+      const pid = Number.parseInt(lockPid, 10);
+      if (!lockOwners.has(pid)) {
+        lockOwners.set(pid, dirPath);
+      }
     }
   }
 
   for (const pid of pids) {
     const sessionDir = lockOwners.get(pid);
-    if (sessionDir) return { sessionDir, pid };
+    if (sessionDir) {
+      return { sessionDir, pid };
+    }
   }
   return null;
 }
@@ -180,7 +192,9 @@ export function findCopilotSessionByAncestorPids(
   } = {}
 ): string | null {
   const startPid = opts.startPid ?? process.pid;
-  if (!startPid) return null;
+  if (!startPid) {
+    return null;
+  }
   const copilotHome = process.env.COPILOT_HOME || join(homedir(), ".copilot");
   const sessionStateDir =
     opts.sessionStateDir ?? join(copilotHome, "session-state");
@@ -191,7 +205,9 @@ export function findCopilotSessionByAncestorPids(
   let pids = getAncestorPids(startPid, maxHops, getParent);
   while (pids.length > 0) {
     const match = matchCopilotSessionLockToPids(sessionStateDir, pids);
-    if (!match) return null;
+    if (!match) {
+      return null;
+    }
     if (isCopilotProcessName(getProcessName(match.pid))) {
       return match.sessionDir;
     }
@@ -202,7 +218,9 @@ export function findCopilotSessionByAncestorPids(
 }
 
 function isCopilotProcessName(command: string | null): boolean {
-  if (!command) return false;
+  if (!command) {
+    return false;
+  }
   return basename(command.trim()).startsWith("copilot");
 }
 
@@ -217,7 +235,9 @@ function getProcessCommand(pid: number): string | null {
       encoding: "utf-8",
       timeout: 2000,
     });
-    if (result.status !== 0) return null;
+    if (result.status !== 0) {
+      return null;
+    }
     return result.stdout.trim() || null;
   } catch {
     return null;
@@ -245,7 +265,9 @@ export function findCopilotPlanContent(sessionId?: string): string | null {
   }
 
   // Fallback: find most recently modified plan.md
-  if (!existsSync(sessionsDir)) return null;
+  if (!existsSync(sessionsDir)) {
+    return null;
+  }
 
   const candidates = readdirSync(sessionsDir, { withFileTypes: true })
     .filter((e) => e.isDirectory())
@@ -257,10 +279,12 @@ export function findCopilotPlanContent(sessionId?: string): string | null {
         return null;
       }
     })
-    .filter(Boolean) as Array<{ path: string; mtime: number }>;
+    .filter(Boolean) as { path: string; mtime: number }[];
 
   candidates.sort((a, b) => b.mtime - a.mtime);
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0) {
+    return null;
+  }
 
   return readFileSync(candidates[0].path, "utf-8");
 }
@@ -276,7 +300,9 @@ export function getRecentCopilotMessages(
   limit: number
 ): { messageId: string; text: string; timestamp?: string }[] {
   const eventsPath = join(sessionDir, "events.jsonl");
-  if (!existsSync(eventsPath)) return [];
+  if (!existsSync(eventsPath)) {
+    return [];
+  }
 
   const content = readFileSync(eventsPath, "utf-8");
   const lines = content.trim().split("\n");
@@ -290,8 +316,12 @@ export function getRecentCopilotMessages(
       continue;
     }
 
-    if (event.type !== "assistant.message") continue;
-    if (!event.data.content?.trim()) continue;
+    if (event.type !== "assistant.message") {
+      continue;
+    }
+    if (!event.data.content?.trim()) {
+      continue;
+    }
 
     out.push({
       messageId: event.data.messageId || event.id,

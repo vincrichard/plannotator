@@ -22,8 +22,8 @@ import {
   isManagedBinary,
   managedBinaryPath,
   runInstallerForeground,
-  type InstallerLaunch,
 } from "@plannotator/server/auto-update";
+import type { InstallerLaunch } from "@plannotator/server/auto-update";
 import {
   loadConfig,
   parseUpdateCheckEnv,
@@ -42,8 +42,8 @@ import {
   readUpdateState,
   releaseUrlFor,
   runReleaseCheck,
-  type FetchReleaseResult,
 } from "@plannotator/shared/update-check";
+import type { FetchReleaseResult } from "@plannotator/shared/update-check";
 
 import { UPDATE_COMMAND_USAGE } from "./cli";
 
@@ -65,8 +65,12 @@ export interface UpdateCommandDeps {
 
 function checksOffSource(env: NodeJS.ProcessEnv): string | null {
   const fromEnv = parseUpdateCheckEnv(env);
-  if (fromEnv === false) return "PLANNOTATOR_UPDATE_CHECK=0";
-  if (fromEnv === true) return null;
+  if (fromEnv === false) {
+    return "PLANNOTATOR_UPDATE_CHECK=0";
+  }
+  if (fromEnv === true) {
+    return null;
+  }
   return resolveUpdateCheck(loadConfig(), env)
     ? null
     : '{ "updateCheck": false } in config.json';
@@ -85,15 +89,16 @@ export async function runUpdateCommand(
 
   let checkOnly = false;
   for (const arg of args) {
-    if (arg === "--check") checkOnly = true;
-    else {
+    if (arg === "--check") {
+      checkOnly = true;
+    } else {
       err(`Unknown option: ${arg}\n\n${UPDATE_COMMAND_USAGE}\n`);
       return 2;
     }
   }
 
   const current = deps.currentVersion;
-  const flags = readInstallFlags(dataDir).flags;
+  const { flags } = readInstallFlags(dataDir);
   const command = installCommandFor(platform, flags);
   if (!current || !parseStableVersion(current)) {
     err(
@@ -104,7 +109,9 @@ export async function runUpdateCommand(
   }
 
   const off = checksOffSource(env);
-  if (off) err(`Update checks are off (${off}). Checking because you asked.\n`);
+  if (off) {
+    err(`Update checks are off (${off}). Checking because you asked.\n`);
+  }
 
   const checked = await runReleaseCheck({
     dataDir,

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { LookAndFeelAnnouncementDialog } from "./look-and-feel-announcement-dialog";
 
@@ -17,7 +18,7 @@ async function mountDialog(
   } = {}
 ) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(
@@ -32,20 +33,28 @@ async function mountDialog(
 }
 
 function option(label: string): HTMLButtonElement {
-  const match = Array.from(
-    document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")
-  ).find((button) => button.textContent?.includes(label));
-  if (!match) throw new Error(`Missing ${label} option`);
+  const match = [
+    ...document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"),
+  ].find((button) => button.textContent?.includes(label));
+  if (!match) {
+    throw new Error(`Missing ${label} option`);
+  }
   return match;
 }
 
 describe("LookAndFeelAnnouncementDialog", () => {
   afterEach(async () => {
-    if (root) await act(async () => root?.unmount());
+    if (root) {
+      await act(async () => {
+        root?.unmount();
+      });
+    }
     root = null;
     host?.remove();
     host = null;
-    if (hasDom) document.body.replaceChildren();
+    if (hasDom) {
+      document.body.replaceChildren();
+    }
   });
 
   test.skipIf(!hasDom)(
@@ -70,16 +79,20 @@ describe("LookAndFeelAnnouncementDialog", () => {
       const onDismiss = mock(() => {});
       await mountDialog({ onToggleGrid, onDismiss });
 
-      await act(async () => option("Clean").click());
+      await act(async () => {
+        option("Clean").click();
+      });
       expect(onToggleGrid).toHaveBeenCalledWith(false);
 
-      const continueButton = Array.from(
-        document.querySelectorAll<HTMLButtonElement>("button")
-      ).find((button) => button.textContent === "Continue");
+      const continueButton = [
+        ...document.querySelectorAll<HTMLButtonElement>("button"),
+      ].find((button) => button.textContent === "Continue");
       expect(continueButton).toBeDefined();
       expect(document.activeElement).toBe(continueButton);
 
-      await act(async () => continueButton?.click());
+      await act(async () => {
+        continueButton?.click();
+      });
       expect(onDismiss).toHaveBeenCalledTimes(1);
     }
   );
@@ -89,7 +102,7 @@ describe("LookAndFeelAnnouncementDialog", () => {
     async () => {
       const prior = document.createElement("button");
       prior.textContent = "Prior";
-      document.body.appendChild(prior);
+      document.body.append(prior);
       prior.focus();
       const onDismiss = mock(() => {});
       await mountDialog({ onDismiss });
@@ -101,7 +114,9 @@ describe("LookAndFeelAnnouncementDialog", () => {
       });
 
       expect(onDismiss).toHaveBeenCalledTimes(1);
-      await act(async () => root?.unmount());
+      await act(async () => {
+        root?.unmount();
+      });
       root = null;
       expect(document.activeElement).toBe(prior);
     }

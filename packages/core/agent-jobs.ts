@@ -49,7 +49,9 @@ export interface AgentJobAnnotationContext {
 export function getAgentJobAnnotationContext(
   diffContext?: AgentJobDiffContext
 ): AgentJobAnnotationContext {
-  if (!diffContext) return {};
+  if (!diffContext) {
+    return {};
+  }
   // `commit:<sha>` (git) and `jj-commit:<commit id>` (jj) are the same
   // single-commit detour; findings anchor to that commit's diff either way.
   const commitPrefix = ["commit:", "jj-commit:"].find((prefix) =>
@@ -59,7 +61,9 @@ export function getAgentJobAnnotationContext(
     const commitSha = diffContext.mode.slice(commitPrefix.length);
     return commitSha ? { commitSha } : {};
   }
-  if (!diffContext.mode.startsWith("gitbutler:")) return {};
+  if (!diffContext.mode.startsWith("gitbutler:")) {
+    return {};
+  }
   return {
     gitButlerDiffType: diffContext.mode,
     ...(diffContext.label ? { gitButlerDiffLabel: diffContext.label } : {}),
@@ -201,7 +205,7 @@ export function isTerminalStatus(status: AgentJobStatus): boolean {
 
 /** Generate the source identifier for a job from its ID. */
 export function jobSource(id: string): string {
-  return "agent-" + id.slice(0, 8);
+  return `agent-${id.slice(0, 8)}`;
 }
 
 // ---------------------------------------------------------------------------

@@ -25,7 +25,7 @@ function line(...tokens: string[]): HTMLElement[] {
     const span = document.createElement("span");
     span.setAttribute("data-char", String(column));
     span.textContent = token;
-    host.appendChild(span);
+    host.append(span);
     spans.push(span);
     column += token.length;
   }

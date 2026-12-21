@@ -1369,16 +1369,16 @@ console.error("");
 console.error("Feedback received:");
 console.log(JSON.stringify(result, null, 2));
 
-if (!KEEP) {
-  console.error("");
-  console.error("Cleaning up sandbox...");
-  await rm(sandbox, { recursive: true, force: true });
-  console.error("Done.");
-} else {
+if (KEEP) {
   console.error("");
   console.error(`Sandbox kept at: ${sandbox}`);
   console.error("To clean up manually:");
   console.error(`  rm -rf ${sandbox}`);
+} else {
+  console.error("");
+  console.error("Cleaning up sandbox...");
+  await rm(sandbox, { recursive: true, force: true });
+  console.error("Done.");
 }
 
 process.exit(0);

@@ -21,7 +21,8 @@
  */
 import { DurableObject } from "cloudflare:workers";
 
-import { sendPush, type ApnsEnvironment } from "./apns";
+import { sendPush } from "./apns";
+import type { ApnsEnvironment } from "./apns";
 import { FcmAuthError, parseServiceAccount, sendFcm } from "./fcm";
 
 export interface Env {
@@ -58,8 +59,9 @@ const PART = 1_000_000;
 
 function parts(envelope: string): string[] {
   const out: string[] = [];
-  for (let at = 0; at < envelope.length; at += PART)
+  for (let at = 0; at < envelope.length; at += PART) {
     out.push(envelope.slice(at, at + PART));
+  }
   return out.length ? out : [""];
 }
 
@@ -82,7 +84,7 @@ export function json(
 export function refuse(
   status: number,
   code: string,
-  error = code.replace(/_/g, " ")
+  error = code.replaceAll("_", " ")
 ): Response {
   return json({ error, code }, status);
 }
@@ -100,7 +102,7 @@ const APNS_TOKEN = /^[0-9a-fA-F]+$/;
 /** An FCM registration token: base64url text and colons, well under 4 KiB. */
 const FCM_TOKEN = /^[A-Za-z0-9_:.-]{1,4096}$/;
 const ENVELOPE = /^[A-Za-z0-9_-]+$/;
-const COLLAPSE_ID = /^[\x21-\x7e]{1,64}$/;
+const COLLAPSE_ID = /^[\u0021-\u007E]{1,64}$/;
 /** A command's id: the phone's idempotency key, or a fresh random id for a read. */
 const COMMAND_ID = /^[A-Za-z0-9_.:-]+$/;
 /** Cloudflare's WebSocket message limit (32 MiB), the platform's: a command whose frame to the Inbox would pass it could never be handed over. */
@@ -124,7 +126,7 @@ function bearer(req: Request): string | null {
   const match = /^Bearer\s+(\S+)$/i.exec(
     (req.headers.get("authorization") ?? "").trim()
   );
-  return match ? match[1]! : null;
+  return match ? match[1] : null;
 }
 
 let missingKeyLogged = false;
@@ -148,7 +150,9 @@ export class Mailbox extends DurableObject<Env> {
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mailbox'"
         )
         .toArray().length > 0;
-    if (!made) return null;
+    if (!made) {
+      return null;
+    }
     this.schema();
     const row = this.sql
       .exec<{ secret_sha256: string }>("SELECT secret_sha256 FROM mailbox")
@@ -162,7 +166,9 @@ export class Mailbox extends DurableObject<Env> {
    * them on its first request.
    */
   private schema(): void {
-    if (this.schemaReady) return;
+    if (this.schemaReady) {
+      return;
+    }
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS mailbox (secret_sha256 TEXT NOT NULL)"
     );
@@ -173,12 +179,14 @@ export class Mailbox extends DurableObject<Env> {
       .exec<{ name: string }>("PRAGMA table_info(devices)")
       .toArray()
       .map((c) => c.name);
-    if (!columns.includes("next_n"))
+    if (!columns.includes("next_n")) {
       this.sql.exec(
         "ALTER TABLE devices ADD COLUMN next_n INTEGER NOT NULL DEFAULT 1"
       );
-    if (!columns.includes("fcm_token"))
+    }
+    if (!columns.includes("fcm_token")) {
       this.sql.exec("ALTER TABLE devices ADD COLUMN fcm_token TEXT");
+    }
     // Down items: `cursor` is the record's store seq, null for a result.
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS items (device_id TEXT NOT NULL, n INTEGER NOT NULL, part INTEGER NOT NULL, cursor INTEGER, data TEXT NOT NULL, PRIMARY KEY (device_id, n, part))"
@@ -204,14 +212,15 @@ export class Mailbox extends DurableObject<Env> {
     const out: { device_id: string; id: string; ciphertext: string }[] = [];
     for (const row of rows) {
       const last = out[out.length - 1];
-      if (last && last.device_id === row.device_id && last.id === row.id)
+      if (last && last.device_id === row.device_id && last.id === row.id) {
         last.ciphertext += row.data;
-      else
+      } else {
         out.push({
           device_id: row.device_id,
           id: row.id,
           ciphertext: row.data,
         });
+      }
     }
     return out;
   }
@@ -269,37 +278,50 @@ export class Mailbox extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname;
     const secretHash = this.secretHash();
-    if (!secretHash) return refuse(404, "mailbox_not_found");
+    if (!secretHash) {
+      return refuse(404, "mailbox_not_found");
+    }
     const inbox = async () => {
       const token = bearer(req);
       return token !== null && (await sha256Hex(token)) === secretHash;
     };
 
     if (path === "/socket" && req.method === "GET") {
-      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket")
+      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
         return refuse(400, "bad_request", "A WebSocket upgrade is required.");
-      if (!(await inbox())) return refuse(401, "unauthorized");
+      }
+      if (!(await inbox())) {
+        return refuse(401, "unauthorized");
+      }
       return this.socket();
     }
     if (path === "/push" && req.method === "POST") {
-      if (!(await inbox())) return refuse(401, "unauthorized");
-      return this.push(req);
+      if (!(await inbox())) {
+        return refuse(401, "unauthorized");
+      }
+      return await this.push(req);
     }
 
     const match =
       /^\/devices\/([^/]+)(?:\/(carriage|apns|fcm|items|ack|commands))?$/.exec(
         path
       );
-    if (!match || !DEVICE_ID.test(match[1]!)) return refuse(404, "not_found");
-    const deviceId = match[1]!;
+    if (!match || !DEVICE_ID.test(match[1])) {
+      return refuse(404, "not_found");
+    }
+    const deviceId = match[1];
     const sub = match[2];
 
     if (!sub && req.method === "PUT") {
-      if (!(await inbox())) return refuse(401, "unauthorized");
-      return this.register(req, deviceId);
+      if (!(await inbox())) {
+        return refuse(401, "unauthorized");
+      }
+      return await this.register(req, deviceId);
     }
     if (!sub && req.method === "DELETE") {
-      if (!(await inbox())) return refuse(401, "unauthorized");
+      if (!(await inbox())) {
+        return refuse(401, "unauthorized");
+      }
       this.deleteDevice(deviceId);
       return new Response(null, { status: 204 });
     }
@@ -311,16 +333,29 @@ export class Mailbox extends DurableObject<Env> {
           : "POST";
     if (sub && req.method === method) {
       const device = this.device(deviceId);
-      if (!device) return refuse(404, "device_not_found");
+      if (!device) {
+        return refuse(404, "device_not_found");
+      }
       const token = bearer(req);
-      if (token === null || (await sha256Hex(token)) !== device.secret_sha256)
+      if (token === null || (await sha256Hex(token)) !== device.secret_sha256) {
         return refuse(401, "unauthorized");
-      if (sub === "carriage") return this.carriage(req, device);
-      if (sub === "apns") return this.apns(req, device);
-      if (sub === "fcm") return this.fcm(req, device);
-      if (sub === "items") return this.items(new URL(req.url), device);
-      if (sub === "ack") return this.ack(req, device);
-      return this.command(req, device);
+      }
+      if (sub === "carriage") {
+        return await this.carriage(req, device);
+      }
+      if (sub === "apns") {
+        return await this.apns(req, device);
+      }
+      if (sub === "fcm") {
+        return await this.fcm(req, device);
+      }
+      if (sub === "items") {
+        return this.items(new URL(req.url), device);
+      }
+      if (sub === "ack") {
+        return await this.ack(req, device);
+      }
+      return await this.command(req, device);
     }
     return refuse(404, "not_found");
   }
@@ -331,7 +366,9 @@ export class Mailbox extends DurableObject<Env> {
    * request reaches it. A mailbox that already has its hash keeps it: false.
    */
   async create(hash: string): Promise<boolean> {
-    if (!HASH.test(hash) || this.secretHash() !== null) return false;
+    if (!HASH.test(hash) || this.secretHash() !== null) {
+      return false;
+    }
     this.schema();
     this.sql.exec("INSERT INTO mailbox (secret_sha256) VALUES (?)", hash);
     return true;
@@ -342,10 +379,12 @@ export class Mailbox extends DurableObject<Env> {
     const input = await body(req);
     const hash = input?.secret_sha256;
     const cursor = input?.cursor;
-    if (typeof hash !== "string" || !HASH.test(hash))
+    if (typeof hash !== "string" || !HASH.test(hash)) {
       return refuse(400, "bad_request", "secret_sha256: 64 lowercase hex.");
-    if (!isCursor(cursor))
+    }
+    if (!isCursor(cursor)) {
       return refuse(400, "bad_request", "cursor: a store seq.");
+    }
     const existing = this.device(deviceId);
     if (existing?.secret_sha256 !== hash) {
       this.deleteDevice(deviceId);
@@ -405,18 +444,20 @@ export class Mailbox extends DurableObject<Env> {
     }
     const token = input?.token;
     const environment = input?.environment;
-    if (typeof token !== "string" || !APNS_TOKEN.test(token))
+    if (typeof token !== "string" || !APNS_TOKEN.test(token)) {
       return refuse(
         400,
         "bad_request",
         "token: the APNs device token as hex, or null."
       );
-    if (environment !== "sandbox" && environment !== "production")
+    }
+    if (environment !== "sandbox" && environment !== "production") {
       return refuse(
         400,
         "bad_request",
         'environment: "sandbox" or "production".'
       );
+    }
     this.sql.exec(
       "UPDATE devices SET apns_token = ?, apns_environment = ?, fcm_token = NULL WHERE id = ?",
       token.toLowerCase(),
@@ -437,12 +478,13 @@ export class Mailbox extends DurableObject<Env> {
       return new Response(null, { status: 204 });
     }
     const token = input?.token;
-    if (typeof token !== "string" || !FCM_TOKEN.test(token))
+    if (typeof token !== "string" || !FCM_TOKEN.test(token)) {
       return refuse(
         400,
         "bad_request",
         "token: the FCM registration token, or null."
       );
+    }
     this.sql.exec(
       "UPDATE devices SET fcm_token = ?, apns_token = NULL, apns_environment = NULL WHERE id = ?",
       token,
@@ -455,8 +497,9 @@ export class Mailbox extends DurableObject<Env> {
   private items(url: URL, device: DeviceRow): Response {
     const raw = url.searchParams.get("after");
     const after = raw === null || raw === "" ? 0 : Number(raw);
-    if (!isCursor(after))
+    if (!isCursor(after)) {
       return refuse(400, "bad_request", "after: an item number.");
+    }
     const rows = this.sql
       .exec<{ n: number; data: string }>(
         "SELECT n, data FROM items WHERE device_id = ? AND n > ? ORDER BY n, part",
@@ -467,8 +510,11 @@ export class Mailbox extends DurableObject<Env> {
     const items: { n: number; ciphertext: string }[] = [];
     for (const row of rows) {
       const last = items[items.length - 1];
-      if (last?.n === row.n) last.ciphertext += row.data;
-      else items.push({ n: row.n, ciphertext: row.data });
+      if (last?.n === row.n) {
+        last.ciphertext += row.data;
+      } else {
+        items.push({ n: row.n, ciphertext: row.data });
+      }
     }
     return json({ items, inbox_online: this.online() });
   }
@@ -476,19 +522,21 @@ export class Mailbox extends DurableObject<Env> {
   /** `POST .../ack` (7.33): by item number, or by store cursor when the phone read those lines directly. */
   private async ack(req: Request, device: DeviceRow): Promise<Response> {
     const input = await body(req);
-    if (isCursor(input?.through))
+    if (isCursor(input?.through)) {
       this.sql.exec(
         "DELETE FROM items WHERE device_id = ? AND n <= ?",
         device.id,
         input.through
       );
-    else if (isCursor(input?.cursor))
+    } else if (isCursor(input?.cursor)) {
       this.sql.exec(
         "DELETE FROM items WHERE device_id = ? AND cursor IS NOT NULL AND cursor <= ?",
         device.id,
         input.cursor
       );
-    else return refuse(400, "bad_request", "{ through: n }, or { cursor }.");
+    } else {
+      return refuse(400, "bad_request", "{ through: n }, or { cursor }.");
+    }
     return new Response(null, { status: 204 });
   }
 
@@ -534,11 +582,11 @@ export class Mailbox extends DurableObject<Env> {
         413
       );
     }
-    const seq = this.sql
+    const { seq } = this.sql
       .exec<{ seq: number }>(
         "SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM commands"
       )
-      .one().seq;
+      .one();
     parts(envelope).forEach((data, part) =>
       this.sql.exec(
         "INSERT INTO commands (seq, device_id, id, part, data) VALUES (?, ?, ?, ?, ?)",
@@ -580,15 +628,20 @@ export class Mailbox extends DurableObject<Env> {
       );
     }
     const device = this.device(deviceId);
-    if (!device) return refuse(404, "device_not_found");
-    if (device.fcm_token)
-      return this.pushFcm(device, device.fcm_token, collapseId, envelope);
-    if (!device.apns_token)
+    if (!device) {
+      return refuse(404, "device_not_found");
+    }
+    if (device.fcm_token) {
+      return await this.pushFcm(device, device.fcm_token, collapseId, envelope);
+    }
+    if (!device.apns_token) {
       return json({ sent: false, reason: "no_push_token" });
+    }
     const { APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID } = this.env;
     if (!APNS_KEY || !APNS_KEY_ID || !APNS_TEAM_ID) {
-      if (!missingKeyLogged)
+      if (!missingKeyLogged) {
         console.log("relay: no APNs key; pushes answer no_apns_key");
+      }
       missingKeyLogged = true;
       return json({ sent: false, reason: "no_apns_key" });
     }
@@ -613,7 +666,9 @@ export class Mailbox extends DurableObject<Env> {
       );
     }
     console.log(`relay: push ${device.id} ${result.status}`);
-    if (result.status === 200) return json({ sent: true }, 202);
+    if (result.status === 200) {
+      return json({ sent: true }, 202);
+    }
     if (result.status === 410) {
       this.sql.exec(
         "UPDATE devices SET apns_token = NULL, apns_environment = NULL WHERE id = ?",
@@ -641,12 +696,13 @@ export class Mailbox extends DurableObject<Env> {
   ): Promise<Response> {
     const account = parseServiceAccount(this.env.FCM_SERVICE_ACCOUNT);
     if (!account) {
-      if (!missingFcmKeyLogged)
+      if (!missingFcmKeyLogged) {
         console.log(
           this.env.FCM_SERVICE_ACCOUNT
             ? "relay: FCM_SERVICE_ACCOUNT is not a service account key file; pushes answer no_fcm_key"
             : "relay: no FCM service account; pushes answer no_fcm_key"
         );
+      }
       missingFcmKeyLogged = true;
       return json({ sent: false, reason: "no_fcm_key" });
     }
@@ -677,7 +733,9 @@ export class Mailbox extends DurableObject<Env> {
       );
     }
     console.log(`relay: push ${device.id} fcm ${result.status}`);
-    if (result.status === 200) return json({ sent: true }, 202);
+    if (result.status === 200) {
+      return json({ sent: true }, 202);
+    }
     if (result.reason === "UNREGISTERED") {
       // Only the token FCM refused: one the phone registered meanwhile stays.
       this.sql.exec(
@@ -712,8 +770,9 @@ export class Mailbox extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     server.send(JSON.stringify(this.hello()));
     // Then every held command, in the order it arrived, until the Inbox reports it applied.
-    for (const held of this.heldCommands())
+    for (const held of this.heldCommands()) {
       server.send(JSON.stringify({ type: "command", ...held }));
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -726,14 +785,18 @@ export class Mailbox extends DurableObject<Env> {
     _socket: WebSocket,
     message: string | ArrayBuffer
   ): Promise<void> {
-    if (typeof message !== "string") return;
+    if (typeof message !== "string") {
+      return;
+    }
     let frame: Record<string, unknown>;
     try {
       frame = JSON.parse(message);
     } catch {
       return;
     }
-    if (!frame || typeof frame.device_id !== "string") return;
+    if (!frame || typeof frame.device_id !== "string") {
+      return;
+    }
     if (frame.type === "applied" && typeof frame.id === "string") {
       this.sql.exec(
         "DELETE FROM commands WHERE device_id = ? AND id = ?",
@@ -746,17 +809,22 @@ export class Mailbox extends DurableObject<Env> {
       frame.type !== "item" ||
       typeof frame.ciphertext !== "string" ||
       !ENVELOPE.test(frame.ciphertext)
-    )
+    ) {
       return;
+    }
     const cursor =
       frame.cursor === null
         ? null
         : isCursor(frame.cursor)
           ? frame.cursor
           : undefined;
-    if (cursor === undefined) return;
+    if (cursor === undefined) {
+      return;
+    }
     const device = this.device(frame.device_id);
-    if (!device || device.carriage !== 1) return;
+    if (!device || device.carriage !== 1) {
+      return;
+    }
     const n = device.next_n;
     parts(frame.ciphertext).forEach((data, part) =>
       this.sql.exec(

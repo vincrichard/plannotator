@@ -19,23 +19,25 @@ import {
   submitPRReview as submitPRReviewCore,
 } from "../generated/pr-provider.ts";
 import {
-  type PRMetadata,
-  type PRRef,
-  type PRReviewFileComment,
-  type PRReviewFileLevelComment,
-  type PRReviewAction,
-  type PRReviewSubmissionResult,
-  type PRRuntime,
-  type PRStackTree,
-  type PRListItem,
   parsePRUrl as parsePRUrlCore,
   parseFileLevelComments as parseFileLevelCommentsCore,
   parsePRReviewAction as parsePRReviewActionCore,
 } from "../generated/pr-types.ts";
+import type {
+  PRMetadata,
+  PRRef,
+  PRReviewFileComment,
+  PRReviewFileLevelComment,
+  PRReviewAction,
+  PRReviewSubmissionResult,
+  PRRuntime,
+  PRStackTree,
+  PRListItem,
+} from "../generated/pr-types.ts";
 
 const prRuntime: PRRuntime = {
   async runCommand(cmd, args) {
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       const proc = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
       let stdout = "";
       let stderr = "";
@@ -52,7 +54,7 @@ const prRuntime: PRRuntime = {
     });
   },
   async runCommandWithInput(cmd, args, input) {
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       const proc = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
       let stdout = "";
       let stderr = "";

@@ -159,7 +159,9 @@ describe("listCommitHistory", () => {
   test("pages with before and reports hasMore honestly", async () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
-    for (let i = 2; i <= 5; i++) commit(repoDir, `commit ${i}`);
+    for (let i = 2; i <= 5; i++) {
+      commit(repoDir, `commit ${i}`);
+    }
 
     const first = await listCommitHistory(runtime, "main", repoDir, {
       limit: 2,
@@ -199,7 +201,9 @@ describe("listCommitHistory", () => {
   test("a cursor orphaned by a history rewrite yields an empty terminal page", async () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
-    for (let i = 2; i <= 4; i++) commit(repoDir, `commit ${i}`);
+    for (let i = 2; i <= 4; i++) {
+      commit(repoDir, `commit ${i}`);
+    }
 
     const first = await listCommitHistory(runtime, "main", repoDir, {
       limit: 2,

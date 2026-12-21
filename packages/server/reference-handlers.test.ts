@@ -42,7 +42,7 @@ function writeTempFile(
 }
 
 function git(cwd: string, ...args: string[]): void {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
   }
@@ -51,8 +51,11 @@ function git(cwd: string, ...args: string[]): void {
 function flattenTree(nodes: VaultNode[]): string[] {
   const paths: string[] = [];
   for (const node of nodes) {
-    if (node.type === "file") paths.push(node.path);
-    else paths.push(...flattenTree(node.children ?? []));
+    if (node.type === "file") {
+      paths.push(node.path);
+    } else {
+      paths.push(...flattenTree(node.children ?? []));
+    }
   }
   return paths;
 }
@@ -68,12 +71,12 @@ async function postDocExists(
     }),
     options
   );
-  return res.json() as Promise<{
+  return await (res.json() as Promise<{
     results: Record<
       string,
       { status: "found"; resolved: string } | { status: "missing" }
     >;
-  }>;
+  }>);
 }
 
 async function getDoc(
@@ -87,9 +90,13 @@ async function getDoc(
 ) {
   const url = new URL("http://localhost/api/doc");
   url.searchParams.set("path", path);
-  if (options.base) url.searchParams.set("base", options.base);
-  if (options.doc) url.searchParams.set("doc", "1");
-  return handleDoc(new Request(url.toString()), {
+  if (options.base) {
+    url.searchParams.set("base", options.base);
+  }
+  if (options.doc) {
+    url.searchParams.set("doc", "1");
+  }
+  return await handleDoc(new Request(url.toString()), {
     rootPaths: options.rootPaths,
     sourceSaveFilePath: options.sourceSaveFilePath,
   });
@@ -576,7 +583,7 @@ describe("ambiguous resolution", () => {
 
     expect(res.status).toBe(400);
     expect(data.error).toBe(error);
-    expect(data.matches?.slice().sort()).toEqual([
+    expect([...data.matches].sort()).toEqual([
       join("a", file),
       join("b", file),
     ]);
@@ -628,7 +635,10 @@ describe("handleDoc with a plan file", () => {
     const url = new URL("http://localhost/api/doc");
     url.searchParams.set("path", path);
     url.searchParams.set("base", base);
-    return handleDoc(new Request(url.toString()), { rootPaths, planFile });
+    return await handleDoc(new Request(url.toString()), {
+      rootPaths,
+      planFile,
+    });
   }
 
   test("serves a document the plan links beside it", async () => {

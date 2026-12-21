@@ -22,7 +22,9 @@ export function renderMarkdownProse(
     tone?: "foreground" | "muted";
   }
 ): React.ReactNode[] {
-  if (!text) return [];
+  if (!text) {
+    return [];
+  }
   const bodyText =
     opts?.tone === "muted" ? "text-muted-foreground" : "text-foreground";
   const nodes: React.ReactNode[] = [];
@@ -60,8 +62,8 @@ export function renderMarkdownProse(
     }
 
     // Callout block: > [!IMPORTANT] / > [!NOTE] / > [!WARNING]
-    const calloutOpener = line.match(
-      /^>\s*\[!(IMPORTANT|NOTE|WARNING)\]\s*(.*)$/i
+    const calloutOpener = /^>\s*\[!(IMPORTANT|NOTE|WARNING)\]\s*(.*)$/i.exec(
+      line
     );
     if (calloutOpener) {
       // Type comes from the [!TAG] capture, NOT a whole-line scan — with
@@ -75,7 +77,9 @@ export function renderMarkdownProse(
       // The opener's own remainder (single-line form: `> [!NOTE] message`) is
       // the mainline path — our guide prompt tells the model to emit this
       // form — so it must be captured here, not just subsequent `>` lines.
-      if (calloutOpener[2]) calloutLines.push(calloutOpener[2]);
+      if (calloutOpener[2]) {
+        calloutLines.push(calloutOpener[2]);
+      }
       let j = i + 1;
       while (j < lines.length && lines[j].startsWith(">")) {
         calloutLines.push(lines[j].replace(/^>\s?/, ""));
@@ -127,10 +131,10 @@ export function renderMarkdownProse(
     }
 
     // Bullet list
-    if (line.match(/^[-*] /)) {
+    if (/^[-*] /.test(line)) {
       const bullets: string[] = [line.slice(2)];
       let j = i + 1;
-      while (j < lines.length && lines[j].match(/^[-*] /)) {
+      while (j < lines.length && /^[-*] /.test(lines[j])) {
         bullets.push(lines[j].slice(2));
         j++;
       }
@@ -157,8 +161,8 @@ export function renderMarkdownProse(
       j < lines.length &&
       lines[j].trim() &&
       !HEADING.test(lines[j]) &&
-      !lines[j].match(/^[-*] /) &&
-      !lines[j].match(/^>\s*\[!/) &&
+      !/^[-*] /.test(lines[j]) &&
+      !/^>\s*\[!/.test(lines[j]) &&
       !lines[j].trimStart().startsWith("```")
     ) {
       paraLines.push(lines[j]);

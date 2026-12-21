@@ -18,24 +18,23 @@ const TOTAL_SPRITE_WIDTH = NATIVE_WIDTH * FRAMES * SCALE;
 // This gives ~2.4 run cycles per screen width, feels natural
 const SCREEN_TRAVERSE_TIME = 18;
 
-export const TaterSpriteRunning: React.FC = () => {
-  return (
-    <div
-      className="pointer-events-none fixed hidden md:block"
-      style={{
-        bottom: 0,
-        right: -DISPLAY_WIDTH, // Start off-screen right
-        width: DISPLAY_WIDTH,
-        height: DISPLAY_HEIGHT,
-        zIndex: 5, // Above sidebars (z-auto) but below plan document (z-10)
-        backgroundImage: `url(${spriteSheet})`,
-        backgroundSize: `${TOTAL_SPRITE_WIDTH}px ${DISPLAY_HEIGHT}px`,
-        backgroundPosition: "left center",
-        imageRendering: "pixelated",
-        animation: `tater-run-sprite ${FRAME_DURATION}s steps(${FRAMES}) infinite, tater-run-across ${SCREEN_TRAVERSE_TIME}s linear infinite`,
-      }}
-    >
-      <style>{`
+export const TaterSpriteRunning: React.FC = () => (
+  <div
+    className="pointer-events-none fixed hidden md:block"
+    style={{
+      bottom: 0,
+      right: -DISPLAY_WIDTH, // Start off-screen right
+      width: DISPLAY_WIDTH,
+      height: DISPLAY_HEIGHT,
+      zIndex: 5, // Above sidebars (z-auto) but below plan document (z-10)
+      backgroundImage: `url(${spriteSheet})`,
+      backgroundSize: `${TOTAL_SPRITE_WIDTH}px ${DISPLAY_HEIGHT}px`,
+      backgroundPosition: "left center",
+      imageRendering: "pixelated",
+      animation: `tater-run-sprite ${FRAME_DURATION}s steps(${FRAMES}) infinite, tater-run-across ${SCREEN_TRAVERSE_TIME}s linear infinite`,
+    }}
+  >
+    <style>{`
         @keyframes tater-run-sprite {
           to {
             background-position: -${TOTAL_SPRITE_WIDTH}px 0;
@@ -50,6 +49,5 @@ export const TaterSpriteRunning: React.FC = () => {
           }
         }
       `}</style>
-    </div>
-  );
-};
+  </div>
+);

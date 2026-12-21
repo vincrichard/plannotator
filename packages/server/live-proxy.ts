@@ -39,8 +39,10 @@ import {
   isDocumentIntentRequest,
   isHtmlContentType,
   rewriteLoopbackLocation,
-  type LiveAppProxy,
-  type LiveAppProxyOptions,
+} from "@plannotator/shared/live-proxy-core";
+import type {
+  LiveAppProxy,
+  LiveAppProxyOptions,
 } from "@plannotator/shared/live-proxy-core";
 
 // Re-export the shared decisions under their historical names: this module
@@ -62,20 +64,26 @@ export {
 // The literal loopback address is the security contract (see header).
 const LOOPBACK_HOST = "127.0.0.1";
 
-type LiveProxySocketData = {
+interface LiveProxySocketData {
   upstream: WebSocket | null;
   pending: (string | ArrayBuffer)[];
   pathAndQuery: string;
   protocols: string | null;
-};
+}
 
 function stripHopByHop(headers: Headers): void {
-  for (const name of HOP_BY_HOP_HEADERS) headers.delete(name);
+  for (const name of HOP_BY_HOP_HEADERS) {
+    headers.delete(name);
+  }
 }
 
 function toWebSocketPayload(data: unknown): string | ArrayBuffer {
-  if (typeof data === "string") return data;
-  if (data instanceof ArrayBuffer) return data;
+  if (typeof data === "string") {
+    return data;
+  }
+  if (data instanceof ArrayBuffer) {
+    return data;
+  }
   if (Buffer.isBuffer(data)) {
     return Uint8Array.from(data).buffer;
   }
@@ -181,7 +189,9 @@ export function startLiveAppProxy(opts: LiveAppProxyOptions): LiveAppProxy {
             protocols: req.headers.get("sec-websocket-protocol"),
           },
         });
-        if (upgraded) return;
+        if (upgraded) {
+          return;
+        }
         return new Response("WebSocket upgrade failed", { status: 400 });
       }
 
@@ -216,9 +226,9 @@ export function startLiveAppProxy(opts: LiveAppProxyOptions): LiveAppProxy {
           // header).
           decompress: false,
         } as RequestInit & { decompress: boolean });
-      } catch (err) {
+      } catch (error) {
         return new Response(
-          `Live app upstream unreachable: ${err instanceof Error ? err.message : String(err)}`,
+          `Live app upstream unreachable: ${error instanceof Error ? error.message : String(error)}`,
           { status: 502, headers: { "Content-Type": "text/plain" } }
         );
       }
@@ -233,7 +243,9 @@ export function startLiveAppProxy(opts: LiveAppProxyOptions): LiveAppProxy {
           target,
           `http://${LOOPBACK_HOST}:${srv.port}`
         );
-        if (rewritten !== null) responseHeaders.set("location", rewritten);
+        if (rewritten !== null) {
+          responseHeaders.set("location", rewritten);
+        }
       }
 
       const isHtml = isHtmlContentType(responseHeaders.get("content-type"));
@@ -273,17 +285,23 @@ export function startLiveAppProxy(opts: LiveAppProxyOptions): LiveAppProxy {
           try {
             for (;;) {
               const { done, value } = await reader.read();
-              if (done) break;
+              if (done) {
+                break;
+              }
               for (const part of injector.push(value)) {
-                if (part.length) controller.enqueue(part);
+                if (part.length) {
+                  controller.enqueue(part);
+                }
               }
             }
             for (const part of injector.flush()) {
-              if (part.length) controller.enqueue(part);
+              if (part.length) {
+                controller.enqueue(part);
+              }
             }
             controller.close();
-          } catch (err) {
-            controller.error(err);
+          } catch (error) {
+            controller.error(error);
           }
         },
         cancel(reason) {
@@ -322,7 +340,9 @@ export function startLiveAppProxy(opts: LiveAppProxyOptions): LiveAppProxy {
         upstream.addEventListener("open", () => {
           const queued = ws.data.pending;
           ws.data.pending = [];
-          for (const payload of queued) upstream.send(payload);
+          for (const payload of queued) {
+            upstream.send(payload);
+          }
         });
 
         upstream.addEventListener("message", (event) => {
@@ -333,17 +353,21 @@ export function startLiveAppProxy(opts: LiveAppProxyOptions): LiveAppProxy {
 
         upstream.addEventListener("close", () => {
           wsUpstreams.delete(upstream);
-          if (ws.readyState === WebSocket.OPEN) ws.close();
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.close();
+          }
         });
 
         upstream.addEventListener("error", () => {
           wsUpstreams.delete(upstream);
-          if (ws.readyState === WebSocket.OPEN) ws.close();
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.close();
+          }
         });
       },
       message(ws, raw) {
         const payload = toWebSocketPayload(raw);
-        const upstream = ws.data.upstream;
+        const { upstream } = ws.data;
         if (upstream?.readyState === WebSocket.OPEN) {
           upstream.send(payload);
           return;
@@ -351,14 +375,16 @@ export function startLiveAppProxy(opts: LiveAppProxyOptions): LiveAppProxy {
         if (ws.data.pending.length >= LIVE_PROXY_MAX_PENDING_WS_MESSAGES) {
           // Overflow closes both sides rather than buffering unboundedly.
           ws.close();
-          if (upstream) upstream.close();
+          if (upstream) {
+            upstream.close();
+          }
           return;
         }
         ws.data.pending.push(payload);
       },
       close(ws) {
         ws.data.pending = [];
-        const upstream = ws.data.upstream;
+        const { upstream } = ws.data;
         ws.data.upstream = null;
         if (upstream) {
           wsUpstreams.delete(upstream);
@@ -375,7 +401,9 @@ export function startLiveAppProxy(opts: LiveAppProxyOptions): LiveAppProxy {
     // buildAdvertisedUrl are never applied here.
     origin: `http://${LOOPBACK_HOST}:${port}`,
     stop() {
-      for (const upstream of wsUpstreams) upstream.close();
+      for (const upstream of wsUpstreams) {
+        upstream.close();
+      }
       wsUpstreams.clear();
       server.stop(true);
     },

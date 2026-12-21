@@ -9,14 +9,10 @@
 // Workspaces runs 275 in 240 to 520); the page frame, search, assistant and
 // the rest of AppShell stay in Workspaces.
 
-import { useMotionValue, type MotionValue } from "motion/react";
-import {
-  useEffect,
-  useId,
-  useRef,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useMotionValue } from "motion/react";
+import type { MotionValue } from "motion/react";
+import { useEffect, useId, useRef } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { CollapsibleEdge, ResizeHandle } from "./collapsible-edge";
 import { MotionStyleDiv } from "./motion-style-div";
@@ -57,19 +53,29 @@ export function SidebarShell({
     // Reversible resize-to-dismiss: below min×0.5 the sidebar closes
     // mid-drag; crossing back reopens under the held pointer.
     snapCloseRatio: 0.5,
-    onSnapClose: () => onOpenChange(false),
-    onSnapOpen: () => onOpenChange(true),
+    onSnapClose: () => {
+      onOpenChange(false);
+    },
+    onSnapOpen: () => {
+      onOpenChange(true);
+    },
     // Threshold-gated (4px): a click on the handle collapses the sidebar;
     // a drag resizes it.
-    onClick: () => onOpenChange(false),
+    onClick: () => {
+      onOpenChange(false);
+    },
     // Render-free drag frames land on the element-scoped MotionValue.
-    apply: (w) => widthApplyRef.current(w),
+    apply: (w) => {
+      widthApplyRef.current(w);
+    },
   });
   const sidebarWidth = useMotionValue(sidebarResize.width);
   // The docked panel's id, for the edge's aria-controls.
   const panelId = useId();
   useEffect(() => {
-    widthApplyRef.current = (w) => sidebarWidth.set(w);
+    widthApplyRef.current = (w) => {
+      sidebarWidth.set(w);
+    };
   });
   // Committed-width sync (release commits, keyboard resizeTo, restores).
   useEffect(() => {
@@ -106,7 +112,9 @@ function SidebarEdge({
   panelId: string;
 }) {
   const { open, setOpen, isMobile } = useSidebar();
-  if (!open || isMobile) return null;
+  if (!open || isMobile) {
+    return null;
+  }
   return (
     // The edge rides the same element-scoped width MotionValue as the
     // sidebar geometry: a drag frame moves it without touching any
@@ -116,7 +124,9 @@ function SidebarEdge({
       motionStyle={{ left: sidebarWidth }}
     >
       <CollapsibleEdge
-        onCollapse={() => setOpen(false)}
+        onCollapse={() => {
+          setOpen(false);
+        }}
         label="Sidebar width"
         controls={panelId}
         isDragging={sidebarResize.isDragging}

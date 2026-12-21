@@ -31,7 +31,8 @@
  * the chunk it exists to remove (`tests/entry-assets.test.ts` pins that).
  */
 
-import { getMathRenderer, type MathRenderer } from "./math";
+import { getMathRenderer } from "./math";
+import type { MathRenderer } from "./math";
 
 /** Mermaid's own test for a math label (`katexRegex` in the runtime). */
 const MERMAID_MATH_REGEX = /\$\$(.*)\$\$/;
@@ -48,7 +49,9 @@ export const MERMAID_MATH_SLOT_EMPTY_MESSAGE =
 const slotRenderer: MathRenderer = {
   renderToString(tex, options) {
     const renderer = getMathRenderer();
-    if (!renderer) throw new Error(MERMAID_MATH_SLOT_EMPTY_MESSAGE);
+    if (!renderer) {
+      throw new Error(MERMAID_MATH_SLOT_EMPTY_MESSAGE);
+    }
     return renderer.renderToString(tex, options);
   },
 };

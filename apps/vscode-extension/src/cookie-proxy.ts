@@ -1,5 +1,5 @@
-import { EventEmitter } from "events";
-import * as http from "http";
+import { EventEmitter } from "node:events";
+import * as http from "node:http";
 
 import { buildThemeListenerScript, THEME_MODE_COOKIE } from "./vscode-theme";
 
@@ -117,8 +117,10 @@ export function createCookieProxy(
 
           proxyReq.on("error", () => {
             if (attempt < MAX_RETRIES) {
-              const delay = BASE_DELAY * Math.pow(2, attempt);
-              setTimeout(() => tryUpstreamRequest(attempt + 1), delay);
+              const delay = BASE_DELAY * 2 ** attempt;
+              setTimeout(() => {
+                tryUpstreamRequest(attempt + 1);
+              }, delay);
             } else {
               res.writeHead(502);
               res.end("proxy error");
@@ -135,7 +137,7 @@ export function createCookieProxy(
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
       if (addr && typeof addr === "object") {
-        const port = addr.port;
+        const { port } = addr;
         proxyOrigin = `http://127.0.0.1:${port}`;
         resolve({
           server,
@@ -157,7 +159,9 @@ export function createCookieProxy(
 }
 
 function buildSetCookieHeaders(savedCookies: string): string[] {
-  if (!savedCookies) return [];
+  if (!savedCookies) {
+    return [];
+  }
   return savedCookies
     .split("; ")
     .filter((c) => c.startsWith("plannotator-"))
@@ -166,10 +170,14 @@ function buildSetCookieHeaders(savedCookies: string): string[] {
 
 function parseCookieString(str: string): Record<string, string> {
   const store: Record<string, string> = {};
-  if (!str) return store;
+  if (!str) {
+    return store;
+  }
   for (const c of str.split("; ")) {
     const eq = c.indexOf("=");
-    if (eq > 0) store[c.slice(0, eq)] = c.slice(eq + 1);
+    if (eq > 0) {
+      store[c.slice(0, eq)] = c.slice(eq + 1);
+    }
   }
   return store;
 }
@@ -289,9 +297,7 @@ function injectScript(html: string, savedCookies: string): string {
 
   // Virtual cookie jar: overrides document.cookie so plannotator works even
   // when the browser blocks third-party cookies inside the iframe.
-  const script =
-    themeListener +
-    `<script>(function(){
+  const script = `${themeListener}<script>(function(){
       var S=${initial};
       Object.defineProperty(document,"cookie",{configurable:true,
         get:function(){return Object.keys(S).map(function(k){return k+"="+S[k]}).join("; ");},
@@ -368,7 +374,7 @@ function injectScript(html: string, savedCookies: string): string {
       });
     })();</script>`;
 
-  const headMatch = html.match(/<head(\s[^>]*)?>/);
+  const headMatch = /<head(\s[^>]*)?>/.exec(html);
   if (headMatch) {
     const idx = html.indexOf(headMatch[0]) + headMatch[0].length;
     return html.slice(0, idx) + script + html.slice(idx);

@@ -33,15 +33,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  devices,
-  expect,
-  test,
-  webkit,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { devices, expect, test, webkit } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -120,7 +113,7 @@ test.beforeAll(async () => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -164,8 +157,9 @@ test.beforeAll(async () => {
   const list = (await (
     await fetch(`${url.replace(/\/$/, "")}/api/inbox/projects`)
   ).json()) as { projects: { id: string; root: string }[] };
-  for (const project of Object.values(projects))
+  for (const project of Object.values(projects)) {
     project.id = list.projects.find((p) => p.root === project.path)!.id;
+  }
   world = { root, env, url: url.replace(/\/$/, ""), agent, projects };
 });
 
@@ -261,7 +255,9 @@ async function sampleFrames(page: Page, ms: number): Promise<void> {
           document.querySelector(".ib-listcol")?.getBoundingClientRect()
             .width ?? 0,
       });
-      if (performance.now() - start < duration) requestAnimationFrame(tick);
+      if (performance.now() - start < duration) {
+        requestAnimationFrame(tick);
+      }
     };
     requestAnimationFrame(tick);
   }, ms);
@@ -292,15 +288,16 @@ test("desktop: opening rows moves nothing; closing settles with a slide; agent n
   await shot(page, "01-before-open");
 
   // Open the top row: sample every frame for 600 ms; it never leaves New, the order never changes.
-  const first = before[0]!;
+  const first = before[0];
   await sampleFrames(page, 600);
   await openWithKeyboard(page, first);
   await page.waitForTimeout(650);
-  for (const frame of await framesOf(page))
+  for (const frame of await framesOf(page)) {
     expect(
       frame.order.length === 0 ||
         JSON.stringify(frame.order) === JSON.stringify(before)
     ).toBe(true);
+  }
   expect(await sectionOf(page, first)).toBe("new");
   expect(await focused(page)).toBe(first);
   await expect(
@@ -309,7 +306,7 @@ test("desktop: opening rows moves nothing; closing settles with a slide; agent n
   await shot(page, "02-opened-stays-unbold");
 
   // The next row: nothing moves.
-  const second = before[1]!;
+  const second = before[1];
   await openWithKeyboard(page, second);
   expect(await rowsOf(page)).toEqual(before);
   expect(await sectionOf(page, first)).toBe("new");
@@ -340,7 +337,9 @@ test("desktop: opening rows moves nothing; closing settles with a slide; agent n
   // In the beat the list has widened and nothing moves.
   for (const frame of frames.filter((f) => f.t < BEAT_MS - 30)) {
     expect(frame.anims).toBe(0);
-    if (frame.order.length) expect(frame.order).toEqual(before);
+    if (frame.order.length) {
+      expect(frame.order).toEqual(before);
+    }
   }
   // Then the rows slide: settle animations run, and a row passes between where it was and where it lands.
   expect(frames.some((f) => f.anims > 0)).toBe(true);
@@ -349,18 +348,18 @@ test("desktop: opening rows moves nothing; closing settles with a slide; agent n
     const from = frames.find(
       (f) => f.t < BEAT_MS - 30 && f.tops[rowId] !== undefined
     )?.tops[rowId];
-    return from !== undefined && Math.abs(from - last.tops[rowId]!) > 20;
+    return from !== undefined && Math.abs(from - last.tops[rowId]) > 20;
   })!;
   expect(moved, "a row that changed place").toBeTruthy();
   const from = frames.find(
     (f) => f.t < BEAT_MS - 30 && f.tops[moved] !== undefined
-  )!.tops[moved]!;
-  const to = last.tops[moved]!;
+  )!.tops[moved];
+  const to = last.tops[moved];
   const between = frames.filter(
     (f) =>
       f.tops[moved] !== undefined &&
-      Math.min(from, to) + 2 < f.tops[moved]! &&
-      f.tops[moved]! < Math.max(from, to) - 2
+      Math.min(from, to) + 2 < f.tops[moved] &&
+      f.tops[moved] < Math.max(from, to) - 2
   );
   expect(
     between.length,
@@ -399,8 +398,9 @@ test("desktop: opening rows moves nothing; closing settles with a slide; agent n
   expect(errors).toEqual([]);
   const video = page.video();
   await context.close();
-  if (video)
+  if (video) {
     renameSync(await video.path(), join(proofDir, "settle-full-speed.webm"));
+  }
 });
 
 test("desktop: the settle frame by frame, slowed tenfold", async ({
@@ -421,8 +421,8 @@ test("desktop: the settle frame by frame, slowed tenfold", async ({
       page.locator('[data-section-id="new"] [data-thread-id]')
     ).toHaveCount(4);
     const news = await rowsOf(page);
-    await openWithKeyboard(page, news[0]!);
-    await openWithKeyboard(page, news[1]!);
+    await openWithKeyboard(page, news[0]);
+    await openWithKeyboard(page, news[1]);
     const cdp = await context.newCDPSession(page);
     await cdp.send("Animation.enable");
     await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
@@ -433,7 +433,7 @@ test("desktop: the settle frame by frame, slowed tenfold", async ({
     await page.waitForTimeout(BEAT_MS + 40);
     for (const [n, at] of [400, 900, 1500, 2200].entries()) {
       await page.waitForTimeout(
-        n === 0 ? at : at - [400, 900, 1500, 2200][n - 1]!
+        n === 0 ? at : at - [400, 900, 1500, 2200][n - 1]
       );
       await page.screenshot({
         path: join(proofDir, `frame-${scheme}-${n + 1}-slide-${at}ms.png`),
@@ -459,7 +459,7 @@ test("reduced motion: the close settles in one frame, with nothing animated", as
   await expect(
     page.locator('[data-section-id="new"] [data-thread-id]')
   ).toHaveCount(4);
-  const first = (await rowsOf(page))[0]!;
+  const first = (await rowsOf(page))[0];
   await openWithKeyboard(page, first);
   await sampleFrames(page, 500);
   await page.keyboard.press("Escape");
@@ -522,23 +522,26 @@ for (const layout of [
       expect(news.length).toBeGreaterThanOrEqual(2);
       const [first, second] = news;
       // A tap on a phone, the mouse on the stacked window (a keyboard path is the desktop test's).
-      if (layout.key === "phone")
+      if (layout.key === "phone") {
         await page.locator(`.ib-lbody [data-thread-id="${first}"]`).tap();
-      else await page.locator(`.ib-lbody [data-thread-id="${first}"]`).click();
+      } else {
+        await page.locator(`.ib-lbody [data-thread-id="${first}"]`).click();
+      }
       await expect(page.locator("section.ib-pane")).toBeVisible();
-      await expect.poll(() => isBold(page, first!)).toBe(false);
+      await expect.poll(() => isBold(page, first)).toBe(false);
       await shot(page, `05-${layout.key}-thread`);
       await page.locator(`section.ib-pane ${layout.back}`).click();
       await expect(page.locator("section.ib-pane")).toHaveCount(0);
       await page.waitForTimeout(BEAT_MS + 300);
       // As left: same order, the read row in New, no longer bold.
       expect(await rowsOf(page)).toEqual(before);
-      expect(await sectionOf(page, first!)).toBe("new");
-      expect(await isBold(page, first!)).toBe(false);
+      expect(await sectionOf(page, first)).toBe("new");
+      expect(await isBold(page, first)).toBe(false);
       // A tap hands no row focus. The stacked window returns focus to the row (as it did before), but a
       // mouse Back is no keyboard focus: the row's Mark read action stays hidden.
-      if (layout.key === "phone") expect(await focused(page)).not.toBe(first);
-      else {
+      if (layout.key === "phone") {
+        expect(await focused(page)).not.toBe(first);
+      } else {
         expect(await focused(page)).toBe(first);
         await page.mouse.move(2, 450);
         await expect(
@@ -547,15 +550,17 @@ for (const layout of [
       }
       await shot(page, `06-${layout.key}-after-back`);
       // The next thread covers the list, and the first read row settles behind it.
-      if (layout.key === "phone")
+      if (layout.key === "phone") {
         await page.locator(`.ib-lbody [data-thread-id="${second}"]`).tap();
-      else await page.locator(`.ib-lbody [data-thread-id="${second}"]`).click();
+      } else {
+        await page.locator(`.ib-lbody [data-thread-id="${second}"]`).click();
+      }
       await expect(page.locator("section.ib-pane")).toBeVisible();
-      await expect.poll(() => isBold(page, second!)).toBe(false);
+      await expect.poll(() => isBold(page, second)).toBe(false);
       await page.locator(`section.ib-pane ${layout.back}`).click();
       await expect(page.locator("section.ib-pane")).toHaveCount(0);
-      expect(await sectionOf(page, first!)).toBeNull();
-      expect(await sectionOf(page, second!)).toBe("new");
+      expect(await sectionOf(page, first)).toBeNull();
+      expect(await sectionOf(page, second)).toBe("new");
       await shot(page, `07-${layout.key}-after-second-back`);
     } finally {
       await context.close();
@@ -576,8 +581,9 @@ test("desktop, the mouse: a close hands no row focus, no Mark read action shows,
   const page = await context.newPage();
   const marked: string[] = [];
   page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().endsWith("/read"))
+    if (request.method() === "POST" && request.url().endsWith("/read")) {
       marked.push(request.url());
+    }
   });
   const { id, threads } = world.projects.mouse;
   await page.goto(`${world.url}/#project=${id}`);
@@ -586,10 +592,10 @@ test("desktop, the mouse: a close hands no row focus, no Mark read action shows,
   ).toHaveCount(4);
   // Clicked, never by position: the row opened is named.
   await page.locator(`.ib-lbody [data-thread-id="${threads[0]}"]`).click();
-  await expect.poll(() => isBold(page, threads[0]!)).toBe(false);
+  await expect.poll(() => isBold(page, threads[0])).toBe(false);
   await page.locator('section.ib-pane [aria-label="Close the thread"]').click();
   await expect(page.locator("section.ib-pane")).toHaveCount(0);
-  await expect.poll(() => sectionOf(page, threads[0]!)).toBeNull();
+  await expect.poll(() => sectionOf(page, threads[0])).toBeNull();
   await page.mouse.move(2, 450);
   await expect(
     page.locator(".ib-lbody [data-row-mark-read]:visible")
@@ -612,7 +618,7 @@ test("a window of about 1000 px with the sidebar held closed beside a file: the 
   });
   const page = await context.newPage();
   const { id, threads } = world.projects.held;
-  const filed = threads[0]!;
+  const filed = threads[0];
   await page.goto(`${world.url}/#project=${id}`);
   await expect(
     page.locator(`.ib-lbody [data-thread-id="${filed}"]`)

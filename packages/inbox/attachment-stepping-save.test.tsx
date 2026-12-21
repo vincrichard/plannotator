@@ -21,9 +21,11 @@ import type {
   InboxMessageWire,
 } from "@plannotator/core/inbox-types";
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { attachmentSequence, type AttachmentStep } from "./stepping";
+import { attachmentSequence } from "./stepping";
+import type { AttachmentStep } from "./stepping";
 
 const hasDom = typeof document !== "undefined";
 const { AttachmentPane } = (
@@ -48,12 +50,12 @@ const FIXTURES = join(
 const CAPTURE_ID = "diagram-fixture";
 const SVG = readFileSync(
   join(FIXTURES, "06-flowchart-review-decision.svg"),
-  "utf8"
+  "utf-8"
 );
 const GEOMETRY = JSON.parse(
   readFileSync(
     join(FIXTURES, "06-flowchart-review-decision.geometry.json"),
-    "utf8"
+    "utf-8"
   )
 ) as {
   elements: Record<
@@ -95,14 +97,16 @@ const elementProto = (hasDom ? Element.prototype : {}) as unknown as Record<
   unknown
 >;
 const savedProto = {
-  getBBox: svgProto["getBBox"],
-  getScreenCTM: svgProto["getScreenCTM"],
+  getBBox: svgProto.getBBox,
+  getScreenCTM: svgProto.getScreenCTM,
 };
 let restoreParser: (() => void) | null = null;
 const noop = (): void => {};
 
 beforeAll(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   restoreParser = diagramSvg!.installInertDiagramSvgParser();
   mermaid!.setMermaidRuntime(
     {
@@ -114,18 +118,20 @@ beforeAll(() => {
     >[0],
     "host"
   );
-  elementProto["setPointerCapture"] ??= noop;
-  elementProto["releasePointerCapture"] ??= noop;
-  elementProto["hasPointerCapture"] ??= () => false;
-  svgProto["getBBox"] = function (this: Element) {
-    if (this.tagName.toLowerCase() === "svg")
+  elementProto.setPointerCapture ??= noop;
+  elementProto.releasePointerCapture ??= noop;
+  elementProto.hasPointerCapture ??= () => false;
+  svgProto.getBBox = function getBBox(this: Element) {
+    if (this.tagName.toLowerCase() === "svg") {
       return { x: 0, y: 0, width: 452, height: 182 };
+    }
     const found = CAPTURED.find(([suffix]) => this.id.endsWith(suffix));
     return found ? { ...found[1].bbox } : { x: 0, y: 0, width: 0, height: 0 };
   };
-  svgProto["getScreenCTM"] = function (this: Element) {
-    if (this.tagName.toLowerCase() === "svg")
+  svgProto.getScreenCTM = function getScreenCTM(this: Element) {
+    if (this.tagName.toLowerCase() === "svg") {
       return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    }
     return (
       CAPTURED.find(([suffix]) => this.id.endsWith(suffix))?.[1].ctm ?? null
     );
@@ -133,9 +139,11 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  if (!hasDom) return;
-  svgProto["getBBox"] = savedProto.getBBox;
-  svgProto["getScreenCTM"] = savedProto.getScreenCTM;
+  if (!hasDom) {
+    return;
+  }
+  svgProto.getBBox = savedProto.getBBox;
+  svgProto.getScreenCTM = savedProto.getScreenCTM;
   mermaid!.__setMermaidRuntimeLoaderForTests(undefined);
   restoreParser?.();
 });
@@ -145,7 +153,9 @@ let host: HTMLElement | null = null;
 const realFetch = globalThis.fetch;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   host?.remove();
   root = null;
   host = null;
@@ -240,7 +250,7 @@ function serve(): Server {
       const attachment = [scope, page, flow, policy].find(
         (a) => a.id === view[1]
       )!;
-      const body = TEXT[attachment.id]!;
+      const body = TEXT[attachment.id];
       return new Response(
         JSON.stringify({
           serverSession: "s",
@@ -255,9 +265,10 @@ function serve(): Server {
     if (url.endsWith("/api/inbox/annotations")) {
       const body = JSON.parse(String(init?.body ?? "{}"));
       server.saved.push(body);
-      if (server.hold)
+      if (server.hold) {
         await new Promise<void>((resolve) => (server.release = resolve));
-      if (server.failing)
+      }
+      if (server.failing) {
         return new Response(
           JSON.stringify({
             error: "The Inbox is not answering.",
@@ -265,6 +276,7 @@ function serve(): Server {
           }),
           { status: 500, headers: { "Content-Type": "application/json" } }
         );
+      }
       const owner = [scope, page, flow, policy].find(
         (a) => a.id === body.attachment_id
       )!;
@@ -327,7 +339,7 @@ function Pane({
 
 async function render(node: React.ReactNode) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(node);
@@ -372,30 +384,35 @@ const popoverBox = () =>
   );
 
 async function pressNext() {
-  await act(async () =>
-    host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click()
-  );
+  await act(async () => {
+    host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click();
+  });
 }
 
 async function saveAndGoOn() {
-  await act(async () =>
-    guard()!.querySelector<HTMLButtonElement>("[data-guard-save]")!.click()
-  );
+  await act(async () => {
+    guard()!.querySelector<HTMLButtonElement>("[data-guard-save]")!.click();
+  });
 }
 
 /** Select `phrase` in the open markdown file and open its comment popover from the toolbar. */
 async function commentOnPhrase(phrase: string) {
-  await waitFor(() =>
-    expect(pane().querySelector(".ib-docscroll")?.textContent).toContain(phrase)
-  );
+  await waitFor(() => {
+    expect(pane().querySelector(".ib-docscroll")?.textContent).toContain(
+      phrase
+    );
+  });
   const walker = document.createTreeWalker(
     pane().querySelector(".ib-docscroll")!,
     NodeFilter.SHOW_TEXT
   );
   let node: Text | null = null;
-  for (let n = walker.nextNode(); n; n = walker.nextNode())
-    if (n.textContent?.includes(phrase)) node = n as Text;
-  const at = node!.textContent!.indexOf(phrase);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.textContent?.includes(phrase)) {
+      node = n as Text;
+    }
+  }
+  const at = node!.textContent.indexOf(phrase);
   const range = document.createRange();
   range.setStart(node!, at);
   range.setEnd(node!, at + phrase.length);
@@ -413,13 +430,21 @@ async function commentOnPhrase(phrase: string) {
       ".annotation-toolbar button"
     ),
   ].find((b) => b.title === "Comment");
-  if (comment) await act(async () => comment.click());
-  await waitFor(() => expect(popoverBox()).not.toBeNull());
+  if (comment) {
+    await act(async () => {
+      comment.click();
+    });
+  }
+  await waitFor(() => {
+    expect(popoverBox()).not.toBeNull();
+  });
 }
 
 /** Pin the HTML page's paragraph the way the bridge reports a pinpoint click. */
 async function pinParagraph() {
-  await waitFor(() => expect(pane().querySelector("iframe")).not.toBeNull());
+  await waitFor(() => {
+    expect(pane().querySelector("iframe")).not.toBeNull();
+  });
   const iframe = pane().querySelector("iframe")!;
   await act(async () => {
     window.dispatchEvent(
@@ -439,14 +464,16 @@ async function pinParagraph() {
       })
     );
   });
-  await waitFor(() => expect(popoverBox()).not.toBeNull());
+  await waitFor(() => {
+    expect(popoverBox()).not.toBeNull();
+  });
 }
 
 /** Click the diagram's node D, which opens its composer. */
 async function clickNodeD() {
-  await waitFor(() =>
-    expect(pane().querySelector('[id$="-flowchart-D-1"]')).not.toBeNull()
-  );
+  await waitFor(() => {
+    expect(pane().querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
+  });
   const node = pane().querySelector('[id$="-flowchart-D-1"]')!;
   const Ctor =
     (globalThis as { PointerEvent?: typeof MouseEvent }).PointerEvent ??
@@ -459,18 +486,18 @@ async function clickNodeD() {
         clientX: 10,
         clientY: 10,
         button: 0,
-        ...(Ctor !== MouseEvent ? { pointerId: 1 } : {}),
-      } as MouseEventInit)
+        ...(Ctor === MouseEvent ? {} : { pointerId: 1 }),
+      })
     );
   await act(async () => {
     fire("pointerdown");
     fire("pointerup");
   });
-  await waitFor(() =>
+  await waitFor(() => {
     expect(
       pane().querySelector("[data-diagram-composer] textarea")
-    ).not.toBeNull()
-  );
+    ).not.toBeNull();
+  });
 }
 
 test.skipIf(!hasDom)(
@@ -492,10 +519,14 @@ test.skipIf(!hasDom)(
     expect(
       guard()!.querySelector("[data-guard-save]")!.getAttribute("aria-busy")
     ).toBe("true");
-    await act(async () => server.release());
-    await waitFor(() => expect(steps.map((s) => s.id)).toEqual([page.id]));
-    expect(server.saved[0]!.attachment_id).toBe(scope.id);
-    expect(server.saved[0]!.annotation.text).toBe(
+    await act(async () => {
+      server.release();
+    });
+    await waitFor(() => {
+      expect(steps.map((s) => s.id)).toEqual([page.id]);
+    });
+    expect(server.saved[0].attachment_id).toBe(scope.id);
+    expect(server.saved[0].annotation.text).toBe(
       "Partial refunds are in for v1."
     );
   }
@@ -512,11 +543,11 @@ test.skipIf(!hasDom)(
     await type(popoverBox()!, "Make it per merchant.");
     await pressNext();
     await saveAndGoOn();
-    await waitFor(() =>
+    await waitFor(() => {
       expect(pane().querySelector('[role="alert"]')?.textContent).toContain(
         "The Inbox is not answering."
-      )
-    );
+      );
+    });
     expect(steps).toEqual([]);
     expect(pane().getAttribute("data-attachment-pane")).toBe(scope.id);
     expect(guard()).toBeNull();
@@ -536,13 +567,15 @@ test.skipIf(!hasDom)(
       "Discard and go to retry.mmd"
     );
     await saveAndGoOn();
-    await waitFor(() => expect(steps.map((s) => s.id)).toEqual([flow.id]));
+    await waitFor(() => {
+      expect(steps.map((s) => s.id)).toEqual([flow.id]);
+    });
     expect(server.saved).toHaveLength(1);
-    expect(server.saved[0]!.attachment_id).toBe(page.id);
-    expect(server.saved[0]!.annotation.text).toBe(
+    expect(server.saved[0].attachment_id).toBe(page.id);
+    expect(server.saved[0].annotation.text).toBe(
       "Say the amount on the button."
     );
-    expect(server.saved[0]!.annotation.htmlAnchor).toBeTruthy();
+    expect(server.saved[0].annotation.htmlAnchor).toBeTruthy();
   }
 );
 
@@ -562,11 +595,13 @@ test.skipIf(!hasDom)(
     await pressNext();
     expect(guard()).not.toBeNull();
     await saveAndGoOn();
-    await waitFor(() => expect(steps.map((s) => s.id)).toEqual([policy.id]));
+    await waitFor(() => {
+      expect(steps.map((s) => s.id)).toEqual([policy.id]);
+    });
     expect(server.saved).toHaveLength(1);
-    expect(server.saved[0]!.attachment_id).toBe(flow.id);
-    expect(server.saved[0]!.annotation.text).toBe("Who approves on a holiday?");
-    expect(server.saved[0]!.annotation.diagramAnchor).toBeTruthy();
+    expect(server.saved[0].attachment_id).toBe(flow.id);
+    expect(server.saved[0].annotation.text).toBe("Who approves on a holiday?");
+    expect(server.saved[0].annotation.diagramAnchor).toBeTruthy();
   }
 );
 
@@ -581,11 +616,11 @@ test.skipIf(!hasDom)(
     layer.setAttribute("data-comment-popover", "true");
     const box = document.createElement("textarea");
     box.value = "Typed and not saved.";
-    layer.appendChild(box);
-    document.body.appendChild(layer);
-    await act(async () =>
-      host!.querySelector<HTMLButtonElement>("[data-step-prev]")!.click()
-    );
+    layer.append(box);
+    document.body.append(layer);
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>("[data-step-prev]")!.click();
+    });
     expect(guard()).not.toBeNull();
     await saveAndGoOn();
     await settle();
@@ -619,19 +654,19 @@ test.skipIf(!hasDom)(
       },
     } as unknown as InboxAnnotationRecord;
     await render(<Pane start={scope} steps={steps} records={[record]} />);
-    await waitFor(() =>
+    await waitFor(() => {
       expect(
         pane().querySelector('[data-annotation-id="ann-1"]')
-      ).not.toBeNull()
-    );
+      ).not.toBeNull();
+    });
     // Opening the editor without changing a word does not ask.
-    await act(async () =>
+    await act(async () => {
       pane()
         .querySelector<HTMLButtonElement>(
           '[data-annotation-id="ann-1"] button[title="Edit annotation"]'
         )!
-        .click()
-    );
+        .click();
+    });
     const box = pane().querySelector<HTMLTextAreaElement>(
       '[data-annotation-id="ann-1"] textarea'
     )!;
@@ -639,21 +674,21 @@ test.skipIf(!hasDom)(
     await pressNext();
     expect(guard()).toBeNull();
     expect(steps.map((s) => s.id)).toEqual([page.id]);
-    await act(async () =>
-      host!.querySelector<HTMLButtonElement>("[data-step-prev]")!.click()
-    );
-    await waitFor(() =>
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>("[data-step-prev]")!.click();
+    });
+    await waitFor(() => {
       expect(
         pane().querySelector('[data-annotation-id="ann-1"]')
-      ).not.toBeNull()
-    );
-    await act(async () =>
+      ).not.toBeNull();
+    });
+    await act(async () => {
       pane()
         .querySelector<HTMLButtonElement>(
           '[data-annotation-id="ann-1"] button[title="Edit annotation"]'
         )!
-        .click()
-    );
+        .click();
+    });
     await type(
       pane().querySelector<HTMLTextAreaElement>(
         '[data-annotation-id="ann-1"] textarea'
@@ -663,13 +698,13 @@ test.skipIf(!hasDom)(
     await pressNext();
     expect(guard()).not.toBeNull();
     await saveAndGoOn();
-    await waitFor(() =>
-      expect(steps.map((s) => s.id)).toEqual([page.id, scope.id, page.id])
-    );
+    await waitFor(() => {
+      expect(steps.map((s) => s.id)).toEqual([page.id, scope.id, page.id]);
+    });
     expect(server.saved.map((s) => s.annotation.text)).toEqual([
       "Make it eight for big accounts.",
     ]);
-    expect(server.saved[0]!.annotation.id).toBe("ann-1");
+    expect(server.saved[0].annotation.id).toBe("ann-1");
   }
 );
 
@@ -679,7 +714,9 @@ test.skipIf(!hasDom)(
     serve();
     const steps: { id: string }[] = [];
     await render(<Pane start={page} steps={steps} />);
-    await waitFor(() => expect(pane().querySelector("iframe")).not.toBeNull());
+    await waitFor(() => {
+      expect(pane().querySelector("iframe")).not.toBeNull();
+    });
     const iframe = pane().querySelector("iframe")!;
     const post = async () => {
       await act(async () => {
@@ -702,7 +739,9 @@ test.skipIf(!hasDom)(
     await type(popoverBox()!, "Not saved yet.");
     await pressNext();
     expect(guard()).not.toBeNull();
-    await act(async () => iframe.focus());
+    await act(async () => {
+      iframe.focus();
+    });
     await settle(htmlViewer!.STEP_MESSAGE_MIN_INTERVAL_MS + 20);
     await post();
     expect(steps).toEqual([]);

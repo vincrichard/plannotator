@@ -176,7 +176,7 @@ describe("parseCallDiffWorkerResult", () => {
     ).toThrow("unsafe source path");
     expect(() =>
       parseCallDiffWorkerResult(
-        responseForFile(`${"a".repeat(2_100)}/../secret.ts`)
+        responseForFile(`${"a".repeat(2100)}/../secret.ts`)
       )
     ).toThrow("unsafe source path");
   });
@@ -217,13 +217,13 @@ describe("parseCallDiffWorkerResult", () => {
         from: "a",
         to: "b",
         ascii: "raw",
-        trees: Array.from({ length: 2_001 }, (_unused, index) => ({
+        trees: Array.from({ length: 2001 }, (_unused, index) => ({
           ...tree,
           entry: `entry-${index}`,
         })),
       },
     });
-    expect(parsed.trees).toHaveLength(2_000);
+    expect(parsed.trees).toHaveLength(2000);
     expect(parsed.trees[0]?.entry).toBe("entry-0");
     expect(parsed.diagnostics).toHaveLength(1);
     expect(parsed.diagnostics[0]?.level).toBe("warning");
@@ -239,7 +239,7 @@ describe("parseCallDiffWorkerResult", () => {
         key: "x",
         label: "x",
         status: "same",
-        children: Array.from({ length: 5_001 }, () => child),
+        children: Array.from({ length: 5001 }, () => child),
       },
     };
     expect(() =>

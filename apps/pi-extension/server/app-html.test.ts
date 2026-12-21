@@ -45,7 +45,9 @@ async function isolate(remote: boolean): Promise<void> {
   }
 }
 
-afterEach(() => environment.restore());
+afterEach(() => {
+  environment.restore();
+});
 
 const PATCH = `diff --git a/a.ts b/a.ts
 --- a/a.ts
@@ -70,7 +72,7 @@ describe("Pi app HTML: remote sessions negotiate compression", () => {
         headers: { "accept-encoding": "br, gzip" },
       });
       expect(api.headers["content-encoding"]).toBeUndefined();
-      expect(JSON.parse(api.body.toString("utf8")).plan).toBe("# Plan");
+      expect(JSON.parse(api.body.toString("utf-8")).plan).toBe("# Plan");
     } finally {
       server.stop();
     }
@@ -92,7 +94,7 @@ describe("Pi app HTML: remote sessions negotiate compression", () => {
       });
       expect(framed.status).toBe(404);
       expect(framed.headers["content-encoding"]).toBeUndefined();
-      expect(framed.body.toString("utf8")).toContain("missing-embed.html");
+      expect(framed.body.toString("utf-8")).toContain("missing-embed.html");
     } finally {
       server.stop();
     }

@@ -40,7 +40,9 @@ export function projectElement(el: Element, host: HostRect): ScreenRect | null {
     return null;
   }
   const m = graphic.getScreenCTM();
-  if (m === null) return null;
+  if (m === null) {
+    return null;
+  }
   const corners = [
     [box.x, box.y],
     [box.x + box.width, box.y],
@@ -59,7 +61,9 @@ export function projectElement(el: Element, host: HostRect): ScreenRect | null {
     maxX = Math.max(maxX, sx);
     maxY = Math.max(maxY, sy);
   }
-  if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+    return null;
+  }
   return {
     left: minX - host.left,
     top: minY - host.top,

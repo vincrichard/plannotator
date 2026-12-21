@@ -18,14 +18,16 @@ import {
 const originalAllowSubagents = process.env.PLANNOTATOR_ALLOW_SUBAGENTS;
 
 afterEach(() => {
-  if (originalAllowSubagents === undefined)
+  if (originalAllowSubagents === undefined) {
     delete process.env.PLANNOTATOR_ALLOW_SUBAGENTS;
-  else process.env.PLANNOTATOR_ALLOW_SUBAGENTS = originalAllowSubagents;
+  } else {
+    process.env.PLANNOTATOR_ALLOW_SUBAGENTS = originalAllowSubagents;
+  }
 });
 
 type SessionContextHook = (event: {
   agent: string;
-  system: Array<{ type: "text"; text: string }>;
+  system: { type: "text"; text: string }[];
   messages: unknown[];
   tools: Record<
     string,
@@ -35,12 +37,12 @@ type SessionContextHook = (event: {
 
 function createContext(
   options: Record<string, unknown> = {},
-  agents: Array<{
+  agents: {
     id: string;
     description?: string;
     mode: string;
     hidden: boolean;
-  }> = [],
+  }[] = [],
   hostOverrides: {
     // Pre-#44765 hosts DO expose command.transform, but hand the callback a
     // draft with no `add`. The adapter must then register nothing, throw
@@ -75,7 +77,9 @@ function createContext(
             sessionContextHook = callback;
             contextHooks.push(callback);
           }
-          if (name === "generate") generateHooks.push(callback);
+          if (name === "generate") {
+            generateHooks.push(callback);
+          }
           return { dispose: async () => {} };
         },
       },
@@ -98,10 +102,14 @@ function createContext(
     getSessionContextHook: () => sessionContextHook,
     /** Run every registered context hook, in registration order, like the host. */
     runContextHooks: async (event: Parameters<SessionContextHook>[0]) => {
-      for (const hook of contextHooks) await hook(event);
+      for (const hook of contextHooks) {
+        await hook(event);
+      }
     },
     runGenerateHooks: async (event: Parameters<SessionContextHook>[0]) => {
-      for (const hook of generateHooks) await hook(event);
+      for (const hook of generateHooks) {
+        await hook(event);
+      }
     },
     sessionGet,
   };
@@ -223,7 +231,7 @@ describe("OpenCode V2 server plugin", () => {
     // system arrays corrupt Qwen3.x Jinja chat templates). Existing text
     // survives, in order, ahead of the planning prompt.
     expect(planningEvent.system.length).toBe(1);
-    const composedText = planningEvent.system[0]!.text;
+    const composedText = planningEvent.system[0].text;
     expect(composedText).toContain("Base system prompt");
     expect(composedText).toContain("Earlier plugin prompt");
     expect(composedText).toContain("## Plannotator");
@@ -327,7 +335,7 @@ describe("OpenCode V2 server plugin", () => {
           applied = true;
           apply({
             list: () => [],
-            get: () => undefined,
+            get: () => {},
             update: () => {},
             remove: () => {},
           });
@@ -422,10 +430,10 @@ describe("OpenCode V2 server plugin", () => {
     await testContext.getSessionContextHook()?.(event);
     // #1114: a second system part corrupts Qwen3.x Jinja templates.
     expect(event.system.length).toBe(1);
-    expect(event.system[0]!.text).toContain("Base system prompt");
-    expect(event.system[0]!.text).toContain("## Plan Submission");
-    expect(event.system[0]!.text.indexOf("Base system prompt")).toBeLessThan(
-      event.system[0]!.text.indexOf("## Plan Submission")
+    expect(event.system[0].text).toContain("Base system prompt");
+    expect(event.system[0].text).toContain("## Plan Submission");
+    expect(event.system[0].text.indexOf("Base system prompt")).toBeLessThan(
+      event.system[0].text.indexOf("## Plan Submission")
     );
   });
 });
@@ -445,7 +453,7 @@ describe("system part consolidation (#1114 regression class)", () => {
     ];
     replacePlanningSystemParts(system, ["## Plannotator planning prompt"]);
     expect(system.length).toBe(1);
-    const text = system[0]!.text;
+    const { text } = system[0];
     // Pre-existing prompt text survives the consolidation (compose ran first).
     expect(text).toContain("Host base rules");
     expect(text).toContain("Keep plans concise.");
@@ -467,7 +475,7 @@ describe("system part consolidation (#1114 regression class)", () => {
     ];
     pushComposedSystemReminder(system, "## Plan Submission reminder");
     expect(system.length).toBe(1);
-    const text = system[0]!.text;
+    const { text } = system[0];
     expect(text).toContain("Host base rules");
     expect(text).toContain("Second host part");
     expect(text.endsWith("## Plan Submission reminder")).toBe(true);
@@ -487,7 +495,7 @@ describe("V2 plan review URL delivery", () => {
   test("the embedded plan path posts the session URL as a transcript notice", async () => {
     const synthetic = mock(async (_input: unknown) => ({}));
     const client = createV2BridgeClient({
-      ctx: { session: { synthetic } } as never,
+      ctx: { session: { synthetic } },
       getAgents: async () => [],
       sessionID: "session-1",
     });
@@ -496,7 +504,7 @@ describe("V2 plan review URL delivery", () => {
     await Promise.resolve();
 
     expect(synthetic).toHaveBeenCalledTimes(1);
-    expect(synthetic.mock.calls[0]![0]).toMatchObject({
+    expect(synthetic.mock.calls[0][0]).toMatchObject({
       sessionID: "session-1",
       description: formatSessionUrlNotice(SESSION_URL),
       resume: false,
@@ -520,10 +528,12 @@ describe("V2 plan review URL delivery", () => {
       getAgents: async () => [],
       sessionID: "session-1",
     });
-    client.app.log = log as never;
+    client.app.log = log;
 
     expect(client.notifyUrl).toBeUndefined();
-    expect(() => createPlanReadyNotifier(client)(SESSION_URL)).not.toThrow();
+    expect(() => {
+      createPlanReadyNotifier(client)(SESSION_URL);
+    }).not.toThrow();
     expect(log).not.toHaveBeenCalled();
   });
 
@@ -573,12 +583,14 @@ describe("V2 plan review URL delivery", () => {
             throw new Error("session gone");
           },
         },
-      } as never,
+      },
       getAgents: async () => [],
       sessionID: "session-1",
     });
 
-    expect(() => createPlanReadyNotifier(client)(SESSION_URL)).not.toThrow();
+    expect(() => {
+      createPlanReadyNotifier(client)(SESSION_URL);
+    }).not.toThrow();
     await Promise.resolve();
     await Promise.resolve();
   });

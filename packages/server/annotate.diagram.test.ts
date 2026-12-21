@@ -11,8 +11,8 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { MAX_ANNOTATABLE_FILE_BYTES } from "@plannotator/shared/resolve-file";
 
@@ -37,10 +37,16 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
-  if (savedPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = savedPort;
-  if (savedRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-  else process.env.PLANNOTATOR_REMOTE = savedRemote;
+  if (savedPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = savedPort;
+  }
+  if (savedRemote === undefined) {
+    delete process.env.PLANNOTATOR_REMOTE;
+  } else {
+    process.env.PLANNOTATOR_REMOTE = savedRemote;
+  }
 });
 
 async function planPayload(filePath: string, markdown: string) {
@@ -138,7 +144,9 @@ describe("CLI target resolution", () => {
       log: () => {},
     });
     expect(mmd.ok).toBe(true);
-    if (mmd.ok) expect(mmd.markdown).toBe(MERMAID);
+    if (mmd.ok) {
+      expect(mmd.markdown).toBe(MERMAID);
+    }
 
     const gv = await resolveAnnotateTarget({
       rawFilePath: "graph.gv",
@@ -157,7 +165,9 @@ describe("CLI target resolution", () => {
       log: () => {},
     });
     expect(py.ok).toBe(false);
-    if (!py.ok) expect(py.message).toContain("File type not supported: .py");
+    if (!py.ok) {
+      expect(py.message).toContain("File type not supported: .py");
+    }
   });
 
   test("a .env is still not annotatable even though it is plain text", async () => {
@@ -183,7 +193,8 @@ describe("CLI target resolution", () => {
       log: () => {},
     });
     expect(result.ok).toBe(false);
-    if (!result.ok)
+    if (!result.ok) {
       expect(result.message).toContain("File too large to annotate");
+    }
   });
 });

@@ -123,7 +123,7 @@ describe("parseTourFileOutput", () => {
   test("returns null when file missing", async () => {
     const missing = join(
       tmpdir(),
-      "plannotator-tour-missing-" + Date.now() + ".json"
+      `plannotator-tour-missing-${Date.now()}.json`
     );
     expect(await parseTourFileOutput(missing)).toBeNull();
   });
@@ -194,7 +194,7 @@ describe("buildTourUserMessage", () => {
 
 describe("buildTourClaudeCommand", () => {
   test("allows read-only JJ commands", () => {
-    const command = buildTourClaudeCommand("tour").command;
+    const { command } = buildTourClaudeCommand("tour");
     const allowedTools = command[command.indexOf("--allowedTools") + 1];
 
     expect(allowedTools).toContain("Bash(jj status:*)");

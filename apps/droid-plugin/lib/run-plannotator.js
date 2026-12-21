@@ -22,7 +22,7 @@ function findRepoBin(startDir) {
 
     if (fs.existsSync(packageJsonPath) && fs.existsSync(candidateBin)) {
       try {
-        const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
+        const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
         if (pkg && pkg.name === "plannotator") {
           return candidateBin;
         }
@@ -32,7 +32,9 @@ function findRepoBin(startDir) {
     }
 
     const parent = path.dirname(dir);
-    if (parent === dir) break;
+    if (parent === dir) {
+      break;
+    }
     dir = parent;
   }
 
@@ -40,7 +42,9 @@ function findRepoBin(startDir) {
 }
 
 function writeIfPresent(stream, text) {
-  if (!text) return;
+  if (!text) {
+    return;
+  }
   stream.write(text.endsWith("\n") ? text : `${text}\n`);
 }
 
@@ -53,13 +57,13 @@ function runPlannotator(args) {
   };
 
   let result = childProcess.spawnSync("plannotator", args, {
-    encoding: "utf8",
+    encoding: "utf-8",
     env,
   });
 
   if (result.error && result.error.code === "ENOENT" && repoBin) {
     result = childProcess.spawnSync(process.execPath, [repoBin, ...args], {
-      encoding: "utf8",
+      encoding: "utf-8",
       env,
     });
   }

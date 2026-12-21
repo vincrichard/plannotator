@@ -21,7 +21,7 @@ describe("a commit message that quotes a diff", () => {
       `-- \n2.56.0\n\nFrom ${sha} Mon Sep 17 00:00:00 2001\nSubject: next\n\n${quoted}---\n b.ts | 1 +\n\n`,
     ],
     ["git log -p", `\ncommit ${sha}\nAuthor: T\n\n${quoted}\n`],
-  ] as const)
+  ] as const) {
     it(`says nothing about the file before it: ${name}`, () => {
       const moved =
         "diff --git a/old.ts b/moved.ts\nsimilarity index 100%\nrename from old.ts\nrename to moved.ts\n";
@@ -72,9 +72,10 @@ describe("a commit message that quotes a diff", () => {
       ]);
       // The header that tells the commits apart is still there.
       expect(splitPatchDiffs(files)).toHaveLength(4);
-      expect(isLineRangeInPatch(files[2]!.patch, 1, 2, "new")).toBe(true);
-      expect(isLineRangeInPatch(files[2]!.patch, 6, 17, "new")).toBe(false);
+      expect(isLineRangeInPatch(files[2].patch, 1, 2, "new")).toBe(true);
+      expect(isLineRangeInPatch(files[2].patch, 6, 17, "new")).toBe(false);
     });
+  }
 });
 
 describe("git log -p --abbrev-commit", () => {
@@ -87,7 +88,7 @@ describe("git log -p --abbrev-commit", () => {
     "abc1234 (HEAD -> main, tag: v1)",
     "abc1234def (from 1234567)",
     sha,
-  ])
+  ]) {
     it(`tells the commits apart: commit ${commit}`, () => {
       // Newest first: the file is edited, then only moved.
       const files = parseDiffToFiles(
@@ -96,9 +97,10 @@ describe("git log -p --abbrev-commit", () => {
       expect(
         splitPatchDiffs(files).map((diff) => diff.map(({ path }) => path))
       ).toEqual([["a.ts"], ["moved.ts"]]);
-      expect(patchFileOwners(files).get("a.ts")).toBe(files[0]!);
-      expect(trimFilePatch(files[0]!.patch).trimEnd()).toBe(moved.trimEnd());
+      expect(patchFileOwners(files).get("a.ts")).toBe(files[0]);
+      expect(trimFilePatch(files[0].patch).trimEnd()).toBe(moved.trimEnd());
     });
+  }
 });
 
 describe("the header of a commit with a short id, or on one line", () => {
@@ -112,7 +114,7 @@ describe("the header of a commit with a short id, or on one line", () => {
     "abc1 edit",
     "abc1234 (HEAD -> main, tag: v1) edit",
     `${sha} edit`,
-  ])
+  ]) {
     it(`ends the file before it: ${header}`, () => {
       // A rename on both sides says nothing about the order: the header does.
       const [first, second] = [
@@ -123,11 +125,13 @@ describe("the header of a commit with a short id, or on one line", () => {
         `${header}\n${first}${header}\n${second}${header}\n${edit}${header}\n${edit}`
       );
       expect(
-        splitPatchDiffs(files).map((diff) => files.indexOf(diff[0]!))
+        splitPatchDiffs(files).map((diff) => files.indexOf(diff[0]))
       ).toEqual([3, 2, 1, 0]);
-      for (const [i, text] of [first, second, edit, edit].entries())
-        expect(displayPatch(files[i]!.patch).trimEnd()).toBe(text.trimEnd());
+      for (const [i, text] of [first, second, edit, edit].entries()) {
+        expect(displayPatch(files[i].patch).trimEnd()).toBe(text.trimEnd());
+      }
     });
+  }
 
   it("is not any other line between two files", () => {
     for (const line of [
@@ -147,7 +151,7 @@ describe("the header of a commit with a short id, or on one line", () => {
         line,
         diffs: 1,
       });
-      expect(trimFilePatch(files[0]!.patch)).toBe(files[0]!.patch);
+      expect(trimFilePatch(files[0].patch)).toBe(files[0].patch);
     }
   });
 });
@@ -155,7 +159,7 @@ describe("the header of a commit with a short id, or on one line", () => {
 // #1661: `color.diff = always` (git) or `ui.color = "always"` (jj) wraps every
 // patch line in ANSI escapes, which used to parse to 0 files with no error.
 describe("colorized patches", () => {
-  const ESC = "\x1b";
+  const ESC = "\u001B";
   // Shape of real `git -c color.diff=always diff` output (git 2.50).
   const colorized = [
     `${ESC}[1mdiff --git a/a.txt b/a.txt${ESC}[m`,

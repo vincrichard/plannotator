@@ -32,50 +32,67 @@ export function focusCommentHunk(
   const lines = hunk.split("\n");
   const bare = (l: string) => (l.endsWith("\r") ? l.slice(0, -1) : l);
   const headerIdx = lines.findIndex((l) => HUNK_HEADER.test(bare(l)));
-  if (headerIdx < 0) return hunk;
-  const header = bare(lines[headerIdx]).match(HUNK_HEADER)!;
+  if (headerIdx === -1) {
+    return hunk;
+  }
+  const header = HUNK_HEADER.exec(bare(lines[headerIdx]))!;
   const eol = lines[headerIdx].endsWith("\r") ? "\r" : "";
   const prefix = lines.slice(0, headerIdx);
   const body = lines.slice(headerIdx + 1);
   // One hunk only: numbering does not restart at a second header.
-  if (body.some((l) => HUNK_HEADER.test(bare(l)))) return hunk;
+  if (body.some((l) => HUNK_HEADER.test(bare(l)))) {
+    return hunk;
+  }
 
   // Old/new line number of every body line (null when not on that side).
   let oldNo = Number(header[1]);
   let newNo = Number(header[3]);
   const numbered = body.map((text) => {
     const kind = text[0];
-    if (kind !== " " && kind !== "+" && kind !== "-")
+    if (kind !== " " && kind !== "+" && kind !== "-") {
       return { text, old: null, new: null, oldAt: oldNo, newAt: newNo };
+    }
     const entry = {
       text,
-      old: kind !== "+" ? oldNo : null,
-      new: kind !== "-" ? newNo : null,
+      old: kind === "+" ? null : oldNo,
+      new: kind === "-" ? null : newNo,
       oldAt: oldNo,
       newAt: newNo,
     };
-    if (kind !== "+") oldNo++;
-    if (kind !== "-") newNo++;
+    if (kind !== "+") {
+      oldNo++;
+    }
+    if (kind !== "-") {
+      newNo++;
+    }
     return entry;
   });
 
   let firstIdx: number;
   let lead = leading;
   let lastIdx = numbered.length - 1;
-  while (lastIdx >= 0 && bare(numbered[lastIdx].text) === "") lastIdx--;
-  if (lastIdx < 0) return hunk;
+  while (lastIdx >= 0 && bare(numbered[lastIdx].text) === "") {
+    lastIdx--;
+  }
+  if (lastIdx < 0) {
+    return hunk;
+  }
 
   if (target.side && target.line != null) {
     const key = target.side === "LEFT" ? "old" : "new";
     const end = numbered.findIndex((e) => e[key] === target.line);
-    if (end < 0) return hunk;
+    if (end === -1) {
+      return hunk;
+    }
     const startNo =
       target.startLine != null && target.startLine < target.line
         ? target.startLine
         : target.line;
     const start = numbered.findIndex((e) => e[key] === startNo);
-    firstIdx = start >= 0 && start <= end ? start : end;
-    if (firstIdx < end) lead = 0;
+    firstIdx = start !== -1 && start <= end ? start : end;
+    if (firstIdx < end) {
+      lead = 0;
+    }
     lastIdx = end;
   } else {
     // Outdated or unanchored: the hunk still ends on the commented line.
@@ -83,7 +100,9 @@ export function focusCommentHunk(
   }
 
   const from = Math.max(0, firstIdx - lead);
-  if (from === 0 && lastIdx === numbered.length - 1) return hunk;
+  if (from === 0 && lastIdx === numbered.length - 1) {
+    return hunk;
+  }
   const kept = numbered.slice(from, lastIdx + 1);
   const oldCount = kept.filter((e) => e.old !== null).length;
   const newCount = kept.filter((e) => e.new !== null).length;

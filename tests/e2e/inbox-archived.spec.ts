@@ -25,13 +25,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -78,7 +73,7 @@ async function shot(
   name: string,
   schemes: readonly ("light" | "dark")[] = ["light", "dark"]
 ): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of schemes) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
@@ -92,7 +87,7 @@ async function shot(
 
 /** Every thread id in the list, in any section. */
 async function listed(page: Page): Promise<string[]> {
-  return page
+  return await page
     .locator(".ib-lbody [data-row]")
     .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-row") ?? ""));
 }
@@ -102,8 +97,9 @@ const openQuiet = async (page: Page) => {
   if (
     (await band.count()) &&
     (await band.getAttribute("aria-expanded")) !== "true"
-  )
+  ) {
     await band.click();
+  }
 };
 
 /** Archive a thread through the window's own route (the thread id is its first message's). */
@@ -141,7 +137,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -154,7 +150,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   const billing = scratchProject(join(root, "src"), "billing");
   const docs = scratchProject(join(root, "src"), "docs-site");
@@ -224,7 +222,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all(world.agents.map((a) => a.close().catch(() => {})));
     await world.context.close();
   } finally {
@@ -292,8 +292,9 @@ test("the archived open thread keeps its row until the person leaves; then no se
     page.locator(`.ib-lbody [data-row="${threads.search}"]`)
   ).toBeVisible();
   const rows = await listed(page);
-  for (const id of [threads.build, threads.deploy, threads.notes])
+  for (const id of [threads.build, threads.deploy, threads.notes]) {
     expect(rows).not.toContain(id);
+  }
   expect(rows).toContain(threads.read);
   await expect(page.locator('[data-section-id="quiet"]')).toContainText("Read");
   await shot("04-list-after");
@@ -371,7 +372,7 @@ test("an agent's reply into an archived thread brings it back to the list and ou
   await expect(
     block.locator(`[data-archived-thread="${threads.build}"]`)
   ).toBeVisible();
-  const claude = world.agents[0]!;
+  const claude = world.agents[0];
   await claude.send({
     project_path: world.billing,
     reply_to: threads.build,

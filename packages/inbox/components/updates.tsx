@@ -9,7 +9,8 @@
 import type { InboxHealth } from "@plannotator/core/inbox-types";
 import { Viewer } from "@plannotator/ui/components/viewer";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import type { ReactNode } from "react";
 
 import type { UpdateDetails, UpdateSwitches, WhatsNewModel } from "../api";
 import {
@@ -36,15 +37,22 @@ function newerThan(a: string, b: string): boolean {
     pa.length !== 3 ||
     pb.length !== 3 ||
     [...pa, ...pb].some((n) => !Number.isInteger(n))
-  )
+  ) {
     return false;
-  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i]! > pb[i]!;
+  }
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) {
+      return pa[i] > pb[i];
+    }
+  }
   return false;
 }
 
 /** "Oct 9", from an ISO date. */
 function releasedOn(iso: string | null | undefined): string | null {
-  if (!iso) return null;
+  if (!iso) {
+    return null;
+  }
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? null
@@ -74,16 +82,22 @@ const LABEL: Record<Update["state"], string> = {
 };
 
 function tipFor(update: Update, restarting: boolean): string {
-  if (restarting) return `Restarting into ${update.version}`;
+  if (restarting) {
+    return `Restarting into ${update.version}`;
+  }
   switch (update.state) {
-    case "available":
+    case "available": {
       return `Plannotator ${update.version} is available`;
-    case "ready":
+    }
+    case "ready": {
       return `Plannotator ${update.version} is ready`;
-    case "updating":
+    }
+    case "updating": {
       return `Installing Plannotator ${update.version}`;
-    case "failed":
+    }
+    case "failed": {
       return `Plannotator ${update.version} didn't install`;
+    }
   }
 }
 
@@ -105,7 +119,9 @@ export function UpdateButton({
         type="button"
         className="ib-nav ib-quiet"
         data-whats-new-link={updated}
-        onClick={() => onWhatsNew(updated)}
+        onClick={() => {
+          onWhatsNew(updated);
+        }}
       >
         <Icon name="book" />
         What&apos;s new in {updated}
@@ -187,7 +203,9 @@ export function Modal({
   fallback.current = fallbackFocus;
   useEffect(() => {
     const dialog = ref.current;
-    if (!dialog) return;
+    if (!dialog) {
+      return;
+    }
     opener.current = document.activeElement;
     if (typeof dialog.showModal === "function" && !dialog.open) {
       try {
@@ -195,7 +213,9 @@ export function Modal({
       } catch {
         dialog.setAttribute("open", "");
       }
-    } else dialog.setAttribute("open", "");
+    } else {
+      dialog.setAttribute("open", "");
+    }
     (
       dialog.querySelector(
         ".ib-btn.ib-pri:not([disabled])"
@@ -206,9 +226,11 @@ export function Modal({
         opener.current instanceof HTMLElement &&
         opener.current !== document.body &&
         document.contains(opener.current)
-      )
+      ) {
         opener.current.focus();
-      else fallback.current?.()?.focus();
+      } else {
+        fallback.current?.()?.focus();
+      }
     };
   }, []);
   return (
@@ -229,14 +251,18 @@ export function Modal({
                 onClose();
                 return;
               }
-              if (event.key !== "Tab") return;
+              if (event.key !== "Tab") {
+                return;
+              }
               const items = [
                 ...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ??
                   []),
               ];
-              if (items.length === 0) return;
-              const first = items[0]!;
-              const last = items[items.length - 1]!;
+              if (items.length === 0) {
+                return;
+              }
+              const first = items[0];
+              const last = items[items.length - 1];
               const active = document.activeElement;
               if (!ref.current?.contains(active)) {
                 event.preventDefault();
@@ -256,7 +282,9 @@ export function Modal({
         onClose();
       }}
       onClick={(event) => {
-        if (event.target === ref.current) onClose();
+        if (event.target === ref.current) {
+          onClose();
+        }
       }}
     >
       <div className="ib-dlg-in">{children}</div>
@@ -408,15 +436,17 @@ export function UpdateDialog({
             type="checkbox"
             checked={auto.on}
             disabled={auto.env !== null}
-            onChange={(event) => onAutoUpdate(event.target.checked)}
+            onChange={(event) => {
+              onAutoUpdate(event.target.checked);
+            }}
             data-auto-update-checkbox=""
           />
           <span>
             Install new versions automatically
             <small>
-              {auto.env !== null
-                ? `PLANNOTATOR_AUTO_UPDATE is set in this Inbox's environment, so it is ${auto.env ? "on" : "off"}.`
-                : "At most once a day, never while another review is open. Change it in Settings."}
+              {auto.env === null
+                ? "At most once a day, never while another review is open. Change it in Settings."
+                : `PLANNOTATOR_AUTO_UPDATE is set in this Inbox's environment, so it is ${auto.env ? "on" : "off"}.`}
             </small>
           </span>
         </label>
@@ -513,9 +543,9 @@ export function FailedDialog({
       <h2>The update didn&apos;t install</h2>
       <p className="ib-sub">
         Plannotator is still {update.current}.
-        {code !== undefined
-          ? ` The install script exited with code ${code}.`
-          : ""}
+        {code === undefined
+          ? ""
+          : ` The install script exited with code ${code}.`}
       </p>
       {details && (
         <>
@@ -657,7 +687,7 @@ function SkippedReleases({
     <ul>
       {skipped.map((h) => (
         <li key={h.version}>
-          <b>{h.version}</b> {h.text.replace(/`/g, "")}
+          <b>{h.version}</b> {h.text.replaceAll("`", "")}
         </li>
       ))}
     </ul>
@@ -720,22 +750,25 @@ export function AboutBlock({
   const latest = details?.latest;
   const last = details?.check.last_attempt_at;
   let status = "";
-  if (version === "dev") status = "a development build";
-  else if (details?.check.error)
+  if (version === "dev") {
+    status = "a development build";
+  } else if (details?.check.error) {
     status = `the last check failed: ${details.check.error}`;
-  else if (details?.update?.state === "updating")
+  } else if (details?.update?.state === "updating") {
     status = `installing ${details.update.version}`;
-  else if (details?.update?.state === "ready")
+  } else if (details?.update?.state === "ready") {
     status = `${details.update.version} is installed; restart to use it`;
-  else if (latest && newerThan(latest.version, version))
+  } else if (latest && newerThan(latest.version, version)) {
     status = `${latest.version} is available`;
-  else if (last) status = "up to date";
+  } else if (last) {
+    status = "up to date";
+  }
   const day = last ? dayWords(last) : "";
-  const checked = !last
-    ? "not checked yet"
-    : day === "today" || day === "yesterday"
+  const checked = last
+    ? day === "today" || day === "yesterday"
       ? `checked ${day} ${clockTime(last)}`
-      : `checked ${day}`;
+      : `checked ${day}`
+    : "not checked yet";
   const checks = switches?.update_check;
   const auto = switches?.auto_update;
   const autoSupported = details?.auto_update.supported ?? false;
@@ -783,7 +816,9 @@ export function AboutBlock({
                     <button
                       type="button"
                       className="ib-lnk"
-                      onClick={() => onWhatsNew(available)}
+                      onClick={() => {
+                        onWhatsNew(available);
+                      }}
                     >
                       What&apos;s new in {available}
                     </button>
@@ -828,9 +863,9 @@ export function AboutBlock({
                 aria-checked={checks?.on ?? true}
                 aria-labelledby="ib-upd-check"
                 disabled={!checks || checks.env !== null}
-                onClick={() =>
-                  onToggle({ update_check: !(checks?.on ?? true) })
-                }
+                onClick={() => {
+                  onToggle({ update_check: !(checks?.on ?? true) });
+                }}
               />
             </span>
           </div>
@@ -840,11 +875,11 @@ export function AboutBlock({
                 Keep Plannotator up to date
               </span>
               <span className="ib-desc">
-                {!autoSupported
-                  ? "Only for the binary the install script manages"
-                  : checks && !checks.on
+                {autoSupported
+                  ? checks && !checks.on
                     ? "Needs update checks"
-                    : "Installs new versions automatically"}
+                    : "Installs new versions automatically"
+                  : "Only for the binary the install script manages"}
               </span>
             </span>
             <span className="ib-ctl">
@@ -860,7 +895,9 @@ export function AboutBlock({
                   !autoSupported ||
                   (checks !== undefined && !checks.on)
                 }
-                onClick={() => onToggle({ auto_update: !(auto?.on ?? false) })}
+                onClick={() => {
+                  onToggle({ auto_update: !(auto?.on ?? false) });
+                }}
               />
             </span>
           </div>

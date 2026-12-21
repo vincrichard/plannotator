@@ -15,14 +15,14 @@ import { realpathSync } from "node:fs";
 import { isAbsolute, sep } from "node:path";
 
 import { McpServer } from "@modelcontextprotocol/server";
-import {
-  INBOX_THREAD_NAME_MAX,
-  type InboxGuideRef,
-  type InboxLine,
-  type InboxMessage,
-  type InboxProject,
+import { INBOX_THREAD_NAME_MAX } from "@plannotator/core/inbox-types";
+import type {
+  InboxGuideRef,
+  InboxLine,
+  InboxMessage,
+  InboxProject,
+  InboxAttachment,
 } from "@plannotator/core/inbox-types";
-import type { InboxAttachment } from "@plannotator/core/inbox-types";
 import { QUESTION_AUTHORING_GUIDE } from "@plannotator/core/question-block";
 import { INBOX_WAKES_META_KEY } from "@plannotator/shared/inbox/connection";
 import { InboxError } from "@plannotator/shared/inbox/schema";
@@ -203,7 +203,9 @@ export async function guarded(
   try {
     return await run();
   } catch (error) {
-    if (error instanceof InboxError) return fail(error.code, error.message);
+    if (error instanceof InboxError) {
+      return fail(error.code, error.message);
+    }
     return fail(
       "internal_error",
       error instanceof Error ? error.message : String(error)
@@ -221,17 +223,19 @@ function threadOf(
 ): string | null {
   if (input.thread_id) {
     const root = store.message(input.thread_id);
-    if (!root || root.thread_id !== root.id)
+    if (!root || root.thread_id !== root.id) {
       throw new InboxError("thread_not_found", `No thread ${input.thread_id}.`);
+    }
     return root.id;
   }
   if (input.message_id) {
     const message = store.message(input.message_id);
-    if (!message)
+    if (!message) {
       throw new InboxError(
         "message_not_found",
         `No message ${input.message_id}.`
       );
+    }
     return message.thread_id;
   }
   return null;
@@ -254,11 +258,14 @@ function lastAgentCursor(
   let any = 0;
   let mine = 0;
   for (const message of thread?.messages ?? []) {
-    if (message.author.kind !== "agent") continue;
+    if (message.author.kind !== "agent") {
+      continue;
+    }
     const seq = store.messageCursor(message.id) ?? 0;
     any = Math.max(any, seq);
-    if (session && message.author.session === session)
+    if (session && message.author.session === session) {
       mine = Math.max(mine, seq);
+    }
   }
   return mine || any;
 }
@@ -271,11 +278,12 @@ function replyResult(
   const cursor = store.messageCursor(reply.id) ?? store.cursor();
   // A New message reached the session it was addressed to (only that session's
   // wait returns it): delivered, so its connection does not wake it again.
-  if (reply.to)
+  if (reply.to) {
     store.recordDelivery(reply.id, {
       host: reply.to.host,
       session: reply.to.session,
     });
+  }
   // The agent now has this reply (not any later one): a Sent row moves to Quiet.
   store.markAgentChecked(reply.thread_id, cursor);
   const questions = reply.reply_to ? store.questionsOf(reply.reply_to) : [];
@@ -326,11 +334,12 @@ export async function sendProject(
 ): Promise<InboxProject> {
   if (input.reply_to) {
     const parent = context.store.message(input.reply_to);
-    if (!parent)
+    if (!parent) {
       throw new InboxError(
         "message_not_found",
         `No message ${input.reply_to}.`
       );
+    }
     return context.store.project(parent.project_id)!;
   }
   if (!input.project_path) {
@@ -339,7 +348,7 @@ export async function sendProject(
       "project_path: required for a new thread (the shim fills it from its folder)."
     );
   }
-  return context.resolveProject(input.project_path);
+  return await context.resolveProject(input.project_path);
 }
 
 /**
@@ -350,7 +359,9 @@ function sendBasePath(
   projectPath: string | undefined,
   project: InboxProject
 ): string | null {
-  if (!projectPath || !isAbsolute(projectPath)) return null;
+  if (!projectPath || !isAbsolute(projectPath)) {
+    return null;
+  }
   let real: string;
   try {
     real = realpathSync(projectPath);
@@ -380,11 +391,12 @@ export async function sendAgentMessage(
   const { store } = context;
   let attachments: InboxAttachment[] | undefined;
   if (input.attachments && input.attachments.length > 0) {
-    if (!context.recordAttachments)
+    if (!context.recordAttachments) {
       throw new InboxError(
         "validation_error",
         "attachments: not taken by this Inbox."
       );
+    }
     const base =
       input.project_path && isAbsolute(input.project_path)
         ? input.project_path
@@ -414,7 +426,7 @@ export async function sendAgentMessage(
     supersedes: input.supersedes ?? null,
     ...(wakes ? { wakes: true } : {}),
   });
-  const message = result.message;
+  const { message } = result;
   const landed = store.project(message.project_id)!;
   const questions = (message.questions ?? []).map((q) => ({
     key: q.key,
@@ -487,7 +499,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
       },
     },
     async (input, ctx) =>
-      guarded(async () => {
+      await guarded(async () => {
         const project = await sendProject(context, input);
         const sent = await sendAgentMessage(
           context,
@@ -548,7 +560,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async (input) =>
-      guarded(async () => {
+      await guarded(async () => {
         const threadId = threadOf(store, input);
         if (threadId) {
           store.markAgentChecked(threadId);
@@ -561,28 +573,31 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
             { thread, url: threadUrl(context.baseUrl(), threadId) }
           );
         }
-        if (!input.project_path)
+        if (!input.project_path) {
           throw new InboxError(
             "validation_error",
             "project_path: required to list threads (or pass thread_id)."
           );
+        }
         const project = await context.resolveProject(input.project_path);
         const session = input.agent_session?.trim() || null;
         const askedBy = input.asked_by ?? (session ? "me" : "anyone");
-        if (askedBy === "me" && !session)
+        if (askedBy === "me" && !session) {
           throw new InboxError(
             "validation_error",
             'asked_by: "me" needs agent_session.'
           );
+        }
         let threads = store.listRows({
           projectId: project.id,
           session: askedBy === "me" ? session : null,
         });
         // A thread an agent wrote in after its archive line still takes a reply: listed like an open one.
-        if (!input.include_resolved)
+        if (!input.include_resolved) {
           threads = threads.filter(
             (t) => t.resolved_at === null || t.agent_after_archive === true
           );
+        }
         const limit = input.limit ?? 20;
         const total = threads.length;
         threads = threads.slice(0, limit);
@@ -619,7 +634,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
       },
     },
     async (input) =>
-      guarded(() => {
+      await guarded(() => {
         const summary = store.resolveThread(
           input.message_id,
           input.resolved ?? true
@@ -667,7 +682,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async (input, ctx) =>
-      guarded(async () => {
+      await guarded(async () => {
         // An open wait is presence: the session that asked is not "ended" while it waits here.
         const holder = input.agent_session?.trim();
         const release = holder ? context.presence?.hold(holder) : undefined;
@@ -678,11 +693,12 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
             threadIds = [single];
           } else {
             const session = input.agent_session?.trim();
-            if (!session)
+            if (!session) {
               throw new InboxError(
                 "validation_error",
                 "thread_id: required (or agent_session, to wait on every thread you asked)."
               );
+            }
             const projectId = input.project_path
               ? (await context.resolveProject(input.project_path)).id
               : null;
@@ -709,18 +725,22 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
             let best: { message: InboxMessage; seq: number } | null = null;
             for (const [threadId, threshold] of thresholds) {
               for (const message of store.thread(threadId)?.messages ?? []) {
-                if (message.author.kind !== "person" || !forCaller(message))
+                if (message.author.kind !== "person" || !forCaller(message)) {
                   continue;
+                }
                 const seq = store.messageCursor(message.id) ?? 0;
-                if (seq > threshold && (!best || seq < best.seq))
+                if (seq > threshold && (!best || seq < best.seq)) {
                   best = { message, seq };
+                }
               }
             }
             return best?.message ?? null;
           };
 
           const existing = findExisting();
-          if (existing) return replyResult(store, existing, context.baseUrl());
+          if (existing) {
+            return replyResult(store, existing, context.baseUrl());
+          }
           // A resolved thread takes no reply: say so now instead of holding the call.
           // (An agent that wrote after the archive line can still get a reply there.)
           if (
@@ -746,20 +766,30 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
           >((resolve) => {
             let done = false;
             const finish = (value: Parameters<typeof resolve>[0]) => {
-              if (done) return;
+              if (done) {
+                return;
+              }
               done = true;
               clearTimeout(timer);
               unsubscribe();
               signal?.removeEventListener("abort", onAbort);
               resolve(value);
             };
-            const onAbort = () => finish({ kind: "timeout" });
-            const timer = setTimeout(() => finish({ kind: "timeout" }), waitMs);
+            const onAbort = () => {
+              finish({ kind: "timeout" });
+            };
+            const timer = setTimeout(() => {
+              finish({ kind: "timeout" });
+            }, waitMs);
             const unsubscribe = store.subscribe((line: InboxLine) => {
-              if (line.kind !== "message") return;
+              if (line.kind !== "message") {
+                return;
+              }
               const message = line.record;
               const threshold = thresholds.get(message.thread_id);
-              if (threshold === undefined) return;
+              if (threshold === undefined) {
+                return;
+              }
               if (
                 message.author.kind === "person" &&
                 forCaller(message) &&
@@ -778,8 +808,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
             });
             signal?.addEventListener("abort", onAbort);
           });
-          if (outcome.kind === "reply")
+          if (outcome.kind === "reply") {
             return replyResult(store, outcome.message, context.baseUrl());
+          }
           const cursor = store.cursor();
           if (outcome.kind === "resolved") {
             return ok(
@@ -824,12 +855,13 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async (input) =>
-      guarded(async () => {
-        if (!input.project_path)
+      await guarded(async () => {
+        if (!input.project_path) {
           throw new InboxError(
             "validation_error",
             "project_path: required (the shim fills it from its folder)."
           );
+        }
         const project = await context.resolveProject(input.project_path);
         const state = input.state ?? "current";
         const decisions = store
@@ -888,12 +920,13 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
       },
     },
     async (input) =>
-      guarded(async () => {
-        if (!input.project_path)
+      await guarded(async () => {
+        if (!input.project_path) {
           throw new InboxError(
             "validation_error",
             "project_path: required (the shim fills it from its folder)."
           );
+        }
         const project = await context.resolveProject(input.project_path);
         const { decision, replayed } = recordAgentDecision(store, {
           project_id: project.id,

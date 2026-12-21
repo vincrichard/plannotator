@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { AnnotationType, type Annotation } from "@plannotator/ui/types";
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation } from "@plannotator/ui/types";
 
 import { applyRestoredAnchors } from "./restored-anchors";
 

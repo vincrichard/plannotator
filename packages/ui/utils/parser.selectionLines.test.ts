@@ -35,7 +35,9 @@ const DOC = [
 const blocks = parseMarkdownToBlocks(DOC);
 const idOf = (pred: (content: string, type: string) => boolean) => {
   const block = blocks.find((b) => pred(b.content, b.type));
-  if (!block) throw new Error("block not found");
+  if (!block) {
+    throw new Error("block not found");
+  }
   return block.id;
 };
 
@@ -102,7 +104,7 @@ describe("selectionSourceLines", () => {
     "for %s the question names the span the export heading prints",
     (_name, pred, quote) => {
       const id = idOf(pred);
-      const lines = selectionSourceLines(blocks, [id])!;
+      const lines = selectionSourceLines(blocks, [id]);
       const prompt = buildDefaultPrompt({
         prompt: "q",
         scope: {

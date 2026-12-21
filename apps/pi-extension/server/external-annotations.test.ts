@@ -7,7 +7,8 @@
  * runtimes.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
 
 import { createExternalAnnotationHandler } from "./external-annotations.ts";
 import { requestUrl } from "./helpers.ts";
@@ -29,7 +30,9 @@ describe("pi external annotations: PATCH inReplyTo", () => {
       server.listen(0, "127.0.0.1", resolve)
     );
     const address = server.address();
-    if (!address || typeof address === "string") throw new Error("no port");
+    if (!address || typeof address === "string") {
+      throw new Error("no port");
+    }
     base = `http://127.0.0.1:${address.port}`;
   });
 
@@ -86,7 +89,7 @@ describe("pi external annotations: PATCH inReplyTo", () => {
     const snapshot = (await (
       await fetch(`${base}/api/external-annotations`)
     ).json()) as {
-      annotations: Array<{ id: string; diagramAnchor?: unknown }>;
+      annotations: { id: string; diagramAnchor?: unknown }[];
     };
     expect(
       snapshot.annotations.find((a) => a.id === ok.body.ids?.[0])?.diagramAnchor
@@ -110,7 +113,9 @@ describe("pi external annotations: PATCH inReplyTo", () => {
         { source: "tool", text: "second" },
       ],
     });
-    if ("error" in added) throw new Error(added.error);
+    if ("error" in added) {
+      throw new Error(added.error);
+    }
     const [first, second] = added.ids;
 
     expect((await patch(first, { inReplyTo: first })).status).toBe(400);
@@ -157,7 +162,9 @@ describe("pi external annotations: PATCH body validation", () => {
       server.listen(0, "127.0.0.1", resolve)
     );
     const address = server.address();
-    if (!address || typeof address === "string") throw new Error("no port");
+    if (!address || typeof address === "string") {
+      throw new Error("no port");
+    }
     base = `http://127.0.0.1:${address.port}`;
   });
 
@@ -167,8 +174,10 @@ describe("pi external annotations: PATCH body validation", () => {
 
   const seed = (target: typeof handler, body: unknown) => {
     const added = target.addAnnotations(body);
-    if ("error" in added) throw new Error(added.error);
-    return added.ids[0]!;
+    if ("error" in added) {
+      throw new Error(added.error);
+    }
+    return added.ids[0];
   };
 
   const patch = async (id: string, body: unknown, mode?: "review") => {
@@ -226,7 +235,7 @@ describe("pi external annotations: PATCH body validation", () => {
     const snapshot = (await (
       await fetch(`${base}/api/external-annotations`)
     ).json()) as {
-      annotations: Array<{ id: string; diagramAnchor?: unknown }>;
+      annotations: { id: string; diagramAnchor?: unknown }[];
     };
     expect(
       snapshot.annotations.find((a) => a.id === id)?.diagramAnchor

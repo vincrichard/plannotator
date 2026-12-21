@@ -26,11 +26,12 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { parseMarkdownToBlocks } from "../utils/parser";
 
 const hasDom = typeof document !== "undefined";
@@ -38,7 +39,7 @@ const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, whose UMD bundle reads `window` at
 // module-eval time; import lazily (same pattern as Viewer.crossBlockRestore).
 const viewerMod = hasDom ? await import("./viewer") : null;
-const Viewer = viewerMod?.Viewer as (typeof import("./viewer"))["Viewer"];
+const Viewer = viewerMod?.Viewer;
 
 const ALERT = [
   "> [!TIP]",
@@ -72,10 +73,10 @@ interface ViewerHandle {
 
 async function mount(): Promise<React.RefObject<ViewerHandle | null>> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   const ref = React.createRef<ViewerHandle>();
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <Viewer
         ref={ref as never}
@@ -97,33 +98,37 @@ async function mount(): Promise<React.RefObject<ViewerHandle | null>> {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 const articleRoot = (): HTMLElement => {
   const article = document.querySelector<HTMLElement>(
     'article[data-print-region="article"]'
   );
-  if (!article)
+  if (!article) {
     throw new Error("Viewer did not render its annotation container");
+  }
   return article;
 };
 
 /** The two rendered alerts, in document order. */
 const alerts = (): HTMLElement[] => {
-  const found = Array.from(
-    articleRoot().querySelectorAll<HTMLElement>('[data-block-type="alert"]')
-  );
-  if (found.length !== 2)
+  const found = [
+    ...articleRoot().querySelectorAll<HTMLElement>('[data-block-type="alert"]'),
+  ];
+  if (found.length !== 2) {
     throw new Error(
       `Fixture no longer renders two alerts (got ${found.length})`
     );
+  }
   return found;
 };
 
@@ -133,15 +138,18 @@ const textNodeWith = (
   selector: string,
   needle: string
 ): Text => {
-  const holder = Array.from(scope.querySelectorAll(selector)).find((el) =>
+  const holder = [...scope.querySelectorAll(selector)].find((el) =>
     (el.textContent ?? "").includes(needle)
   );
-  if (!holder)
+  if (!holder) {
     throw new Error(`Fixture no longer renders "${needle}" under ${selector}`);
+  }
   const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
   let node: Node | null;
   while ((node = walker.nextNode())) {
-    if ((node.textContent ?? "").includes(needle)) return node as Text;
+    if ((node.textContent ?? "").includes(needle)) {
+      return node as Text;
+    }
   }
   throw new Error(`Fixture no longer holds "${needle}" in one text node`);
 };
@@ -154,29 +162,33 @@ const textNodeWith = (
  */
 function metaFor(node: Text, offset: number) {
   const parent = node.parentElement;
-  if (!parent) throw new Error("Fixture text node has no parent element");
+  if (!parent) {
+    throw new Error("Fixture text node has no parent element");
+  }
   let preceding = 0;
   const walker = document.createTreeWalker(parent, NodeFilter.SHOW_TEXT);
   let current: Node | null;
   while ((current = walker.nextNode())) {
-    if (current === node) break;
+    if (current === node) {
+      break;
+    }
     preceding += (current.textContent ?? "").length;
   }
   return {
     parentTagName: parent.tagName,
-    parentIndex: Array.from(
-      articleRoot().getElementsByTagName(parent.tagName)
-    ).indexOf(parent),
+    parentIndex: [
+      ...articleRoot().getElementsByTagName(parent.tagName),
+    ].indexOf(parent),
     textOffset: preceding + offset,
   };
 }
 
 const paintedText = (id: string): string =>
-  Array.from(
-    document.querySelectorAll<HTMLElement>(
+  [
+    ...document.querySelectorAll<HTMLElement>(
       `[data-bind-id="${id}"], [data-highlight-id="${id}"]`
-    )
-  )
+    ),
+  ]
     .map((el) => el.textContent ?? "")
     .join("");
 
@@ -211,7 +223,7 @@ describe("Viewer restore of an alert-title draft", () => {
         endMeta: metaFor(body, bodyText.length),
       };
       await act(async () => {
-        ref.current!.applySharedAnnotations([draft]);
+        ref.current.applySharedAnnotations([draft]);
       });
 
       expect(paintedText(draft.id)).toBe(`${titleText}${bodyText}`);
@@ -248,7 +260,7 @@ describe("Viewer restore of an alert-title draft", () => {
         endMeta: metaFor(body, bodyText.length),
       };
       await act(async () => {
-        ref.current!.applySharedAnnotations([draft]);
+        ref.current.applySharedAnnotations([draft]);
       });
 
       expect(paintedText(draft.id)).toBe("");

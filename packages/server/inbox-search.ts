@@ -36,11 +36,13 @@ import {
   INBOX_SEARCH_LIMIT_MAX,
   INBOX_SEARCH_STATUSES,
   InboxSearchIndex,
-  type InboxSearchAnswer,
-  type InboxSearchFrom,
-  type InboxSearchGroupId,
-  type InboxSearchIndexOptions,
-  type InboxSearchStatus,
+} from "@plannotator/shared/inbox/search";
+import type {
+  InboxSearchAnswer,
+  InboxSearchFrom,
+  InboxSearchGroupId,
+  InboxSearchIndexOptions,
+  InboxSearchStatus,
 } from "@plannotator/shared/inbox/search";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 import { isSameOriginOrNoOrigin } from "@plannotator/shared/request-origin";
@@ -83,7 +85,9 @@ const CROSS_SITE_BODY = {
  */
 function crossSite(req: Request): boolean {
   const site = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
-  if (site === "cross-site" || site === "same-site") return true;
+  if (site === "cross-site" || site === "same-site") {
+    return true;
+  }
   return !isSameOriginOrNoOrigin(
     req.headers.get("origin"),
     req.headers.get("host") ?? "",
@@ -95,9 +99,11 @@ function crossSite(req: Request): boolean {
 export function readRecentSearches(storeDir: string): string[] {
   try {
     const value = JSON.parse(
-      readFileSync(join(storeDir, INBOX_RECENT_SEARCHES_FILE), "utf8")
+      readFileSync(join(storeDir, INBOX_RECENT_SEARCHES_FILE), "utf-8")
     ) as { searches?: unknown };
-    if (!Array.isArray(value.searches)) return [];
+    if (!Array.isArray(value.searches)) {
+      return [];
+    }
     return value.searches
       .filter((s): s is string => typeof s === "string" && s.trim() !== "")
       .slice(0, INBOX_RECENT_SEARCHES_MAX);
@@ -122,13 +128,16 @@ function oneOf<T extends string>(
   values: readonly T[]
 ): T | null {
   const value = url.searchParams.get(name);
-  if (value === null || value === "") return null;
-  if (!(values as readonly string[]).includes(value))
+  if (value === null || value === "") {
+    return null;
+  }
+  if (!(values as readonly string[]).includes(value)) {
     throw new InboxError(
       "validation_error",
       `${name}: one of ${values.join(", ")}.`,
       { field: name }
     );
+  }
   return value as T;
 }
 
@@ -139,14 +148,17 @@ function count(
   max: number
 ): number | null {
   const value = url.searchParams.get(name);
-  if (value === null || value === "") return null;
+  if (value === null || value === "") {
+    return null;
+  }
   const n = /^[0-9]+$/.test(value) ? Number(value) : Number.NaN;
-  if (!Number.isSafeInteger(n) || n < min || n > max)
+  if (!Number.isSafeInteger(n) || n < min || n > max) {
     throw new InboxError(
       "validation_error",
       `${name}: a whole number from ${min} to ${max}.`,
       { field: name }
     );
+  }
   return n;
 }
 
@@ -165,15 +177,17 @@ export function createInboxSearchRoutes(input: {
     const projectParam = url.searchParams.get("project");
     let project: string | null = null;
     if (projectParam) {
-      if (!isInboxId("prj", projectParam))
+      if (!isInboxId("prj", projectParam)) {
         throw new InboxError("validation_error", "project: a prj_ id.", {
           field: "project",
         });
-      if (!store.project(projectParam))
+      }
+      if (!store.project(projectParam)) {
         throw new InboxError(
           "project_not_found",
           `No project ${projectParam}.`
         );
+      }
       project = projectParam;
     }
     const currentParam = url.searchParams.get("current");
@@ -237,24 +251,26 @@ export function createInboxSearchRoutes(input: {
     } catch {
       throw new InboxError("validation_error", "body: expected a JSON object.");
     }
-    if (checkServerSession(body, serverSession) === "mismatch")
+    if (checkServerSession(body, serverSession) === "mismatch") {
       return json(
         serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
         409
       );
+    }
     if (body.clear === true) {
       writeRecentSearches(store.dir, []);
       return json({ recent_searches: [] });
     }
-    if (typeof body.q !== "string" || body.q.trim() === "")
+    if (typeof body.q !== "string" || body.q.trim() === "") {
       throw new InboxError(
         "validation_error",
         "q: the search to remember, or clear: true.",
         { field: "q" }
       );
+    }
     const q = body.q
       .trim()
-      .replace(/\s+/g, " ")
+      .replaceAll(/\s+/g, " ")
       .slice(0, INBOX_SEARCH_QUERY_MAX);
     const key = q.toLowerCase();
     const searches = [
@@ -267,23 +283,32 @@ export function createInboxSearchRoutes(input: {
 
   return {
     index,
-    dispose: () => index.dispose(),
+    dispose: () => {
+      index.dispose();
+    },
     async handle(req, url) {
       if (
         url.pathname !== INBOX_SEARCH_PATH &&
         url.pathname !== INBOX_SEARCH_RECENT_PATH
-      )
+      ) {
         return null;
+      }
       // Another site (or another localhost port: same-site) never reaches search. It could not read
       // the answer, but it picks the query, and how long a search takes says whether it found anything.
-      if (crossSite(req)) return json(CROSS_SITE_BODY, 403);
+      if (crossSite(req)) {
+        return json(CROSS_SITE_BODY, 403);
+      }
       if (url.pathname === INBOX_SEARCH_PATH) {
-        if (req.method !== "GET") return json({ error: "Use GET." }, 405);
-        return search(url);
+        if (req.method !== "GET") {
+          return json({ error: "Use GET." }, 405);
+        }
+        return await search(url);
       }
       if (url.pathname === INBOX_SEARCH_RECENT_PATH) {
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
-        return saveRecent(req);
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
+        return await saveRecent(req);
       }
       return null;
     },

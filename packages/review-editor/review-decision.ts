@@ -56,18 +56,23 @@ export function resolveReviewDecisionAction(
   id: DecisionActionId
 ): ReviewDecisionRoute {
   switch (id) {
-    case "primary":
+    case "primary": {
       return { kind: "primary" };
+    }
     case "request-changes":
-    case "note-with-feedback":
+    case "note-with-feedback": {
       // The two differ only by state (empty vs feedback), never by transport.
       return { kind: "note" };
-    case "note-with-approval":
+    }
+    case "note-with-approval": {
       return { kind: "approve-with-notes", withAnnotations: false };
-    case "approve-with-notes":
+    }
+    case "approve-with-notes": {
       return { kind: "approve-with-notes", withAnnotations: true };
-    case "discard-and-finish":
+    }
+    case "discard-and-finish": {
       return { kind: "discard" };
+    }
   }
 }
 
@@ -104,23 +109,28 @@ export function resolvePlatformDecisionAction(
   requestChangesSupported: boolean
 ): PlatformDialogMode | null {
   switch (id) {
-    case "primary":
+    case "primary": {
       return {
         action: hasAnnotations ? "comment" : "approve",
         chooseEvent: false,
       };
+    }
     case "note-with-approval":
-    case "approve-with-notes":
+    case "approve-with-notes": {
       return { action: "approve", chooseEvent: false };
-    case "request-changes":
+    }
+    case "request-changes": {
       return {
         action: requestChangesSupported ? "request_changes" : "comment",
         chooseEvent: true,
       };
-    case "note-with-feedback":
+    }
+    case "note-with-feedback": {
       return { action: "comment", chooseEvent: true };
-    case "discard-and-finish":
+    }
+    case "discard-and-finish": {
       return null;
+    }
   }
 }
 
@@ -190,14 +200,18 @@ export function compactRowIdForReviewDecisionItem(
 > {
   switch (id) {
     case "note-with-approval":
-    case "note-with-feedback":
+    case "note-with-feedback": {
       return "note";
-    case "request-changes":
+    }
+    case "request-changes": {
       return "feedback";
-    case "approve-with-notes":
+    }
+    case "approve-with-notes": {
       return "approve";
-    case "discard-and-finish":
+    }
+    case "discard-and-finish": {
       return "discard-finish";
+    }
   }
 }
 
@@ -249,7 +263,9 @@ export function createGeneralReviewComment(
   author?: string
 ): CodeAnnotation | null {
   const trimmed = text.trim();
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return null;
+  }
   return {
     id: generateId("review-note"),
     type: "comment",

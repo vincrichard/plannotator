@@ -4,7 +4,8 @@ import {
 } from "@plannotator/shared/review-prompt";
 import type { WorkspaceReviewPromptContext } from "@plannotator/shared/review-workspace";
 
-import { getPRPlatformCapabilities, type PRMetadata } from "./pr";
+import { getPRPlatformCapabilities } from "./pr";
+import type { PRMetadata } from "./pr";
 import type { DiffType } from "./vcs";
 
 export type { WorkspaceReviewPromptContext } from "@plannotator/shared/review-workspace";

@@ -21,7 +21,8 @@
  * Owner-deployed (`wrangler deploy` from this folder, never from CI); lanes
  * run it under `wrangler dev` only.
  */
-import { HASH, Mailbox, json, refuse, type Env } from "./mailbox";
+import { HASH, Mailbox, json, refuse } from "./mailbox";
+import type { Env } from "./mailbox";
 
 export { Mailbox };
 
@@ -44,11 +45,17 @@ async function braked(
   req: Request,
   limiter: RateLimit | undefined
 ): Promise<Response | null> {
-  if (!limiter) return null;
+  if (!limiter) {
+    return null;
+  }
   const ip = req.headers.get("CF-Connecting-IP");
-  if (!ip) return null;
+  if (!ip) {
+    return null;
+  }
   try {
-    if ((await limiter.limit({ key: ip })).success) return null;
+    if ((await limiter.limit({ key: ip })).success) {
+      return null;
+    }
   } catch (error) {
     console.log(
       "relay: rate limiter failed, allowing the create",
@@ -64,17 +71,23 @@ async function braked(
 function mailboxId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return `mbx_${btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return `mbx_${btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "")}`;
 }
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/v1/mailboxes") {
-      if (req.method !== "POST") return refuse(404, "not_found");
+      if (req.method !== "POST") {
+        return refuse(404, "not_found");
+      }
       const brake = await braked(req, env.MAILBOX_CREATE_LIMITER);
-      if (brake) return brake;
+      if (brake) {
+        return brake;
+      }
       let hash: unknown;
       try {
         hash = ((await req.json()) as { secret_sha256?: unknown } | null)
@@ -82,24 +95,30 @@ export default {
       } catch {
         hash = undefined;
       }
-      if (typeof hash !== "string" || !HASH.test(hash))
+      if (typeof hash !== "string" || !HASH.test(hash)) {
         return refuse(400, "bad_request", "secret_sha256: 64 lowercase hex.");
+      }
       // Made through an RPC on the object, never a fetchable path: a client cannot reach creation under an id it picks.
       const id = mailboxId();
-      if (!(await env.MAILBOX.get(env.MAILBOX.idFromName(id)).create(hash)))
+      if (!(await env.MAILBOX.get(env.MAILBOX.idFromName(id)).create(hash))) {
         return refuse(500, "internal_error", "The mailbox could not be made.");
+      }
       return json({ mailbox_id: id }, 201);
     }
     const match = /^\/v1\/mailboxes\/([^/]+)(\/.+)$/.exec(url.pathname);
-    if (!match) return refuse(404, "not_found");
-    if (!MAILBOX_ID.test(match[1]!)) return refuse(404, "mailbox_not_found");
-    const stub = env.MAILBOX.get(env.MAILBOX.idFromName(match[1]!));
+    if (!match) {
+      return refuse(404, "not_found");
+    }
+    if (!MAILBOX_ID.test(match[1])) {
+      return refuse(404, "mailbox_not_found");
+    }
+    const stub = env.MAILBOX.get(env.MAILBOX.idFromName(match[1]));
     // The body is read here, whole: a mailbox that refuses before reading a streamed body leaves workerd an unread request stream.
     const body =
       req.method === "GET" || req.method === "HEAD"
         ? undefined
         : await req.arrayBuffer();
-    return stub.fetch(`https://mailbox${match[2]}${url.search}`, {
+    return await stub.fetch(`https://mailbox${match[2]}${url.search}`, {
       method: req.method,
       headers: req.headers,
       body,

@@ -26,14 +26,19 @@ export const CONNECT_IDEMPOTENCY_PREFIX = "plannotator-inbox-connect-v1-";
 export function connectCommand(
   mcpCommand: readonly string[] | null | undefined
 ): string | null {
-  if (!Array.isArray(mcpCommand) || mcpCommand.length < 3) return null;
+  if (!Array.isArray(mcpCommand) || mcpCommand.length < 3) {
+    return null;
+  }
   if (
     mcpCommand[mcpCommand.length - 2] !== "inbox" ||
     mcpCommand[mcpCommand.length - 1] !== "mcp"
-  )
+  ) {
     return null;
+  }
   const self = mcpCommand.slice(0, -2);
-  if (self.some((word) => typeof word !== "string" || word === "")) return null;
+  if (self.some((word) => typeof word !== "string" || word === "")) {
+    return null;
+  }
   return shellLine(self);
 }
 

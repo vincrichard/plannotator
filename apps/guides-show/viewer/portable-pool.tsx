@@ -8,7 +8,8 @@ import type {
 // of base64 back into the entry, and NOT a bare `?worker`: Vite would emit
 // `new Worker("<absolute cdn url>")`, which browsers reject cross-origin.
 import workerUrl from "@pierre/diffs/worker/worker.js?worker&url";
-import React, { useCallback, useEffect, useState, type ReactNode } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 /**
  * Worker-pool highlighting for the portable viewer, mirroring
@@ -31,7 +32,10 @@ import React, { useCallback, useEffect, useState, type ReactNode } from "react";
  * (`inlineDynamicImports`; enforced by check-budgets), so it runs unchanged as
  * a classic worker.
  */
-type WorkerStrategy = { kind: "blob" | "data"; type: "module" | "classic" };
+interface WorkerStrategy {
+  kind: "blob" | "data";
+  type: "module" | "classic";
+}
 
 // Preference order (probes run concurrently, the first success in this order
 // wins): classic first because the bundle needs no module semantics
@@ -45,15 +49,17 @@ const STRATEGIES: readonly WorkerStrategy[] = [
   { kind: "data", type: "module" },
 ];
 
-const PROBE_TIMEOUT_MS = 1_500;
+const PROBE_TIMEOUT_MS = 1500;
 
 function toWorkerUrl(source: string, kind: WorkerStrategy["kind"]): string {
-  if (kind === "blob")
+  if (kind === "blob") {
     return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+  }
   const bytes = new TextEncoder().encode(source);
   let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000)
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  for (let i = 0; i < bytes.length; i += 0x80_00) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x80_00));
+  }
   return `data:text/javascript;base64,${btoa(binary)}`;
 }
 
@@ -71,21 +77,31 @@ function probeStrategy(strategy: WorkerStrategy): {
     let worker: Worker | undefined;
     let settled = false;
     const finish = (ok: boolean) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
       clearTimeout(timer);
       worker?.terminate();
       resolve(ok);
     };
-    const timer = setTimeout(() => finish(false), PROBE_TIMEOUT_MS);
-    cancel = () => finish(false);
+    const timer = setTimeout(() => {
+      finish(false);
+    }, PROBE_TIMEOUT_MS);
+    cancel = () => {
+      finish(false);
+    };
     try {
       worker = new Worker(
         toWorkerUrl("self.postMessage(1)", strategy.kind),
         workerOptions(strategy)
       );
-      worker.onmessage = () => finish(true);
-      worker.onerror = () => finish(false);
+      worker.onmessage = () => {
+        finish(true);
+      };
+      worker.onerror = () => {
+        finish(false);
+      };
     } catch {
       finish(false);
     }
@@ -97,11 +113,14 @@ export async function preparePortableWorkerFactory(): Promise<
   (() => Worker) | null
 > {
   try {
-    if (typeof Worker === "undefined" || typeof fetch === "undefined")
+    if (typeof Worker === "undefined" || typeof fetch === "undefined") {
       return null;
+    }
     const resolved = new URL(workerUrl, import.meta.url).href;
     const response = await fetch(resolved, { mode: "cors" });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      return null;
+    }
     const source = await response.text();
     // The probes are independent, so they all start at once; the first that
     // answers in STRATEGIES order wins and the rest are terminated. Worst case
@@ -114,8 +133,12 @@ export async function preparePortableWorkerFactory(): Promise<
         break;
       }
     }
-    for (const probe of probes) probe.cancel();
-    if (!strategy) return null;
+    for (const probe of probes) {
+      probe.cancel();
+    }
+    if (!strategy) {
+      return null;
+    }
     const url = toWorkerUrl(source, strategy.kind);
     const options = workerOptions(strategy);
     document.documentElement.dataset.pgrWorker = `${strategy.kind}-${strategy.type}`;
@@ -148,20 +171,30 @@ const highlighterOptions: WorkerInitializationRenderOptions = {
 // initialize round-trip simply never returns — and Pierre renders nothing
 // while it waits. If the pool is not initialized by then, the provider is
 // dropped and the same tree re-renders on the main thread.
-const POOL_READY_TIMEOUT_MS = 4_000;
+const POOL_READY_TIMEOUT_MS = 4000;
 
 function PoolWatchdog({ onDead }: { onDead: () => void }) {
   const pool = useWorkerPool();
   useEffect(() => {
-    if (pool == null) return;
-    if (pool.isInitialized()) return;
+    if (pool == null) {
+      return;
+    }
+    if (pool.isInitialized()) {
+      return;
+    }
     let ready = false;
     const timer = setTimeout(() => {
-      if (!ready) onDead();
+      if (!ready) {
+        onDead();
+      }
     }, POOL_READY_TIMEOUT_MS);
     const unsubscribe = pool.subscribeToStatChanges((stats) => {
-      if (stats.managerState === "initialized") ready = true;
-      if (stats.workersFailed) onDead();
+      if (stats.managerState === "initialized") {
+        ready = true;
+      }
+      if (stats.workersFailed) {
+        onDead();
+      }
     });
     return () => {
       clearTimeout(timer);
@@ -194,7 +227,9 @@ export function PortableWorkerPool({
     totalASTLRUCacheSize: 100,
     workerFactory,
   };
-  if (dead) return <>{children}</>;
+  if (dead) {
+    return <>{children}</>;
+  }
   return (
     <WorkerPoolContextProvider
       poolOptions={poolOptions}

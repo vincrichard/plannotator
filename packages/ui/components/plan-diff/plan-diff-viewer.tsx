@@ -15,10 +15,8 @@ import type {
 } from "../../utils/plan-diff-engine";
 import { PlanCleanDiffView } from "./plan-clean-diff-view";
 import { PlanDiffBadge } from "./plan-diff-badge";
-import {
-  PlanDiffModeSwitcher,
-  type PlanDiffMode,
-} from "./plan-diff-mode-switcher";
+import { PlanDiffModeSwitcher } from "./plan-diff-mode-switcher";
+import type { PlanDiffMode } from "./plan-diff-mode-switcher";
 import { PlanRawDiffView } from "./plan-raw-diff-view";
 import { VSCodeIcon } from "./vs-code-icon";
 
@@ -85,7 +83,9 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
   const canOpenVscodeDiff = baseVersion != null;
 
   const handleOpenVscodeDiff = async () => {
-    if (!canOpenVscodeDiff || baseVersion == null) return;
+    if (!canOpenVscodeDiff || baseVersion == null) {
+      return;
+    }
     setVscodeDiffLoading(true);
     setVscodeDiffError(null);
     try {
@@ -199,7 +199,9 @@ export const PlanDiffViewer: React.FC<PlanDiffViewerProps> = ({
           <div className="bg-destructive/10 border-destructive/20 text-destructive mb-4 rounded-md border px-3 py-2 text-xs">
             {vscodeDiffError}
             <button
-              onClick={() => setVscodeDiffError(null)}
+              onClick={() => {
+                setVscodeDiffError(null);
+              }}
               className="text-destructive/60 hover:text-destructive ml-2"
             >
               dismiss

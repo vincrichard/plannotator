@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  inboxApi,
-  type LanState,
-  type PairedDevice,
-  type PairingAttempt,
-  type PairingChecks,
-  type PairingOffer,
-  type PairingOfferView,
-  type TailnetState,
+import { inboxApi } from "../api";
+import type {
+  LanState,
+  PairedDevice,
+  PairingAttempt,
+  PairingChecks,
+  PairingOffer,
+  PairingOfferView,
+  TailnetState,
 } from "../api";
-import { Icon, TailscaleMark, type IconName } from "../icons";
+import { Icon, TailscaleMark } from "../icons";
+import type { IconName } from "../icons";
 import {
   attemptNotes,
   canShowCode,
@@ -23,8 +24,8 @@ import {
   waysOn,
   wifiCheckLines,
   wifiPhoneNeeds,
-  type CheckLine,
 } from "../pairing";
+import type { CheckLine } from "../pairing";
 import { qrModules } from "../qr";
 
 /** How often the code's screen looks for the phone that scanned it, and for what reached the door. */
@@ -165,8 +166,8 @@ export function PairFlow({
       const answer = await inboxApi.pairingChecks(fresh);
       setChecks(answer.checks);
       setChecksError(null);
-    } catch (cause) {
-      setChecksError(cause instanceof Error ? cause.message : String(cause));
+    } catch (error_) {
+      setChecksError(error_ instanceof Error ? error_.message : String(error_));
     } finally {
       setChecking(false);
     }
@@ -185,13 +186,17 @@ export function PairFlow({
   const on = waysOn(lan, tailnet);
   const gateOpen = canShowCode(lan, tailnet);
   useEffect(() => {
-    if (gateOpen) setNeedWay(false);
+    if (gateOpen) {
+      setNeedWay(false);
+    }
   }, [gateOpen]);
 
   // A ref, not state: two presses in one frame both see the state from before the first.
   const makingRef = useRef(false);
   const makeCode = async () => {
-    if (makingRef.current) return;
+    if (makingRef.current) {
+      return;
+    }
     makingRef.current = true;
     setFlowError(null);
     setMaking(true);
@@ -203,9 +208,9 @@ export function PairFlow({
       setReplaced(false);
       setNow(Date.now());
       setStep("scan");
-    } catch (cause) {
+    } catch (error_) {
       setFlowError(
-        cause instanceof Error ? cause.message : "No pairing code was made."
+        error_ instanceof Error ? error_.message : "No pairing code was made."
       );
     } finally {
       makingRef.current = false;
@@ -225,8 +230,12 @@ export function PairFlow({
 
   // While the code shows: the countdown, what reached the door, and the phone that redeems it.
   useEffect(() => {
-    if (step !== "scan" || !offer) return;
-    const tick = setInterval(() => setNow(Date.now()), 1000);
+    if (step !== "scan" || !offer) {
+      return;
+    }
+    const tick = setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
     const poll = async () => {
       try {
         const [list, read] = await Promise.all([
@@ -234,17 +243,19 @@ export function PairFlow({
           inboxApi.pairingOffer().catch(() => null),
         ]);
         // The Inbox keeps one offer: another window's New code replaces this one. Its state and attempts are not ours.
-        if (read)
+        if (read) {
           setReplaced(
             read.offer !== null &&
               read.offer.expires_at !== offer.offer.expires_at
           );
-        if (read)
+        }
+        if (read) {
           setView(
             read.offer && read.offer.expires_at === offer.offer.expires_at
               ? read.offer
               : null
           );
+        }
         const fresh = list.find((d) => !known.current?.has(d.id));
         known.current = new Set(list.map((d) => d.id));
         if (fresh) {
@@ -499,7 +510,9 @@ export function PairFlow({
                 <button
                   type="button"
                   className="ib-btn ib-ghost"
-                  onClick={() => onClose(false)}
+                  onClick={() => {
+                    onClose(false);
+                  }}
                 >
                   Cancel
                 </button>
@@ -591,7 +604,9 @@ export function PairFlow({
                   <button
                     type="button"
                     className="ib-lnk"
-                    onClick={() => setStep("reach")}
+                    onClick={() => {
+                      setStep("reach");
+                    }}
                     data-pair-change=""
                   >
                     Change
@@ -686,7 +701,9 @@ export function PairFlow({
                     <button
                       type="button"
                       className="ib-btn ib-ghost"
-                      onClick={() => onClose(false)}
+                      onClick={() => {
+                        onClose(false);
+                      }}
                     >
                       Cancel
                     </button>
@@ -740,7 +757,9 @@ export function PairFlow({
               <button
                 type="button"
                 className="ib-btn ib-pri"
-                onClick={() => onClose(true)}
+                onClick={() => {
+                  onClose(true);
+                }}
                 data-pair-finish=""
               >
                 Done

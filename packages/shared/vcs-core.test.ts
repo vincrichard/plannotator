@@ -7,11 +7,11 @@ import type {
   ReviewGitRuntime,
 } from "./review-core";
 import {
-  type VcsProvider,
   createGitProvider,
   createVcsApi,
   resolveInitialDiffType,
 } from "./vcs-core";
+import type { VcsProvider } from "./vcs-core";
 
 function context(overrides: Partial<GitContext>): GitContext {
   return {

@@ -118,11 +118,17 @@ async function reservePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   return port;
 }
 
@@ -155,7 +161,9 @@ async function waitForInstallState(
 ): Promise<InstallStatusBody> {
   for (let attempt = 0; attempt < 300; attempt++) {
     const status = await getInstallStatus(serverUrl);
-    if (status.state === state) return status;
+    if (status.state === state) {
+      return status;
+    }
     await Bun.sleep(10);
   }
   throw new Error(`Timed out waiting for install state ${state}`);
@@ -204,7 +212,7 @@ function materializeFakeRuntime(): void {
 function installFakeNode(): void {
   const binDir = makeTempDir("plannotator-call-flow-fake-node-");
   const nodePath = join(binDir, "node");
-  writeFileSync(nodePath, "#!/usr/bin/env bash\necho v24.0.0\n", "utf8");
+  writeFileSync(nodePath, "#!/usr/bin/env bash\necho v24.0.0\n", "utf-8");
   chmodSync(nodePath, 0o755);
   process.env.PATH = `${binDir}:${originalPath ?? ""}`;
 }
@@ -213,12 +221,21 @@ afterEach(() => {
   // Restore every process-global this file's tests touched (delete when a
   // variable was originally unset). Later test files in the same process
   // must observe exactly the environment they would see standalone.
-  if (originalDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-  if (originalPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = originalPort;
-  if (originalPath === undefined) delete process.env.PATH;
-  else process.env.PATH = originalPath;
+  if (originalDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+  }
+  if (originalPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = originalPort;
+  }
+  if (originalPath === undefined) {
+    delete process.env.PATH;
+  } else {
+    process.env.PATH = originalPath;
+  }
   installCalls = 0;
   installedTargets = [];
   installImpl = async () => {
@@ -232,15 +249,20 @@ afterAll(() => {
   // comment above): put the original config.json bytes back, or remove the
   // file when there was none.
   try {
-    if (realConfigSnapshot === null) rmSync(realConfigPath, { force: true });
-    else writeFileSync(realConfigPath, realConfigSnapshot);
+    if (realConfigSnapshot === null) {
+      rmSync(realConfigPath, { force: true });
+    } else {
+      writeFileSync(realConfigPath, realConfigSnapshot);
+    }
   } catch {
     // Best effort: an unwritable config dir must not fail the suite.
   }
 });
 
 process.on("exit", () => {
-  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("Call flow install endpoints", () => {
@@ -254,9 +276,12 @@ describe("Call flow install endpoints", () => {
       process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
         "plannotator-call-flow-rt-"
       );
-      if (options.coreInstalled) materializeFakeRuntime();
-      if (runtime === "Pi")
+      if (options.coreInstalled) {
+        materializeFakeRuntime();
+      }
+      if (runtime === "Pi") {
         process.env.PLANNOTATOR_PORT = String(await reservePort());
+      }
       return await startServer({
         rawPatch: options.rawPatch ?? "",
         gitRef: "Working tree",

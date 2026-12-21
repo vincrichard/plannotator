@@ -5,9 +5,9 @@
  * /api/reference/obsidian/doc, and /api/reference/files. Extracted from index.ts for modularity.
  */
 
-import { existsSync, statSync } from "fs";
-import { readdir } from "fs/promises";
-import { join, relative, resolve } from "path";
+import { existsSync, statSync } from "node:fs";
+import { readdir } from "node:fs/promises";
+import { join, relative, resolve } from "node:path";
 
 import { preloadFile } from "@pierre/diffs/ssr";
 import {
@@ -15,10 +15,8 @@ import {
   isDiagramRenderKind,
 } from "@plannotator/shared/annotatable";
 import type { AnnotateHistoryResult } from "@plannotator/shared/annotate-history";
-import {
-  parseCodePath,
-  type ParsedCodePath,
-} from "@plannotator/shared/code-file";
+import { parseCodePath } from "@plannotator/shared/code-file";
+import type { ParsedCodePath } from "@plannotator/shared/code-file";
 import {
   DOC_ACCESS_DENIED,
   DOC_TOO_LARGE,
@@ -32,9 +30,11 @@ import {
   resolvePlanLinkedDoc,
   resolveCodeFileInRoots,
   resolveDocTarget,
-  type PlanFile,
-  type DocErrorPayload,
-  type ResolveAllowedDocPathResult,
+} from "@plannotator/shared/doc-resolve";
+import type {
+  PlanFile,
+  DocErrorPayload,
+  ResolveAllowedDocPathResult,
 } from "@plannotator/shared/doc-resolve";
 import { htmlToMarkdown } from "@plannotator/shared/html-to-markdown";
 import {
@@ -49,10 +49,10 @@ import {
   MAX_ANNOTATABLE_FILE_BYTES,
   isAnnotatableTextPath,
 } from "@plannotator/shared/resolve-file";
-import {
-  disabledSourceSave,
-  type SourceFileSnapshot,
-  type SourceSaveCapability,
+import { disabledSourceSave } from "@plannotator/shared/source-save";
+import type {
+  SourceFileSnapshot,
+  SourceSaveCapability,
 } from "@plannotator/shared/source-save";
 import {
   createBundleSourceSaveCapability,
@@ -65,8 +65,8 @@ import {
   filterWorkspaceStatusForDirectory,
   getWorkspaceStatusForDirectory,
   getWorkspaceStatusRelativePaths,
-  type WorkspaceFileChange,
 } from "@plannotator/shared/workspace-status";
+import type { WorkspaceFileChange } from "@plannotator/shared/workspace-status";
 
 import { detectObsidianVaults } from "./integrations";
 
@@ -249,7 +249,9 @@ function applyDocOptions<T extends Record<string, unknown>>(
       return { ...next, sourceSave: doc } as DocOptionsResult<T>;
     }
   }
-  if (!options.sourceSaveFolderPath) return next as DocOptionsResult<T>;
+  if (!options.sourceSaveFolderPath) {
+    return next as DocOptionsResult<T>;
+  }
   const sourceSave = sourceSnapshot
     ? createSourceSaveCapabilityFromSnapshot(
         "folder-file",
@@ -262,7 +264,9 @@ function applyDocOptions<T extends Record<string, unknown>>(
         data.filepath,
         options.sourceSaveFolderPath
       );
-  if (sourceSave.enabled) options.onSourceDocumentServed?.(sourceSave.path);
+  if (sourceSave.enabled) {
+    options.onSourceDocumentServed?.(sourceSave.path);
+  }
   return {
     ...next,
     sourceSave,
@@ -399,7 +403,9 @@ export async function handleDoc(
   // links is served here rather than through root resolution. A linked file
   // beside the plan shadows a project document of the same relative name.
   const planDoc = resolvePlanLinkedDoc(requestedPath, base, options.planFile);
-  if (planDoc) return readDocument(planDoc, convert, options);
+  if (planDoc) {
+    return await readDocument(planDoc, convert, options);
+  }
 
   const resolution = await resolveDocTarget(requestedPath, {
     base: resolvedBase,
@@ -419,8 +425,8 @@ export async function handleDoc(
     return errorResponse(docResolutionError(resolution, allowedRoots));
   }
   return resolution.render === "code"
-    ? readCodeFile(resolution.path, requestedPath, resolution.code)
-    : readDocument(resolution.path, convert, options);
+    ? await readCodeFile(resolution.path, requestedPath, resolution.code)
+    : await readDocument(resolution.path, convert, options);
 }
 
 /**
@@ -466,7 +472,7 @@ export async function handleDocExists(
   > = {};
 
   await Promise.all(
-    (paths as string[]).map(async (p) => {
+    paths.map(async (p) => {
       const r = await resolveCodeFileInRoots(
         parseCodePath(p).filePath,
         allowedRoots,
@@ -523,7 +529,9 @@ export async function handleObsidianFiles(req: Request): Promise<Response> {
       cwd: resolvedVault,
       onlyFiles: true,
     })) {
-      if (match.includes(".obsidian/") || match.includes(".trash/")) continue;
+      if (match.includes(".obsidian/") || match.includes(".trash/")) {
+        continue;
+      }
       files.push(match);
     }
     files.sort();
@@ -567,14 +575,16 @@ export async function handleObsidianDoc(req: Request): Promise<Response> {
       cwd: resolvedVault,
       onlyFiles: true,
     })) {
-      if (match.includes(".obsidian/") || match.includes(".trash/")) continue;
+      if (match.includes(".obsidian/") || match.includes(".trash/")) {
+        continue;
+      }
       matches.push(resolve(resolvedVault, match));
     }
     if (matches.length === 1) {
       resolvedFile = matches[0];
     } else if (matches.length > 1) {
       const relativePaths = matches.map((m) =>
-        m.replace(resolvedVault + "/", "")
+        m.replace(`${resolvedVault}/`, "")
       );
       return Response.json(
         {
@@ -587,7 +597,7 @@ export async function handleObsidianDoc(req: Request): Promise<Response> {
   }
 
   // Security: must be within vault
-  if (!resolvedFile.startsWith(resolvedVault + "/")) {
+  if (!resolvedFile.startsWith(`${resolvedVault}/`)) {
     return Response.json(
       { error: "Access denied: path is outside vault" },
       { status: 403 }
@@ -624,17 +634,19 @@ function includeWorkspaceFile(
   );
 }
 
-type FileBrowserWalkState = {
+interface FileBrowserWalkState {
   files: Set<string>;
   limit: number;
   truncated: boolean;
-};
+}
 
 function addFileBrowserFile(
   state: FileBrowserWalkState,
   relativePath: string
 ): void {
-  if (state.files.has(relativePath)) return;
+  if (state.files.has(relativePath)) {
+    return;
+  }
   if (state.files.size >= state.limit) {
     state.truncated = true;
     return;
@@ -647,7 +659,9 @@ async function walkFileBrowserFiles(
   root: string,
   state: FileBrowserWalkState
 ): Promise<void> {
-  if (state.truncated) return;
+  if (state.truncated) {
+    return;
+  }
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -656,14 +670,20 @@ async function walkFileBrowserFiles(
   }
 
   for (const entry of entries) {
-    if (state.truncated) return;
+    if (state.truncated) {
+      return;
+    }
     const fullPath = join(dir, entry.name);
-    const relativePath = relative(root, fullPath).replace(/\\/g, "/");
+    const relativePath = relative(root, fullPath).replaceAll("\\", "/");
     if (entry.isDirectory()) {
-      if (isFileBrowserExcludedPath(relativePath)) continue;
+      if (isFileBrowserExcludedPath(relativePath)) {
+        continue;
+      }
       await walkFileBrowserFiles(fullPath, root, state);
     } else if (entry.isFile() && getAnnotatableDocRegex().test(entry.name)) {
-      if (isFileBrowserExcludedPath(relativePath)) continue;
+      if (isFileBrowserExcludedPath(relativePath)) {
+        continue;
+      }
       addFileBrowserFile(state, relativePath);
     }
   }
@@ -706,7 +726,9 @@ export async function handleFileBrowserFiles(req: Request): Promise<Response> {
       includeWorkspaceFile
     )) {
       addFileBrowserFile(state, match);
-      if (state.truncated) break;
+      if (state.truncated) {
+        break;
+      }
     }
     await walkFileBrowserFiles(resolvedDir, resolvedDir, state);
     const sortedFiles = [...state.files].sort();

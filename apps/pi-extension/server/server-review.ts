@@ -26,13 +26,16 @@ import {
   resolveReviewProgress,
 } from "../generated/config.ts";
 import { contentHash } from "../generated/draft.ts";
-import { isFaviconStyle, type FaviconStyle } from "../generated/favicon.ts";
+import { isFaviconStyle } from "../generated/favicon.ts";
+import type { FaviconStyle } from "../generated/favicon.ts";
 import {
   appendFeedbackRecord,
   countChangedFiles,
   deriveFeedbackProject,
-  type FeedbackDecision,
-  type FeedbackReviewTarget,
+} from "../generated/feedback-archive.ts";
+import type {
+  FeedbackDecision,
+  FeedbackReviewTarget,
 } from "../generated/feedback-archive.ts";
 import {
   countUnsentDraftComments,
@@ -43,8 +46,8 @@ import { getExtraMarkdownExtensions } from "../generated/resolve-file.ts";
 import {
   createReviewDraftSession,
   prDraftTargetKey,
-  type ReviewDraftKeys,
 } from "../generated/review-draft.ts";
+import type { ReviewDraftKeys } from "../generated/review-draft.ts";
 import { createReviewTurnPins } from "../generated/review-turn.ts";
 import {
   checkServerSession,
@@ -53,11 +56,8 @@ import {
 } from "../generated/server-session.ts";
 import { SingleFlight } from "../generated/single-flight.ts";
 import { currentPiHost } from "../pi-host.ts";
-import {
-  handleHostControl,
-  resolveHostControlToken,
-  type HostControl,
-} from "./host-control.ts";
+import { handleHostControl, resolveHostControlToken } from "./host-control.ts";
+import type { HostControl } from "./host-control.ts";
 import { createRequestHostGuard } from "./request-host-guard.ts";
 import { piUpdateAdvert } from "./update-advert.ts";
 
@@ -68,16 +68,16 @@ export type {
 } from "../generated/review-core.ts";
 
 import {
-  type AgentJobInfo,
   REVIEW_OUTPUT_FAILED,
   getAgentJobAnnotationContext,
   markJobReviewFailed,
 } from "../generated/agent-jobs.ts";
+import type { AgentJobInfo } from "../generated/agent-jobs.ts";
 import {
   buildAgentReviewUserMessage,
   buildAgentReviewUserMessageForTarget,
-  type WorkspaceReviewPromptContext,
 } from "../generated/agent-review-message.ts";
+import type { WorkspaceReviewPromptContext } from "../generated/agent-review-message.ts";
 import type { SessionBridge } from "../generated/ai/session-bridge.ts";
 import {
   CallFlowInstallCoordinator,
@@ -96,14 +96,16 @@ import {
   transformClaudeFindings,
 } from "../generated/claude-review.ts";
 import {
-  type CodeNavCorpus,
-  type CodeNavRequest,
-  type CodeNavRuntime,
   CODE_NAV_MAX_FILE_BYTES,
   resolveCodeNav,
   resolveCodeNavHover,
   validateCodeNavRequest,
   extractChangedFiles,
+} from "../generated/code-nav.ts";
+import type {
+  CodeNavCorpus,
+  CodeNavRequest,
+  CodeNavRuntime,
 } from "../generated/code-nav.ts";
 import {
   composeCodexReviewPrompt,
@@ -119,8 +121,8 @@ import {
   listCommitHistory,
   listJjCommitHistory,
   resolveJjCommitRailBase,
-  type CommitDiffInfo,
 } from "../generated/commit-history.ts";
+import type { CommitDiffInfo } from "../generated/commit-history.ts";
 import {
   detectGeneratedFiles,
   detectGeneratedFilesByName,
@@ -135,9 +137,11 @@ import {
   detectGuideLanguages,
   guideExportFilename,
   resolveGuideViewerAssets,
-  type GuideLaunchReview,
-  type GuideSnapshot,
-  type GuideSnapshotSource,
+} from "../generated/guide-format.ts";
+import type {
+  GuideLaunchReview,
+  GuideSnapshot,
+  GuideSnapshotSource,
 } from "../generated/guide-format.ts";
 import {
   readGuideInstructions,
@@ -170,13 +174,13 @@ import {
   transformMarkerFindings,
   makeMarkerNonce,
   extractMarkerNonce,
-  type MarkerEngineId,
 } from "../generated/marker-review.ts";
+import type { MarkerEngineId } from "../generated/marker-review.ts";
 import {
   readContainedText,
   readPatchBackedFile,
-  type PatchBacking,
 } from "../generated/patch-backing.ts";
+import type { PatchBacking } from "../generated/patch-backing.ts";
 import {
   fetchPRArtifactContent,
   fetchPRArtifactDocument,
@@ -197,32 +201,28 @@ import {
   resolvePRFullStackBaseRef,
   runPRFullStackDiff,
   runPRLayerLocalDiff,
-  type PRDiffScope,
 } from "../generated/pr-stack.ts";
+import type { PRDiffScope } from "../generated/pr-stack.ts";
 import {
   getDisplayRepo,
   getMRLabel,
   getMRNumberLabel,
   getPRNumber,
   isSameProject,
-  type PRMetadata,
-  type PRListItem,
-  type PRRef,
-  type PRReviewFileComment,
   prRefFromMetadata,
 } from "../generated/pr-types.ts";
+import type {
+  PRMetadata,
+  PRListItem,
+  PRRef,
+  PRReviewFileComment,
+} from "../generated/pr-types.ts";
 import {
-  type DiffType,
-  type GitContext,
-  type RemoteDefaultInfo,
-  type SinceBaseSections,
   detectRemoteDefaultInfo,
   nextRemoteBaseCheckInterval,
   REMOTE_BASE_CHECK_INTERVAL_MS,
   getFileContentsForDiff as getFileContentsForDiffCore,
   getFileBytesForDiff as getFileBytesForDiffCore,
-  type DiffSide,
-  type FileBytesRead,
   getSinceBaseSections,
   isBinaryPatchFile,
   commitFamilyId,
@@ -235,6 +235,14 @@ import {
   resolveBaseBranch,
   validateFilePath,
 } from "../generated/review-core.ts";
+import type {
+  DiffType,
+  GitContext,
+  RemoteDefaultInfo,
+  SinceBaseSections,
+  DiffSide,
+  FileBytesRead,
+} from "../generated/review-core.ts";
 import {
   REVIEW_IMAGE_ENDPOINT,
   REVIEW_IMAGE_READ_CONCURRENCY,
@@ -246,10 +254,8 @@ import {
   REVIEW_MARKDOWN_IMAGE_ENDPOINT,
   handleReviewMarkdownImageRequest,
 } from "../generated/review-markdown-image.ts";
-import {
-  BUILTIN_DEFAULT_PROFILE,
-  type ReviewProfilesResponse,
-} from "../generated/review-profiles.ts";
+import { BUILTIN_DEFAULT_PROFILE } from "../generated/review-profiles.ts";
+import type { ReviewProfilesResponse } from "../generated/review-profiles.ts";
 import {
   captureReviewProgress,
   handleReviewProgress,
@@ -260,9 +266,9 @@ import {
   listAllSkills,
   enableReviewSkill,
 } from "../generated/review-skill-loader.ts";
-import {
+import type {
   WorkspaceReviewSession,
-  type WorkspaceDiffType,
+  WorkspaceDiffType,
 } from "../generated/review-workspace.ts";
 import type {
   SemanticDiffAvailability,
@@ -281,10 +287,8 @@ import {
   createTourSession,
   TOUR_EMPTY_OUTPUT_ERROR,
 } from "../generated/tour-review.ts";
-import {
-  resolvePoolCwd,
-  type WorktreePool,
-} from "../generated/worktree-pool.ts";
+import { resolvePoolCwd } from "../generated/worktree-pool.ts";
+import type { WorktreePool } from "../generated/worktree-pool.ts";
 import {
   createAgentJobHandler,
   whichCmd as commandExists,
@@ -369,10 +373,12 @@ const piCodeNavRuntime: CodeNavRuntime = {
       }
       const stdoutChunks: Buffer[] = [];
       const stderrChunks: Buffer[] = [];
-      proc.stdout!.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-      proc.stderr!.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+      proc.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
+      proc.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
       proc.on("close", (code: number | null, signal: NodeJS.Signals | null) => {
-        if (timer) clearTimeout(timer);
+        if (timer) {
+          clearTimeout(timer);
+        }
         resolve({
           stdout: Buffer.concat(stdoutChunks).toString("utf-8"),
           stderr: Buffer.concat(stderrChunks).toString("utf-8"),
@@ -381,7 +387,9 @@ const piCodeNavRuntime: CodeNavRuntime = {
         });
       });
       proc.on("error", () => {
-        if (timer) clearTimeout(timer);
+        if (timer) {
+          clearTimeout(timer);
+        }
         resolve({ stdout: "", stderr: "command not found", exitCode: 127 });
       });
     });
@@ -408,8 +416,12 @@ const piCodeNavRuntime: CodeNavRuntime = {
 
 /** Detect if running inside WSL (Windows Subsystem for Linux) */
 function detectWSL(): boolean {
-  if (process.platform !== "linux") return false;
-  if (os.release().toLowerCase().includes("microsoft")) return true;
+  if (process.platform !== "linux") {
+    return false;
+  }
+  if (os.release().toLowerCase().includes("microsoft")) {
+    return true;
+  }
   try {
     if (existsSync("/proc/version")) {
       const content = readFileSync("/proc/version", "utf-8").toLowerCase();
@@ -553,7 +565,7 @@ export async function startReviewServer(options: {
   let draftKey = contentHash(options.rawPatch);
   let prMeta = options.prMetadata;
   const isPRMode = !!prMeta;
-  const workspace = options.workspace;
+  const { workspace } = options;
   const isWorkspaceMode = !!workspace;
   const hasLocalAccess = !!options.gitContext;
   const sessionVcsType = options.gitContext?.vcsType;
@@ -695,7 +707,7 @@ export async function startReviewServer(options: {
     "main";
   let currentBase = options.initialBase || detectedCompareTarget();
   const isGitButlerCommittedView = (
-    diffType: string = currentDiffType as string
+    diffType: string = currentDiffType
   ): boolean =>
     diffType.startsWith("gitbutler:stack:") ||
     diffType.startsWith("gitbutler:branch:");
@@ -756,7 +768,9 @@ export async function startReviewServer(options: {
     );
   const computeDiffFingerprint = async (): Promise<string | null> => {
     try {
-      if (workspace) return await workspace.getFingerprint();
+      if (workspace) {
+        return await workspace.getFingerprint();
+      }
       if (isPRMode) {
         if (currentPRDiffScope === "layer") {
           // Platform-computed diff — immutable locally. The :incomplete
@@ -773,14 +787,18 @@ export async function startReviewServer(options: {
           (options.worktreePool && prMeta
             ? options.worktreePool.resolve(prMeta.url)
             : undefined) ?? options.agentCwd;
-        if (!prMeta) return null;
+        if (!prMeta) {
+          return null;
+        }
         return await getPRFullStackFingerprint(
           reviewRuntime,
           prMeta,
           fullStackCwd
         );
       }
-      if (!hasLocalAccess) return null;
+      if (!hasLocalAccess) {
+        return null;
+      }
       return await getVcsDiffFingerprint(
         currentDiffType as DiffType,
         currentBase,
@@ -804,16 +822,17 @@ export async function startReviewServer(options: {
   // next capability advert resolves available without a server restart.
   const callFlowInstall = new CallFlowInstallCoordinator({
     onSettled: (ok) => {
-      if (ok) callFlowService.invalidateRuntimeState();
+      if (ok) {
+        callFlowService.invalidateRuntimeState();
+      }
     },
   });
   // PLANNOTATOR_REVIEW_PROGRESS / config.reviewProgress: when off, no snapshot
   // exists, so the endpoint answers `available: false` without touching disk and
   // the client keeps viewed marks in the draft, as for unsupported modes.
   const captureProgress = () =>
-    !resolveReviewProgress(loadConfig())
-      ? Promise.resolve(null)
-      : captureReviewProgress(
+    resolveReviewProgress(loadConfig())
+      ? captureReviewProgress(
           {
             patch: currentPatch,
             fileIdentities: currentFileIdentities,
@@ -828,7 +847,8 @@ export async function startReviewServer(options: {
             workspaceRoot: workspace?.root,
           },
           reviewRuntime.runGit
-        );
+        )
+      : Promise.resolve(null);
   // Captured once at startup: either by the initial fingerprint capture below
   // or, when the caller already supplied a fingerprint, right after it.
   let progressSnapshot: ReturnType<typeof captureProgress> =
@@ -857,8 +877,11 @@ export async function startReviewServer(options: {
       }
     });
   };
-  if (currentFingerprint === null) captureDiffFingerprint();
-  else progressSnapshot = captureProgress();
+  if (currentFingerprint === null) {
+    captureDiffFingerprint();
+  } else {
+    progressSnapshot = captureProgress();
+  }
 
   // --- Base staleness vs the remote (mirrors Bun review.ts) -----------------
   // `origin/<default>` is GitHub's state as of the last fetch. The startup
@@ -893,7 +916,7 @@ export async function startReviewServer(options: {
   // about the base being behind the remote; the banner must not show under
   // uncommitted/staged/etc.
   const baseRelevantDiffType = (
-    diffType: string = currentDiffType as string
+    diffType: string = currentDiffType
   ): boolean => {
     const t = parseWorktreeDiffType(diffType)?.subType ?? diffType;
     return t === "since-base" || t === "branch" || t === "merge-base";
@@ -903,7 +926,7 @@ export async function startReviewServer(options: {
   // let switch handlers evaluate a staged snapshot before committing it.
   async function computeBaseBehindRemote(
     base: string = currentBase,
-    diffType: string = currentDiffType as string,
+    diffType: string = currentDiffType,
     explicitlyChosen = baseExplicitlyChosen
   ): Promise<boolean> {
     // Capture once: a concurrent refreshRemoteBaseInfo can null
@@ -957,7 +980,9 @@ export async function startReviewServer(options: {
   }
 
   async function refreshRemoteBaseInfo(): Promise<void> {
-    if (!remoteBaseCheckApplies()) return;
+    if (!remoteBaseCheckApplies()) {
+      return;
+    }
     lastRemoteBaseCheck = Date.now();
     remoteDefaultInfo = await detectRemoteDefaultInfo(
       reviewRuntime,
@@ -974,8 +999,12 @@ export async function startReviewServer(options: {
   }
 
   function maybeRefreshRemoteBaseInfo(): void {
-    if (!remoteBaseCheckApplies()) return;
-    if (Date.now() - lastRemoteBaseCheck < remoteBaseCheckIntervalMs) return;
+    if (!remoteBaseCheckApplies()) {
+      return;
+    }
+    if (Date.now() - lastRemoteBaseCheck < remoteBaseCheckIntervalMs) {
+      return;
+    }
     lastRemoteBaseCheck = Date.now();
     void refreshRemoteBaseInfo().catch(() => {});
   }
@@ -985,10 +1014,10 @@ export async function startReviewServer(options: {
   const commitAvatars = createCommitAvatarResolver(prCommandRuntime);
 
   // --- Since-base sections sidecar (mirrors Bun review.ts) ------------------
-  function isSinceBaseActive(
-    diffType: string = currentDiffType as string
-  ): boolean {
-    if (isPRMode || workspace || !options.gitContext) return false;
+  function isSinceBaseActive(diffType: string = currentDiffType): boolean {
+    if (isPRMode || workspace || !options.gitContext) {
+      return false;
+    }
     const effective = parseWorktreeDiffType(diffType)?.subType ?? diffType;
     return effective === "since-base";
   }
@@ -998,18 +1027,24 @@ export async function startReviewServer(options: {
   // the session cache. diffType parameterized for the same pin-before-await
   // discipline as buildSectionsSidecar.
   async function buildCommitInfoSidecar(
-    diffType: string = currentDiffType as string
+    diffType: string = currentDiffType
   ): Promise<CommitDiffInfo | undefined> {
-    if (isPRMode || workspace || !options.gitContext) return undefined;
+    if (isPRMode || workspace || !options.gitContext) {
+      return undefined;
+    }
     const effective = parseWorktreeDiffType(diffType)?.subType ?? diffType;
-    const sha = parseCommitDiffType(effective as string)?.sha;
-    const jjCommitId = parseJjCommitDiffType(effective as string)?.commitId;
-    if (!sha && !jjCommitId) return undefined;
-    const cwd = resolveVcsCwd(diffType as DiffType, options.gitContext.cwd);
+    const sha = parseCommitDiffType(effective)?.sha;
+    const jjCommitId = parseJjCommitDiffType(effective)?.commitId;
+    if (!sha && !jjCommitId) {
+      return undefined;
+    }
+    const cwd = resolveVcsCwd(diffType, options.gitContext.cwd);
     const info = jjCommitId
       ? await getJjCommitDiffInfo(jjRuntime, jjCommitId, cwd)
       : await getCommitDiffInfo(reviewRuntime, sha!, cwd);
-    if (!info) return undefined;
+    if (!info) {
+      return undefined;
+    }
     const avatars = await commitAvatars.resolve(cwd, [info.authorEmail]);
     const avatarUrl = avatars.get(info.authorEmail);
     return avatarUrl ? { ...info, avatarUrl } : info;
@@ -1020,10 +1055,12 @@ export async function startReviewServer(options: {
   // the startup base upgrade and concurrent diff-type switches.
   async function buildSectionsSidecar(
     base: string = currentBase,
-    diffType: string = currentDiffType as string
+    diffType: string = currentDiffType
   ): Promise<SinceBaseSections | undefined> {
-    if (!isSinceBaseActive(diffType)) return undefined;
-    const cwd = resolveVcsCwd(diffType as DiffType, options.gitContext?.cwd);
+    if (!isSinceBaseActive(diffType)) {
+      return undefined;
+    }
+    const cwd = resolveVcsCwd(diffType, options.gitContext?.cwd);
     return (await getSinceBaseSections(reviewRuntime, base, cwd)) ?? undefined;
   }
 
@@ -1042,7 +1079,7 @@ export async function startReviewServer(options: {
   // buildSectionsSidecar.
   async function buildGeneratedFilesSidecar(
     patch: string = currentPatch,
-    diffType: string = currentDiffType as string
+    diffType: string = currentDiffType
   ): Promise<string[] | undefined> {
     const paths = listPatchFiles(patch).map((f) => f.path);
     const plainLocalGit =
@@ -1053,7 +1090,7 @@ export async function startReviewServer(options: {
     const generated = plainLocalGit
       ? await detectGeneratedFiles(
           reviewRuntime,
-          resolveVcsCwd(diffType as DiffType, options.gitContext!.cwd),
+          resolveVcsCwd(diffType, options.gitContext!.cwd),
           paths
         )
       : detectGeneratedFilesByName(paths);
@@ -1141,25 +1178,36 @@ export async function startReviewServer(options: {
    * the working tree the active diff reads. A static patch has none here.
    */
   function activeReviewTarget(): string | undefined {
-    if (isPRMode) return prMeta?.url;
-    if (isStaticPatchMode) return undefined;
-    if (workspace) return workspace.root;
+    if (isPRMode) {
+      return prMeta?.url;
+    }
+    if (isStaticPatchMode) {
+      return undefined;
+    }
+    if (workspace) {
+      return workspace.root;
+    }
     return (
-      resolveVcsCwd(currentDiffType as DiffType, options.gitContext?.cwd) ??
+      resolveVcsCwd(currentDiffType, options.gitContext?.cwd) ??
       options.gitContext?.cwd ??
       undefined
     );
   }
   function resolveAgentCwd(): string {
-    if (workspace) return workspace.root;
+    if (workspace) {
+      return workspace.root;
+    }
     if (options.worktreePool && prMeta) {
       const poolPath = options.worktreePool.resolve(prMeta.url);
-      if (poolPath) return poolPath;
+      if (poolPath) {
+        return poolPath;
+      }
     }
-    if (options.agentCwd) return options.agentCwd;
+    if (options.agentCwd) {
+      return options.agentCwd;
+    }
     return (
-      resolveVcsCwd(currentDiffType as DiffType, options.gitContext?.cwd) ??
-      process.cwd()
+      resolveVcsCwd(currentDiffType, options.gitContext?.cwd) ?? process.cwd()
     );
   }
   // The current PR's local checkout if one is usable, else null. Mirrors the
@@ -1171,8 +1219,12 @@ export async function startReviewServer(options: {
     const pool = options.worktreePool;
     if (pool && prMeta) {
       const r = resolvePoolCwd(pool, prMeta.url);
-      if (r.kind === "ready") return r.path;
-      if (r.kind === "pending") return null; // warming up — don't fall back
+      if (r.kind === "ready") {
+        return r.path;
+      }
+      if (r.kind === "pending") {
+        return null;
+      } // warming up — don't fall back
     }
     return options.agentCwd && existsSync(options.agentCwd)
       ? options.agentCwd
@@ -1193,18 +1245,24 @@ export async function startReviewServer(options: {
   // uses. Returns [] until ready so resolveOpenInTarget rejects (the button is
   // gated off then anyway); non-PR resolves to the working tree as usual.
   function resolveOpenInRoot(): string | string[] {
-    if (workspace) return workspace.root;
-    if (options.worktreePool && prMeta) return resolvePRLocalCwd() ?? [];
+    if (workspace) {
+      return workspace.root;
+    }
+    if (options.worktreePool && prMeta) {
+      return resolvePRLocalCwd() ?? [];
+    }
     return (
       options.agentCwd ??
-      resolveVcsCwd(currentDiffType as DiffType, options.gitContext?.cwd) ??
+      resolveVcsCwd(currentDiffType, options.gitContext?.cwd) ??
       process.cwd()
     );
   }
   function getWorkspacePromptContext():
     | WorkspaceReviewPromptContext
     | undefined {
-    if (!workspace) return undefined;
+    if (!workspace) {
+      return undefined;
+    }
     return workspace.getPromptContext();
   }
 
@@ -1265,10 +1323,15 @@ export async function startReviewServer(options: {
       changedFiles: countChangedFiles(currentPatch),
       patchBytes: currentPatch.length,
     };
-    if (sessionVcsType) target.vcsType = sessionVcsType;
-    else if (workspace) target.vcsType = "workspace";
+    if (sessionVcsType) {
+      target.vcsType = sessionVcsType;
+    } else if (workspace) {
+      target.vcsType = "workspace";
+    }
     const cwd = options.gitContext?.cwd ?? options.agentCwd;
-    if (cwd) target.cwd = cwd;
+    if (cwd) {
+      target.cwd = cwd;
+    }
     if (prMeta) {
       target.pr = {
         provider: prMeta.platform,
@@ -1288,7 +1351,9 @@ export async function startReviewServer(options: {
     annotations: unknown,
     decision: FeedbackDecision
   ): boolean => {
-    if (!resolveFeedbackHistory(loadConfig())) return true;
+    if (!resolveFeedbackHistory(loadConfig())) {
+      return true;
+    }
     const feedbackText = typeof feedback === "string" ? feedback : "";
     const annotationList = Array.isArray(annotations) ? annotations : [];
     const hasContent =
@@ -1310,7 +1375,9 @@ export async function startReviewServer(options: {
     base: string = currentBase,
     diffType: DiffType = currentDiffType as DiffType
   ): string | undefined {
-    if (!aiEnabled) return undefined;
+    if (!aiEnabled) {
+      return undefined;
+    }
     const workspacePrompt = getWorkspacePromptContext();
     if (workspacePrompt) {
       return buildAgentReviewUserMessageForTarget(
@@ -1350,10 +1417,7 @@ export async function startReviewServer(options: {
       isPRMode || isWorkspaceMode
         ? undefined
         : options.gitContext
-          ? (resolveVcsCwd(
-              currentDiffType as DiffType,
-              options.gitContext.cwd
-            ) ??
+          ? (resolveVcsCwd(currentDiffType, options.gitContext.cwd) ??
             options.gitContext.cwd ??
             process.cwd())
           : undefined,
@@ -1384,7 +1448,7 @@ export async function startReviewServer(options: {
     jobId: string
   ): Promise<GuideSnapshot | null> {
     if (jobId.startsWith(SAVED_GUIDE_ID_PREFIX)) {
-      return guideStore.getSavedGuideSnapshot(
+      return await guideStore.getSavedGuideSnapshot(
         jobId.slice(SAVED_GUIDE_ID_PREFIX.length)
       );
     }
@@ -1405,22 +1469,32 @@ export async function startReviewServer(options: {
         },
       });
     }
-    return guideStore.getJobGuideSnapshot(jobId);
+    return await guideStore.getJobGuideSnapshot(jobId);
   }
   const semanticDiffScratchCwd = getSemanticDiffScratchCwd();
   function resolveSemanticDiffCwd(
     diffType: DiffType = currentDiffType as DiffType
   ): string {
-    if (workspace) return workspace.root;
+    if (workspace) {
+      return workspace.root;
+    }
     if (options.worktreePool && prMeta) {
       const poolPath = options.worktreePool.resolve(prMeta.url);
-      if (poolPath) return poolPath;
+      if (poolPath) {
+        return poolPath;
+      }
     }
-    if (options.agentCwd) return options.agentCwd;
+    if (options.agentCwd) {
+      return options.agentCwd;
+    }
     if (options.gitContext) {
       const vcsCwd = resolveVcsCwd(diffType, options.gitContext.cwd);
-      if (vcsCwd) return vcsCwd;
-      if (options.gitContext.cwd) return options.gitContext.cwd;
+      if (vcsCwd) {
+        return vcsCwd;
+      }
+      if (options.gitContext.cwd) {
+        return options.gitContext.cwd;
+      }
     }
     return semanticDiffScratchCwd;
   }
@@ -1446,7 +1520,9 @@ export async function startReviewServer(options: {
     cwd: string
   ): Promise<SemanticDiffAvailability> {
     const cached = semanticDiffAvailabilityCache.get(cwd);
-    if (cached) return cached;
+    if (cached) {
+      return cached;
+    }
 
     const next: Promise<SemanticDiffAvailability> = getSemanticDiffAvailability(
       createSemanticDiffRuntime(cwd)
@@ -1463,8 +1539,12 @@ export async function startReviewServer(options: {
     diffType: DiffType = currentDiffType as DiffType,
     enabled = semanticDiffEnabled()
   ) {
-    if (!enabled) return { available: false, enabled: false };
-    if (isGitButlerCommittedView(diffType)) return { available: false };
+    if (!enabled) {
+      return { available: false, enabled: false };
+    }
+    if (isGitButlerCommittedView(diffType)) {
+      return { available: false };
+    }
     const availability = await getSemanticDiffAvailabilityForCwd(
       resolveSemanticDiffCwd(diffType)
     );
@@ -1501,7 +1581,9 @@ export async function startReviewServer(options: {
       fileExts,
     });
     const cached = semanticDiffCache.get(cacheKey, currentPatch);
-    if (cached) return cached;
+    if (cached) {
+      return cached;
+    }
 
     const result = await runSemanticDiff(
       { rawPatch: currentPatch, cwd, fileExts },
@@ -1591,12 +1673,13 @@ export async function startReviewServer(options: {
           prMeta.defaultBranch,
           analysisCwd
         );
-        if (!baseRef)
+        if (!baseRef) {
           return {
             status: "unavailable",
             reason: "base-unavailable",
             message: "The full-stack base commit is unavailable locally.",
           };
+        }
         analysisDiffType = "merge-base";
         analysisBase = baseRef;
       } else {
@@ -1607,17 +1690,18 @@ export async function startReviewServer(options: {
       }
     } else {
       analysisCwd =
-        resolveVcsCwd(currentDiffType as DiffType, options.gitContext?.cwd) ??
+        resolveVcsCwd(currentDiffType, options.gitContext?.cwd) ??
         options.gitContext?.cwd ??
         options.agentCwd ??
         process.cwd();
     }
-    if (!analysisCwd)
+    if (!analysisCwd) {
       return {
         status: "unavailable",
         reason: "checkout-unavailable",
         message: "Call flow requires a local Git checkout.",
       };
+    }
 
     const baseline = pendingFingerprintCapture
       ? await pendingFingerprintCapture
@@ -1635,7 +1719,7 @@ export async function startReviewServer(options: {
       };
     }
     const analysisVcsType = isPRMode ? "git" : (sessionVcsType ?? "git");
-    return callFlowService.analyze({
+    return await callFlowService.analyze({
       snapshotId: requestedSnapshot,
       rawPatch: currentPatch,
       snapshot: {
@@ -1707,7 +1791,7 @@ export async function startReviewServer(options: {
       // for the rationale — keeps downstream "Copy All" honest across
       // subsequent context switches).
       const worktreeParts = String(launchDiffType).startsWith("worktree:")
-        ? parseWorktreeDiffType(launchDiffType as DiffType)
+        ? parseWorktreeDiffType(launchDiffType)
         : null;
       const launchPrUrl = launchPrMeta?.url;
       const launchDiffScope = isPRMode ? launchScope : undefined;
@@ -1728,7 +1812,7 @@ export async function startReviewServer(options: {
           : launchPrMeta
             ? undefined
             : {
-                mode: (worktreeParts?.subType ?? launchDiffType) as string,
+                mode: worktreeParts?.subType ?? launchDiffType,
                 base: launchBase,
                 worktreePath: worktreeParts?.path ?? null,
                 ...(String(launchDiffType).startsWith("gitbutler:") && {
@@ -1812,13 +1896,15 @@ export async function startReviewServer(options: {
                   .map((line) => {
                     const [a, d, ...rest] = line.split("\t");
                     const raw = rest.join("\t");
-                    if (!raw) return null;
+                    if (!raw) {
+                      return null;
+                    }
                     // numstat rename forms: "src/{old => new}/f" or "old => new"
                     // — refs use post-image paths, matching what the agent sees.
-                    const brace = raw.match(/^(.*)\{.* => (.*)\}(.*)$/);
+                    const brace = /^(.*)\{.* => (.*)\}(.*)$/.exec(raw);
                     const path = brace
-                      ? `${brace[1]}${brace[2]}${brace[3]}`.replace(
-                          /\/\//g,
+                      ? `${brace[1]}${brace[2]}${brace[3]}`.replaceAll(
+                          "//",
                           "/"
                         )
                       : raw.includes(" => ")
@@ -1840,7 +1926,9 @@ export async function startReviewServer(options: {
                       deletions: number;
                     } => f !== null
                   );
-                if (recomputed.length > 0) changedFiles = recomputed;
+                if (recomputed.length > 0) {
+                  changedFiles = recomputed;
+                }
               }
             } catch {
               // keep the partial-patch list
@@ -2163,7 +2251,9 @@ export async function startReviewServer(options: {
         transformed: readonly T[],
         logTag: string
       ) => {
-        if (transformed.length === 0) return undefined;
+        if (transformed.length === 0) {
+          return;
+        }
         const annotations = transformed.map((a) => ({
           ...a,
           ...jobPrContext,
@@ -2172,8 +2262,9 @@ export async function startReviewServer(options: {
           ...(profileLabel && { reviewProfileLabel: profileLabel }),
         }));
         const result = externalAnnotations.addAnnotations({ annotations });
-        if ("error" in result)
+        if ("error" in result) {
           console.error(`[${logTag}] addAnnotations error:`, result.error);
+        }
         return result;
       };
 
@@ -2236,13 +2327,14 @@ export async function startReviewServer(options: {
             : undefined
         );
         const counts = { important: 0, nit: 0, pre_existing: 0 };
-        for (const a of transformed) counts[a.severity]++;
+        for (const a of transformed) {
+          counts[a.severity]++;
+        }
         const total = counts.important + counts.nit + counts.pre_existing;
         job.summary = {
           correctness: counts.important === 0 ? "Correct" : "Issues Found",
           explanation: `${counts.important} important, ${counts.nit} nit, ${counts.pre_existing} pre-existing`,
-          confidence:
-            total === 0 ? 1.0 : Math.max(0, 1.0 - counts.important * 0.2),
+          confidence: total === 0 ? 1 : Math.max(0, 1 - counts.important * 0.2),
         };
 
         ingest(transformed, "claude-review");
@@ -2357,13 +2449,14 @@ export async function startReviewServer(options: {
           // launch-time context snapshot labels the envelope — never the
           // live session state, which may have PR/diff-switched mid-run.
           const validated = guide.getGuide(job.id);
-          if (validated)
+          if (validated) {
             await guideStore.saveForJob(
               guideSaveJob(job),
               validated,
               job.guideContext,
               meta.launchReview
             );
+          }
         } else {
           // Same fail-closed precedent as Tour: an exit-0 job with empty,
           // malformed, or fully-invalidated output must not look like a
@@ -2423,8 +2516,9 @@ export async function startReviewServer(options: {
     maxBytes: number,
     signal?: AbortSignal
   ): Promise<FileBytesRead> => {
-    if (workspace)
-      return workspace.getFileBytes(filePath, oldPath, side, maxBytes);
+    if (workspace) {
+      return await workspace.getFileBytes(filePath, oldPath, side, maxBytes);
+    }
     const prCwd =
       options.worktreePool && prMeta
         ? options.worktreePool.resolve(prMeta.url)
@@ -2440,8 +2534,10 @@ export async function startReviewServer(options: {
         prMeta.defaultBranch,
         prCwd
       );
-      if (!baseRef) return { kind: "missing" };
-      return getFileBytesForDiffCore(
+      if (!baseRef) {
+        return { kind: "missing" };
+      }
+      return await getFileBytesForDiffCore(
         reviewRuntime,
         "merge-base",
         baseRef,
@@ -2453,7 +2549,7 @@ export async function startReviewServer(options: {
       );
     }
     if (hasLocalAccess && !isPRMode) {
-      return getVcsFileBytesForDiff(
+      return await getVcsFileBytesForDiff(
         currentDiffType as DiffType,
         currentBase,
         filePath,
@@ -2465,7 +2561,7 @@ export async function startReviewServer(options: {
     }
     if (isPRMode && prMeta && prRef) {
       const ref = prRef;
-      return readPRImageSide({
+      return await readPRImageSide({
         gitRuntime: reviewRuntime,
         poolCwd: prCwd,
         oldSha: prMeta.mergeBaseSha ?? prMeta.baseSha,
@@ -2535,8 +2631,9 @@ export async function startReviewServer(options: {
     };
   });
 
-  const reviewAlreadyDecided = (res: import("node:http").ServerResponse) =>
+  const reviewAlreadyDecided = (res: import("node:http").ServerResponse) => {
     json(res, { error: "This review session has already been decided." }, 409);
+  };
 
   // Host-only session control: mirrors packages/server/review.ts. Closing is
   // the reviewer's Close, marked closedBy "agent", WITHOUT settling the draft
@@ -2554,7 +2651,9 @@ export async function startReviewServer(options: {
       decided: reviewDecided,
     }),
     close: () => {
-      if (reviewDecided) return { closed: false, reason: "decided" };
+      if (reviewDecided) {
+        return { closed: false, reason: "decided" };
+      }
       const unsentAnnotations = unsentReviewComments();
       resolveDecision({
         approved: false,
@@ -2582,7 +2681,9 @@ export async function startReviewServer(options: {
   const requestHostGuard = createRequestHostGuard();
   const server = createServer(async (req, res) => {
     // Host allowlist first, before any route (request-host-guard.ts).
-    if (requestHostGuard.refuse(req, res)) return;
+    if (requestHostGuard.refuse(req, res)) {
+      return;
+    }
     const url = requestUrl(req);
 
     // Durable checkpoints belong to detached Bun reviews; never imply Pi saved one.
@@ -2607,11 +2708,12 @@ export async function startReviewServer(options: {
         getServerPort: () => boundPort,
         control: hostControl,
       })
-    )
+    ) {
       return;
+    }
 
     // API: Get tour result
-    if (url.pathname.match(/^\/api\/tour\/[^/]+$/) && req.method === "GET") {
+    if (/^\/api\/tour\/[^/]+$/.test(url.pathname) && req.method === "GET") {
       const jobId = url.pathname.slice("/api/tour/".length);
       const result = tour.getTour(jobId);
       if (!result) {
@@ -2623,15 +2725,16 @@ export async function startReviewServer(options: {
     }
 
     // API: Save tour checklist state
-    const checklistMatch = url.pathname.match(
-      /^\/api\/tour\/([^/]+)\/checklist$/
+    const checklistMatch = /^\/api\/tour\/([^/]+)\/checklist$/.exec(
+      url.pathname
     );
     if (checklistMatch && req.method === "PUT") {
       const jobId = checklistMatch[1];
       try {
         const body = (await parseBody(req)) as { checked: boolean[] };
-        if (Array.isArray(body.checked))
+        if (Array.isArray(body.checked)) {
           tour.saveChecklist(jobId, body.checked);
+        }
         json(res, { ok: true });
       } catch {
         json(res, { error: "Invalid JSON" }, 400);
@@ -2641,7 +2744,7 @@ export async function startReviewServer(options: {
 
     // API: Get guide result — live job ids, or `saved:{id}` for a
     // persisted guide loaded from the on-disk store (#1112).
-    if (url.pathname.match(/^\/api\/guide\/[^/]+$/) && req.method === "GET") {
+    if (/^\/api\/guide\/[^/]+$/.test(url.pathname) && req.method === "GET") {
       const jobId = decodeURIComponent(
         url.pathname.slice("/api/guide/".length)
       );
@@ -2669,8 +2772,8 @@ export async function startReviewServer(options: {
     }
 
     // Focused guide repair mirrors the Bun endpoint, retaining the same nonce and revision guards.
-    const guideBlocksMatch = url.pathname.match(
-      /^\/api\/guide\/([^/]+)\/(coverage|blocks)$/
+    const guideBlocksMatch = /^\/api\/guide\/([^/]+)\/(coverage|blocks)$/.exec(
+      url.pathname
     );
     if (guideBlocksMatch) {
       const jobId = decodeURIComponent(guideBlocksMatch[1]);
@@ -2724,8 +2827,9 @@ export async function startReviewServer(options: {
           return;
         }
         body = JSON.parse(raw);
-        if (!body || typeof body !== "object" || Array.isArray(body))
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
           throw new Error();
+        }
       } catch {
         json(res, { error: "Invalid JSON" }, 400);
         return;
@@ -2776,8 +2880,8 @@ export async function startReviewServer(options: {
 
     // API: Save guide reviewed state. Live job ids also write through to
     // the job's autosaved file; `saved:{id}` ids persist directly.
-    const reviewedMatch = url.pathname.match(
-      /^\/api\/guide\/([^/]+)\/reviewed$/
+    const reviewedMatch = /^\/api\/guide\/([^/]+)\/reviewed$/.exec(
+      url.pathname
     );
     if (reviewedMatch && req.method === "PUT") {
       const jobId = decodeURIComponent(reviewedMatch[1]);
@@ -2814,9 +2918,8 @@ export async function startReviewServer(options: {
     }
 
     // API: Portable export of a guide (decision record D1/D9). Mirrors packages/server/review.ts.
-    const guideExportMatch = url.pathname.match(
-      /^\/api\/guide\/([^/]+)\/(export|export-info)$/
-    );
+    const guideExportMatch =
+      /^\/api\/guide\/([^/]+)\/(export|export-info)$/.exec(url.pathname);
     if (guideExportMatch && req.method === "GET") {
       const jobId = decodeURIComponent(guideExportMatch[1]);
       // Unlike Bun.serve, node:http does not turn a thrown error into a
@@ -2847,7 +2950,7 @@ export async function startReviewServer(options: {
       const filename = guideExportFilename(snapshot.guide.title);
       if (guideExportMatch[2] === "export-info") {
         json(res, {
-          bytes: Buffer.byteLength(html, "utf8"),
+          bytes: Buffer.byteLength(html, "utf-8"),
           filename,
           languages: detectGuideLanguages(snapshot.review.rawPatch),
         });
@@ -2867,8 +2970,8 @@ export async function startReviewServer(options: {
     // `public`) and records the link on the saved envelope; DELETE removes
     // it with the stored token; share-info reports enabled/serviceUrl and
     // any existing link. Mutating verbs carry the cross-origin guard.
-    const guideShareMatch = url.pathname.match(
-      /^\/api\/guide\/([^/]+)\/(share|share-info)$/
+    const guideShareMatch = /^\/api\/guide\/([^/]+)\/(share|share-info)$/.exec(
+      url.pathname
     );
     if (
       guideShareMatch &&
@@ -2919,9 +3022,10 @@ export async function startReviewServer(options: {
         try {
           const raw = await readBody(req);
           const parsed: unknown = raw.trim() === "" ? {} : JSON.parse(raw);
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
             throw new Error("not an object");
-          body = parsed as { public?: unknown; ttlSeconds?: unknown };
+          }
+          body = parsed;
         } catch {
           json(res, { error: "Invalid JSON" }, 400);
           return;
@@ -2972,9 +3076,9 @@ export async function startReviewServer(options: {
           const shared = await shareGuide(snapshot, {
             serviceUrl,
             mode: body.public === true ? "plain" : "encrypted",
-            ...(body.ttlSeconds !== undefined
-              ? { ttlSeconds: body.ttlSeconds }
-              : {}),
+            ...(body.ttlSeconds === undefined
+              ? {}
+              : { ttlSeconds: body.ttlSeconds }),
             viewer: GUIDE_VIEWER_MANIFEST,
           });
           // `recorded` tells the client whether this Plannotator can
@@ -2991,16 +3095,18 @@ export async function startReviewServer(options: {
               })
             : false;
           json(res, { ...shared, recorded });
-        } catch (e) {
+        } catch (error) {
           // node:http does not convert a throw into a 500 the way Bun.serve
           // does; an unguarded throw would take the extension host down.
           json(
             res,
             {
               error:
-                e instanceof GuideShareError ? e.message : "internal error",
+                error instanceof GuideShareError
+                  ? error.message
+                  : "internal error",
             },
-            e instanceof GuideShareError ? 502 : 500
+            error instanceof GuideShareError ? 502 : 500
           );
         }
         return;
@@ -3020,17 +3126,19 @@ export async function startReviewServer(options: {
         await unshareGuide(record.id, record.deleteToken, {
           serviceUrl: record.serviceUrl,
         });
-      } catch (e) {
+      } catch (error) {
         // Already gone on the host (expired or removed elsewhere): the
         // link is dead either way, so forget it here too.
-        if (!(e instanceof GuideShareError && e.status === 404)) {
+        if (!(error instanceof GuideShareError && error.status === 404)) {
           json(
             res,
             {
               error:
-                e instanceof GuideShareError ? e.message : "internal error",
+                error instanceof GuideShareError
+                  ? error.message
+                  : "internal error",
             },
-            e instanceof GuideShareError ? 502 : 500
+            error instanceof GuideShareError ? 502 : 500
           );
           return;
         }
@@ -3049,9 +3157,7 @@ export async function startReviewServer(options: {
 
     // API: Delete a saved guide (#1112). Its share link goes with it, best
     // effort: the envelope is the only copy of the delete token.
-    const savedGuideDeleteMatch = url.pathname.match(
-      /^\/api\/guides\/([^/]+)$/
-    );
+    const savedGuideDeleteMatch = /^\/api\/guides\/([^/]+)$/.exec(url.pathname);
     if (savedGuideDeleteMatch && req.method === "DELETE") {
       const savedId = decodeURIComponent(savedGuideDeleteMatch[1]);
       await unshareBeforeDelete(
@@ -3068,8 +3174,8 @@ export async function startReviewServer(options: {
     }
 
     // API: Get a failed guide job's captured raw output for manual repair
-    const guideOutputMatch = url.pathname.match(
-      /^\/api\/guide\/([^/]+)\/output$/
+    const guideOutputMatch = /^\/api\/guide\/([^/]+)\/output$/.exec(
+      url.pathname
     );
     if (guideOutputMatch && req.method === "GET") {
       const jobId = guideOutputMatch[1];
@@ -3083,8 +3189,8 @@ export async function startReviewServer(options: {
     }
 
     // API: Manually submit corrected guide JSON for a failed job
-    const guideSubmitMatch = url.pathname.match(
-      /^\/api\/guide\/([^/]+)\/submit$/
+    const guideSubmitMatch = /^\/api\/guide\/([^/]+)\/submit$/.exec(
+      url.pathname
     );
     if (guideSubmitMatch && req.method === "POST") {
       const jobId = guideSubmitMatch[1];
@@ -3133,25 +3239,28 @@ export async function startReviewServer(options: {
         const { sections, files } = result;
         agentJobs.completeJobExternally(jobId, {
           correctness: "Guide Generated",
-          explanation: `${sections} section${sections !== 1 ? "s" : ""}, ${files} file${files !== 1 ? "s" : ""} placed (manually repaired)`,
+          explanation: `${sections} section${sections === 1 ? "" : "s"}, ${files} file${files === 1 ? "" : "s"} placed (manually repaired)`,
           confidence: 1,
         });
         // A manually repaired guide passed the same validateGuideOutput
         // gate as an automatic one — persist it too (#1112), labeled
         // with the job's own launch-time context snapshot.
         const repaired = guide.getGuide(jobId);
-        if (repaired)
+        if (repaired) {
           await guideStore.saveForJob(
             guideSaveJob(existingJob),
             repaired,
             existingJob.guideContext,
             guide.getLaunchReview(jobId) ?? undefined
           );
+        }
         json(res, { ok: true, sections, files });
       } catch {
         json(res, { error: "Invalid JSON" }, 400);
       } finally {
-        if (updating) pendingGuideUpdates.delete(jobId);
+        if (updating) {
+          pendingGuideUpdates.delete(jobId);
+        }
       }
       return;
     }
@@ -3174,14 +3283,11 @@ export async function startReviewServer(options: {
       const servedPRDiffScope = currentPRDiffScope;
       const servedSnapshotId = currentSnapshotId();
       const servedGitContext = clientGitContext;
-      const sections = await buildSectionsSidecar(
-        servedBase,
-        servedDiffType as string
-      );
-      const commitInfo = await buildCommitInfoSidecar(servedDiffType as string);
+      const sections = await buildSectionsSidecar(servedBase, servedDiffType);
+      const commitInfo = await buildCommitInfoSidecar(servedDiffType);
       const generatedFiles = await buildGeneratedFilesSidecar(
         servedPatch,
-        servedDiffType as string
+        servedDiffType
       );
       json(res, {
         rawPatch: servedPatch,
@@ -3399,8 +3505,10 @@ export async function startReviewServer(options: {
       } catch {
         installRequest = null;
       }
-      if (!installRequest)
-        return json(res, { error: "Invalid call-flow install request" }, 400);
+      if (!installRequest) {
+        json(res, { error: "Invalid call-flow install request" }, 400);
+        return;
+      }
       const advert = await getCallFlowAdvert(currentDiffType as DiffType, true);
       const languageIds = resolveCallFlowInstallTargets(
         installRequest.languageIds,
@@ -3408,7 +3516,7 @@ export async function startReviewServer(options: {
         advert.available
       );
       if (!advert.installable || languageIds.length === 0) {
-        return json(
+        json(
           res,
           {
             error:
@@ -3417,6 +3525,7 @@ export async function startReviewServer(options: {
           },
           409
         );
+        return;
       }
       const status = await callFlowInstall.start(languageIds);
       res.setHeader("Cache-Control", "no-store");
@@ -3437,7 +3546,8 @@ export async function startReviewServer(options: {
       // settings mutation epoch or supersede a concurrent toggle write.
       if (reviewAnalysisMutationEpoch !== null) {
         res.setHeader("Cache-Control", "no-store");
-        return json(res, { superseded: true });
+        json(res, { superseded: true });
+        return;
       }
       const analysisEpoch = reviewAnalysisEpoch;
       const viewEpoch = diffSwitchEpoch;
@@ -3452,7 +3562,8 @@ export async function startReviewServer(options: {
         viewEpoch !== diffSwitchEpoch ||
         scopeEpoch !== prScopeEpoch
       ) {
-        return json(res, { superseded: true });
+        json(res, { superseded: true });
+        return;
       }
       res.setHeader("Cache-Control", "no-store");
       json(res, { semanticDiff, callFlow });
@@ -3466,10 +3577,14 @@ export async function startReviewServer(options: {
       const scopeEpoch = prScopeEpoch;
       try {
         const reviewAnalysis = parseReviewAnalysisConfig(await parseBody(req));
-        if (!reviewAnalysis)
-          return json(res, { error: "Invalid analysis settings" }, 400);
-        if (analysisEpoch !== reviewAnalysisEpoch)
-          return json(res, { superseded: true });
+        if (!reviewAnalysis) {
+          json(res, { error: "Invalid analysis settings" }, 400);
+          return;
+        }
+        if (analysisEpoch !== reviewAnalysisEpoch) {
+          json(res, { superseded: true });
+          return;
+        }
         const nextSemanticDiffEnabled =
           reviewAnalysis.semanticDiff ?? semanticDiffEnabled();
         const nextCallFlowEnabled =
@@ -3486,19 +3601,25 @@ export async function startReviewServer(options: {
           viewEpoch !== diffSwitchEpoch ||
           scopeEpoch !== prScopeEpoch
         ) {
-          return json(res, { superseded: true });
+          json(res, { superseded: true });
+          return;
         }
         saveConfig({ reviewAnalysis });
-        if (!nextCallFlowEnabled) callFlowService.cancelAll();
+        if (!nextCallFlowEnabled) {
+          callFlowService.cancelAll();
+        }
         json(res, { semanticDiff, callFlow });
       } catch {
         json(res, { error: "Invalid request" }, 400);
       } finally {
         // Mark the mutation settled. A read-only refresh that began while
         // it was active must yield rather than publish stale capabilities.
-        if (reviewAnalysisEpoch === analysisEpoch) reviewAnalysisEpoch++;
-        if (reviewAnalysisMutationEpoch === analysisEpoch)
+        if (reviewAnalysisEpoch === analysisEpoch) {
+          reviewAnalysisEpoch++;
+        }
+        if (reviewAnalysisMutationEpoch === analysisEpoch) {
           reviewAnalysisMutationEpoch = null;
+        }
       }
     } else if (url.pathname === "/api/commits" && req.method === "GET") {
       // Linear commit history for the Commits panel (mirrors Bun review.ts).
@@ -3528,10 +3649,7 @@ export async function startReviewServer(options: {
         10
       );
       const before = url.searchParams.get("before") ?? undefined;
-      const commitsCwd = resolveVcsCwd(
-        currentDiffType as DiffType,
-        options.gitContext.cwd
-      );
+      const commitsCwd = resolveVcsCwd(currentDiffType, options.gitContext.cwd);
       const pageOptions = {
         ...(Number.isFinite(limitParam) && { limit: limitParam }),
         ...(before !== undefined && { before }),
@@ -3560,13 +3678,13 @@ export async function startReviewServer(options: {
             pageOptions
           );
         }
-      } catch (err) {
+      } catch (error) {
         json(
           res,
           {
             error:
-              err instanceof Error
-                ? err.message
+              error instanceof Error
+                ? error.message
                 : "Could not read commit history",
           },
           500
@@ -3585,7 +3703,9 @@ export async function startReviewServer(options: {
       );
       for (const c of page.commits) {
         const avatarUrl = avatars.get(c.authorEmail);
-        if (avatarUrl) c.avatarUrl = avatarUrl;
+        if (avatarUrl) {
+          c.avatarUrl = avatarUrl;
+        }
       }
       json(res, page);
     } else if (url.pathname === "/api/diff/switch" && req.method === "POST") {
@@ -3655,10 +3775,7 @@ export async function startReviewServer(options: {
           });
           return;
         }
-        if (
-          sessionVcsType &&
-          !vcsOwnsDiffType(sessionVcsType, newType as string)
-        ) {
+        if (sessionVcsType && !vcsOwnsDiffType(sessionVcsType, newType)) {
           json(
             res,
             {
@@ -3692,7 +3809,7 @@ export async function startReviewServer(options: {
         if (sessionVcsType === "jj") {
           newType = (await canonicalizeJjCommitDiffType(
             jjRuntime,
-            newType as string,
+            newType,
             options.gitContext?.cwd
           )) as DiffType;
         }
@@ -3702,7 +3819,7 @@ export async function startReviewServer(options: {
           currentBase
         );
         const defaultCwd = options.gitContext?.cwd;
-        const result = await runVcsDiff(newType as DiffType, base, defaultCwd, {
+        const result = await runVcsDiff(newType, base, defaultCwd, {
           captureFileIdentities: sessionVcsType === "git",
           hideWhitespace: effectiveHideWhitespace,
         });
@@ -3735,13 +3852,10 @@ export async function startReviewServer(options: {
         if (
           !updatedContext &&
           options.gitContext &&
-          !isSameCwdCommitSwitch(previousDiffType as string, newType as string)
+          !isSameCwdCommitSwitch(previousDiffType, newType)
         ) {
           try {
-            const effectiveCwd = resolveVcsCwd(
-              newType as DiffType,
-              options.gitContext.cwd
-            );
+            const effectiveCwd = resolveVcsCwd(newType, options.gitContext.cwd);
             const context = await getVcsContext(effectiveCwd, sessionVcsType);
             turnPins.retain(context);
             updatedContext = context;
@@ -3767,18 +3881,15 @@ export async function startReviewServer(options: {
           newType as string,
           nextBaseExplicitlyChosen
         ).catch(() => false);
-        const sections = await buildSectionsSidecar(
-          nextBase,
-          newType as string
-        );
-        const commitInfo = await buildCommitInfoSidecar(newType as string);
+        const sections = await buildSectionsSidecar(nextBase, newType);
+        const commitInfo = await buildCommitInfoSidecar(newType);
         const generatedFiles = await buildGeneratedFilesSidecar(
           result.patch,
-          newType as string
+          newType
         );
         const [switchSemanticDiff, switchCallFlow] = await Promise.all([
-          getSemanticDiffAdvert(newType as DiffType),
-          getCallFlowAdvert(newType as DiffType),
+          getSemanticDiffAdvert(newType),
+          getCallFlowAdvert(newType),
         ]);
         // Final guard: a newer switch during trailing awaits wins.
         if (switchEpoch !== diffSwitchEpoch) {
@@ -3873,9 +3984,9 @@ export async function startReviewServer(options: {
           semanticDiff: switchSemanticDiff,
           callFlow: switchCallFlow,
         });
-      } catch (err) {
+      } catch (error) {
         const message =
-          err instanceof Error ? err.message : "Failed to switch diff";
+          error instanceof Error ? error.message : "Failed to switch diff";
         json(res, { error: message }, 500);
       }
     } else if (url.pathname === "/api/pr-diff-scope" && req.method === "POST") {
@@ -3955,7 +4066,12 @@ export async function startReviewServer(options: {
                 upgradeCwd
               );
               if (prMeta === upgradeMeta) {
-                if (!result.error) {
+                if (result.error) {
+                  upgradeError = `Could not recompute the full diff locally: ${result.error}`;
+                  console.error(
+                    `Local PR diff recompute failed: ${result.error}`
+                  );
+                } else {
                   originalPRPatch = result.patch;
                   originalPRError = undefined;
                   layerPatchIncomplete = false;
@@ -3964,16 +4080,13 @@ export async function startReviewServer(options: {
                     rawPatch: result.patch,
                     patchIncomplete: false,
                   });
-                } else {
-                  upgradeError = `Could not recompute the full diff locally: ${result.error}`;
-                  console.error(
-                    `Local PR diff recompute failed: ${result.error}`
-                  );
                 }
               }
             }
           }
-          if (scopeEpoch !== prScopeEpoch) return respondSuperseded();
+          if (scopeEpoch !== prScopeEpoch) {
+            return respondSuperseded();
+          }
           currentPatch = originalPRPatch;
           currentFileIdentities = undefined;
           currentGitRef = originalPRGitRef;
@@ -4047,7 +4160,9 @@ export async function startReviewServer(options: {
           return;
         }
 
-        if (scopeEpoch !== prScopeEpoch) return respondSuperseded();
+        if (scopeEpoch !== prScopeEpoch) {
+          return respondSuperseded();
+        }
         currentPatch = result.patch;
         currentFileIdentities = undefined;
         currentGitRef = result.label;
@@ -4074,30 +4189,43 @@ export async function startReviewServer(options: {
           semanticDiff: await getSemanticDiffAdvert(),
           callFlow: await getCallFlowAdvert(),
         });
-      } catch (err) {
+      } catch (error) {
         const message =
-          err instanceof Error ? err.message : "Failed to switch PR diff scope";
+          error instanceof Error
+            ? error.message
+            : "Failed to switch PR diff scope";
         json(res, { error: message }, 500);
       }
     } else if (url.pathname === "/api/pr-switch" && req.method === "POST") {
       if (!isPRMode || !prRef) {
-        return json(res, { error: "Not in PR mode" }, 400);
+        json(res, { error: "Not in PR mode" }, 400);
+        return;
       }
       try {
         const body = (await parseBody(req)) as { url?: string };
-        if (!body?.url) return json(res, { error: "Missing PR URL" }, 400);
+        if (!body?.url) {
+          json(res, { error: "Missing PR URL" }, 400);
+          return;
+        }
         const newRef = parsePRUrl(body.url);
-        if (!newRef) return json(res, { error: "Invalid PR URL" }, 400);
-        if (!isSameProject(newRef, prRef!))
-          return json(
+        if (!newRef) {
+          json(res, { error: "Invalid PR URL" }, 400);
+          return;
+        }
+        if (!isSameProject(newRef, prRef)) {
+          json(
             res,
             { error: "Cannot switch to a PR in a different repository" },
             400
           );
+          return;
+        }
 
         const cached = prSwitchCache.get(body.url);
         const pr = cached ?? (await (options.prFetcher ?? fetchPR)(newRef));
-        if (!cached) prSwitchCache.set(body.url, pr);
+        if (!cached) {
+          prSwitchCache.set(body.url, pr);
+        }
         // Bump the scope epoch so a scope request parked on a long await
         // cannot overwrite this switch.
         prScopeEpoch++;
@@ -4163,7 +4291,7 @@ export async function startReviewServer(options: {
           branch: `${getMRLabel(pr.metadata)} ${getMRNumberLabel(pr.metadata)}`,
         };
 
-        return json(res, {
+        json(res, {
           rawPatch: currentPatch,
           aiReviewContext: buildCurrentAiReviewContext(),
           gitRef: currentGitRef,
@@ -4196,28 +4324,37 @@ export async function startReviewServer(options: {
           semanticDiff: await getSemanticDiffAdvert(),
           callFlow: await getCallFlowAdvert(),
         });
-      } catch (err) {
-        return json(
+        return;
+      } catch (error) {
+        json(
           res,
-          { error: err instanceof Error ? err.message : "Failed to switch PR" },
+          {
+            error:
+              error instanceof Error ? error.message : "Failed to switch PR",
+          },
           500
         );
+        return;
       }
     } else if (url.pathname === "/api/pr-list" && req.method === "GET") {
       if (!isPRMode || !prRef) {
-        return json(res, { error: "Not in PR mode" }, 400);
+        json(res, { error: "Not in PR mode" }, 400);
+        return;
       }
       try {
         const now = Date.now();
         if (prListCache && now - prListCacheTime < 30_000) {
-          return json(res, { prs: prListCache });
+          json(res, { prs: prListCache });
+          return;
         }
         const prs = await fetchPRList(prRef);
         prListCache = prs;
         prListCacheTime = now;
-        return json(res, { prs });
+        json(res, { prs });
+        return;
       } catch {
-        return json(res, { error: "Failed to fetch PR list" }, 500);
+        json(res, { error: "Failed to fetch PR list" }, 500);
+        return;
       }
     } else if (url.pathname === "/api/pr-context" && req.method === "GET") {
       if (!isPRMode || !prRef || !prMeta) {
@@ -4227,12 +4364,14 @@ export async function startReviewServer(options: {
       try {
         const context = await prContextLive.getContext(prMeta.url, prRef);
         json(res, context);
-      } catch (err) {
+      } catch (error) {
         json(
           res,
           {
             error:
-              err instanceof Error ? err.message : "Failed to fetch PR context",
+              error instanceof Error
+                ? error.message
+                : "Failed to fetch PR context",
           },
           500
         );
@@ -4391,9 +4530,9 @@ export async function startReviewServer(options: {
         );
         prContextLive.refreshAfterWrite(targetUrl, targetRef);
         json(res, { ok: true, prUrl: targetUrl, submission });
-      } catch (err) {
+      } catch (error) {
         const message =
-          err instanceof Error ? err.message : "Failed to submit PR review";
+          error instanceof Error ? error.message : "Failed to submit PR review";
         console.error(`[pr-action] Failed: ${message}`);
         json(res, { error: message }, 500);
       }
@@ -4406,7 +4545,7 @@ export async function startReviewServer(options: {
         json(res, { error: "Viewed sync only supported for GitHub" }, 400);
         return;
       }
-      const prNodeId = prMeta.prNodeId;
+      const { prNodeId } = prMeta;
       if (!prNodeId) {
         json(res, { error: "PR node ID not available" }, 400);
         return;
@@ -4420,9 +4559,11 @@ export async function startReviewServer(options: {
           body.viewed as boolean
         );
         json(res, { ok: true });
-      } catch (err) {
+      } catch (error) {
         const message =
-          err instanceof Error ? err.message : "Failed to update viewed state";
+          error instanceof Error
+            ? error.message
+            : "Failed to update viewed state";
         console.error("[plannotator] /api/pr-viewed error:", message);
         json(res, { error: message }, 500);
       }
@@ -4434,7 +4575,9 @@ export async function startReviewServer(options: {
       // revision. Mirrors packages/server/review.ts.
       const requestAbort = new AbortController();
       res.on("close", () => {
-        if (!res.writableEnded) requestAbort.abort();
+        if (!res.writableEnded) {
+          requestAbort.abort();
+        }
       });
       const result = await handleReviewMarkdownImageRequest({
         params: url.searchParams,
@@ -4453,7 +4596,9 @@ export async function startReviewServer(options: {
             signal
           ),
       });
-      if (requestAbort.signal.aborted) return;
+      if (requestAbort.signal.aborted) {
+        return;
+      }
       res.writeHead(result.status, result.headers);
       res.end(result.body ?? undefined);
     } else if (url.pathname === REVIEW_IMAGE_ENDPOINT && req.method === "GET") {
@@ -4464,7 +4609,9 @@ export async function startReviewServer(options: {
       // socket before the response is written.
       const requestAbort = new AbortController();
       res.on("close", () => {
-        if (!res.writableEnded) requestAbort.abort();
+        if (!res.writableEnded) {
+          requestAbort.abort();
+        }
       });
       const result = await handleReviewImageRequest({
         params: url.searchParams,
@@ -4482,7 +4629,9 @@ export async function startReviewServer(options: {
             signal
           ),
       });
-      if (requestAbort.signal.aborted) return;
+      if (requestAbort.signal.aborted) {
+        return;
+      }
       res.writeHead(result.status, result.headers);
       res.end(result.body ?? undefined);
     } else if (url.pathname === "/api/file-content" && req.method === "GET") {
@@ -4669,13 +4818,13 @@ export async function startReviewServer(options: {
             fetchPRFileContent(prRef, prMeta.headSha, filePath),
           ]);
           json(res, { oldContent, newContent });
-        } catch (err) {
+        } catch (error) {
           json(
             res,
             {
               error:
-                err instanceof Error
-                  ? err.message
+                error instanceof Error
+                  ? error.message
                   : "Failed to fetch file content",
             },
             500
@@ -4725,12 +4874,12 @@ export async function startReviewServer(options: {
           changedFiles
         );
         json(res, result);
-      } catch (err) {
+      } catch (error) {
         json(
           res,
           {
             error:
-              err instanceof Error ? err.message : "Code navigation failed",
+              error instanceof Error ? error.message : "Code navigation failed",
           },
           500
         );
@@ -4777,12 +4926,12 @@ export async function startReviewServer(options: {
           changedFiles
         );
         json(res, result);
-      } catch (err) {
+      } catch (error) {
         json(
           res,
           {
             error:
-              err instanceof Error ? err.message : "Code navigation failed",
+              error instanceof Error ? error.message : "Code navigation failed",
           },
           500
         );
@@ -4827,8 +4976,11 @@ export async function startReviewServer(options: {
           currentPatch,
           filePath
         );
-        if (newContent === null) json(res, { error: "File not found" }, 404);
-        else json(res, { content: newContent });
+        if (newContent === null) {
+          json(res, { error: "File not found" }, 404);
+        } else {
+          json(res, { content: newContent });
+        }
         return;
       }
       try {
@@ -4862,36 +5014,53 @@ export async function startReviewServer(options: {
           conventionalComments?: boolean;
         };
         const toSave: Record<string, unknown> = {};
-        if (body.displayName !== undefined)
+        if (body.displayName !== undefined) {
           toSave.displayName = body.displayName;
-        if (body.diffOptions !== undefined)
+        }
+        if (body.diffOptions !== undefined) {
           toSave.diffOptions = body.diffOptions;
-        if (body.theme !== undefined) toSave.theme = body.theme;
-        if (isFaviconStyle(body.favicon)) toSave.favicon = body.favicon;
-        if (typeof body.autoUpdate === "boolean")
+        }
+        if (body.theme !== undefined) {
+          toSave.theme = body.theme;
+        }
+        if (isFaviconStyle(body.favicon)) {
+          toSave.favicon = body.favicon;
+        }
+        if (typeof body.autoUpdate === "boolean") {
           toSave.autoUpdate = body.autoUpdate;
-        if (typeof body.updateCheck === "boolean")
+        }
+        if (typeof body.updateCheck === "boolean") {
           toSave.updateCheck = body.updateCheck;
+        }
         // The agent tool switch: boolean only; it applies to the next session.
-        if (typeof body.agentTool === "boolean")
+        if (typeof body.agentTool === "boolean") {
           toSave.agentTool = body.agentTool;
+        }
         if (body.reviewAnalysis !== undefined) {
           const reviewAnalysis = parseReviewAnalysisConfig(body.reviewAnalysis);
-          if (!reviewAnalysis)
-            return json(res, { error: "Invalid analysis settings" }, 400);
+          if (!reviewAnalysis) {
+            json(res, { error: "Invalid analysis settings" }, 400);
+            return;
+          }
           toSave.reviewAnalysis = reviewAnalysis;
-          if (reviewAnalysis.callFlow === false) callFlowService.cancelAll();
+          if (reviewAnalysis.callFlow === false) {
+            callFlowService.cancelAll();
+          }
         }
-        if (body.conventionalComments !== undefined)
+        if (body.conventionalComments !== undefined) {
           toSave.conventionalComments = body.conventionalComments;
-        if (Object.keys(toSave).length > 0)
-          saveConfig(toSave as Parameters<typeof saveConfig>[0]);
-        if (agentToolSaveFailed(toSave))
-          return json(
+        }
+        if (Object.keys(toSave).length > 0) {
+          saveConfig(toSave);
+        }
+        if (agentToolSaveFailed(toSave)) {
+          json(
             res,
             { error: "Could not save the setting to config.json." },
             500
           );
+          return;
+        }
         json(res, { ok: true });
       } catch {
         json(res, { error: "Invalid request" }, 400);
@@ -4959,12 +5128,14 @@ export async function startReviewServer(options: {
       }
       try {
         json(res, enableReviewSkill(name));
-      } catch (err) {
+      } catch (error) {
         json(
           res,
           {
             error:
-              err instanceof Error ? err.message : "Could not enable review.",
+              error instanceof Error
+                ? error.message
+                : "Could not enable review.",
           },
           400
         );
@@ -5038,28 +5209,28 @@ export async function startReviewServer(options: {
         }
 
         const stageCwd = resolveVcsCwd(
-          currentDiffType as DiffType,
+          currentDiffType,
           options.gitContext?.cwd
         );
         if (
           isPRMode ||
           (sessionVcsType &&
-            !vcsOwnsDiffType(sessionVcsType, currentDiffType as string)) ||
-          !(await canStageFiles(currentDiffType as DiffType, stageCwd))
+            !vcsOwnsDiffType(sessionVcsType, currentDiffType)) ||
+          !(await canStageFiles(currentDiffType, stageCwd))
         ) {
           json(res, { error: "Staging not available" }, 400);
           return;
         }
 
         if (undo) {
-          await unstageFile(currentDiffType as DiffType, filePath, stageCwd);
+          await unstageFile(currentDiffType, filePath, stageCwd);
         } else {
-          await stageFile(currentDiffType as DiffType, filePath, stageCwd);
+          await stageFile(currentDiffType, filePath, stageCwd);
         }
         json(res, { ok: true });
-      } catch (err) {
+      } catch (error) {
         const message =
-          err instanceof Error ? err.message : "Failed to stage file";
+          error instanceof Error ? error.message : "Failed to stage file";
         json(res, { error: message }, 500);
       }
     } else if (url.pathname === "/api/open-in/apps" && req.method === "GET") {
@@ -5110,7 +5281,7 @@ export async function startReviewServer(options: {
       }
       try {
         const body = await parseBody(req);
-        const filePath = body.filePath;
+        const { filePath } = body;
         if (typeof filePath !== "string" || !filePath) {
           json(res, { ok: false, error: "Missing filePath" }, 400);
           return;
@@ -5132,12 +5303,13 @@ export async function startReviewServer(options: {
         }
         const result = await openFileInApp(abs, appId);
         json(res, result, 200);
-      } catch (err) {
+      } catch (error) {
         json(
           res,
           {
             ok: false,
-            error: err instanceof Error ? err.message : "Failed to open file",
+            error:
+              error instanceof Error ? error.message : "Failed to open file",
           },
           500
         );
@@ -5290,7 +5462,9 @@ export async function startReviewServer(options: {
           return;
         }
       }
-      if (await handlePiAIRequest(req, res, url, aiRuntime)) return;
+      if (await handlePiAIRequest(req, res, url, aiRuntime)) {
+        return;
+      }
       handleApiNotFound(res, url.pathname);
       return;
     } else if (url.pathname === "/api/exit" && req.method === "POST") {
@@ -5351,11 +5525,12 @@ export async function startReviewServer(options: {
           annotationList,
           approved ? (hasContent ? "approved-with-notes" : "lgtm") : "feedback"
         );
-        if (durable)
+        if (durable) {
           reviewDrafts.settle(
             currentDraftKeys(),
             readDraftGenerationFromBody(body)
           );
+        }
         resolveDecision({
           approved,
           feedback: feedbackText,
@@ -5373,9 +5548,9 @@ export async function startReviewServer(options: {
           ...(body.platform === true && { platform: true as const }),
         });
         json(res, { ok: true });
-      } catch (err) {
+      } catch (error) {
         const message =
-          err instanceof Error ? err.message : "Failed to process feedback";
+          error instanceof Error ? error.message : "Failed to process feedback";
         json(res, { error: message }, 500);
       }
     } else if (url.pathname.startsWith("/api/")) {
@@ -5399,8 +5574,9 @@ export async function startReviewServer(options: {
   boundPort = port;
   // Remote sessions serve the app page compressed (#1617); start gzip (what
   // browsers ask for over plain http) now so the first load does not wait.
-  if (isRemoteSession())
+  if (isRemoteSession()) {
     prewarmAppHtml(options.htmlContent, likelyAppHtmlEncoding(false));
+  }
   serverUrl = buildAdvertisedUrl(port);
   agentApiUrl = `http://127.0.0.1:${port}`;
   const exitHandler = () => agentJobs.killAll();
@@ -5426,7 +5602,9 @@ export async function startReviewServer(options: {
       if (options.onCleanup) {
         try {
           const result = options.onCleanup();
-          if (result instanceof Promise) result.catch(() => {});
+          if (result instanceof Promise) {
+            result.catch(() => {});
+          }
         } catch {
           /* best effort */
         }

@@ -38,7 +38,9 @@ function createFixture(version = "1.2.3"): string {
 
 function runCheck(root: string, tag?: string) {
   const argumentsList = [process.execPath, scriptPath, "--root", root];
-  if (tag !== undefined) argumentsList.push("--tag", tag);
+  if (tag !== undefined) {
+    argumentsList.push("--tag", tag);
+  }
   return Bun.spawnSync(argumentsList, { stdout: "pipe", stderr: "pipe" });
 }
 

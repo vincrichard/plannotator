@@ -1,9 +1,11 @@
 import {
   buildDiagramAnchorValue,
   diagramFirstSourceLine,
-  type DiagramAnchor,
-  type DiagramFamily,
-  type DiagramTarget,
+} from "@plannotator/core/diagram-anchor";
+import type {
+  DiagramAnchor,
+  DiagramFamily,
+  DiagramTarget,
 } from "@plannotator/core/diagram-anchor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -145,9 +147,9 @@ export function useDiagramComments({
   // renderVersion dependency is the re-resolution after a re-render: the
   // elements are new objects even when the ids did not change.
   const resolved = useMemo<readonly ResolvedDiagramComment[]>(() => {
-    void renderVersion;
+    renderVersion;
     return comments.map((comment, index) => {
-      const anchor = comment.anchor;
+      const { anchor } = comment;
       if (svgRoot === null || renderId === null) {
         return {
           id: comment.id,
@@ -177,11 +179,15 @@ export function useDiagramComments({
 
   const lastResolutionRef = useRef<string | null>(null);
   useEffect(() => {
-    if (svgRoot === null || onResolutionChange === undefined) return;
+    if (svgRoot === null || onResolutionChange === undefined) {
+      return;
+    }
     const key = resolved
       .map((entry) => `${entry.id}:${entry.element === null ? 0 : 1}`)
       .join("\n");
-    if (key === lastResolutionRef.current) return;
+    if (key === lastResolutionRef.current) {
+      return;
+    }
     lastResolutionRef.current = key;
     onResolutionChange(
       new Map(resolved.map((entry) => [entry.id, entry.element !== null]))
@@ -193,14 +199,18 @@ export function useDiagramComments({
   // does not churn per render.
   const lastReportedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (svgRoot === null || onUnanchoredChange === undefined) return;
+    if (svgRoot === null || onUnanchoredChange === undefined) {
+      return;
+    }
     const ids = new Set(
       resolved
         .filter((entry) => entry.element === null)
         .map((entry) => entry.id)
     );
     const key = [...ids].sort().join("\n");
-    if (key === lastReportedRef.current) return;
+    if (key === lastReportedRef.current) {
+      return;
+    }
     lastReportedRef.current = key;
     onUnanchoredChange(ids);
   }, [onUnanchoredChange, resolved, svgRoot]);
@@ -210,14 +220,17 @@ export function useDiagramComments({
   useEffect(() => {
     setHover(null);
     setComposer((current) => {
-      if (current === null || svgRoot === null || renderId === null)
+      if (current === null || svgRoot === null || renderId === null) {
         return null;
+      }
       const primary = finder.findTarget(
         svgRoot,
         current.primary.target,
         renderId
       );
-      if (primary === null) return null;
+      if (primary === null) {
+        return null;
+      }
       return {
         ...current,
         primary: { element: primary, target: current.primary.target },
@@ -231,10 +244,13 @@ export function useDiagramComments({
 
   const describe = useCallback(
     (element: Element | null): DiagramHover | null => {
-      if (element === null || svgRoot === null || renderId === null)
+      if (element === null || svgRoot === null || renderId === null) {
         return null;
+      }
       const target = finder.targetFromElement(svgRoot, element, renderId);
-      if (target === null) return null;
+      if (target === null) {
+        return null;
+      }
       // The part's ONE element: an edge label resolves to its edge, a
       // sequence actor's bottom box to the same actor as its top box.
       return {
@@ -247,13 +263,17 @@ export function useDiagramComments({
 
   const pickTarget = useCallback(
     (candidates: readonly Element[]): Element | null => {
-      if (svgRoot === null || renderId === null) return candidates[0] ?? null;
+      if (svgRoot === null || renderId === null) {
+        return candidates[0] ?? null;
+      }
       const kinds = candidates.map(
         (el) => finder.targetFromElement(svgRoot, el, renderId)?.kind ?? null
       );
       for (const kind of ["node", "edge", "cluster"] as const) {
         const at = kinds.indexOf(kind);
-        if (at !== -1) return candidates[at] ?? null;
+        if (at !== -1) {
+          return candidates[at] ?? null;
+        }
       }
       return null;
     },
@@ -263,8 +283,12 @@ export function useDiagramComments({
   const setHoverElement = useCallback(
     (element: Element | null) => {
       setHover((current) => {
-        if (element === null) return current === null ? current : null;
-        if (current !== null && current.element === element) return current;
+        if (element === null) {
+          return current === null ? current : null;
+        }
+        if (current !== null && current.element === element) {
+          return current;
+        }
         return describe(element);
       });
     },
@@ -279,7 +303,9 @@ export function useDiagramComments({
         // there closes an open draft; with none open it comments on the
         // WHOLE diagram, so a click never does nothing (a sequence note
         // the codec misses, a gitGraph, a pie, anything future).
-        if (shiftKey) return;
+        if (shiftKey) {
+          return;
+        }
         if (composerOpenRef.current || !canCreate || svgRoot === null) {
           setComposer(null);
           return;
@@ -293,7 +319,9 @@ export function useDiagramComments({
           },
         };
       }
-      if (!canCreate) return;
+      if (!canCreate) {
+        return;
+      }
       setSubmitError(null);
       setComposer((current) => {
         if (
@@ -340,8 +368,9 @@ export function useDiagramComments({
 
   const submit = useCallback(
     async (body: string) => {
-      if (composer === null || submitting || onCreateComment === undefined)
+      if (composer === null || submitting || onCreateComment === undefined) {
         return;
+      }
       if (composer.sourceLine === null && sourceDirty) {
         setSubmitError(
           "Save the draft before commenting on a part that only exists in it."
@@ -349,7 +378,9 @@ export function useDiagramComments({
         return;
       }
       const text = body.trim();
-      if (text === "") return;
+      if (text === "") {
+        return;
+      }
       setSubmitting(true);
       setSubmitError(null);
       try {
@@ -375,7 +406,7 @@ export function useDiagramComments({
 
   // Selecting through a badge is the host's selection, so the panel and
   // the ring agree.
-  void onSelectComment;
+  onSelectComment;
 
   return {
     resolved,

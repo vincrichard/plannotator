@@ -19,7 +19,9 @@ export function pushScreen(
   url: string,
   history: HistoryLike = window.history
 ): void {
-  if (hash !== from) history.pushState({ ibFrom: from }, "", url);
+  if (hash !== from) {
+    history.pushState({ ibFrom: from }, "", url);
+  }
 }
 
 /**
@@ -32,11 +34,15 @@ export function pushScreen(
 let pending: ReturnType<typeof setTimeout> | null = null;
 
 function settle(): void {
-  if (pending !== null) clearTimeout(pending);
+  if (pending !== null) {
+    clearTimeout(pending);
+  }
   pending = null;
 }
 
-if (typeof window !== "undefined") window.addEventListener("popstate", settle);
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", settle);
+}
 
 /**
  * Leave for `hash`: the browser's Back when this entry was opened from
@@ -48,9 +54,13 @@ export function backTo(
   hash: string,
   history: HistoryLike = window.history
 ): boolean {
-  if (pending !== null) return true;
+  if (pending !== null) {
+    return true;
+  }
   const state = history.state as { ibFrom?: unknown } | null;
-  if (!state || state.ibFrom !== hash) return false;
+  if (!state || state.ibFrom !== hash) {
+    return false;
+  }
   pending = setTimeout(settle, 1000);
   history.back();
   return true;

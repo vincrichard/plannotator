@@ -3,7 +3,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { CallFlowAnnotationTarget } from "@plannotator/ui/types";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { ReviewState } from "../review-state-context";
 import { ReviewStateProvider } from "../review-state-context";
@@ -90,7 +91,9 @@ function readyState(
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -101,7 +104,7 @@ describe("ReviewCallFlowPanel raw search", () => {
     "captures find only while the Dock panel owns the foreground",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root?.render(
@@ -133,7 +136,7 @@ describe("ReviewCallFlowPanel raw search", () => {
       });
       const lens = document.createElement("div");
       lens.dataset.callFlowLens = "true";
-      document.body.appendChild(lens);
+      document.body.append(lens);
       await act(async () => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", { key: "f", metaKey: true })
@@ -162,7 +165,7 @@ describe("ReviewCallFlowPanel raw search", () => {
     "uses a utility-only toolbar and navigates raw matches",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root?.render(
@@ -189,7 +192,9 @@ describe("ReviewCallFlowPanel raw search", () => {
       expect(input).not.toBeNull();
 
       await act(async () => {
-        if (!input) return;
+        if (!input) {
+          return;
+        }
         const setter = Object.getOwnPropertyDescriptor(
           Object.getPrototypeOf(input),
           "value"
@@ -243,12 +248,12 @@ describe("ReviewCallFlowPanel raw search", () => {
   test.skipIf(!hasDom)(
     "comments context lines and Shift-selects any raw output lines",
     async () => {
-      const submissions: Array<{
+      const submissions: {
         targets: readonly CallFlowAnnotationTarget[];
         text: string;
-      }> = [];
+      }[] = [];
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root?.render(
@@ -281,7 +286,9 @@ describe("ReviewCallFlowPanel raw search", () => {
       });
       expect(rawLines[1]?.tabIndex).toBe(0);
 
-      await act(async () => rawLines[2]?.click());
+      await act(async () => {
+        rawLines[2]?.click();
+      });
       expect(rawLines[2]?.getAttribute("aria-pressed")).toBe("true");
       expect(
         document.querySelector('[data-comment-popover="true"]')
@@ -302,7 +309,9 @@ describe("ReviewCallFlowPanel raw search", () => {
         '[data-comment-popover="true"] textarea'
       );
       await act(async () => {
-        if (!textarea) return;
+        if (!textarea) {
+          return;
+        }
         const setter = Object.getOwnPropertyDescriptor(
           Object.getPrototypeOf(textarea),
           "value"

@@ -48,9 +48,9 @@ export interface SessionManagerOptions {
 // ---------------------------------------------------------------------------
 
 export class SessionManager {
-  private sessions = new Map<string, SessionEntry>();
-  private aliases = new Map<string, string>();
-  private maxSessions: number;
+  private readonly sessions = new Map<string, SessionEntry>();
+  private readonly aliases = new Map<string, string>();
+  private readonly maxSessions: number;
 
   constructor(options: SessionManagerOptions = {}) {
     this.maxSessions = options.maxSessions ?? 20;
@@ -76,7 +76,9 @@ export class SessionManager {
     this.sessions.set(session.id, entry);
 
     // Wire up ID remapping so providers can resolve the real session ID later
-    session.onIdResolved = (oldId, newId) => this.remapId(oldId, newId);
+    session.onIdResolved = (oldId, newId) => {
+      this.remapId(oldId, newId);
+    };
 
     return entry;
   }
@@ -130,7 +132,9 @@ export class SessionManager {
     entry?.session.dispose?.();
     // Clean up any aliases pointing to this session
     for (const [alias, target] of this.aliases) {
-      if (target === canonical) this.aliases.delete(alias);
+      if (target === canonical) {
+        this.aliases.delete(alias);
+      }
     }
   }
 
@@ -177,12 +181,16 @@ export class SessionManager {
   // -------------------------------------------------------------------------
 
   private evictIfNeeded(): void {
-    if (this.sessions.size < this.maxSessions) return;
+    if (this.sessions.size < this.maxSessions) {
+      return;
+    }
 
     // Find the oldest idle session to evict
     let oldest: { id: string; at: number } | null = null;
     for (const [id, entry] of this.sessions) {
-      if (entry.session.isActive) continue; // don't evict active sessions
+      if (entry.session.isActive) {
+        continue;
+      } // don't evict active sessions
       if (!oldest || entry.lastActiveAt < oldest.at) {
         oldest = { id, at: entry.lastActiveAt };
       }
@@ -196,7 +204,9 @@ export class SessionManager {
       entry?.session.dispose?.();
       // Clean up aliases pointing to the evicted session
       for (const [alias, target] of this.aliases) {
-        if (target === oldest.id) this.aliases.delete(alias);
+        if (target === oldest.id) {
+          this.aliases.delete(alias);
+        }
       }
     }
   }

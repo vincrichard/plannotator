@@ -24,12 +24,18 @@ function parseInputMethod(value: unknown): InputMethod | null {
  * as expired, which one-time resets everyone to the Pinpoint default.
  */
 function parseHtmlRecord(raw: string | null, now: number): InputMethod | null {
-  if (!raw) return null;
+  if (!raw) {
+    return null;
+  }
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return null;
+    if (typeof parsed !== "object" || parsed === null) {
+      return null;
+    }
     const record = parsed as Record<string, unknown>;
-    if (isStalePreference(record.savedAt, now)) return null;
+    if (isStalePreference(record.savedAt, now)) {
+      return null;
+    }
     return parseInputMethod(record.m);
   } catch {
     return null;

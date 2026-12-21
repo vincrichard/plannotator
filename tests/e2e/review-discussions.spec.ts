@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 /** Real review routes and browser, with a deterministic headless agent instead of a paid model. */
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? ".local/plannotator"
@@ -34,7 +35,7 @@ async function review(
   mkdirSync(join(root, "bin"));
   const git = (...args: string[]) => {
     const result = spawnSync("git", ["-C", repo, ...args], {
-      encoding: "utf8",
+      encoding: "utf-8",
       env: {
         ...process.env,
         GIT_CONFIG_GLOBAL: "/dev/null",
@@ -48,23 +49,24 @@ async function review(
   git("config", "user.email", "discussion@example.invalid");
   const contents = (value: number) =>
     longFile === "offset"
-      ? (value === 2
-          ? Array.from(
-              { length: 10 },
-              (_, i) => `export const inserted${i} = true;`
-            ).join("\n") + "\n"
-          : "") +
-        Array.from(
-          { length: 60 },
-          (_, i) =>
-            `export const value${i + 1} = ${i === 17 || i === 18 ? value : 1};`
-        ).join("\n") +
-        "\n"
+      ? `${
+          (value === 2
+            ? `${Array.from(
+                { length: 10 },
+                (_, i) => `export const inserted${i} = true;`
+              ).join("\n")}\n`
+            : "") +
+          Array.from(
+            { length: 60 },
+            (_, i) =>
+              `export const value${i + 1} = ${i === 17 || i === 18 ? value : 1};`
+          ).join("\n")
+        }\n`
       : longFile
-        ? Array.from(
+        ? `${Array.from(
             { length: 160 },
             (_, i) => `export const value${i + 1} = ${value};`
-          ).join("\n") + "\n"
+          ).join("\n")}\n`
         : `import { widget } from './helper';\nexport const result = widget(${value});\n`;
   writeFileSync(join(repo, "main.ts"), contents(1));
   writeFileSync(
@@ -129,7 +131,7 @@ createInterface({input:process.stdin}).on('line', line => {
 `,
     { mode: 0o700 }
   );
-  if (provider === "opencode")
+  if (provider === "opencode") {
     writeFileSync(
       join(root, "bin", "opencode"),
       `#!${process.execPath}
@@ -172,6 +174,7 @@ else { console.error('Unexpected OpenCode request: '+JSON.stringify(process.argv
 `,
       { mode: 0o700 }
     );
+  }
   const ready = join(root, "ready.jsonl");
   const child = spawn(
     binary,
@@ -206,8 +209,8 @@ else { console.error('Unexpected OpenCode request: '+JSON.stringify(process.argv
       stdio: ["ignore", "pipe", "pipe"],
     }
   );
-  let output = "",
-    stderr = "";
+  let output = "";
+  let stderr = "";
   child.stdout.on("data", (data) => {
     output += data;
   });
@@ -215,7 +218,9 @@ else { console.error('Unexpected OpenCode request: '+JSON.stringify(process.argv
     stderr += data;
   });
   const close = async () => {
-    if (child.exitCode === null) child.kill("SIGTERM"); // Only this test's own disposable review.
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+    } // Only this test's own disposable review.
     await expect
       .poll(() => child.exitCode !== null || child.signalCode !== null)
       .toBe(true);
@@ -223,13 +228,13 @@ else { console.error('Unexpected OpenCode request: '+JSON.stringify(process.argv
   };
   try {
     await expect
-      .poll(() => (existsSync(ready) ? readFileSync(ready, "utf8") : stderr), {
+      .poll(() => (existsSync(ready) ? readFileSync(ready, "utf-8") : stderr), {
         timeout: 30_000,
       })
       .toContain('"url"');
-    const url = JSON.parse(
-      readFileSync(ready, "utf8").trim().split("\n")[0]
-    ).url;
+    const { url } = JSON.parse(
+      readFileSync(ready, "utf-8").trim().split("\n")[0]
+    );
     await page.context().addCookies(
       [
         ["plannotator-plan-look-choice-resolved", "true"],
@@ -248,10 +253,12 @@ else { console.error('Unexpected OpenCode request: '+JSON.stringify(process.argv
     return {
       close,
       output: () => output,
-      release: () => writeFileSync(join(root, "release"), ""),
+      release: () => {
+        writeFileSync(join(root, "release"), "");
+      },
       requests: () =>
         existsSync(join(root, "requests.jsonl"))
-          ? readFileSync(join(root, "requests.jsonl"), "utf8")
+          ? readFileSync(join(root, "requests.jsonl"), "utf-8")
               .trim()
               .split("\n")
               .map((line) => JSON.parse(line))
@@ -282,9 +289,11 @@ async function selectLine(
 }
 
 const snapshot = (page: Page) =>
-  page.evaluate(async () => (await fetch("/api/review-discussions")).json());
+  page.evaluate(
+    async () => await (await fetch("/api/review-discussions")).json()
+  );
 const draft = (page: Page) =>
-  page.evaluate(async () => (await fetch("/api/draft")).json());
+  page.evaluate(async () => await (await fetch("/api/draft")).json());
 async function askOnLine(page: Page, text: string) {
   await selectLine(
     page,
@@ -301,8 +310,9 @@ async function askOnLine(page: Page, text: string) {
 async function expandThread(thread: Locator) {
   const header = thread.locator("button[aria-expanded]");
   await expect(header).toBeVisible();
-  if ((await header.getAttribute("aria-expanded")) === "false")
+  if ((await header.getAttribute("aria-expanded")) === "false") {
     await header.click();
+  }
   await expect(header).toHaveAttribute("aria-expanded", "true");
 }
 
@@ -450,13 +460,15 @@ test("OpenCode questions persist inline after the popup closes and reuse their f
   }
 });
 
-for (const mobile of [false, true])
+for (const mobile of [false, true]) {
   test.describe(`agent opener on ${mobile ? "phone" : "desktop"}`, () => {
     test.use({ hasTouch: mobile });
     test("agent-started discussions sync, reply, resolve and convert", async ({
       page,
     }, testInfo) => {
-      if (mobile) await page.setViewportSize({ width: 390, height: 800 });
+      if (mobile) {
+        await page.setViewportSize({ width: 390, height: 800 });
+      }
       const session = await review(page);
       const second = await page.context().newPage();
       try {
@@ -585,10 +597,11 @@ for (const mobile of [false, true])
             request.url().endsWith("/api/feedback") &&
             request.method() === "POST"
         );
-        if (mobile)
+        if (mobile) {
           await page
             .getByRole("button", { name: "Options", exact: true })
             .click();
+        }
         await page.getByRole("button", { name: /^Send feedback/i }).click();
         const payload = (await sent).postDataJSON();
         expect(payload.annotations).toHaveLength(1);
@@ -609,6 +622,7 @@ for (const mobile of [false, true])
       }
     });
   });
+}
 
 test("questions run separately while reviewing; only converted requests enter persisted final feedback", async ({
   page,
@@ -626,7 +640,9 @@ test("questions run separately while reviewing; only converted requests enter pe
         loseResponse = false;
         await route.fetch(); // Accepted by the server; only its reply is lost.
         await route.abort();
-      } else await route.continue();
+      } else {
+        await route.continue();
+      }
     });
     await page
       .locator(".review-toolbar")
@@ -734,7 +750,7 @@ test("questions run separately while reviewing; only converted requests enter pe
           ).length
       )
       .toBe(2);
-    const threads = (await snapshot(page)).threads;
+    const { threads } = await snapshot(page);
     const old = threads.find(
       (thread: any) => thread.anchor.filePath === "main.ts"
     );
@@ -925,7 +941,7 @@ test("interrupted conversion preserves existing draft; deleting a saved converte
     await expect
       .poll(async () => (await snapshot(page)).threads[0]?.status)
       .toBe("answered");
-    const id = (await snapshot(page)).threads[0].id;
+    const { id } = (await snapshot(page)).threads[0];
     const thread = page.locator(`[data-discussion-id="${id}"]`);
     await expandThread(thread);
     await thread
@@ -996,7 +1012,7 @@ test("failed initial draft read blocks conversion until saved comments load succ
     await expect
       .poll(async () => (await snapshot(page)).threads[0]?.status)
       .toBe("answered");
-    const id = (await snapshot(page)).threads[0].id;
+    const { id } = (await snapshot(page)).threads[0];
     const thread = page.locator(`[data-discussion-id="${id}"]`);
     await expandThread(thread);
     await expect(
@@ -1090,7 +1106,7 @@ for (const failure of ["ended", "disconnected"] as const) {
         .getByRole("button", { name: "Download saved questions", exact: true })
         .click();
       const download = await downloading;
-      const saved = JSON.parse(readFileSync((await download.path())!, "utf8"));
+      const saved = JSON.parse(readFileSync(await download.path(), "utf-8"));
       expect(JSON.stringify(saved)).toContain("Unsent initial question");
       expect(JSON.stringify(saved)).toContain("Unsent follow-up");
       expect(Object.values(saved.questions)).toEqual(
@@ -1120,13 +1136,12 @@ for (const width of [390, 1440]) {
     }) => {
       const table =
         "| Step | Result |\n| --- | --- |\n| Start | **Ready** |\n| Finish | Saved |";
-      const draftText = "# Reply\n\n" + table;
-      const answer =
-        "# Lifecycle\n\n" +
-        table +
-        '\n\n1. Start the task\n2. Save the result\n\n> Keep the snapshot.\n\n```mermaid\nflowchart LR\n  Start --> Save\n  Save --> exec["withBuiltinWebTools sets executor.BillSearches = true<br/>(model_engines/utils.go:209)"]\n  exec --> cfg["config: emit_builtin_tool_usage: true"]\n```\n\n```mermaid\nthis is not a diagram\n```\n\n```draft\n' +
-        draftText +
-        '\n```\n\n<img src="/missing-thread-image" onerror="window.threadHtmlExecuted=true"><script>window.threadHtmlExecuted=true</script>';
+      const draftText = `# Reply\n\n${table}`;
+      const answer = `# Lifecycle\n\n${
+        table
+      }\n\n1. Start the task\n2. Save the result\n\n> Keep the snapshot.\n\n\`\`\`mermaid\nflowchart LR\n  Start --> Save\n  Save --> exec["withBuiltinWebTools sets executor.BillSearches = true<br/>(model_engines/utils.go:209)"]\n  exec --> cfg["config: emit_builtin_tool_usage: true"]\n\`\`\`\n\n\`\`\`mermaid\nthis is not a diagram\n\`\`\`\n\n\`\`\`draft\n${
+        draftText
+      }\n\`\`\`\n\n<img src="/missing-thread-image" onerror="window.threadHtmlExecuted=true"><script>window.threadHtmlExecuted=true</script>`;
       const session = await review(page, answer);
       try {
         await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -1138,7 +1153,7 @@ for (const width of [390, 1440]) {
         );
         await page
           .getByPlaceholder("Leave feedback...")
-          .fill("## Question\n\n" + table);
+          .fill(`## Question\n\n${table}`);
         await page
           .getByRole("button", { name: "Ask agent", exact: true })
           .click();
@@ -1160,7 +1175,7 @@ for (const width of [390, 1440]) {
         await expect(diagrams).toHaveCount(2);
         const graph = diagrams.first();
         await expect(graph.locator("[data-diagram-svg] svg")).toBeVisible({
-          timeout: 30000,
+          timeout: 30_000,
         });
         await expect(graph.locator("[data-diagram-svg]")).toContainText(
           "Start"
@@ -1457,15 +1472,15 @@ test("guided review forks the launching session and keeps normal guide persisten
     );
     session.release();
     await expect(page.getByText("Adjust widget input").first()).toBeVisible();
-    const completed = await page.evaluate(async () =>
-      (await fetch("/api/agents/jobs")).json()
+    const completed = await page.evaluate(
+      async () => await (await fetch("/api/agents/jobs")).json()
     );
     const job = completed.jobs.find(
       (job: { provider: string }) => job.provider === "guide"
     );
     expect(job.status).toBe("done");
     const saved = await page.evaluate(
-      async (id) => (await fetch(`/api/guide/${id}`)).json(),
+      async (id) => await (await fetch(`/api/guide/${id}`)).json(),
       job.id
     );
     expect(saved.sections[0].diffs[0].file).toBe("main.ts");
@@ -1488,8 +1503,8 @@ test("guided review forks the launching session and keeps normal guide persisten
 
 test.describe("last-line touch comments", () => {
   test.use({ viewport: { width: 390, height: 700 }, hasTouch: true });
-  for (const surface of ["all-files", "file"])
-    for (const side of ["old", "new"])
+  for (const surface of ["all-files", "file"]) {
+    for (const side of ["old", "new"]) {
       test(`the plus at the bottom opens a composer (${surface}, ${side})`, async ({
         page,
         browserName,
@@ -1504,13 +1519,14 @@ test.describe("last-line touch comments", () => {
             const row = page.getByRole("button", {
               name: /^Mark as viewed M main.ts/,
             });
-            if (!(await row.isVisible()))
+            if (!(await row.isVisible())) {
               await page
                 .getByRole("button", {
                   name: "Open review navigation",
                   exact: true,
                 })
                 .tap();
+            }
             await row.tap();
           }
           const viewer = page.locator("diffs-container").first();
@@ -1522,9 +1538,12 @@ test.describe("last-line touch comments", () => {
                 viewport.scrollHeight > viewport.clientHeight &&
                 /auto|scroll/.test(getComputedStyle(viewport).overflowY)
               )
-            )
+            ) {
               viewport = viewport.parentElement;
-            if (!viewport) throw new Error("Missing diff scroller");
+            }
+            if (!viewport) {
+              throw new Error("Missing diff scroller");
+            }
             viewport.scrollTop = viewport.scrollHeight;
           });
           const lines = page.locator('diffs-container [data-line="160"]');
@@ -1535,21 +1554,32 @@ test.describe("last-line touch comments", () => {
           );
           const number = side === "new" ? numbers.last() : numbers.first();
           const open = async () => {
-            if (surface === "all-files") await line.tap();
+            if (surface === "all-files") {
+              await line.tap();
+            }
             await number.tap();
-            if (!(await page.getByPlaceholder("Leave feedback...").isVisible()))
+            if (
+              !(await page.getByPlaceholder("Leave feedback...").isVisible())
+            ) {
               await number.locator("[data-utility-button]").tap();
+            }
           };
           await open();
           const composer = page.getByPlaceholder("Leave feedback...");
           await expect(composer).toBeVisible();
           await composer.fill("Comment on the very last line");
           // Firefox already ignores touch backdrop dismissal; Escape exercises draft retention there.
-          if (browserName === "firefox") await page.keyboard.press("Escape");
-          else await page.touchscreen.tap(195, 690);
+          if (browserName === "firefox") {
+            await page.keyboard.press("Escape");
+          } else {
+            await page.touchscreen.tap(195, 690);
+          }
           await expect(composer).not.toBeVisible();
-          if (surface === "file") await line.tap();
-          else await open();
+          if (surface === "file") {
+            await line.tap();
+          } else {
+            await open();
+          }
           await expect(composer).toHaveValue("Comment on the very last line");
           await page.screenshot({
             path: join(
@@ -1583,6 +1613,8 @@ test.describe("last-line touch comments", () => {
           await session.close();
         }
       });
+    }
+  }
 });
 
 test("quiet answers keep waiting, finish late or cancel without losing the question", async ({
@@ -1716,11 +1748,12 @@ for (const surface of ["all", "file"] as const) {
         return response.status;
       });
       expect(seeded).toBe(201);
-      if (surface === "file")
+      if (surface === "file") {
         await page
           .locator(".file-tree-item")
           .filter({ hasText: "main.ts" })
           .click();
+      }
       await expect(
         page.locator('diffs-container [data-discussion-id="legacy-range"]')
       ).toBeVisible();

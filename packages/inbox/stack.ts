@@ -18,12 +18,8 @@
  * exactly as before.
  */
 
-import {
-  useLayoutEffect,
-  useState,
-  type DependencyList,
-  type RefObject,
-} from "react";
+import { useLayoutEffect, useState } from "react";
+import type { DependencyList, RefObject } from "react";
 
 /** The list column's narrowest width beside a thread (inbox.css `.ib-listcol.ib-resizable`). */
 export const LIST_MIN_WIDTH = 380;
@@ -84,7 +80,7 @@ function mainWidthOf(root: HTMLElement): number {
   const sidebar = root.querySelector<HTMLElement>(".ib-sb");
   const open = sidebar?.dataset.state === "expanded";
   const inner = open
-    ? sidebar!.querySelector<HTMLElement>(".ib-sb-inner")
+    ? sidebar.querySelector<HTMLElement>(".ib-sb-inner")
     : null;
   return (
     root.getBoundingClientRect().width -
@@ -119,14 +115,21 @@ export function useStack(
   useLayoutEffect(measure, [phone, ...deps]);
   useLayoutEffect(() => {
     const root = ref.current;
-    if (phone || !root) return;
+    if (phone || !root) {
+      return;
+    }
     window.addEventListener("resize", measure);
-    if (typeof ResizeObserver === "undefined")
-      return () => window.removeEventListener("resize", measure);
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        window.removeEventListener("resize", measure);
+      };
+    }
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     const inner = root.querySelector(".ib-sb-inner");
-    if (inner) observer.observe(inner);
+    if (inner) {
+      observer.observe(inner);
+    }
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", measure);

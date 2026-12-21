@@ -36,11 +36,15 @@ export const PlanDiffBadge: React.FC<PlanDiffBadgeProps> = ({
   baselineLabel,
   baselineTooltip,
 }) => {
-  if (!hasPreviousVersion || !stats) return null;
+  if (!hasPreviousVersion || !stats) {
+    return null;
+  }
 
   const hasChanges =
     stats.additions > 0 || stats.deletions > 0 || stats.modifications > 0;
-  if (!hasChanges) return null;
+  if (!hasChanges) {
+    return null;
+  }
 
   return (
     <button

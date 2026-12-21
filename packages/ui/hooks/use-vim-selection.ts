@@ -1,17 +1,12 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type FocusEvent as ReactFocusEvent,
-  type MouseEvent as ReactMouseEvent,
-  type RefObject,
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  FocusEvent as ReactFocusEvent,
+  MouseEvent as ReactMouseEvent,
+  RefObject,
 } from "react";
 
-import {
-  useVimSelectionShortcuts,
-  type VimSelectionActionId,
-} from "../shortcuts";
+import { useVimSelectionShortcuts } from "../shortcuts";
+import type { VimSelectionActionId } from "../shortcuts";
 import type { EditorMode } from "../types";
 import {
   buildSemanticTargetGraph,
@@ -21,12 +16,15 @@ import {
   getSemanticTargetChildren,
   moveSemanticTarget,
   resolveSemanticTarget,
-  type SemanticTarget,
-  type SemanticTargetGraph,
+} from "../utils/block-targeting";
+import type {
+  SemanticTarget,
+  SemanticTargetGraph,
 } from "../utils/block-targeting";
 import { copyTextPreservingFocus } from "../utils/clipboard";
 import { isDocumentKeyboardControl } from "../utils/dom-selection";
-import { createVimHudCommand, type VimHudCommand } from "../utils/vim-hud";
+import { createVimHudCommand } from "../utils/vim-hud";
+import type { VimHudCommand } from "../utils/vim-hud";
 import {
   applyNativeTextSelection,
   createInitialVimSelectionState,
@@ -35,15 +33,17 @@ import {
   moveTextPosition,
   resolveTextPosition,
   serializeTextPosition,
-  type VimBlockState,
-  type VimInlineState,
-  type VimRestorableState,
-  type VimSelectionState,
-  type VimTextMotion,
-  type VimTextPosition,
-  type VimTextState,
-  type VimVisualBlockState,
-  type VimVisualState,
+} from "../utils/vim-navigation";
+import type {
+  VimBlockState,
+  VimInlineState,
+  VimRestorableState,
+  VimSelectionState,
+  VimTextMotion,
+  VimTextPosition,
+  VimTextState,
+  VimVisualBlockState,
+  VimVisualState,
 } from "../utils/vim-navigation";
 import { scrollVimTargetIntoView } from "../utils/vim-scroll";
 import { useVimDocumentFocus } from "./use-vim-document-focus";
@@ -88,9 +88,15 @@ export interface UseVimSelectionReturn {
 }
 
 function selectionModeForAction(key: string): EditorMode | null {
-  if (key === "c") return "comment";
-  if (key === "d") return "redline";
-  if (key === "t") return "quickLabel";
+  if (key === "c") {
+    return "comment";
+  }
+  if (key === "d") {
+    return "redline";
+  }
+  if (key === "t") {
+    return "quickLabel";
+  }
   if (key === "m" || key === " " || key === "Space" || key === "Spacebar") {
     return "selection";
   }
@@ -98,13 +104,27 @@ function selectionModeForAction(key: string): EditorMode | null {
 }
 
 function motionFromTextKey(key: string): VimTextMotion | null {
-  if (key === "h") return "left";
-  if (key === "l") return "right";
-  if (key === "w") return "word-forward";
-  if (key === "b") return "word-backward";
-  if (key === "e") return "word-end";
-  if (key === "{") return "block-backward";
-  if (key === "}") return "block-forward";
+  if (key === "h") {
+    return "left";
+  }
+  if (key === "l") {
+    return "right";
+  }
+  if (key === "w") {
+    return "word-forward";
+  }
+  if (key === "b") {
+    return "word-backward";
+  }
+  if (key === "e") {
+    return "word-end";
+  }
+  if (key === "{") {
+    return "block-backward";
+  }
+  if (key === "}") {
+    return "block-forward";
+  }
   return null;
 }
 
@@ -120,16 +140,19 @@ function semanticStateForTarget(
 
 function targetKeyForState(state: VimSelectionState): string | null {
   switch (state.phase) {
-    case "inactive":
+    case "inactive": {
       return null;
-    case "action":
+    }
+    case "action": {
       return state.returnTo.targetKey;
+    }
     case "block":
     case "inline":
     case "text":
     case "visual":
-    case "visual-block":
+    case "visual-block": {
       return state.targetKey;
+    }
   }
 }
 
@@ -139,7 +162,9 @@ function targetKeyForPosition(
   position: VimTextPosition
 ): string {
   const current = resolveSemanticTarget(graph, currentTargetKey);
-  if (current?.blockId === position.blockId) return currentTargetKey;
+  if (current?.blockId === position.blockId) {
+    return currentTargetKey;
+  }
   return (
     graph.blockKeys
       .map((key) => resolveSemanticTarget(graph, key))
@@ -164,12 +189,18 @@ function clampPositionToSemanticTarget(
     return position;
   }
   const bounds = getTextElementBounds(graph.container, target.element);
-  if (!bounds) return position;
+  if (!bounds) {
+    return position;
+  }
   if (position.blockId !== bounds.start.blockId) {
     return direction === "forward" ? bounds.end : bounds.start;
   }
-  if (position.textOffset <= bounds.start.textOffset) return bounds.start;
-  if (position.textOffset >= bounds.end.textOffset) return bounds.end;
+  if (position.textOffset <= bounds.start.textOffset) {
+    return bounds.start;
+  }
+  if (position.textOffset >= bounds.end.textOffset) {
+    return bounds.end;
+  }
   return {
     blockId: position.blockId,
     textOffset: position.textOffset,
@@ -185,13 +216,17 @@ function moveWithNativeSelection(
 ): VimTextPosition | null {
   const anchor = state.phase === "visual" ? state.anchor : null;
   const selection = applyNativeTextSelection(container, state.cursor, anchor);
-  if (!selection || typeof selection.modify !== "function") return null;
+  if (!selection || typeof selection.modify !== "function") {
+    return null;
+  }
   selection.modify(
     state.phase === "text" ? "move" : "extend",
     direction,
     granularity
   );
-  if (!selection.focusNode) return null;
+  if (!selection.focusNode) {
+    return null;
+  }
   return serializeTextPosition(
     container,
     selection.focusNode,
@@ -217,7 +252,9 @@ function visualBlockPoints(
 ): { anchor: VimTextPosition; cursor: VimTextPosition } | null {
   const anchorTarget = resolveSemanticTarget(graph, state.anchorTargetKey);
   const cursorTarget = resolveSemanticTarget(graph, state.targetKey);
-  if (!anchorTarget || !cursorTarget) return null;
+  if (!anchorTarget || !cursorTarget) {
+    return null;
+  }
   const anchorBounds = getTextElementBounds(
     graph.container,
     anchorTarget.element
@@ -226,7 +263,9 @@ function visualBlockPoints(
     graph.container,
     cursorTarget.element
   );
-  if (!anchorBounds || !cursorBounds) return null;
+  if (!anchorBounds || !cursorBounds) {
+    return null;
+  }
 
   const anchorIndex = graph.blockKeys.indexOf(anchorTarget.key);
   const cursorIndex = graph.blockKeys.indexOf(cursorTarget.key);
@@ -240,7 +279,9 @@ function visualBlockRange(
   state: VimVisualBlockState
 ): Range | null {
   const points = visualBlockPoints(graph, state);
-  if (!points) return null;
+  if (!points) {
+    return null;
+  }
   const range = createRangeBetweenTextPositions(
     graph.container,
     points.anchor,
@@ -254,8 +295,9 @@ function applyVisualBlockSelection(
   state: VimVisualBlockState
 ): void {
   const points = visualBlockPoints(graph, state);
-  if (points)
+  if (points) {
     applyNativeTextSelection(graph.container, points.cursor, points.anchor);
+  }
 }
 
 /**
@@ -267,9 +309,13 @@ function applyVisualBlockSelection(
  * focus lies inside the container; with no container nothing is cleared.
  */
 function clearSelectionWithin(container: HTMLElement | null | undefined): void {
-  if (!container) return;
+  if (!container) {
+    return;
+  }
   const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0) return;
+  if (!selection || selection.rangeCount === 0) {
+    return;
+  }
   const { anchorNode, focusNode } = selection;
   if (
     (anchorNode && container.contains(anchorNode)) ||
@@ -338,10 +384,14 @@ export function useVimSelection({
 
   const initializeSemanticNavigation = useCallback((): VimBlockState | null => {
     const container = containerRef.current;
-    if (!container) return null;
+    if (!container) {
+      return null;
+    }
     const graph = buildSemanticTargetGraph(container);
     const initial = findInitialSemanticTarget(graph, scrollViewportRef.current);
-    if (!initial) return null;
+    if (!initial) {
+      return null;
+    }
     const next: VimBlockState = { phase: "block", targetKey: initial.key };
     setState(next);
     clearSelectionWithin(container);
@@ -358,7 +408,9 @@ export function useVimSelection({
       clearSelectionWithin(containerRef.current);
       return;
     }
-    if (!focused) return;
+    if (!focused) {
+      return;
+    }
     if (restoringFocusRef.current) {
       restoringFocusRef.current = false;
       return;
@@ -384,7 +436,7 @@ export function useVimSelection({
     const wasBlocked = wasBlockedRef.current;
     wasBlockedRef.current = blocked;
     if (wasBlocked && !blocked && stateRef.current.phase === "action") {
-      const returnTo = stateRef.current.returnTo;
+      const { returnTo } = stateRef.current;
       setState(returnTo);
       const container = containerRef.current;
       if (container) {
@@ -445,8 +497,9 @@ export function useVimSelection({
         graph.container,
         normalized.cursor
       )?.node.parentElement;
-      if (cursorParent)
+      if (cursorParent) {
         scrollVimTargetIntoView(cursorParent, scrollViewportRef.current);
+      }
     },
     [setState]
   );
@@ -454,7 +507,9 @@ export function useVimSelection({
   const enterTextAtTarget = useCallback(
     (graph: SemanticTargetGraph, target: SemanticTarget): boolean => {
       const bounds = getTextElementBounds(graph.container, target.element);
-      if (!bounds) return false;
+      if (!bounds) {
+        return false;
+      }
       updateTextState(graph, {
         phase: "text",
         targetKey: target.key,
@@ -468,7 +523,9 @@ export function useVimSelection({
   const enterVisualAtTarget = useCallback(
     (graph: SemanticTargetGraph, target: SemanticTarget): boolean => {
       const bounds = getTextElementBounds(graph.container, target.element);
-      if (!bounds) return false;
+      if (!bounds) {
+        return false;
+      }
       updateTextState(graph, {
         phase: "visual",
         targetKey: target.key,
@@ -488,7 +545,9 @@ export function useVimSelection({
         anchorTargetKey: block.key,
         targetKey: block.key,
       };
-      if (!getTextElementBounds(graph.container, block.element)) return false;
+      if (!getTextElementBounds(graph.container, block.element)) {
+        return false;
+      }
       setState(next);
       applyVisualBlockSelection(graph, next);
       scrollVimTargetIntoView(block.element, scrollViewportRef.current);
@@ -507,7 +566,7 @@ export function useVimSelection({
       const beginAction = () => {
         restoreFocusRef.current = effectiveMode !== "redline";
         setState(
-          effectiveMode !== "redline" ? { phase: "action", returnTo } : returnTo
+          effectiveMode === "redline" ? returnTo : { phase: "action", returnTo }
         );
       };
 
@@ -522,7 +581,9 @@ export function useVimSelection({
         return true;
       }
       const range = createSemanticTargetRange(target);
-      if (!range) return false;
+      if (!range) {
+        return false;
+      }
       beginAction();
       onHighlightRange(range, modeOverride);
       return true;
@@ -551,9 +612,9 @@ export function useVimSelection({
             })();
       restoreFocusRef.current = effectiveMode !== "redline";
       setState(
-        effectiveMode !== "redline"
-          ? { phase: "action", returnTo }
-          : immediateReturn
+        effectiveMode === "redline"
+          ? immediateReturn
+          : { phase: "action", returnTo }
       );
       onHighlightRange(range, modeOverride);
       return true;
@@ -581,7 +642,9 @@ export function useVimSelection({
       }
 
       const target = resolveSemanticTarget(graph, current.targetKey);
-      if (!target) return false;
+      if (!target) {
+        return false;
+      }
       return runTargetAction(
         target,
         semanticStateForTarget(target),
@@ -595,7 +658,9 @@ export function useVimSelection({
     (graph: SemanticTargetGraph, current: VimRestorableState): boolean => {
       if (current.phase === "visual") {
         const range = selectedTextRange(graph.container, current);
-        if (!range) return false;
+        if (!range) {
+          return false;
+        }
         copyTextPreservingFocus(range.toString(), graph.container);
         updateTextState(graph, {
           phase: "text",
@@ -606,14 +671,20 @@ export function useVimSelection({
       }
       if (current.phase === "visual-block") {
         const range = visualBlockRange(graph, current);
-        if (!range) return false;
+        if (!range) {
+          return false;
+        }
         copyTextPreservingFocus(range.toString(), graph.container);
         const target = resolveSemanticTarget(graph, current.targetKey);
-        if (target) setSemanticTarget(target);
+        if (target) {
+          setSemanticTarget(target);
+        }
         return true;
       }
       const target = resolveSemanticTarget(graph, current.targetKey);
-      if (!target) return false;
+      if (!target) {
+        return false;
+      }
       copyTextPreservingFocus(
         target.element.textContent?.trim() ?? "",
         graph.container
@@ -630,7 +701,9 @@ export function useVimSelection({
       key: string
     ): boolean => {
       const target = resolveSemanticTarget(graph, current.targetKey);
-      if (!target) return false;
+      if (!target) {
+        return false;
+      }
 
       if (key === "j" || key === "k" || key === "{" || key === "}") {
         const previous = key === "k" || key === "{";
@@ -651,19 +724,31 @@ export function useVimSelection({
       }
       if (key === "h" || key === "H") {
         const parent = moveSemanticTarget(graph, target, "parent");
-        if (parent.key !== target.key) setSemanticTarget(parent);
+        if (parent.key !== target.key) {
+          setSemanticTarget(parent);
+        }
         return true;
       }
       if (key === "l") {
         const child = getSemanticTargetChildren(graph, target)[0];
-        if (!child) return enterTextAtTarget(graph, target);
+        if (!child) {
+          return enterTextAtTarget(graph, target);
+        }
         setSemanticTarget(child);
         return true;
       }
-      if (key === "v") return enterVisualAtTarget(graph, target);
-      if (key === "V") return enterVisualBlock(graph, target);
-      if (key === "Enter") return actionForCurrentState(graph, current);
-      if (key === "y") return copyCurrentState(graph, current);
+      if (key === "v") {
+        return enterVisualAtTarget(graph, target);
+      }
+      if (key === "V") {
+        return enterVisualBlock(graph, target);
+      }
+      if (key === "Enter") {
+        return actionForCurrentState(graph, current);
+      }
+      if (key === "y") {
+        return copyCurrentState(graph, current);
+      }
       const actionMode = selectionModeForAction(key);
       return actionMode
         ? actionForCurrentState(graph, current, actionMode)
@@ -778,7 +863,9 @@ export function useVimSelection({
         return true;
       }
       const motion = motionFromTextKey(key);
-      if (!motion) return false;
+      if (!motion) {
+        return false;
+      }
       const nextPosition = moveTextPosition(
         graph.container,
         current.cursor,
@@ -812,12 +899,16 @@ export function useVimSelection({
     ): boolean => {
       if (key === "V") {
         const target = resolveSemanticTarget(graph, current.targetKey);
-        if (target) setSemanticTarget(target);
+        if (target) {
+          setSemanticTarget(target);
+        }
         return true;
       }
       if (key === "j" || key === "k") {
         const target = resolveSemanticTarget(graph, current.targetKey);
-        if (!target) return false;
+        if (!target) {
+          return false;
+        }
         const next = moveSemanticTarget(
           graph,
           target,
@@ -842,8 +933,12 @@ export function useVimSelection({
         applyVisualBlockSelection(graph, next);
         return true;
       }
-      if (key === "Enter") return actionForCurrentState(graph, current);
-      if (key === "y") return copyCurrentState(graph, current);
+      if (key === "Enter") {
+        return actionForCurrentState(graph, current);
+      }
+      if (key === "y") {
+        return copyCurrentState(graph, current);
+      }
       const actionMode = selectionModeForAction(key);
       return actionMode
         ? actionForCurrentState(graph, current, actionMode)
@@ -855,26 +950,33 @@ export function useVimSelection({
   const escapeCurrentState = useCallback(
     (graph: SemanticTargetGraph, current: VimSelectionState) => {
       switch (current.phase) {
-        case "inactive":
+        case "inactive": {
           return;
-        case "action":
+        }
+        case "action": {
           setState(current.returnTo);
           return;
-        case "visual":
+        }
+        case "visual": {
           updateTextState(graph, {
             phase: "text",
             targetKey: current.targetKey,
             cursor: current.cursor,
           });
           return;
+        }
         case "text": {
           const target = resolveSemanticTarget(graph, current.targetKey);
-          if (target) setSemanticTarget(target);
+          if (target) {
+            setSemanticTarget(target);
+          }
           return;
         }
         case "visual-block": {
           const target = resolveSemanticTarget(graph, current.targetKey);
-          if (target) setSemanticTarget(target);
+          if (target) {
+            setSemanticTarget(target);
+          }
           return;
         }
         case "inline": {
@@ -890,9 +992,10 @@ export function useVimSelection({
           }
           return;
         }
-        case "block":
+        case "block": {
           setState(createInitialVimSelectionState());
           clearSelectionWithin(graph.container);
+        }
       }
     },
     [setSemanticTarget, setState, updateTextState]
@@ -900,7 +1003,7 @@ export function useVimSelection({
 
   const jumpToDocumentBlock = useCallback(
     (graph: SemanticTargetGraph, end: boolean): boolean => {
-      const current = stateRef.current;
+      const { current } = stateRef;
       if (current.phase === "text" || current.phase === "visual") {
         updateTextState(graph, {
           ...current,
@@ -916,7 +1019,9 @@ export function useVimSelection({
       const currentTarget =
         resolveSemanticTarget(graph, targetKeyForState(current)) ??
         findInitialSemanticTarget(graph, scrollViewportRef.current);
-      if (!currentTarget) return false;
+      if (!currentTarget) {
+        return false;
+      }
       setSemanticTarget(
         moveSemanticTarget(
           graph,
@@ -948,7 +1053,9 @@ export function useVimSelection({
       event: KeyboardEvent,
       context: VimSelectionState["phase"]
     ) => {
-      if (!hudEnabled) return;
+      if (!hudEnabled) {
+        return;
+      }
       hudSequenceRef.current += 1;
       setHudCommand(
         createVimHudCommand(
@@ -964,16 +1071,20 @@ export function useVimSelection({
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent, actionId: VimSelectionActionId) => {
-      if (!canHandleShortcut(event)) return;
+      if (!canHandleShortcut(event)) {
+        return;
+      }
 
       if (stateRef.current.phase === "action") {
         return;
       }
 
       const container = containerRef.current;
-      if (!container) return;
+      if (!container) {
+        return;
+      }
       const graph = buildSemanticTargetGraph(container);
-      const key = event.key;
+      const { key } = event;
       const context = stateRef.current.phase;
       let handled = false;
 
@@ -991,7 +1102,7 @@ export function useVimSelection({
           handled = true;
         }
       } else {
-        let current = stateRef.current;
+        let { current } = stateRef;
         if (current.phase === "inactive") {
           current =
             initializeSemanticNavigation() ?? createInitialVimSelectionState();
@@ -1032,10 +1143,13 @@ export function useVimSelection({
 
   const onDocumentStart = useCallback(
     (event: KeyboardEvent) => {
-      if (!canHandleShortcut(event) || stateRef.current.phase === "action")
+      if (!canHandleShortcut(event) || stateRef.current.phase === "action") {
         return;
+      }
       const container = containerRef.current;
-      if (!container) return;
+      if (!container) {
+        return;
+      }
       const context = stateRef.current.phase;
       if (jumpToDocumentBlock(buildSemanticTargetGraph(container), false)) {
         onHandledCommand?.();
@@ -1055,7 +1169,9 @@ export function useVimSelection({
 
   const shortcutHandler = (actionId: VimSelectionActionId) => ({
     when: canHandleShortcut,
-    handle: (event: KeyboardEvent) => onKeyDown(event, actionId),
+    handle: (event: KeyboardEvent) => {
+      onKeyDown(event, actionId);
+    },
   });
   useVimSelectionShortcuts({
     target: containerRef.current,
@@ -1090,7 +1206,9 @@ export function useVimSelection({
 
   const onFocus = useCallback(
     (event: ReactFocusEvent<HTMLElement>) => {
-      if (!enabled || event.target !== event.currentTarget) return;
+      if (!enabled || event.target !== event.currentTarget) {
+        return;
+      }
       setFocused(true);
     },
     [enabled]
@@ -1100,8 +1218,9 @@ export function useVimSelection({
     if (
       event.relatedTarget instanceof Node &&
       event.currentTarget.contains(event.relatedTarget)
-    )
+    ) {
       return;
+    }
     if (
       event.relatedTarget instanceof Element &&
       event.relatedTarget.closest("[data-vim-key-hud]")
@@ -1112,14 +1231,20 @@ export function useVimSelection({
   }, []);
 
   const onHudFocusLeave = useCallback(() => {
-    if (containerRef.current === document.activeElement) return;
+    if (containerRef.current === document.activeElement) {
+      return;
+    }
     setFocused(false);
   }, [containerRef]);
 
   const focusDocument = useCallback((): boolean => {
     const container = containerRef.current;
-    if (!enabled || !container) return false;
-    if (document.activeElement === container) return false;
+    if (!enabled || !container) {
+      return false;
+    }
+    if (document.activeElement === container) {
+      return false;
+    }
     restoringFocusRef.current = stateRef.current.phase !== "inactive";
     container.focus({ preventScroll: true });
     return document.activeElement === container;
@@ -1133,7 +1258,9 @@ export function useVimSelection({
 
   const onMouseDown = useCallback(
     (event: ReactMouseEvent<HTMLElement>) => {
-      if (!enabled || isDocumentKeyboardControl(event.target)) return;
+      if (!enabled || isDocumentKeyboardControl(event.target)) {
+        return;
+      }
       setState(createInitialVimSelectionState());
       clearSelectionWithin(event.currentTarget);
       if (document.activeElement !== event.currentTarget) {

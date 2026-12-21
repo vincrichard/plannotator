@@ -12,7 +12,10 @@ function counted(chunks: number, size: number) {
   const seen = { pulled: 0, cancelled: false };
   const stream = new ReadableStream<Uint8Array>({
     pull(controller) {
-      if (seen.pulled >= chunks) return controller.close();
+      if (seen.pulled >= chunks) {
+        controller.close();
+        return;
+      }
       seen.pulled += 1;
       controller.enqueue(new Uint8Array(size));
     },

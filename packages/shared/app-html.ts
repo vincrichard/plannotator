@@ -70,11 +70,15 @@ function parseAcceptEncoding(header: string): Coding[] {
   for (const part of header.split(",")) {
     const [rawName, ...params] = part.split(";");
     const name = rawName.trim().toLowerCase();
-    if (!name) continue;
+    if (!name) {
+      continue;
+    }
     let q = 1;
     for (const param of params) {
       const [key, value] = param.split("=");
-      if (key?.trim().toLowerCase() !== "q") continue;
+      if (key?.trim().toLowerCase() !== "q") {
+        continue;
+      }
       const parsed = Number.parseFloat((value ?? "").trim());
       q = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 0), 1) : 0;
     }
@@ -92,19 +96,25 @@ function parseAcceptEncoding(header: string): Coding[] {
 export function negotiateAppHtmlEncoding(
   acceptEncoding: string | null | undefined
 ): AppHtmlEncoding {
-  if (!acceptEncoding) return "identity";
+  if (!acceptEncoding) {
+    return "identity";
+  }
   const codings = parseAcceptEncoding(acceptEncoding);
   const wildcard = codings.find((c) => c.name === "*");
   const qualityOf = (name: string): number => {
     const explicit = codings.find(
       (c) => c.name === name || (name === "gzip" && c.name === "x-gzip")
     );
-    if (explicit) return explicit.q;
+    if (explicit) {
+      return explicit.q;
+    }
     return wildcard ? wildcard.q : 0;
   };
   const br = qualityOf("br");
   const gzip = qualityOf("gzip");
-  if (br <= 0 && gzip <= 0) return "identity";
+  if (br <= 0 && gzip <= 0) {
+    return "identity";
+  }
   return br >= gzip ? "br" : "gzip";
 }
 
@@ -123,10 +133,11 @@ interface CacheEntry {
 const cache: CacheEntry[] = [];
 
 function compress(html: string, encoding: "br" | "gzip"): Promise<Buffer> {
-  const input = Buffer.from(html, "utf8");
+  const input = Buffer.from(html, "utf-8");
   return new Promise((resolve, reject) => {
-    const done = (err: Error | null, out: Buffer) =>
+    const done = (err: Error | null, out: Buffer) => {
       err ? reject(err) : resolve(out);
+    };
     if (encoding === "br") {
       zlib.brotliCompress(
         input,
@@ -154,7 +165,9 @@ export function encodeAppHtml(
   if (!entry) {
     entry = { html, encoded: {} };
     cache.push(entry);
-    if (cache.length > MAX_CACHED_BODIES) cache.shift();
+    if (cache.length > MAX_CACHED_BODIES) {
+      cache.shift();
+    }
   }
   let pending = entry.encoded[encoding];
   if (!pending) {
@@ -163,7 +176,9 @@ export function encodeAppHtml(
     owner.encoded[encoding] = pending;
     // A failed compression must not poison later requests.
     pending.catch(() => {
-      if (owner.encoded[encoding] === pending) delete owner.encoded[encoding];
+      if (owner.encoded[encoding] === pending) {
+        delete owner.encoded[encoding];
+      }
     });
   }
   return pending;
@@ -229,10 +244,10 @@ export async function prepareAppHtml(
           Vary: "Accept-Encoding",
         },
       };
-    } catch (err) {
+    } catch (error) {
       console.error(
         "[plannotator] App HTML compression failed; serving uncompressed:",
-        err
+        error
       );
     }
   }

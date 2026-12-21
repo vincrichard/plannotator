@@ -155,7 +155,7 @@ describe("focused patch slicing", () => {
       `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,4 +1,4 @@\n-old\n+new\n\n keep\n last\n-- \n2.56.0\n\nFrom ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: next\n\n@@ -5 +5 @@\n-wrong\n+unrelated\n`
     );
     const block = (start: number, end: number) =>
-      resolveGuideBlock({ file: "a.ts", newRange: { start, end } }, [file!]);
+      resolveGuideBlock({ file: "a.ts", newRange: { start, end } }, [file]);
     expect(block(3, 4)).toMatchObject({
       file: { patch: expect.stringContaining("@@ -3,2 +3,2 @@\n keep\n last") },
     });
@@ -167,7 +167,9 @@ describe("focused patch slicing", () => {
       { file: "run.ts", newRange: { start: 12, end: 13 } },
       modified
     );
-    if ("error" in added) throw new Error(added.error);
+    if ("error" in added) {
+      throw new Error(added.error);
+    }
     expect(added.file.patch).toContain(
       "@@ -12,0 +12,2 @@\n+new two\n+new three"
     );
@@ -178,7 +180,9 @@ describe("focused patch slicing", () => {
       { file: "run.ts", oldRange: { start: 12, end: 12 } },
       modified
     );
-    if ("error" in removed) throw new Error(removed.error);
+    if ("error" in removed) {
+      throw new Error(removed.error);
+    }
     expect(removed.file.patch).toContain("@@ -12,1 +10,0 @@\n-old two");
   });
 
@@ -191,7 +195,9 @@ describe("focused patch slicing", () => {
       },
       modified
     );
-    if ("error" in resolved) throw new Error(resolved.error);
+    if ("error" in resolved) {
+      throw new Error(resolved.error);
+    }
     expect(resolved.displayedLines).toBe(7);
     expect(resolved.file.patch).toContain("@@ -10,4 +10,5 @@");
   });
@@ -223,7 +229,9 @@ describe("focused patch slicing", () => {
       source: "run();\n",
     };
     const block = resolveGuideBlock(ref, []);
-    if ("error" in block) throw new Error(block.error);
+    if ("error" in block) {
+      throw new Error(block.error);
+    }
     expect(block.file.patch).toContain("@@ -50,2 +50,2 @@\n run();\n \n");
     expect(block.displayedLines).toBe(2);
     expect(
@@ -245,7 +253,9 @@ describe("focused patch slicing", () => {
       { file: "f", newRange: { start: 1, end: 1 } },
       files
     );
-    if ("error" in block) throw new Error(block.error);
+    if ("error" in block) {
+      throw new Error(block.error);
+    }
     expect(block.file.patch).toContain("+new\n\\ No newline at end of file");
     expect(block.displayedLines).toBe(1);
   });
@@ -265,7 +275,9 @@ describe("focused input and portable format", () => {
       }
     );
     const parsed = validateGuideOutput(input, ["run.ts", "missing.ts"]);
-    if ("error" in parsed) throw new Error(parsed.error);
+    if ("error" in parsed) {
+      throw new Error(parsed.error);
+    }
     expect(parsed.guide.focused).toBe(true);
     expect(parsed.guide.sections[0].diffs).toHaveLength(3);
     expect(parsed.guide.sections[0].diffs[2].source).toBeUndefined();
@@ -293,7 +305,9 @@ describe("focused input and portable format", () => {
     });
     const parsed = parseGuideSnapshot(snapshot);
     expect(parsed.ok).toBe(true);
-    if (!parsed.ok) throw new Error(parsed.error.message);
+    if (!parsed.ok) {
+      throw new Error(parsed.error.message);
+    }
     expect(parsed.value.guide.focused).toBe(true);
     expect(parsed.value.guide.sections[0].diffs).toEqual(
       FIXTURE_V1_FOCUSED.guide.sections[0].diffs
@@ -305,8 +319,9 @@ describe("focused input and portable format", () => {
     bad.guide.sections[0].diffs.pop();
     const incomplete = parseGuideSnapshot(bad);
     expect(incomplete.ok).toBe(false);
-    if (!incomplete.ok)
+    if (!incomplete.ok) {
       expect(incomplete.error.message).toContain("package.json");
+    }
   });
 
   test("focused portable HTML displays all captured code offline without invoking the older hosted viewer", () => {

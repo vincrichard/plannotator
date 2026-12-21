@@ -1,11 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 
-import {
-  type QuickLabel,
-  getQuickLabels,
-  quickLabelIndexForDigit,
-} from "../utils/quick-labels";
+import { getQuickLabels, quickLabelIndexForDigit } from "../utils/quick-labels";
+import type { QuickLabel } from "../utils/quick-labels";
 import { QuickLabelDropdown } from "./quick-label-dropdown";
 
 interface FloatingQuickLabelPickerProps {
@@ -64,7 +61,9 @@ export const FloatingQuickLabelPicker: React.FC<
 
   // Position tracking
   useEffect(() => {
-    const update = () => setPosition(computePosition(anchorEl, cursorHint));
+    const update = () => {
+      setPosition(computePosition(anchorEl, cursorHint));
+    };
     update();
     window.addEventListener("scroll", update, true);
     window.addEventListener("resize", update);
@@ -87,7 +86,7 @@ export const FloatingQuickLabelPicker: React.FC<
         (e.code >= "Digit1" && e.code <= "Digit9") || e.code === "Digit0";
       if (isDigit && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
-        const digit = parseInt(e.code.slice(5), 10);
+        const digit = Number.parseInt(e.code.slice(5), 10);
         const index = quickLabelIndexForDigit(digit);
         if (index < quickLabels.length) {
           onSelect(quickLabels[index]);
@@ -95,7 +94,9 @@ export const FloatingQuickLabelPicker: React.FC<
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [onDismiss, onSelect, quickLabels]);
 
   // Click outside to dismiss. Deliberately NOT useDismissablePopover: this
@@ -118,7 +119,9 @@ export const FloatingQuickLabelPicker: React.FC<
     };
   }, [onDismiss]);
 
-  if (!position) return null;
+  if (!position) {
+    return null;
+  }
 
   const animName = position.flipAbove ? "qlp-in-above" : "qlp-in-below";
 
@@ -135,7 +138,9 @@ export const FloatingQuickLabelPicker: React.FC<
         ...(position.flipAbove ? { transform: "translateY(-100%)" } : {}),
         animation: `${animName} 0.12s ease-out`,
       }}
-      onMouseDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => {
+        e.stopPropagation();
+      }}
     >
       <style>{`
         @keyframes qlp-in-below {

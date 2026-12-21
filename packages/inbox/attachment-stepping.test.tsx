@@ -16,13 +16,11 @@ import type {
   InboxMessageWire,
 } from "@plannotator/core/inbox-types";
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import {
-  attachmentSequence,
-  stepAnnouncement,
-  type AttachmentStep,
-} from "./stepping";
+import { attachmentSequence, stepAnnouncement } from "./stepping";
+import type { AttachmentStep } from "./stepping";
 
 const hasDom = typeof document !== "undefined";
 const { AttachmentPane } = (
@@ -42,7 +40,9 @@ afterEach(() => {
   root = null;
   host = null;
   globalThis.fetch = realFetch;
-  if (hasDom) window.getSelection()?.removeAllRanges();
+  if (hasDom) {
+    window.getSelection()?.removeAllRanges();
+  }
 });
 
 const M1 = "msg_01K7M1MMMMMMMMMMMMMMMMMMMM";
@@ -208,7 +208,7 @@ function Pane({
 
 async function render(node: React.ReactNode) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(node);
@@ -280,7 +280,9 @@ test.skipIf(!hasDom)(
     expect(next.getAttribute("aria-disabled")).toBe("true");
     expect(next.disabled).toBe(false);
     expect(next.getAttribute("aria-label")).toBe("Next attachment");
-    await act(async () => next.click());
+    await act(async () => {
+      next.click();
+    });
     expect(openId()).toBe(zip.id);
     expect(harness.steps).toHaveLength(3);
     expect(host!.querySelector("[data-step-end-note]")!.textContent).toBe(
@@ -303,14 +305,16 @@ test.skipIf(!hasDom)(
     await render(<Pane start={spec} harness={harness} />);
     // Typing in a field: [ ] and the arrows are text.
     const field = document.createElement("textarea");
-    pane().appendChild(field);
-    for (const k of ["]", "[", "ArrowRight"]) await key(field, { key: k });
+    pane().append(field);
+    for (const k of ["]", "[", "ArrowRight"]) {
+      await key(field, { key: k });
+    }
     const input = document.createElement("input");
-    pane().appendChild(input);
+    pane().append(input);
     await key(input, { key: "]" });
     const editable = document.createElement("div");
     editable.contentEditable = "true";
-    pane().appendChild(editable);
+    pane().append(editable);
     await key(editable, { key: "]" });
     // ⌘ / Ctrl / Alt: the browser's Back and Forward.
     await key(pane(), { key: "]", metaKey: true });
@@ -326,15 +330,15 @@ test.skipIf(!hasDom)(
     const canvas = document.createElement("div");
     canvas.setAttribute("data-diagram-canvas", "");
     canvas.tabIndex = 0;
-    pane().appendChild(canvas);
+    pane().append(canvas);
     await key(canvas, { key: "ArrowRight" });
     // A menu, a listbox, a tab list keep their arrows.
     for (const role of ["menu", "listbox", "tablist", "radiogroup", "slider"]) {
       const owner = document.createElement("div");
       owner.setAttribute("role", role);
       const inner = document.createElement("button");
-      owner.appendChild(inner);
-      pane().appendChild(owner);
+      owner.append(inner);
+      pane().append(owner);
       await key(inner, { key: "ArrowRight" });
     }
     // A handler already used the arrow.
@@ -350,7 +354,7 @@ test.skipIf(!hasDom)(
     // A text selection in the document: the arrows are the person's.
     const text = document.createElement("p");
     text.textContent = "Partial refunds are in for v1.";
-    pane().appendChild(text);
+    pane().append(text);
     const range = document.createRange();
     range.selectNodeContents(text);
     window.getSelection()!.addRange(range);
@@ -401,7 +405,9 @@ test.skipIf(!hasDom)(
       expect(
         host!.querySelector(".ib-imgstage")!.getAttribute("data-claims-arrows")
       ).toBe("true");
-      act(() => root!.unmount());
+      act(() => {
+        root!.unmount();
+      });
       host!.remove();
       // Fitted: it does not.
       await render(
@@ -418,13 +424,17 @@ test.skipIf(!hasDom)(
       expect(
         host!.querySelector(".ib-imgstage")!.hasAttribute("data-claims-arrows")
       ).toBe(false);
-      act(() => root!.unmount());
+      act(() => {
+        root!.unmount();
+      });
       host!.remove();
     } finally {
-      if (own) Object.defineProperty(HTMLElement.prototype, "scrollWidth", own);
-      else
+      if (own) {
+        Object.defineProperty(HTMLElement.prototype, "scrollWidth", own);
+      } else {
         delete (HTMLElement.prototype as unknown as Record<string, unknown>)
           .scrollWidth;
+      }
     }
 
     // In the pane, a part that claims the arrows keeps them; ] still steps.
@@ -446,7 +456,7 @@ test.skipIf(!hasDom)(
     const harness = harnessOf();
     await render(<Pane start={shotA} harness={harness} full={false} />);
     const outside = document.createElement("button");
-    document.body.appendChild(outside);
+    document.body.append(outside);
     try {
       await key(outside, { key: "]" });
       expect(harness.steps).toEqual([]);
@@ -465,7 +475,9 @@ test.skipIf(!hasDom)(
     await render(<Pane start={shotA} harness={harness} />);
     const labelButton =
       host!.querySelector<HTMLButtonElement>("[data-step-label]")!;
-    await act(async () => labelButton.click());
+    await act(async () => {
+      labelButton.click();
+    });
     const list = host!.querySelector<HTMLElement>('[role="menu"]')!;
     expect(labelButton.getAttribute("aria-expanded")).toBe("true");
     expect(
@@ -487,16 +499,18 @@ test.skipIf(!hasDom)(
     expect(harness.steps).toEqual([]);
     await key(document.activeElement!, { key: "End" });
     expect(document.activeElement?.getAttribute("data-step-item")).toBe(zip.id);
-    await act(async () => (document.activeElement as HTMLElement).click());
+    await act(async () => {
+      (document.activeElement as HTMLElement).click();
+    });
     expect(openId()).toBe(zip.id);
     expect(host!.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(
       host!.querySelector("[data-step-label]")
     );
     // Escape closes it and hands focus back to the label.
-    await act(async () =>
-      host!.querySelector<HTMLButtonElement>("[data-step-label]")!.click()
-    );
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>("[data-step-label]")!.click();
+    });
     await key(document.activeElement!, { key: "Escape" });
     expect(host!.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(
@@ -546,9 +560,9 @@ test.skipIf(!hasDom)(
       });
     };
     await type("The Pay button sits under the fold.");
-    await act(async () =>
-      host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click()
-    );
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click();
+    });
     const guard = () => host!.querySelector<HTMLElement>("[data-step-guard]");
     expect(guard()).not.toBeNull();
     expect(guard()!.textContent).toContain(
@@ -571,12 +585,14 @@ test.skipIf(!hasDom)(
     expect(box().selectionStart).toBe(box().value.length);
 
     // Discard: the file changes and the next image's box starts empty.
-    await act(async () =>
-      host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click()
-    );
-    await act(async () =>
-      guard()!.querySelector<HTMLButtonElement>("[data-guard-discard]")!.click()
-    );
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click();
+    });
+    await act(async () => {
+      guard()!
+        .querySelector<HTMLButtonElement>("[data-guard-discard]")!
+        .click();
+    });
     expect(openId()).toBe(spec.id);
     expect(saved).toEqual([]);
     await key(pane(), { key: "]" });
@@ -587,9 +603,9 @@ test.skipIf(!hasDom)(
     await type("Move it above the fold.");
     await key(pane(), { key: "]" });
     expect(guard()).not.toBeNull();
-    await act(async () =>
-      guard()!.querySelector<HTMLButtonElement>("[data-guard-save]")!.click()
-    );
+    await act(async () => {
+      guard()!.querySelector<HTMLButtonElement>("[data-guard-save]")!.click();
+    });
     await settle();
     expect(openId()).toBe(zip.id);
     expect(saved).toHaveLength(1);
@@ -604,20 +620,22 @@ test.skipIf(!hasDom)(
     await key(pane(), { key: "[" });
     expect(openId()).toBe(shotB.id);
     await type("One more thought.");
-    await act(async () =>
+    await act(async () => {
       host!
         .querySelector<HTMLButtonElement>(
           '[aria-label="Close checkout-mobile.png"]'
         )!
-        .click()
-    );
+        .click();
+    });
     expect(harness.closed).toBe(0);
     expect(guard()!.querySelector("[data-guard-discard]")!.textContent).toBe(
       "Discard and close the file"
     );
-    await act(async () =>
-      guard()!.querySelector<HTMLButtonElement>("[data-guard-discard]")!.click()
-    );
+    await act(async () => {
+      guard()!
+        .querySelector<HTMLButtonElement>("[data-guard-discard]")!
+        .click();
+    });
     expect(harness.closed).toBe(1);
   }
 );
@@ -630,7 +648,9 @@ test.skipIf(!hasDom)(
     expect(host!.querySelector("[data-step-name]")!.textContent).toBe(
       "desktop.png"
     );
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     host!.remove();
 
     const only = attachmentSequence(
@@ -670,19 +690,19 @@ test.skipIf(!hasDom)(
     wide(block);
     const line = document.createElement("code");
     line.tabIndex = 0;
-    block.appendChild(line);
-    pane().appendChild(block);
+    block.append(line);
+    pane().append(block);
     await key(line, { key: "ArrowRight" });
     // Pierre's code scroller lives in a shadow root.
     const shadowHost = document.createElement("div");
-    pane().appendChild(shadowHost);
+    pane().append(shadowHost);
     const shadow = shadowHost.attachShadow({ mode: "open" });
     const scroller = document.createElement("div");
     wide(scroller);
     const inner = document.createElement("span");
     inner.tabIndex = 0;
-    scroller.appendChild(inner);
-    shadow.appendChild(scroller);
+    scroller.append(inner);
+    shadow.append(scroller);
     await key(inner, { key: "ArrowRight" });
     expect(harness.steps).toEqual([]);
     // ] is not an arrow: it still steps from there.
@@ -698,9 +718,9 @@ test.skipIf(!hasDom)(
     await render(<Pane start={zip} harness={harness} phone />);
     const label = host!.querySelector<HTMLButtonElement>("[data-step-label]")!;
     expect(label.textContent).toContain("4 of 4");
-    await act(async () =>
-      host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click()
-    );
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click();
+    });
     const note = host!.querySelector("[data-step-end-note]")!;
     expect(note.textContent).toBe("Last attachment in this thread");
     expect(label.contains(note)).toBe(true);

@@ -59,11 +59,18 @@ export function CollapsibleEdge({
       return;
     }
     let target: number | undefined;
-    if (e.key === "ArrowRight") target = resize.value + KEYBOARD_STEP;
-    else if (e.key === "ArrowLeft") target = resize.value - KEYBOARD_STEP;
-    else if (e.key === "Home") target = resize.min;
-    else if (e.key === "End") target = resize.max;
-    if (target === undefined) return;
+    if (e.key === "ArrowRight") {
+      target = resize.value + KEYBOARD_STEP;
+    } else if (e.key === "ArrowLeft") {
+      target = resize.value - KEYBOARD_STEP;
+    } else if (e.key === "Home") {
+      target = resize.min;
+    } else if (e.key === "End") {
+      target = resize.max;
+    }
+    if (target === undefined) {
+      return;
+    }
     e.preventDefault();
     // resizeTo clamps to [min, max]: keyboard resizing can never dismiss.
     resize.resizeTo(target);

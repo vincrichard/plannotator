@@ -6,15 +6,15 @@ import { sanitizeBlockHtml } from "../../utils/sanitize-html";
 import {
   UNAVAILABLE_IMAGE_CLASS,
   useImageResolver,
-  type ImageResolver,
 } from "../image-resolver-context";
+import type { ImageResolver } from "../image-resolver-context";
 import { getImageSrc } from "../image-thumbnail";
 import {
   isLocalLinkTarget,
   isNewTabClick,
   useLocalLinkResolver,
-  type LocalLinkResolver,
 } from "../local-link-context";
+import type { LocalLinkResolver } from "../local-link-context";
 
 interface HtmlBlockProps {
   block: Block;
@@ -58,7 +58,9 @@ function resolveHostMedia(
       unavailableMedia(doc, "Video", "Videos are not shown here")
     );
   });
-  root.querySelectorAll("picture source").forEach((source) => source.remove());
+  root.querySelectorAll("picture source").forEach((source) => {
+    source.remove();
+  });
   root.querySelectorAll("img").forEach((img) => {
     img.removeAttribute("srcset");
     img.removeAttribute("sizes");
@@ -108,7 +110,7 @@ function rewriteRelativeRefs(
     root
       .querySelectorAll<HTMLImageElement>("img[data-host-image]")
       .forEach((img) => {
-        const onError = () =>
+        const onError = () => {
           img.replaceWith(
             unavailableMedia(
               img.ownerDocument,
@@ -116,21 +118,30 @@ function rewriteRelativeRefs(
               IMAGE_NOT_FOUND_TITLE
             )
           );
+        };
         img.addEventListener("error", onError);
-        cleanups.push(() => img.removeEventListener("error", onError));
+        cleanups.push(() => {
+          img.removeEventListener("error", onError);
+        });
       });
   } else {
     root.querySelectorAll("img").forEach((img) => {
       const src = img.getAttribute("src");
-      if (!src) return;
-      if (/^(https?:|data:|blob:)/i.test(src)) return;
+      if (!src) {
+        return;
+      }
+      if (/^(https?:|data:|blob:)/i.test(src)) {
+        return;
+      }
       img.setAttribute("src", getImageSrc(src, imageBaseDir));
     });
   }
 
   root.querySelectorAll("a").forEach((a) => {
     const href = a.getAttribute("href");
-    if (!href) return;
+    if (!href) {
+      return;
+    }
     // External http(s) links: open in a new tab and close the tab-nabbing
     // vector (opener reference back to the plannotator tab). Matches the
     // markdown renderer's behavior for [label](https://...).
@@ -139,17 +150,23 @@ function rewriteRelativeRefs(
       a.setAttribute("rel", "noopener noreferrer");
       return;
     }
-    if (/^(mailto:|tel:)/i.test(href)) return;
+    if (/^(mailto:|tel:)/i.test(href)) {
+      return;
+    }
     // In-page anchor: native browser jump doesn't target the scroll viewport,
     // so route through onNavigateAnchor to match InlineMarkdown's behavior.
     if (href.startsWith("#")) {
-      if (!onNavigateAnchor) return;
+      if (!onNavigateAnchor) {
+        return;
+      }
       const handler = (e: Event) => {
         e.preventDefault();
         onNavigateAnchor(href);
       };
       a.addEventListener("click", handler);
-      cleanups.push(() => a.removeEventListener("click", handler));
+      cleanups.push(() => {
+        a.removeEventListener("click", handler);
+      });
       return;
     }
     // A host's resolver (Viewer `resolveLocalLink`) decides local paths
@@ -163,7 +180,9 @@ function rewriteRelativeRefs(
       const hostHref = localLink.href;
       const handler = (e: Event) => {
         // With the host's own address, a new-tab click goes there.
-        if (hostHref && e instanceof MouseEvent && isNewTabClick(e)) return;
+        if (hostHref && e instanceof MouseEvent && isNewTabClick(e)) {
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         openLink();
@@ -172,11 +191,15 @@ function rewriteRelativeRefs(
         a.setAttribute("href", hostHref);
         a.removeAttribute("target");
       }
-      if (localLink.title) a.setAttribute("title", localLink.title);
+      if (localLink.title) {
+        a.setAttribute("title", localLink.title);
+      }
       a.setAttribute("data-local-link", "open");
       // Without it, a middle click would open the path on the host's own origin.
       const aux = (e: Event) => {
-        if (!hostHref) e.preventDefault();
+        if (!hostHref) {
+          e.preventDefault();
+        }
       };
       a.addEventListener("click", handler);
       a.addEventListener("auxclick", aux);
@@ -200,7 +223,9 @@ function rewriteRelativeRefs(
         onOpenCodeFile(href.replace(/#.*$/, ""));
       };
       a.addEventListener("click", handler);
-      cleanups.push(() => a.removeEventListener("click", handler));
+      cleanups.push(() => {
+        a.removeEventListener("click", handler);
+      });
       return;
     }
     if (onOpenLinkedDoc && /\.(mdx?|txt|html?)(#.*)?$/i.test(href)) {
@@ -209,11 +234,17 @@ function rewriteRelativeRefs(
         onOpenLinkedDoc(href.replace(/#.*$/, ""));
       };
       a.addEventListener("click", handler);
-      cleanups.push(() => a.removeEventListener("click", handler));
+      cleanups.push(() => {
+        a.removeEventListener("click", handler);
+      });
     }
   });
 
-  return () => cleanups.forEach((fn) => fn());
+  return () => {
+    cleanups.forEach((fn) => {
+      fn();
+    });
+  };
 }
 
 // The inner HTML is set imperatively (not via dangerouslySetInnerHTML) so that
@@ -237,7 +268,9 @@ const HtmlBlockImpl: React.FC<HtmlBlockProps> = ({
     [block.content]
   );
   useEffect(() => {
-    if (!ref.current) return;
+    if (!ref.current) {
+      return;
+    }
     if (resolveImage) {
       // Decide every media URL on an inert template first (nothing loads
       // there), then insert the result.

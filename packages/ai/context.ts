@@ -23,12 +23,15 @@ import type { AIContext } from "./types.ts";
  */
 export function buildSystemPrompt(ctx: AIContext): string {
   switch (ctx.mode) {
-    case "plan-review":
+    case "plan-review": {
       return buildPlanReviewPrompt(ctx);
-    case "code-review":
+    }
+    case "code-review": {
       return buildCodeReviewPrompt();
-    case "annotate":
+    }
+    case "annotate": {
       return buildAnnotatePrompt(ctx);
+    }
   }
 }
 
@@ -161,7 +164,9 @@ const ANSWER_DIRECTLY =
   "Only investigate further (read files, run git) if the user's question actually requires it.";
 
 function truncate(text: string, max: number): string {
-  if (text.length <= max) return text;
+  if (text.length <= max) {
+    return text;
+  }
   return `${text.slice(0, max)}\n\n... [truncated for context window]`;
 }
 

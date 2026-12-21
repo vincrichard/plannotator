@@ -54,11 +54,15 @@ export function getCallbackConfig(
     }
   }
 
-  if (!cb || !ct) return null;
+  if (!cb || !ct) {
+    return null;
+  }
 
   try {
     const { protocol } = new URL(cb);
-    if (protocol !== "https:" && protocol !== "http:") return null;
+    if (protocol !== "https:" && protocol !== "http:") {
+      return null;
+    }
   } catch {
     return null; // malformed URL
   }

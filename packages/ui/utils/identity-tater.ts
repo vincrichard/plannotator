@@ -20,10 +20,8 @@ import {
   nouns,
 } from "unique-username-generator";
 
-import {
-  setIdentityGenerator,
-  type IdentityGenerator,
-} from "./generate-identity";
+import { setIdentityGenerator } from "./generate-identity";
+import type { IdentityGenerator } from "./generate-identity";
 
 /** The dictionary generator Plannotator has always used. */
 export const generateTaterIdentity: IdentityGenerator = () => {

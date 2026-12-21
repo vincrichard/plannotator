@@ -28,7 +28,9 @@ export function buildTokenHoverRequest(
   filePath: string
 ): CodeNavRequest | null {
   const stitched = stitchTokenIdentifier(props.tokenElement);
-  if (!stitched) return null;
+  if (!stitched) {
+    return null;
+  }
   return {
     ...buildCodeNavRequest(props, filePath),
     symbol: stitched.symbol,

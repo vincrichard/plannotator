@@ -17,7 +17,9 @@ export const CodeFilePicker: React.FC<{
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
   useEffect(() => {
-    if (!anchorEl) return;
+    if (!anchorEl) {
+      return;
+    }
     const rect = anchorEl.getBoundingClientRect();
     setPos({
       top: rect.bottom + 4,
@@ -27,11 +29,13 @@ export const CodeFilePicker: React.FC<{
 
   useDismissOnOutsideAndEscape({
     enabled: true,
-    ref: popoverRef as React.RefObject<HTMLElement>,
+    ref: popoverRef,
     onDismiss,
   });
 
-  if (!pos) return null;
+  if (!pos) {
+    return null;
+  }
 
   return createPortal(
     <div
@@ -50,7 +54,9 @@ export const CodeFilePicker: React.FC<{
             <button
               type="button"
               role="menuitem"
-              onClick={() => onPick(m)}
+              onClick={() => {
+                onPick(m);
+              }}
               className="hover:bg-muted hover:text-primary w-full truncate px-3 py-1.5 text-left font-mono text-sm transition-colors"
               title={m}
             >

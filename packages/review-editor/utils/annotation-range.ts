@@ -9,26 +9,30 @@ export function annotationRange(
 ): SelectedLineRange {
   const side = range.side ?? "additions";
   const endSide = range.endSide ?? side;
-  if (side === endSide)
+  if (side === endSide) {
     return {
       start: Math.min(range.start, range.end),
       end: Math.max(range.start, range.end),
       side,
     };
-  const rows: Array<{ additions?: number; deletions?: number }> = [];
+  }
+  const rows: { additions?: number; deletions?: number }[] = [];
   for (const hunk of parsePatchHunks(patch)) {
     let { oldStart: oldLine, newStart: newLine } = hunk;
     for (const row of hunk.rows) {
-      if (row[0] === " ")
+      if (row.startsWith(" ")) {
         rows.push({ additions: newLine++, deletions: oldLine++ });
-      else if (row[0] === "-") rows.push({ deletions: oldLine++ });
-      else rows.push({ additions: newLine++ });
+      } else if (row.startsWith("-")) {
+        rows.push({ deletions: oldLine++ });
+      } else {
+        rows.push({ additions: newLine++ });
+      }
     }
   }
   const start = rows.findIndex((row) => row[side] === range.start);
   const end = rows.findIndex((row) => row[endSide] === range.end);
   const selected =
-    start < 0 || end < 0
+    start === -1 || end === -1
       ? []
       : rows
           .slice(Math.min(start, end), Math.max(start, end) + 1)
@@ -58,8 +62,9 @@ export function inlineAnnotationLine(
     const count =
       annotation.side === "old" ? hunk.deletionCount : hunk.additionCount;
     const to = Math.min(end, from + count - 1);
-    if (count > 0 && to >= Math.max(start, from))
+    if (count > 0 && to >= Math.max(start, from)) {
       visible = Math.max(visible ?? to, to);
+    }
   }
   return visible ?? end;
 }

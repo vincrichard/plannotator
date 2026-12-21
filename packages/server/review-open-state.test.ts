@@ -89,17 +89,24 @@ async function reservePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    })
+  );
   return port;
 }
 
 async function preparePiPort(runtime: "Bun" | "Pi"): Promise<void> {
-  if (runtime === "Pi")
+  if (runtime === "Pi") {
     process.env.PLANNOTATOR_PORT = String(await reservePort());
+  }
 }
 
 async function finishSession(server: {
@@ -139,19 +146,28 @@ async function waitForBase(
   let base: string | undefined;
   while (Date.now() < deadline) {
     base = (await fetchDiff(url)).base;
-    if (predicate(base)) return base;
+    if (predicate(base)) {
+      return base;
+    }
     await Bun.sleep(100);
   }
   return base;
 }
 
 afterEach(() => {
-  if (originalDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
-  if (originalPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = originalPort;
-  for (const dir of tempDirs.splice(0))
+  if (originalDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = originalDataDir;
+  }
+  if (originalPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = originalPort;
+  }
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("caller-pinned review open state", () => {
@@ -225,7 +241,7 @@ describe("caller-pinned review open state", () => {
       try {
         // Give the startup probe ample time to have fired (the unpinned
         // control test below proves it fires well inside this window).
-        await Bun.sleep(1_500);
+        await Bun.sleep(1500);
         expect((await fetchDiff(server.url)).base).toBe("main");
 
         // A non-explicit switch echoing the pinned bare name (a diff-type or

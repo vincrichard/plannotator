@@ -97,8 +97,9 @@ test("bun test isolates imported stores, inherits runtime writes, and cleans onl
   const tempRoot = join(fakeHome, "tmp");
   const contributor = join(fakeHome, "contributor-data");
   const override = join(fakeHome, "explicit-override");
-  for (const dir of [home, xdg, tempRoot, contributor, override])
+  for (const dir of [home, xdg, tempRoot, contributor, override]) {
     mkdirSync(dir);
+  }
   const contributorConfig = JSON.stringify({
     displayName: "contributor",
     feedbackHistory: true,
@@ -293,17 +294,20 @@ afterAll(async () => {
     stdout: "pipe",
     stderr: "pipe",
   });
-  const timer = setTimeout(() => child.kill(), 25_000);
+  const timer = setTimeout(() => {
+    child.kill();
+  }, 25_000);
   try {
     const [exitCode, stdout, stderr] = await Promise.all([
       child.exited,
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
     ]);
-    if (exitCode !== 0)
+    if (exitCode !== 0) {
       throw new Error(
         `preload regression subprocess failed:\n${stdout}${stderr}`
       );
+    }
 
     const report = JSON.parse(readFileSync(reportFile, "utf-8"));
     expect(existsSync(report.dataDir)).toBe(false);

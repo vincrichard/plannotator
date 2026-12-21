@@ -49,20 +49,20 @@ import {
   inboxAgentName,
   isInboxId,
   isInboxSoundVolume,
-  type InboxHealth,
-  type InboxLine,
-  type InboxListRow,
-  type InboxMessage,
-  type InboxProject,
-  type InboxProjectRepo,
-} from "@plannotator/core/inbox-types";
-import {
   INBOX_AGENT_IDS,
   INBOX_AGENT_LABELS,
   INBOX_NOTE_AGENT_IDS,
-  type InboxAgentId,
-  type InboxConnectReport,
-  type InboxNoteAgentId,
+} from "@plannotator/core/inbox-types";
+import type {
+  InboxHealth,
+  InboxLine,
+  InboxListRow,
+  InboxMessage,
+  InboxProject,
+  InboxProjectRepo,
+  InboxAgentId,
+  InboxConnectReport,
+  InboxNoteAgentId,
 } from "@plannotator/core/inbox-types";
 import { extractDirName, extractRepoName } from "@plannotator/core/project";
 import {
@@ -85,9 +85,11 @@ import {
   configuredInboxTool,
   configuredInboxReminder,
   resolveInboxReminder,
-  type InboxToolHost,
-  type PlannotatorConfig,
-  type ThemeConfig,
+} from "@plannotator/shared/config";
+import type {
+  InboxToolHost,
+  PlannotatorConfig,
+  ThemeConfig,
 } from "@plannotator/shared/config";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import {
@@ -99,8 +101,8 @@ import {
   INBOX_BRIDGE_POLL_MAX_MS,
   INBOX_BRIDGE_POLL_PATH,
   INBOX_MAX_REQUEST_BYTES,
-  type InboxReplyCommand,
 } from "@plannotator/shared/inbox/connection";
+import type { InboxReplyCommand } from "@plannotator/shared/inbox/connection";
 import {
   inboxArchivedRows,
   inboxListSections,
@@ -112,8 +114,8 @@ import {
   probeInboxData,
   readInboxRegistry,
   writeInboxRegistry,
-  type InboxRegistryEntry,
 } from "@plannotator/shared/inbox/registry";
+import type { InboxRegistryEntry } from "@plannotator/shared/inbox/registry";
 import { InboxError } from "@plannotator/shared/inbox/schema";
 import type {
   InboxSearchIndex,
@@ -151,8 +153,8 @@ import {
   setInboxAgentReach,
   setInboxTool,
   writeInboxAgents,
-  type AgentEnvironment,
 } from "./inbox-agents";
+import type { AgentEnvironment } from "./inbox-agents";
 import { createInboxAttachmentRoutes } from "./inbox-attachments";
 import {
   handleInboxDecisionRoute,
@@ -173,9 +175,10 @@ import { createInboxLiveSessions } from "./inbox-sessions";
 import {
   createInboxTailscale,
   PHONES_TAILNET_HTTPS_PORT,
-  type InboxTailscale,
 } from "./inbox-tailscale";
-import { createInboxUpdates, type InboxUpdatesOptions } from "./inbox-updates";
+import type { InboxTailscale } from "./inbox-tailscale";
+import { createInboxUpdates } from "./inbox-updates";
+import type { InboxUpdatesOptions } from "./inbox-updates";
 import { isAddressInUseError } from "./remote";
 import { createRequestHostGuard } from "./request-host-guard";
 import { handleFavicon } from "./shared-handlers";
@@ -194,7 +197,7 @@ const LOOPBACK = "127.0.0.1";
 /** A palette id as packages/ui/themes names them (`plannotator`, `tokyo-night`). */
 const THEME_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** Remote mode's fixed port: the Inbox never takes it. */
-export const INBOX_FORBIDDEN_PORT = 19432;
+export const INBOX_FORBIDDEN_PORT = 19_432;
 const SSE_HEARTBEAT_MS = 15_000;
 const DEFAULT_HEALTH_TICK_MS = 60_000;
 /**
@@ -203,7 +206,7 @@ const DEFAULT_HEALTH_TICK_MS = 60_000;
  * folder was removed stops within about twice this. A check that cannot tell
  * (EACCES, EIO, ...) is neither a miss nor a pass.
  */
-export const INBOX_DATA_CHECK_MS = 5_000;
+export const INBOX_DATA_CHECK_MS = 5000;
 /** `http://localhost:52817`: an origin as the page reports it, nothing more. */
 function isPageOrigin(value: string): boolean {
   try {
@@ -450,7 +453,9 @@ export async function resolveInboxProjectRoot(
   let real: string;
   try {
     real = realpathSync(path);
-    if (!statSync(real).isDirectory()) throw new Error("not a directory");
+    if (!statSync(real).isDirectory()) {
+      throw new Error("not a directory");
+    }
   } catch {
     throw new InboxError("validation_error", "project_path: no such folder.", {
       field: "project_path",
@@ -466,7 +471,9 @@ export async function resolveInboxProjectRoot(
       new Response(proc.stdout).text(),
       proc.exited,
     ]);
-    if (code === 0 && out.trim()) root = realpathSync(out.trim());
+    if (code === 0 && out.trim()) {
+      root = realpathSync(out.trim());
+    }
   } catch {
     // No git: the folder is the project.
   }
@@ -495,13 +502,17 @@ function startOnLoopback(
     try {
       return { server: serve(preferred), portChanged: false };
     } catch (error) {
-      if (!isAddressInUseError(error)) throw error;
+      if (!isAddressInUseError(error)) {
+        throw error;
+      }
       portChanged = true;
     }
   }
   for (;;) {
     const server = serve(0);
-    if (!forbidden(server.port as number)) return { server, portChanged };
+    if (!forbidden(server.port as number)) {
+      return { server, portChanged };
+    }
     server.stop(true);
   }
 }
@@ -516,11 +527,17 @@ function startOnLoopback(
  */
 export function inboxUsedBefore(dataDir: string): boolean {
   try {
-    if (readUpdateState(dataDir).inboxVersion) return true;
+    if (readUpdateState(dataDir).inboxVersion) {
+      return true;
+    }
   } catch {}
-  if (existsSync(inboxRegistryPath(dataDir))) return true;
+  if (existsSync(inboxRegistryPath(dataDir))) {
+    return true;
+  }
   try {
-    if (readdirSync(join(dataDir, "inbox", "projects")).length > 0) return true;
+    if (readdirSync(join(dataDir, "inbox", "projects")).length > 0) {
+      return true;
+    }
   } catch {}
   const config = loadConfig();
   return (
@@ -580,11 +597,11 @@ export async function startInboxServer(
   let portChanged = false;
   const statusListeners = new Set<() => void>();
   const binaryPath =
-    options.binaryPath !== undefined
-      ? options.binaryPath
-      : version !== "dev"
-        ? process.execPath
-        : null;
+    options.binaryPath === undefined
+      ? version === "dev"
+        ? null
+        : process.execPath
+      : options.binaryPath;
   // The sidebar's Update button (packages/server/inbox-updates.ts): the daily
   // release check, the binary on disk, Update now, Remind me tomorrow.
   const updates = createInboxUpdates({
@@ -594,7 +611,9 @@ export async function startInboxServer(
     healthTickMs: options.healthTickMs ?? DEFAULT_HEALTH_TICK_MS,
     ...options.updates,
     onChange: () => {
-      for (const listener of statusListeners) listener();
+      for (const listener of statusListeners) {
+        listener();
+      }
     },
   });
 
@@ -609,7 +628,9 @@ export async function startInboxServer(
   const resolveProject = async (path: string): Promise<InboxProject> => {
     const { root, name } = await resolveInboxProjectRoot(path);
     const existing = store.projectByRoot(root);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
     void repos.refresh(root);
     // One creation per root even when two calls race through the await above.
     let pending = projectLocks.get(root);
@@ -620,7 +641,7 @@ export async function startInboxServer(
       projectLocks.set(root, pending);
       pending.finally(() => projectLocks.delete(root));
     }
-    return pending;
+    return await pending;
   };
 
   const mcp = createMcpHandler(
@@ -636,7 +657,9 @@ export async function startInboxServer(
           }),
         // An open wait_for_reply keeps its session present (never "ended").
         presence: {
-          seen: (session) => live.seenOverMcp(session),
+          seen: (session) => {
+            live.seenOverMcp(session);
+          },
           hold: (session) => live.holdOverMcp(session),
         },
       }),
@@ -653,8 +676,8 @@ export async function startInboxServer(
   });
 
   /** The sidebar's folders: every project, with its thread and unread counts. */
-  const projectFolders = (rows: readonly InboxListRow[] = store.listRows()) => {
-    return store.listProjects().map((project) => {
+  const projectFolders = (rows: readonly InboxListRow[] = store.listRows()) =>
+    store.listProjects().map((project) => {
       const mine = rows.filter((row) => row.project.id === project.id);
       return {
         ...project,
@@ -662,7 +685,6 @@ export async function startInboxServer(
         unread: mine.filter((row) => row.unread).length,
       };
     });
-  };
 
   /**
    * The list model: one row per thread, placed in the approved sections, with
@@ -705,21 +727,29 @@ export async function startInboxServer(
 
   const projectFilterOf = (url: URL): string | null => {
     const value = url.searchParams.get("project");
-    if (value === null || value === "") return null;
-    if (!isInboxId("prj", value))
+    if (value === null || value === "") {
+      return null;
+    }
+    if (!isInboxId("prj", value)) {
       throw new InboxError("validation_error", "project: a prj_ id.", {
         field: "project",
       });
-    if (!store.project(value))
+    }
+    if (!store.project(value)) {
       throw new InboxError("project_not_found", `No project ${value}.`);
+    }
     return value;
   };
 
   /** `?archived=include|exclude` on the list: where archived threads go. Default `include` (in Quiet). */
   const archivedModeOf = (url: URL): "include" | "exclude" => {
     const value = url.searchParams.get("archived");
-    if (value === null || value === "" || value === "include") return "include";
-    if (value === "exclude") return "exclude";
+    if (value === null || value === "" || value === "include") {
+      return "include";
+    }
+    if (value === "exclude") {
+      return "exclude";
+    }
     throw new InboxError("validation_error", "archived: include or exclude.", {
       field: "archived",
     });
@@ -734,7 +764,9 @@ export async function startInboxServer(
     max: number
   ): number => {
     const value = url.searchParams.get(name);
-    if (value === null || value === "") return fallback;
+    if (value === null || value === "") {
+      return fallback;
+    }
     const n = /^[0-9]+$/.test(value) ? Number(value) : Number.NaN;
     if (!Number.isSafeInteger(n) || n < min || n > max) {
       throw new InboxError(
@@ -795,9 +827,9 @@ export async function startInboxServer(
 
   const selfCommand = options.selfCommand?.length
     ? [...options.selfCommand]
-    : version !== "dev"
-      ? [process.execPath]
-      : ["plannotator"];
+    : version === "dev"
+      ? ["plannotator"]
+      : [process.execPath];
 
   /** The agents on this computer (inbox-agents.ts): connected by `plannotator inbox`, one run at a time. */
   // A test that starts an Inbox without its own agent environment gets an empty scratch one
@@ -909,10 +941,11 @@ export async function startInboxServer(
     }
     const agent = id as InboxAgentId;
     for (const field of ["reach", "tool", "reminder", "note"] as const) {
-      if (body[field] !== undefined && typeof body[field] !== "boolean")
+      if (body[field] !== undefined && typeof body[field] !== "boolean") {
         throw new InboxError("validation_error", `${field}: a boolean.`, {
           field,
         });
+      }
     }
     if (
       body.reach === undefined &&
@@ -932,35 +965,39 @@ export async function startInboxServer(
         selfCommand,
         environment: agentEnvironment,
       });
-      if (problem) problems.push(problem);
+      if (problem) {
+        problems.push(problem);
+      }
     }
     if (typeof body.tool === "boolean") {
-      if (!(INBOX_TOOL_HOSTS as readonly string[]).includes(agent))
+      if (!(INBOX_TOOL_HOSTS as readonly string[]).includes(agent)) {
         throw new InboxError(
           "validation_error",
           "tool: only Claude Code, Pi and OpenCode have one.",
           { field: "tool" }
         );
+      }
       const problem = setInboxTool(
         agent as InboxToolHost,
         body.tool,
         agentEnvironment
       );
-      if (problem) problems.push(problem);
+      if (problem) {
+        problems.push(problem);
+      }
     }
     if (typeof body.reminder === "boolean") {
-      if (!(INBOX_TOOL_HOSTS as readonly string[]).includes(agent))
+      if (!(INBOX_TOOL_HOSTS as readonly string[]).includes(agent)) {
         throw new InboxError(
           "validation_error",
           "reminder: only Claude Code, Pi and OpenCode have one.",
           { field: "reminder" }
         );
+      }
       if (
-        parseInboxToolEnv(agentEnvironment.env as NodeJS.ProcessEnv) !==
+        parseInboxToolEnv(agentEnvironment.env as NodeJS.ProcessEnv) ===
         undefined
-      )
-        problems.push("PLANNOTATOR_INBOX_TOOL decides this");
-      else {
+      ) {
         const current = loadConfig().inboxReminder;
         const next: Partial<Record<InboxToolHost, boolean>> = {};
         for (const host of INBOX_TOOL_HOSTS) {
@@ -968,29 +1005,36 @@ export async function startInboxServer(
             { inboxReminder: current },
             host
           );
-          if (value !== undefined) next[host] = value;
+          if (value !== undefined) {
+            next[host] = value;
+          }
         }
         next[agent as InboxToolHost] = body.reminder;
         saveConfig({ inboxReminder: next });
         if (
           configuredInboxReminder(loadConfig(), agent as InboxToolHost) !==
           body.reminder
-        )
+        ) {
           problems.push("Plannotator's config.json can't be written");
+        }
+      } else {
+        problems.push("PLANNOTATOR_INBOX_TOOL decides this");
       }
     }
     if (typeof body.note === "boolean") {
-      if (!(INBOX_NOTE_AGENT_IDS as readonly string[]).includes(agent))
+      if (!(INBOX_NOTE_AGENT_IDS as readonly string[]).includes(agent)) {
         throw new InboxError(
           "validation_error",
           "note: this agent has no instructions file.",
           { field: "note" }
         );
-      if (inboxNotesDisabled(agentEnvironment.env) && body.note)
+      }
+      if (inboxNotesDisabled(agentEnvironment.env) && body.note) {
         throw new InboxError(
           "notes_disabled",
           "PLANNOTATOR_INBOX_NOTES=0 is set: notes are off."
         );
+      }
       // Adding one needs the agent here, as the note dialog and --notes ask; switching one off never does.
       if (body.note && !agentSpec(agent).detect(agentEnvironment)) {
         problems.push(
@@ -1004,14 +1048,17 @@ export async function startInboxServer(
               dataDir,
               agentEnvironment
             );
-        if (!change.ok) problems.push(change.reason);
+        if (!change.ok) {
+          problems.push(change.reason);
+        }
         // A yes in Settings answers the note dialog for this agent: removing the note later never asks again.
-        else if (body.note)
+        else if (body.note) {
           await markNotesAsked([agent as InboxNoteAgentId], {
             dataDir,
             selfCommand,
             environment: agentEnvironment,
           });
+        }
       }
     }
     return {
@@ -1035,7 +1082,7 @@ export async function startInboxServer(
           typeof id === "string" &&
           (INBOX_NOTE_AGENT_IDS as readonly string[]).includes(id)
       );
-    const add = body.add;
+    const { add } = body;
     if (!isNoteList(add)) {
       throw new InboxError(
         "validation_error",
@@ -1050,16 +1097,18 @@ export async function startInboxServer(
         { field: "asked" }
       );
     }
-    if (body.seen !== undefined && typeof body.seen !== "boolean")
+    if (body.seen !== undefined && typeof body.seen !== "boolean") {
       throw new InboxError("validation_error", "seen: a boolean.", {
         field: "seen",
       });
+    }
     const adding = [...new Set(add as InboxNoteAgentId[])];
-    if (inboxNotesDisabled(agentEnvironment.env) && adding.length > 0)
+    if (inboxNotesDisabled(agentEnvironment.env) && adding.length > 0) {
       throw new InboxError(
         "notes_disabled",
         "PLANNOTATOR_INBOX_NOTES=0 is set: notes are off."
       );
+    }
     const options = { dataDir, selfCommand, environment: agentEnvironment };
     // Read before adding: an agent whose note is added is no longer a candidate.
     const shown =
@@ -1085,11 +1134,12 @@ export async function startInboxServer(
     );
     if (body.seen === true) {
       const file = readInboxAgents(dataDir);
-      if (file.last_report && !file.last_report.seen)
+      if (file.last_report && !file.last_report.seen) {
         writeInboxAgents(dataDir, {
           ...file,
           last_report: { ...file.last_report, seen: true },
         });
+      }
     }
     return { results, ...(await agentsModel()) };
   };
@@ -1137,16 +1187,18 @@ export async function startInboxServer(
     )) {
       switch (field) {
         case "enabled":
-        case "dismissed":
-          if (typeof value !== "boolean")
+        case "dismissed": {
+          if (typeof value !== "boolean") {
             throw new InboxError(
               "validation_error",
               `notifications.${field}: must be a boolean.`,
               { field: `notifications.${field}` }
             );
+          }
           next[field] = value;
           break;
-        case "allowed_origin":
+        }
+        case "allowed_origin": {
           if (
             value !== null &&
             (typeof value !== "string" || !isPageOrigin(value))
@@ -1159,15 +1211,19 @@ export async function startInboxServer(
           }
           next.allowedOrigin = value as string | null;
           break;
-        default:
+        }
+        default: {
           throw new InboxError(
             "validation_error",
             `notifications.${field}: not a setting (enabled, dismissed, allowed_origin).`,
             { field: `notifications.${field}` }
           );
+        }
       }
     }
-    if (validateOnly) return notificationsState();
+    if (validateOnly) {
+      return notificationsState();
+    }
     saveConfig({ inboxNotifications: next });
     if (
       JSON.stringify(loadConfig().inboxNotifications) !== JSON.stringify(next)
@@ -1227,16 +1283,18 @@ export async function startInboxServer(
       input as Record<string, unknown>
     )) {
       switch (field) {
-        case "enabled":
-          if (typeof value !== "boolean")
+        case "enabled": {
+          if (typeof value !== "boolean") {
             throw new InboxError(
               "validation_error",
               "sound.enabled: must be a boolean.",
               { field: "sound.enabled" }
             );
+          }
           next.enabled = value;
           break;
-        case "volume":
+        }
+        case "volume": {
           if (!isInboxSoundVolume(value)) {
             throw new InboxError(
               "validation_error",
@@ -1246,16 +1304,20 @@ export async function startInboxServer(
           }
           next.volume = value;
           break;
-        default:
+        }
+        default: {
           // The dialog's marks are the server's to write (below), never the page's.
           throw new InboxError(
             "validation_error",
             `sound.${field}: not a setting (enabled, volume).`,
             { field: `sound.${field}` }
           );
+        }
       }
     }
-    if (validateOnly) return soundState();
+    if (validateOnly) {
+      return soundState();
+    }
     saveConfig({ inboxSound: next });
     if (JSON.stringify(loadConfig().inboxSound) !== JSON.stringify(next)) {
       throw new InboxError(
@@ -1275,7 +1337,7 @@ export async function startInboxServer(
    * here. null: never chosen (the cookies, else the OS, decide).
    */
   const themeState = (): ThemeConfig | null => {
-    const theme = loadConfig().theme;
+    const { theme } = loadConfig();
     return theme && typeof theme === "object" ? theme : null;
   };
 
@@ -1292,7 +1354,7 @@ export async function startInboxServer(
       input as Record<string, unknown>
     )) {
       switch (field) {
-        case "mode":
+        case "mode": {
           if (value !== "light" && value !== "dark" && value !== "system") {
             throw new InboxError(
               "validation_error",
@@ -1302,8 +1364,9 @@ export async function startInboxServer(
           }
           next.mode = value;
           break;
+        }
         case "light":
-        case "dark":
+        case "dark": {
           // A palette id (packages/ui/themes); the page resolves an unknown one to its default.
           if (typeof value !== "string" || !THEME_ID.test(value)) {
             throw new InboxError(
@@ -1314,21 +1377,26 @@ export async function startInboxServer(
           }
           next[field] = value;
           break;
-        default:
+        }
+        default: {
           throw new InboxError(
             "validation_error",
             `theme.${field}: not a setting (mode, light, dark).`,
             { field: `theme.${field}` }
           );
+        }
       }
     }
-    if (Object.keys(next).length === 0)
+    if (Object.keys(next).length === 0) {
       throw new InboxError(
         "validation_error",
         "theme: mode, light or dark is required.",
         { field: "theme" }
       );
-    if (validateOnly) return themeState();
+    }
+    if (validateOnly) {
+      return themeState();
+    }
     saveConfig({ theme: next });
     const saved = themeState();
     if (
@@ -1354,7 +1422,9 @@ export async function startInboxServer(
    * one process and this runs with no await, so two claims cannot interleave.
    */
   const claimSoundDialog = (via: RequestVia): boolean => {
-    if (via !== "local" || !soundState().dialog_due) return false;
+    if (via !== "local" || !soundState().dialog_due) {
+      return false;
+    }
     const { dialogDueFor, ...rest } = savedSound();
     saveConfig({ inboxSound: { ...rest, dialogShownFor: dialogDueFor } });
     // Not written (a read-only data dir): showing it anyway would show it on every load.
@@ -1371,12 +1441,13 @@ export async function startInboxServer(
   if (normalizeStableVersion(version) !== null) {
     const sound = soundState();
     if (sound.dialog_shown_for === null && !sound.dialog_due) {
-      if (!usedBefore)
+      if (!usedBefore) {
         saveConfig({
           inboxSound: { ...savedSound(), dialogShownFor: version },
         });
-      else if (previousInboxVersion !== version)
+      } else if (previousInboxVersion !== version) {
         saveConfig({ inboxSound: { ...savedSound(), dialogDueFor: version } });
+      }
     }
   }
 
@@ -1405,16 +1476,21 @@ export async function startInboxServer(
       ["update_check", "updateCheck"],
       ["auto_update", "autoUpdate"],
     ] as const) {
-      if (body[field] === undefined) continue;
-      if (typeof body[field] !== "boolean")
+      if (body[field] === undefined) {
+        continue;
+      }
+      if (typeof body[field] !== "boolean") {
         throw new InboxError(
           "validation_error",
           `${field}: must be a boolean.`,
           { field }
         );
+      }
       toSave[key] = body[field] as boolean;
     }
-    if (validateOnly || Object.keys(toSave).length === 0) return updatesState();
+    if (validateOnly || Object.keys(toSave).length === 0) {
+      return updatesState();
+    }
     saveConfig(toSave);
     const saved = loadConfig();
     if (
@@ -1472,7 +1548,9 @@ export async function startInboxServer(
     const next: Partial<Record<InboxToolHost, boolean>> = {};
     for (const host of INBOX_TOOL_HOSTS) {
       const current = configuredInboxTool(config, host);
-      if (current !== undefined) next[host] = current;
+      if (current !== undefined) {
+        next[host] = current;
+      }
     }
     for (const [host, value] of Object.entries(
       input as Record<string, unknown>
@@ -1493,7 +1571,9 @@ export async function startInboxServer(
       }
       next[host as InboxToolHost] = value;
     }
-    if (validateOnly) return inboxToolState();
+    if (validateOnly) {
+      return inboxToolState();
+    }
     saveConfig({ inboxTool: next });
     const saved = loadConfig();
     for (const [host, value] of Object.entries(next)) {
@@ -1509,7 +1589,7 @@ export async function startInboxServer(
 
   const eventPayload = (line: InboxLine) => {
     switch (line.kind) {
-      case "project":
+      case "project": {
         // The display name (the folder's real name), as every other read gives it.
         return {
           seq: line.seq,
@@ -1520,14 +1600,16 @@ export async function startInboxServer(
             name: store.project(line.id)?.name ?? line.record.name,
           },
         };
-      case "message":
+      }
+      case "message": {
         return {
           seq: line.seq,
           kind: line.kind,
           id: line.id,
           message: line.record,
         };
-      case "question":
+      }
+      case "question": {
         // The store's one question state: a question an agent asked after the archive line is live (notifications, the sound).
         return {
           seq: line.seq,
@@ -1535,20 +1617,23 @@ export async function startInboxServer(
           id: line.id,
           question: store.questionWire(line.record),
         };
-      case "decision":
+      }
+      case "decision": {
         return {
           seq: line.seq,
           kind: line.kind,
           id: line.id,
           decision: line.record,
         };
-      case "annotation":
+      }
+      case "annotation": {
         return {
           seq: line.seq,
           kind: line.kind,
           id: line.id,
           annotation: line.record,
         };
+      }
     }
   };
 
@@ -1571,26 +1656,30 @@ export async function startInboxServer(
             cleanup();
           }
         };
-        const sendLine = (line: InboxLine) =>
+        const sendLine = (line: InboxLine) => {
           send(
             `id: ${line.seq}\nevent: record\ndata: ${JSON.stringify(eventPayload(line))}\n\n`
           );
+        };
         send(
           `retry: 2000\nevent: hello\ndata: ${JSON.stringify({ serverSession, cursor: store.cursor() })}\n\n`
         );
-        if (cursor !== null)
-          for (const line of store.changesSince(cursor)) sendLine(line);
+        if (cursor !== null) {
+          for (const line of store.changesSince(cursor)) {
+            sendLine(line);
+          }
+        }
         const unsubscribe = store.subscribe(sendLine);
         // `updated` (additive): the "What's new in X" link appears or goes once its notes are fetched or cannot be.
-        const onStatus = () =>
+        const onStatus = () => {
           send(
             `event: status\ndata: ${JSON.stringify({ update: updates.current(), updated: updates.updated() })}\n\n`
           );
+        };
         statusListeners.add(onStatus);
-        const heartbeat = setInterval(
-          () => send(": ping\n\n"),
-          SSE_HEARTBEAT_MS
-        );
+        const heartbeat = setInterval(() => {
+          send(": ping\n\n");
+        }, SSE_HEARTBEAT_MS);
         cleanup = () => {
           clearInterval(heartbeat);
           unsubscribe();
@@ -1662,12 +1751,13 @@ export async function startInboxServer(
 
   const bridgeSession = (body: Record<string, unknown>): string => {
     const session = typeof body.session === "string" ? body.session.trim() : "";
-    if (!session)
+    if (!session) {
       throw new InboxError(
         "validation_error",
         "session: the agent session id is required.",
         { field: "session" }
       );
+    }
     return session;
   };
 
@@ -1688,10 +1778,12 @@ export async function startInboxServer(
       answered();
       return json({ commands: now });
     }
-    return new Promise<Response>((resolve) => {
+    return await new Promise<Response>((resolve) => {
       let done = false;
       const finish = () => {
-        if (done) return;
+        if (done) {
+          return;
+        }
         done = true;
         clearTimeout(timer);
         unsubscribe();
@@ -1705,8 +1797,9 @@ export async function startInboxServer(
           line.kind === "message" &&
           line.record.author.kind === "person" &&
           store.pendingReplies(session).length > 0
-        )
+        ) {
           finish();
+        }
       });
       req.signal.addEventListener("abort", finish);
     });
@@ -1755,8 +1848,9 @@ export async function startInboxServer(
         if (
           (call as { method?: unknown } | null)?.method !== "tools/call" ||
           typeof args?.agent_session !== "string"
-        )
+        ) {
           continue;
+        }
         live.seenOverMcp(args.agent_session.trim());
       }
     } catch {
@@ -1806,7 +1900,9 @@ export async function startInboxServer(
     // and the owner's Tailscale login before handing the request here.
     if (via === "local") {
       const refused = hostGuard.check(req);
-      if (refused) return refused;
+      if (refused) {
+        return refused;
+      }
     }
     // An HTTP/1.0 request with no Host passes the guard (a non-browser client)
     // but leaves Bun a relative req.url; read it against this server.
@@ -1823,14 +1919,20 @@ export async function startInboxServer(
     // reaches the door only, through its own listener, never this port.
     // Off, the door's paths fall through to the unknown-route 404 below.
     if (path === "/api/inbox/device" || path.startsWith(DOOR_PREFIX)) {
-      if (via === "tailnet") return localOnly();
-      if (phones) return phones.door(req, url);
+      if (via === "tailnet") {
+        return localOnly();
+      }
+      if (phones) {
+        return await phones.door(req, url);
+      }
     }
 
     if (path === "/mcp") {
       // MCP has no token: only agents on this computer, never the tailnet,
       // and never a non-loopback Host (PLANNOTATOR_ALLOWED_HOSTS cannot widen it).
-      if (via === "tailnet") return localOnly();
+      if (via === "tailnet") {
+        return localOnly();
+      }
       const host = req.headers.get("host");
       if (host !== null && !isLoopbackHostHeader(host, port)) {
         return json(
@@ -1849,8 +1951,10 @@ export async function startInboxServer(
       }
       // A tool call naming an agent_session is presence: that session is
       // not "ended" while it talks to the Inbox, connection or not.
-      if (req.method === "POST") void noteMcpPresence(req.clone());
-      return mcp.fetch(req);
+      if (req.method === "POST") {
+        void noteMcpPresence(req.clone());
+      }
+      return await mcp.fetch(req);
     }
 
     if (
@@ -1859,7 +1963,9 @@ export async function startInboxServer(
     ) {
       // A tailnet peer can claim a loopback Host (serve passes it through, and
       // the tailnet HTTPS port is this port), so the listener decides.
-      if (via === "tailnet") return localOnly();
+      if (via === "tailnet") {
+        return localOnly();
+      }
       if (!isLoopbackHostHeader(req.headers.get("host"), port)) {
         return json(
           {
@@ -1869,7 +1975,7 @@ export async function startInboxServer(
           403
         );
       }
-      if (origin !== null)
+      if (origin !== null) {
         return json(
           {
             error: "Browser requests are not accepted here.",
@@ -1877,6 +1983,7 @@ export async function startInboxServer(
           },
           403
         );
+      }
       const match = /^Bearer\s+(\S+)$/i.exec(
         (req.headers.get("authorization") ?? "").trim()
       );
@@ -1887,7 +1994,9 @@ export async function startInboxServer(
         );
       }
       if (path === "/api/inbox/control/stop") {
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         if (!stopRequested) {
           stopRequested = true;
           setTimeout(() => {
@@ -1899,17 +2008,23 @@ export async function startInboxServer(
       }
       // `plannotator inbox --tailscale` while this Inbox runs: publish for this run.
       if (path === "/api/inbox/control/tailscale") {
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         return json({ tailscale: tailscale.enableForRun() });
       }
       // `plannotator inbox` while this Inbox runs (an agent started it with
       // --background): connect the agents on this computer, as a start does.
       if (path === "/api/inbox/control/connect") {
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         return json({ connect: await connectAgents() });
       }
       if (path === INBOX_BRIDGE_POLL_PATH || path === INBOX_BRIDGE_EVENT_PATH) {
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         try {
           return await (path === INBOX_BRIDGE_POLL_PATH
             ? bridgePoll(req)
@@ -1959,32 +2074,41 @@ export async function startInboxServer(
     if (
       via === "tailnet" &&
       (path === "/api/inbox/pairing" || path === "/api/inbox/pairing/checks")
-    )
+    ) {
       return localOnly();
+    }
 
     try {
-      if (path === "/api/inbox/health" && req.method === "GET")
+      if (path === "/api/inbox/health" && req.method === "GET") {
         return json(health());
-      if (path === "/api/inbox/threads" && req.method === "GET")
+      }
+      if (path === "/api/inbox/threads" && req.method === "GET") {
         return json(listModel(projectFilterOf(url), archivedModeOf(url)));
-      if (path === "/api/inbox/threads/archived" && req.method === "GET")
+      }
+      if (path === "/api/inbox/threads/archived" && req.method === "GET") {
         return json(archivedModel(url));
-      if (path === "/api/inbox/projects" && req.method === "GET")
+      }
+      if (path === "/api/inbox/projects" && req.method === "GET") {
         return json({
           serverSession,
           cursor: store.cursor(),
           projects: projectFolders(),
         });
-      if (path === "/api/inbox/events" && req.method === "GET")
+      }
+      if (path === "/api/inbox/events" && req.method === "GET") {
         return eventStream(req, url);
+      }
       if (path === "/api/inbox/restart") {
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         const body = await readBody(req);
-        if (checkServerSession(body, serverSession) === "mismatch")
+        if (checkServerSession(body, serverSession) === "mismatch") {
           return json(
             serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
             409
           );
+        }
         if (!options.onRestartRequested) {
           return json(
             {
@@ -2011,16 +2135,22 @@ export async function startInboxServer(
         path.startsWith("/api/inbox/update/") ||
         path === "/api/inbox/whats-new"
       ) {
-        if (via === "tailnet") return localOnly();
+        if (via === "tailnet") {
+          return localOnly();
+        }
         if (path === "/api/inbox/whats-new") {
-          if (req.method !== "GET") return json({ error: "Use GET." }, 405);
+          if (req.method !== "GET") {
+            return json({ error: "Use GET." }, 405);
+          }
           // Notes this machine never saved (a version installed outside the
           // Inbox) are fetched by the release's tag, waited for at most 3 s;
           // past that the page is told to ask again (503 notes_loading).
           const answer = await updates.whatsNew(
             url.searchParams.get("version") ?? ""
           );
-          if (answer.kind === "notes") return json(answer.notes);
+          if (answer.kind === "notes") {
+            return json(answer.notes);
+          }
           if (answer.kind === "loading") {
             const res = json(
               {
@@ -2041,23 +2171,28 @@ export async function startInboxServer(
             404
           );
         }
-        if (path === "/api/inbox/update" && req.method === "GET")
+        if (path === "/api/inbox/update" && req.method === "GET") {
           return json(updates.details());
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        }
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         const body = await readBody(req);
-        if (checkServerSession(body, serverSession) === "mismatch")
+        if (checkServerSession(body, serverSession) === "mismatch") {
           return json(
             serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
             409
           );
+        }
         if (path === "/api/inbox/update") {
           const result = updates.updateNow();
-          if (result.outcome === "launched")
+          if (result.outcome === "launched") {
             return json({
               ok: true,
               version: result.version,
               update: updates.current(),
             });
+          }
           const refused: Record<string, string> = {
             locked: "An update is already running.",
             unmanaged:
@@ -2072,7 +2207,7 @@ export async function startInboxServer(
           return json(
             {
               error: refused[result.outcome] ?? "The update could not start.",
-              code: `update_${result.outcome.replace(/-/g, "_")}`,
+              code: `update_${result.outcome.replaceAll("-", "_")}`,
               update: updates.current(),
             },
             409
@@ -2101,40 +2236,54 @@ export async function startInboxServer(
         path.startsWith("/api/inbox/agents/")
       ) {
         // The person's own agent files: only on this computer.
-        if (via === "tailnet") return localOnly();
-        if (path === "/api/inbox/agents" && req.method === "GET")
+        if (via === "tailnet") {
+          return localOnly();
+        }
+        if (path === "/api/inbox/agents" && req.method === "GET") {
           return json(await agentsModel());
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        }
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         const body = await readBody(req);
-        if (checkServerSession(body, serverSession) === "mismatch")
+        if (checkServerSession(body, serverSession) === "mismatch") {
           return json(
             serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
             409
           );
-        if (path === "/api/inbox/agents") return json(await saveAgent(body));
-        if (path === "/api/inbox/agents/notes")
+        }
+        if (path === "/api/inbox/agents") {
+          return json(await saveAgent(body));
+        }
+        if (path === "/api/inbox/agents/notes") {
           return json(await answerNotes(body));
+        }
         if (path === "/api/inbox/agents/seen") {
           const file = readInboxAgents(dataDir);
-          if (file.last_report && !file.last_report.seen)
+          if (file.last_report && !file.last_report.seen) {
             writeInboxAgents(dataDir, {
               ...file,
               last_report: { ...file.last_report, seen: true },
             });
+          }
           return json(await agentsModel());
         }
         return json({ error: "Not found", code: "not_found" }, 404);
       }
       if (path === "/api/inbox/settings") {
-        if (req.method === "GET") return json(settingsModel(via));
-        if (req.method !== "POST")
+        if (req.method === "GET") {
+          return json(settingsModel(via));
+        }
+        if (req.method !== "POST") {
           return json({ error: "Use GET or POST." }, 405);
+        }
         const body = await readBody(req);
-        if (checkServerSession(body, serverSession) === "mismatch")
+        if (checkServerSession(body, serverSession) === "mismatch") {
           return json(
             serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
             409
           );
+        }
         const updateSwitches =
           body.update_check !== undefined || body.auto_update !== undefined;
         if (
@@ -2151,7 +2300,9 @@ export async function startInboxServer(
           );
         }
         // Updating changes this computer: never from a page that came through the tailnet.
-        if (updateSwitches && via === "tailnet") return localOnly();
+        if (updateSwitches && via === "tailnet") {
+          return localOnly();
+        }
         let tailscaleChange:
           | { on: boolean; replaceExposed: boolean }
           | undefined;
@@ -2178,7 +2329,9 @@ export async function startInboxServer(
             );
           }
           // Turning tailnet publishing on is a decision made on this computer.
-          if (value.on && via === "tailnet") return localOnly();
+          if (value.on && via === "tailnet") {
+            return localOnly();
+          }
           tailscaleChange = {
             on: value.on,
             replaceExposed: value.replace_exposed === true,
@@ -2187,12 +2340,21 @@ export async function startInboxServer(
         // Every part is checked before anything is written, and the tailnet
         // change (the one that can be refused: the env var, Tailscale itself)
         // goes first, so a refusal never leaves the others half saved.
-        if (body.notifications !== undefined)
+        if (body.notifications !== undefined) {
           saveNotifications(body.notifications, true);
-        if (body.sound !== undefined) saveSound(body.sound, true);
-        if (body.inbox_tool !== undefined) saveInboxTool(body.inbox_tool, true);
-        if (updateSwitches) saveUpdateSwitches(body, true);
-        if (body.theme !== undefined) saveTheme(body.theme, true);
+        }
+        if (body.sound !== undefined) {
+          saveSound(body.sound, true);
+        }
+        if (body.inbox_tool !== undefined) {
+          saveInboxTool(body.inbox_tool, true);
+        }
+        if (updateSwitches) {
+          saveUpdateSwitches(body, true);
+        }
+        if (body.theme !== undefined) {
+          saveTheme(body.theme, true);
+        }
         const tailnet =
           tailscaleChange === undefined
             ? tailscale.state()
@@ -2213,7 +2375,9 @@ export async function startInboxServer(
         const updateState = updateSwitches
           ? saveUpdateSwitches(body)
           : updatesState();
-        if (updateSwitches) updates.refresh();
+        if (updateSwitches) {
+          updates.refresh();
+        }
         const theme =
           body.theme === undefined ? themeState() : saveTheme(body.theme);
         return json({
@@ -2227,30 +2391,36 @@ export async function startInboxServer(
       }
       // The one-time sound dialog: the page asks to show it, and only the first ask ever gets `show: true`.
       if (path === "/api/inbox/sound/dialog") {
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         const body = await readBody(req);
-        if (checkServerSession(body, serverSession) === "mismatch")
+        if (checkServerSession(body, serverSession) === "mismatch") {
           return json(
             serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
             409
           );
+        }
         const show = claimSoundDialog(via);
         return json({ show, sound: soundState() });
       }
 
       // Search: a read route (and the recent searches the window writes on opening a result).
       const searched = await search.handle(req, url);
-      if (searched) return searched;
+      if (searched) {
+        return searched;
+      }
 
       const threadMatch = /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)$/.exec(path);
       if (threadMatch && req.method === "GET") {
         // The window's thread: each message's seq (what is new since the last look) and a reply's sent annotations.
         const thread = store.windowThread(threadMatch[1]!);
-        if (!thread)
+        if (!thread) {
           return json(
             { error: "No such thread.", code: "thread_not_found" },
             404
           );
+        }
         const decisionIds = thread.messages.flatMap((m) =>
           (m.questions ?? []).map((q) => q.decision_id)
         );
@@ -2272,13 +2442,16 @@ export async function startInboxServer(
         path
       );
       if (seenMatch) {
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         const body = await readBody(req);
-        if (checkServerSession(body, serverSession) === "mismatch")
+        if (checkServerSession(body, serverSession) === "mismatch") {
           return json(
             serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
             409
           );
+        }
         // `through_seq` (optional): the seq of the newest message the window showed; the look stops there.
         const through = body.through_seq;
         if (
@@ -2308,35 +2481,45 @@ export async function startInboxServer(
       const readMatch =
         /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/(read|unread)$/.exec(path);
       if (readMatch) {
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         const body = await readBody(req);
-        if (checkServerSession(body, serverSession) === "mismatch")
+        if (checkServerSession(body, serverSession) === "mismatch") {
           return json(
             serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
             409
           );
+        }
         const read = readMatch[2] === "read";
         const row = store.markRead(readMatch[1]!, read);
-        if (read) scheduleSetAside(readMatch[1]!);
+        if (read) {
+          scheduleSetAside(readMatch[1]!);
+        }
         return json({ thread: row });
       }
 
       // Guided reviews (step 5): the snapshot a message carries (packages/server/inbox-guides.ts).
       const guide = await inboxGuideRoute(req, path, store, serverSession);
-      if (guide) return guide;
+      if (guide) {
+        return guide;
+      }
 
       const messageMatch =
         /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/(picks|reply|resolve)$/.exec(
           path
         );
       if (messageMatch) {
-        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        if (req.method !== "POST") {
+          return json({ error: "Use POST." }, 405);
+        }
         const body = await readBody(req);
-        if (checkServerSession(body, serverSession) === "mismatch")
+        if (checkServerSession(body, serverSession) === "mismatch") {
           return json(
             serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR),
             409
           );
+        }
         const messageId = messageMatch[1]!;
         switch (messageMatch[2]) {
           case "picks": {
@@ -2415,7 +2598,9 @@ export async function startInboxServer(
               body.resolved !== false
             );
             // Unarchived: a Mark read's set-aside note an archive held back is due again.
-            if (body.resolved === false) scheduleSetAside(thread.thread_id);
+            if (body.resolved === false) {
+              scheduleSetAside(thread.thread_id);
+            }
             return json({ thread });
           }
         }
@@ -2435,7 +2620,9 @@ export async function startInboxServer(
               )
             : null,
       });
-      if (decisionResponse) return decisionResponse;
+      if (decisionResponse) {
+        return decisionResponse;
+      }
 
       if (path === "/" && (req.method === "GET" || req.method === "HEAD")) {
         const page = options.htmlContent ?? NOT_BUILT_PAGE;
@@ -2450,29 +2637,39 @@ export async function startInboxServer(
           },
         });
       }
-      if (path === "/favicon.png" && req.method === "GET")
+      if (path === "/favicon.png" && req.method === "GET") {
         return handleFavicon();
+      }
 
       // Step 8: the live sessions of a thread's project, and New message.
       const newMessage = await live.route(req, path);
-      if (newMessage) return newMessage;
+      if (newMessage) {
+        return newMessage;
+      }
 
       // #1813: an image a message's body shows, read from its project
       // (packages/server/inbox-message-images.ts).
       const image = inboxMessageImageRoute(req, url, store);
-      if (image) return image;
+      if (image) {
+        return image;
+      }
 
       // Step 2: attachments by id, annotations, the HTML asset route, delete
       // thread and delete project (packages/server/inbox-attachments.ts).
       const attached = await attachmentRoutes(req, url);
-      if (attached) return attached;
+      if (attached) {
+        return attached;
+      }
 
       // Phones: pairing, the device list and revoke, the tailnet and Wi-Fi switches.
       const phoneRoute = phones ? await phones.windowRoute(req, url) : null;
-      if (phoneRoute) return phoneRoute;
+      if (phoneRoute) {
+        return phoneRoute;
+      }
 
-      if (path.startsWith("/api/"))
+      if (path.startsWith("/api/")) {
         return json({ error: "Not found", code: "not_found" }, 404);
+      }
       return new Response("Not found", {
         status: 404,
         headers: {
@@ -2555,7 +2752,7 @@ export async function startInboxServer(
       tailscale: options.tailscale,
       probes: options.pairingProbes,
       relay: {
-        paired: async (device) => (relay ? relay.paired(device) : null),
+        paired: async (device) => (relay ? await relay.paired(device) : null),
         revoked: (device) => relay?.revoked(device),
       },
     });
@@ -2583,11 +2780,17 @@ export async function startInboxServer(
   // whose event loop still turns.
   let dataMisses = 0;
   const dataCheck = setInterval(() => {
-    if (stopped) return;
+    if (stopped) {
+      return;
+    }
     const probe = probeInboxData(dataDir, serverSession);
-    if (probe.state === "unknown") return;
+    if (probe.state === "unknown") {
+      return;
+    }
     dataMisses = probe.state === "gone" ? dataMisses + 1 : 0;
-    if (probe.state !== "gone" || dataMisses < 2) return;
+    if (probe.state !== "gone" || dataMisses < 2) {
+      return;
+    }
     // Stop first: a write to a stderr that is gone must not keep it running.
     stop();
     try {
@@ -2606,23 +2809,33 @@ export async function startInboxServer(
   // Every known project's `origin`, after the server is listening; the cache
   // runs at most a few gits at once and queues the rest.
   setTimeout(() => {
-    if (stopped) return;
-    for (const project of store.listProjects())
+    if (stopped) {
+      return;
+    }
+    for (const project of store.listProjects()) {
       void repos.refresh(project.root);
+    }
     // A set-aside note a stop interrupted (marked read, then the Inbox went away within the Undo window).
-    for (const threadId of store.setAsideDue(setAsideDelayMs))
+    for (const threadId of store.setAsideDue(setAsideDelayMs)) {
       tellSetAside(threadId);
-    for (const threadId of store.setAsideDue(0)) scheduleSetAside(threadId);
+    }
+    for (const threadId of store.setAsideDue(0)) {
+      scheduleSetAside(threadId);
+    }
   }, 0);
 
   let stopped = false;
   /** The tailnet port whose take-down failed at the stop, for the data-gone message. */
   let tailnetStopFailedPort: number | null = null;
   const stop = () => {
-    if (stopped) return;
+    if (stopped) {
+      return;
+    }
     stopped = true;
     clearInterval(dataCheck);
-    for (const timer of setAsideTimers) clearTimeout(timer);
+    for (const timer of setAsideTimers) {
+      clearTimeout(timer);
+    }
     setAsideTimers.clear();
     connectStop.abort();
     updates.stop();
@@ -2664,6 +2877,7 @@ export async function handleInboxServerReady(
       "The Inbox could not reuse its last port; allow notifications again when the page asks.\n"
     );
   }
-  if (options.open && process.env.PLANNOTATOR_SKIP_BROWSER_OPEN !== "1")
+  if (options.open && process.env.PLANNOTATOR_SKIP_BROWSER_OPEN !== "1") {
     await openBrowser(inbox.url);
+  }
 }

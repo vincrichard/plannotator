@@ -83,8 +83,9 @@ async function personReply(
       }),
     }
   );
-  if (!response.ok)
+  if (!response.ok) {
     throw new Error(`reply: ${response.status} ${await response.text()}`);
+  }
   return ((await response.json()) as { reply: { id: string } }).reply.id;
 }
 
@@ -101,7 +102,9 @@ async function windowPost(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...body, serverSession: health.serverSession }),
   });
-  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  if (!response.ok) {
+    throw new Error(`${path}: ${response.status}`);
+  }
 }
 
 export async function seedSearchWorld(input: {
@@ -310,8 +313,9 @@ export async function seedSearchWorld(input: {
     resolved: true,
   });
   // Looked at: the Recent group of an empty query.
-  for (const t of [id(schema), id(retry), id(relay)])
+  for (const t of [id(schema), id(retry), id(relay)]) {
     await windowPost(input.url, `/api/inbox/threads/${t}/seen`);
+  }
 
   return {
     agents: [claude, pi, opencode],

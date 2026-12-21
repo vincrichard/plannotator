@@ -1,9 +1,7 @@
 import React from "react";
 
-import {
-  findSessionBridge,
-  type AIProviderOption,
-} from "../../utils/ai-provider";
+import { findSessionBridge } from "../../utils/ai-provider";
+import type { AIProviderOption } from "../../utils/ai-provider";
 import {
   ModelSourceHint,
   modelSourceToolForProvider,
@@ -90,7 +88,9 @@ export const AIProviderBar: React.FC<AIProviderBarProps> = ({
         <Icon className="h-3.5 w-3.5 flex-shrink-0" />
         <select
           value={effectiveProviderId ?? ""}
-          onChange={(event) => onProviderChange(event.target.value)}
+          onChange={(event) => {
+            onProviderChange(event.target.value);
+          }}
           className="text-foreground [&>option]:bg-card [&>option]:text-foreground max-w-[8rem] min-w-0 bg-transparent text-[11px] focus:outline-none"
           aria-label="AI provider"
         >
@@ -107,7 +107,9 @@ export const AIProviderBar: React.FC<AIProviderBarProps> = ({
         {models.length > 0 && (
           <select
             value={effectiveModel}
-            onChange={(event) => onModelChange(event.target.value)}
+            onChange={(event) => {
+              onModelChange(event.target.value);
+            }}
             className="text-foreground [&>option]:bg-card [&>option]:text-foreground min-w-0 flex-1 bg-transparent text-[11px] focus:outline-none"
             aria-label="AI model"
           >
@@ -122,9 +124,9 @@ export const AIProviderBar: React.FC<AIProviderBarProps> = ({
         {showReasoningEffort && (
           <select
             value={selectedReasoningEffort ?? ""}
-            onChange={(event) =>
-              onReasoningEffortChange?.(event.target.value || null)
-            }
+            onChange={(event) => {
+              onReasoningEffortChange?.(event.target.value || null);
+            }}
             className="text-foreground [&>option]:bg-card [&>option]:text-foreground w-16 bg-transparent text-[11px] focus:outline-none"
             aria-label="Reasoning effort"
           >

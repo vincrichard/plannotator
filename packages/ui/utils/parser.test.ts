@@ -1055,7 +1055,7 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
   test("the export labels a quote with its full source span", () => {
     const md = "intro\n\n> one\n>\n> ```\n> code\n> ```\n\nafter";
     const blocks = parseMarkdownToBlocks(md);
-    const quote = blocks.find((b) => b.type === "blockquote")!;
+    const quote = blocks.find((b) => b.type === "blockquote");
     const out = exportAnnotations(blocks, [
       {
         id: "a",
@@ -1505,9 +1505,9 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — unclosed-HTML-opener
   });
 
   test("resolveReferenceLinks stays fast with many consecutive unclosed <div> openers", () => {
-    const md =
-      Array.from({ length: N }, () => "<div>").join("\n") +
-      "\n\n[x][id]\n\n[id]: https://e.com";
+    const md = `${Array.from({ length: N }, () => "<div>").join(
+      "\n"
+    )}\n\n[x][id]\n\n[id]: https://e.com`;
     const start = performance.now();
     const result = resolveReferenceLinks(md);
     const elapsed = performance.now() - start;
@@ -1535,7 +1535,7 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — unclosed-HTML-opener
       (b) => b.type === "html" && b.content.startsWith("<details>")
     );
     expect(detailsBlock).toBeDefined();
-    expect(detailsBlock!.content).toBe(
+    expect(detailsBlock.content).toBe(
       "<details>\n<summary>Notes</summary>\n\n[id]: https://from-details.com\n\n</details>"
     );
     const paragraph = blocks.find(
@@ -1662,7 +1662,7 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — long valid HTML bloc
       (b) => b.type === "html" && b.content.startsWith("<details>")
     );
     expect(detailsBlock).toBeDefined();
-    expect(detailsBlock!.content).toBe(
+    expect(detailsBlock.content).toBe(
       `<details>\n<summary>Big</summary>\n${inner}\n</details>`
     );
     const paragraph = blocks.find(
@@ -1690,7 +1690,7 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — linear matching-clos
   const TIME_BOUND_MS = 1500;
 
   test("N unclosed <div> openers followed by one trailing </div> stay fast", () => {
-    const md = Array.from({ length: N }, () => "<div>").join("\n") + "\n</div>";
+    const md = `${Array.from({ length: N }, () => "<div>").join("\n")}\n</div>`;
 
     const parseStart = performance.now();
     const blocks = parseMarkdownToBlocks(md);
@@ -1712,9 +1712,9 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — linear matching-clos
   });
 
   test("resolveReferenceLinks stays fast and agrees with the parser on the same N-openers-plus-one-close document", () => {
-    const md =
-      Array.from({ length: N }, () => "<div>").join("\n") +
-      "\n</div>\n\n[x][id]\n\n[id]: https://e.com";
+    const md = `${Array.from({ length: N }, () => "<div>").join(
+      "\n"
+    )}\n</div>\n\n[x][id]\n\n[id]: https://e.com`;
 
     const start = performance.now();
     const resolved = resolveReferenceLinks(md);
@@ -2104,7 +2104,7 @@ body`;
       '---\n"title": "Doc"\n"n":\n  k: v\n---\nb'
     );
     const plain = extractFrontmatter('---\ntitle: "Doc"\nn:\n  k: v\n---\nb');
-    expect(quoted.frontmatter).toEqual(plain.frontmatter!);
+    expect(quoted.frontmatter).toEqual(plain.frontmatter);
   });
 
   test("a line that is only a quoted scalar is still not a mapping entry", () => {
@@ -2199,7 +2199,7 @@ describe("exportAnnotations — line labels", () => {
   });
 
   test("multi-line code block shows line range", () => {
-    const codeBlock = blocks.find((b) => b.type === "code")!;
+    const codeBlock = blocks.find((b) => b.type === "code");
     const anns = [
       {
         blockId: codeBlock.id,
@@ -2278,7 +2278,7 @@ describe("exportAnnotations — line labels", () => {
 
   test("math block line labels cover source fences", () => {
     const mathBlocks = parseMarkdownToBlocks("Intro\n\n$$\nx + y\n$$");
-    const math = mathBlocks.find((b) => b.type === "math")!;
+    const math = mathBlocks.find((b) => b.type === "math");
     const anns = [
       {
         blockId: math.id,
@@ -2576,7 +2576,7 @@ describe("exportAnnotations — element context (raw-HTML / live-app pinpoints)"
     attrs: [
       ["aria-label", "Primary"],
       ["data-component", "AppNav"],
-    ] as Array<[string, string]>,
+    ] as [string, string][],
     outline:
       '<nav id="site-nav" class="site-nav sticky" aria-label="Primary">\n  <ul class="nav-list">…</ul>\n  <button class="nav-toggle"></button>\n</nav>',
     children: 2,

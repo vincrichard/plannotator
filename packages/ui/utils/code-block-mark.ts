@@ -39,9 +39,12 @@ export function paintCodeBlockMark(
 ): HTMLElement {
   codeEl.querySelectorAll("mark[data-bind-id]").forEach((existing) => {
     const parent = existing.parentNode;
-    if (!parent) return;
-    while (existing.firstChild)
+    if (!parent) {
+      return;
+    }
+    while (existing.firstChild) {
       parent.insertBefore(existing.firstChild, existing);
+    }
     existing.remove();
   });
 
@@ -49,7 +52,9 @@ export function paintCodeBlockMark(
   const wrapper = doc.createElement("mark");
   wrapper.className = codeBlockMarkClassName(type);
   wrapper.dataset.bindId = id;
-  while (codeEl.firstChild) wrapper.appendChild(codeEl.firstChild);
+  while (codeEl.firstChild) {
+    wrapper.append(codeEl.firstChild);
+  }
   codeEl.replaceChildren(wrapper);
   return wrapper;
 }

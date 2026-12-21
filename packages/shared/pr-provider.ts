@@ -212,20 +212,20 @@ const PROVIDERS: ProviderRegistry = {
 
 /** The provider for a ref's platform. */
 export function getPRProvider(ref: PRRef): PRProvider {
-  return PROVIDERS[ref.platform] as PRProvider;
+  return PROVIDERS[ref.platform];
 }
 
 // --- Dispatch Functions ---
 
 export async function checkAuth(runtime: PRRuntime, ref: PRRef): Promise<void> {
-  return getPRProvider(ref).checkAuth(runtime, ref);
+  await getPRProvider(ref).checkAuth(runtime, ref);
 }
 
 export async function getUser(
   runtime: PRRuntime,
   ref: PRRef
 ): Promise<string | null> {
-  return getPRProvider(ref).getUser(runtime, ref);
+  return await getPRProvider(ref).getUser(runtime, ref);
 }
 
 export async function fetchPR(
@@ -236,14 +236,14 @@ export async function fetchPR(
   rawPatch: string;
   patchIncomplete?: boolean;
 }> {
-  return getPRProvider(ref).fetchPR(runtime, ref);
+  return await getPRProvider(ref).fetchPR(runtime, ref);
 }
 
 export async function fetchPRContext(
   runtime: PRRuntime,
   ref: PRRef
 ): Promise<PRContext> {
-  return getPRProvider(ref).fetchContext(runtime, ref);
+  return await getPRProvider(ref).fetchContext(runtime, ref);
 }
 
 export async function fetchPRFileContent(
@@ -252,7 +252,7 @@ export async function fetchPRFileContent(
   sha: string,
   filePath: string
 ): Promise<string | null> {
-  return getPRProvider(ref).fetchFileContent(runtime, ref, sha, filePath);
+  return await getPRProvider(ref).fetchFileContent(runtime, ref, sha, filePath);
 }
 
 /** One file at one commit as raw bytes (image preview), capped at `maxBytes`. */
@@ -263,7 +263,7 @@ export async function fetchPRFileBytes(
   filePath: string,
   maxBytes: number
 ): Promise<PRFileBytesResult> {
-  return getPRProvider(ref).fetchFileBytes(
+  return await getPRProvider(ref).fetchFileBytes(
     runtime,
     ref,
     sha,
@@ -282,7 +282,7 @@ export async function submitPRReview(
   fileComments: PRReviewFileComment[],
   fileLevelComments: PRReviewFileLevelComment[] = []
 ): Promise<PRReviewSubmissionResult> {
-  return getPRProvider(ref).submitReview(
+  return await getPRProvider(ref).submitReview(
     runtime,
     ref,
     headSha,
@@ -304,7 +304,7 @@ export async function fetchPRViewedFiles(
 ): Promise<Record<string, boolean>> {
   const provider = getPRProvider(ref);
   return provider.fetchViewedFiles
-    ? provider.fetchViewedFiles(runtime, ref)
+    ? await provider.fetchViewedFiles(runtime, ref)
     : {};
 }
 
@@ -321,8 +321,10 @@ export async function markPRFilesViewed(
   viewed: boolean
 ): Promise<void> {
   const provider = getPRProvider(ref);
-  if (provider.markFilesViewed)
-    return provider.markFilesViewed(runtime, ref, prNodeId, filePaths, viewed);
+  if (provider.markFilesViewed) {
+    await provider.markFilesViewed(runtime, ref, prNodeId, filePaths, viewed);
+    return;
+  }
 }
 
 /**
@@ -339,7 +341,7 @@ export async function fetchPRStack(
 ): Promise<PRStackTree | null> {
   const provider = getPRProvider(ref);
   return provider.fetchStack
-    ? provider.fetchStack(runtime, ref, metadata)
+    ? await provider.fetchStack(runtime, ref, metadata)
     : null;
 }
 
@@ -348,5 +350,5 @@ export async function fetchPRList(
   ref: PRRef
 ): Promise<PRListItem[]> {
   const provider = getPRProvider(ref);
-  return provider.fetchList ? provider.fetchList(runtime, ref) : [];
+  return provider.fetchList ? await provider.fetchList(runtime, ref) : [];
 }

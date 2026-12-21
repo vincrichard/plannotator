@@ -245,8 +245,9 @@ describe("annotate client-lease call sites", () => {
       let depth = 0;
       const open = at + call.length - 1;
       for (let i = open; i < source.length; i += 1) {
-        if (source[i] === "{") depth += 1;
-        else if (source[i] === "}") {
+        if (source[i] === "{") {
+          depth += 1;
+        } else if (source[i] === "}") {
           depth -= 1;
           if (depth === 0) {
             sites.push(source.slice(open, i + 1));
@@ -259,7 +260,7 @@ describe("annotate client-lease call sites", () => {
   }
 
   test("every startAnnotateServer call site advertises the lease via the shared predicate", () => {
-    const source = readFileSync(join(import.meta.dir, "index.ts"), "utf8");
+    const source = readFileSync(join(import.meta.dir, "index.ts"), "utf-8");
     const sites = annotateServerCallSites(source);
 
     // Sanity: the scan found the call sites at all (import-only sites like the

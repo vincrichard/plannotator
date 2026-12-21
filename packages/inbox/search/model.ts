@@ -5,18 +5,16 @@
  * (search-palette.tsx) draws these; the DOM tests read them too.
  */
 
-import {
-  INBOX_SEARCH_GROUPS,
-  type InboxSearchFrom,
-  type InboxSearchGroupId,
-  type InboxSearchRow,
-  type InboxSearchStatus,
-  type InboxSearchThreadRow,
+import { INBOX_SEARCH_GROUPS } from "@plannotator/core/inbox-search";
+import type {
+  InboxSearchFrom,
+  InboxSearchGroupId,
+  InboxSearchRow,
+  InboxSearchStatus,
+  InboxSearchThreadRow,
 } from "@plannotator/core/inbox-search";
-import {
-  INBOX_SECTIONS,
-  type InboxSectionId,
-} from "@plannotator/core/inbox-types";
+import { INBOX_SECTIONS } from "@plannotator/core/inbox-types";
+import type { InboxSectionId } from "@plannotator/core/inbox-types";
 
 export const GROUP_LABELS: Readonly<
   Record<InboxSearchGroupId, { heading: string; noun: string }>
@@ -75,18 +73,21 @@ export function searchGroups(
   } | null,
   expanded: Partial<Record<InboxSearchGroupId, InboxSearchRow[]>> = {}
 ): SearchGroupView[] {
-  if (!answer) return [];
+  if (!answer) {
+    return [];
+  }
   if (answer.recent) {
     const out: SearchGroupView[] = [];
     const searches = answer.recent_searches ?? [];
-    if (searches.length > 0)
+    if (searches.length > 0) {
       out.push({
         id: "recent-searches",
         heading: "Recent searches",
         total: null,
         options: searches.map((q) => ({ kind: "recent-q", q })),
       });
-    if (answer.recent.length > 0)
+    }
+    if (answer.recent.length > 0) {
       out.push({
         id: "recent",
         heading: "Recent",
@@ -97,20 +98,24 @@ export function searchGroups(
           row,
         })),
       });
+    }
     return out;
   }
   const out: SearchGroupView[] = [];
   for (const id of INBOX_SEARCH_GROUPS) {
     const rows = expanded[id] ?? answer.groups?.[id] ?? [];
-    if (rows.length === 0) continue;
+    if (rows.length === 0) {
+      continue;
+    }
     const total = answer.totals?.[id] ?? rows.length;
     const options: SearchOption[] = rows.map((row) => ({
       kind: "row",
       group: id,
       row,
     }));
-    if (total > rows.length)
+    if (total > rows.length) {
       options.push({ kind: "more", group: id, total, shown: rows.length });
+    }
     out.push({
       id,
       heading: GROUP_LABELS[id].heading,
@@ -128,8 +133,9 @@ export const formatCount = (n: number): string => numbers.format(n);
 export function moreLabel(
   option: Extract<SearchOption, { kind: "more" }>
 ): string {
-  if (option.shown >= SEARCH_PAGE)
+  if (option.shown >= SEARCH_PAGE) {
     return `Show ${formatCount(Math.min(SEARCH_PAGE, option.total - option.shown))} more`;
+  }
   return `Show all ${formatCount(option.total)} ${GROUP_LABELS[option.group].noun}`;
 }
 
@@ -147,9 +153,10 @@ export function resultTarget(
 } {
   const enc = encodeURIComponent;
   switch (row.type) {
-    case "thread":
+    case "thread": {
       return { hash: `#thread=${enc(row.thread_id)}`, land: null };
-    case "message":
+    }
+    case "message": {
       return {
         hash: `#thread=${enc(row.thread_id)}&msg=${enc(row.id)}`,
         land: {
@@ -158,23 +165,28 @@ export function resultTarget(
           questionKey: row.question?.key ?? null,
         },
       };
-    case "file":
+    }
+    case "file": {
       return {
         hash: `#thread=${enc(row.thread_id)}&file=${enc(row.id)}`,
         land: null,
       };
-    case "guide":
+    }
+    case "guide": {
       return {
         hash: `#thread=${enc(row.thread_id)}&guide=${enc(row.message_id)}`,
         land: null,
       };
-    case "decision":
+    }
+    case "decision": {
       return {
         hash: `#decisions=${enc(row.project.id)}&decision=${enc(row.id)}`,
         land: null,
       };
-    case "project":
+    }
+    case "project": {
       return { hash: `#project=${enc(row.id)}`, land: null };
+    }
   }
 }
 
@@ -205,15 +217,17 @@ export function chipText(
   filters: SearchFilters,
   projectName: (id: string) => string
 ): string {
-  if (kind === "project")
+  if (kind === "project") {
     return filters.project
       ? `in ${projectName(filters.project)}`
       : "All projects";
-  if (kind === "status")
+  }
+  if (kind === "status") {
     return (
       STATUS_OPTIONS.find((o) => o.value === filters.status)?.label ??
       "Any status"
     );
+  }
   return filters.from === "me"
     ? "From me"
     : filters.from === "agent"
@@ -227,10 +241,15 @@ export function scopeWords(
   projectName: (id: string) => string
 ): string[] {
   const out: string[] = [];
-  if (filters.project) out.push(projectName(filters.project));
-  if (filters.status)
+  if (filters.project) {
+    out.push(projectName(filters.project));
+  }
+  if (filters.status) {
     out.push(STATUS_OPTIONS.find((o) => o.value === filters.status)!.label);
-  if (filters.from) out.push(filters.from === "me" ? "From me" : "From agents");
+  }
+  if (filters.from) {
+    out.push(filters.from === "me" ? "From me" : "From agents");
+  }
   return out;
 }
 
@@ -250,18 +269,25 @@ export function countWords(
   q: string,
   filtered: boolean
 ): string {
-  if (!answer || answer.indexing) return "";
-  if (answer.recent) return "";
-  const totals = answer.totals;
-  if (!totals) return "";
+  if (!answer || answer.indexing) {
+    return "";
+  }
+  if (answer.recent) {
+    return "";
+  }
+  const { totals } = answer;
+  if (!totals) {
+    return "";
+  }
   const groups = INBOX_SEARCH_GROUPS.filter((id) => totals[id] > 0);
   const n = groups.reduce((sum, id) => sum + totals[id], 0);
-  if (n === 0)
+  if (n === 0) {
     return q.trim()
       ? `No matches for ${q.trim()}`
       : filtered
         ? "No threads match these filters"
         : "";
+  }
   return `${formatCount(n)} ${n === 1 ? "result" : "results"} in ${groups.length} ${groups.length === 1 ? "group" : "groups"}`;
 }
 
@@ -282,10 +308,15 @@ const DAY_YEAR = new Intl.DateTimeFormat("en-US", {
 /** A result's time as the mock draws it: "11:42 AM" today, "Oct 9" this year, "Sep 2, 2025" before. */
 export function searchTime(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  if (date.getFullYear() !== now.getFullYear()) return DAY_YEAR.format(date);
-  if (date.getMonth() === now.getMonth() && date.getDate() === now.getDate())
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  if (date.getFullYear() !== now.getFullYear()) {
+    return DAY_YEAR.format(date);
+  }
+  if (date.getMonth() === now.getMonth() && date.getDate() === now.getDate()) {
     return TIME.format(date);
+  }
   return DAY.format(date);
 }
 
@@ -297,11 +328,17 @@ export function markedRuns(
   const out: { text: string; mark: boolean }[] = [];
   let at = 0;
   for (const [start, length] of [...marks].sort((a, b) => a[0] - b[0])) {
-    if (start < at || length <= 0) continue;
-    if (start > at) out.push({ text: text.slice(at, start), mark: false });
+    if (start < at || length <= 0) {
+      continue;
+    }
+    if (start > at) {
+      out.push({ text: text.slice(at, start), mark: false });
+    }
     out.push({ text: text.slice(start, start + length), mark: true });
     at = start + length;
   }
-  if (at < text.length) out.push({ text: text.slice(at), mark: false });
+  if (at < text.length) {
+    out.push({ text: text.slice(at), mark: false });
+  }
   return out;
 }

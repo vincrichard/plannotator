@@ -41,7 +41,9 @@ const tempDirs: string[] = [];
 const createdPlans: string[] = [];
 
 beforeEach(() => {
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    saved[key] = process.env[key];
+  }
   const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-plan-answered-"));
   tempDirs.push(dir);
   process.env.PLANNOTATOR_DATA_DIR = dir;
@@ -53,11 +55,15 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const key of ENV_KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key]!;
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key]!;
+    }
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 afterAll(() => {
@@ -66,8 +72,9 @@ afterAll(() => {
   const project = detectProjectName();
   for (const plan of createdPlans) {
     const versionPath = getPlanVersionPath(project, generateSlug(plan), 1);
-    if (versionPath)
+    if (versionPath) {
       rmSync(join(versionPath, ".."), { recursive: true, force: true });
+    }
   }
 });
 

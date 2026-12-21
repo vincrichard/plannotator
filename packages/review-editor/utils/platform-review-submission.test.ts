@@ -20,8 +20,8 @@ import {
   loadReviewSubmissionRecovery,
   restoreReviewSubmission,
   saveReviewSubmissionRecovery,
-  type ReviewRecoveryStorage,
 } from "./review-submission-recovery";
+import type { ReviewRecoveryStorage } from "./review-submission-recovery";
 
 const comments = [
   { path: "src/one.ts", line: 10, side: "RIGHT" as const, body: "One" },
@@ -58,7 +58,9 @@ class MemoryStorage implements ReviewRecoveryStorage {
   }
 
   corruptAll(value: string): void {
-    for (const key of this.values.keys()) this.values.set(key, value);
+    for (const key of this.values.keys()) {
+      this.values.set(key, value);
+    }
   }
 }
 
@@ -96,12 +98,15 @@ describe("platform review retry safety", () => {
       _input: string,
       init: RequestInit
     ): Promise<Response> => {
-      if (typeof init.body !== "string")
-        throw new Error("Expected JSON request body");
+      if (typeof init.body !== "string") {
+        throw new TypeError("Expected JSON request body");
+      }
       const request: unknown = JSON.parse(init.body);
       requests.push(request);
       const response = responses.shift();
-      if (!response) throw new Error("Unexpected extra request");
+      if (!response) {
+        throw new Error("Unexpected extra request");
+      }
       return response;
     };
 
@@ -122,7 +127,7 @@ describe("platform review retry safety", () => {
     expect(first.targets[1].status).toBe("success");
 
     const storage = new MemoryStorage();
-    const recovery = first.recovery;
+    const { recovery } = first;
     expect(recovery).not.toBeNull();
     saveReviewSubmissionRecovery(storage, baseTarget.prUrl, recovery);
 
@@ -132,7 +137,9 @@ describe("platform review retry safety", () => {
       orphans: [],
     };
     const reloaded = loadReviewSubmissionRecovery(storage, baseTarget.prUrl);
-    if (!reloaded) throw new Error("Expected persisted recovery");
+    if (!reloaded) {
+      throw new Error("Expected persisted recovery");
+    }
     const reopened = restoreReviewSubmission(freshPlan, reloaded);
     expect(reopened.targets[0].status).toBe("partial");
     expect(reopened.targets[1].status).toBe("success");
@@ -227,7 +234,9 @@ describe("platform review retry safety", () => {
     );
     saveReviewSubmissionRecovery(storage, baseTarget.prUrl, recovery);
     const reloaded = loadReviewSubmissionRecovery(storage, baseTarget.prUrl);
-    if (!reloaded) throw new Error("Expected blocked recovery");
+    if (!reloaded) {
+      throw new Error("Expected blocked recovery");
+    }
     const reopened = restoreReviewSubmission(
       { targets: [baseTarget], orphans: [] },
       reloaded
@@ -257,7 +266,9 @@ describe("platform review retry safety", () => {
     storage.corruptAll("{not-json");
 
     const recovery = loadReviewSubmissionRecovery(storage, baseTarget.prUrl);
-    if (!recovery) throw new Error("Expected corrupt recovery to fail closed");
+    if (!recovery) {
+      throw new Error("Expected corrupt recovery to fail closed");
+    }
     const reopened = restoreReviewSubmission(
       { targets: [baseTarget], orphans: [] },
       recovery
@@ -279,7 +290,7 @@ describe("request_changes across a multi-PR submission", () => {
       prUrl: "https://github.com/acme/widgets/pull/8",
       prNumber: 8,
     };
-    const actions: Array<[string | undefined, string | undefined]> = [];
+    const actions: [string | undefined, string | undefined][] = [];
     let failSecond = true;
     const fetchReview = async (_input: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as {

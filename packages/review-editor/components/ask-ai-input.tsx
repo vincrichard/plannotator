@@ -48,8 +48,12 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
   const setQuestion = onQuestionChange ?? setLocalQuestion;
 
   const handleSubmit = async () => {
-    if (!question.trim() || isLoading) return;
-    if ((await onSubmit(question.trim())) === false) return;
+    if (!question.trim() || isLoading) {
+      return;
+    }
+    if ((await onSubmit(question.trim())) === false) {
+      return;
+    }
     setQuestion("");
   };
 
@@ -86,7 +90,9 @@ export const AskAIInput: React.FC<AskAIInputProps> = ({
 
       <textarea
         value={question}
-        onChange={(e) => setQuestion(e.target.value)}
+        onChange={(e) => {
+          setQuestion(e.target.value);
+        }}
         placeholder="Ask about this code..."
         className="bg-muted focus:ring-primary/50 w-full resize-none rounded-lg px-3 py-2 text-xs focus:ring-1 focus:outline-none"
         rows={2}

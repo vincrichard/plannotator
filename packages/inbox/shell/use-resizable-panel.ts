@@ -78,13 +78,17 @@ function getStoredWidth(
   maxWidth: number
 ) {
   const saved = storage.getItem(storageKey);
-  if (!saved) return undefined;
+  if (!saved) {
+    return;
+  }
   const n = Number(saved);
   // Clamp finite out-of-range values instead of rejecting (contract §3:
   // "clamp on every restore") — a width persisted under an older viable
   // range (e.g. the pre-polish 220 minimum) restores to the nearest viable
   // width, not the default. Non-finite garbage still falls to the default.
-  if (!Number.isFinite(n)) return undefined;
+  if (!Number.isFinite(n)) {
+    return;
+  }
   return Math.min(maxWidth, Math.max(minWidth, n));
 }
 
@@ -107,7 +111,9 @@ export function useResizablePanel({
   // main-content floor. Computed at call time (never memoized) so a drag
   // after a window resize clamps against the current viewport.
   const effectiveMax = useCallback(() => {
-    if (reserveViewport === undefined) return maxWidth;
+    if (reserveViewport === undefined) {
+      return maxWidth;
+    }
     const room = container?.()?.clientWidth || window.innerWidth;
     return Math.max(minWidth, Math.min(maxWidth, room - reserveViewport));
   }, [maxWidth, minWidth, reserveViewport, container]);
@@ -136,8 +142,12 @@ export function useResizablePanel({
   // announced range is right from the first frame.
   const [liveMax, setLiveMax] = useState(effectiveMax);
   useLayoutEffect(() => {
-    if (reserveViewport === undefined) return;
-    const onResize = () => setLiveMax(effectiveMax());
+    if (reserveViewport === undefined) {
+      return;
+    }
+    const onResize = () => {
+      setLiveMax(effectiveMax());
+    };
     onResize();
     window.addEventListener("resize", onResize);
     const el = container?.();
@@ -145,7 +155,9 @@ export function useResizablePanel({
       el && typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(onResize)
         : null;
-    if (el) observer?.observe(el);
+    if (el) {
+      observer?.observe(el);
+    }
     return () => {
       window.removeEventListener("resize", onResize);
       observer?.disconnect();
@@ -182,7 +194,9 @@ export function useResizablePanel({
 
   const flush = useCallback(() => {
     rafRef.current = null;
-    if (!draggingRef.current) return;
+    if (!draggingRef.current) {
+      return;
+    }
     const delta =
       side === "right"
         ? startXRef.current - latestXRef.current
@@ -212,7 +226,9 @@ export function useResizablePanel({
         return;
       }
       if (closedRef.current) {
-        if (raw < closeThreshold) return; // still below — stay closed
+        if (raw < closeThreshold) {
+          return;
+        } // still below — stay closed
         // Reversal: the held pointer crossed back — reopen and resume
         // tracking from the live raw target.
         closedRef.current = false;
@@ -222,13 +238,18 @@ export function useResizablePanel({
 
     const w = Math.min(effectiveMax(), Math.max(minWidth, raw));
     widthRef.current = w;
-    if (applyRef.current) applyRef.current(w);
-    else setWidth(w);
+    if (applyRef.current) {
+      applyRef.current(w);
+    } else {
+      setWidth(w);
+    }
   }, [side, minWidth, snapCloseRatio, effectiveMax]);
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0) {
+        return;
+      }
       e.preventDefault();
       startXRef.current = e.clientX;
       // A width restored or kept from a wider window is drawn clamped to
@@ -242,12 +263,16 @@ export function useResizablePanel({
       setIsDragging(true);
 
       const onMove = (ev: PointerEvent) => {
-        if (!draggingRef.current) return;
+        if (!draggingRef.current) {
+          return;
+        }
         latestXRef.current = ev.clientX;
-        if (Math.abs(latestXRef.current - startXRef.current) > clickThreshold)
+        if (Math.abs(latestXRef.current - startXRef.current) > clickThreshold) {
           movedRef.current = true;
-        if (rafRef.current == null)
+        }
+        if (rafRef.current == null) {
           rafRef.current = requestAnimationFrame(flush);
+        }
       };
       const cleanup = () => {
         window.removeEventListener("pointermove", onMove);

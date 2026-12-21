@@ -38,14 +38,14 @@ export interface ResolvedReviewProfile extends ReviewProfile {
 
 /** Response shape for `GET /api/agents/review-profiles`. */
 export interface ReviewProfilesResponse {
-  profiles: Array<{
+  profiles: {
     id: string;
     label: string;
     description?: string;
     source: ReviewProfileSource;
     sourcePath?: string;
     default?: boolean;
-  }>;
+  }[];
 }
 
 /** Reserved id for the built-in default review. */
@@ -135,13 +135,9 @@ export function composeReviewPrompt(
   userMessage: string
 ): string {
   if (profileHasCustomSection(profile)) {
-    return (
-      (profile as ResolvedReviewProfile).instructions.trim() +
-      "\n\n" +
-      REPORTING_INSTRUCTIONS +
-      "\n\n---\n\n" +
-      userMessage
-    );
+    return `${(profile as ResolvedReviewProfile).instructions.trim()}\n\n${
+      REPORTING_INSTRUCTIONS
+    }\n\n---\n\n${userMessage}`;
   }
-  return systemPrompt + "\n\n---\n\n" + userMessage;
+  return `${systemPrompt}\n\n---\n\n${userMessage}`;
 }

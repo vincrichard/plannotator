@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { AnnotationToolbar } from "./annotation-toolbar";
 
@@ -19,13 +20,19 @@ let host: HTMLElement | null = null;
 let anchor: HTMLElement | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
   anchor?.remove();
   anchor = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
 });
 
 async function mount(props: {
@@ -35,14 +42,14 @@ async function mount(props: {
 }) {
   anchor = document.createElement("p");
   anchor.textContent = "annotated paragraph";
-  document.body.appendChild(anchor);
+  document.body.append(anchor);
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(
       <AnnotationToolbar
-        element={anchor!}
+        element={anchor}
         positionMode={props.positionMode ?? "center-above"}
         onAnnotate={() => {}}
         onClose={() => {}}
@@ -53,8 +60,10 @@ async function mount(props: {
     );
   });
   const toolbar = document.querySelector<HTMLElement>(".annotation-toolbar");
-  if (!toolbar) throw new Error("annotation toolbar did not render");
-  return Array.from(toolbar.querySelectorAll<HTMLButtonElement>("button")).map(
+  if (!toolbar) {
+    throw new Error("annotation toolbar did not render");
+  }
+  return [...toolbar.querySelectorAll<HTMLButtonElement>("button")].map(
     (b) => b.title
   );
 }
@@ -62,7 +71,7 @@ async function mount(props: {
 describe.if(hasDom)("AnnotationToolbar commentOnly seam", () => {
   test("centered placement exposes its anchor without changing the existing transform or animation", async () => {
     await mount({});
-    const toolbar = document.querySelector<HTMLElement>(".annotation-toolbar")!;
+    const toolbar = document.querySelector<HTMLElement>(".annotation-toolbar");
     expect(toolbar.dataset.pnAnnotationToolbarCentered).toBe("true");
     expect(
       toolbar.style.getPropertyValue("--pn-annotation-toolbar-anchor-x")
@@ -75,7 +84,7 @@ describe.if(hasDom)("AnnotationToolbar commentOnly seam", () => {
 
   test("right-aligned placement does not opt into horizontal correction", async () => {
     await mount({ positionMode: "top-right" });
-    const toolbar = document.querySelector<HTMLElement>(".annotation-toolbar")!;
+    const toolbar = document.querySelector<HTMLElement>(".annotation-toolbar");
     expect(toolbar.hasAttribute("data-pn-annotation-toolbar-centered")).toBe(
       false
     );

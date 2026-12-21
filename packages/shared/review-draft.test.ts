@@ -48,8 +48,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+  if (savedDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+  }
   rmSync(dataDir, { recursive: true, force: true });
 });
 
@@ -112,7 +115,9 @@ describe("with a target key (PR mode)", () => {
     saveReviewDraft({ patchKey: P1, targetKey: T }, draft(3));
     const loaded = loadReviewDraft({ patchKey: P2, targetKey: T });
     expect(loaded.found).toBe(true);
-    if (!loaded.found) return;
+    if (!loaded.found) {
+      return;
+    }
     expect(loaded.draft.codeAnnotations).toEqual(draft(3).codeAnnotations);
     expect(loaded.draft.patchChanged).toBe(true);
     // The server's stamp is internal; it never reaches the client.
@@ -127,7 +132,7 @@ describe("with a target key (PR mode)", () => {
     const loaded = loadReviewDraft({ patchKey: P1, targetKey: T });
     expect(
       loaded.found &&
-        (loaded.draft.codeAnnotations as Array<{ text: string }>)[0].text
+        (loaded.draft.codeAnnotations as { text: string }[])[0].text
     ).toBe("newer");
     expect(loaded.found && loaded.draft.patchChanged).toBe(true);
   });

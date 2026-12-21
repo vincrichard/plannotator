@@ -12,12 +12,20 @@ export const FIRST_RUN_ANNOUNCEMENT_BLUR_GRACE_MS = 1000;
 type Phase = "waiting" | "shown" | "missed";
 
 function isEditable(element: Element | null): boolean {
-  if (!(element instanceof HTMLElement)) return false;
-  if (element.isContentEditable) return true;
+  if (!(element instanceof HTMLElement)) {
+    return false;
+  }
+  if (element.isContentEditable) {
+    return true;
+  }
   const tag = element.tagName;
-  if (tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (tag !== "INPUT") return false;
-  const type = (element as HTMLInputElement).type;
+  if (tag === "TEXTAREA" || tag === "SELECT") {
+    return true;
+  }
+  if (tag !== "INPUT") {
+    return false;
+  }
+  const { type } = element as HTMLInputElement;
   return ![
     "button",
     "checkbox",
@@ -71,11 +79,16 @@ export function useFirstRunAnnouncementWindow({
 
   // The reader's first move closes the window.
   useEffect(() => {
-    if (phase !== "waiting" || !pending) return;
-    const miss = () =>
+    if (phase !== "waiting" || !pending) {
+      return;
+    }
+    const miss = () => {
       setPhase((current) => (current === "waiting" ? "missed" : current));
+    };
     const onFocusIn = (event: FocusEvent) => {
-      if (isEditable(event.target as Element | null)) miss();
+      if (isEditable(event.target as Element | null)) {
+        miss();
+      }
     };
     document.addEventListener("pointerdown", miss, true);
     document.addEventListener("keydown", miss, true);
@@ -91,9 +104,12 @@ export function useFirstRunAnnouncementWindow({
   // listeners above, but moving into it blurs this window. Counted only after
   // the app's own startup, which may focus a viewer iframe by itself.
   useEffect(() => {
-    if (phase !== "waiting" || !pending || !armed) return;
-    const miss = () =>
+    if (phase !== "waiting" || !pending || !armed) {
+      return;
+    }
+    const miss = () => {
       setPhase((current) => (current === "waiting" ? "missed" : current));
+    };
     let listening = false;
     const grace = setTimeout(() => {
       listening = true;
@@ -101,24 +117,32 @@ export function useFirstRunAnnouncementWindow({
     }, blurGraceMs);
     return () => {
       clearTimeout(grace);
-      if (listening) window.removeEventListener("blur", miss);
+      if (listening) {
+        window.removeEventListener("blur", miss);
+      }
     };
   }, [phase, pending, armed, blurGraceMs]);
 
   // So does time, counted from the end of the initial load.
   useEffect(() => {
-    if (phase !== "waiting" || !pending || !armed) return;
+    if (phase !== "waiting" || !pending || !armed) {
+      return;
+    }
     const timer = setTimeout(() => {
       setPhase((current) => (current === "waiting" ? "missed" : current));
     }, windowMs);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [phase, pending, armed, windowMs]);
 
   // Open while the window is still open. Never over a field or a framed page
   // the reader is in (a comment composer, a search box, a raw-HTML page), even
   // an autofocused one.
   useEffect(() => {
-    if (phase !== "waiting" || !pending || !eligible) return;
+    if (phase !== "waiting" || !pending || !eligible) {
+      return;
+    }
     setPhase(isWorkingIn(document.activeElement) ? "missed" : "shown");
   }, [phase, pending, eligible]);
 

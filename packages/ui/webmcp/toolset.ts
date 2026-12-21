@@ -8,14 +8,15 @@
  */
 
 import { recordToolCall } from "./activity";
-import {
-  TOOL_NAME_PATTERN,
-  type ModelContextExecuteContext,
-  type ModelContextLike,
-  type ModelContextToolAnnotations,
-  type ModelContextToolDescriptor,
+import { TOOL_NAME_PATTERN } from "./model-context";
+import type {
+  ModelContextExecuteContext,
+  ModelContextLike,
+  ModelContextToolAnnotations,
+  ModelContextToolDescriptor,
 } from "./model-context";
-import { validateAgainstSchema, type JsonSchema } from "./schema";
+import { validateAgainstSchema } from "./schema";
+import type { JsonSchema } from "./schema";
 
 // ---------------------------------------------------------------------------
 // Envelope
@@ -87,8 +88,12 @@ export function fail(
   extra?: { hint?: string; candidates?: string[] }
 ): ToolResult<never> {
   const error: ToolError = { code, message };
-  if (extra?.hint) error.hint = extra.hint;
-  if (extra?.candidates) error.candidates = extra.candidates;
+  if (extra?.hint) {
+    error.hint = extra.hint;
+  }
+  if (extra?.candidates) {
+    error.candidates = extra.candidates;
+  }
   return { ok: false, error };
 }
 
@@ -140,8 +145,12 @@ export interface ToolsetHooks {
 }
 
 function describeError(error: unknown): string {
-  if (error instanceof Error) return error.message || error.name;
-  if (typeof error === "string") return error;
+  if (error instanceof Error) {
+    return error.message || error.name;
+  }
+  if (typeof error === "string") {
+    return error;
+  }
   return "unexpected failure";
 }
 
@@ -155,7 +164,7 @@ function describeError(error: unknown): string {
  * `UnknownError` with no message.
  */
 export async function runTool(
-  spec: ToolSpec<unknown, unknown>,
+  spec: ToolSpec,
   hooks: ToolsetHooks,
   rawInput: unknown,
   context: ModelContextExecuteContext
@@ -171,7 +180,7 @@ export async function runTool(
       result =
         returned &&
         typeof returned === "object" &&
-        typeof (returned as ToolResult<unknown>).ok === "boolean"
+        typeof returned.ok === "boolean"
           ? returned
           : fail("failed", "the tool produced no result");
     }
@@ -197,7 +206,9 @@ export async function runTool(
       data: result.data === undefined ? null : result.data,
       nudges,
     };
-    if (result.cursor !== undefined) response.cursor = result.cursor;
+    if (result.cursor !== undefined) {
+      response.cursor = result.cursor;
+    }
   }
 
   try {
@@ -219,7 +230,9 @@ export async function runTool(
   } catch {
     // Hook failures never reach the agent.
   }
-  if (response.ok) recordToolCall(spec.name);
+  if (response.ok) {
+    recordToolCall(spec.name);
+  }
   return response;
 }
 
@@ -236,7 +249,7 @@ export interface ToolRegistry {
    */
   attach(
     setId: string,
-    tools: ToolSpec<never, unknown>[],
+    tools: ToolSpec<never>[],
     hooks: ToolsetHooks
   ): () => void;
   /** Prefixed names currently registered through this registry. */
@@ -247,10 +260,10 @@ interface LiveEntry {
   setId: string;
   controller: AbortController;
   signature: string;
-  current: { spec: ToolSpec<unknown, unknown>; hooks: ToolsetHooks };
+  current: { spec: ToolSpec; hooks: ToolsetHooks };
 }
 
-function signatureOf(spec: ToolSpec<unknown, unknown>): string {
+function signatureOf(spec: ToolSpec): string {
   return JSON.stringify([
     spec.title ?? null,
     spec.description,
@@ -271,10 +284,16 @@ export function createToolRegistry(
 ): ToolRegistry {
   const live = new Map<string, LiveEntry>();
   const warnedNames = new Set<string>();
-  const warn = options.warn ?? ((message: string) => console.warn(message));
+  const warn =
+    options.warn ??
+    ((message: string) => {
+      console.warn(message);
+    });
 
   const warnOnce = (name: string, message: string) => {
-    if (warnedNames.has(name)) return;
+    if (warnedNames.has(name)) {
+      return;
+    }
     warnedNames.add(name);
     warn(message);
   };
@@ -282,7 +301,7 @@ export function createToolRegistry(
   const register = (
     name: string,
     setId: string,
-    spec: ToolSpec<unknown, unknown>,
+    spec: ToolSpec,
     hooks: ToolsetHooks
   ) => {
     const controller = new AbortController();
@@ -313,7 +332,9 @@ export function createToolRegistry(
     registration.catch((error: unknown) => {
       // An abort rejects the registration promise by design; only a genuine
       // registration failure is worth one line.
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
       warnOnce(
         name,
         `webmcp: could not register "${name}": ${describeError(error)}`
@@ -323,7 +344,9 @@ export function createToolRegistry(
 
   const unregister = (name: string) => {
     const entry = live.get(name);
-    if (!entry) return;
+    if (!entry) {
+      return;
+    }
     live.delete(name);
     entry.controller.abort();
   };
@@ -333,7 +356,7 @@ export function createToolRegistry(
       const prefix = options.prefix();
       const wanted = new Set<string>();
       for (const bare of tools) {
-        const spec = bare as ToolSpec<unknown, unknown>;
+        const spec = bare as ToolSpec;
         const name = `${prefix}${spec.name}`;
         if (!TOOL_NAME_PATTERN.test(name)) {
           warnOnce(name, `webmcp: skipping tool with invalid name "${name}"`);
@@ -358,11 +381,15 @@ export function createToolRegistry(
         register(name, setId, spec, hooks);
       }
       for (const [name, entry] of live) {
-        if (entry.setId === setId && !wanted.has(name)) unregister(name);
+        if (entry.setId === setId && !wanted.has(name)) {
+          unregister(name);
+        }
       }
       return () => {
         for (const [name, entry] of live) {
-          if (entry.setId === setId) unregister(name);
+          if (entry.setId === setId) {
+            unregister(name);
+          }
         }
       };
     },

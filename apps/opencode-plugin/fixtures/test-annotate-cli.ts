@@ -13,7 +13,7 @@ if (recordFile) {
   writeFileSync(
     recordFile,
     JSON.stringify({ argv: process.argv.slice(2), stdin }),
-    "utf8"
+    "utf-8"
   );
 }
 

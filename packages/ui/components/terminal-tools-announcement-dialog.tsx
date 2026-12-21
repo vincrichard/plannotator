@@ -92,8 +92,12 @@ interface TerminalToolsAnnouncementDialogProps {
 }
 
 export function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function")
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
     return false;
+  }
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
@@ -172,7 +176,9 @@ function DemoPlayer({ demo, reducedMotion }: DemoPlayerProps) {
 
   const toggle = useCallback(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) {
+      return;
+    }
     if (video.paused) {
       // Autoplay policies can reject play(); the button simply stays put.
       void video.play().catch(() => {});
@@ -211,9 +217,15 @@ function DemoPlayer({ demo, reducedMotion }: DemoPlayerProps) {
         autoPlay={!reducedMotion}
         preload="auto"
         aria-label={demo.description}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onCanPlayThrough={(event) => setPlaying(!event.currentTarget.paused)}
+        onPlay={() => {
+          setPlaying(true);
+        }}
+        onPause={() => {
+          setPlaying(false);
+        }}
+        onCanPlayThrough={(event) => {
+          setPlaying(!event.currentTarget.paused);
+        }}
         onClick={toggle}
         className="absolute inset-0 h-full w-full object-cover"
       >
@@ -222,7 +234,9 @@ function DemoPlayer({ demo, reducedMotion }: DemoPlayerProps) {
         <source
           src={demo.webm}
           type="video/webm"
-          onError={() => setFailed(true)}
+          onError={() => {
+            setFailed(true);
+          }}
         />
       </video>
 
@@ -270,7 +284,9 @@ function DemoSwitch({ active, onChange }: DemoSwitchProps) {
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+      return;
+    }
     event.preventDefault();
     const index = TERMINAL_TOOLS_DEMOS.findIndex((demo) => demo.id === active);
     const step = event.key === "ArrowRight" ? 1 : -1;
@@ -302,7 +318,9 @@ function DemoSwitch({ active, onChange }: DemoSwitchProps) {
             aria-selected={selected}
             aria-controls="terminal-tools-announcement-demo"
             tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(demo.id)}
+            onClick={() => {
+              onChange(demo.id);
+            }}
             onKeyDown={handleKeyDown}
             className={`focus-visible:ring-primary min-h-8 rounded-md px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none ${
               selected
@@ -341,7 +359,9 @@ export function TerminalToolsAnnouncementDialog({
   }, [onDismiss]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
 
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement
@@ -365,17 +385,21 @@ export function TerminalToolsAnnouncementDialog({
         event.stopPropagation();
         return;
       }
-      if (event.key !== "Tab") return;
+      if (event.key !== "Tab") {
+        return;
+      }
 
       const dialog = document.querySelector<HTMLElement>(
         "[data-terminal-tools-announcement-dialog]"
       );
-      const focusable = Array.from(
-        dialog?.querySelectorAll<HTMLElement>(
+      const focusable = [
+        ...(dialog?.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-        ) ?? []
-      ).filter((element) => element.getAttribute("tabindex") !== "-1");
-      if (focusable.length === 0) return;
+        ) ?? []),
+      ].filter((element) => element.getAttribute("tabindex") !== "-1");
+      if (focusable.length === 0) {
+        return;
+      }
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -396,7 +420,9 @@ export function TerminalToolsAnnouncementDialog({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return createPortal(
     <div
@@ -404,7 +430,9 @@ export function TerminalToolsAnnouncementDialog({
       // Dismissing from the backdrop is safe here because the dialog collects
       // no decision: there is nothing to lose by closing it the impatient way.
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onDismissRef.current();
+        if (event.target === event.currentTarget) {
+          onDismissRef.current();
+        }
       }}
     >
       <div

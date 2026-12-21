@@ -46,15 +46,22 @@ export function parseT3HookCommand(
     inner = inner.slice(T3_HOOK_GATE_OPEN.length, -T3_HOOK_GATE_CLOSE.length);
   }
   const words = simpleShellCommandWords(inner);
-  if (!words) return;
-  if (words[0]?.startsWith("PLANNOTATOR_DATA_DIR=")) words.shift();
-  if (words.length !== 2 || words[1] !== "t3-hook") return;
-  const executable = words[0]!;
+  if (!words) {
+    return;
+  }
+  if (words[0]?.startsWith("PLANNOTATOR_DATA_DIR=")) {
+    words.shift();
+  }
+  if (words.length !== 2 || words[1] !== "t3-hook") {
+    return;
+  }
+  const executable = words[0];
   const name = basename(executable);
   if (
     executable === "plannotator" ||
     (isAbsolute(executable) &&
       (name === "plannotator" || name === "plannotator.exe"))
-  )
+  ) {
     return { executable };
+  }
 }

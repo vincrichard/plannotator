@@ -118,7 +118,7 @@ export const PLANNOTATOR_REVIEW_RESULT_CHANNEL =
   "plannotator:review-result" as const;
 export const PLANNOTATOR_PLAN_APPROVED_CHANNEL =
   "plannotator:plan-approved" as const;
-export const PLANNOTATOR_TIMEOUT_MS = 5_000;
+export const PLANNOTATOR_TIMEOUT_MS = 5000;
 
 export type PlannotatorAction =
   | "plan-mode"
@@ -255,7 +255,7 @@ export interface PlannotatorArchiveResult {
   opened: boolean;
 }
 
-export type PlannotatorRequestMap = {
+export interface PlannotatorRequestMap {
   "plan-mode": PlannotatorRequestBase<
     "plan-mode",
     PlannotatorPlanModePayload,
@@ -291,9 +291,9 @@ export type PlannotatorRequestMap = {
     PlannotatorArchivePayload,
     PlannotatorArchiveResult
   >;
-};
+}
 export type PlannotatorRequest = PlannotatorRequestMap[PlannotatorAction];
-export type PlannotatorResponseMap = {
+export interface PlannotatorResponseMap {
   "plan-mode": PlannotatorResponse<PlannotatorPlanModeResult>;
   "plan-review": PlannotatorResponse<PlannotatorPlanReviewStartResult>;
   "review-status": PlannotatorResponse<PlannotatorReviewStatusResult>;
@@ -301,7 +301,7 @@ export type PlannotatorResponseMap = {
   annotate: PlannotatorResponse<PlannotatorAnnotationResult>;
   "annotate-last": PlannotatorResponse<PlannotatorAnnotationResult>;
   archive: PlannotatorResponse<PlannotatorArchiveResult>;
-};
+}
 function isPlannotatorAction(value: unknown): value is PlannotatorAction {
   return (
     value === "plan-mode" ||
@@ -329,10 +329,11 @@ function readStoredReviewStatuses(path: string): StoredReviewStatusRead {
   let raw: string;
   try {
     raw = readFileSync(path, "utf-8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return { ok: true, statuses: {} };
-    return { ok: false, error: describeError(err) };
+    }
+    return { ok: false, error: describeError(error) };
   }
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -340,8 +341,8 @@ function readStoredReviewStatuses(path: string): StoredReviewStatusRead {
       return { ok: false, error: "not a JSON object" };
     }
     return { ok: true, statuses: parsed as StoredReviewStatus };
-  } catch (err) {
-    return { ok: false, error: describeError(err) };
+  } catch (error) {
+    return { ok: false, error: describeError(error) };
   }
 }
 
@@ -359,9 +360,9 @@ export function writeReviewStatusesAtomically(
   try {
     writeFileSync(temp, JSON.stringify(statuses, null, 2));
     renameSync(temp, path);
-  } catch (err) {
+  } catch (error) {
     rmSync(temp, { force: true });
-    throw err;
+    throw error;
   }
 }
 
@@ -450,9 +451,9 @@ export function registerPlannotatorEventListeners(
   const emitReviewResult = (result: PlannotatorReviewResultEvent): void => {
     try {
       pi.events.emit(PLANNOTATOR_REVIEW_RESULT_CHANNEL, result);
-    } catch (err) {
+    } catch (error) {
       console.error(
-        `Plannotator: could not emit the review result for ${result.reviewId}: ${describeError(err)}`
+        `Plannotator: could not emit the review result for ${result.reviewId}: ${describeError(error)}`
       );
     }
   };
@@ -462,9 +463,9 @@ export function registerPlannotatorEventListeners(
   ): void => {
     try {
       request.respond(response as never);
-    } catch (err) {
+    } catch (error) {
       console.error(
-        `Plannotator: could not answer a ${PLANNOTATOR_REQUEST_CHANNEL} request: ${describeError(err)}`
+        `Plannotator: could not answer a ${PLANNOTATOR_REQUEST_CHANNEL} request: ${describeError(error)}`
       );
     }
   };
@@ -474,9 +475,9 @@ export function registerPlannotatorEventListeners(
   ): void => {
     try {
       setStoredReviewStatus(reviewStatusPath, reviewId, status);
-    } catch (err) {
+    } catch (error) {
       console.error(
-        `Plannotator: could not record the status of review ${reviewId}: ${describeError(err)}`
+        `Plannotator: could not record the status of review ${reviewId}: ${describeError(error)}`
       );
     }
   };
@@ -501,8 +502,9 @@ export function registerPlannotatorEventListeners(
     ) {
       return;
     }
-    const answer = (response: unknown) =>
+    const answer = (response: unknown) => {
       respond(request as { respond: (response: never) => void }, response);
+    };
 
     try {
       if (request.action === "review-status") {
@@ -582,7 +584,9 @@ export function registerPlannotatorEventListeners(
               ...reviewResult,
             });
             // A replaced session's bus is gone; its replacement asks `review-status`.
-            if (!sessionLive) return;
+            if (!sessionLive) {
+              return;
+            }
             emitReviewResult(reviewResult);
           });
           answer({
@@ -608,7 +612,7 @@ export function registerPlannotatorEventListeners(
           return;
         }
         case "annotate": {
-          const payload = request.payload;
+          const { payload } = request;
           if (!payload?.filePath) {
             answer({
               status: "error",
@@ -633,7 +637,7 @@ export function registerPlannotatorEventListeners(
           return;
         }
         case "annotate-last": {
-          const payload = request.payload;
+          const { payload } = request;
           const usePayloadText = !!payload?.markdown?.trim();
           const lastText = usePayloadText
             ? payload!.markdown!
@@ -667,8 +671,8 @@ export function registerPlannotatorEventListeners(
           return;
         }
       }
-    } catch (err) {
-      const message = getStartupErrorMessage(err);
+    } catch (error) {
+      const message = getStartupErrorMessage(error);
       if (/unavailable|not available/i.test(message)) {
         answer({ status: "unavailable", error: message });
         return;

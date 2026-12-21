@@ -22,11 +22,18 @@ function describe(
   view: MarkdownFileView,
   status: MarkdownViewMenuProps["status"]
 ): string {
-  if (view === "source") return "The line diff · comment on lines";
-  if (view === "changes") return "Rendered, changes marked · select to comment";
-  if (status === "deleted")
+  if (view === "source") {
+    return "The line diff · comment on lines";
+  }
+  if (view === "changes") {
+    return "Rendered, changes marked · select to comment";
+  }
+  if (status === "deleted") {
     return "The deleted version, rendered · select to comment";
-  if (status === "added") return "The new file, rendered · select to comment";
+  }
+  if (status === "added") {
+    return "The new file, rendered · select to comment";
+  }
   return "The new version, rendered · select to comment";
 }
 
@@ -131,7 +138,9 @@ export const MarkdownViewMenu: React.FC<MarkdownViewMenuProps> = ({
         aria-label={`${LABEL[view]} view of ${name}`}
         title={touch && !disabledReason ? undefined : title}
         // The header row toggles the file's collapse on click.
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+        }}
       >
         <ViewIcon view={view} className="h-3.5 w-3.5 flex-none" />
         {!iconOnly && <span>{LABEL[view]}</span>}
@@ -178,7 +187,9 @@ export const MarkdownViewMenu: React.FC<MarkdownViewMenuProps> = ({
             <Menu.RadioGroup
               value={view}
               onValueChange={(value) => {
-                if (value !== view) onChoose(value as MarkdownFileView);
+                if (value !== view) {
+                  onChoose(value as MarkdownFileView);
+                }
               }}
             >
               {touch && (

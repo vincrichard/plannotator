@@ -19,13 +19,15 @@ import {
   slashCommands,
   selectionToolbar,
   defaultSlashCommands,
-  type WikiLinksConfig,
-  type WikiLinkSuggestion,
-  type WikiLinkResolvedTarget,
-  type WikiLinkStatus,
-  type SlashCommandItem,
-  type SlashCommandsConfig,
-  type SelectionToolbarConfig,
+} from "./markdown-editor";
+import type {
+  WikiLinksConfig,
+  WikiLinkSuggestion,
+  WikiLinkResolvedTarget,
+  WikiLinkStatus,
+  SlashCommandItem,
+  SlashCommandsConfig,
+  SelectionToolbarConfig,
 } from "./markdown-editor";
 
 describe("MarkdownEditor module: wikiLinks re-export", () => {

@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 /** `plannotator review --patch-file` in a real browser: references and discussion threads, with and without the patch's repository. */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 const binary = resolve(
   process.env.PLANNOTATOR_E2E_BINARY ?? ".local/plannotator"
@@ -38,8 +39,9 @@ async function reviewPatch(
 ) {
   const root = mkdtempSync(join(tmpdir(), "plannotator-patch-file-"));
   const repo = join(root, "repo");
-  for (const dir of [repo, join(root, "elsewhere"), join(root, "bin")])
+  for (const dir of [repo, join(root, "elsewhere"), join(root, "bin")]) {
     mkdirSync(dir);
+  }
   const gitEnv = {
     ...process.env,
     GIT_CONFIG_GLOBAL: "/dev/null",
@@ -57,7 +59,7 @@ async function reviewPatch(
         "user.email=patch@example.invalid",
         ...args,
       ],
-      { encoding: "utf8", env: gitEnv }
+      { encoding: "utf-8", env: gitEnv }
     );
     expect(result.status, result.stderr).toBe(0);
     return result.stdout;
@@ -132,7 +134,9 @@ async function reviewPatch(
     stderr += data;
   });
   const close = async () => {
-    if (child.exitCode === null) child.kill("SIGTERM"); // This test's own review child.
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+    } // This test's own review child.
     await expect
       .poll(() => child.exitCode !== null || child.signalCode !== null)
       .toBe(true);
@@ -140,13 +144,13 @@ async function reviewPatch(
   };
   try {
     await expect
-      .poll(() => (existsSync(ready) ? readFileSync(ready, "utf8") : stderr), {
+      .poll(() => (existsSync(ready) ? readFileSync(ready, "utf-8") : stderr), {
         timeout: 30_000,
       })
       .toContain('"url"');
-    const url = JSON.parse(
-      readFileSync(ready, "utf8").trim().split("\n")[0]
-    ).url;
+    const { url } = JSON.parse(
+      readFileSync(ready, "utf-8").trim().split("\n")[0]
+    );
     await page.context().addCookies(
       [
         ["plannotator-plan-look-choice-resolved", "true"],
@@ -162,7 +166,7 @@ async function reviewPatch(
     await expect(
       page.locator("diffs-container").first().locator('[data-line="2"]').first()
     ).toBeVisible();
-    return { close, asked: () => readFileSync(join(root, "asked"), "utf8") };
+    return { close, asked: () => readFileSync(join(root, "asked"), "utf-8") };
   } catch (error) {
     await close();
     throw error;
@@ -238,15 +242,16 @@ test("away from its repository, a patch answers references and questions by itse
   }
 });
 
-for (const launchFrom of ["repository", "elsewhere"] as const)
+for (const launchFrom of ["repository", "elsewhere"] as const) {
   test(`in a git format-patch read from ${launchFrom}, each commit's diff opens and keeps its own question`, async ({
     page,
   }) => {
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(String(error)));
     page.on("console", (message) => {
-      if (/PatchDiff|unparseable/.test(message.text()))
+      if (/PatchDiff|unparseable/.test(message.text())) {
         problems.push(message.text());
+      }
     });
     const session = await reviewPatch(page, launchFrom, (git, repo) => {
       git("reset", "-q", "--hard");
@@ -257,8 +262,9 @@ for (const launchFrom of ["repository", "elsewhere"] as const)
       };
       const filler = "// filler\n".repeat(3);
       commit("a-main.ts", `${filler}widget('base');\n`);
-      for (const word of ["first", "second"])
+      for (const word of ["first", "second"]) {
         commit("a-main.ts", `${filler}widget('${word}');\n`);
+      }
       commit("z-last.ts", `${filler}widget('last');\n`); // So the mail of another commit follows each diff of a-main.ts.
       return git("format-patch", "--stdout", "-3");
     });
@@ -306,10 +312,11 @@ for (const launchFrom of ["repository", "elsewhere"] as const)
         .locator("diffs-container")
         .filter({ has: page.locator("[data-discussion-id]") });
       await expect(shown.first()).toBeVisible();
-      for (const card of await shown.all())
+      for (const card of await shown.all()) {
         await expect(
           card.locator('[data-additions] [data-line="4"]')
         ).toContainText("widget('second');");
+      }
       expect(problems).toEqual([]);
       await page.screenshot({
         path: join(proofDir, `format-patch-${launchFrom}.png`),
@@ -319,8 +326,9 @@ for (const launchFrom of ["repository", "elsewhere"] as const)
       await expect.poll(async () => (await thread()).status).toBe("answered");
       const card = page.locator("[data-discussion-id]").first();
       const toggle = card.locator("button[aria-expanded]");
-      if ((await toggle.getAttribute("aria-expanded")) === "false")
+      if ((await toggle.getAttribute("aria-expanded")) === "false") {
         await toggle.click();
+      }
       await card
         .getByRole("button", { name: "Request change", exact: true })
         .click();
@@ -341,8 +349,9 @@ for (const launchFrom of ["repository", "elsewhere"] as const)
         .click();
       if (
         !(await page.getByRole("heading", { name: "Annotations" }).isVisible())
-      )
+      ) {
         await page.getByTitle("Annotations", { exact: true }).click();
+      }
       await page
         .getByText("Rename the second one", { exact: true })
         .last()
@@ -356,6 +365,7 @@ for (const launchFrom of ["repository", "elsewhere"] as const)
       await session.close();
     }
   });
+}
 
 test("an ordinary comment leads back to the commit it was made on, past a file that gave up the name", async ({
   page,
@@ -371,8 +381,9 @@ test("an ordinary comment leads back to the commit it was made on, past a file t
     commit("a-main.ts", `${filler}widget('base');\n`);
     git("mv", "a-main.ts", "moved.ts");
     commit("a-first.ts", `${filler}widget('source');\n`);
-    for (const word of ["first", "second"])
+    for (const word of ["first", "second"]) {
       commit("a-main.ts", `${filler}widget('${word}');\n`);
+    }
     commit("z-last.ts", `${filler}widget('last');\n`);
     return git("format-patch", "--stdout", "-4");
   });
@@ -416,8 +427,11 @@ test("an ordinary comment leads back to the commit it was made on, past a file t
       .getByRole("button", { name: /Mark as viewed.*z-last.ts/ })
       .first()
       .click();
-    if (!(await page.getByRole("heading", { name: "Annotations" }).isVisible()))
+    if (
+      !(await page.getByRole("heading", { name: "Annotations" }).isVisible())
+    ) {
       await page.getByTitle("Annotations", { exact: true }).click();
+    }
     await page
       .getByText("Rename the second one", { exact: true })
       .last()

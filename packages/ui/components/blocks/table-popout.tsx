@@ -5,9 +5,8 @@ import {
   getFilteredRowModel,
   getSortedRowModel,
   useReactTable,
-  type ColumnDef,
-  type SortingState,
 } from "@tanstack/react-table";
+import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import React, { useMemo, useState } from "react";
 
 import type { Block } from "../../types";
@@ -126,7 +125,9 @@ const TablePopoutImpl: React.FC<TablePopoutProps> = ({
       )
     ) {
       setCopiedMd(true);
-      setTimeout(() => setCopiedMd(false), 1500);
+      setTimeout(() => {
+        setCopiedMd(false);
+      }, 1500);
     } else {
       console.error("Failed to copy");
     }
@@ -137,7 +138,9 @@ const TablePopoutImpl: React.FC<TablePopoutProps> = ({
       await copyTextToClipboard(buildCsvFromRows(headers, getVisibleRowsData()))
     ) {
       setCopiedCsv(true);
-      setTimeout(() => setCopiedCsv(false), 1500);
+      setTimeout(() => {
+        setCopiedCsv(false);
+      }, 1500);
     } else {
       console.error("Failed to copy");
     }
@@ -184,7 +187,9 @@ const TablePopoutImpl: React.FC<TablePopoutProps> = ({
           <input
             type="text"
             value={globalFilter}
-            onChange={(e) => setGlobalFilter(e.target.value)}
+            onChange={(e) => {
+              setGlobalFilter(e.target.value);
+            }}
             placeholder="Filter rows…"
             className="bg-muted/40 border-border/60 focus:ring-primary/50 focus:border-primary/50 w-full rounded-md border py-1.5 pr-3 pl-8 text-sm focus:ring-1 focus:outline-none"
           />

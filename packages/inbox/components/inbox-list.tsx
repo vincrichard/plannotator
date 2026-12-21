@@ -2,13 +2,8 @@ import type {
   InboxListRow,
   InboxListSection,
 } from "@plannotator/core/inbox-types";
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import { titleIfClipped } from "../clip-title";
 import { agentName, formatCount, questionCount, shortTime } from "../format";
@@ -48,16 +43,20 @@ export interface InboxListProps {
 }
 
 function badgeOf(row: InboxListRow): string | null {
-  if (row.section === "stopped") return "Stopped";
-  if (row.section === "holding")
+  if (row.section === "stopped") {
+    return "Stopped";
+  }
+  if (row.section === "holding") {
     return `Holds up ${row.questions.holds_up.length}`;
+  }
   return null;
 }
 
 /** The subject cell's words: a Sent row says where its reply is (the agent reads it when it checks). */
 function subjectOf(row: InboxListRow): string {
-  if (row.section === "sent")
+  if (row.section === "sent") {
     return `Saved for ${agentName(row.author)}. It sees it when it checks.`;
+  }
   return row.subject ?? "(no subject)";
 }
 
@@ -67,10 +66,15 @@ function countOf(row: InboxListRow): string {
     row.section === "quiet" &&
     row.resolved_at !== null &&
     row.back_from_archive !== true
-  )
+  ) {
     return "Archived";
-  if (row.section === "quiet" && (row.read_at ?? null) !== null) return "Read";
-  if (row.answered_not_sent) return "Answered, not sent";
+  }
+  if (row.section === "quiet" && (row.read_at ?? null) !== null) {
+    return "Read";
+  }
+  if (row.answered_not_sent) {
+    return "Answered, not sent";
+  }
   return questionCount(row.questions.open);
 }
 
@@ -332,9 +336,13 @@ export function InboxList(props: InboxListProps) {
   const shownScope = useRef(props.scope ?? null);
   useLayoutEffect(() => {
     const scope = props.scope ?? null;
-    if (scope === shownScope.current) return;
+    if (scope === shownScope.current) {
+      return;
+    }
     shownScope.current = scope;
-    if (props.phone && bodyRef.current) bodyRef.current.scrollTop = 0;
+    if (props.phone && bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
   }, [props.scope, props.phone]);
   const [listRef, narrowList] = useNarrowerThan(
     WIDE_ROWS_MIN_LIST_WIDTH,
@@ -410,7 +418,9 @@ export function InboxList(props: InboxListProps) {
                 <button
                   type="button"
                   className="ib-band"
-                  onClick={() => setQuietOpen((v) => !v)}
+                  onClick={() => {
+                    setQuietOpen((v) => !v);
+                  }}
                   aria-expanded={quietOpen}
                 >
                   {section.label}{" "}
@@ -435,7 +445,9 @@ export function InboxList(props: InboxListProps) {
                       key={row.thread_id}
                       row={row}
                       filtered={props.filtered}
-                      onOpen={() => props.onOpen(row)}
+                      onOpen={() => {
+                        props.onOpen(row);
+                      }}
                     />
                   ) : (
                     <RowWithAction
@@ -448,14 +460,18 @@ export function InboxList(props: InboxListProps) {
                           row={row}
                           filtered={props.filtered}
                           selected={row.thread_id === props.selectedThreadId}
-                          onOpen={() => props.onOpen(row)}
+                          onOpen={() => {
+                            props.onOpen(row);
+                          }}
                         />
                       ) : (
                         <WideRow
                           row={row}
                           filtered={props.filtered}
                           selected={row.thread_id === props.selectedThreadId}
-                          onOpen={() => props.onOpen(row)}
+                          onOpen={() => {
+                            props.onOpen(row);
+                          }}
                         />
                       )}
                     </RowWithAction>

@@ -19,24 +19,21 @@
 
 import type { ParsedAnnotateArgs } from "@plannotator/shared/annotate-args";
 
-import {
-  handleCliCommand,
-  type CliLaunch,
-  type DisposableSessionBridge,
-  type OpenCodeBridgeAgent,
-  type OpenCodeBridgeContext,
+import { handleCliCommand } from "./cli-bridge";
+import type {
+  CliLaunch,
+  DisposableSessionBridge,
+  OpenCodeBridgeAgent,
+  OpenCodeBridgeContext,
 } from "./cli-bridge";
 import { createOpenCodeSessionBridge } from "./opencode-session-bridge";
-import {
-  commandSubject,
-  type OpenCodeLaunchRegistry,
-} from "./plannotator-tool";
-import {
-  createV2BridgeClient,
-  readListPayload,
-  type V2CommandDraft,
-  type V2CommandInvocation,
-  type V2ContextLike,
+import { commandSubject } from "./plannotator-tool";
+import type { OpenCodeLaunchRegistry } from "./plannotator-tool";
+import { createV2BridgeClient, readListPayload } from "./v2-client";
+import type {
+  V2CommandDraft,
+  V2CommandInvocation,
+  V2ContextLike,
 } from "./v2-client";
 
 /**
@@ -45,10 +42,10 @@ import {
  * `ctx.command.list()` to tell our definition from the config-loaded stub, and
  * `native-commands.test.ts` pins that they stay distinct.
  */
-export const NATIVE_COMMANDS: ReadonlyArray<{
+export const NATIVE_COMMANDS: readonly {
   name: string;
   description: string;
-}> = [
+}[] = [
   {
     name: "plannotator-review",
     description:
@@ -74,7 +71,7 @@ export const NATIVE_COMMANDS: ReadonlyArray<{
  * command scan both finish well inside that window; a host slower than that
  * keeps the fallback, which still works.
  */
-const RECLAIM_SCHEDULE_MS = [300, 1_200, 4_000, 10_000] as const;
+const RECLAIM_SCHEDULE_MS = [300, 1200, 4000, 10_000] as const;
 
 export interface CliCommandRequest {
   command: string;
@@ -100,7 +97,9 @@ export function createNativeCommandSessionBridge(
   ctx: V2ContextLike,
   sessionID: string
 ): DisposableSessionBridge | undefined {
-  if (!sessionID || typeof ctx.session?.prompt !== "function") return undefined;
+  if (!sessionID || typeof ctx.session?.prompt !== "function") {
+    return undefined;
+  }
   return createOpenCodeSessionBridge({ ctx, sessionID });
 }
 
@@ -132,7 +131,9 @@ async function resolveDirectory(
   try {
     const session = await ctx.session?.get?.({ sessionID });
     const directory = session?.location?.directory;
-    if (typeof directory === "string" && directory) return directory;
+    if (typeof directory === "string" && directory) {
+      return directory;
+    }
   } catch {
     // Fall through to the plugin location, then the process cwd.
   }
@@ -152,7 +153,7 @@ export async function runNativeCommand(
     notice?: { sessionID: string; open: () => boolean };
   }
 ): Promise<void> {
-  const sessionID = invocation.sessionID;
+  const { sessionID } = invocation;
   // The raw argument tail, exactly as OpenCode 1 forwards it. The CLI's own
   // tolerant argument resolution takes it from here: nothing is parsed or
   // rewritten on the way through.
@@ -289,7 +290,9 @@ export async function reclaimNativeCommands(input: {
   const wait = input.wait ?? defaultWait;
   const list = input.ctx.command?.list;
   const reload = input.ctx.command?.reload;
-  if (typeof list !== "function" || typeof reload !== "function") return;
+  if (typeof list !== "function" || typeof reload !== "function") {
+    return;
+  }
 
   let reclaimed = false;
   for (const delay of RECLAIM_SCHEDULE_MS) {
@@ -299,7 +302,9 @@ export async function reclaimNativeCommands(input: {
     // before the post-group config plugins, so an early tick can legitimately
     // see this false: skip the tick, never end the loop, or the reclaim would
     // be inert in exactly the shape production has.
-    if (!input.isSupported()) continue;
+    if (!input.isSupported()) {
+      continue;
+    }
 
     let owned: boolean;
     try {
@@ -311,7 +316,9 @@ export async function reclaimNativeCommands(input: {
     // yet, so ownership alone is not an exit condition: only ownership that
     // outlives a reclaim is.
     if (owned) {
-      if (reclaimed) return;
+      if (reclaimed) {
+        return;
+      }
       continue;
     }
 
@@ -337,7 +344,9 @@ export async function registerNativeCommands(
   deps: NativeCommandDeps
 ): Promise<boolean> {
   const transform = deps.ctx.command?.transform;
-  if (typeof transform !== "function") return false;
+  if (typeof transform !== "function") {
+    return false;
+  }
 
   let supported = false;
   const apply = async () => {
@@ -346,7 +355,9 @@ export async function registerNativeCommands(
       // draft is `{ list, get, update, remove }`, where `add` is undefined and
       // calling it would throw inside the batched reload flush, aborting it
       // before commit and taking every command registration down with it.
-      if (typeof draft?.add !== "function") return;
+      if (typeof draft?.add !== "function") {
+        return;
+      }
       supported = true;
       for (const command of NATIVE_COMMANDS) {
         draft.add({

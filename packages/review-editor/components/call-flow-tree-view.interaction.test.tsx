@@ -4,7 +4,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { CallFlowTree } from "@plannotator/shared/call-flow-types";
 import type { CallFlowAnnotationTarget } from "@plannotator/ui/types";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { CallFlowTreeView } from "./call-flow-tree-view";
 
@@ -67,7 +68,7 @@ const contextTrees: CallFlowTree[] = [
 ];
 
 const multipleEntryTrees: CallFlowTree[] = [
-  trees[0]!,
+  trees[0],
   {
     entry: "refund()",
     raw: "+ refund()",
@@ -84,7 +85,9 @@ const multipleEntryTrees: CallFlowTree[] = [
 ];
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -95,7 +98,7 @@ describe("CallFlowTreeView annotation interaction", () => {
     "mounts one entry path at a time until another entry is opened",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
 
       await act(async () => {
@@ -121,7 +124,7 @@ describe("CallFlowTreeView annotation interaction", () => {
     "expands and collapses every entry path from one control",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
 
       await act(async () => {
@@ -151,7 +154,7 @@ describe("CallFlowTreeView annotation interaction", () => {
     "searches complete structured paths and reveals hidden context matches",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
 
       await act(async () => {
@@ -172,7 +175,9 @@ describe("CallFlowTreeView annotation interaction", () => {
       expect(input).not.toBeNull();
 
       await act(async () => {
-        if (!input) return;
+        if (!input) {
+          return;
+        }
         const setter = Object.getOwnPropertyDescriptor(
           Object.getPrototypeOf(input),
           "value"
@@ -204,7 +209,7 @@ describe("CallFlowTreeView annotation interaction", () => {
     "reveals the complete inferred context only when requested",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
 
       await act(async () => {
@@ -243,12 +248,12 @@ describe("CallFlowTreeView annotation interaction", () => {
   test.skipIf(!hasDom)(
     "creates one native annotation from click plus Shift-click targets",
     async () => {
-      const submissions: Array<{
+      const submissions: {
         targets: readonly CallFlowAnnotationTarget[];
         text: string;
-      }> = [];
+      }[] = [];
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
 
       await act(async () => {
@@ -325,7 +330,9 @@ describe("CallFlowTreeView annotation interaction", () => {
       );
       expect(textarea).not.toBeNull();
       await act(async () => {
-        if (!textarea) return;
+        if (!textarea) {
+          return;
+        }
         const setter = Object.getOwnPropertyDescriptor(
           Object.getPrototypeOf(textarea),
           "value"
@@ -334,7 +341,9 @@ describe("CallFlowTreeView annotation interaction", () => {
         textarea.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await act(async () => {
-        if (!textarea) return;
+        if (!textarea) {
+          return;
+        }
         textarea.dispatchEvent(
           new KeyboardEvent("keydown", {
             bubbles: true,

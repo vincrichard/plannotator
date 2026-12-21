@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // Pure predicates (explicit extras) so this file never reads the real user
 // config through the config-aware re-exports.
@@ -133,7 +133,7 @@ describe("bounded file traversal", () => {
     try {
       for (const invalid of ["", "0", "-1", "not-a-number"]) {
         process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES = invalid;
-        expect(getFileBrowserMaxFiles()).toBe(5_000);
+        expect(getFileBrowserMaxFiles()).toBe(5000);
       }
 
       process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES = "12files";

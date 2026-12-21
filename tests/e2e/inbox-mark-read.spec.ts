@@ -29,13 +29,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
@@ -114,7 +109,7 @@ async function shot(
   name: string,
   schemes: readonly ("light" | "dark")[] = ["dark"]
 ): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of schemes) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(200);
@@ -128,14 +123,16 @@ async function shot(
 
 /** The sections on screen, top to bottom, each with its thread ids. */
 async function sections(page: Page): Promise<{ id: string; rows: string[] }[]> {
-  return page.locator(".ib-lbody [data-section-id]").evaluateAll((groups) =>
-    groups.map((g) => ({
-      id: g.getAttribute("data-section-id") ?? "",
-      rows: [...g.querySelectorAll("[data-row]")].map(
-        (r) => r.getAttribute("data-row") ?? ""
-      ),
-    }))
-  );
+  return await page
+    .locator(".ib-lbody [data-section-id]")
+    .evaluateAll((groups) =>
+      groups.map((g) => ({
+        id: g.getAttribute("data-section-id") ?? "",
+        rows: [...g.querySelectorAll("[data-row]")].map(
+          (r) => r.getAttribute("data-row") ?? ""
+        ),
+      }))
+    );
 }
 
 async function sectionOf(page: Page, threadId: string): Promise<string | null> {
@@ -146,7 +143,9 @@ async function sectionOf(page: Page, threadId: string): Promise<string | null> {
 
 const openQuiet = async (page: Page) => {
   const band = page.locator('[data-section-id="quiet"] .ib-band');
-  if ((await band.getAttribute("aria-expanded")) !== "true") await band.click();
+  if ((await band.getAttribute("aria-expanded")) !== "true") {
+    await band.click();
+  }
 };
 
 test.describe.configure({ mode: "serial" });
@@ -165,7 +164,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -178,7 +177,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   const project = scratchProject(join(root, "src"), "billing");
   const claude = await SimAgent.connect({
@@ -240,7 +241,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all(
       Object.values(world.agents).map((a) => a.close().catch(() => {}))
     );
@@ -329,7 +332,7 @@ test("one session asked, then posted an update: a words-only Send writes exactly
     body: "Update: the status page builds now.",
   });
   const threadId = asked.thread_id as string;
-  type Model = {
+  interface Model {
     thread: {
       messages: {
         author: { kind: string };
@@ -337,7 +340,7 @@ test("one session asked, then posted an update: a words-only Send writes exactly
         body: string;
       }[];
     };
-  };
+  }
   const persons = async () =>
     (
       (await (
@@ -374,9 +377,9 @@ test("one session asked, then posted an update: a words-only Send writes exactly
   await page.waitForTimeout(500);
   const mine = await persons();
   expect(mine).toHaveLength(1);
-  expect(mine[0]!.reply_to).toBe(asked.message_id);
-  expect(mine[0]!.body).toMatch(/^Skipped 1 question\./);
-  expect(mine[0]!.body).toContain("Ship it as it is.");
+  expect(mine[0].reply_to).toBe(asked.message_id);
+  expect(mine[0].body).toMatch(/^Skipped 1 question\./);
+  expect(mine[0].body).toContain("Ship it as it is.");
   await shot("04b-one-session-one-reply");
   await page.keyboard.press("Escape");
   await expect(pane).toHaveCount(0);
@@ -416,7 +419,9 @@ test("a words-only reply left as it is: the questions stay open, and the agent g
   expect((waited.reply as { body: string }).body).toBe(
     "Received, I'll answer these after lunch.\n\nNo questions answered yet; all 3 are still open. Don't re-ask them; the person will answer in the Inbox."
   );
-  type Model = { thread: { messages: { questions?: { state: string }[] }[] } };
+  interface Model {
+    thread: { messages: { questions?: { state: string }[] }[] };
+  }
   const model = (await (
     await fetch(new URL(`/api/inbox/threads/${threadId}`, world.url))
   ).json()) as Model;

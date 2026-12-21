@@ -26,7 +26,7 @@ function scripted(
 ): T3Rpc {
   return {
     async call(name, args) {
-      if (name === "t3_project_list")
+      if (name === "t3_project_list") {
         return args.cursor === undefined
           ? {
               projects: [
@@ -38,9 +38,11 @@ function scripted(
               projects: [{ id: "project", workspaceRoot: "/same-folder" }],
               nextCursor: null,
             };
+      }
       if (name === "t3_thread_list") {
-        if (args.projectId === "other-project")
+        if (args.projectId === "other-project") {
           return { threads: [], nextCursor: null };
+        }
         return args.cursor === undefined
           ? { threads: [{ threadId: "thread-a" }], nextCursor: 1 }
           : { threads: [{ threadId: "thread-b" }], nextCursor: null };
@@ -143,8 +145,9 @@ describe("T3 routing from Claude's actual tool-call identity", () => {
       "toolu_a b",
       "toolu_a/b",
       "toolu_a:b",
-    ])
+    ]) {
       expect(() => claudeToolItemId(id)).toThrow();
+    }
   });
   test("an endpoint that never answers the MCP handshake fails within the hook's own deadline", async () => {
     // What regresses: connect() sat outside the abort, so a hanging T3 ran into Claude's 10 s hook timeout.

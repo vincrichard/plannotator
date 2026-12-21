@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   calculateVisibleViewportBounds,
@@ -20,7 +21,7 @@ const VIEWPORT_PROPERTIES = [
 ] as const;
 
 let roots: Root[] = [];
-let hosts: HTMLElement[] = [];
+const hosts: HTMLElement[] = [];
 
 function Harness() {
   useViewportEnvironment();
@@ -29,11 +30,13 @@ function Harness() {
 
 async function mountHarness(): Promise<Root> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(<Harness />));
+  await act(async () => {
+    root.render(<Harness />);
+  });
   return root;
 }
 
@@ -194,8 +197,14 @@ describe("calculateVisibleViewportBounds", () => {
 
 describe("useViewportEnvironment", () => {
   afterEach(async () => {
-    for (const root of roots.splice(0)) await act(async () => root.unmount());
-    for (const host of hosts.splice(0)) host.remove();
+    for (const root of roots.splice(0)) {
+      await act(async () => {
+        root.unmount();
+      });
+    }
+    for (const host of hosts.splice(0)) {
+      host.remove();
+    }
     if (hasDom) {
       for (const property of VIEWPORT_PROPERTIES) {
         document.documentElement.style.removeProperty(property);
@@ -220,7 +229,9 @@ describe("useViewportEnvironment", () => {
         document.documentElement.style.getPropertyValue("--pn-viewport-height")
       ).toBe(`${window.innerHeight}px`);
 
-      await act(async () => root.unmount());
+      await act(async () => {
+        root.unmount();
+      });
       roots = roots.filter((candidate) => candidate !== root);
       expect(
         document.documentElement.style.getPropertyValue("--pn-viewport-width")
@@ -237,13 +248,17 @@ describe("useViewportEnvironment", () => {
       const first = await mountHarness();
       const second = await mountHarness();
 
-      await act(async () => first.unmount());
+      await act(async () => {
+        first.unmount();
+      });
       roots = roots.filter((candidate) => candidate !== first);
       expect(
         document.documentElement.style.getPropertyValue("--pn-viewport-height")
       ).toBe(`${window.innerHeight}px`);
 
-      await act(async () => second.unmount());
+      await act(async () => {
+        second.unmount();
+      });
       roots = roots.filter((candidate) => candidate !== second);
       expect(
         document.documentElement.style.getPropertyValue("--pn-viewport-height")
@@ -298,16 +313,19 @@ describe("useViewportEnvironment", () => {
           document.documentElement.style.getPropertyValue("--pn-keyboard-inset")
         ).toBe("120px");
 
-        await act(async () => root.unmount());
+        await act(async () => {
+          root.unmount();
+        });
         roots = roots.filter((candidate) => candidate !== root);
         fakeViewport.dispatchEvent(new Event("resize"));
         expect(frames).toHaveLength(0);
       } finally {
-        if (originalViewport)
+        if (originalViewport) {
           Object.defineProperty(window, "visualViewport", originalViewport);
-        else
+        } else {
           delete (window as Window & { visualViewport?: VisualViewport })
             .visualViewport;
+        }
         window.requestAnimationFrame = originalRequestAnimationFrame;
         window.cancelAnimationFrame = originalCancelAnimationFrame;
       }

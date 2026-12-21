@@ -16,10 +16,10 @@
  * dimmed while the next are on their way.
  */
 
-import {
-  middleCutInboxName,
-  type InboxSearchGroupId,
-  type InboxSearchRow,
+import { middleCutInboxName } from "@plannotator/core/inbox-search";
+import type {
+  InboxSearchGroupId,
+  InboxSearchRow,
 } from "@plannotator/core/inbox-search";
 import {
   useCallback,
@@ -29,12 +29,15 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type ReactNode,
+} from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
 } from "react";
 
-import { saveRecentSearch, searchInbox, type SearchModel } from "../api";
+import { saveRecentSearch, searchInbox } from "../api";
+import type { SearchModel } from "../api";
 import { Icon } from "../icons";
 import {
   FROM_OPTIONS,
@@ -51,10 +54,8 @@ import {
   searchTime,
   searchGroups,
   sectionLabel,
-  type SearchFilters,
-  type SearchGroupView,
-  type SearchOption,
 } from "./model";
+import type { SearchFilters, SearchGroupView, SearchOption } from "./model";
 
 /** How long typing settles before a query goes out. */
 export const SEARCH_DEBOUNCE_MS = 120;
@@ -98,7 +99,9 @@ function projectNames(
   projects: readonly { id: string; name: string; root: string }[]
 ): Map<string, string> {
   const counts = new Map<string, number>();
-  for (const p of projects) counts.set(p.name, (counts.get(p.name) ?? 0) + 1);
+  for (const p of projects) {
+    counts.set(p.name, (counts.get(p.name) ?? 0) + 1);
+  }
   const out = new Map<string, string>();
   for (const p of projects) {
     const parts = p.root.split(/[\\/]+/).filter(Boolean);
@@ -195,7 +198,7 @@ function RowBody({
         </>
       );
     }
-    case "message":
+    case "message": {
       return (
         <>
           <span className="ib-sp-rs">
@@ -222,6 +225,7 @@ function RowBody({
           {row.archived && <span className="ib-sp-chip">Archived</span>}
         </>
       );
+    }
     case "file":
     case "guide": {
       const cut = middleCutInboxName(row.name, phone ? 30 : 46, row.name_marks);
@@ -250,7 +254,7 @@ function RowBody({
         </>
       );
     }
-    case "decision":
+    case "decision": {
       return (
         <>
           <span className="ib-sp-rs">
@@ -276,7 +280,8 @@ function RowBody({
           )}
         </>
       );
-    case "project":
+    }
+    case "project": {
       return (
         <span className="ib-sp-rs">
           <span className="ib-sp-p" dir="auto" title={row.root}>
@@ -287,6 +292,7 @@ function RowBody({
           />
         </span>
       );
+    }
   }
 }
 
@@ -304,7 +310,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
   const composing = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
-  const uid = useId().replace(/[^A-Za-z0-9_-]/g, "");
+  const uid = useId().replaceAll(/[^A-Za-z0-9_-]/g, "");
   const listId = `ib-sp-list-${uid}`;
   const optionId = (i: number) => `ib-sp-o-${uid}-${i}`;
 
@@ -329,7 +335,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
   // ── the dialog ──
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog) return;
+    if (!dialog) {
+      return;
+    }
     if (open && !dialog.open) {
       if (typeof dialog.showModal === "function") {
         try {
@@ -337,11 +345,16 @@ export default function SearchPalette(props: SearchPaletteProps) {
         } catch {
           dialog.setAttribute("open", "");
         }
-      } else dialog.setAttribute("open", "");
+      } else {
+        dialog.setAttribute("open", "");
+      }
       inputRef.current?.focus();
     } else if (!open && dialog.open) {
-      if (typeof dialog.close === "function") dialog.close();
-      else dialog.removeAttribute("open");
+      if (typeof dialog.close === "function") {
+        dialog.close();
+      } else {
+        dialog.removeAttribute("open");
+      }
     }
   }, [open]);
 
@@ -351,7 +364,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
     [currentProject]
   );
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     setQ("");
     setFilters(startFilters);
     setExpanded({});
@@ -373,8 +388,12 @@ export default function SearchPalette(props: SearchPaletteProps) {
   const openWhenSettled = useRef(false);
 
   const clearTimers = () => {
-    if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    if (retryTimer.current) clearTimeout(retryTimer.current);
+    if (debounceTimer.current) {
+      clearTimeout(debounceTimer.current);
+    }
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+    }
     debounceTimer.current = null;
     retryTimer.current = null;
   };
@@ -394,14 +413,15 @@ export default function SearchPalette(props: SearchPaletteProps) {
         controller.signal
       )
         .then((model) => {
-          if (seq !== requestSeq.current) return;
+          if (seq !== requestSeq.current) {
+            return;
+          }
           if (model.indexing) {
             // Skeletons and the indexing line until the index is built; ask again.
             setAnswered({ key, q: query.trim(), model });
-            retryTimer.current = setTimeout(
-              () => run(query, nextFilters),
-              SEARCH_INDEXING_RETRY_MS
-            );
+            retryTimer.current = setTimeout(() => {
+              run(query, nextFilters);
+            }, SEARCH_INDEXING_RETRY_MS);
             return;
           }
           setPending(false);
@@ -409,12 +429,13 @@ export default function SearchPalette(props: SearchPaletteProps) {
           setAnswered({ key, q: query.trim(), model });
           setLive(countWords(model, query, filtersSet(nextFilters)));
         })
-        .catch((cause) => {
+        .catch((error_) => {
           if (
             seq !== requestSeq.current ||
-            (cause instanceof DOMException && cause.name === "AbortError")
-          )
+            (error_ instanceof DOMException && error_.name === "AbortError")
+          ) {
             return;
+          }
           setPending(false);
           setError(true);
           setLive("Search is not answering.");
@@ -426,7 +447,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
 
   // The first answer of an open: at once.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     run("", startFilters);
     return () => {
       clearTimers();
@@ -441,10 +464,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
     setQ(value);
     setPending(true);
     clearTimers();
-    debounceTimer.current = setTimeout(
-      () => run(value, filters),
-      SEARCH_DEBOUNCE_MS
-    );
+    debounceTimer.current = setTimeout(() => {
+      run(value, filters);
+    }, SEARCH_DEBOUNCE_MS);
   };
 
   const changeFilters = (next: SearchFilters) => {
@@ -479,16 +501,21 @@ export default function SearchPalette(props: SearchPaletteProps) {
       pending ||
       !answered ||
       answered.model.indexing
-    )
+    ) {
       return;
+    }
     openWhenSettled.current = false;
-    if (options.length > 0) activate(0, false);
+    if (options.length > 0) {
+      activate(0, false);
+    }
     // activate reads the settled answer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, answered]);
 
   useLayoutEffect(() => {
-    if (hl === null) return;
+    if (hl === null) {
+      return;
+    }
     document
       .getElementById(optionId(hl))
       ?.scrollIntoView?.({ block: "nearest" });
@@ -499,7 +526,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
   // The list's top and bottom fades: only where it overflows, re-measured after every render and on resize.
   const measure = useCallback(() => {
     const list = listRef.current;
-    if (!list) return;
+    if (!list) {
+      return;
+    }
     const top = list.scrollTop > 1;
     const bottom = list.scrollTop + list.clientHeight < list.scrollHeight - 1;
     setFades((f) =>
@@ -509,14 +538,18 @@ export default function SearchPalette(props: SearchPaletteProps) {
   useLayoutEffect(measure);
   useEffect(() => {
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+    };
   }, [measure]);
 
   const expand = async (
     option: Extract<SearchOption, { kind: "more" }>,
     index: number
   ) => {
-    if (!answered) return;
+    if (!answered) {
+      return;
+    }
     // Focus stays in the input, so the arrows go on from the expanded group.
     inputRef.current?.focus();
     const already = expanded[option.group] ?? null;
@@ -550,7 +583,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
 
   function activate(index: number, newTab: boolean) {
     const option = options[index];
-    if (!option || !answered) return;
+    if (!option || !answered) {
+      return;
+    }
     if (option.kind === "more") {
       void expand(option, index);
       return;
@@ -572,8 +607,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
       return;
     }
     // Recent searches: written only when a result is opened, and only for words.
-    if (answered.q && (answered.model.terms ?? []).length > 0)
+    if (answered.q && (answered.model.terms ?? []).length > 0) {
       void saveRecentSearch({ q: answered.q }).catch(() => {});
+    }
     close("opened");
     onOpenResult(target.hash, target.land);
   }
@@ -595,10 +631,14 @@ export default function SearchPalette(props: SearchPaletteProps) {
   // ── keys ──
   const onInputKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     // While an IME composes, its keys are its own (candidate lists use the arrows, Escape cancels the composition).
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (options.length === 0) return;
+      if (options.length === 0) {
+        return;
+      }
       const down = event.key === "ArrowDown";
       setHl((current) =>
         current === null
@@ -615,11 +655,17 @@ export default function SearchPalette(props: SearchPaletteProps) {
       const newTab = event.metaKey || event.ctrlKey;
       if (debounceTimer.current || pending) {
         // A newer query is still settling: open its first row once it lands.
-        if (debounceTimer.current) run(q, filters);
-        if (!newTab) openWhenSettled.current = true;
+        if (debounceTimer.current) {
+          run(q, filters);
+        }
+        if (!newTab) {
+          openWhenSettled.current = true;
+        }
         return;
       }
-      if (hl !== null) activate(hl, newTab);
+      if (hl !== null) {
+        activate(hl, newTab);
+      }
     }
   };
 
@@ -627,28 +673,36 @@ export default function SearchPalette(props: SearchPaletteProps) {
     // The open palette's keys are its own: nothing reaches the window's shortcuts behind it.
     event.stopPropagation();
     if (event.key === "Escape") {
-      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+      if (event.nativeEvent.isComposing || event.keyCode === 229) {
+        return;
+      }
       event.preventDefault();
       if (menu) {
-        const kind = menu.kind;
+        const { kind } = menu;
         setMenu(null);
         filtersRef.current
           ?.querySelector<HTMLElement>(`[data-chip="${kind}"]`)
           ?.focus();
-      } else close("dismissed");
+      } else {
+        close("dismissed");
+      }
       return;
     }
     if (event.key === "Tab") {
-      if (menu) setMenu(null);
+      if (menu) {
+        setMenu(null);
+      }
       const items = [
         ...(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []),
       ].filter((el) => el.getClientRects().length > 0);
-      if (items.length === 0) return;
+      if (items.length === 0) {
+        return;
+      }
       const at = items.indexOf(document.activeElement as HTMLElement);
       event.preventDefault();
       items[
         (at + (event.shiftKey ? -1 : 1) + items.length) % items.length
-      ]!.focus();
+      ].focus();
     }
   };
 
@@ -675,7 +729,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
   };
   const pick = (kind: FilterKind, value: string | null) => {
     setMenu(null);
-    changeFilters({ ...filters, [kind]: value } as SearchFilters);
+    changeFilters({ ...filters, [kind]: value });
     requestAnimationFrame(() =>
       filtersRef.current
         ?.querySelector<HTMLElement>(`[data-chip="${kind}"]`)
@@ -684,13 +738,17 @@ export default function SearchPalette(props: SearchPaletteProps) {
   };
   const menuRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!menu) return;
+    if (!menu) {
+      return;
+    }
     menuRef.current
       ?.querySelectorAll<HTMLElement>('[role="menuitemradio"]')
       [menu.hl]?.focus();
   }, [menu]);
   const onMenuKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!menu) return;
+    if (!menu) {
+      return;
+    }
     const items = menuOptions(menu.kind);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -701,23 +759,28 @@ export default function SearchPalette(props: SearchPaletteProps) {
       setMenu({ ...menu, hl: event.key === "Home" ? 0 : items.length - 1 });
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      pick(menu.kind, items[menu.hl]!.value);
+      pick(menu.kind, items[menu.hl].value);
     }
   };
   // A click outside an open menu closes it.
   useEffect(() => {
-    if (!menu) return;
+    if (!menu) {
+      return;
+    }
     const onDown = (event: PointerEvent) => {
       const target = event.target as Element | null;
       if (
         target &&
         !target.closest(".ib-sp-menu") &&
         !target.closest("[data-chip]")
-      )
+      ) {
         setMenu(null);
+      }
     };
     document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+    };
   }, [menu]);
 
   const chip = (kind: FilterKind) => {
@@ -732,7 +795,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
         aria-haspopup="menu"
         aria-expanded={menu?.kind === kind}
         title={label}
-        onClick={() => openMenu(kind)}
+        onClick={() => {
+          openMenu(kind);
+        }}
       >
         <span className="ib-sp-fl" dir="auto">
           {label}
@@ -740,12 +805,13 @@ export default function SearchPalette(props: SearchPaletteProps) {
         <Icon name="chevD" />
       </button>
     );
-    if (!set)
+    if (!set) {
       return (
         <span key={kind} className="ib-sp-fcell">
           {button}
         </span>
       );
+    }
     return (
       <span key={kind} className="ib-sp-fcell ib-sp-fwrap">
         {button}
@@ -755,7 +821,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
           data-unset={kind}
           aria-label={`Clear the ${kind} filter`}
           onClick={() => {
-            changeFilters({ ...filters, [kind]: null } as SearchFilters);
+            changeFilters({ ...filters, [kind]: null });
             requestAnimationFrame(() =>
               filtersRef.current
                 ?.querySelector<HTMLElement>(`[data-chip="${kind}"]`)
@@ -770,7 +836,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
   };
 
   const menuEl = (() => {
-    if (!menu) return null;
+    if (!menu) {
+      return null;
+    }
     const items = menuOptions(menu.kind);
     const chipEl = filtersRef.current?.querySelector<HTMLElement>(
       `[data-chip="${menu.kind}"]`
@@ -802,7 +870,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
               aria-checked={checked}
               data-hl={menu.hl === i ? "" : undefined}
               onPointerMove={() => menu.hl !== i && setMenu({ ...menu, hl: i })}
-              onClick={() => pick(menu.kind, item.value)}
+              onClick={() => {
+                pick(menu.kind, item.value);
+              }}
             >
               <span className="ib-sp-mck">
                 {checked && <Icon name="check" />}
@@ -830,7 +900,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
             <button
               type="button"
               data-search-retry=""
-              onClick={() => run(q, filters)}
+              onClick={() => {
+                run(q, filters);
+              }}
             >
               Try again
             </button>
@@ -840,7 +912,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
     }
     if (!answered || indexing) {
       // Nothing settled yet: skeletons (and, while the index builds, the quiet line). Never a spinner in the input.
-      if (!answered && !pending) return null;
+      if (!answered && !pending) {
+        return null;
+      }
       return (
         <>
           <div className="ib-sp-group">
@@ -858,7 +932,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
             <div className="ib-sp-gh">Messages</div>
             {indexing && (
               <div className="ib-sp-indexing" data-search-indexing="">
-                Indexing {answered!.model.threads.toLocaleString("en-US")}{" "}
+                Indexing {answered.model.threads.toLocaleString("en-US")}{" "}
                 threads&hellip;
               </div>
             )}
@@ -879,12 +953,13 @@ export default function SearchPalette(props: SearchPaletteProps) {
       );
     }
     if (options.length === 0) {
-      if (!answered.q && !filtered)
+      if (!answered.q && !filtered) {
         return (
           <div className="ib-sp-empty ib-sp-quiet">
             Type to search threads, messages, files and decisions.
           </div>
         );
+      }
       const scope = scopeWords(filters, projectName);
       return (
         <div className="ib-sp-empty" data-search-none="">
@@ -958,8 +1033,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
               "data-option": i,
               onPointerMove: () => hl !== i && setHl(i),
               onMouseDown: keepInputFocus,
-              onClick: (event: ReactMouseEvent) =>
-                activate(i, event.metaKey || event.ctrlKey),
+              onClick: (event: ReactMouseEvent) => {
+                activate(i, event.metaKey || event.ctrlKey);
+              },
             };
             if (option.kind === "recent-q") {
               return (
@@ -993,7 +1069,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
                 </div>
               );
             }
-            const row = option.row;
+            const { row } = option;
             return (
               <div
                 key={`${row.type}-${row.id}`}
@@ -1020,7 +1096,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
     <dialog
       ref={dialogRef}
       className="ib-sp"
-      role="dialog"
+
       aria-modal="true"
       aria-label="Search the Inbox"
       data-search-palette=""
@@ -1030,22 +1106,30 @@ export default function SearchPalette(props: SearchPaletteProps) {
         // Escape on a control is handled above (a menu first); this is Escape with focus nowhere in particular.
         event.preventDefault();
         // An Escape that cancelled an IME composition closes nothing.
-        if (composing.current) return;
-        if (menu) setMenu(null);
-        else close("dismissed");
+        if (composing.current) {
+          return;
+        }
+        if (menu) {
+          setMenu(null);
+        } else {
+          close("dismissed");
+        }
       }}
       onClick={(event) => {
         // A click on the backdrop (outside the panel's box) closes it.
         const dialog = dialogRef.current;
-        if (!dialog || event.target !== dialog) return;
+        if (!dialog || event.target !== dialog) {
+          return;
+        }
         const r = dialog.getBoundingClientRect();
         if (
           event.clientX < r.left ||
           event.clientX > r.right ||
           event.clientY < r.top ||
           event.clientY > r.bottom
-        )
+        ) {
           close("dismissed");
+        }
       }}
     >
       <div className="ib-sp-inrow">
@@ -1070,7 +1154,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
           dir="auto"
           maxLength={400}
           value={q}
-          onChange={(event) => onInput(event.target.value)}
+          onChange={(event) => {
+            onInput(event.target.value);
+          }}
           onKeyDown={onInputKey}
           onCompositionStart={() => {
             composing.current = true;
@@ -1086,7 +1172,9 @@ export default function SearchPalette(props: SearchPaletteProps) {
           type="button"
           className="ib-sp-cancel"
           data-search-cancel=""
-          onClick={() => close("dismissed")}
+          onClick={() => {
+            close("dismissed");
+          }}
         >
           Cancel
         </button>

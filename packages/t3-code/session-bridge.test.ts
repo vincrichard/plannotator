@@ -4,13 +4,8 @@ import type { SessionBridgeSink } from "@plannotator/ai/session-bridge";
 
 import { lastFinishedAssistantMessage } from "./reviews";
 import { T3SessionBridge } from "./session-bridge";
-import {
-  T3Thread,
-  t3Endpoint,
-  type T3Rpc,
-  type T3ThreadRead,
-  type T3TimelineItem,
-} from "./t3-client";
+import { T3Thread, t3Endpoint } from "./t3-client";
+import type { T3Rpc, T3ThreadRead, T3TimelineItem } from "./t3-client";
 
 function item(
   position: number,
@@ -65,7 +60,7 @@ class Scripted implements T3Rpc {
   constructor(readonly read: (args: Record<string, unknown>) => T3ThreadRead) {}
   async call(name: string, args: Record<string, unknown>): Promise<unknown> {
     this.calls.push({ name, args });
-    if (name === "t3_thread_send")
+    if (name === "t3_thread_send") {
       return {
         threadId: "thread-a",
         messageId: "question",
@@ -73,6 +68,7 @@ class Scripted implements T3Rpc {
         status: "queued",
         delivery: "queued",
       };
+    }
     return this.read(args);
   }
 }
@@ -87,14 +83,18 @@ async function ask(
 }> {
   const bridge = new T3SessionBridge(new T3Thread(rpc, "thread-a"), 5, 1000);
   await bridge.refresh();
-  return new Promise((resolve) => {
+  return await new Promise((resolve) => {
     let partial = "";
     const sink: SessionBridgeSink = {
       delta: (text) => {
         partial += text;
       },
-      done: (answer) => resolve({ answer, partial }),
-      error: (code, message) => resolve({ code, message, partial }),
+      done: (answer) => {
+        resolve({ answer, partial });
+      },
+      error: (code, message) => {
+        resolve({ code, message, partial });
+      },
     };
     bridge.ask({ askId: "ask-a", text: "Why?", mode: "turn" }, sink, signal);
   });
@@ -103,21 +103,24 @@ async function ask(
 describe("T3 question correlation", () => {
   test("queues a turn, follows all timeline pages and retrieves truncated text", async () => {
     const rpc = new Scripted((args) => {
-      if (args.itemId)
+      if (args.itemId) {
         return snapshot([item(21, "assistant_message", " remainder")]);
-      if (args.afterPosition === 20)
+      }
+      if (args.afterPosition === 20) {
         return snapshot([
           item(21, "assistant_message", "Answer", {
             textTruncated: true,
             nextTextOffset: 6,
           }),
         ]);
-      if (args.afterPosition === 19)
+      }
+      if (args.afterPosition === 19) {
         return {
           ...snapshot([item(20, "user_message", "Why?")]),
           hasMore: true,
           nextPosition: 20,
         };
+      }
       return snapshot();
     });
     expect(await ask(rpc)).toEqual({ answer: "Answer remainder", partial: "" });
@@ -169,10 +172,11 @@ describe("T3 question correlation", () => {
       { textTruncated: true, nextTextOffset: 7 },
     ]) {
       const rpc = new Scripted((args) => {
-        if (args.itemId)
+        if (args.itemId) {
           throw new Error(
             "Text fetched after takeover may already answer the foreign prompt"
           );
+        }
         return args.afterPosition === 19
           ? snapshot([
               item(20, "user_message", "Why?"),
@@ -251,7 +255,9 @@ describe("T3 question correlation", () => {
     );
     const abort = new AbortController();
     const result = ask(rpc, abort.signal);
-    setTimeout(() => abort.abort(), 20);
+    setTimeout(() => {
+      abort.abort();
+    }, 20);
     expect((await result).code).toBe("aborted");
     expect(rpc.calls.some((call) => call.name.includes("interrupt"))).toBe(
       false

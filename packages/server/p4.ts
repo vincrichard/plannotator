@@ -6,12 +6,14 @@
  */
 
 import {
-  type DiffResult,
-  type DiffType,
-  type GitCommandResult,
-  type GitContext,
   parseP4DiffType,
   validateFilePath,
+} from "@plannotator/shared/review-core";
+import type {
+  DiffResult,
+  DiffType,
+  GitCommandResult,
+  GitContext,
 } from "@plannotator/shared/review-core";
 
 // --- P4 command runner ---
@@ -33,7 +35,7 @@ async function runP4(
       proc.exited,
     ]);
 
-    return { stdout: stdout.replace(/\r\n/g, "\n"), stderr, exitCode };
+    return { stdout: stdout.replaceAll("\r\n", "\n"), stderr, exitCode };
   } catch {
     // p4 not installed or not in PATH — treat as command failure
     return { stdout: "", stderr: "p4 not found", exitCode: 1 };
@@ -43,12 +45,12 @@ async function runP4(
 // --- Path helpers ---
 
 function normalizePath(p: string): string {
-  return p.replace(/\\/g, "/");
+  return p.replaceAll("\\", "/");
 }
 
 function toRelativePath(absPath: string, normalizedRoot: string): string {
   const normalized = normalizePath(absPath);
-  if (normalized.startsWith(normalizedRoot + "/")) {
+  if (normalized.startsWith(`${normalizedRoot}/`)) {
     return normalized.slice(normalizedRoot.length + 1);
   }
   if (normalized.startsWith(normalizedRoot)) {
@@ -161,11 +163,13 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
   if (changesResult.exitCode === 0) {
     const candidates: { clNumber: string; desc: string }[] = [];
     for (const line of changesResult.stdout.trim().split("\n")) {
-      if (!line) continue;
-      const match = line.match(/^Change (\d+) on .+? by .+? \*?'(.*)'\s*$/);
+      if (!line) {
+        continue;
+      }
+      const match = /^Change (\d+) on .+? by .+? \*?'(.*)'\s*$/.exec(line);
       if (match) {
         const desc =
-          match[2].length > 40 ? match[2].slice(0, 40) + "..." : match[2];
+          match[2].length > 40 ? `${match[2].slice(0, 40)}...` : match[2];
         candidates.push({ clNumber: match[1], desc });
       }
     }
@@ -225,7 +229,7 @@ function convertP4DiffToGitFormat(
     const line = lines[i];
 
     // Match ==== separator (some P4 versions use this)
-    const separatorMatch = line.match(/^==== .+#\d+ - (.+?) ====/);
+    const separatorMatch = /^==== .+#\d+ - (.+?) ====/.exec(line);
     if (separatorMatch) {
       const relativePath = toRelativePath(separatorMatch[1], normalizedRoot);
       result.push(`diff --git a/${relativePath} b/${relativePath}`);
@@ -272,7 +276,7 @@ async function getNewFileDiff(
 ): Promise<string> {
   try {
     const content = await Bun.file(localPath).text();
-    const lines = content.replace(/\r\n/g, "\n").split("\n");
+    const lines = content.replaceAll("\r\n", "\n").split("\n");
     const header = [
       `diff --git a/${relativePath} b/${relativePath}`,
       "new file mode 100644",
@@ -280,7 +284,7 @@ async function getNewFileDiff(
       `+++ b/${relativePath}`,
       `@@ -0,0 +1,${lines.length} @@`,
     ];
-    return header.join("\n") + "\n" + lines.map((l) => `+${l}`).join("\n");
+    return `${header.join("\n")}\n${lines.map((l) => `+${l}`).join("\n")}`;
   } catch {
     return "";
   }
@@ -296,18 +300,22 @@ async function batchResolveDepotPaths(
   cwd?: string
 ): Promise<Map<string, { localPath: string; relativePath: string }>> {
   const result = new Map<string, { localPath: string; relativePath: string }>();
-  if (depotPaths.length === 0) return result;
+  if (depotPaths.length === 0) {
+    return result;
+  }
 
   // Use -ztag for structured output — avoids fragile index-based parsing
   // that breaks with stream depots, overlays, or unmapped path error lines
   const whereResult = await runP4(["-ztag", "where", ...depotPaths], { cwd });
-  if (whereResult.exitCode !== 0) return result;
+  if (whereResult.exitCode !== 0) {
+    return result;
+  }
 
   let currentDepot = "";
   let currentPath = "";
 
   for (const line of whereResult.stdout.split("\n")) {
-    const tagMatch = line.match(/^\.\.\. (\w+) (.+)/);
+    const tagMatch = /^\.\.\. (\w+) (.+)/.exec(line);
     if (!tagMatch) {
       if (currentDepot && currentPath) {
         const localPath = normalizePath(currentPath);
@@ -320,8 +328,12 @@ async function batchResolveDepotPaths(
     }
 
     const [, field, value] = tagMatch;
-    if (field === "depotFile") currentDepot = value;
-    if (field === "path") currentPath = value;
+    if (field === "depotFile") {
+      currentDepot = value;
+    }
+    if (field === "path") {
+      currentPath = value;
+    }
   }
 
   // Handle last record (no trailing blank line)
@@ -372,12 +384,18 @@ export async function runP4Diff(
     const addedDepotPaths: string[] = [];
 
     for (const line of openedResult.stdout.trim().split("\n")) {
-      if (!line) continue;
+      if (!line) {
+        continue;
+      }
       // Skip binary files — type in parentheses, e.g. "(binary)", "(binary+l)"
-      const typeMatch = line.match(/\((\S+)\)\s*(by\s|$)/);
-      if (typeMatch && typeMatch[1].startsWith("binary")) continue;
+      const typeMatch = /\((\S+)\)\s*(by\s|$)/.exec(line);
+      if (typeMatch && typeMatch[1].startsWith("binary")) {
+        continue;
+      }
       const depotPath = line.split("#")[0];
-      if (!depotPath) continue;
+      if (!depotPath) {
+        continue;
+      }
       if (line.includes(" - add ")) {
         addedDepotPaths.push(depotPath);
       } else {
@@ -408,7 +426,9 @@ export async function runP4Diff(
       );
       for (const depotPath of addedDepotPaths) {
         const mapping = resolved.get(depotPath);
-        if (!mapping) continue;
+        if (!mapping) {
+          continue;
+        }
         const newFilePatch = await getNewFileDiff(
           mapping.localPath,
           mapping.relativePath
@@ -434,7 +454,9 @@ export async function getP4FileContentsForDiff(
   cwd?: string
 ): Promise<{ oldContent: string | null; newContent: string | null }> {
   const workspace = await detectP4Workspace(cwd);
-  if (!workspace) return { oldContent: null, newContent: null };
+  if (!workspace) {
+    return { oldContent: null, newContent: null };
+  }
 
   validateFilePath(filePath);
 

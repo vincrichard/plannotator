@@ -13,7 +13,9 @@ import type { ContentSize } from "./use-diagram-viewport";
 
 /** A numeric svg length: `206`, `206pt`, `206px`. */
 function svgLength(value: string | null): number {
-  if (value === null) return Number.NaN;
+  if (value === null) {
+    return Number.NaN;
+  }
   return Number.parseFloat(value);
 }
 

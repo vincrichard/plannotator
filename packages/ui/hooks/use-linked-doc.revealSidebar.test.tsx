@@ -10,13 +10,14 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React, { useRef, useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { useRef, useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { ViewerHandle } from "../components/viewer";
 import type { Annotation, DocumentRenderAs, ImageAttachment } from "../types";
-import { useLinkedDoc, type UseLinkedDocReturn } from "./use-linked-doc";
+import { useLinkedDoc } from "./use-linked-doc";
+import type { UseLinkedDocReturn } from "./use-linked-doc";
 
 const hasDom = typeof document !== "undefined";
 
@@ -79,11 +80,11 @@ async function mountHarness(
   opens: SidebarOpenCall[]
 ): Promise<() => UseLinkedDocReturn> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   let latest: UseLinkedDocReturn | null = null;
   await act(async () => {
-    root!.render(
+    root.render(
       <Harness
         onLatest={(v) => {
           latest = v;
@@ -93,16 +94,19 @@ async function mountHarness(
     );
   });
   return () => {
-    if (!latest) throw new Error("hook was not mounted");
+    if (!latest) {
+      throw new Error("hook was not mounted");
+    }
     return latest;
   };
 }
 
 afterEach(async () => {
-  if (root)
+  if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
+  }
   root = null;
   host?.remove();
   host = null;

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, statSync } from "node:fs";
-import { link, open, unlink, type FileHandle } from "node:fs/promises";
+import { link, open, unlink } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 
 export interface AnnotateOutcome {
@@ -67,7 +68,9 @@ export function serializeStrictAnnotateResult(result: AnnotateOutcome): string {
       ...(result.feedback ? { feedback: result.feedback } : {}),
     });
   }
-  if (result.exit) return JSON.stringify({ decision: "dismissed" });
+  if (result.exit) {
+    return JSON.stringify({ decision: "dismissed" });
+  }
   return JSON.stringify({
     decision: "annotated",
     feedback: result.feedback || "",
@@ -126,7 +129,7 @@ const defaultResultFileOperations: ResultFileOperations = {
   open,
   link,
   unlink,
-  write: (handle, contents) => handle.writeFile(contents, "utf8"),
+  write: (handle, contents) => handle.writeFile(contents, "utf-8"),
 };
 
 export async function writeAnnotateResultFile(

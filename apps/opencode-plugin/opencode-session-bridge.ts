@@ -65,7 +65,7 @@ export const PLANNOTATOR_ASK_SOURCE = "plannotator-ask";
 /** How long a turn question may sit undelivered on an idle session before it is reported failed. */
 const DELIVERY_WATCHDOG_MS = 15_000;
 /** Idle re-check cadence while no execution event says otherwise. */
-const IDLE_PROBE_MS = 1_000;
+const IDLE_PROBE_MS = 1000;
 /** A `session.wait` still pending after this means the session is running. */
 const BUSY_PROBE_MS = 300;
 /** Without an event stream: how many times an answer that is not in the context yet is re-checked. */
@@ -82,11 +82,16 @@ export function markPlanReviewPending(sessionID: string): () => void {
   planReviewPending.set(sessionID, (planReviewPending.get(sessionID) ?? 0) + 1);
   let released = false;
   return () => {
-    if (released) return;
+    if (released) {
+      return;
+    }
     released = true;
     const count = (planReviewPending.get(sessionID) ?? 1) - 1;
-    if (count <= 0) planReviewPending.delete(sessionID);
-    else planReviewPending.set(sessionID, count);
+    if (count <= 0) {
+      planReviewPending.delete(sessionID);
+    } else {
+      planReviewPending.set(sessionID, count);
+    }
   };
 }
 
@@ -106,7 +111,7 @@ export function createOpenCodeMessageId(timestamp = Date.now()): string {
     idCounter = 0;
   }
   idCounter++;
-  const value = BigInt(timestamp) * 0x1000n + BigInt(idCounter);
+  const value = BigInt(timestamp) * 0x10_00n + BigInt(idCounter);
   let time = "";
   for (let index = 0; index < 6; index++) {
     time += Number((value >> BigInt(40 - 8 * index)) & 0xffn)
@@ -115,7 +120,9 @@ export function createOpenCodeMessageId(timestamp = Date.now()): string {
   }
   const bytes = crypto.getRandomValues(new Uint8Array(14));
   let random = "";
-  for (const byte of bytes) random += ID_CHARS[byte % 62];
+  for (const byte of bytes) {
+    random += ID_CHARS[byte % 62];
+  }
   return `msg_${time}${random}`;
 }
 
@@ -180,9 +187,13 @@ function errorText(error: unknown): string {
 }
 
 function isNotFound(error: unknown): boolean {
-  if (!isRecord(error)) return false;
+  if (!isRecord(error)) {
+    return false;
+  }
   const tag = Reflect.get(error, "_tag");
-  if (typeof tag === "string" && /NotFound/i.test(tag)) return true;
+  if (typeof tag === "string" && /NotFound/i.test(tag)) {
+    return true;
+  }
   return /not ?found/i.test(errorText(error));
 }
 
@@ -191,25 +202,35 @@ export function readAnswerAfter(
   context: unknown,
   messageID: string
 ): string | undefined {
-  if (!Array.isArray(context)) return undefined;
+  if (!Array.isArray(context)) {
+    return undefined;
+  }
   const index = context.findIndex(
     (message) => isRecord(message) && message.id === messageID
   );
-  if (index < 0) return undefined;
+  if (index === -1) {
+    return undefined;
+  }
   const texts: string[] = [];
   for (const message of context.slice(index + 1)) {
-    if (!isRecord(message)) continue;
-    if (message.type === "user") break;
-    if (message.type !== "assistant" || !Array.isArray(message.content))
+    if (!isRecord(message)) {
       continue;
+    }
+    if (message.type === "user") {
+      break;
+    }
+    if (message.type !== "assistant" || !Array.isArray(message.content)) {
+      continue;
+    }
     for (const part of message.content) {
       if (
         isRecord(part) &&
         part.type === "text" &&
         typeof part.text === "string" &&
         part.text
-      )
+      ) {
         texts.push(part.text);
+      }
     }
   }
   return texts.join("\n\n");
@@ -224,7 +245,7 @@ export function createOpenCodeSessionBridge(
   const idleProbeMs = options.idleProbeMs ?? IDLE_PROBE_MS;
   const busyProbeMs = options.busyProbeMs ?? BUSY_PROBE_MS;
   const fallbackPollMs = options.fallbackPollMs ?? 500;
-  const session = ctx.session;
+  const { session } = ctx;
 
   let gone = false;
   let disposed = false;
@@ -241,16 +262,26 @@ export function createOpenCodeSessionBridge(
   const rowKinds = new Map<string, string>();
 
   const status = (): SessionBridgeStatus => {
-    if (gone || disposed) return "gone";
-    if (isPlanReviewPending(sessionID)) return "blocked";
+    if (gone || disposed) {
+      return "gone";
+    }
+    if (isPlanReviewPending(sessionID)) {
+      return "blocked";
+    }
     return running ? "busy" : "ready";
   };
 
   const markGone = () => {
-    if (gone) return;
+    if (gone) {
+      return;
+    }
     gone = true;
     const turn = active;
-    if (turn && !turn.finished) finishTurn(turn, () => turn.sink.error("gone"));
+    if (turn && !turn.finished) {
+      finishTurn(turn, () => {
+        turn.sink.error("gone");
+      });
+    }
   };
 
   // Busy probe: `session.wait` resolves once the session is idle (at once if
@@ -258,85 +289,114 @@ export function createOpenCodeSessionBridge(
   // session is running, and it resolving IS the busy -> idle transition.
   const probe = () => {
     probeTimer = null;
-    if (disposed || gone || probing || typeof session?.wait !== "function")
+    if (disposed || gone || probing || typeof session?.wait !== "function") {
       return;
+    }
     probing = true;
     const startedAt = Date.now();
     let settled = false;
     const busyTimer = setTimeout(() => {
-      if (!settled) running = true;
+      if (!settled) {
+        running = true;
+      }
     }, busyProbeMs);
     void session.wait({ sessionID }).then(
       () => {
         settled = true;
         clearTimeout(busyTimer);
         probing = false;
-        if (lastStartedAt <= startedAt) running = false;
+        if (lastStartedAt <= startedAt) {
+          running = false;
+        }
         scheduleProbe(idleProbeMs);
       },
       (error) => {
         settled = true;
         clearTimeout(busyTimer);
         probing = false;
-        if (isNotFound(error)) markGone();
-        else scheduleProbe(idleProbeMs * 5);
+        if (isNotFound(error)) {
+          markGone();
+        } else {
+          scheduleProbe(idleProbeMs * 5);
+        }
       }
     );
   };
 
   const scheduleProbe = (ms: number) => {
-    if (disposed || gone || probeTimer) return;
+    if (disposed || gone || probeTimer) {
+      return;
+    }
     probeTimer = setTimeout(probe, ms);
     (probeTimer as { unref?: () => void }).unref?.();
   };
 
   const clearWatchdog = (turn: ActiveTurn) => {
-    if (turn.watchdog) clearTimeout(turn.watchdog);
+    if (turn.watchdog) {
+      clearTimeout(turn.watchdog);
+    }
     turn.watchdog = null;
   };
 
   const finishTurn = (turn: ActiveTurn, report: () => void) => {
-    if (turn.finished) return;
+    if (turn.finished) {
+      return;
+    }
     turn.finished = true;
     clearWatchdog(turn);
-    if (active === turn) active = null;
+    if (active === turn) {
+      active = null;
+    }
     report();
   };
 
   const appendText = (turn: ActiveTurn, text: string) => {
-    if (!text) return;
+    if (!text) {
+      return;
+    }
     let delta = text;
     if (turn.needsSeparator) {
       delta = `\n\n${delta}`;
       turn.needsSeparator = false;
     }
     turn.answer += delta;
-    if (!turn.cancelled) turn.sink.delta(delta);
+    if (!turn.cancelled) {
+      turn.sink.delta(delta);
+    }
   };
 
   /** Read the answer from the session itself (event stream missing or silent). */
   const finalizeFromContext = async (turn: ActiveTurn): Promise<void> => {
     try {
       const context = await session?.context?.({ sessionID });
-      if (turn.finished) return;
-      const answer = readAnswerAfter(context, turn.messageID);
-      if (answer === undefined) {
-        finishTurn(turn, () =>
-          turn.sink.error("failed", "The question did not reach the session.")
-        );
+      if (turn.finished) {
         return;
       }
-      if (!turn.answer && answer) appendText(turn, answer);
-      finishTurn(turn, () =>
+      const answer = readAnswerAfter(context, turn.messageID);
+      if (answer === undefined) {
+        finishTurn(turn, () => {
+          turn.sink.error("failed", "The question did not reach the session.");
+        });
+        return;
+      }
+      if (!turn.answer && answer) {
+        appendText(turn, answer);
+      }
+      finishTurn(turn, () => {
         turn.cancelled
           ? turn.sink.error("aborted")
-          : turn.sink.done(turn.answer || answer)
-      );
+          : turn.sink.done(turn.answer || answer);
+      });
     } catch (error) {
-      if (turn.finished) return;
-      finishTurn(turn, () =>
-        turn.sink.error(isNotFound(error) ? "gone" : "failed", errorText(error))
-      );
+      if (turn.finished) {
+        return;
+      }
+      finishTurn(turn, () => {
+        turn.sink.error(
+          isNotFound(error) ? "gone" : "failed",
+          errorText(error)
+        );
+      });
     }
   };
 
@@ -352,32 +412,36 @@ export function createOpenCodeSessionBridge(
       } catch {
         // Read the context anyway.
       }
-      if (turn.finished) return;
+      if (turn.finished) {
+        return;
+      }
       let context: unknown;
       try {
         context = await session?.context?.({ sessionID });
       } catch (error) {
-        finishTurn(turn, () =>
+        finishTurn(turn, () => {
           turn.sink.error(
             isNotFound(error) ? "gone" : "failed",
             errorText(error)
-          )
-        );
+          );
+        });
         return;
       }
-      if (turn.finished) return;
+      if (turn.finished) {
+        return;
+      }
       const answer = readAnswerAfter(context, turn.messageID);
       if (answer) {
         appendText(turn, answer);
-        finishTurn(turn, () =>
-          turn.cancelled ? turn.sink.error("aborted") : turn.sink.done(answer)
-        );
+        finishTurn(turn, () => {
+          turn.cancelled ? turn.sink.error("aborted") : turn.sink.done(answer);
+        });
         return;
       }
       if (attempt >= FALLBACK_ATTEMPTS) {
-        finishTurn(turn, () =>
-          turn.sink.error("failed", "The session did not answer the question.")
-        );
+        finishTurn(turn, () => {
+          turn.sink.error("failed", "The session did not answer the question.");
+        });
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, fallbackPollMs));
@@ -385,18 +449,24 @@ export function createOpenCodeSessionBridge(
   };
 
   const handleEvent = (event: unknown) => {
-    if (!isRecord(event) || typeof event.type !== "string") return;
+    if (!isRecord(event) || typeof event.type !== "string") {
+      return;
+    }
     const data = isRecord(event.data) ? event.data : undefined;
-    if (!data || data.sessionID !== sessionID) return;
+    if (!data || data.sessionID !== sessionID) {
+      return;
+    }
     const turn = active;
     switch (event.type) {
-      case "session.deleted":
+      case "session.deleted": {
         markGone();
         return;
-      case "session.execution.started":
+      }
+      case "session.execution.started": {
         lastStartedAt = Date.now();
         running = true;
         return;
+      }
       case "session.inbox.enqueued": {
         const item = isRecord(data.item) ? data.item : undefined;
         if (
@@ -404,18 +474,20 @@ export function createOpenCodeSessionBridge(
           typeof item?.type === "string"
         ) {
           rowKinds.set(data.inboxID, item.type);
-          if (rowKinds.size > MAX_REMEMBERED_ROWS)
+          if (rowKinds.size > MAX_REMEMBERED_ROWS) {
             rowKinds.delete(rowKinds.keys().next().value!);
+          }
         }
         return;
       }
-      case "session.inbox.delivered":
+      case "session.inbox.delivered": {
         if (turn && data.inboxID === turn.messageID) {
           turn.delivered = true;
           clearWatchdog(turn);
           // Stopped before it reached the model: stop it now that it is ours.
-          if (turn.cancelled)
+          if (turn.cancelled) {
             void session?.interrupt?.({ sessionID }).catch(() => {});
+          }
         } else if (
           turn?.delivered &&
           turn.answering &&
@@ -431,34 +503,50 @@ export function createOpenCodeSessionBridge(
             turn.lastFinish === "stop" &&
             !turn.stepCalledTools &&
             !!turn.answer;
-          finishTurn(turn, () =>
+          finishTurn(turn, () => {
             complete
               ? turn.sink.done(turn.answer)
-              : turn.sink.error("taken_over", TAKEN_OVER_TEXT)
-          );
+              : turn.sink.error("taken_over", TAKEN_OVER_TEXT);
+          });
         }
-        if (typeof data.inboxID === "string") rowKinds.delete(data.inboxID);
+        if (typeof data.inboxID === "string") {
+          rowKinds.delete(data.inboxID);
+        }
         return;
-      case "session.step.started":
+      }
+      case "session.step.started": {
         if (turn?.delivered) {
           turn.answering = true;
           turn.lastFinish = undefined;
           turn.stepCalledTools = false;
         }
         return;
-      case "session.step.ended":
-        if (turn?.delivered && typeof data.finish === "string")
+      }
+      case "session.step.ended": {
+        if (turn?.delivered && typeof data.finish === "string") {
           turn.lastFinish = data.finish;
+        }
         return;
-      case "session.reasoning.started":
-        if (turn?.delivered) turn.answering = true;
+      }
+      case "session.reasoning.started": {
+        if (turn?.delivered) {
+          turn.answering = true;
+        }
         return;
-      case "session.text.started":
-        if (turn?.delivered) turn.answering = true;
-        if (turn?.delivered && turn.answer) turn.needsSeparator = true;
+      }
+      case "session.text.started": {
+        if (turn?.delivered) {
+          turn.answering = true;
+        }
+        if (turn?.delivered && turn.answer) {
+          turn.needsSeparator = true;
+        }
         return;
-      case "session.text.delta":
-        if (turn?.delivered) turn.answering = true;
+      }
+      case "session.text.delta": {
+        if (turn?.delivered) {
+          turn.answering = true;
+        }
         if (turn?.delivered && typeof data.delta === "string") {
           turn.streamed.add(
             `${String(data.assistantMessageID)}:${String(data.ordinal)}`
@@ -466,49 +554,65 @@ export function createOpenCodeSessionBridge(
           appendText(turn, data.delta);
         }
         return;
-      case "session.text.ended":
+      }
+      case "session.text.ended": {
         // Some providers deliver a block whole: replay it when nothing streamed.
         if (turn?.delivered && typeof data.text === "string") {
           const key = `${String(data.assistantMessageID)}:${String(data.ordinal)}`;
-          if (!turn.streamed.has(key)) appendText(turn, data.text);
+          if (!turn.streamed.has(key)) {
+            appendText(turn, data.text);
+          }
         }
         return;
-      case "session.tool.input.started":
+      }
+      case "session.tool.input.started": {
         if (turn?.delivered) {
           turn.answering = true;
           turn.stepCalledTools = true;
         }
-        if (turn?.delivered && !turn.cancelled && typeof data.name === "string")
+        if (
+          turn?.delivered &&
+          !turn.cancelled &&
+          typeof data.name === "string"
+        ) {
           turn.sink.tool?.(data.name);
+        }
         return;
+      }
       case "session.execution.succeeded":
       case "session.execution.failed":
       case "session.execution.interrupted": {
         running = false;
         takenOverRun = false;
-        if (!turn?.delivered) return;
+        if (!turn?.delivered) {
+          return;
+        }
         if (turn.cancelled) {
-          finishTurn(turn, () => turn.sink.error("aborted"));
+          finishTurn(turn, () => {
+            turn.sink.error("aborted");
+          });
         } else if (event.type === "session.execution.succeeded") {
-          finishTurn(turn, () => turn.sink.done(turn.answer));
+          finishTurn(turn, () => {
+            turn.sink.done(turn.answer);
+          });
         } else if (event.type === "session.execution.failed") {
           const error =
             isRecord(data.error) && typeof data.error.message === "string"
               ? data.error.message
               : undefined;
-          finishTurn(turn, () =>
+          finishTurn(turn, () => {
             turn.sink.error(
               "failed",
               error || "The session hit an error while answering."
-            )
-          );
+            );
+          });
         } else {
-          finishTurn(turn, () =>
+          finishTurn(turn, () => {
             turn.sink.error(
               "failed",
               "The turn was stopped in the session before it finished answering."
-            )
-          );
+            );
+          });
         }
         return;
       }
@@ -521,8 +625,9 @@ export function createOpenCodeSessionBridge(
     eventsAvailable = true;
     void (async () => {
       try {
-        for await (const event of subscribe({ signal: controller.signal }))
+        for await (const event of subscribe({ signal: controller.signal })) {
           handleEvent(event);
+        }
       } catch {
         // Fall through: the stream is best effort (#44788).
       } finally {
@@ -564,13 +669,17 @@ export function createOpenCodeSessionBridge(
     signal.addEventListener(
       "abort",
       () => {
-        if (turn.finished || turn.cancelled) return;
+        if (turn.finished || turn.cancelled) {
+          return;
+        }
         turn.cancelled = true;
         // Only ever interrupt a run that is answering OUR question. One not
         // delivered yet is interrupted on delivery (see the event handler).
         if (turn.delivered) {
           void session?.interrupt?.({ sessionID }).catch(() => {
-            finishTurn(turn, () => turn.sink.error("aborted"));
+            finishTurn(turn, () => {
+              turn.sink.error("aborted");
+            });
           });
         }
       },
@@ -581,7 +690,9 @@ export function createOpenCodeSessionBridge(
     // host): once the session is idle, settle it from the session context.
     const watchdog = () => {
       turn.watchdog = null;
-      if (turn.finished) return;
+      if (turn.finished) {
+        return;
+      }
       if (running) {
         turn.watchdog = setTimeout(watchdog, deliveryWatchdogMs);
         return;
@@ -611,13 +722,17 @@ export function createOpenCodeSessionBridge(
       .then(
         () => {
           // No event stream: wait for the run to finish, then read the answer.
-          if (!eventsAvailable) void settleWithoutEvents(turn);
+          if (!eventsAvailable) {
+            void settleWithoutEvents(turn);
+          }
         },
         (error) => {
-          finishTurn(turn, () =>
-            sink.error(isNotFound(error) ? "gone" : "failed", errorText(error))
-          );
-          if (isNotFound(error)) markGone();
+          finishTurn(turn, () => {
+            sink.error(isNotFound(error) ? "gone" : "failed", errorText(error));
+          });
+          if (isNotFound(error)) {
+            markGone();
+          }
         }
       );
   };
@@ -640,7 +755,9 @@ export function createOpenCodeSessionBridge(
       .then(() => generate({ sessionID, prompt: text }))
       .then(
         (result) => {
-          if (signal.aborted) return;
+          if (signal.aborted) {
+            return;
+          }
           const answer =
             isRecord(result) && typeof result.text === "string"
               ? result.text.trim()
@@ -656,8 +773,12 @@ export function createOpenCodeSessionBridge(
           sink.done(answer);
         },
         (error) => {
-          if (signal.aborted) return;
-          if (isNotFound(error)) markGone();
+          if (signal.aborted) {
+            return;
+          }
+          if (isNotFound(error)) {
+            markGone();
+          }
           sink.error(isNotFound(error) ? "gone" : "failed", errorText(error));
         }
       );
@@ -701,15 +822,19 @@ export function createOpenCodeSessionBridge(
     async interrupt() {
       // The provider never asks while blocked, but a plan review may have
       // started since: interrupting now would kill it.
-      if (isPlanReviewPending(sessionID))
+      if (isPlanReviewPending(sessionID)) {
         throw new Error("The session is waiting on a plan review.");
+      }
       // The person typed into the run that answered a question: it is theirs.
-      if (takenOverRun && running) throw new Error(TAKEN_OVER_INTERRUPT_TEXT);
+      if (takenOverRun && running) {
+        throw new Error(TAKEN_OVER_INTERRUPT_TEXT);
+      }
       const interrupt = session?.interrupt;
-      if (typeof interrupt !== "function")
-        throw new Error(
+      if (typeof interrupt !== "function") {
+        throw new TypeError(
           "This OpenCode host cannot interrupt a session from a plugin."
         );
+      }
       await interrupt({ sessionID });
       // The execution events (or the next probe) report the session idle.
       if (!eventsAvailable) {
@@ -718,14 +843,21 @@ export function createOpenCodeSessionBridge(
       }
     },
     dispose() {
-      if (disposed) return;
+      if (disposed) {
+        return;
+      }
       disposed = true;
       controller.abort();
-      if (probeTimer) clearTimeout(probeTimer);
+      if (probeTimer) {
+        clearTimeout(probeTimer);
+      }
       probeTimer = null;
       const turn = active;
-      if (turn && !turn.delivered)
-        finishTurn(turn, () => turn.sink.error("gone"));
+      if (turn && !turn.delivered) {
+        finishTurn(turn, () => {
+          turn.sink.error("gone");
+        });
+      }
     },
   };
 }

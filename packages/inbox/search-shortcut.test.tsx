@@ -22,7 +22,8 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const shortcut = (
@@ -40,7 +41,9 @@ const { SidebarProvider } = (
 
 let root: Root | null = null;
 afterEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   act(() => root?.unmount());
   root = null;
   document.body.innerHTML = "";
@@ -68,8 +71,9 @@ test.skipIf(!hasDom)("only the platform modifier with K is the chord", () => {
     {},
     { ctrlKey: true, isComposing: true },
     { ctrlKey: true, key: "j", code: "KeyJ" },
-  ])
+  ]) {
     expect([init, isOpenSearchKey(key(init), false)]).toEqual([init, false]);
+  }
   // macOS: ⌘K; Ctrl+K stays the text field's delete-to-end-of-line.
   expect(isOpenSearchKey(key({ metaKey: true }), true)).toBe(true);
   for (const init of [
@@ -77,15 +81,16 @@ test.skipIf(!hasDom)("only the platform modifier with K is the chord", () => {
     { metaKey: true, shiftKey: true },
     { metaKey: true, ctrlKey: true },
     { metaKey: true, isComposing: true },
-  ])
+  ]) {
     expect([init, isOpenSearchKey(key(init), true)]).toEqual([init, false]);
+  }
 });
 
 test.skipIf(!hasDom)(
   "from the reply box it opens search and stops the browser's Ctrl+K; typing there is untouched",
   () => {
     const reply = document.createElement("textarea");
-    document.body.appendChild(reply);
+    document.body.append(reply);
     reply.focus();
     const opened: (HTMLElement | null)[] = [];
     const typed = key({});
@@ -108,10 +113,10 @@ test.skipIf(!hasDom)(
     const input = document.createElement("input");
     input.setAttribute("role", "combobox");
     input.value = "rate limit";
-    palette.appendChild(input);
+    palette.append(input);
     const chip = document.createElement("button");
-    palette.appendChild(chip);
-    document.body.appendChild(palette);
+    palette.append(chip);
+    document.body.append(palette);
     chip.focus();
     const again = key({ metaKey: true });
     shortcut.onOpenSearchKey(again, (opener) => opened.push(opener), true);
@@ -127,7 +132,7 @@ test.skipIf(!hasDom)(
     const modal = document.createElement("dialog");
     modal.className = "ib-dlg";
     modal.setAttribute("open", "");
-    document.body.appendChild(modal);
+    document.body.append(modal);
     const blocked = key({ metaKey: true });
     shortcut.onOpenSearchKey(blocked, (opener) => opened.push(opener), true);
     expect([opened, blocked.defaultPrevented]).toEqual([[], false]);
@@ -155,10 +160,10 @@ test.skipIf(!hasDom)(
   () => {
     const host = document.createElement("div");
     host.className = "pn-inbox";
-    document.body.appendChild(host);
+    document.body.append(host);
     root = createRoot(host);
     const noop = () => {};
-    act(() =>
+    act(() => {
       root!.render(
         <SidebarProvider>
           <Sidebar
@@ -180,8 +185,8 @@ test.skipIf(!hasDom)(
             onSearch={noop}
           />
         </SidebarProvider>
-      )
-    );
+      );
+    });
     const entry = host.querySelector<HTMLButtonElement>(".ib-sp-entry")!;
     expect(entry.getAttribute("aria-keyshortcuts")).toBe(
       shortcut.openSearchAriaKeys()

@@ -29,17 +29,23 @@ import type {
   InboxListSection,
 } from "@plannotator/core/inbox-types";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 interface ListModel {
@@ -209,9 +215,12 @@ describe("archived threads", () => {
   test("a page at a time: offset and limit, with the total beyond the page", async () => {
     const { server, billing, send } = await setup();
     const sent = [];
-    for (let i = 0; i < 5; i += 1)
+    for (let i = 0; i < 5; i += 1) {
       sent.push(await send(billing, `Archived ${i}`));
-    for (const s of sent) await resolve(server, s.thread_id, true);
+    }
+    for (const s of sent) {
+      await resolve(server, s.thread_id, true);
+    }
     const newestFirst = [...sent].reverse().map((s) => s.thread_id);
 
     const first = await getJson<ArchivedModel>(
@@ -354,8 +363,9 @@ describe("archived threads", () => {
     });
     const reader = events.body!.getReader();
     let text = "";
-    while (!text.includes(messageId) || !text.includes('"kind":"question"'))
+    while (!text.includes(messageId) || !text.includes('"kind":"question"')) {
       text += new TextDecoder().decode((await reader.read()).value);
+    }
     controller.abort();
     const questionEvent = text
       .split("\n")
@@ -392,7 +402,7 @@ describe("archived threads", () => {
       };
     }>(server, `/api/inbox/threads/${t.thread_id}`);
     const q = thread.thread.messages.find((m) => m.id === messageId)!
-      .questions![0]!;
+      .questions![0];
     const picked = await fetch(
       url(server, `/api/inbox/messages/${messageId}/picks`),
       {

@@ -8,11 +8,12 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import { AnnotationPanel } from "./annotation-panel";
 
 const hasDom = typeof document !== "undefined";
@@ -33,9 +34,9 @@ let host: HTMLElement | null = null;
 
 async function mount(ui: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(ui);
   });
 }
@@ -43,13 +44,15 @@ async function mount(ui: React.ReactElement): Promise<void> {
 afterEach(async () => {
   if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
     root = null;
   }
   host?.remove();
   host = null;
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 const baseProps = {
@@ -145,7 +148,7 @@ describe("AnnotationPanel consumer props", () => {
         '[data-annotation-card-footer="true"]'
       );
       expect(slot).not.toBeNull();
-      expect(slot!.textContent).toContain("reply to a1");
+      expect(slot.textContent).toContain("reply to a1");
 
       const replyBtn = document.querySelector(
         '[data-testid="reply"]'

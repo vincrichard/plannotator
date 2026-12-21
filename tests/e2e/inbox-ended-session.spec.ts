@@ -20,13 +20,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import {
   INBOX_BRIDGE_EVENT_PATH,
@@ -35,8 +30,8 @@ import {
   inboxRedirectedLine,
   inboxWakeText,
   parseInboxBridgeCommands,
-  type InboxReplyCommand,
 } from "../../packages/shared/inbox/connection";
+import type { InboxReplyCommand } from "../../packages/shared/inbox/connection";
 import { SimAgent, scratchProject } from "../../scripts/inbox-sim";
 import { inboxScratch, removeInboxScratch } from "./inbox-scratch";
 
@@ -80,7 +75,7 @@ let world: World;
 
 function registry(): { pid: number; port: number; token: string } {
   return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf8")
+    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
   );
 }
 
@@ -88,7 +83,7 @@ function registry(): { pid: number; port: number; token: string } {
 class Connection {
   readonly commands: InboxReplyCommand[] = [];
   private stopped = false;
-  private loop: Promise<void>;
+  private readonly loop: Promise<void>;
   constructor(
     readonly session: string,
     readonly startedAt: number
@@ -114,16 +109,19 @@ class Connection {
   private async run(): Promise<void> {
     while (!this.stopped) {
       const response = await this.bridge(INBOX_BRIDGE_POLL_PATH, {
-        waitMs: 1_000,
+        waitMs: 1000,
         project_path: world.ledger,
         started_at: this.startedAt,
         busy: false,
         idle_since: this.startedAt,
       }).catch(() => null);
-      if (!response) continue;
+      if (!response) {
+        continue;
+      }
       for (const command of parseInboxBridgeCommands(await response.text())) {
-        if (!this.commands.some((known) => known.id === command.id))
+        if (!this.commands.some((known) => known.id === command.id)) {
           this.commands.push(command);
+        }
       }
     }
   }
@@ -142,7 +140,7 @@ class Connection {
 }
 
 async function shot(name: string): Promise<void> {
-  const page = world.page;
+  const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
@@ -162,8 +160,12 @@ async function waitFor<T>(
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    if (value) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${what}`);
+    }
     await new Promise((r) => setTimeout(r, 100));
   }
 }
@@ -198,7 +200,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   };
   const started = spawnSync(binary, ["inbox", "--background"], {
     env,
-    encoding: "utf8",
+    encoding: "utf-8",
     timeout: 60_000,
   });
   expect(started.status, started.stderr).toBe(0);
@@ -211,7 +213,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   const ledger = scratchProject(join(root, "src"), "ledger");
   const pi = await SimAgent.connect({ binary, env, name: "Pi", host: "pi" });
@@ -238,13 +242,15 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     connections: [],
   };
   const [first] = await threadMessages();
-  world.asker = first!.author.session!;
+  world.asker = first.author.session!;
   expect(world.asker).toMatch(/^ses_/);
 });
 
 test.afterAll(async () => {
   try {
-    if (!world) return;
+    if (!world) {
+      return;
+    }
     await Promise.all(world.connections.map((c) => c.stop()));
     await world.pi.close().catch(() => {});
     await world.context.close();
@@ -258,7 +264,7 @@ test("the asking session stopped and another is live: the thread says so, Send a
   const { page } = world;
   // The asking session polls once, then stops (it ended); a second Pi session keeps polling.
   const asker = new Connection(world.asker, Date.now() - 60 * 60_000);
-  await page.waitForTimeout(1_500);
+  await page.waitForTimeout(1500);
   await asker.stop();
   const taker = new Connection("pi-session-taker", Date.now() - 20 * 60_000);
   world.connections.push(taker);
@@ -381,14 +387,16 @@ test("the asking session stopped and another is live: the thread says so, Send a
   await expect(pane.locator('[data-delivery="delivered"]')).toHaveText(
     /^Delivered to Pi \(another session\), \d{1,2}:\d{2} [AP]M$/
   );
-  await page.waitForTimeout(2_000);
+  await page.waitForTimeout(2000);
   expect(taker.commands).toHaveLength(1);
   await shot("4-delivered");
 });
 
 test("nothing live: the note says the reply will wait, Send sends at once, and the line says it waits for the next agent", async () => {
   const { page } = world;
-  for (const connection of world.connections) await connection.stop();
+  for (const connection of world.connections) {
+    await connection.stop();
+  }
   world.connections = [];
   // The asking session asks again in the thread (it is still the ended one).
   const messages = await threadMessages();

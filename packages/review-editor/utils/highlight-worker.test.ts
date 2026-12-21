@@ -25,8 +25,9 @@ function fixture() {
             request.type === "file" &&
             request.file.name === "slow.ts" &&
             request.file.lang !== "text"
-          )
+          ) {
             return;
+          }
           queueMicrotask(() =>
             worker.onmessage?.(
               new MessageEvent("message", {
@@ -47,14 +48,15 @@ function fixture() {
     50
   );
   pool.addEventListener("message", (event) => {
-    const data = (event as MessageEvent<WorkerResponse>).data;
-    replies.push(data.type + "-" + data.id);
+    const { data } = event as MessageEvent<WorkerResponse>;
+    replies.push(`${data.type}-${data.id}`);
   });
   function send(request: WorkerRequest) {
     return new Promise<void>((resolve) => {
       function receive(event: Event) {
-        if ((event as MessageEvent<WorkerResponse>).data.id !== request.id)
+        if ((event as MessageEvent<WorkerResponse>).data.id !== request.id) {
           return;
+        }
         pool.removeEventListener("message", receive);
         resolve();
       }

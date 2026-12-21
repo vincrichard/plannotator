@@ -1,21 +1,13 @@
 import { BlockRenderer } from "@plannotator/ui/components/block-renderer";
 import { CommentPopover } from "@plannotator/ui/components/comment-popover";
-import {
-  ImageResolverContext,
-  type ImageResolver,
-} from "@plannotator/ui/components/image-resolver-context";
-import {
-  LocalLinkContext,
-  type LocalLinkResolver,
-} from "@plannotator/ui/components/local-link-context";
-import {
-  PlanCleanDiffView,
-  type PlanDiffSide,
-} from "@plannotator/ui/components/plan-diff/plan-clean-diff-view";
-import {
-  useAnnotationHighlighter,
-  type AnnotationRestoreReport,
-} from "@plannotator/ui/hooks/use-annotation-highlighter";
+import { ImageResolverContext } from "@plannotator/ui/components/image-resolver-context";
+import type { ImageResolver } from "@plannotator/ui/components/image-resolver-context";
+import { LocalLinkContext } from "@plannotator/ui/components/local-link-context";
+import type { LocalLinkResolver } from "@plannotator/ui/components/local-link-context";
+import { PlanCleanDiffView } from "@plannotator/ui/components/plan-diff/plan-clean-diff-view";
+import type { PlanDiffSide } from "@plannotator/ui/components/plan-diff/plan-clean-diff-view";
+import { useAnnotationHighlighter } from "@plannotator/ui/hooks/use-annotation-highlighter";
+import type { AnnotationRestoreReport } from "@plannotator/ui/hooks/use-annotation-highlighter";
 import type {
   Annotation,
   Block,
@@ -42,15 +34,13 @@ import React, {
 import { createPortal } from "react-dom";
 
 import { useReviewStateOptional } from "../dock/review-state-context";
-import {
-  useFileContents,
-  type UseFileContentsResult,
-} from "../hooks/use-file-contents";
+import { useFileContents } from "../hooks/use-file-contents";
+import type { UseFileContentsResult } from "../hooks/use-file-contents";
 import {
   fileViewOfRendered,
   renderedViewOf,
-  type MarkdownPreviewView,
 } from "../hooks/use-markdown-preview";
+import type { MarkdownPreviewView } from "../hooks/use-markdown-preview";
 import type { DiffFileStatus } from "../types";
 import {
   MARKDOWN_PREVIEW_SIZE_LIMIT,
@@ -136,15 +126,21 @@ function diffContextOf(
   const section = mark?.closest(
     ".plan-diff-added, .plan-diff-removed, .plan-diff-modified, .plan-diff-unchanged"
   );
-  if (!section) return undefined;
-  if (section.classList.contains("plan-diff-removed")) return "removed";
+  if (!section) {
+    return undefined;
+  }
+  if (section.classList.contains("plan-diff-removed")) {
+    return "removed";
+  }
   if (section.classList.contains("plan-diff-added")) {
     // The new half of a stacked modified block renders as "added" inside it.
     return section.parentElement?.querySelector(":scope > .plan-diff-removed")
       ? "modified"
       : "added";
   }
-  if (section.classList.contains("plan-diff-modified")) return "modified";
+  if (section.classList.contains("plan-diff-modified")) {
+    return "modified";
+  }
   return "unchanged";
 }
 
@@ -195,9 +191,13 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
     (controller ? renderedViewOf(controller.viewOf(filePath)) : localView);
   const setView = useCallback(
     (next: MarkdownPreviewView) => {
-      if (onViewChange) onViewChange(next);
-      else if (controller) controller.show(filePath, fileViewOfRendered(next));
-      else setLocalView(next);
+      if (onViewChange) {
+        onViewChange(next);
+      } else if (controller) {
+        controller.show(filePath, fileViewOfRendered(next));
+      } else {
+        setLocalView(next);
+      }
     },
     [onViewChange, controller, filePath]
   );
@@ -208,8 +208,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
       sourcePath === null ||
       !fileContents ||
       fileContents.forPath !== filePath
-    )
+    ) {
       return null;
+    }
     return markdownPreviewSides(
       patch,
       fileContents.old,
@@ -234,7 +235,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
 
   const [acceptedLarge, setAcceptedLarge] = useState(false);
   const bytes = useMemo(() => {
-    if (!ready) return 0;
+    if (!ready) {
+      return 0;
+    }
     return Math.max(
       utf8ByteLength(ready.old ?? ""),
       utf8ByteLength(ready.new ?? "")
@@ -263,7 +266,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
       if (target !== null && open && files?.has(target)) {
         return {
           kind: "open",
-          open: () => open(target),
+          open: () => {
+            open(target);
+          },
           title: `Open ${target} in this review`,
         };
       }
@@ -286,12 +291,15 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
             ? { kind: "unavailable", title: REMOTE_IMAGE_HELD_TITLE }
             : { kind: "src", src: src.trim() };
         }
-        if (isExternalImageSource(src)) return null;
-        if (!canLoadImages)
+        if (isExternalImageSource(src)) {
+          return null;
+        }
+        if (!canLoadImages) {
           return {
             kind: "unavailable",
             title: "Images are not shown for this review",
           };
+        }
         // The patch names the file by its display path (a deletion's is its old
         // one). The source goes as written: the route normalizes it the same way
         // it reads the file's references.
@@ -374,8 +382,12 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   const onRestoreReport = useCallback((report: AnnotationRestoreReport) => {
     setUnanchored((current) => {
       const next = new Set(current);
-      for (const id of report.attempted) next.delete(id);
-      for (const id of report.unanchored) next.add(id);
+      for (const id of report.attempted) {
+        next.delete(id);
+      }
+      for (const id of report.unanchored) {
+        next.add(id);
+      }
       return next.size === current.size &&
         [...next].every((id) => current.has(id))
         ? current
@@ -386,16 +398,16 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   const handleAdd = useCallback(
     (ann: Annotation) => {
       const add = state?.onAddMarkdownPreviewComment;
-      if (!add || !ann.text?.trim()) return;
+      if (!add || !ann.text?.trim()) {
+        return;
+      }
       const mark = highlighterRef.current?.current?.getDoms(ann.id)?.[0];
       const diffContext =
         effectiveView === "diff" ? diffContextOf(mark) : undefined;
       add(filePath, {
         id: ann.id,
         text: ann.text,
-        ...(ann.images?.length
-          ? { images: ann.images as ImageAttachment[] }
-          : {}),
+        ...(ann.images?.length ? { images: ann.images } : {}),
         anchor: {
           originalText: ann.originalText,
           view: effectiveView,
@@ -429,10 +441,14 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   const [renderEpoch, setRenderEpoch] = useState(0);
   const prevIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!commentsEnabled) return;
+    if (!commentsEnabled) {
+      return;
+    }
     const ids = new Set(highlighterAnnotations.map((ann) => ann.id));
     for (const id of prevIdsRef.current) {
-      if (!ids.has(id)) hook.removeHighlight(id);
+      if (!ids.has(id)) {
+        hook.removeHighlight(id);
+      }
     }
     hook.applyAnnotations(highlighterAnnotations);
     prevIdsRef.current = ids;
@@ -458,10 +474,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
     const count =
       !holdingRemote || !container
         ? 0
-        : Array.from(
-            container.querySelectorAll("[data-image-unavailable]")
-          ).filter((el) => el.getAttribute("title") === REMOTE_IMAGE_HELD_TITLE)
-            .length;
+        : [...container.querySelectorAll("[data-image-unavailable]")].filter(
+            (el) => el.getAttribute("title") === REMOTE_IMAGE_HELD_TITLE
+          ).length;
     setHeldRemoteCount((current) => (current === count ? current : count));
   });
 
@@ -473,17 +488,22 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
       !onHeightChange ||
       !rootRef.current ||
       typeof ResizeObserver === "undefined"
-    )
+    ) {
       return;
+    }
     let last = rootRef.current.getBoundingClientRect().height;
     const observer = new ResizeObserver(() => {
       const height = rootRef.current?.getBoundingClientRect().height ?? last;
-      if (Math.abs(height - last) < 1) return;
+      if (Math.abs(height - last) < 1) {
+        return;
+      }
       last = height;
       onHeightChange();
     });
     observer.observe(rootRef.current);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, [onHeightChange]);
 
   // --- Clicks inside the document -------------------------------------------
@@ -504,21 +524,33 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
       }
       if (target?.closest?.("[data-plan-diff-fold]")) {
         // A fold opened or closed: re-anchor highlights once it has rendered.
-        requestAnimationFrame(() => setRenderEpoch((n) => n + 1));
+        requestAnimationFrame(() => {
+          setRenderEpoch((n) => n + 1);
+        });
         return;
       }
       const anchor = target?.closest?.("a");
-      if (!anchor || !event.currentTarget.contains(anchor)) return;
-      if (anchor.hasAttribute("data-local-link")) return;
+      if (!anchor || !event.currentTarget.contains(anchor)) {
+        return;
+      }
+      if (anchor.hasAttribute("data-local-link")) {
+        return;
+      }
       const href = anchor.getAttribute("href");
-      if (!href) return;
+      if (!href) {
+        return;
+      }
       if (/^https?:/i.test(href) || href.startsWith("//")) {
-        if (anchor.getAttribute("target") === "_blank") return;
+        if (anchor.getAttribute("target") === "_blank") {
+          return;
+        }
         event.preventDefault();
         window.open(href, "_blank", "noopener,noreferrer");
         return;
       }
-      if (/^(mailto|tel):/i.test(href)) return;
+      if (/^(mailto|tel):/i.test(href)) {
+        return;
+      }
       event.preventDefault();
       if (href.startsWith("#") && href.length > 1) {
         let id = href.slice(1);
@@ -527,9 +559,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
         } catch {
           /* keep as written */
         }
-        const heading = Array.from(
-          event.currentTarget.querySelectorAll("[id]")
-        ).find((el) => el.id === id);
+        const heading = [...event.currentTarget.querySelectorAll("[id]")].find(
+          (el) => el.id === id
+        );
         heading?.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     },
@@ -539,10 +571,13 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   const handleAuxClickCapture = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       const anchor = (event.target as Element | null)?.closest?.("a");
-      if (!anchor || !event.currentTarget.contains(anchor)) return;
+      if (!anchor || !event.currentTarget.contains(anchor)) {
+        return;
+      }
       const href = anchor.getAttribute("href");
-      if (href && !/^https?:/i.test(href) && !href.startsWith("//"))
+      if (href && !/^https?:/i.test(href) && !href.startsWith("//")) {
         event.preventDefault();
+      }
     },
     []
   );
@@ -601,7 +636,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
           type="button"
           data-markdown-preview-anyway=""
           className="text-foreground bg-muted/60 hover:bg-muted rounded px-2 py-1 text-xs"
-          onClick={() => setAcceptedLarge(true)}
+          onClick={() => {
+            setAcceptedLarge(true);
+          }}
         >
           Preview anyway
         </button>
@@ -710,7 +747,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
             type="button"
             data-markdown-preview-load-remote=""
             className="text-primary focus-visible:ring-primary/60 rounded hover:underline focus-visible:ring-1 focus-visible:outline-none"
-            onClick={() => setRemoteImagesLoaded(true)}
+            onClick={() => {
+              setRemoteImagesLoaded(true);
+            }}
           >
             Load remote images
           </button>
@@ -731,9 +770,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
               type="button"
               data-markdown-preview-show-view=""
               className="text-primary ml-1 hover:underline"
-              onClick={() =>
-                setView(effectiveView === "diff" ? "whole" : "diff")
-              }
+              onClick={() => {
+                setView(effectiveView === "diff" ? "whole" : "diff");
+              }}
             >
               {effectiveView === "diff" ? "Show in Read" : "Show in Changes"}
             </button>

@@ -51,7 +51,9 @@ function makeTempDir(prefix: string): string {
 }
 
 function sandbox(): string {
-  for (const key of ENV_KEYS) saved[key] = process.env[key];
+  for (const key of ENV_KEYS) {
+    saved[key] = process.env[key];
+  }
   process.env.PLANNOTATOR_AI = "disabled";
   process.env.PLANNOTATOR_REMOTE = "0";
   process.env.PLANNOTATOR_BROWSER = "/usr/bin/true";
@@ -64,11 +66,15 @@ function sandbox(): string {
 
 afterEach(() => {
   for (const key of ENV_KEYS) {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key]!;
+    if (saved[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = saved[key]!;
+    }
   }
-  for (const dir of tempDirs.splice(0))
+  for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 async function withSession(
@@ -227,7 +233,9 @@ const pr43: PRMetadata = {
   url: "https://github.invalid/acme/widgets/pull/43",
 };
 const fakeFetcher = async (ref: { number?: number }) => {
-  if (ref.number !== 43) throw new Error("unexpected PR");
+  if (ref.number !== 43) {
+    throw new Error("unexpected PR");
+  }
   return { metadata: pr43, rawPatch: PATCH_PR_43 };
 };
 
@@ -258,9 +266,10 @@ async function switchTo43(url: string): Promise<{
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url: pr43.url }),
   });
-  if (res.status !== 200)
+  if (res.status !== 200) {
     throw new Error(`pr-switch ${res.status}: ${await res.text()}`);
-  return res.json();
+  }
+  return await res.json();
 }
 
 describe("in-place PR switches", () => {

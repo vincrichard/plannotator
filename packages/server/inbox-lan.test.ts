@@ -43,8 +43,8 @@ import {
   signalInbox,
   startInbox,
   stubBuiltHtml,
-  type InboxWorld,
 } from "../../tests/helpers/inbox-world";
+import type { InboxWorld } from "../../tests/helpers/inbox-world";
 import {
   PinMismatchError,
   pinnedRequest,
@@ -81,7 +81,9 @@ async function bonjourBrowse(ms = 3000): Promise<string[]> {
   for (const line of out.split("\n")) {
     const event = /\s(Add|Rmv)\s/.exec(line)?.[1];
     const name = line.split(`${INBOX_BONJOUR_TYPE}.`)[1]?.trim();
-    if (event && name) last.set(name, event);
+    if (event && name) {
+      last.set(name, event);
+    }
   }
   return [...last].filter(([, event]) => event === "Add").map(([name]) => name);
 }
@@ -155,7 +157,9 @@ describe("Reach from this Wi-Fi, on the binary", () => {
   }, 60_000);
 
   afterAll(async () => {
-    if (w) await destroyInboxWorld(w);
+    if (w) {
+      await destroyInboxWorld(w);
+    }
     removeStubbedHtml(stubs);
   });
 
@@ -183,9 +187,11 @@ describe("Reach from this Wi-Fi, on the binary", () => {
     expect((registry(w) as Json).lan).toEqual({ port, on: true });
 
     const tls = join(w.dataDir, "inbox", "tls");
-    const cert = readFileSync(join(tls, "cert.pem"), "utf8");
+    const cert = readFileSync(join(tls, "cert.pem"), "utf-8");
     expect(certificateFingerprint(cert)).toBe(lan.fingerprint);
-    expect(readFileSync(join(tls, "key.pem"), "utf8")).toContain("PRIVATE KEY");
+    expect(readFileSync(join(tls, "key.pem"), "utf-8")).toContain(
+      "PRIVATE KEY"
+    );
     if (process.platform !== "win32") {
       expect(statSync(tls).mode & 0o777).toBe(0o700);
       expect(statSync(join(tls, "cert.pem")).mode & 0o777).toBe(0o600);
@@ -587,7 +593,9 @@ describe("Reach from this Wi-Fi, on the binary", () => {
       port: Number(before.address.split(":")[1]),
       on: true,
     });
-    if (canBrowse) expect(await bonjourBrowse()).not.toContain(computerName);
+    if (canBrowse) {
+      expect(await bonjourBrowse()).not.toContain(computerName);
+    }
 
     await restart();
     lan = ((await (await win("/api/inbox/lan")).json()) as Json).lan;
@@ -601,7 +609,9 @@ describe("Reach from this Wi-Fi, on the binary", () => {
       headers: { Authorization: `Bearer ${token}` },
     });
     expect(health.status).toBe(200);
-    if (canBrowse) expect(await bonjourBrowse()).toContain(computerName);
+    if (canBrowse) {
+      expect(await bonjourBrowse()).toContain(computerName);
+    }
   }, 30_000);
 
   test.skipIf(!canBrowse)(
@@ -652,7 +662,7 @@ describe("Reach from this Wi-Fi, in process", () => {
       expect(existsSync(join(root, "data", "inbox", "tls"))).toBe(false);
       expect(
         JSON.parse(
-          readFileSync(join(root, "data", "inbox", "inbox.json"), "utf8")
+          readFileSync(join(root, "data", "inbox", "inbox.json"), "utf-8")
         )
       ).not.toHaveProperty("lan");
       const bad = await fetch(`${main}/api/inbox/lan`, {
@@ -723,7 +733,7 @@ describe("Reach from this Wi-Fi, in process", () => {
         error: null,
       });
       expect(
-        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf8"))
+        JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"))
           .lan
       ).toEqual({ port, on: false });
     } finally {

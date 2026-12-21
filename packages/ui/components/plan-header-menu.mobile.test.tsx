@@ -7,11 +7,13 @@ const domClient = hasDom ? await import("react-dom/client") : null;
 const act = hasDom ? (await import("react")).act : null;
 const menuModule = await import("./plan-header-menu");
 const themeModule = await import("./theme-provider");
-const PlanHeaderMenu = menuModule.PlanHeaderMenu;
-const ThemeProvider = themeModule.ThemeProvider;
+const { PlanHeaderMenu } = menuModule;
+const { ThemeProvider } = themeModule;
 
 afterEach(() => {
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 const baseProps = {
@@ -38,10 +40,10 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
   test("moves compact review surfaces and edit entry into Options", async () => {
     const selected: string[] = [];
     const host = document.createElement("div");
-    document.body.appendChild(host);
-    const root = domClient!.createRoot(host);
+    document.body.append(host);
+    const root = domClient.createRoot(host);
 
-    await act!(async () => {
+    await act(async () => {
       root.render(
         <ThemeProvider defaultTheme="dark">
           <PlanHeaderMenu
@@ -78,10 +80,12 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
 
     const trigger = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Options"]'
-    )!;
+    );
     expect(trigger.getAttribute("data-pn-touch-target")).not.toBeNull();
     expect(trigger.id).toBe("pn-compact-plan-options-trigger");
-    await act!(async () => trigger.click());
+    await act(async () => {
+      trigger.click();
+    });
 
     expect(host.textContent).toContain("Review");
     expect(host.textContent).toContain("Annotations");
@@ -90,21 +94,25 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
     expect(host.textContent).toContain("Document");
     expect(host.textContent).toContain("Edit document");
 
-    const edit = Array.from(
-      host.querySelectorAll<HTMLButtonElement>("button")
-    ).find((button) => button.textContent?.includes("Edit document"))!;
-    await act!(async () => edit.click());
+    const edit = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.textContent?.includes("Edit document")
+    );
+    await act(async () => {
+      edit.click();
+    });
     expect(selected).toEqual(["edit"]);
     expect(host.textContent).not.toContain("Edit document");
-    await act!(async () => root.unmount());
+    await act(async () => {
+      root.unmount();
+    });
   });
 
   test("keeps compact-only decisions out of the desktop menu", async () => {
     const host = document.createElement("div");
-    document.body.appendChild(host);
-    const root = domClient!.createRoot(host);
+    document.body.append(host);
+    const root = domClient.createRoot(host);
 
-    await act!(async () => {
+    await act(async () => {
       root.render(
         <ThemeProvider defaultTheme="dark">
           <PlanHeaderMenu
@@ -116,14 +124,16 @@ describe.if(hasDom)("PlanHeaderMenu compact actions", () => {
         </ThemeProvider>
       );
     });
-    await act!(async () =>
+    await act(async () => {
       host
-        .querySelector<HTMLButtonElement>('button[aria-label="Options"]')!
-        .click()
-    );
+        .querySelector<HTMLButtonElement>('button[aria-label="Options"]')
+        .click();
+    });
 
     expect(host.textContent).not.toContain("Approve");
     expect(host.textContent).toContain("Settings");
-    await act!(async () => root.unmount());
+    await act(async () => {
+      root.unmount();
+    });
   });
 });

@@ -19,14 +19,14 @@ import {
   applyEdits,
   formatWithLineNumbers,
   getPlanBackingPath,
-  type PlanEdit,
   validateEdits,
 } from "./plan-edits";
+import type { PlanEdit } from "./plan-edits";
 import {
   shouldRejectSubmitPlanForAgent,
   shouldStartImplementationForAgent,
-  type NormalizedWorkflowOptions,
 } from "./workflow";
+import type { NormalizedWorkflowOptions } from "./workflow";
 
 const MAX_PLAN_SIZE = 5 * 1024 * 1024;
 
@@ -96,7 +96,9 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
     : "";
   const existingLines = existingContent ? existingContent.split("\n") : [];
   const validationError = validateEdits(existingLines, invocation.edits);
-  if (validationError) return `Error: ${validationError}`;
+  if (validationError) {
+    return `Error: ${validationError}`;
+  }
 
   let resultLines: string[];
   try {
@@ -109,8 +111,9 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
   if (planContent.length > MAX_PLAN_SIZE) {
     return `Error: Plan content exceeds the maximum size of ${MAX_PLAN_SIZE / (1024 * 1024)}MB.`;
   }
-  if (!planContent.trim())
+  if (!planContent.trim()) {
     return "Error: Plan content is empty after applying edits.";
+  }
 
   writeFileSync(backingPath, planContent, "utf-8");
 
@@ -128,19 +131,16 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
   if (!reviewResult.approved) {
     const lineNumberedPlan = formatWithLineNumbers(planContent);
     const totalLines = planContent.split("\n").length;
-    return (
-      composePlanDeniedMessage(
-        "opencode",
-        undefined,
-        {
-          toolName: getPlanToolName("opencode"),
-          planFileRule: "",
-          feedback: reviewResult.feedback || "Plan changes requested",
-        },
-        { answersOnly: reviewResult.answersOnly }
-      ) +
-      `\n\n## Current Plan (${totalLines} lines)\n\nThe plan below shows the current state with line numbers. Use these exact line numbers in your next \`submit_plan\` call:\n\n\`\`\`\n${lineNumberedPlan}\n\`\`\`\n\nCall \`submit_plan\` with targeted edits to address the feedback above.`
-    );
+    return `${composePlanDeniedMessage(
+      "opencode",
+      undefined,
+      {
+        toolName: getPlanToolName("opencode"),
+        planFileRule: "",
+        feedback: reviewResult.feedback || "Plan changes requested",
+      },
+      { answersOnly: reviewResult.answersOnly }
+    )}\n\n## Current Plan (${totalLines} lines)\n\nThe plan below shows the current state with line numbers. Use these exact line numbers in your next \`submit_plan\` call:\n\n\`\`\`\n${lineNumberedPlan}\n\`\`\`\n\nCall \`submit_plan\` with targeted edits to address the feedback above.`;
   }
 
   try {

@@ -14,7 +14,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 import {
   buildAnnotationDocumentGroups,
   documentLabel,

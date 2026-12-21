@@ -26,8 +26,8 @@ import {
   resetMathRenderer,
   setMathRenderer,
   setMathRendererLoader,
-  type MathRenderer,
 } from "./math";
+import type { MathRenderer } from "./math";
 import mermaidKatex, {
   MERMAID_MATH_SLOT_EMPTY_MESSAGE,
   hasMermaidMath,
@@ -44,7 +44,9 @@ beforeEach(() => {
 afterEach(() => {
   resetMathRenderer();
   setMathRendererLoader(null);
-  if (savedRenderer) setMathRenderer(savedRenderer, savedSource ?? "host");
+  if (savedRenderer) {
+    setMathRenderer(savedRenderer, savedSource ?? "host");
+  }
 });
 
 /** The exact call Mermaid makes in `renderKatexUnsanitized` (unchanged 11 -> 12). */

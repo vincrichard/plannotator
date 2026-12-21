@@ -23,8 +23,8 @@ import {
   SESSION_ASK_HEADER,
   SESSION_BRIDGE_PROVIDER_NAME,
   SessionBridgeProvider,
-  type SessionBridge,
 } from "@plannotator/ai/session-bridge";
+import type { SessionBridge } from "@plannotator/ai/session-bridge";
 import { createPullSessionBridge } from "@plannotator/ai/session-bridge-pull";
 import { runPullSessionBridgeClient } from "@plannotator/ai/session-bridge-pull-client";
 import { SessionManager } from "@plannotator/ai/session-manager";
@@ -33,16 +33,18 @@ import {
   resetAITransport,
   setAITransport,
   useAIChat,
-  type AITransport,
 } from "@plannotator/ui/hooks/use-ai-chat";
-import { AnnotationType, type Annotation } from "@plannotator/ui/types";
+import type { AITransport } from "@plannotator/ui/hooks/use-ai-chat";
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation } from "@plannotator/ui/types";
 import {
   exportAnnotations,
   formatDraftAnnotationsForAsk,
   parseMarkdownToBlocks,
 } from "@plannotator/ui/utils/parser";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   ASK_DRAFTS_CLEARED,
@@ -75,7 +77,7 @@ function annotation(id: string, fields: Partial<Annotation>): Annotation {
     originalText: "",
     createdA: 1,
     ...fields,
-  } as Annotation;
+  };
 }
 
 /** Two actionable drafts, like the report: the kind an agent would carry out. */
@@ -92,17 +94,21 @@ const DRAFTS: Annotation[] = [
   }),
 ];
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
 afterEach(async () => {
   resetAITransport();
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => root!.unmount());
+  }
   container?.remove();
   root = null;
   container = null;
-  for (const cleanup of cleanups.splice(0)) cleanup();
+  for (const cleanup of cleanups.splice(0)) {
+    cleanup();
+  }
 });
 
 /** A server with a pull bridge, a host that answers every question, and the
@@ -162,7 +168,7 @@ function serverWithSession(): { received: string[] } {
     deltaFlushMs: 5,
     maxFailures: 2,
     fetch: (async (url: string | URL | Request, init?: RequestInit) =>
-      call(new URL(String(url)).pathname, init ?? {})) as typeof fetch,
+      await call(new URL(String(url)).pathname, init ?? {})) as typeof fetch,
   });
   cleanups.push(() => {
     controller.abort();
@@ -182,7 +188,7 @@ type Chat = ReturnType<typeof useAIChat>;
 
 async function mountChat(): Promise<{ current: Chat | null }> {
   container = document.createElement("div");
-  document.body.appendChild(container);
+  document.body.append(container);
   const ref: { current: Chat | null } = { current: null };
   function Harness() {
     ref.current = useAIChat({

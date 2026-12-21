@@ -48,24 +48,31 @@ export function inboxMessageImageRoute(
   store: InboxStore
 ): Response | null {
   const match = INBOX_MESSAGE_IMAGE_ROUTE.exec(url.pathname);
-  if (!match) return null;
-  if (req.method !== "GET" && req.method !== "HEAD")
+  if (!match) {
+    return null;
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
     return refuse(405, "method_not_allowed", "Use GET.");
+  }
   // The window's own <img> is same-origin; a typed URL is "none". A page on
   // another site (or another localhost port) never gets an answer.
   const site = req.headers.get("sec-fetch-site");
-  if (site === "cross-site" || site === "same-site")
+  if (site === "cross-site" || site === "same-site") {
     return refuse(
       403,
       "cross_origin",
       "Cross-origin requests are not accepted."
     );
-  const id = match[1]!;
+  }
+  const id = match[1];
   const message = isInboxId("msg", id) ? store.message(id) : null;
-  if (!message) return refuse(404, "message_not_found", `No message ${id}.`);
+  if (!message) {
+    return refuse(404, "message_not_found", `No message ${id}.`);
+  }
   const project = store.project(message.project_id);
-  if (!project)
+  if (!project) {
     return refuse(404, "project_not_found", "The message's project is gone.");
+  }
 
   const result = readInboxMessageImage({
     body: message.body,
@@ -73,7 +80,9 @@ export function inboxMessageImageRoute(
     base: message.base_path ?? null,
     path: url.searchParams.get("path"),
   });
-  if (!result.ok) return refuse(result.status, result.code, result.error);
+  if (!result.ok) {
+    return refuse(result.status, result.code, result.error);
+  }
   return new Response(
     req.method === "HEAD" ? null : new Uint8Array(result.bytes),
     {

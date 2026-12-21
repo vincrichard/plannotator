@@ -9,14 +9,16 @@
  * Used by both the CLI (`plannotator annotate`) and the `/api/doc` endpoint.
  */
 
-import { existsSync, readdirSync, type Dirent } from "fs";
+import { existsSync, readdirSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { homedir } from "os";
-import { isAbsolute, join, resolve, win32 } from "path";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve, win32 } from "node:path";
 
 import { buildAnnotatableTextRegex } from "./annotatable";
 import { CODE_FILE_REGEX as CODE_FILE_BASENAME_REGEX } from "./code-file";
 import { getExtraMarkdownExtensions } from "./markdown-extensions";
+
 export { CODE_FILE_REGEX, isCodeFilePath } from "./code-file";
 export { MAX_ANNOTATABLE_FILE_BYTES } from "./annotatable";
 /**
@@ -62,7 +64,7 @@ const CODE_IGNORED_DIRS = [
   ".pytest_cache/",
 ];
 
-const DEFAULT_FILE_BROWSER_MAX_FILES = 5_000;
+const DEFAULT_FILE_BROWSER_MAX_FILES = 5000;
 
 /**
  * Return the shared file-traversal budget used by resolution, cache warming,
@@ -86,7 +88,7 @@ export type ResolveResult =
   | { kind: "unavailable"; input: string };
 
 function normalizeSeparators(input: string): string {
-  return input.replace(/\\/g, "/");
+  return input.replaceAll("\\", "/");
 }
 
 function stripTrailingSlashes(input: string): string {
@@ -242,10 +244,10 @@ function fileExists(filePath: string): boolean {
   }
 }
 
-type FileWalkState = {
+interface FileWalkState {
   visitedFiles: number;
   readonly limit: number;
-};
+}
 
 /** Recursively walk a directory collecting files matching `fileMatcher`, skipping ignored dirs. */
 function walkFiles(
@@ -256,12 +258,18 @@ function walkFiles(
   fileMatcher: (name: string) => boolean,
   state: FileWalkState
 ): void {
-  if (state.visitedFiles >= state.limit) return;
-  const entries = readdirSync(dir, { withFileTypes: true }) as Dirent[];
+  if (state.visitedFiles >= state.limit) {
+    return;
+  }
+  const entries = readdirSync(dir, { withFileTypes: true });
   for (const entry of entries) {
-    if (state.visitedFiles >= state.limit) return;
+    if (state.visitedFiles >= state.limit) {
+      return;
+    }
     if (entry.isDirectory()) {
-      if (ignoredDirs.some((d) => d === entry.name + "/")) continue;
+      if (ignoredDirs.some((d) => d === `${entry.name}/`)) {
+        continue;
+      }
       try {
         walkFiles(
           join(dir, entry.name),
@@ -279,7 +287,7 @@ function walkFiles(
       if (fileMatcher(entry.name)) {
         const relative = join(dir, entry.name)
           .slice(root.length + 1)
-          .replace(/\\/g, "/");
+          .replaceAll("\\", "/");
         results.push(relative);
       }
     }
@@ -322,12 +330,18 @@ async function walkCodeFiles(
   results: string[],
   state: FileWalkState
 ): Promise<void> {
-  if (state.visitedFiles >= state.limit) return;
+  if (state.visitedFiles >= state.limit) {
+    return;
+  }
   const entries = await readdir(dir, { withFileTypes: true });
   for (const entry of entries) {
-    if (state.visitedFiles >= state.limit) return;
+    if (state.visitedFiles >= state.limit) {
+      return;
+    }
     if (entry.isDirectory()) {
-      if (CODE_IGNORED_DIRS.some((d) => d === entry.name + "/")) continue;
+      if (CODE_IGNORED_DIRS.some((d) => d === `${entry.name}/`)) {
+        continue;
+      }
       try {
         await walkCodeFiles(join(dir, entry.name), root, results, state);
       } catch {
@@ -338,7 +352,7 @@ async function walkCodeFiles(
       if (CODE_FILE_BASENAME_REGEX.test(entry.name)) {
         const relative = join(dir, entry.name)
           .slice(root.length + 1)
-          .replace(/\\/g, "/");
+          .replaceAll("\\", "/");
         results.push(relative);
       }
     }
@@ -454,9 +468,11 @@ export async function resolveCodeFile(
     const fl = f.toLowerCase();
     if (isBareFilename) {
       const base = fl.split("/").pop();
-      if (base === target) matches.push(resolve(projectRoot, f));
+      if (base === target) {
+        matches.push(resolve(projectRoot, f));
+      }
     } else {
-      if (fl === target || fl.endsWith("/" + target)) {
+      if (fl === target || fl.endsWith(`/${target}`)) {
         matches.push(resolve(projectRoot, f));
       }
     }
@@ -612,7 +628,9 @@ export function hasMarkdownFiles(
   };
 
   function walk(dir: string): boolean {
-    if (state.visitedFiles >= state.limit) return false;
+    if (state.visitedFiles >= state.limit) {
+      return false;
+    }
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -620,13 +638,21 @@ export function hasMarkdownFiles(
       return false;
     }
     for (const entry of entries) {
-      if (state.visitedFiles >= state.limit) return false;
+      if (state.visitedFiles >= state.limit) {
+        return false;
+      }
       if (entry.isDirectory()) {
-        if (excludedDirs.some((d) => d === entry.name + "/")) continue;
-        if (walk(join(dir, entry.name))) return true;
+        if (excludedDirs.some((d) => d === `${entry.name}/`)) {
+          continue;
+        }
+        if (walk(join(dir, entry.name))) {
+          return true;
+        }
       } else if (entry.isFile()) {
         state.visitedFiles += 1;
-        if (extensions.test(entry.name)) return true;
+        if (extensions.test(entry.name)) {
+          return true;
+        }
       }
     }
     return false;

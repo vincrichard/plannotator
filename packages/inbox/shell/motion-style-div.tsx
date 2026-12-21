@@ -2,7 +2,8 @@
 // sidebar (the owner, 2026-10-09: the same component and motion). Port:
 // imports from `motion/react` (the same framer-motion 12.43.0).
 
-import { cancelFrame, frame, type MotionValue } from "motion/react";
+import { cancelFrame, frame } from "motion/react";
+import type { MotionValue } from "motion/react";
 import * as React from "react";
 
 /**
@@ -34,12 +35,15 @@ function cssFor(
   key: MotionStyleKey,
   value: number
 ): ["width" | "left" | "opacity" | "transform", string] {
-  if (key === "x")
+  if (key === "x") {
     return [
       "transform",
       value === 0 ? "none" : `translateX(${String(value)}px)`,
     ];
-  if (key === "opacity") return ["opacity", String(value)];
+  }
+  if (key === "opacity") {
+    return ["opacity", String(value)];
+  }
   return [key, `${String(value)}px`];
 }
 
@@ -47,11 +51,13 @@ function styleFor(values: MotionStyleValues): React.CSSProperties {
   const style: Record<string, string> = {};
   for (const key of KEYS) {
     const value = values[key];
-    if (value === undefined) continue;
+    if (value === undefined) {
+      continue;
+    }
     const [property, css] = cssFor(key, value.get());
     style[property] = css;
   }
-  return style as React.CSSProperties;
+  return style;
 }
 
 export function MotionStyleDiv({
@@ -64,9 +70,13 @@ export function MotionStyleDiv({
   const setRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       element.current = node;
-      if (typeof ref === "function") return ref(node);
-      if (ref) ref.current = node;
-      return undefined;
+      if (typeof ref === "function") {
+        return ref(node);
+      }
+      if (ref) {
+        ref.current = node;
+      }
+      return;
     },
     [ref]
   );
@@ -77,10 +87,14 @@ export function MotionStyleDiv({
     // One write per frame, on the render step, whichever inputs moved.
     const render = () => {
       const node = element.current;
-      if (node === null) return;
+      if (node === null) {
+        return;
+      }
       for (const key of KEYS) {
         const value = values[key];
-        if (value === undefined) continue;
+        if (value === undefined) {
+          continue;
+        }
         const [property, css] = cssFor(key, value.get());
         node.style[property] = css;
       }
@@ -91,7 +105,9 @@ export function MotionStyleDiv({
       return value === undefined ? [] : [value.on("change", schedule)];
     });
     return () => {
-      for (const unsubscribe of subscriptions) unsubscribe();
+      for (const unsubscribe of subscriptions) {
+        unsubscribe();
+      }
       cancelFrame(render);
     };
   }, [width, left, opacity, x]);

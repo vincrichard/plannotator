@@ -82,8 +82,12 @@ const DEFAULT_SUFFIXES = DEFAULT_GENERATED_PATTERNS.filter((p) =>
  */
 export function isDefaultGeneratedPath(path: string): boolean {
   const name = path.slice(path.lastIndexOf("/") + 1);
-  if (name.length === 0) return false;
-  if (DEFAULT_EXACT_NAMES.has(name)) return true;
+  if (name.length === 0) {
+    return false;
+  }
+  if (DEFAULT_EXACT_NAMES.has(name)) {
+    return true;
+  }
   return DEFAULT_SUFFIXES.some(
     (suffix) => name.length > suffix.length && name.endsWith(suffix)
   );
@@ -112,10 +116,16 @@ export function parseCheckAttrStates(
   const states = new Map<string, "set" | "unset" | "unspecified">();
   for (let i = 0; i + 2 < tokens.length; i += 3) {
     const [path, attribute, value] = [tokens[i], tokens[i + 1], tokens[i + 2]];
-    if (attribute !== GENERATED_ATTRIBUTE) continue;
-    if (value === "set" || value === "true") states.set(path, "set");
-    else if (value === "unset" || value === "false") states.set(path, "unset");
-    else states.set(path, "unspecified");
+    if (attribute !== GENERATED_ATTRIBUTE) {
+      continue;
+    }
+    if (value === "set" || value === "true") {
+      states.set(path, "set");
+    } else if (value === "unset" || value === "false") {
+      states.set(path, "unset");
+    } else {
+      states.set(path, "unspecified");
+    }
   }
   return states;
 }
@@ -134,7 +144,9 @@ export async function detectGeneratedFiles(
   paths: string[]
 ): Promise<string[]> {
   const unique = [...new Set(paths.filter((p) => p.length > 0))];
-  if (unique.length === 0) return [];
+  if (unique.length === 0) {
+    return [];
+  }
   const marked = new Set(unique.filter(isDefaultGeneratedPath));
   try {
     const result = await runtime.runGit(
@@ -143,15 +155,18 @@ export async function detectGeneratedFiles(
         cwd,
         // NUL-terminated input pairs with -z output; paths with spaces,
         // quotes, or newlines round-trip without any quoting layer.
-        stdin: unique.join("\0") + "\0",
+        stdin: `${unique.join("\0")}\0`,
         timeoutMs: CHECK_ATTR_TIMEOUT_MS,
         interaction: "forbid",
       }
     );
     if (result.exitCode === 0 && !result.truncated) {
       for (const [path, state] of parseCheckAttrStates(result.stdout)) {
-        if (state === "set") marked.add(path);
-        else if (state === "unset") marked.delete(path);
+        if (state === "set") {
+          marked.add(path);
+        } else if (state === "unset") {
+          marked.delete(path);
+        }
         // unspecified: no opinion — the built-in default stands.
       }
     }

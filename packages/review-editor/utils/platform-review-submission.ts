@@ -8,10 +8,8 @@ import {
 import type { SubmissionTarget } from "../components/review-submission-dialog";
 import { buildPRActionRequest } from "../components/review-submission-dialog";
 import { parsePRActionSuccess, readPRActionError } from "./pr-action-response";
-import {
-  buildReviewSubmissionRecovery,
-  type ReviewSubmissionRecovery,
-} from "./review-submission-recovery";
+import { buildReviewSubmissionRecovery } from "./review-submission-recovery";
+import type { ReviewSubmissionRecovery } from "./review-submission-recovery";
 
 const UNKNOWN_RESULT_ERROR =
   "The platform may have accepted part of this review, but Plannotator could not confirm the result. Automatic retry is blocked to avoid duplicate comments. Inspect the pull request or merge request before starting another review.";
@@ -155,13 +153,14 @@ export async function submitPlatformReviewTargets(options: {
   const { targets, action, generalComment, bodyForTarget, fetchReview } =
     options;
   const results = await Promise.allSettled(
-    targets.map(async (target) =>
-      submitPlatformReviewTarget({
-        target,
-        action,
-        body: bodyForTarget(target),
-        ...(fetchReview ? { fetchReview } : {}),
-      })
+    targets.map(
+      async (target) =>
+        await submitPlatformReviewTarget({
+          target,
+          action,
+          body: bodyForTarget(target),
+          ...(fetchReview ? { fetchReview } : {}),
+        })
     )
   );
   const openUrls: string[] = [];
@@ -169,7 +168,9 @@ export async function submitPlatformReviewTargets(options: {
     if (result.status === "rejected") {
       return markPlatformReviewAmbiguous(targets[index]);
     }
-    if (result.value.prUrl) openUrls.push(result.value.prUrl);
+    if (result.value.prUrl) {
+      openUrls.push(result.value.prUrl);
+    }
     return result.value.target;
   });
   const allComplete = updatedTargets.every(

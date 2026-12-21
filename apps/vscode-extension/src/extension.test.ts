@@ -7,7 +7,7 @@ import { activate } from "./extension";
 
 describe("activate", () => {
   let context: ReturnType<typeof createMockExtensionContext>;
-  const spies: Array<{ mockRestore: () => void }> = [];
+  const spies: { mockRestore: () => void }[] = [];
 
   beforeEach(() => {
     context = createMockExtensionContext("/test/extension/path");
@@ -15,8 +15,12 @@ describe("activate", () => {
 
   afterEach(() => {
     // Dispose the IPC server and cookie proxy
-    for (const sub of context.subscriptions) sub.dispose();
-    for (const spy of spies) spy.mockRestore();
+    for (const sub of context.subscriptions) {
+      sub.dispose();
+    }
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
     spies.length = 0;
   });
 
@@ -34,7 +38,9 @@ describe("activate", () => {
     const spy = spyOn(vscode.workspace, "getConfiguration");
     spy.mockReturnValue({
       get(key: string, defaultValue?: unknown) {
-        if (key === "injectBrowser") return true;
+        if (key === "injectBrowser") {
+          return true;
+        }
         return defaultValue;
       },
     } as ReturnType<typeof vscode.workspace.getConfiguration>);
@@ -51,7 +57,9 @@ describe("activate", () => {
     const spy = spyOn(vscode.workspace, "getConfiguration");
     spy.mockReturnValue({
       get(key: string, defaultValue?: unknown) {
-        if (key === "injectBrowser") return true;
+        if (key === "injectBrowser") {
+          return true;
+        }
         return defaultValue;
       },
     } as ReturnType<typeof vscode.workspace.getConfiguration>);
@@ -67,7 +75,9 @@ describe("activate", () => {
     const spy = spyOn(vscode.workspace, "getConfiguration");
     spy.mockReturnValue({
       get(key: string, defaultValue?: unknown) {
-        if (key === "injectBrowser") return false;
+        if (key === "injectBrowser") {
+          return false;
+        }
         return defaultValue;
       },
     } as ReturnType<typeof vscode.workspace.getConfiguration>);
@@ -82,7 +92,9 @@ describe("activate", () => {
     const spy = spyOn(vscode.workspace, "getConfiguration");
     spy.mockReturnValue({
       get(key: string, defaultValue?: unknown) {
-        if (key === "injectBrowser") return false;
+        if (key === "injectBrowser") {
+          return false;
+        }
         return defaultValue;
       },
     } as ReturnType<typeof vscode.workspace.getConfiguration>);

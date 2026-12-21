@@ -30,7 +30,7 @@ describe("T3 CLI scope and review arguments", () => {
   });
   test("requires explicit scope and rejects flags or targets that an action cannot use", () => {
     for (const args of [
-      ["annotate", "a.md", "--url", scope[1]!],
+      ["annotate", "a.md", "--url", scope[1]],
       ["annotate", ...scope],
       ["review", ...scope, "--gate"],
       ["last", ...scope, "notes.md"],
@@ -39,11 +39,12 @@ describe("T3 CLI scope and review arguments", () => {
       ["close", ...scope],
       ["mcp", ...scope],
       ["list", ...scope, "--thread", ""],
-    ])
+    ]) {
       expect(() => parseT3Args(args)).toThrow();
+    }
   });
   test("login authorizes the environment without binding a thread", () => {
-    expect(parseT3Args(["login", "--url", scope[1]!]).thread).toBeUndefined();
+    expect(parseT3Args(["login", "--url", scope[1]]).thread).toBeUndefined();
     expect(() => parseT3Args(["login", ...scope])).toThrow("takes no --thread");
   });
 });

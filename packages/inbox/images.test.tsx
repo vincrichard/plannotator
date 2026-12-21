@@ -12,7 +12,8 @@ import {
 } from "@plannotator/ui/components/image-thumbnail";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { inboxImageSrcResolver, inboxMessageImageBase } from "./images";
 
@@ -49,7 +50,7 @@ test.skipIf(!hasDom)(
       "![remote](https://example.com/x.png)",
     ].join("\n");
     host = document.createElement("div");
-    document.body.appendChild(host);
+    document.body.append(host);
     await act(async () => {
       root = createRoot(host!);
       root.render(

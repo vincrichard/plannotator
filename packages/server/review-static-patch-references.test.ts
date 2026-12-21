@@ -71,11 +71,15 @@ const savedEnv = Object.fromEntries(
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
   }
-  for (const dir of dirs.splice(0))
+  for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function tempDir(): string {
@@ -99,17 +103,20 @@ function repoWithPatch(applied: boolean) {
         "user.email=test@example.invalid",
         ...args,
       ],
-      { cwd: root, encoding: "utf8" }
+      { cwd: root, encoding: "utf-8" }
     );
-    if (result.status !== 0) throw new Error(result.stderr);
+    if (result.status !== 0) {
+      throw new Error(result.stderr);
+    }
     return result.stdout;
   };
   const filler = Array.from({ length: 30 }, (_, i) => `// filler ${i}\n`).join(
     ""
   );
   mkdirSync(join(root, "src"));
-  const write = (path: string, text: string) =>
+  const write = (path: string, text: string) => {
     writeFileSync(join(root, path), text);
+  };
   git("init", "-q");
   write(
     "src/pay.ts",
@@ -154,15 +161,20 @@ function repoAndDiff(
         "user.email=test@example.invalid",
         ...args,
       ],
-      { cwd: root, encoding: "utf8", maxBuffer: 1e8 }
+      { cwd: root, encoding: "utf-8", maxBuffer: 1e8 }
     );
-    if (result.status !== 0) throw new Error(result.stderr);
+    if (result.status !== 0) {
+      throw new Error(result.stderr);
+    }
     return result.stdout;
   };
-  const write = (path: string, text: string) =>
+  const write = (path: string, text: string) => {
     writeFileSync(join(root, path), text);
+  };
   git("init", "-q");
-  for (const [path, text] of Object.entries(base)) write(path, text);
+  for (const [path, text] of Object.entries(base)) {
+    write(path, text);
+  }
   git("add", "-A");
   git("commit", "-q", "-m", "base");
   const start = git("rev-parse", "HEAD").trim();
@@ -176,7 +188,11 @@ async function freePort(): Promise<string> {
   const probe = createServer();
   await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
   const address = probe.address();
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  await new Promise<void>((resolve) =>
+    probe.close(() => {
+      resolve();
+    })
+  );
   return String(typeof address === "object" && address ? address.port : 0);
 }
 
@@ -189,8 +205,10 @@ for (const [runtime, startServer] of [
   ) => {
     process.env.PLANNOTATOR_DATA_DIR = tempDir();
     process.env.PLANNOTATOR_REMOTE = "0";
-    if (runtime === "Pi") process.env.PLANNOTATOR_PORT = await freePort();
-    return startServer({
+    if (runtime === "Pi") {
+      process.env.PLANNOTATOR_PORT = await freePort();
+    }
+    return await startServer({
       rawPatch: PATCH,
       gitRef: "reading.diff",
       diffType: "static-patch",
@@ -408,7 +426,7 @@ for (const [runtime, startServer] of [
           language: "typescript",
         });
         expect(response.status).toBe(200);
-        return response.json();
+        return await response.json();
       };
       try {
         await use(
@@ -419,7 +437,9 @@ for (const [runtime, startServer] of [
             );
           },
           async (path) =>
-            (await fetch(`${server.url}/api/file-content?path=${path}`)).json(),
+            await (
+              await fetch(`${server.url}/api/file-content?path=${path}`)
+            ).json(),
           (symbol) => ask("hover", symbol)
         );
       } finally {
@@ -548,11 +568,12 @@ for (const [runtime, startServer] of [
             oldContent: "function marker(b) {}\n",
             newContent: "\nfunction marker(c) {}\n",
           });
-          for (const path of ["next.ts", "prev.ts", "copied.ts"])
+          for (const path of ["next.ts", "prev.ts", "copied.ts"]) {
             expect(await read(path)).toEqual({
               oldContent: null,
               newContent: null,
             });
+          }
           expect((await read("original.ts")).newContent).toBe("marker(7);\n");
         });
       }
@@ -630,16 +651,16 @@ for (const [runtime, startServer] of [
         );
         symlinkSync(join(outside, "secret.ts"), join(root, "link.ts"));
         process.env.RIPGREP_CONFIG_PATH = join(outside, "ripgreprc");
-        await review(root, patch, async (find) =>
-          expect(await find("marker")).toEqual(["b.ts:1 reference marker(1);"])
-        );
+        await review(root, patch, async (find) => {
+          expect(await find("marker")).toEqual(["b.ts:1 reference marker(1);"]);
+        });
       }
     );
 
     test.if(hasRipgrep)(
       "the same line has the same column in a patched file and in one ripgrep searched",
       async () => {
-        const line = "/* \u00e9\u{1f600} */ export function marker() {}\n";
+        const line = "/* \u00E9\u{1F600} */ export function marker() {}\n";
         const { root, patch } = repoAndDiff(
           { "a.ts": "before\n", "b.ts": line },
           (git, write) => {
@@ -686,7 +707,7 @@ for (const [runtime, startServer] of [
         );
         writeFileSync(
           join(root, "b.py"),
-          Buffer.from("# coding: latin-1\nmarker() # caf\u00e9\n", "latin1")
+          Buffer.from("# coding: latin-1\nmarker() # caf\u00E9\n", "latin1")
         );
         const server = await start({
           rawPatch: patch,
@@ -714,7 +735,7 @@ for (const [runtime, startServer] of [
           ).toEqual(["a.py:1"]);
           expect(
             references.map((hit: any) => [hit.filePath, hit.line, hit.snippet])
-          ).toEqual([["b.py", 2, "marker() # caf\ufffd"]]);
+          ).toEqual([["b.py", 2, "marker() # caf\uFFFD"]]);
           const hover = await post(`${server.url}/api/code-nav/hover`, ask);
           expect([
             hover.status,
@@ -819,7 +840,7 @@ for (const [runtime, startServer] of [
         " while it looks for definitions past the uses it listed",
         `for arg; do [ "$arg" = --regexp ] && kill -TERM $$; done\nexec '${Bun.which("rg")}' "$@"`,
       ],
-    ] as const)
+    ] as const) {
       test.if(process.platform !== "win32" && hasRipgrep)(
         `a ripgrep that is killed${killed} leaves the patch's own answer, marked as not complete`,
         async () => {
@@ -881,6 +902,7 @@ for (const [runtime, startServer] of [
         },
         30_000
       );
+    }
 
     test.if(hasRipgrep)(
       "a hunk that points outside its file, or a file over the limit, costs only that file",
@@ -1063,7 +1085,7 @@ for (const [runtime, startServer] of [
         ["-2"],
         "function original() {}\nextra();\n",
       ],
-    ] as const)
+    ] as const) {
       test.if(hasRipgrep)(
         `${name} does not give a new file's code to the one that had its name`,
         async () => {
@@ -1073,15 +1095,23 @@ for (const [runtime, startServer] of [
               const changes = [
                 () => {
                   git("mv", "a.ts", "impl.ts");
-                  if (edited) write("impl.ts", edited);
+                  if (edited) {
+                    write("impl.ts", edited);
+                  }
                 },
-                () => write("a.ts", "function brandNew() {}\n"),
-                () => write("z.ts", "after();\n"),
+                () => {
+                  write("a.ts", "function brandNew() {}\n");
+                },
+                () => {
+                  write("z.ts", "after();\n");
+                },
               ];
               for (const [i, day] of days.entries()) {
-                changes[i]!();
+                changes[i]();
                 // Only content that was there before ties a patch to its repository.
-                if (i === days.length - 1) changes[2]!();
+                if (i === days.length - 1) {
+                  changes[2]();
+                }
                 git("add", "-A");
                 git(
                   "commit",
@@ -1093,13 +1123,14 @@ for (const [runtime, startServer] of [
               return git("log", "-p", "-M", ...log);
             }
           );
-          await review(root, patch, async (find) =>
+          await review(root, patch, async (find) => {
             expect(await find("brandNew")).toEqual([
               "a.ts:1 definition function brandNew() {}",
-            ])
-          );
+            ]);
+          });
         }
       );
+    }
 
     test.if(hasRipgrep)(
       "a `git log --author` that leaves out commits in between shows no code of a file that was renamed since",
@@ -1268,9 +1299,9 @@ for (const [runtime, startServer] of [
           expect(
             patchFileOwners(parseDiffToFiles(patch)).get("script.sh")?.status
           ).toBe("modified");
-          await review(root, patch, async (_find, read) =>
-            expect((await read("shared.ts")).newContent).toBe("const v = 3;\n")
-          );
+          await review(root, patch, async (_find, read) => {
+            expect((await read("shared.ts")).newContent).toBe("const v = 3;\n");
+          });
         }
       );
 
@@ -1395,11 +1426,17 @@ for (const [runtime, startServer] of [
             [
               [
                 "me",
-                (_, write) =>
-                  write("a.ts", `function oldEdited() {}\n${padding}`),
+                (_, write) => {
+                  write("a.ts", `function oldEdited() {}\n${padding}`);
+                },
               ],
               ["colleague", (git) => git(...takeAway)],
-              ["me", (_, write) => write("a.ts", "function brandNew() {}\n")],
+              [
+                "me",
+                (_, write) => {
+                  write("a.ts", "function brandNew() {}\n");
+                },
+              ],
             ]
           );
           expect(patch.match(/^commit /gm)).toHaveLength(2);

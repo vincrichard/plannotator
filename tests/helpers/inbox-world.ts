@@ -26,11 +26,11 @@ import { dirname, join, resolve } from "node:path";
 
 import { stubHookDistHtml } from "./hook-dist-stub";
 import {
-  type InboxEntry,
   inboxEntryOf,
   mustSignalInbox,
   stopProvenInboxes,
 } from "./inbox-process";
+import type { InboxEntry } from "./inbox-process";
 import { assertSandboxedDataDir, refuseRealDataDir } from "./real-data-dir";
 
 export { removeStubbedHtml } from "./hook-dist-stub";
@@ -63,7 +63,9 @@ export function inboxBinary(): string | undefined {
  * remove after, with `removeStubbedHtml`.
  */
 export function stubBuiltHtml(): string[] {
-  if (inboxBinary()) return [];
+  if (inboxBinary()) {
+    return [];
+  }
   return stubHookDistHtml();
 }
 
@@ -72,8 +74,12 @@ const seen = new WeakMap<InboxWorld, Map<string, InboxEntry>>();
 
 function remember(w: InboxWorld): void {
   const entry = inboxEntryOf(w.dataDir);
-  if (!entry) return;
-  if (!seen.has(w)) seen.set(w, new Map());
+  if (!entry) {
+    return;
+  }
+  if (!seen.has(w)) {
+    seen.set(w, new Map());
+  }
   seen.get(w)!.set(`${entry.pid}:${entry.port}:${entry.serverSession}`, entry);
 }
 
@@ -119,7 +125,9 @@ export function createInboxWorld(
     bin,
     path: `${bin}:${dirname(process.execPath)}:${process.env.PATH ?? "/usr/bin:/bin"}`,
     proof: (line) => {
-      if (proofFile) appendFileSync(proofFile, `${line}\n`);
+      if (proofFile) {
+        appendFileSync(proofFile, `${line}\n`);
+      }
     },
     phones: options.phones === true,
   };
@@ -160,8 +168,9 @@ export function startInbox(w: InboxWorld): InboxRegistry {
     [join(w.bin, "plannotator"), "inbox", "--background"],
     { env: { ...process.env, ...worldEnv(w) }, cwd: w.root }
   );
-  if (run.exitCode !== 0)
+  if (run.exitCode !== 0) {
     throw new Error(`inbox --background failed: ${run.stderr.toString()}`);
+  }
   return registry(w);
 }
 
@@ -175,7 +184,7 @@ export interface InboxRegistry {
 export function registry(w: InboxWorld): InboxRegistry {
   refuseRealDataDir(w.dataDir, "registry");
   const value = JSON.parse(
-    readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf8")
+    readFileSync(join(w.dataDir, "inbox", "inbox.json"), "utf-8")
   ) as InboxRegistry;
   remember(w);
   return value;
@@ -204,8 +213,9 @@ export async function stopInbox(w: InboxWorld): Promise<void> {
   assertSandboxedDataDir("stopInbox");
   remember(w);
   const entry = inboxEntryOf(w.dataDir);
-  if (entry)
+  if (entry) {
     await stopProvenInboxes([{ entry, root: w.root }], { signal: "SIGKILL" });
+  }
 }
 
 /**
@@ -297,13 +307,14 @@ export async function personSends(
       }),
     }
   );
-  if (response.status !== 200)
+  if (response.status !== 200) {
     throw new Error(
       `Send answered ${response.status}: ${await response.text()}`
     );
-  const reply = (
-    (await response.json()) as { reply: { id: string; body: string } }
-  ).reply;
+  }
+  const { reply } = (await response.json()) as {
+    reply: { id: string; body: string };
+  };
   w.proof(
     `> the person presses Send in the Inbox window on ${messageId}\n${reply.body}\n`
   );
@@ -323,8 +334,12 @@ export async function waitFor<T>(
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    if (value) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${what}`);
+    }
     await Bun.sleep(100);
   }
 }

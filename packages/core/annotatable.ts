@@ -72,8 +72,12 @@ export function diagramRenderKindForPath(
   input: string
 ): DiagramRenderKind | null {
   const trimmed = input.trim();
-  if (MERMAID_FILE_RE.test(trimmed)) return "mermaid";
-  if (GRAPHVIZ_FILE_RE.test(trimmed)) return "graphviz";
+  if (MERMAID_FILE_RE.test(trimmed)) {
+    return "mermaid";
+  }
+  if (GRAPHVIZ_FILE_RE.test(trimmed)) {
+    return "graphviz";
+  }
   return null;
 }
 
@@ -100,10 +104,18 @@ export function annotateDiagramRenderKind(options: {
   renderHtml?: boolean;
   sourceConverted?: boolean;
 }): DiagramRenderKind | null {
-  if (options.renderHtml === true) return null;
-  if (options.sourceConverted === true) return null;
-  if ((options.mode ?? "annotate") !== "annotate") return null;
-  if (/^https?:\/\//i.test(options.filePath.trim())) return null;
+  if (options.renderHtml === true) {
+    return null;
+  }
+  if (options.sourceConverted === true) {
+    return null;
+  }
+  if ((options.mode ?? "annotate") !== "annotate") {
+    return null;
+  }
+  if (/^https?:\/\//i.test(options.filePath.trim())) {
+    return null;
+  }
   return diagramRenderKindForPath(options.filePath);
 }
 
@@ -144,7 +156,7 @@ const MAX_CONFIGURABLE_EXTENSION_LENGTH = 24;
 const MAX_CONFIGURABLE_EXTENSIONS = 32;
 
 function escapeRegExp(input: string): string {
-  return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return input.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /**
@@ -163,20 +175,36 @@ function escapeRegExp(input: string): string {
  *  - is not already covered by a built-in extension.
  */
 export function normalizeMarkdownExtensions(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
+  if (!Array.isArray(value)) {
+    return [];
+  }
   const result: string[] = [];
   for (const entry of value) {
-    if (result.length >= MAX_CONFIGURABLE_EXTENSIONS) break;
-    if (typeof entry !== "string") continue;
+    if (result.length >= MAX_CONFIGURABLE_EXTENSIONS) {
+      break;
+    }
+    if (typeof entry !== "string") {
+      continue;
+    }
     const ext = entry.trim().toLowerCase();
-    if (ext.length > MAX_CONFIGURABLE_EXTENSION_LENGTH) continue;
-    if (!CONFIGURABLE_EXTENSION_RE.test(ext)) continue;
-    if (isDeniedMarkdownExtension(ext)) continue;
+    if (ext.length > MAX_CONFIGURABLE_EXTENSION_LENGTH) {
+      continue;
+    }
+    if (!CONFIGURABLE_EXTENSION_RE.test(ext)) {
+      continue;
+    }
+    if (isDeniedMarkdownExtension(ext)) {
+      continue;
+    }
     // Dedupe against the built-ins: `sample` is a stand-in filename so the
     // anchored built-in patterns match the extension the way they would on
     // a real path.
-    if (ANNOTATABLE_DOC_REGEX.test(`sample${ext}`)) continue;
-    if (result.includes(ext)) continue;
+    if (ANNOTATABLE_DOC_REGEX.test(`sample${ext}`)) {
+      continue;
+    }
+    if (result.includes(ext)) {
+      continue;
+    }
     result.push(ext);
   }
   return result;
@@ -192,7 +220,9 @@ function buildRegex(basePattern: string, extra: readonly string[]): RegExp {
   }
   const key = `${basePattern}::${extra.join(",")}`;
   const cached = regexCache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
   const alternation = [basePattern, ...extra.map(escapeRegExp)].join("|");
   const regex = new RegExp(`(?:${alternation})$`, "i");
   regexCache.set(key, regex);
@@ -236,7 +266,9 @@ export function isAnnotatableDocPath(
  * attachment rule and the HTML asset route's hidden-path refusal.
  */
 export function isDotenvFileName(name: string): boolean {
-  if (/(^|\.)env$/i.test(name) || /^\.envrc$/i.test(name)) return true;
+  if (/(^|\.)env$/i.test(name) || /^\.envrc$/i.test(name)) {
+    return true;
+  }
   return /^\.env\./i.test(name) && !isAnnotatableDocPath(name);
 }
 
@@ -245,7 +277,9 @@ export function isExtraMarkdownPath(
   input: string,
   extra: readonly string[] = []
 ): boolean {
-  if (extra.length === 0) return false;
+  if (extra.length === 0) {
+    return false;
+  }
   const trimmed = input.trim().toLowerCase();
   return extra.some((ext) => trimmed.endsWith(ext));
 }
@@ -297,10 +331,18 @@ export function shouldStripFrontmatter(
   path: string | null | undefined,
   extra: readonly string[] = []
 ): boolean {
-  if (!path) return true;
+  if (!path) {
+    return true;
+  }
   const trimmed = path.trim();
-  if (diagramRenderKindForPath(trimmed) !== null) return false;
-  if (/\.mdx?$/i.test(trimmed)) return true;
-  if (isExtraMarkdownPath(trimmed, extra)) return true;
+  if (diagramRenderKindForPath(trimmed) !== null) {
+    return false;
+  }
+  if (/\.mdx?$/i.test(trimmed)) {
+    return true;
+  }
+  if (isExtraMarkdownPath(trimmed, extra)) {
+    return true;
+  }
   return !isAnnotatableTextPath(trimmed, extra);
 }

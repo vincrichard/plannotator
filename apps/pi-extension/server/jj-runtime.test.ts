@@ -26,7 +26,9 @@ describe("pi jj runtime output ceiling", () => {
   let workspace = "";
 
   afterEach(() => {
-    if (workspace) rmSync(workspace, { recursive: true, force: true });
+    if (workspace) {
+      rmSync(workspace, { recursive: true, force: true });
+    }
     workspace = "";
   });
 
@@ -39,8 +41,9 @@ describe("pi jj runtime output ceiling", () => {
           cwd: workspace,
           encoding: "utf-8",
         });
-        if (result.status !== 0)
+        if (result.status !== 0) {
           throw new Error(result.stderr || `jj ${args.join(" ")} failed`);
+        }
       };
       jj(["git", "init", "."]);
       jj(["config", "set", "--repo", "user.name", "Cap Test"]);

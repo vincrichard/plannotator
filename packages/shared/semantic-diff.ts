@@ -16,7 +16,7 @@ import type {
 export const PLANNOTATOR_SEM_VERSION = "v0.8.0";
 
 const SEM_TIMEOUT_MS = 20_000;
-const SEM_VERSION_TIMEOUT_MS = 3_000;
+const SEM_VERSION_TIMEOUT_MS = 3000;
 export interface CommandResult {
   stdout: string;
   stderr: string;
@@ -83,9 +83,13 @@ function defaultRunCommand(
     let stdinError: string | undefined;
 
     const finish = (result: CommandResult) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
       resolveResult(result);
     };
 
@@ -332,13 +336,17 @@ function summaryFromJson(value: unknown): SemanticDiffSummary {
 }
 
 function changeFromJson(value: unknown): SemanticDiffChange | null {
-  if (!value || typeof value !== "object") return null;
+  if (!value || typeof value !== "object") {
+    return null;
+  }
   const change = value as Record<string, unknown>;
   const changeType = valueAsString(change.changeType);
   const entityType = valueAsString(change.entityType);
   const entityName = valueAsString(change.entityName);
   const filePath = valueAsString(change.filePath);
-  if (!changeType || !entityType || !entityName || !filePath) return null;
+  if (!changeType || !entityType || !entityName || !filePath) {
+    return null;
+  }
 
   return {
     entityId: valueAsString(change.entityId),
@@ -357,10 +365,14 @@ function changeFromJson(value: unknown): SemanticDiffChange | null {
 }
 
 function binaryChangeFromJson(value: unknown): SemanticDiffBinaryChange | null {
-  if (!value || typeof value !== "object") return null;
+  if (!value || typeof value !== "object") {
+    return null;
+  }
   const change = value as Record<string, unknown>;
   const filePath = valueAsString(change.filePath);
-  if (!filePath) return null;
+  if (!filePath) {
+    return null;
+  }
   return {
     changeType: "binary",
     filePath,
@@ -421,14 +433,14 @@ export function parseSemanticDiffJson(
 export function normalizeSemanticDiffFileExts(
   fileExts: string[] | undefined
 ): string[] {
-  return Array.from(
-    new Set(
+  return [
+    ...new Set(
       (fileExts ?? [])
         .map((ext) => ext.trim())
         .filter(Boolean)
         .map((ext) => (ext.startsWith(".") ? ext : `.${ext}`))
-    )
-  );
+    ),
+  ];
 }
 
 export function semanticDiffFileExtsFromSearchParams(
@@ -468,10 +480,14 @@ export class SemanticDiffResponseCache {
   get(cacheKey: string, rawPatch: string): SemanticDiffResponse | undefined {
     this.syncPatch(rawPatch);
     const ok = this.cache.get(cacheKey);
-    if (ok) return ok;
+    if (ok) {
+      return ok;
+    }
     const failed = this.failures.get(cacheKey);
     if (failed) {
-      if (failed.expiresAt > Date.now()) return failed.response;
+      if (failed.expiresAt > Date.now()) {
+        return failed.response;
+      }
       this.failures.delete(cacheKey);
     }
     return undefined;
@@ -513,7 +529,9 @@ export class SemanticDiffResponseCache {
   }
 
   private syncPatch(rawPatch: string): void {
-    if (this.rawPatch === rawPatch) return;
+    if (this.rawPatch === rawPatch) {
+      return;
+    }
     this.cache.clear();
     this.failures.clear();
     this.rawPatch = rawPatch;
@@ -555,7 +573,9 @@ export async function runSemanticDiff(
     options.cwd || runtime.cwd || getSemanticDiffScratchCwd(runtime.dataDir);
   const effectiveRuntime = cwd === runtime.cwd ? runtime : { ...runtime, cwd };
   const resolved = await resolveSem(effectiveRuntime);
-  if (!("command" in resolved)) return resolved;
+  if (!("command" in resolved)) {
+    return resolved;
+  }
 
   const fileExts = normalizeSemanticDiffFileExts(options.fileExts);
   const args = ["diff", "--patch", "--format", "json"];

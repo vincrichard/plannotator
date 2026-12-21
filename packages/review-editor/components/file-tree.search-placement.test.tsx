@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { DiffFile } from "../types";
 import { FileTree } from "./file-tree";
@@ -44,7 +45,9 @@ function Tree({ query }: { query: string }) {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
@@ -55,7 +58,7 @@ describe("FileTree search placement", () => {
     "keeps the search field directly below its utility row",
     async () => {
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
 
       await act(async () => root?.render(<Tree query="" />));

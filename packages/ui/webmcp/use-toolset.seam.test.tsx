@@ -12,14 +12,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type {
   ModelContextLike,
   ModelContextToolDescriptor,
 } from "./model-context";
 import { resetWebMcpPolicy, setWebMcpPolicy } from "./policy";
-import { defineTool, ok, type ToolSpec } from "./toolset";
+import { defineTool, ok } from "./toolset";
+import type { ToolSpec } from "./toolset";
 import { useToolset } from "./use-toolset";
 
 const hasDom = typeof document !== "undefined";
@@ -84,7 +86,7 @@ function Harness({
         name: "echo",
         description: "Echo.",
         execute: () => ok(handler()),
-      }) as ToolSpec<never, unknown>,
+      }) as ToolSpec<never>,
     ],
     [handler]
   );
@@ -105,7 +107,7 @@ async function mount(el: React.ReactElement): Promise<{
   unmount: () => Promise<void>;
 }> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   let root!: Root;
   await act(async () => {
     root = createRoot(host);
@@ -129,7 +131,9 @@ async function mount(el: React.ReactElement): Promise<{
 
 afterEach(() => {
   resetWebMcpPolicy();
-  if (hasDom) installFake(null);
+  if (hasDom) {
+    installFake(null);
+  }
 });
 
 describe.skipIf(!hasDom)("useToolset", () => {
@@ -161,7 +165,7 @@ describe.skipIf(!hasDom)("useToolset", () => {
     );
     expect(ctx.registrations).toBe(before);
     const response = (await ctx.tools
-      .get("plannotator.echo")!
+      .get("plannotator.echo")
       .execute({}, { signal: new AbortController().signal })) as {
       data: string;
     };

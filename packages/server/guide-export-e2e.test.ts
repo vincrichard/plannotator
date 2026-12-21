@@ -82,22 +82,38 @@ printf '%s\\n' '{"type":"result","is_error":false,"structured_output":${JSON.str
 });
 
 afterAll(() => {
-  if (previousDiscussionProvider === undefined)
+  if (previousDiscussionProvider === undefined) {
     delete process.env.PLANNOTATOR_DISCUSSION_PROVIDER;
-  else process.env.PLANNOTATOR_DISCUSSION_PROVIDER = previousDiscussionProvider;
-  if (previousPath === undefined) delete process.env.PATH;
-  else process.env.PATH = previousPath;
-  if (previousPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = previousPort;
-  if (previousRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-  else process.env.PLANNOTATOR_REMOTE = previousRemote;
+  } else {
+    process.env.PLANNOTATOR_DISCUSSION_PROVIDER = previousDiscussionProvider;
+  }
+  if (previousPath === undefined) {
+    delete process.env.PATH;
+  } else {
+    process.env.PATH = previousPath;
+  }
+  if (previousPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = previousPort;
+  }
+  if (previousRemote === undefined) {
+    delete process.env.PLANNOTATOR_REMOTE;
+  } else {
+    process.env.PLANNOTATOR_REMOTE = previousRemote;
+  }
   rmSync(binDir, { recursive: true, force: true });
 });
 
 afterEach(() => {
-  if (previousDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
-  if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+  if (previousDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+  }
+  if (dataDir) {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
   dataDir = "";
 });
 
@@ -107,10 +123,11 @@ async function waitForJob(
 ): Promise<Record<string, unknown>> {
   for (let i = 0; i < 200; i++) {
     const res = await fetch(`${url}/api/agents/jobs`);
-    const body = (await res.json()) as { jobs: Array<Record<string, unknown>> };
+    const body = (await res.json()) as { jobs: Record<string, unknown>[] };
     const job = body.jobs.find((j) => j.id === id);
-    if (job && job.status !== "starting" && job.status !== "running")
+    if (job && job.status !== "starting" && job.status !== "running") {
       return job;
+    }
     await Bun.sleep(25);
   }
   throw new Error("job did not finish");
@@ -121,8 +138,9 @@ function embeddedSnapshot(html: string) {
     `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`
   ).exec(html);
   const parsed = parseGuideSnapshotJson(m![1]);
-  if (!parsed.ok)
+  if (!parsed.ok) {
     throw new Error(`${parsed.error.path}: ${parsed.error.message}`);
+  }
   return parsed.value;
 }
 

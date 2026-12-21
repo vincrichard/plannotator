@@ -5,7 +5,9 @@ import { useReviewDiscussions } from "../hooks/use-review-discussions";
 
 export function ReviewEndedBanner() {
   const discussions = useReviewDiscussions();
-  if (!discussions?.connectionError) return null;
+  if (!discussions?.connectionError) {
+    return null;
+  }
   const download = () => {
     const url = URL.createObjectURL(
       new Blob(
@@ -27,7 +29,9 @@ export function ReviewEndedBanner() {
     link.href = url;
     link.download = "unsent-review-questions.json";
     link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
   };
   return (
     <div

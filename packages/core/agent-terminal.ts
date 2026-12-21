@@ -29,11 +29,11 @@ export type AgentTerminalDisabledReason =
   | "pty-unavailable"
   | "unsupported-runtime";
 
-export type AgentTerminalAgent = {
+export interface AgentTerminalAgent {
   id: string;
   name: string;
   available: boolean;
-};
+}
 
 export type AgentTerminalCapability =
   | {

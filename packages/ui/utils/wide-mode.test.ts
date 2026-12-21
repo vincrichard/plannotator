@@ -4,8 +4,8 @@ import {
   canUseAnnotateWideMode,
   resolveFocusShortcutAction,
   resolveWideModeExitLayout,
-  type WideModeLayoutSnapshot,
 } from "./wide-mode";
+import type { WideModeLayoutSnapshot } from "./wide-mode";
 
 const snapshot: WideModeLayoutSnapshot = {
   sidebarIsOpen: true,

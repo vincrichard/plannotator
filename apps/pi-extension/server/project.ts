@@ -11,8 +11,8 @@ import {
   parseRemoteUrl,
   parseRemoteHost,
   getDirName,
-  type RepoInfo,
 } from "../generated/repo.ts";
+import type { RepoInfo } from "../generated/repo.ts";
 
 /** Run a git command and return stdout (empty string on error). */
 function git(cmd: string, cwd: string): string {

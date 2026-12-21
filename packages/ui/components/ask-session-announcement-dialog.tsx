@@ -102,7 +102,9 @@ function DemoPlayer({ reducedMotion }: { readonly reducedMotion: boolean }) {
 
   const toggle = useCallback(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) {
+      return;
+    }
     if (video.paused) {
       // Autoplay policies can reject play(); the button simply stays put.
       void video.play().catch(() => {});
@@ -126,9 +128,15 @@ function DemoPlayer({ reducedMotion }: { readonly reducedMotion: boolean }) {
         autoPlay={!reducedMotion}
         preload="auto"
         aria-label={ASK_SESSION_DEMO.description}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onCanPlayThrough={(event) => setPlaying(!event.currentTarget.paused)}
+        onPlay={() => {
+          setPlaying(true);
+        }}
+        onPause={() => {
+          setPlaying(false);
+        }}
+        onCanPlayThrough={(event) => {
+          setPlaying(!event.currentTarget.paused);
+        }}
         onClick={toggle}
         className="absolute inset-0 h-full w-full object-cover"
       >
@@ -137,7 +145,9 @@ function DemoPlayer({ reducedMotion }: { readonly reducedMotion: boolean }) {
         <source
           src={ASK_SESSION_DEMO.webm}
           type="video/webm"
-          onError={() => setFailed(true)}
+          onError={() => {
+            setFailed(true);
+          }}
         />
       </video>
 
@@ -199,7 +209,9 @@ export function AskSessionAnnouncementDialog({
   }, [onDismiss]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
 
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement
@@ -223,17 +235,21 @@ export function AskSessionAnnouncementDialog({
         event.stopPropagation();
         return;
       }
-      if (event.key !== "Tab") return;
+      if (event.key !== "Tab") {
+        return;
+      }
 
       const dialog = document.querySelector<HTMLElement>(
         "[data-ask-session-announcement-dialog]"
       );
-      const focusable = Array.from(
-        dialog?.querySelectorAll<HTMLElement>(
+      const focusable = [
+        ...(dialog?.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-        ) ?? []
-      ).filter((element) => element.getAttribute("tabindex") !== "-1");
-      if (focusable.length === 0) return;
+        ) ?? []),
+      ].filter((element) => element.getAttribute("tabindex") !== "-1");
+      if (focusable.length === 0) {
+        return;
+      }
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -254,14 +270,18 @@ export function AskSessionAnnouncementDialog({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return createPortal(
     <div
       className="bg-background/90 fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm"
       // The dialog collects no decision, so closing it from the backdrop loses nothing.
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onDismissRef.current();
+        if (event.target === event.currentTarget) {
+          onDismissRef.current();
+        }
       }}
     >
       <div

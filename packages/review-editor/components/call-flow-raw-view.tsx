@@ -1,7 +1,5 @@
-import {
-  CommentPopover,
-  type CommentTargetChip,
-} from "@plannotator/ui/components/comment-popover";
+import { CommentPopover } from "@plannotator/ui/components/comment-popover";
+import type { CommentTargetChip } from "@plannotator/ui/components/comment-popover";
 import type { CallFlowAnnotationTarget } from "@plannotator/ui/types";
 import { copyTextToClipboard } from "@plannotator/ui/utils/clipboard";
 import { Check, Copy, Search } from "lucide-react";
@@ -14,16 +12,16 @@ import React, {
   useState,
 } from "react";
 
-import {
-  useCallFlowFindShortcut,
-  type CallFlowFindShortcutSurface,
-} from "../hooks/use-call-flow-find-shortcut";
+import { useCallFlowFindShortcut } from "../hooks/use-call-flow-find-shortcut";
+import type { CallFlowFindShortcutSurface } from "../hooks/use-call-flow-find-shortcut";
 import {
   annotationTargetForCallFlowRawLine,
   findCallFlowRawMatches,
   getCallFlowRawLines,
-  type CallFlowRawAnnotationTarget,
-  type CallFlowRawLine,
+} from "../utils/call-flow-presentation";
+import type {
+  CallFlowRawAnnotationTarget,
+  CallFlowRawLine,
 } from "../utils/call-flow-presentation";
 import { CallFlowSearchControls } from "./call-flow-search-controls";
 
@@ -36,10 +34,10 @@ export interface CallFlowRawSection {
 }
 
 interface IndexedRawSection extends CallFlowRawSection {
-  readonly lines: ReadonlyArray<{
+  readonly lines: readonly {
     readonly line: CallFlowRawLine;
     readonly lineIndex: number;
-  }>;
+  }[];
 }
 
 /** Searchable, annotatable raw CallDiff output shared by the Dock and file Lens. */
@@ -125,7 +123,7 @@ export function CallFlowRawView({
   const matchesByLine = useMemo(() => {
     const byLine = new Map<
       number,
-      Array<(typeof matches)[number] & { index: number }>
+      ((typeof matches)[number] & { index: number })[]
     >();
     matches.forEach((match, index) => {
       const lineMatches = byLine.get(match.lineIndex) ?? [];
@@ -137,7 +135,9 @@ export function CallFlowRawView({
 
   useEffect(
     () => () => {
-      if (copyResetTimer.current) clearTimeout(copyResetTimer.current);
+      if (copyResetTimer.current) {
+        clearTimeout(copyResetTimer.current);
+      }
     },
     []
   );
@@ -178,7 +178,9 @@ export function CallFlowRawView({
   }, [searchOpen]);
 
   useEffect(() => {
-    if (matches.length === 0) return;
+    if (matches.length === 0) {
+      return;
+    }
     const match = rawPreRef.current?.querySelector<HTMLElement>(
       `[data-raw-match="${currentMatchIndex}"]`
     );
@@ -193,7 +195,9 @@ export function CallFlowRawView({
     const wasActive = draftTargets.length > 0;
     const active = next.length > 0;
     setDraftTargets(next);
-    if (wasActive !== active) onAnnotationDraftChange?.(active);
+    if (wasActive !== active) {
+      onAnnotationDraftChange?.(active);
+    }
   };
   const closeSearch = () => {
     setSearchOpen(false);
@@ -201,7 +205,9 @@ export function CallFlowRawView({
     setCurrentMatchIndex(0);
   };
   const moveMatch = (direction: 1 | -1) => {
-    if (matches.length === 0) return;
+    if (matches.length === 0) {
+      return;
+    }
     setCurrentMatchIndex(
       (index) => (index + direction + matches.length) % matches.length
     );
@@ -213,11 +219,12 @@ export function CallFlowRawView({
   const copyRaw = async () => {
     const copied = await copyTextToClipboard(copyValue);
     setCopyState(copied ? "copied" : "error");
-    if (copyResetTimer.current) clearTimeout(copyResetTimer.current);
-    copyResetTimer.current = window.setTimeout(
-      () => setCopyState("idle"),
-      1500
-    );
+    if (copyResetTimer.current) {
+      clearTimeout(copyResetTimer.current);
+    }
+    copyResetTimer.current = window.setTimeout(() => {
+      setCopyState("idle");
+    }, 1500);
   };
   const selectTarget = (
     target: CallFlowRawAnnotationTarget,
@@ -262,7 +269,9 @@ export function CallFlowRawView({
       Math.min(lineIndex, annotationTargets.length - 1)
     );
     const target = annotationTargets[boundedIndex];
-    if (!target) return;
+    if (!target) {
+      return;
+    }
     setActiveLineIndex(boundedIndex);
     targetElements.current.get(target.treePath)?.focus();
   };
@@ -294,20 +303,27 @@ export function CallFlowRawView({
       content.push(line.content.slice(cursor));
     }
     const target = annotationTargets[lineIndex];
-    if (!target) return null;
+    if (!target) {
+      return null;
+    }
     return (
       <button
         type="button"
         className={`call-flow-raw-line call-flow-raw-line-${line.kind}`}
         key={target.treePath}
         ref={(element) => {
-          if (element) targetElements.current.set(target.treePath, element);
-          else targetElements.current.delete(target.treePath);
+          if (element) {
+            targetElements.current.set(target.treePath, element);
+          } else {
+            targetElements.current.delete(target.treePath);
+          }
         }}
         aria-label={`Raw line ${target.rawLine}, ${line.kind}: ${target.label}`}
         aria-pressed={selectedTargetKeys.has(target.treePath)}
         tabIndex={activeLineIndex === lineIndex ? 0 : -1}
-        onFocus={() => setActiveLineIndex(lineIndex)}
+        onFocus={() => {
+          setActiveLineIndex(lineIndex);
+        }}
         onKeyDown={(event) => {
           const nextIndex =
             event.key === "ArrowDown"
@@ -319,13 +335,15 @@ export function CallFlowRawView({
                   : event.key === "End"
                     ? annotationTargets.length - 1
                     : undefined;
-          if (nextIndex === undefined) return;
+          if (nextIndex === undefined) {
+            return;
+          }
           event.preventDefault();
           moveLineFocus(nextIndex);
         }}
-        onClick={(event) =>
-          selectTarget(target, event.currentTarget, event.shiftKey)
-        }
+        onClick={(event) => {
+          selectTarget(target, event.currentTarget, event.shiftKey);
+        }}
       >
         {content}
       </button>
@@ -360,7 +378,9 @@ export function CallFlowRawView({
             ref={searchTriggerRef}
             type="button"
             className="call-flow-icon-button"
-            onClick={() => setSearchOpen(true)}
+            onClick={() => {
+              setSearchOpen(true);
+            }}
             aria-label="Search raw call diff"
             title="Search raw output"
           >
@@ -412,9 +432,13 @@ export function CallFlowRawView({
           refocusToken={refocusToken}
           captureStrayKeys
           onSubmit={(text) => {
-            if (onAnnotateTargets(draftTargets, text)) replaceDraft([]);
+            if (onAnnotateTargets(draftTargets, text)) {
+              replaceDraft([]);
+            }
           }}
-          onClose={() => replaceDraft([])}
+          onClose={() => {
+            replaceDraft([]);
+          }}
         />
       )}
       <span className="sr-only" aria-live="polite">

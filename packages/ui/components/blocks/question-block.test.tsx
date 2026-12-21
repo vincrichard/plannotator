@@ -12,13 +12,11 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import {
-  indexQuestionBlocks,
-  type QuestionAnswer,
-} from "@plannotator/core/question-block";
-import React, { useState } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { indexQuestionBlocks } from "@plannotator/core/question-block";
+import type { QuestionAnswer } from "@plannotator/core/question-block";
+import React, { useState, act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import type { Annotation } from "../../types";
 import { exportAnnotations, parseMarkdownToBlocks } from "../../utils/parser";
@@ -96,10 +94,11 @@ function Harness({
     blockId: string,
     answer: QuestionAnswer | null,
     key: string
-  ) =>
+  ) => {
     setAnnotations((current) =>
       upsertQuestionAnswerAnnotation(current, blockId, answer, key)
     );
+  };
   return (
     <div>
       {blocks.map((block) => {
@@ -127,14 +126,20 @@ let host: HTMLDivElement | null = null;
 
 async function mount(node: React.ReactElement) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(node));
+  await act(async () => {
+    root.render(node);
+  });
   return host;
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root.unmount();
+    });
+  }
   host?.remove();
   root = null;
   host = null;
@@ -142,22 +147,19 @@ afterEach(async () => {
   window.getSelection()?.removeAllRanges();
 });
 
-const cards = (el: HTMLElement) =>
-  Array.from(
-    el.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]")
-  );
+const cards = (el: HTMLElement) => [
+  ...el.querySelectorAll<HTMLFieldSetElement>("fieldset[data-question-key]"),
+];
 const answerOf = (n: number): QuestionAnswer | undefined => {
-  const key = cards(host!)[n].dataset.questionKey!;
+  const key = cards(host)[n].dataset.questionKey;
   return latest.find((a) => a.questionAnswer?.key === key)?.questionAnswer;
 };
 const button = (card: HTMLElement, label: string) =>
-  Array.from(card.querySelectorAll("button")).find(
-    (b) => b.textContent === label
-  ) as HTMLButtonElement | undefined;
+  [...card.querySelectorAll("button")].find((b) => b.textContent === label);
 const rowText = (card: HTMLElement, label: string) =>
-  Array.from(card.querySelectorAll("label"))
-    .find((l) => l.textContent?.includes(label))!
-    .querySelector("span")!;
+  [...card.querySelectorAll("label")]
+    .find((l) => l.textContent?.includes(label))
+    .querySelector("span");
 
 async function click(el: Element) {
   await act(async () => {
@@ -171,7 +173,7 @@ async function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
       ? HTMLTextAreaElement.prototype
       : HTMLInputElement.prototype;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
@@ -190,7 +192,7 @@ describe("QuestionBlock", () => {
         '[data-directive-kind="question"]:not(fieldset)'
       );
       expect(callout).not.toBeNull();
-      expect(callout!.textContent).toContain(
+      expect(callout.textContent).toContain(
         "a block with no prompt is not a question"
       );
     }
@@ -257,7 +259,7 @@ describe("QuestionBlock", () => {
       await click(rowText(card(), "Dot"));
       expect(answerOf(1)?.selected).toEqual(["Dot", "Toasts"]);
       await type(
-        card().querySelector<HTMLInputElement>('input[type="text"]')!,
+        card().querySelector<HTMLInputElement>('input[type="text"]'),
         "A sound"
       );
       expect(answerOf(1)).toMatchObject({
@@ -267,7 +269,7 @@ describe("QuestionBlock", () => {
       await click(rowText(card(), "Toasts"));
       await click(rowText(card(), "Dot"));
       await type(
-        card().querySelector<HTMLInputElement>('input[type="text"]')!,
+        card().querySelector<HTMLInputElement>('input[type="text"]'),
         ""
       );
       expect(latest).toEqual([]);
@@ -280,7 +282,7 @@ describe("QuestionBlock", () => {
       const el = await mount(<Harness markdown={DOC} />);
       await click(rowText(cards(el)[0], "Nowhere"));
       await type(
-        cards(el)[0].querySelector<HTMLInputElement>('input[type="text"]')!,
+        cards(el)[0].querySelector<HTMLInputElement>('input[type="text"]'),
         "In the debug menu"
       );
       expect(answerOf(0)).toMatchObject({
@@ -299,11 +301,11 @@ describe("QuestionBlock", () => {
     "Accept recommended fills the recommended choices, or the suggested text, and then goes away",
     async () => {
       const el = await mount(<Harness markdown={DOC} />);
-      await click(button(cards(el)[1], "Accept recommended")!);
+      await click(button(cards(el)[1], "Accept recommended"));
       expect(answerOf(1)?.selected).toEqual(["Dot", "Banner"]);
       expect(button(cards(el)[1], "Accept recommended")).toBeUndefined();
 
-      await click(button(cards(el)[2], "Use")!);
+      await click(button(cards(el)[2], "Use"));
       expect(answerOf(2)?.text).toBe("Two phones, one offline.");
       // A settled question has no Accept recommended.
       expect(button(cards(el)[3], "Accept recommended")).toBeUndefined();
@@ -316,19 +318,19 @@ describe("QuestionBlock", () => {
       const el = await mount(<Harness markdown={DOC} />);
       const card = () => cards(el)[0];
       await click(rowText(card(), "Nowhere"));
-      await click(button(card(), "Add note")!);
+      await click(button(card(), "Add note"));
       await type(
-        card().querySelector<HTMLTextAreaElement>("textarea")!,
+        card().querySelector<HTMLTextAreaElement>("textarea"),
         "not sure yet"
       );
-      await click(button(card(), "Skip")!);
+      await click(button(card(), "Skip"));
       expect(answerOf(0)).toMatchObject({
         selected: [],
         skipped: true,
         note: "not sure yet",
       });
       expect(card().getAttribute("data-question-status")).toBe("skipped");
-      await click(button(card(), "Unskip")!);
+      await click(button(card(), "Unskip"));
       expect(answerOf(0)).toMatchObject({ selected: [], note: "not sure yet" });
       expect(answerOf(0)?.skipped).toBeUndefined();
     }
@@ -339,7 +341,7 @@ describe("QuestionBlock", () => {
     async () => {
       const el = await mount(<Harness markdown={DOC} />);
       const box = () =>
-        cards(el)[2].querySelector<HTMLTextAreaElement>("textarea")!;
+        cards(el)[2].querySelector<HTMLTextAreaElement>("textarea");
       await type(box(), "Two phones");
       expect(answerOf(2)?.text).toBe("Two phones");
       await type(box(), "");
@@ -354,8 +356,8 @@ describe("QuestionBlock", () => {
       const card = () => cards(el)[3];
       expect(
         card()
-          .querySelector<HTMLInputElement>('input[type="radio"]:checked')!
-          .closest("label")!.textContent
+          .querySelector<HTMLInputElement>('input[type="radio"]:checked')
+          .closest("label").textContent
       ).toContain("REST");
       expect(latest).toEqual([]);
       await click(rowText(card(), "WebSocket"));
@@ -368,14 +370,14 @@ describe("QuestionBlock", () => {
     async () => {
       const el = await mount(<Harness markdown={DOC} />);
       const card = () => cards(el)[3];
-      await click(button(card(), "Add note")!);
-      await type(card().querySelector("textarea")!, "fine as is");
+      await click(button(card(), "Add note"));
+      await type(card().querySelector("textarea"), "fine as is");
       expect(answerOf(3)?.note).toBe("fine as is");
       expect(card().dataset.questionStatus).toBe("settled");
       expect(
         card()
-          .querySelector<HTMLInputElement>('input[type="radio"]:checked')!
-          .closest("label")!.textContent
+          .querySelector<HTMLInputElement>('input[type="radio"]:checked')
+          .closest("label").textContent
       ).toContain("REST");
     }
   );
@@ -407,8 +409,8 @@ describe("QuestionBlock", () => {
 
       const range = document.createRange();
       range.selectNodeContents(text);
-      window.getSelection()!.removeAllRanges();
-      window.getSelection()!.addRange(range);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
       await act(async () => {
         text.dispatchEvent(
           new PointerEvent("pointerdown", {
@@ -431,7 +433,7 @@ describe("QuestionBlock", () => {
       expect(cards(el)[0].querySelectorAll("input:checked")).toHaveLength(0);
 
       // A still click with nothing selected is a pick.
-      window.getSelection()!.removeAllRanges();
+      window.getSelection().removeAllRanges();
       await act(async () => {
         text.dispatchEvent(
           new PointerEvent("pointerdown", {
@@ -461,7 +463,7 @@ describe("QuestionBlock", () => {
       const card = cards(el)[0];
       const prompt = card.querySelector(
         `#${card.getAttribute("aria-labelledby")}`
-      )!;
+      );
       expect(
         prompt.closest(
           ".annotation-exclude, .select-none, [data-pinpoint-ignore]"
@@ -504,13 +506,15 @@ describe("QuestionBlock", () => {
         HTMLInputElement | HTMLTextAreaElement
       >("input, textarea");
       expect(controls.length).toBeGreaterThan(0);
-      for (const control of controls) expect(control.disabled).toBe(true);
+      for (const control of controls) {
+        expect(control.disabled).toBe(true);
+      }
       expect(button(card, "Skip")).toBeUndefined();
       expect(
-        card.querySelector<HTMLInputElement>("input:checked")!.closest("label")!
+        card.querySelector<HTMLInputElement>("input:checked").closest("label")
           .textContent
       ).toContain("Nowhere");
-      expect(card.querySelector("textarea")!.value).toBe("keep it simple");
+      expect(card.querySelector("textarea").value).toBe("keep it simple");
     }
   );
 
@@ -545,9 +549,9 @@ describe("QuestionBlock", () => {
       const el = await mount(<Harness markdown={markdown} />);
       const context = cards(el)[0].querySelector<HTMLElement>(
         '[data-question-part="context"]'
-      )!;
-      const rows = Array.from(context.querySelectorAll("table tr")).map((tr) =>
-        Array.from(tr.querySelectorAll("th, td")).map((c) => c.textContent)
+      );
+      const rows = [...context.querySelectorAll("table tr")].map((tr) =>
+        [...tr.querySelectorAll("th, td")].map((c) => c.textContent)
       );
       expect(rows).toEqual([
         ["Limit", "Proposed"],
@@ -557,9 +561,9 @@ describe("QuestionBlock", () => {
       expect(context.textContent).not.toContain("|");
       expect(context.querySelector("strong")?.textContent).toBe("my");
       // List items as the document draws them, the wrapped line kept in its item.
-      const items = Array.from(
-        context.querySelectorAll("[data-question-context-list] > div")
-      ).map((d) => d.textContent?.trim());
+      const items = [
+        ...context.querySelectorAll("[data-question-context-list] > div"),
+      ].map((d) => d.textContent?.trim());
       expect(items).toEqual(["•first point\nthat wraps", "•second point"]);
       expect(context.querySelector("pre code")?.textContent).toBe(
         'echo  "kept  spacing"'
@@ -652,9 +656,9 @@ describe("QuestionBlock", () => {
       const line = card.querySelector<HTMLElement>("[data-question-suggested]");
       expect(line?.textContent).toContain("SQLite on the box");
       expect(card.getAttribute("aria-describedby")?.split(" ")).toContain(
-        line!.id
+        line.id
       );
-      await click(button(card, "Use")!);
+      await click(button(card, "Use"));
       expect(answerOf(0)).toMatchObject({
         selected: [],
         other: "SQLite on the box",
@@ -697,8 +701,10 @@ describe("QuestionBlock", () => {
         />
       );
       expect(other(el)).toBeNull();
-      await act(async () => root!.unmount());
-      host!.remove();
+      await act(async () => {
+        root.unmount();
+      });
+      host.remove();
 
       el = await mount(
         <Harness
@@ -708,8 +714,10 @@ describe("QuestionBlock", () => {
         />
       );
       expect(other(el)?.value).toBe("Postgres");
-      await act(async () => root!.unmount());
-      host!.remove();
+      await act(async () => {
+        root.unmount();
+      });
+      host.remove();
 
       // An editable card keeps the row to type into.
       el = await mount(<Harness markdown={UNMATCHED} />);

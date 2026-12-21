@@ -51,7 +51,7 @@ export function realHost(options: RealHostOptions): RealHost {
     aborted: [],
     fetches: [],
     timers: new Set(),
-    onSubmit: async () => undefined,
+    onSubmit: async () => {},
     now: async () => Date.now(),
     sleep: (ms, signal) =>
       new Promise((resolve, reject) => {
@@ -67,8 +67,9 @@ export function realHost(options: RealHostOptions): RealHost {
       }),
     waitForAny: async (paths, timeoutMs) => {
       const deadline = Date.now() + timeoutMs;
-      while (Date.now() < deadline && !paths.some((path) => existsSync(path)))
+      while (Date.now() < deadline && !paths.some((path) => existsSync(path))) {
         await new Promise((resolve) => setTimeout(resolve, 50));
+      }
     },
     every: (ms, fn) => {
       const timer = setInterval(fn, ms);
@@ -85,9 +86,9 @@ export function realHost(options: RealHostOptions): RealHost {
         cwd: init?.cwd ?? options.cwd,
         env: { ...options.env, ...init?.env },
         stdin:
-          init?.stdin !== undefined
-            ? new TextEncoder().encode(init.stdin)
-            : "ignore",
+          init?.stdin === undefined
+            ? "ignore"
+            : new TextEncoder().encode(init.stdin),
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -106,8 +107,10 @@ export function realHost(options: RealHostOptions): RealHost {
         clearTimeout(timeout);
       }
     },
-    readFile: async (path) => readFileSync(path, "utf8"),
-    writeFile: async (path, text) => writeFileSync(path, text),
+    readFile: async (path) => readFileSync(path, "utf-8"),
+    writeFile: async (path, text) => {
+      writeFileSync(path, text);
+    },
     exists: async (path) => existsSync(path),
     fileSize: async (path) =>
       existsSync(path) ? readFileSync(path).length : null,
@@ -119,8 +122,8 @@ export function realHost(options: RealHostOptions): RealHost {
       host.submits.push(text);
       await host.onSubmit(text);
     },
-    suggest: async () => undefined,
-    status: () => undefined,
+    suggest: async () => {},
+    status: () => {},
     log: (text) => host.logs.push(text),
     toast: (text) => host.toasts.push(text),
     messages: async () => [],
@@ -129,7 +132,7 @@ export function realHost(options: RealHostOptions): RealHost {
       const response = await fetch(url, {
         method: init.method,
         headers: init.headers,
-        ...(init.body !== undefined ? { body: init.body } : {}),
+        ...(init.body === undefined ? {} : { body: init.body }),
       });
       return {
         status: response.status,
@@ -144,7 +147,7 @@ export function realHost(options: RealHostOptions): RealHost {
       [...crypto.getRandomValues(new Uint8Array(bytes))]
         .map((byte) => byte.toString(16).padStart(2, "0"))
         .join(""),
-    debug: () => undefined,
+    debug: () => {},
     sha256: async (text) =>
       new Bun.CryptoHasher("sha256").update(text).digest("hex"),
   };
@@ -162,7 +165,7 @@ export class ClaudeSession {
   turns: { id: string; text: string }[] = [];
   /** Keep the plugin's turns running until `endTurn` (default: they answer at once). */
   holdPluginTurns = false;
-  private idleWaiters: (() => void)[] = [];
+  private readonly idleWaiters: (() => void)[] = [];
   private sequence = 0;
 
   private constructor(
@@ -219,7 +222,9 @@ export class ClaudeSession {
   /** The process quits (or the session ends for good). */
   quit(): void {
     this.mod.dispose();
-    for (const timer of this.host.timers) clearInterval(timer);
+    for (const timer of this.host.timers) {
+      clearInterval(timer);
+    }
     this.host.timers.clear();
   }
 
@@ -228,7 +233,9 @@ export class ClaudeSession {
     input: Record<string, unknown>,
     cwd: string
   ): Promise<{ text: string } | { deny: string }> {
-    if (!this.mod.inbox) throw new Error("no Inbox connection in this session");
+    if (!this.mod.inbox) {
+      throw new Error("no Inbox connection in this session");
+    }
     return this.mod.inbox.callTool(input, cwd);
   }
 
@@ -242,10 +249,14 @@ export class ClaudeSession {
 
   endTurn(answer = "Done."): void {
     const turn = this.running;
-    if (!turn) return;
+    if (!turn) {
+      return;
+    }
     this.running = null;
     this.mod.onTurnComplete(turn.id, answer, false);
-    for (const wake of this.idleWaiters.splice(0)) wake();
+    for (const wake of this.idleWaiters.splice(0)) {
+      wake();
+    }
   }
 
   /** The person presses Enter: at idle it starts a turn; mid-turn it joins the running one (take-over). */
@@ -257,15 +268,21 @@ export class ClaudeSession {
     };
     this.mod.onPromptSubmitting(ref);
     this.mod.onPromptEntered({ ...ref, text });
-    if (!this.running) await this.startTurn(text);
+    if (!this.running) {
+      await this.startTurn(text);
+    }
   }
 
   /** `$.prompt.submit`: waits for idle, then its turn starts under the plugin's frame. */
   private async pluginTurn(text: string): Promise<void> {
-    while (this.running)
+    while (this.running) {
       await new Promise<void>((resolve) => this.idleWaiters.push(resolve));
+    }
     await this.startTurn(`${PLUGIN_FRAME}${text}`);
-    if (!this.holdPluginTurns)
-      setTimeout(() => this.endTurn("Thanks, on it."), 20);
+    if (!this.holdPluginTurns) {
+      setTimeout(() => {
+        this.endTurn("Thanks, on it.");
+      }, 20);
+    }
   }
 }

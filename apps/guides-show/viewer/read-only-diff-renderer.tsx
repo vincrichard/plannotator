@@ -35,13 +35,18 @@ function useNarrowViewport(): boolean {
     if (
       typeof window === "undefined" ||
       typeof window.matchMedia !== "function"
-    )
+    ) {
       return;
+    }
     const mql = window.matchMedia(NARROW_VIEWPORT);
-    const onChange = () => setNarrow(mql.matches);
+    const onChange = () => {
+      setNarrow(mql.matches);
+    };
     onChange();
     mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
+    return () => {
+      mql.removeEventListener("change", onChange);
+    };
   }, []);
   return narrow;
 }

@@ -103,7 +103,9 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
       <GuideGenerating
         job={runningJob}
         onCancel={async () => {
-          if (cancelling) return;
+          if (cancelling) {
+            return;
+          }
           setCancelling(true);
           try {
             await killJob(runningJob.id);
@@ -267,7 +269,9 @@ function ActiveGuide({
   });
   const [regenerating, setRegenerating] = useState(false);
   const handleRegenerate = async () => {
-    if (!guideLaunch.canLaunch || regenerating) return;
+    if (!guideLaunch.canLaunch || regenerating) {
+      return;
+    }
     setRegenerating(true);
     try {
       await launchJob(guideLaunch.buildParams());
@@ -303,7 +307,9 @@ function ActiveGuide({
   // the summary and annotation toolbar meaningful for keyboard-only users too.
   // Guide refs can go stale when the diff changes after generation.
   useEffect(() => {
-    if (focusedFile !== null || !guide) return;
+    if (focusedFile !== null || !guide) {
+      return;
+    }
     const filePathsInDiff = new Set(state.files.map((f) => f.path));
     const allRefs = guide.sections
       .flatMap((s) => s.diffs)
@@ -313,11 +319,15 @@ function ActiveGuide({
         filePathsInDiff.has(ref.file) ||
         ("kind" in ref && ref.kind === "context")
     );
-    if (firstResolvable) setFocusedFile(firstResolvable.file);
+    if (firstResolvable) {
+      setFocusedFile(firstResolvable.file);
+    }
   }, [guide, focusedFile, state.files]);
 
   const handleFixOutput = async () => {
-    if (!failedJob || repairing) return;
+    if (!failedJob || repairing) {
+      return;
+    }
     setRepairing(true);
     setRepairError(null);
     try {
@@ -330,9 +340,9 @@ function ActiveGuide({
       // A successful launch lands as a new running guide job — GuideScreen's
       // running-job branch takes over from here automatically (same as
       // GuideEmptyState's handleFixOutput).
-    } catch (err) {
+    } catch (error_) {
       setRepairError(
-        err instanceof Error ? err.message : "Could not start the repair."
+        error_ instanceof Error ? error_.message : "Could not start the repair."
       );
     } finally {
       setRepairing(false);
@@ -345,7 +355,9 @@ function ActiveGuide({
         key={failedJob.id}
         capabilities={capabilities}
         launchJob={launchJob}
-        onBack={() => setShowRecovery(false)}
+        onBack={() => {
+          setShowRecovery(false);
+        }}
         failure={{
           jobId: failedJob.id,
           engine: failedJob.engine,
@@ -379,7 +391,9 @@ function ActiveGuide({
         </button>
         <button
           type="button"
-          onClick={() => setShowRecovery(true)}
+          onClick={() => {
+            setShowRecovery(true);
+          }}
           className="text-destructive/80 shrink-0 underline-offset-2 hover:underline"
         >
           Details

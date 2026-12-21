@@ -46,8 +46,8 @@ import {
   saveGuide,
   saveGuidePatch,
   updateGuideShare,
-  type SavedGuideEnvelope,
 } from "@plannotator/shared/guide-store";
+import type { SavedGuideEnvelope } from "@plannotator/shared/guide-store";
 
 import { startReviewServer as startPiReviewServer } from "../../apps/pi-extension/server";
 import { startReviewServer as startBunReviewServer } from "./review";
@@ -121,10 +121,16 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  if (previousPort === undefined) delete process.env.PLANNOTATOR_PORT;
-  else process.env.PLANNOTATOR_PORT = previousPort;
-  if (previousRemote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-  else process.env.PLANNOTATOR_REMOTE = previousRemote;
+  if (previousPort === undefined) {
+    delete process.env.PLANNOTATOR_PORT;
+  } else {
+    process.env.PLANNOTATOR_PORT = previousPort;
+  }
+  if (previousRemote === undefined) {
+    delete process.env.PLANNOTATOR_REMOTE;
+  } else {
+    process.env.PLANNOTATOR_REMOTE = previousRemote;
+  }
 });
 
 // Fresh data dir per test so seeded guides never leak across cases.
@@ -135,9 +141,14 @@ function useTempDataDir() {
 }
 
 afterEach(() => {
-  if (previousDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-  else process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
-  if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+  if (previousDataDir === undefined) {
+    delete process.env.PLANNOTATOR_DATA_DIR;
+  } else {
+    process.env.PLANNOTATOR_DATA_DIR = previousDataDir;
+  }
+  if (dataDir) {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
   dataDir = "";
 });
 
@@ -152,7 +163,7 @@ for (const serverCase of serverCases) {
         // GET /api/guides — the seeded guide is listed with progress + moved.
         const listRes = await fetch(`${server.url}/api/guides`);
         expect(listRes.status).toBe(200);
-        const list = (await listRes.json()) as Array<Record<string, unknown>>;
+        const list = (await listRes.json()) as Record<string, unknown>[];
         expect(list.length).toBe(1);
         expect(list[0].id).toBe("1000-persisted-guide");
         expect(list[0].label).toBe("feature/x");
@@ -365,8 +376,8 @@ for (const serverCase of serverCases) {
       saveGuide(repoKey, "1000-legacy", envelope({ title: "Legacy" }));
 
       // A stand-in guide host: records uploads, answers like the contract.
-      const uploads: Array<{ body: Record<string, unknown> }> = [];
-      const deletes: Array<{ id: string; auth: string | null }> = [];
+      const uploads: { body: Record<string, unknown> }[] = [];
+      const deletes: { id: string; auth: string | null }[] = [];
       let deleteStatus = 204;
       const host = Bun.serve({
         port: 0,
@@ -386,7 +397,7 @@ for (const serverCase of serverCases) {
               { status: 201 }
             );
           }
-          const m = u.pathname.match(/^\/api\/g\/([^/]+)$/);
+          const m = /^\/api\/g\/([^/]+)$/.exec(u.pathname);
           if (m && req.method === "DELETE") {
             deletes.push({ id: m[1], auth: req.headers.get("authorization") });
             return new Response(null, { status: deleteStatus });
@@ -523,7 +534,9 @@ for (const serverCase of serverCases) {
           await decompress(await decrypt(upload.data, key))
         );
         expect(restored.ok).toBe(true);
-        if (restored.ok) expect(restored.value.review.rawPatch).toBe(patch);
+        if (restored.ok) {
+          expect(restored.value.review.rawPatch).toBe(patch);
+        }
         const record = loadGuide(repoKey, "1000-exportable")!.share!;
         expect(record).toMatchObject({
           id: "HostId0123456789abcdef",
@@ -626,7 +639,7 @@ for (const serverCase of serverCases) {
           port: 0,
           hostname: "127.0.0.1",
           fetch(req) {
-            const m = new URL(req.url).pathname.match(/^\/api\/g\/([^/]+)$/);
+            const m = /^\/api\/g\/([^/]+)$/.exec(new URL(req.url).pathname);
             if (m && req.method === "DELETE") {
               otherDeletes.push(m[1]);
               return new Response(null, { status: 204 });
@@ -744,11 +757,16 @@ for (const serverCase of serverCases) {
       } finally {
         server.stop();
         host.stop(true);
-        if (previousShareUrl === undefined)
+        if (previousShareUrl === undefined) {
           delete process.env.PLANNOTATOR_GUIDE_SHARE_URL;
-        else process.env.PLANNOTATOR_GUIDE_SHARE_URL = previousShareUrl;
-        if (previousShare === undefined) delete process.env.PLANNOTATOR_SHARE;
-        else process.env.PLANNOTATOR_SHARE = previousShare;
+        } else {
+          process.env.PLANNOTATOR_GUIDE_SHARE_URL = previousShareUrl;
+        }
+        if (previousShare === undefined) {
+          delete process.env.PLANNOTATOR_SHARE;
+        } else {
+          process.env.PLANNOTATOR_SHARE = previousShare;
+        }
       }
     });
   });

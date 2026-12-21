@@ -9,18 +9,19 @@
  * Add new settings here. Cookie-only settings omit serverKey.
  */
 
-import {
-  isAnnotateAgentTerminalSide,
-  type AnnotateAgentTerminalSide,
-} from "@plannotator/core/agent-terminal";
+import { isAnnotateAgentTerminalSide } from "@plannotator/core/agent-terminal";
+import type { AnnotateAgentTerminalSide } from "@plannotator/core/agent-terminal";
 import type { DiffLineBgIntensity } from "@plannotator/core/config-types";
-import { isFaviconStyle, type FaviconStyle } from "@plannotator/core/favicon";
+import { isFaviconStyle } from "@plannotator/core/favicon";
+import type { FaviconStyle } from "@plannotator/core/favicon";
 import {
   DEFAULT_TOKEN_HOVER_DELAY_MS,
   isTokenHoverDelay,
   resolveStoredTokenHoverTrigger,
-  type TokenHoverDelay,
-  type TokenHoverTrigger,
+} from "@plannotator/core/token-hover";
+import type {
+  TokenHoverDelay,
+  TokenHoverTrigger,
 } from "@plannotator/core/token-hover";
 
 import { parseThemeMode } from "../components/theme-modes";
@@ -34,8 +35,8 @@ import {
   getDefaultThemePair,
   normalizeThemePair,
   seedThemePair,
-  type ThemePair,
 } from "../utils/theme-registry";
+import type { ThemePair } from "../utils/theme-registry";
 
 /** Legacy single-palette key, still written so a downgrade renders styled. */
 const COLOR_THEME_COOKIE = "plannotator-color-theme";
@@ -93,7 +94,9 @@ export function readThemePairCookies(
   const light = storage.getItem(LIGHT_THEME_COOKIE);
   const dark = storage.getItem(DARK_THEME_COOKIE);
   const legacy = storage.getItem(keys?.colorTheme ?? COLOR_THEME_COOKIE);
-  if (!mode && !light && !dark && !legacy) return undefined;
+  if (!mode && !light && !dark && !legacy) {
+    return undefined;
+  }
   const seeded = seedThemePair(
     legacy,
     parseThemeMode(mode, getDefaultThemePair().mode)
@@ -127,7 +130,9 @@ export const SETTINGS = {
   displayName: {
     defaultValue: () => generateIdentity(),
     fromCookie: () => storage.getItem("plannotator-identity") || undefined,
-    toCookie: (v: string) => storage.setItem("plannotator-identity", v),
+    toCookie: (v: string) => {
+      storage.setItem("plannotator-identity", v);
+    },
     serverKey: "displayName",
     fromServer: (sc: Record<string, unknown>) =>
       typeof sc.displayName === "string" && sc.displayName
@@ -154,17 +159,22 @@ export const SETTINGS = {
   themePair: {
     defaultValue: () => getDefaultThemePair(),
     fromCookie: () => readThemePairCookies(),
-    toCookie: (v: ThemePair) => writeThemePairCookies(v),
+    toCookie: (v: ThemePair) => {
+      writeThemePairCookies(v);
+    },
     serverKey: "theme",
     fromServer: (sc: Record<string, unknown>) => {
       const theme = sc.theme as Record<string, unknown> | undefined;
-      if (!theme || typeof theme !== "object") return undefined;
+      if (!theme || typeof theme !== "object") {
+        return;
+      }
       if (
         theme.mode === undefined &&
         theme.light === undefined &&
         theme.dark === undefined
-      )
-        return undefined;
+      ) {
+        return;
+      }
       return normalizeThemePair(theme, getDefaultThemePair());
     },
     toServer: (v: ThemePair) => ({
@@ -177,7 +187,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-favicon");
       return isFaviconStyle(v) ? v : undefined;
     },
-    toCookie: (v: FaviconStyle) => storage.setItem("plannotator-favicon", v),
+    toCookie: (v: FaviconStyle) => {
+      storage.setItem("plannotator-favicon", v);
+    },
     serverKey: "favicon",
     fromServer: (sc: Record<string, unknown>) => {
       const v = sc.favicon;
@@ -194,8 +206,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-grid-enabled");
       return v === "true" ? true : v === "false" ? false : undefined;
     },
-    toCookie: (v: boolean) =>
-      storage.setItem("plannotator-grid-enabled", String(v)),
+    toCookie: (v: boolean) => {
+      storage.setItem("plannotator-grid-enabled", String(v));
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -214,12 +227,15 @@ export const SETTINGS = {
       // (unlike the token-hover steps), so an absent cookie must be rejected
       // before the guard sees it — otherwise no cookie reads as "no shadow".
       const raw = storage.getItem("plannotator-diagram-shadow");
-      if (raw === null || raw.trim() === "") return undefined;
+      if (raw === null || raw.trim() === "") {
+        return;
+      }
       const parsed = Number(raw);
       return isDiagramShadow(parsed) ? parsed : undefined;
     },
-    toCookie: (value: number) =>
-      storage.setItem("plannotator-diagram-shadow", String(value)),
+    toCookie: (value: number) => {
+      storage.setItem("plannotator-diagram-shadow", String(value));
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -234,8 +250,9 @@ export const SETTINGS = {
       const value = storage.getItem("plannotator-vim-mode-enabled");
       return value === "true" ? true : value === "false" ? false : undefined;
     },
-    toCookie: (value: boolean) =>
-      storage.setItem("plannotator-vim-mode-enabled", String(value)),
+    toCookie: (value: boolean) => {
+      storage.setItem("plannotator-vim-mode-enabled", String(value));
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -249,8 +266,9 @@ export const SETTINGS = {
       const value = storage.getItem("plannotator-vim-hud-enabled");
       return value === "true" ? true : value === "false" ? false : undefined;
     },
-    toCookie: (value: boolean) =>
-      storage.setItem("plannotator-vim-hud-enabled", String(value)),
+    toCookie: (value: boolean) => {
+      storage.setItem("plannotator-vim-hud-enabled", String(value));
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -264,8 +282,9 @@ export const SETTINGS = {
       const value = storage.getItem("plannotator-vim-hud-key-panel-enabled");
       return value === "true" ? true : value === "false" ? false : undefined;
     },
-    toCookie: (value: boolean) =>
-      storage.setItem("plannotator-vim-hud-key-panel-enabled", String(value)),
+    toCookie: (value: boolean) => {
+      storage.setItem("plannotator-vim-hud-key-panel-enabled", String(value));
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -294,8 +313,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-review-panel-view");
       return v === "tree" || v === "sections" ? v : undefined;
     },
-    toCookie: (v: string) =>
-      storage.setItem("plannotator-review-panel-view", v),
+    toCookie: (v: string) => {
+      storage.setItem("plannotator-review-panel-view", v);
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -335,8 +355,9 @@ export const SETTINGS = {
       const value = storage.getItem("plannotator-review-show-viewed-controls");
       return value === "true" ? true : value === "false" ? false : undefined;
     },
-    toCookie: (value: boolean) =>
-      storage.setItem("plannotator-review-show-viewed-controls", String(value)),
+    toCookie: (value: boolean) => {
+      storage.setItem("plannotator-review-show-viewed-controls", String(value));
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -352,8 +373,9 @@ export const SETTINGS = {
       const value = storage.getItem("plannotator-review-auto-viewed");
       return value === "true" ? true : value === "false" ? false : undefined;
     },
-    toCookie: (value: boolean) =>
-      storage.setItem("plannotator-review-auto-viewed", String(value)),
+    toCookie: (value: boolean) => {
+      storage.setItem("plannotator-review-auto-viewed", String(value));
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -379,8 +401,9 @@ export const SETTINGS = {
         storage.getItem("plannotator-token-hover-trigger"),
         storage.getItem("plannotator-token-hover-cards")
       ),
-    toCookie: (value: TokenHoverTrigger) =>
-      storage.setItem("plannotator-token-hover-trigger", value),
+    toCookie: (value: TokenHoverTrigger) => {
+      storage.setItem("plannotator-token-hover-trigger", value);
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -395,8 +418,9 @@ export const SETTINGS = {
       const parsed = Number(storage.getItem("plannotator-token-hover-delay"));
       return isTokenHoverDelay(parsed) ? parsed : undefined;
     },
-    toCookie: (value: TokenHoverDelay) =>
-      storage.setItem("plannotator-token-hover-delay", String(value)),
+    toCookie: (value: TokenHoverDelay) => {
+      storage.setItem("plannotator-token-hover-delay", String(value));
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -408,8 +432,9 @@ export const SETTINGS = {
       const value = storage.getItem("plannotator-review-show-stage-controls");
       return value === "true" ? true : value === "false" ? false : undefined;
     },
-    toCookie: (value: boolean) =>
-      storage.setItem("plannotator-review-show-stage-controls", String(value)),
+    toCookie: (value: boolean) => {
+      storage.setItem("plannotator-review-show-stage-controls", String(value));
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -426,7 +451,9 @@ export const SETTINGS = {
       | "all",
     fromCookie: () => {
       const v = storage.getItem("plannotator-default-diff-type");
-      if (v === "branch") return "merge-base" as const;
+      if (v === "branch") {
+        return "merge-base" as const;
+      }
       return v === "since-base" ||
         v === "local-vs-remote" ||
         v === "uncommitted" ||
@@ -437,13 +464,16 @@ export const SETTINGS = {
         ? v
         : undefined;
     },
-    toCookie: (v: string) =>
-      storage.setItem("plannotator-default-diff-type", v),
+    toCookie: (v: string) => {
+      storage.setItem("plannotator-default-diff-type", v);
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
         ?.defaultDiffType;
-      if (v === "branch") return "merge-base" as const;
+      if (v === "branch") {
+        return "merge-base" as const;
+      }
       return v === "since-base" ||
         v === "local-vs-remote" ||
         v === "uncommitted" ||
@@ -465,7 +495,9 @@ export const SETTINGS = {
         storage.getItem("review-diff-style");
       return v === "split" || v === "unified" ? v : undefined;
     },
-    toCookie: (v: string) => storage.setItem("plannotator-diff-style", v),
+    toCookie: (v: string) => {
+      storage.setItem("plannotator-diff-style", v);
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -481,7 +513,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-diff-overflow");
       return v === "scroll" || v === "wrap" ? v : undefined;
     },
-    toCookie: (v: string) => storage.setItem("plannotator-diff-overflow", v),
+    toCookie: (v: string) => {
+      storage.setItem("plannotator-diff-overflow", v);
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -497,7 +531,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-diff-indicators");
       return v === "bars" || v === "classic" || v === "none" ? v : undefined;
     },
-    toCookie: (v: string) => storage.setItem("plannotator-diff-indicators", v),
+    toCookie: (v: string) => {
+      storage.setItem("plannotator-diff-indicators", v);
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -515,8 +551,9 @@ export const SETTINGS = {
         ? v
         : undefined;
     },
-    toCookie: (v: string) =>
-      storage.setItem("plannotator-diff-line-diff-type", v),
+    toCookie: (v: string) => {
+      storage.setItem("plannotator-diff-line-diff-type", v);
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -534,8 +571,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-diff-show-line-numbers");
       return v === "true" ? true : v === "false" ? false : undefined;
     },
-    toCookie: (v: boolean) =>
-      storage.setItem("plannotator-diff-show-line-numbers", String(v)),
+    toCookie: (v: boolean) => {
+      storage.setItem("plannotator-diff-show-line-numbers", String(v));
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -551,8 +589,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-diff-show-background");
       return v === "true" ? true : v === "false" ? false : undefined;
     },
-    toCookie: (v: boolean) =>
-      storage.setItem("plannotator-diff-show-background", String(v)),
+    toCookie: (v: boolean) => {
+      storage.setItem("plannotator-diff-show-background", String(v));
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -566,7 +605,9 @@ export const SETTINGS = {
     defaultValue: "" as string, // empty = theme default
     fromCookie: () =>
       storage.getItem("plannotator-diff-font-family") || undefined,
-    toCookie: (v: string) => storage.setItem("plannotator-diff-font-family", v),
+    toCookie: (v: string) => {
+      storage.setItem("plannotator-diff-font-family", v);
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -582,8 +623,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-diff-hide-whitespace");
       return v === "true" ? true : v === "false" ? false : undefined;
     },
-    toCookie: (v: boolean) =>
-      storage.setItem("plannotator-diff-hide-whitespace", String(v)),
+    toCookie: (v: boolean) => {
+      storage.setItem("plannotator-diff-hide-whitespace", String(v));
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -599,8 +641,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-diff-expand-unchanged");
       return v === "true" ? true : v === "false" ? false : undefined;
     },
-    toCookie: (v: boolean) =>
-      storage.setItem("plannotator-diff-expand-unchanged", String(v)),
+    toCookie: (v: boolean) => {
+      storage.setItem("plannotator-diff-expand-unchanged", String(v));
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -614,7 +657,9 @@ export const SETTINGS = {
     defaultValue: "" as string, // empty = theme default
     fromCookie: () =>
       storage.getItem("plannotator-diff-font-size") || undefined,
-    toCookie: (v: string) => storage.setItem("plannotator-diff-font-size", v),
+    toCookie: (v: string) => {
+      storage.setItem("plannotator-diff-font-size", v);
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -627,11 +672,12 @@ export const SETTINGS = {
     defaultValue: 2 as number,
     fromCookie: () => {
       const v = storage.getItem("plannotator-diff-tab-size");
-      const n = v ? parseInt(v, 10) : NaN;
+      const n = v ? Number.parseInt(v, 10) : Number.NaN;
       return Number.isFinite(n) && n >= 1 && n <= 8 ? n : undefined;
     },
-    toCookie: (v: number) =>
-      storage.setItem("plannotator-diff-tab-size", String(v)),
+    toCookie: (v: number) => {
+      storage.setItem("plannotator-diff-tab-size", String(v));
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -646,8 +692,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-diff-line-bg-intensity");
       return isDiffLineBgIntensity(v) ? v : undefined;
     },
-    toCookie: (v: DiffLineBgIntensity) =>
-      storage.setItem("plannotator-diff-line-bg-intensity", v),
+    toCookie: (v: DiffLineBgIntensity) => {
+      storage.setItem("plannotator-diff-line-bg-intensity", v);
+    },
     serverKey: "diffOptions",
     fromServer: (sc: Record<string, unknown>) => {
       const v = (sc.diffOptions as Record<string, unknown> | undefined)
@@ -671,8 +718,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-experimental-edit-suggestions");
       return v === "true" ? true : v === "false" ? false : undefined;
     },
-    toCookie: (v: boolean) =>
-      storage.setItem("plannotator-experimental-edit-suggestions", String(v)),
+    toCookie: (v: boolean) => {
+      storage.setItem("plannotator-experimental-edit-suggestions", String(v));
+    },
     serverKey: undefined,
     fromServer: undefined,
     toServer: undefined,
@@ -683,8 +731,9 @@ export const SETTINGS = {
       const value = storage.getItem("plannotator-semantic-diff-enabled");
       return value === "true" ? true : value === "false" ? false : undefined;
     },
-    toCookie: (value: boolean) =>
-      storage.setItem("plannotator-semantic-diff-enabled", String(value)),
+    toCookie: (value: boolean) => {
+      storage.setItem("plannotator-semantic-diff-enabled", String(value));
+    },
     serverKey: "reviewAnalysis",
     fromServer: (serverConfig: Record<string, unknown>) => {
       const value = (
@@ -700,8 +749,9 @@ export const SETTINGS = {
       const value = storage.getItem("plannotator-call-flow-enabled");
       return value === "true" ? true : value === "false" ? false : undefined;
     },
-    toCookie: (value: boolean) =>
-      storage.setItem("plannotator-call-flow-enabled", String(value)),
+    toCookie: (value: boolean) => {
+      storage.setItem("plannotator-call-flow-enabled", String(value));
+    },
     serverKey: "reviewAnalysis",
     fromServer: (serverConfig: Record<string, unknown>) => {
       const value = (
@@ -722,8 +772,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-auto-update");
       return v === "true" ? true : v === "false" ? false : undefined;
     },
-    toCookie: (v: boolean) =>
-      storage.setItem("plannotator-auto-update", String(v)),
+    toCookie: (v: boolean) => {
+      storage.setItem("plannotator-auto-update", String(v));
+    },
     serverKey: "autoUpdate",
     fromServer: (sc: Record<string, unknown>) =>
       typeof sc.autoUpdate === "boolean" ? sc.autoUpdate : undefined,
@@ -735,8 +786,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-conventional-comments");
       return v === "true" ? true : v === "false" ? false : undefined;
     },
-    toCookie: (v: boolean) =>
-      storage.setItem("plannotator-conventional-comments", String(v)),
+    toCookie: (v: boolean) => {
+      storage.setItem("plannotator-conventional-comments", String(v));
+    },
     serverKey: "conventionalComments",
     fromServer: (sc: Record<string, unknown>) => {
       const v = sc.conventionalComments;
@@ -750,18 +802,27 @@ export const SETTINGS = {
     defaultValue: null as string | null,
     fromCookie: () => storage.getItem("plannotator-cc-labels") || undefined,
     toCookie: (v: string | null) => {
-      if (v) storage.setItem("plannotator-cc-labels", v);
-      else storage.removeItem("plannotator-cc-labels");
+      if (v) {
+        storage.setItem("plannotator-cc-labels", v);
+      } else {
+        storage.removeItem("plannotator-cc-labels");
+      }
     },
     serverKey: "conventionalLabels",
     fromServer: (sc: Record<string, unknown>) => {
       const v = sc.conventionalLabels;
-      if (v === null) return null;
-      if (Array.isArray(v)) return JSON.stringify(v);
-      return undefined;
+      if (v === null) {
+        return null;
+      }
+      if (Array.isArray(v)) {
+        return JSON.stringify(v);
+      }
+      return;
     },
     toServer: (v: string | null) => {
-      if (v === null) return { conventionalLabels: null };
+      if (v === null) {
+        return { conventionalLabels: null };
+      }
       try {
         return { conventionalLabels: JSON.parse(v) };
       } catch {
@@ -786,8 +847,9 @@ export const SETTINGS = {
       const v = storage.getItem("plannotator-annotate-agent-terminal-side");
       return isAnnotateAgentTerminalSide(v) ? v : undefined;
     },
-    toCookie: (v: AnnotateAgentTerminalSide) =>
-      storage.setItem("plannotator-annotate-agent-terminal-side", v),
+    toCookie: (v: AnnotateAgentTerminalSide) => {
+      storage.setItem("plannotator-annotate-agent-terminal-side", v);
+    },
     serverKey: "agentTerminalSide",
     fromServer: (sc: Record<string, unknown>) =>
       isAnnotateAgentTerminalSide(sc.agentTerminalSide)
@@ -806,8 +868,11 @@ export const SETTINGS = {
       storage.getItem("plannotator-annotate-agent-terminal-default") ||
       undefined,
     toCookie: (v: string) => {
-      if (v) storage.setItem("plannotator-annotate-agent-terminal-default", v);
-      else storage.removeItem("plannotator-annotate-agent-terminal-default");
+      if (v) {
+        storage.setItem("plannotator-annotate-agent-terminal-default", v);
+      } else {
+        storage.removeItem("plannotator-annotate-agent-terminal-default");
+      }
     },
     serverKey: "agentTerminalDefaultAgent",
     fromServer: (sc: Record<string, unknown>) =>

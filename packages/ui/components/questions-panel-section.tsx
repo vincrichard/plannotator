@@ -1,10 +1,8 @@
 import React from "react";
 
 import { cn } from "../lib/utils";
-import {
-  questionProgress,
-  type QuestionPanelRow,
-} from "../utils/question-answers";
+import { questionProgress } from "../utils/question-answers";
+import type { QuestionPanelRow } from "../utils/question-answers";
 
 /**
  * The annotations panel's Questions section (the approved Card mock): a
@@ -152,7 +150,9 @@ export const QuestionsPanelSection: React.FC<QuestionsPanelSectionProps> = ({
               type="button"
               data-question-row={row.key}
               data-question-row-status={row.status}
-              onClick={() => onSelect!(row)}
+              onClick={() => {
+                onSelect(row);
+              }}
               className={cn(
                 rowClass,
                 "hover:bg-muted focus-visible:outline-ring cursor-pointer transition-colors focus-visible:outline-2"
@@ -171,7 +171,9 @@ export const QuestionsPanelSection: React.FC<QuestionsPanelSectionProps> = ({
               {row.orphaned && onRemoveOrphan && (
                 <button
                   type="button"
-                  onClick={() => onRemoveOrphan(row)}
+                  onClick={() => {
+                    onRemoveOrphan(row);
+                  }}
                   className="text-muted-foreground hover:text-destructive col-start-2 col-end-4 justify-self-start text-[11px] underline-offset-2 hover:underline"
                 >
                   Remove answer

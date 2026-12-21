@@ -18,9 +18,8 @@ import {
   jjCommitRevset,
   jjCompareTargetRevset,
   splitCommitFormatFields,
-  type GitContext,
-  type ReviewGitRuntime,
 } from "./review-core";
+import type { GitContext, ReviewGitRuntime } from "./review-core";
 
 // --- Commit history rail ------------------------------------------------------
 //
@@ -89,7 +88,9 @@ export async function getCommitDiffInfo(
   sha: string,
   cwd?: string
 ): Promise<CommitDiffInfo | null> {
-  if (!BARE_HEX_SHA_RE.test(sha)) return null;
+  if (!BARE_HEX_SHA_RE.test(sha)) {
+    return null;
+  }
   // Body (%b) is multiline, so it must be the LAST field — the rejoin target
   // of the shared splitter. A literal US byte in the subject would shift the
   // split (same accepted pathological edge as the list parsers).
@@ -107,9 +108,13 @@ export async function getCommitDiffInfo(
     ],
     { cwd }
   );
-  if (result.exitCode !== 0) return null;
+  if (result.exitCode !== 0) {
+    return null;
+  }
   const fields = splitCommitFormatFields(result.stdout, 6, 0);
-  if (!fields) return null;
+  if (!fields) {
+    return null;
+  }
   const [fullSha, shortSha, author, authorEmail, ct, subject, body] = fields;
   return {
     sha: fullSha,
@@ -144,7 +149,9 @@ export async function listCommitHistory(
   );
   const before = options?.before;
   // `before` flows into a git argv position — same bare-hex rule as commit:<sha>.
-  if (before !== undefined && !BARE_HEX_SHA_RE.test(before)) return null;
+  if (before !== undefined && !BARE_HEX_SHA_RE.test(before)) {
+    return null;
+  }
   const emptyPage: CommitHistoryPage = {
     commits: [],
     hasMore: false,
@@ -169,7 +176,9 @@ export async function listCommitHistory(
       before,
       "HEAD",
     ]);
-    if (onBranch.exitCode !== 0) return emptyPage;
+    if (onBranch.exitCode !== 0) {
+      return emptyPage;
+    }
   }
 
   // Continue the first-parent walk from `before`'s first parent. +1 over the
@@ -190,18 +199,24 @@ export async function listCommitHistory(
     // (no HEAD) is also an empty page, not an error — every other review
     // surface degrades gracefully on a commit-less repo. Anything else
     // (not a repo at all) stays null → the endpoint reports a real error.
-    if (before) return emptyPage;
+    if (before) {
+      return emptyPage;
+    }
     const headResolves =
       (await runReadOnlyGit(["rev-parse", "--verify", "--quiet", "HEAD"]))
         .exitCode === 0;
     return headResolves ? null : emptyPage;
   }
 
-  const parsed: Array<Omit<CommitListEntry, "isHead" | "isPastBase">> = [];
+  const parsed: Omit<CommitListEntry, "isHead" | "isPastBase">[] = [];
   for (const line of log.stdout.split("\n")) {
-    if (!line) continue;
+    if (!line) {
+      continue;
+    }
     const fields = splitCommitFormatFields(line, 2, 3);
-    if (!fields) continue;
+    if (!fields) {
+      continue;
+    }
     const [sha, shortSha, subject, ct, author, authorEmail] = fields;
     parsed.push({
       sha,
@@ -260,16 +275,15 @@ export async function listCommitHistory(
 
 const JJ_FIELD_JOIN = ' ++ "\\t" ++ ';
 
-const JJ_COMMIT_ROW_TEMPLATE =
-  [
-    "commit_id",
-    "change_id.short(8)",
-    "json(description.first_line())",
-    'committer.timestamp().format("%s")',
-    "json(author.name())",
-    "json(stringify(author.email()))",
-    'if(current_working_copy, "1", "0") ++ if(empty, "1", "0") ++ if(description, "1", "0") ++ if(parents.len() > 1, "1", "0")',
-  ].join(JJ_FIELD_JOIN) + ' ++ "\\n"';
+const JJ_COMMIT_ROW_TEMPLATE = `${[
+  "commit_id",
+  "change_id.short(8)",
+  "json(description.first_line())",
+  'committer.timestamp().format("%s")',
+  "json(author.name())",
+  "json(stringify(author.email()))",
+  'if(current_working_copy, "1", "0") ++ if(empty, "1", "0") ++ if(description, "1", "0") ++ if(parents.len() > 1, "1", "0")',
+].join(JJ_FIELD_JOIN)} ++ "\\n"`;
 
 const JJ_COMMIT_ID_TEMPLATE = 'commit_id ++ "\\n"';
 
@@ -293,9 +307,13 @@ interface JjRailRow {
 function parseJjRailRows(stdout: string): JjRailRow[] {
   const rows: JjRailRow[] = [];
   for (const line of stdout.split("\n")) {
-    if (!line) continue;
+    if (!line) {
+      continue;
+    }
     const fields = line.split("\t");
-    if (fields.length < 7) continue;
+    if (fields.length < 7) {
+      continue;
+    }
     const [
       sha,
       shortSha,
@@ -305,8 +323,10 @@ function parseJjRailRows(stdout: string): JjRailRow[] {
       emailField,
       flags,
     ] = fields;
-    if (!BARE_HEX_SHA_RE.test(sha)) continue;
-    const isHead = flags[0] === "1";
+    if (!BARE_HEX_SHA_RE.test(sha)) {
+      continue;
+    }
+    const isHead = flags.startsWith("1");
     // Blank = the usual fresh `jj new`: no changes, no description, ONE
     // parent. A merge working copy (`jj new A B`) is "empty" against the
     // auto-merge of its parents yet has a real first-parent diff, so it stays.
@@ -382,7 +402,9 @@ export async function listJjCommitHistory(
   const before = options?.before;
   // `before` becomes part of a revset: same bare-hex rule as jj-commit:<id>,
   // and always wrapped in commit_id() so a hex-named bookmark cannot shadow it.
-  if (before !== undefined && !BARE_HEX_SHA_RE.test(before)) return null;
+  if (before !== undefined && !BARE_HEX_SHA_RE.test(before)) {
+    return null;
+  }
   const label = options?.baseLabel ?? base;
   const emptyPage: CommitHistoryPage = {
     commits: [],
@@ -414,7 +436,9 @@ export async function listJjCommitHistory(
       JJ_COMMIT_ID_TEMPLATE,
       1
     );
-    if (onRail.exitCode !== 0 || !onRail.stdout.trim()) return emptyPage;
+    if (onRail.exitCode !== 0 || !onRail.stdout.trim()) {
+      return emptyPage;
+    }
   }
 
   const start = before ? `first_parent(${jjCommitRevset(before)})` : "@";
@@ -473,7 +497,9 @@ export async function getJjCommitDiffInfo(
   commitId: string,
   cwd?: string
 ): Promise<CommitDiffInfo | null> {
-  if (!BARE_HEX_SHA_RE.test(commitId)) return null;
+  if (!BARE_HEX_SHA_RE.test(commitId)) {
+    return null;
+  }
   const template = [
     "commit_id",
     "change_id.short(8)",
@@ -486,9 +512,13 @@ export async function getJjCommitDiffInfo(
     ["log", "--no-graph", "-r", jjCommitRevset(commitId), "-T", template],
     { cwd }
   );
-  if (result.exitCode !== 0) return null;
+  if (result.exitCode !== 0) {
+    return null;
+  }
   const fields = result.stdout.trim().split("\t");
-  if (fields.length < 6 || !BARE_HEX_SHA_RE.test(fields[0])) return null;
+  if (fields.length < 6 || !BARE_HEX_SHA_RE.test(fields[0])) {
+    return null;
+  }
   const [sha, shortSha, authorField, emailField, seconds, descriptionField] =
     fields;
   const description = parseJjJsonString(descriptionField);

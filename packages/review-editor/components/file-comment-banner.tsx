@@ -22,7 +22,9 @@ interface FileCommentBannerProps {
 function firstLine(text: string): string {
   for (const line of text.split("\n")) {
     const trimmed = line.trim();
-    if (trimmed) return trimmed.replace(/^#+\s*/, "").replace(/[*_`>]/g, "");
+    if (trimmed) {
+      return trimmed.replace(/^#+\s*/, "").replaceAll(/[*_`>]/g, "");
+    }
   }
   return text.trim();
 }
@@ -56,14 +58,19 @@ export const FileCommentCard: React.FC<{
   // Layout effect (before paint) so the re-measure lands without a one-frame
   // overlap when the card grows/shrinks.
   useLayoutEffect(() => {
-    if (mounted.current) onHeightChange?.();
-    else mounted.current = true;
+    if (mounted.current) {
+      onHeightChange?.();
+    } else {
+      mounted.current = true;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collapsed, isEditing]);
 
   const saveEdit = () => {
     const trimmed = draft.trim();
-    if (trimmed && trimmed !== comment.text) onEdit(comment.id, trimmed);
+    if (trimmed && trimmed !== comment.text) {
+      onEdit(comment.id, trimmed);
+    }
     setIsEditing(false);
   };
 
@@ -71,7 +78,9 @@ export const FileCommentCard: React.FC<{
     <div
       className={`review-comment group${isSelected ? " is-selected" : ""}`}
       data-annotation-id={comment.id}
-      onClick={() => onSelect(comment.id)}
+      onClick={() => {
+        onSelect(comment.id);
+      }}
     >
       <CommentMeta
         leading={
@@ -123,11 +132,18 @@ export const FileCommentCard: React.FC<{
       )}
 
       {isEditing ? (
-        <div className="mt-1" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="mt-1"
+          onClick={(e) => {
+            e.stopPropagation();
+          }}
+        >
           <textarea
             autoFocus
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
                 e.preventDefault();
@@ -143,7 +159,9 @@ export const FileCommentCard: React.FC<{
           <div className="mt-1 flex items-center justify-end gap-2">
             <button
               className="text-muted-foreground hover:text-foreground hover:bg-muted rounded px-2 py-1 text-xs"
-              onClick={() => setIsEditing(false)}
+              onClick={() => {
+                setIsEditing(false);
+              }}
             >
               Cancel
             </button>
@@ -174,7 +192,9 @@ export const FileCommentCard: React.FC<{
             setCollapsed(false);
           }}
           copyText={comment.text ? commentCopyText(comment) : undefined}
-          onDelete={() => onDelete(comment.id)}
+          onDelete={() => {
+            onDelete(comment.id);
+          }}
         />
       )}
     </div>
@@ -195,7 +215,9 @@ export const FileCommentBanner: React.FC<FileCommentBannerProps> = ({
   onDelete,
   onHeightChange,
 }) => {
-  if (comments.length === 0) return null;
+  if (comments.length === 0) {
+    return null;
+  }
   return (
     <div className="file-comment-banner flex flex-col px-4 pt-1 pb-1">
       {comments.map((comment) => (

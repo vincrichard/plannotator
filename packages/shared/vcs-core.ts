@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import {
-  type ReviewGitButlerRuntime,
   detectGitButlerWorkspace,
   getGitButlerContext,
   getGitButlerDiffFingerprint,
@@ -13,8 +12,8 @@ import {
   parseGitButlerDiffType,
   runGitButlerDiff,
 } from "./gitbutler-core";
+import type { ReviewGitButlerRuntime } from "./gitbutler-core";
 import {
-  type ReviewJjRuntime,
   detectJjWorkspace,
   getJjContext,
   getJjSnapshotRevsets,
@@ -25,14 +24,8 @@ import {
   resolveJjSnapshotEndpoint,
   runJjDiff,
 } from "./jj-core";
+import type { ReviewJjRuntime } from "./jj-core";
 import {
-  type DiffResult,
-  type DiffSide,
-  type DiffType,
-  type FileBytesRead,
-  type GitContext,
-  type GitDiffOptions,
-  type ReviewGitRuntime,
   detectRemoteDefaultBranch,
   getFileBytesForDiff as getGitFileBytesForDiff,
   getCurrentUpstreamBranch,
@@ -45,6 +38,15 @@ import {
   gitResetFile,
   parseWorktreeDiffType,
   runGitDiff,
+} from "./review-core";
+import type {
+  DiffResult,
+  DiffSide,
+  DiffType,
+  FileBytesRead,
+  GitContext,
+  GitDiffOptions,
+  ReviewGitRuntime,
 } from "./review-core";
 import {
   captureReviewTurn,
@@ -245,14 +247,16 @@ const JJ_DIFF_TYPES = new Set([
 ]);
 
 function selectNearestProvider(
-  candidates: Array<{
+  candidates: {
     provider: VcsProvider;
     root: string | null;
     order: number;
-  }>,
+  }[],
   cwd?: string
 ): VcsProvider | null {
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0) {
+    return null;
+  }
 
   const effectiveCwd = resolve(cwd ?? process.cwd());
   const ranked = candidates
@@ -264,8 +268,12 @@ function selectNearestProvider(
         : false,
     }))
     .sort((a, b) => {
-      if (a.containsCwd !== b.containsCwd) return a.containsCwd ? -1 : 1;
-      if (a.rootDepth !== b.rootDepth) return b.rootDepth - a.rootDepth;
+      if (a.containsCwd !== b.containsCwd) {
+        return a.containsCwd ? -1 : 1;
+      }
+      if (a.rootDepth !== b.rootDepth) {
+        return b.rootDepth - a.rootDepth;
+      }
       return a.order - b.order;
     });
 
@@ -580,14 +588,12 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
 
   async function collectDetectedProviders(
     cwd?: string
-  ): Promise<
-    Array<{ provider: VcsProvider; root: string | null; order: number }>
-  > {
-    const candidates: Array<{
+  ): Promise<{ provider: VcsProvider; root: string | null; order: number }[]> {
+    const candidates: {
       provider: VcsProvider;
       root: string | null;
       order: number;
-    }> = [];
+    }[] = [];
     for (let index = 0; index < providerList.length; index++) {
       const provider = providerList[index];
       let root: string | null = null;
@@ -653,14 +659,18 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
 
   function formatVcsName(id: Exclude<VcsSelection, "auto">): string {
     switch (id) {
-      case "git":
+      case "git": {
         return "Git";
-      case "gitbutler":
+      }
+      case "gitbutler": {
         return "GitButler";
-      case "jj":
+      }
+      case "jj": {
         return "JJ";
-      case "p4":
+      }
+      case "p4": {
         return "P4";
+      }
     }
   }
 
@@ -669,7 +679,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
     cwd?: string
   ): Promise<VcsProvider> {
     if (!vcsType || vcsType === "auto") {
-      return detectVcs(cwd);
+      return await detectVcs(cwd);
     }
 
     const provider = getProviderById(vcsType);
@@ -687,7 +697,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
     diffType: string,
     cwd?: string
   ): Promise<VcsProvider> {
-    return getProviderForDiffType(diffType) ?? detectVcs(cwd);
+    return await (getProviderForDiffType(diffType) ?? detectVcs(cwd));
   }
 
   async function getContextWithProvider(
@@ -748,7 +758,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       vcsType?: VcsSelection
     ): Promise<string | null> {
       const provider = await getProviderForSelection(vcsType, cwd);
-      return provider.detectRemoteDefaultCompareTarget?.(cwd) ?? null;
+      return await (provider.detectRemoteDefaultCompareTarget?.(cwd) ?? null);
     },
 
     async prepareLocalReviewDiff(
@@ -788,8 +798,8 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
         requestedDiffType,
         options.requestedBase !== undefined
       );
-      const fallback = resolution.fallback;
-      const diffType = resolution.diffType;
+      const { fallback } = resolution;
+      const { diffType } = resolution;
       const base = resolveInitialBase(
         gitContext,
         diffType,
@@ -837,7 +847,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       options?: GitDiffOptions
     ): Promise<DiffResult> {
       const provider = await getProviderForOperation(diffType, cwd);
-      return provider.runDiff(diffType, defaultBranch, cwd, options);
+      return await provider.runDiff(diffType, defaultBranch, cwd, options);
     },
 
     async getVcsFileContentsForDiff(
@@ -848,7 +858,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       cwd?: string
     ): Promise<{ oldContent: string | null; newContent: string | null }> {
       const provider = await getProviderForOperation(diffType, cwd);
-      return provider.getFileContents(
+      return await provider.getFileContents(
         diffType,
         defaultBranch,
         filePath,
@@ -867,8 +877,10 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       cwd?: string
     ): Promise<FileBytesRead> {
       const provider = await getProviderForOperation(diffType, cwd);
-      if (!provider.getFileBytes) return { kind: "unavailable" };
-      return provider.getFileBytes(
+      if (!provider.getFileBytes) {
+        return { kind: "unavailable" };
+      }
+      return await provider.getFileBytes(
         diffType,
         defaultBranch,
         filePath,
@@ -887,7 +899,9 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
     ): Promise<string | null> {
       try {
         const provider = await getProviderForOperation(diffType, cwd);
-        if (!provider.getDiffFingerprint) return null;
+        if (!provider.getDiffFingerprint) {
+          return null;
+        }
         return await provider.getDiffFingerprint(
           diffType,
           defaultBranch,
@@ -921,7 +935,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       ) {
         throw new Error(`Staging not available for ${provider.id}`);
       }
-      return provider.stageFile(filePath, cwd);
+      await provider.stageFile(filePath, cwd);
     },
 
     async unstageFile(
@@ -936,7 +950,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       ) {
         throw new Error(`Unstaging not available for ${provider.id}`);
       }
-      return provider.unstageFile(filePath, cwd);
+      await provider.unstageFile(filePath, cwd);
     },
 
     resolveVcsCwd(diffType: string, fallbackCwd?: string): string | undefined {
@@ -965,7 +979,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
           `Snapshot materialization does not support the ${options.diffType} ${formatVcsName(vcsType)} review mode.`
         );
       }
-      return provider.materializeSnapshot(options);
+      return await provider.materializeSnapshot(options);
     },
   };
 }
@@ -1027,7 +1041,7 @@ async function git(
         result.stderr.trim() ||
         result.stdout.trim() ||
         `git ${args[0]} failed`
-      ).slice(0, 2_000)
+      ).slice(0, 2000)
     );
   }
   return result.stdout.trim();
@@ -1038,7 +1052,7 @@ async function resolveCommit(
   cwd: string,
   ref: string
 ): Promise<string> {
-  return git(runtime, cwd, [
+  return await git(runtime, cwd, [
     "rev-parse",
     "--verify",
     "--end-of-options",
@@ -1067,7 +1081,7 @@ async function commitIndex(
   message: string
 ): Promise<string> {
   const tree = await git(runtime, cwd, ["write-tree"]);
-  return git(runtime, cwd, [
+  return await git(runtime, cwd, [
     "-c",
     "user.name=Plannotator",
     "-c",
@@ -1085,7 +1099,9 @@ async function applyPatchToIndex(
   cwd: string,
   patch: string
 ): Promise<void> {
-  if (!patch.trim()) return;
+  if (!patch.trim()) {
+    return;
+  }
   const normalizedPatch = patch.endsWith("\n") ? patch : `${patch}\n`;
   await git(
     runtime,
@@ -1113,7 +1129,9 @@ async function createSyntheticSnapshot(
     join(tmpdir(), "plannotator-review-snapshot-")
   );
   const snapshotCwd = join(tempRoot, "repo");
-  const cleanup = () => removeDirectoryBestEffort(tempRoot);
+  const cleanup = () => {
+    removeDirectoryBestEffort(tempRoot);
+  };
   try {
     await git(runtime, sourceCwd, [
       "clone",
@@ -1248,7 +1266,7 @@ async function materializeGitSnapshot(
       options.base,
       "HEAD",
     ]);
-    return createSyntheticSnapshot(runtime, cwd, mergeBase, [patch]);
+    return await createSyntheticSnapshot(runtime, cwd, mergeBase, [patch]);
   }
   if (diffType === "local-vs-remote") {
     const upstream = await getCurrentUpstreamBranch(runtime, cwd);
@@ -1258,11 +1276,11 @@ async function materializeGitSnapshot(
       );
     }
     const from = await resolveCommit(runtime, cwd, upstream);
-    return createSyntheticSnapshot(runtime, cwd, from, [patch]);
+    return await createSyntheticSnapshot(runtime, cwd, from, [patch]);
   }
   const head = await resolveCommit(runtime, cwd, "HEAD");
   if (diffType === "uncommitted" || diffType === "staged") {
-    return createSyntheticSnapshot(runtime, cwd, head, [patch]);
+    return await createSyntheticSnapshot(runtime, cwd, head, [patch]);
   }
   const stagedPatch = await git(runtime, cwd, [
     "diff",
@@ -1271,7 +1289,10 @@ async function materializeGitSnapshot(
     "--full-index",
     "--no-ext-diff",
   ]);
-  return createSyntheticSnapshot(runtime, cwd, head, [stagedPatch, patch]);
+  return await createSyntheticSnapshot(runtime, cwd, head, [
+    stagedPatch,
+    patch,
+  ]);
 }
 
 /**
@@ -1289,11 +1310,14 @@ async function jjSnapshotPatch(
   to: string,
   filesets: readonly string[]
 ): Promise<string> {
-  if (options.signal?.aborted)
+  if (options.signal?.aborted) {
     throw new Error(
       "Snapshot materialization was superseded by a newer review snapshot."
     );
-  if (filesets.length === 0) return "";
+  }
+  if (filesets.length === 0) {
+    return "";
+  }
 
   const result = await runtime.runJj(
     [
@@ -1315,7 +1339,7 @@ async function jjSnapshotPatch(
 
   if (
     result.truncated ||
-    Buffer.byteLength(result.stdout, "utf8") > MAX_JJ_SNAPSHOT_PATCH_BYTES
+    Buffer.byteLength(result.stdout, "utf-8") > MAX_JJ_SNAPSHOT_PATCH_BYTES
   ) {
     throw new Error(
       "Jujutsu snapshot exceeded the 64 MB materialization limit."
@@ -1323,7 +1347,7 @@ async function jjSnapshotPatch(
   }
   if (result.exitCode !== 0) {
     throw new Error(
-      (result.stderr.trim() || "Jujutsu diff failed.").slice(0, 2_000)
+      (result.stderr.trim() || "Jujutsu diff failed.").slice(0, 2000)
     );
   }
   return result.stdout
@@ -1338,10 +1362,11 @@ async function materializeJjSnapshot(
   options: VcsSnapshotOptions
 ): Promise<VcsSnapshot> {
   const endpoints = getJjSnapshotRevsets(options.diffType, options.base);
-  if (!endpoints)
+  if (!endpoints) {
     throw new Error(
       `Snapshot materialization does not support the ${options.diffType} Jujutsu review mode.`
     );
+  }
 
   // Parent hops resolve against the repo before any diff runs, so a merge
   // revision cannot hand `jj diff` an ambiguous `--to`.
@@ -1367,7 +1392,9 @@ async function materializeJjSnapshot(
     join(tmpdir(), "plannotator-review-jj-snapshot-")
   );
   const snapshotCwd = join(tempRoot, "repo");
-  const cleanup = () => removeDirectoryBestEffort(tempRoot);
+  const cleanup = () => {
+    removeDirectoryBestEffort(tempRoot);
+  };
   try {
     await git(gitRuntime, tempRoot, ["init", "--quiet", "--", snapshotCwd]);
     const emptyCommit = await commitIndex(
@@ -1416,7 +1443,9 @@ async function materializeJjSnapshot(
         "Plannotator review Jujutsu snapshot"
       );
     } catch (error) {
-      if (options.signal?.aborted) throw error;
+      if (options.signal?.aborted) {
+        throw error;
+      }
       const wholePatch = await jjSnapshotPatch(
         jjRuntime,
         options,

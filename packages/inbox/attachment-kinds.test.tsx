@@ -13,7 +13,8 @@ import type {
   InboxAttachmentState,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import {
   attachmentFeedback,
@@ -44,7 +45,7 @@ afterEach(() => {
 
 async function render(node: React.ReactNode) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(node);
@@ -121,8 +122,12 @@ test.skipIf(!hasDom)(
     expect(tile.querySelector(".ib-thumb img")!.getAttribute("src")).toBe(
       route
     );
-    await act(async () => inline.click());
-    await act(async () => tile.click());
+    await act(async () => {
+      inline.click();
+    });
+    await act(async () => {
+      tile.click();
+    });
     expect(opened).toEqual([shot.id, shot.id]);
   }
 );
@@ -152,7 +157,9 @@ test.skipIf(!hasDom)(
     }
     expect(host!.querySelector("[data-image-gallery]")).toBeNull();
     // A changed or missing current file downloads the version that was sent.
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     host!.remove();
     await render(
       <AttachmentTiles
@@ -262,8 +269,9 @@ test.skipIf(!hasDom)(
         let i = 0;
         i < 100 && !host!.querySelector("[data-download-card]");
         i++
-      )
+      ) {
         await new Promise((resolve) => setTimeout(resolve, 10));
+      }
     });
     const card = host!.querySelector("[data-download-card]")!;
     expect(card).not.toBeNull();
@@ -320,13 +328,17 @@ test.skipIf(!hasDom)(
         .querySelector("[data-attachment-pane]")!
         .classList.contains("ib-nopanel")
     ).toBe(true);
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     host!.remove();
 
     await renderPane(spec, { phone: true });
     expect(host!.querySelector("[data-download-card]")).not.toBeNull();
     expect(host!.querySelector("[data-annotations-sheet]")).toBeNull();
-    act(() => root!.unmount());
+    act(() => {
+      root!.unmount();
+    });
     host!.remove();
 
     // Another file's comment: the panel lists it, so a phone keeps the button to open it.
@@ -353,15 +365,21 @@ test.skipIf(!hasDom)(
     const panel = host!.querySelector(".ib-apanel")!;
     expect(button.getAttribute("aria-controls")).toBe(panel.id);
     // The sheet's close, and Escape inside it, close it and give focus back to the button.
-    await act(async () => button.click());
+    await act(async () => {
+      button.click();
+    });
     expect(button.getAttribute("aria-expanded")).toBe("true");
     const close = panel.querySelector<HTMLButtonElement>(
       'button[aria-label="Close the comments"]'
     )!;
-    await act(async () => close.click());
+    await act(async () => {
+      close.click();
+    });
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(button);
-    await act(async () => button.click());
+    await act(async () => {
+      button.click();
+    });
     await act(async () => {
       close.dispatchEvent(
         new KeyboardEvent("keydown", {

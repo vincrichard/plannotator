@@ -68,19 +68,29 @@ function createDefaultTransport<
       es.onerror = () => {
         onError();
       };
-      return () => es.close();
+      return () => {
+        es.close();
+      };
     },
     async getSnapshot(since) {
       const url = since >= 0 ? `${SNAPSHOT_URL}?since=${since}` : SNAPSHOT_URL;
       const res = await fetch(url);
-      if (res.status === 304) return null; // No changes
-      if (!res.ok) return null;
+      if (res.status === 304) {
+        return null;
+      } // No changes
+      if (!res.ok) {
+        return null;
+      }
       const data = await res.json();
       // Skip (don't apply) on a malformed 200 — preserves existing annotations
       // and the version cursor instead of clearing them, matching the
       // pre-seam fetchSnapshot which only updated on well-formed payloads.
-      if (!Array.isArray(data.annotations) || typeof data.version !== "number")
+      if (
+        !Array.isArray(data.annotations) ||
+        typeof data.version !== "number"
+      ) {
         return null;
+      }
       return { annotations: data.annotations, version: data.version };
     },
     async add(items) {
@@ -170,7 +180,9 @@ export function useExternalAnnotations<
   );
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
     let cancelled = false;
     versionRef.current = -1;
 
@@ -187,29 +199,34 @@ export function useExternalAnnotations<
     // --- Reducer (applies snapshot|add|remove|clear|update), verbatim ---
     function applyEvent(parsed: ExternalAnnotationEvent<T>) {
       switch (parsed.type) {
-        case "snapshot":
+        case "snapshot": {
           receivedSnapshotRef.current = true;
           setAnnotations(parsed.annotations);
           break;
-        case "add":
+        }
+        case "add": {
           setAnnotations((prev) => [...prev, ...parsed.annotations]);
           break;
-        case "remove":
+        }
+        case "remove": {
           setAnnotations((prev) =>
             prev.filter((a) => !parsed.ids.includes(a.id))
           );
           break;
-        case "clear":
+        }
+        case "clear": {
           setAnnotations((prev) =>
             parsed.source ? prev.filter((a) => a.source !== parsed.source) : []
           );
           break;
-        case "update":
+        }
+        case "update": {
           setAnnotations((prev) =>
-            prev.map((a) => (a.id === parsed.id ? (parsed.annotation as T) : a))
+            prev.map((a) => (a.id === parsed.id ? parsed.annotation : a))
           );
           break;
-        case "session-closed":
+        }
+        case "session-closed": {
           onSessionClosedRef.current?.({
             unsentAnnotations:
               typeof parsed.unsentAnnotations === "number"
@@ -218,6 +235,7 @@ export function useExternalAnnotations<
             by: parsed.by === "session" ? "session" : "agent",
           });
           break;
+        }
       }
     }
 
@@ -228,7 +246,9 @@ export function useExternalAnnotations<
     let unsubscribe: (() => void) | undefined;
     unsubscribe = transport.subscribe(
       (parsed) => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         applyEvent(parsed);
       },
       () => {
@@ -244,13 +264,17 @@ export function useExternalAnnotations<
 
     // --- Polling fallback ---
     function startPolling() {
-      if (cancelled) return;
+      if (cancelled) {
+        return;
+      }
 
       // Initial fetch
       fetchSnapshot();
 
       pollTimerRef.current = setInterval(() => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         fetchSnapshot();
       }, POLL_INTERVAL_MS);
     }
@@ -258,7 +282,9 @@ export function useExternalAnnotations<
     async function fetchSnapshot() {
       try {
         const snap = await transport.getSnapshot(versionRef.current);
-        if (cancelled || snap === null) return; // No changes (304) or unavailable
+        if (cancelled || snap === null) {
+          return;
+        } // No changes (304) or unavailable
         setAnnotations(snap.annotations);
         versionRef.current = snap.version;
       } catch {

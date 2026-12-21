@@ -6,7 +6,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { useReferencePanel } from "./use-reference-panel";
 
@@ -14,7 +15,11 @@ const originalFetch = globalThis.fetch;
 let root: Root | null = null;
 
 afterEach(async () => {
-  if (root) await act(async () => root!.unmount());
+  if (root) {
+    await act(async () => {
+      root!.unmount();
+    });
+  }
   root = null;
   globalThis.fetch = originalFetch;
 });
@@ -49,16 +54,18 @@ async function openReferences(hasReferenceSource: boolean): Promise<string[]> {
     return null;
   }
   root = createRoot(document.createElement("div"));
-  await act(async () => root!.render(<Harness />));
-  await act(async () =>
+  await act(async () => {
+    root!.render(<Harness />);
+  });
+  await act(async () => {
     panel.handleCodeNavRequest({
       symbol: "charge",
       filePath: "a.ts",
       line: 1,
       charStart: 0,
       side: "new",
-    })
-  );
+    });
+  });
   return events;
 }
 

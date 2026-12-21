@@ -82,7 +82,9 @@ function ChecksDisclosure({ context }: { context: PRContext }) {
       <button
         data-pn-touch-target
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          setOpen((o) => !o);
+        }}
         aria-expanded={open}
         className="flex w-full items-center gap-2 text-left transition-opacity hover:opacity-80"
       >
@@ -125,7 +127,9 @@ export const ReviewPROverviewPanel: React.FC<IDockviewPanelProps> = () => {
   );
 
   useEffect(() => {
-    if (!prContext && !prContextError && !isPRContextLoading) fetchPRContext();
+    if (!prContext && !prContextError && !isPRContextLoading) {
+      fetchPRContext();
+    }
   }, [prContext, prContextError, isPRContextLoading, fetchPRContext]);
 
   if (!prMetadata) {
@@ -159,7 +163,9 @@ export const ReviewPROverviewPanel: React.FC<IDockviewPanelProps> = () => {
     );
   }
 
-  if (!prContext) return null;
+  if (!prContext) {
+    return null;
+  }
 
   const discussionCount = getPRDiscussionCount(prContext);
   const summaryRegion = (
@@ -235,7 +241,9 @@ export const ReviewPROverviewPanel: React.FC<IDockviewPanelProps> = () => {
               <button
                 data-pn-touch-target
                 type="button"
-                onClick={() => setCompactSection("summary")}
+                onClick={() => {
+                  setCompactSection("summary");
+                }}
                 aria-pressed={compactSection === "summary"}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${compactSection === "summary" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"}`}
               >
@@ -244,7 +252,9 @@ export const ReviewPROverviewPanel: React.FC<IDockviewPanelProps> = () => {
               <button
                 data-pn-touch-target
                 type="button"
-                onClick={() => setCompactSection("comments")}
+                onClick={() => {
+                  setCompactSection("comments");
+                }}
                 aria-pressed={compactSection === "comments"}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${compactSection === "comments" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"}`}
               >

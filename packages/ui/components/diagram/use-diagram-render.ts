@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 
-import {
-  renderDiagram,
-  type DiagramKind,
-  type DiagramRenderError,
-  type DiagramRenderResult,
-  type DiagramTheme,
+import { renderDiagram } from "../../utils/diagram-render";
+import type {
+  DiagramKind,
+  DiagramRenderError,
+  DiagramRenderResult,
+  DiagramTheme,
 } from "../../utils/diagram-render";
 
 function isRenderError(
@@ -61,7 +61,7 @@ export function useDiagramRender(
   useEffect(() => {
     let cancelled = false;
     renderCounter += 1;
-    const renderId = `diagram-${documentId.replace(/[^\w-]/gu, "")}-${renderCounter}`;
+    const renderId = `diagram-${documentId.replaceAll(/[^\w-]/gu, "")}-${renderCounter}`;
     // A new attempt after a failed engine load (a Retry) shows the pending
     // state again rather than the stale error; a parse error stays on
     // screen until the new result lands, so a typing burst does not blink.
@@ -73,7 +73,9 @@ export function useDiagramRender(
     });
     void renderDiagram(kind, renderId, source, theme).then(
       (result: DiagramRenderResult) => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         if (isRenderError(result)) {
           const error = {
             message: result.message,
@@ -83,7 +85,7 @@ export function useDiagramRender(
           setState((current) => ({ ...current, error, pending: false }));
           return;
         }
-        const svgNode = result.svgNode;
+        const { svgNode } = result;
         setState((current) => ({
           svgNode,
           renderId,

@@ -12,7 +12,8 @@
  * from "seeded default".
  */
 
-import { isSessionBridgeProvider, type AIProviderOption } from "./ai-provider";
+import { isSessionBridgeProvider } from "./ai-provider";
+import type { AIProviderOption } from "./ai-provider";
 import { storage } from "./storage";
 import { needsTerminalToolsAnnouncement } from "./terminal-tools-announcement";
 
@@ -58,10 +59,12 @@ function askSessionAgentForHost(
  * older CLI): the announcement only describes what the reader can use here.
  */
 export function connectedAskSessionAgent(
-  providers: ReadonlyArray<Pick<AIProviderOption, "name" | "sessionBridge">>
+  providers: readonly Pick<AIProviderOption, "name" | "sessionBridge">[]
 ): AskSessionAgent | null {
   const bridge = providers.find(isSessionBridgeProvider)?.sessionBridge;
-  if (!bridge || bridge.status === "gone") return null;
+  if (!bridge || bridge.status === "gone") {
+    return null;
+  }
   return askSessionAgentForHost(bridge.host);
 }
 

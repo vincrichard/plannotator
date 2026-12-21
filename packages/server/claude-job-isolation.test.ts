@@ -20,21 +20,20 @@ import type { DiffType } from "./vcs";
 // #1627: every Claude Code agent job (review, Code Tour, Guided Review) must
 // load no user MCP servers, and must be able to run with Claude Code's sandbox
 // off where it cannot start — without ever widening its read-only posture.
-const builders: Array<[string, (opts?: ClaudeJobCommandOptions) => string[]]> =
+const builders: [string, (opts?: ClaudeJobCommandOptions) => string[]][] = [
   [
-    [
-      "buildClaudeCommand",
-      (opts) => buildClaudeCommand("p", "opus", undefined, opts).command,
-    ],
-    [
-      "buildTourClaudeCommand",
-      (opts) => buildTourClaudeCommand("p", "sonnet", undefined, opts).command,
-    ],
-    [
-      "buildGuideClaudeCommand",
-      (opts) => buildGuideClaudeCommand("p", "sonnet", undefined, opts).command,
-    ],
-  ];
+    "buildClaudeCommand",
+    (opts) => buildClaudeCommand("p", "opus", undefined, opts).command,
+  ],
+  [
+    "buildTourClaudeCommand",
+    (opts) => buildTourClaudeCommand("p", "sonnet", undefined, opts).command,
+  ],
+  [
+    "buildGuideClaudeCommand",
+    (opts) => buildGuideClaudeCommand("p", "sonnet", undefined, opts).command,
+  ],
+];
 
 function valueOf(command: string[], flag: string): string | undefined {
   const i = command.indexOf(flag);
@@ -112,11 +111,11 @@ const toolResult = (id: string, content: string, isError: boolean) =>
 const DENIED =
   "Permission to use Bash has been denied because Claude Code is running in don't ask mode.";
 const result = (
-  denials: Array<{
+  denials: {
     tool_name: string;
     tool_use_id: string;
     tool_input?: unknown;
-  }>
+  }[]
 ) =>
   JSON.stringify({
     type: "result",
@@ -224,7 +223,7 @@ describe("detectClaudeShellBlocked (#1627)", () => {
 // `git ls-files`, which no allowlist carried). Commands are read out of the
 // real prompt text, so a new instruction that outgrows the allowlist fails.
 describe("Claude job allowlist vs the commands the prompts instruct", () => {
-  const command = buildClaudeCommand("p").command;
+  const { command } = buildClaudeCommand("p");
   const ALLOWED = allowedToolsOf(command);
   const DISALLOWED = disallowedToolsOf(command);
   const admitted = (cmd: string) => claudeRulesAdmit(cmd, ALLOWED, DISALLOWED);
@@ -253,7 +252,7 @@ describe("Claude job allowlist vs the commands the prompts instruct", () => {
     "jj-line",
     "jj-evolog",
     "jj-all",
-    "commit:8ce0d729aa11bb22cc33dd44ee55ff6677889900" as DiffType,
+    "commit:8ce0d729aa11bb22cc33dd44ee55ff6677889900",
   ];
 
   test("every local diff instruction's commands are admitted", () => {
@@ -261,7 +260,9 @@ describe("Claude job allowlist vs the commands the prompts instruct", () => {
       promptCommands(getLocalDiffInstruction(t, "main")?.inspect ?? "")
     );
     expect(cmds).toContain("git ls-files --others --exclude-standard");
-    for (const cmd of cmds) expect([cmd, admitted(cmd)]).toEqual([cmd, true]);
+    for (const cmd of cmds) {
+      expect([cmd, admitted(cmd)]).toEqual([cmd, true]);
+    }
   });
 
   test("PR-mode instructions and PR/issue context commands are admitted", () => {
@@ -271,11 +272,11 @@ describe("Claude job allowlist vs the commands the prompts instruct", () => {
     } as PRMetadata;
     const text = buildAgentReviewUserMessage(
       "",
-      "branch" as DiffType,
+      "branch",
       { hasLocalAccess: true },
       pr
     );
-    const diffCmd = text.match(/git diff origin\/\S+/)?.[0];
+    const diffCmd = /git diff origin\/\S+/.exec(text)?.[0];
     expect(diffCmd).toBeDefined();
     for (const cmd of [
       diffCmd!,
@@ -285,8 +286,9 @@ describe("Claude job allowlist vs the commands the prompts instruct", () => {
       "glab mr view 7",
       "glab mr diff 7",
       "glab issue view 12",
-    ])
+    ]) {
       expect([cmd, admitted(cmd)]).toEqual([cmd, true]);
+    }
   });
 
   test("broad prefixes the prompts never use are not admitted", () => {
@@ -332,7 +334,7 @@ describe("ai-code-review guide documents the real Claude job rules", () => {
         import.meta.url
       )
     ).text();
-    const command = buildClaudeCommand("p").command;
+    const { command } = buildClaudeCommand("p");
     expect(doc).toContain(`--allowedTools '${allowedToolsOf(command)}'`);
     expect(doc).toContain(`--disallowedTools '${disallowedToolsOf(command)}'`);
     expect(doc).toContain("--setting-sources user");

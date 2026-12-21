@@ -49,8 +49,10 @@ import {
   INBOX_AGENT_IDS,
   INBOX_AGENT_LABELS,
   inboxAgentList,
-  type InboxAgentId,
-  type InboxConnectReport,
+} from "@plannotator/core/inbox-types";
+import type {
+  InboxAgentId,
+  InboxConnectReport,
 } from "@plannotator/core/inbox-types";
 import {
   configuredInboxTool,
@@ -58,8 +60,8 @@ import {
   parseInboxToolEnv,
   resolveInboxTool,
   saveConfig,
-  type InboxToolHost,
 } from "@plannotator/shared/config";
+import type { InboxToolHost } from "@plannotator/shared/config";
 import { inboxDir } from "@plannotator/shared/inbox/schema";
 
 import {
@@ -145,7 +147,9 @@ export function createAgentEnvironmentFor(input: {
 const liveRuns = new Set<() => void>();
 let exitHandlerInstalled = false;
 function killLiveRuns(): void {
-  for (const kill of [...liveRuns]) kill();
+  for (const kill of [...liveRuns]) {
+    kill();
+  }
 }
 
 /** How many agent CLIs this process is running now (tests). */
@@ -174,9 +178,9 @@ function runWithTimeout(
     }
     let child: ReturnType<typeof spawnChild>;
     try {
-      child = spawnChild(argv[0]!, argv.slice(1), {
+      child = spawnChild(argv[0], argv.slice(1), {
         stdio: ["ignore", "pipe", "pipe"],
-        env: { ...env } as NodeJS.ProcessEnv,
+        env: { ...env },
         detached: process.platform !== "win32",
         windowsHide: true,
       });
@@ -197,20 +201,24 @@ function runWithTimeout(
       text.length > 64 * 1024 ? text.slice(0, 64 * 1024) : text;
     child.stdout?.on(
       "data",
-      (chunk: Buffer) => (stdout = cap(stdout + chunk.toString("utf8")))
+      (chunk: Buffer) => (stdout = cap(stdout + chunk.toString("utf-8")))
     );
     child.stderr?.on(
       "data",
-      (chunk: Buffer) => (stderr = cap(stderr + chunk.toString("utf8")))
+      (chunk: Buffer) => (stderr = cap(stderr + chunk.toString("utf-8")))
     );
     const kill = () => {
       liveRuns.delete(kill);
       // Once it exited, its pid (and group id) may name another process.
-      if (exited) return;
+      if (exited) {
+        return;
+      }
       try {
-        if (process.platform !== "win32" && child.pid)
+        if (process.platform !== "win32" && child.pid) {
           process.kill(-child.pid, "SIGKILL");
-        else child.kill("SIGKILL");
+        } else {
+          child.kill("SIGKILL");
+        }
       } catch {
         try {
           child.kill("SIGKILL");
@@ -224,7 +232,9 @@ function runWithTimeout(
       finish({ exitCode: 124, timedOut: true, stdout: "", stderr: "" });
     };
     const finish = (result: AgentRunResult) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener("abort", stopRun);
@@ -248,16 +258,14 @@ function runWithTimeout(
     child.on("exit", (code, exitSignal) => {
       exited = true;
       liveRuns.delete(kill);
-      setTimeout(
-        () =>
-          finish({
-            exitCode: code ?? (exitSignal ? 128 : 1),
-            timedOut: false,
-            stdout,
-            stderr,
-          }),
-        50
-      );
+      setTimeout(() => {
+        finish({
+          exitCode: code ?? (exitSignal ? 128 : 1),
+          timedOut: false,
+          stdout,
+          stderr,
+        });
+      }, 50);
     });
   });
 }
@@ -270,8 +278,12 @@ function runWithTimeout(
 export function agentHomeAllowed(
   e: Pick<AgentEnvironment, "homeDir" | "env">
 ): boolean {
-  if (!e.env.PLANNOTATOR_TEST_SANDBOX && !process.env.PLANNOTATOR_TEST_SANDBOX)
+  if (
+    !e.env.PLANNOTATOR_TEST_SANDBOX &&
+    !process.env.PLANNOTATOR_TEST_SANDBOX
+  ) {
     return true;
+  }
   const real = (path: string) => {
     try {
       return realpathSync(path);
@@ -303,14 +315,20 @@ export function inboxConnectDisabled(
 // Paths
 
 function expandHome(path: string, home: string): string {
-  if (path === "~") return home;
-  if (path.startsWith("~/")) return join(home, path.slice(2));
+  if (path === "~") {
+    return home;
+  }
+  if (path.startsWith("~/")) {
+    return join(home, path.slice(2));
+  }
   return path;
 }
 
 function envDir(e: AgentEnvironment, name: string): string | null {
   const value = e.env[name]?.trim();
-  if (!value) return null;
+  if (!value) {
+    return null;
+  }
   const path = expandHome(value, e.homeDir);
   return isAbsolute(path) ? path : null;
 }
@@ -318,7 +336,9 @@ function envDir(e: AgentEnvironment, name: string): string | null {
 /** `$CODEX_HOME` (a relative one resolved against the working folder, as Codex does), else `~/.codex`. */
 export function codexHome(e: AgentEnvironment): string {
   const value = e.env.CODEX_HOME?.trim();
-  if (value) return resolve(expandHome(value, e.homeDir));
+  if (value) {
+    return resolve(expandHome(value, e.homeDir));
+  }
   return join(e.homeDir, ".codex");
 }
 export function claudeConfigDir(e: AgentEnvironment): string {
@@ -339,13 +359,15 @@ export function geminiDir(e: AgentEnvironment): string {
 }
 /** The Claude desktop app's settings folder on this platform. */
 export function claudeAppDir(e: AgentEnvironment): string {
-  if (e.platform === "darwin")
+  if (e.platform === "darwin") {
     return join(e.homeDir, "Library", "Application Support", "Claude");
-  if (e.platform === "win32")
+  }
+  if (e.platform === "win32") {
     return join(
       envDir(e, "APPDATA") ?? join(e.homeDir, "AppData", "Roaming"),
       "Claude"
     );
+  }
   return join(xdgConfigHome(e), "Claude");
 }
 
@@ -354,11 +376,16 @@ export function displayPath(
   path: string | null,
   e: Pick<AgentEnvironment, "homeDir">
 ): string | null {
-  if (!path) return null;
+  if (!path) {
+    return null;
+  }
   const home = e.homeDir.replace(/[\\/]+$/, "");
-  if (path === home) return "~";
-  if (path.startsWith(`${home}/`) || path.startsWith(`${home}\\`))
+  if (path === home) {
+    return "~";
+  }
+  if (path.startsWith(`${home}/`) || path.startsWith(`${home}\\`)) {
     return `~${path.slice(home.length)}`;
+  }
   return path;
 }
 
@@ -373,7 +400,9 @@ function isDir(path: string): boolean {
 /** The install script's Codex rule: `$CODEX_HOME` holds something besides skills/. */
 function codexHomeHasUserConfig(e: AgentEnvironment): boolean {
   const dir = codexHome(e);
-  if (!isDir(dir)) return false;
+  if (!isDir(dir)) {
+    return false;
+  }
   try {
     return readdirSync(dir).some(
       (name) => name !== "skills" && name !== ".DS_Store"
@@ -403,19 +432,23 @@ export type InboxEntryRead =
  * run by bun or node). `my-plannotator-proxy` is not.
  */
 export function isPlannotatorInboxCommand(argv: readonly string[]): boolean {
-  if (argv.length < 3) return false;
-  if (argv[argv.length - 2] !== "inbox" || argv[argv.length - 1] !== "mcp")
+  if (argv.length < 3) {
     return false;
+  }
+  if (argv[argv.length - 2] !== "inbox" || argv[argv.length - 1] !== "mcp") {
+    return false;
+  }
   const program = argv.slice(0, -2);
-  if (program.length === 1)
+  if (program.length === 1) {
     return /^plannotator(?:\.exe)?$/i.test(
-      basename(program[0]!.replace(/\\/g, "/"))
+      basename(program[0].replaceAll("\\", "/"))
     );
+  }
   if (program.length === 2) {
     return (
       /^(?:bun|node)(?:\.exe)?$/i.test(
-        basename(program[0]!.replace(/\\/g, "/"))
-      ) && /[\\/]apps[\\/]hook[\\/]server[\\/]index\.ts$/.test(program[1]!)
+        basename(program[0].replaceAll("\\", "/"))
+      ) && /[\\/]apps[\\/]hook[\\/]server[\\/]index\.ts$/.test(program[1])
     );
   }
   return false;
@@ -423,13 +456,16 @@ export function isPlannotatorInboxCommand(argv: readonly string[]): boolean {
 
 /** A server entry's argv: `{ command, args }`, OpenCode's `command: [...]`, or an HTTP entry. */
 export function entryArgv(value: unknown): string[] | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
   const record = value as Record<string, unknown>;
   if (
     Array.isArray(record.command) &&
     record.command.every((w) => typeof w === "string")
-  )
-    return record.command as string[];
+  ) {
+    return record.command;
+  }
   if (typeof record.command === "string") {
     const args = Array.isArray(record.args)
       ? record.args.filter((w): w is string => typeof w === "string")
@@ -452,8 +488,12 @@ export function ownsEntry(
   ours: readonly (readonly string[])[],
   heuristic: boolean
 ): boolean {
-  if (!argv) return false;
-  if (ours.some((command) => sameArgv(argv, command))) return true;
+  if (!argv) {
+    return false;
+  }
+  if (ours.some((command) => sameArgv(argv, command))) {
+    return true;
+  }
   return heuristic && isPlannotatorInboxCommand(argv);
 }
 
@@ -461,8 +501,9 @@ export function ownsEntry(
 function at(root: unknown, keys: readonly string[]): unknown {
   let value = root;
   for (const key of keys) {
-    if (!value || typeof value !== "object" || Array.isArray(value))
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
       return undefined;
+    }
     value = (value as Record<string, unknown>)[key];
   }
   return value;
@@ -480,10 +521,15 @@ function rawJsonEntry(
   jsonc: boolean
 ): RawEntry {
   const read = readAgentFile(path);
-  if (read.kind === "missing") return { kind: "absent" };
-  if (read.kind === "refused")
+  if (read.kind === "missing") {
+    return { kind: "absent" };
+  }
+  if (read.kind === "refused") {
     return { kind: "unreadable", reason: read.reason };
-  if (!read.text.trim()) return { kind: "absent" };
+  }
+  if (!read.text.trim()) {
+    return { kind: "absent" };
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonc ? stripJsonComments(read.text) : read.text);
@@ -497,9 +543,12 @@ function rawJsonEntry(
 /** Codex's config.toml, parsed as TOML (every form: tables, inline tables, dotted keys, quoted parts). */
 function rawCodexEntry(path: string): RawEntry {
   const read = readAgentFile(path);
-  if (read.kind === "missing") return { kind: "absent" };
-  if (read.kind === "refused")
+  if (read.kind === "missing") {
+    return { kind: "absent" };
+  }
+  if (read.kind === "refused") {
     return { kind: "unreadable", reason: read.reason };
+  }
   let parsed: unknown;
   try {
     parsed = Bun.TOML.parse(read.text);
@@ -515,7 +564,9 @@ function classify(
   ours: readonly (readonly string[])[],
   heuristic: boolean
 ): InboxEntryRead {
-  if (raw.kind !== "value") return raw;
+  if (raw.kind !== "value") {
+    return raw;
+  }
   const argv = entryArgv(raw.value);
   return ownsEntry(argv, ours, heuristic)
     ? { kind: "ours", argv: argv! }
@@ -575,12 +626,16 @@ const NAME = INBOX_MCP_SERVER_NAME;
 /** Whether Plannotator's Pi extension is installed (Pi's settings.json `packages`). */
 export function piExtensionInstalled(e: AgentEnvironment): boolean {
   const read = readAgentFile(join(piAgentDir(e), "settings.json"));
-  if (read.kind !== "file") return false;
+  if (read.kind !== "file") {
+    return false;
+  }
   try {
-    const packages = (
-      JSON.parse(stripJsonComments(read.text)) as { packages?: unknown }
-    ).packages;
-    if (!Array.isArray(packages)) return false;
+    const { packages } = JSON.parse(stripJsonComments(read.text)) as {
+      packages?: unknown;
+    };
+    if (!Array.isArray(packages)) {
+      return false;
+    }
     return packages.some((entry) => {
       const source =
         typeof entry === "string"
@@ -618,7 +673,9 @@ export function openCodePluginInstalled(e: AgentEnvironment): boolean {
   };
   for (const name of ["opencode.json", "opencode.jsonc", "config.json"]) {
     const read = readAgentFile(join(dir, name));
-    if (read.kind !== "file") continue;
+    if (read.kind !== "file") {
+      continue;
+    }
     try {
       const parsed = JSON.parse(stripJsonComments(read.text)) as {
         plugin?: unknown;
@@ -627,7 +684,9 @@ export function openCodePluginInstalled(e: AgentEnvironment): boolean {
       const lists = [parsed.plugin, parsed.plugins].filter(
         Array.isArray
       ) as unknown[][];
-      if (lists.some((list) => list.some(isOurs))) return true;
+      if (lists.some((list) => list.some(isOurs))) {
+        return true;
+      }
     } catch {
       // Unreadable: not found here.
     }
@@ -638,7 +697,9 @@ export function openCodePluginInstalled(e: AgentEnvironment): boolean {
 /** Whether Plannotator's Claude Code plugin is enabled (`enabledPlugins` in Claude Code's settings). */
 export function claudeCodePluginEnabled(e: AgentEnvironment): boolean {
   const read = readAgentFile(join(claudeConfigDir(e), "settings.json"));
-  if (read.kind !== "file") return false;
+  if (read.kind !== "file") {
+    return false;
+  }
   try {
     const enabled = (
       JSON.parse(read.text) as { enabledPlugins?: Record<string, unknown> }
@@ -646,7 +707,7 @@ export function claudeCodePluginEnabled(e: AgentEnvironment): boolean {
     return (
       !!enabled &&
       Object.entries(enabled).some(
-        ([id, on]) => on === true && /^plannotator@/.test(id)
+        ([id, on]) => on === true && id.startsWith("plannotator@")
       )
     );
   } catch {
@@ -711,11 +772,13 @@ async function cliWay(
   probe: boolean
 ): Promise<ConnectWay> {
   const path = e.which(bin);
-  if (!path) return { kind: "manual", why: `${bin} is not on PATH` };
+  if (!path) {
+    return { kind: "manual", why: `${bin} is not on PATH` };
+  }
   const shape = VERSION_SHAPES[bin];
   if (shape && probe) {
     const ran = await e.run([path, "--version"], {
-      timeoutMs: Math.min(timeoutMs, 5_000),
+      timeoutMs: Math.min(timeoutMs, 5000),
     });
     const line =
       ran.stdout
@@ -724,15 +787,19 @@ async function cliWay(
         .find(Boolean) ?? "";
     const match =
       ran.exitCode === 0 && !ran.timedOut ? shape.line.exec(line) : null;
-    if (!match) return { kind: "manual", why: shape.manual };
+    if (!match) {
+      return { kind: "manual", why: shape.manual };
+    }
     if (shape.min) {
       const version = [Number(match[1]), Number(match[2]), Number(match[3])];
       const [a, b, c] = shape.min;
       const older =
-        version[0]! < a ||
+        version[0] < a ||
         (version[0] === a &&
-          (version[1]! < b || (version[1] === b && version[2]! < c)));
-      if (older) return { kind: "manual", why: shape.older ?? shape.manual };
+          (version[1] < b || (version[1] === b && version[2] < c)));
+      if (older) {
+        return { kind: "manual", why: shape.older ?? shape.manual };
+      }
     }
   }
   return { kind: "cli", bin, add, remove };
@@ -946,15 +1013,20 @@ type WriteOutcome =
 /** Delete a file Plannotator created once it holds nothing but the empty containers along `keys`. */
 function deleteIfOnlyOurs(path: string, keys: readonly string[]): void {
   const read = readAgentFile(path);
-  if (read.kind !== "file") return;
+  if (read.kind !== "file") {
+    return;
+  }
   let skeleton: unknown = {};
-  for (const key of [...keys].reverse()) skeleton = { [key]: skeleton };
+  for (const key of [...keys].reverse()) {
+    skeleton = { [key]: skeleton };
+  }
   try {
     if (
       read.text.trim() &&
       JSON.stringify(JSON.parse(read.text)) !== JSON.stringify(skeleton)
-    )
+    ) {
       return;
+    }
     rmSync(read.target, { force: true });
   } catch {
     // Not plain JSON any more, or not removable: left as it is.
@@ -968,15 +1040,17 @@ function textChange(original: string, next: string): JsonEntryUndo {
     start < original.length &&
     start < next.length &&
     original[start] === next[start]
-  )
+  ) {
     start++;
+  }
   let end = 0;
   while (
     end < original.length - start &&
     end < next.length - start &&
     original[original.length - 1 - end] === next[next.length - 1 - end]
-  )
+  ) {
     end++;
+  }
   return {
     before: original.slice(start, original.length - end),
     after: next.slice(start, next.length - end),
@@ -993,13 +1067,18 @@ function undoJsonEntry(
   undo: JsonEntryUndo | undefined,
   keys: readonly string[]
 ): string | null {
-  if (!undo || !undo.after || !undo.after.includes(JSON.stringify(NAME)))
+  if (!undo || !undo.after || !undo.after.includes(JSON.stringify(NAME))) {
     return null;
+  }
   const first = text.indexOf(undo.after);
-  if (first < 0 || text.indexOf(undo.after, first + 1) >= 0) return null;
+  if (first === -1 || text.includes(undo.after, first + 1)) {
+    return null;
+  }
   const restored =
     text.slice(0, first) + undo.before + text.slice(first + undo.after.length);
-  if (!restored.trim()) return restored;
+  if (!restored.trim()) {
+    return restored;
+  }
   try {
     return at(JSON.parse(restored), [...keys, NAME]) === undefined
       ? restored
@@ -1027,10 +1106,12 @@ export function writeJsonEntry(
   undo?: JsonEntryUndo
 ): WriteOutcome {
   const read = readAgentFile(path);
-  if (read.kind === "refused")
+  if (read.kind === "refused") {
     return { ok: false, reason: `${path} can't be edited (${read.reason})` };
-  if (read.kind === "missing" && value === undefined)
+  }
+  if (read.kind === "missing" && value === undefined) {
     return { ok: true, changed: false };
+  }
   const original = read.kind === "file" ? read.text : "";
   if (original.trim()) {
     let parsed: unknown;
@@ -1045,31 +1126,38 @@ export function writeJsonEntry(
     const current = at(parsed, [...keys, NAME]);
     if (current !== undefined) {
       const owned = ownsEntry(entryArgv(current), ours, false);
-      if (value !== undefined)
+      if (value !== undefined) {
         return owned
           ? { ok: true, changed: false }
           : { ok: false, reason: `${path} has its own ${NAME} entry` };
-      if (!owned)
+      }
+      if (!owned) {
         return {
           ok: false,
           reason: `${path} has a ${NAME} entry Plannotator did not write`,
         };
-    } else if (value === undefined) return { ok: true, changed: false };
+      }
+    } else if (value === undefined) {
+      return { ok: true, changed: false };
+    }
   }
   const undone =
     value === undefined ? undoJsonEntry(original, undo, keys) : null;
   const edit =
-    undone !== null
-      ? { ok: true as const, changed: true, text: undone }
-      : value === undefined
+    undone === null
+      ? value === undefined
         ? removeJsonMember(original, keys, NAME)
-        : addJsonMember(original, keys, NAME, value);
-  if (!edit.ok)
+        : addJsonMember(original, keys, NAME, value)
+      : { ok: true as const, changed: true, text: undone };
+  if (!edit.ok) {
     return {
       ok: false,
       reason: `${path} can't be edited without reshaping it (${edit.reason}), so Plannotator left it as it was`,
     };
-  if (!edit.changed) return { ok: true, changed: false };
+  }
+  if (!edit.changed) {
+    return { ok: true, changed: false };
+  }
   try {
     writeAgentFileAtomic(
       read.target,
@@ -1132,7 +1220,7 @@ export function inboxAgentsPath(dataDir: string): string {
 export function readInboxAgents(dataDir: string): InboxAgentsFile {
   try {
     const parsed = JSON.parse(
-      readFileSync(inboxAgentsPath(dataDir), "utf8")
+      readFileSync(inboxAgentsPath(dataDir), "utf-8")
     ) as Partial<InboxAgentsFile>;
     if (
       parsed &&
@@ -1147,10 +1235,11 @@ export function readInboxAgents(dataDir: string): InboxAgentsFile {
           record &&
           typeof record === "object" &&
           typeof (record as InboxAgentRecord).state === "string"
-        )
+        ) {
           agents[id] = record as InboxAgentRecord;
+        }
       }
-      return { ...parsed, v: 1, agents } as InboxAgentsFile;
+      return { ...parsed, v: 1, agents };
     }
   } catch {
     // Missing or damaged: start over (nothing in it is the only copy of anything).
@@ -1217,7 +1306,9 @@ function ourCommands(
   record?: InboxAgentRecord
 ): string[][] {
   const commands = [[...options.selfCommand, "inbox", "mcp"]];
-  if (record?.command) commands.push(record.command);
+  if (record?.command) {
+    commands.push(record.command);
+  }
   return commands;
 }
 
@@ -1236,35 +1327,39 @@ async function connectOne(
   const way = await spec.way(e, true);
   const file = spec.file(e);
   const command = [...options.selfCommand, "inbox", "mcp"];
-  if (way.kind === "none") return { kind: "none" };
-  if (way.kind === "manual") return { kind: "manual", why: way.why };
+  if (way.kind === "none") {
+    return { kind: "none" };
+  }
+  if (way.kind === "manual") {
+    return { kind: "manual", why: way.why };
+  }
   if (way.kind === "tool") {
     // The env var decides (and locks the switch): nothing to write.
-    if (parseInboxToolEnv(e.env as NodeJS.ProcessEnv) !== undefined) {
-      return resolveInboxTool(
-        loadConfig(),
-        e.env as NodeJS.ProcessEnv,
-        way.host
-      )
+    if (parseInboxToolEnv(e.env) !== undefined) {
+      return resolveInboxTool(loadConfig(), e.env, way.host)
         ? { kind: "already", record: null }
         : { kind: "none" };
     }
     const configured = configuredInboxTool(loadConfig(), way.host);
-    if (configured === true)
+    if (configured === true) {
       return {
         kind: "already",
         record: { state: "found", reach: "tool", path: null, at },
       };
-    if (configured === false)
+    }
+    if (configured === false) {
       return {
         kind: "off",
         record: { state: "off", reach: "tool", path: null, at },
       };
+    }
     const current = loadConfig().inboxTool;
     const next: Partial<Record<InboxToolHost, boolean>> = {};
     for (const host of ["claude-code", "pi", "opencode"] as const) {
       const value = typeof current === "boolean" ? current : current?.[host];
-      if (typeof value === "boolean") next[host] = value;
+      if (typeof value === "boolean") {
+        next[host] = value;
+      }
     }
     next[way.host] = true;
     saveConfig({ inboxTool: next });
@@ -1292,27 +1387,30 @@ async function connectOne(
       path: file,
     };
   }
-  if (before.kind === "ours")
+  if (before.kind === "ours") {
     return {
       kind: "already",
       record: { state: "found", reach: "mcp", path: file, at },
     };
-  if (before.kind === "other")
+  }
+  if (before.kind === "other") {
     return {
       kind: "foreign",
       record: { state: "foreign", reach: "mcp", path: file, at },
       path: file,
     };
+  }
   if (way.kind === "json") {
     const [cmd, ...args] = command;
     const created = readAgentFile(file!).kind === "missing";
-    const result = writeJsonEntry(file!, way.keys, { command: cmd!, args });
-    if (!result.ok)
+    const result = writeJsonEntry(file!, way.keys, { command: cmd, args });
+    if (!result.ok) {
       return {
         kind: "failed",
         reason: result.reason.split(e.homeDir).join("~"),
         path: file,
       };
+    }
     return {
       kind: "added",
       record: {
@@ -1327,14 +1425,17 @@ async function connectOne(
     };
   }
   const bin = e.which(way.bin);
-  if (!bin) return { kind: "manual", why: `${way.bin} is not on PATH` };
+  if (!bin) {
+    return { kind: "manual", why: `${way.bin} is not on PATH` };
+  }
   const ran = await e.run([bin, ...way.add(command)], { timeoutMs });
-  if (ran.timedOut)
+  if (ran.timedOut) {
     return {
       kind: "failed",
       reason: `${way.bin} mcp add did not finish within ${formatSeconds(timeoutMs)}`,
       path: file,
     };
+  }
   if (ran.exitCode !== 0) {
     const why = firstLine(ran.stderr) || firstLine(ran.stdout);
     return {
@@ -1367,7 +1468,9 @@ export function entryStillThere(
   ours: readonly (readonly string[])[]
 ): boolean | null {
   const read = readAgentEntry(id, e, ours, true);
-  if (!read || read.kind === "unreadable") return null;
+  if (!read || read.kind === "unreadable") {
+    return null;
+  }
   return read.kind === "ours";
 }
 
@@ -1393,8 +1496,12 @@ export async function connectInboxAgents(
     unfinished: [],
     claude_code: false,
   };
-  if (inboxConnectDisabled(e.env)) return { ...empty, skipped: "env" };
-  if (!agentHomeAllowed(e)) return { ...empty, skipped: "sandbox" };
+  if (inboxConnectDisabled(e.env)) {
+    return { ...empty, skipped: "env" };
+  }
+  if (!agentHomeAllowed(e)) {
+    return { ...empty, skipped: "sandbox" };
+  }
   const file = readInboxAgents(options.dataDir);
   const report: InboxConnectReport = {
     ...empty,
@@ -1402,7 +1509,7 @@ export async function connectInboxAgents(
   };
   report.claude_code =
     claudeCodePluginEnabled(e) &&
-    resolveInboxTool(loadConfig(), e.env as NodeJS.ProcessEnv, "claude-code");
+    resolveInboxTool(loadConfig(), e.env, "claude-code");
 
   const pending = AGENT_SPECS.filter(
     (spec) => spec.id !== "claude-code" && spec.detect(e)
@@ -1416,10 +1523,12 @@ export async function connectInboxAgents(
       record.reach !== "mcp" ||
       (record.state !== "added" && record.state !== "found") ||
       record.removed_outside_at
-    )
+    ) {
       continue;
-    if (entryStillThere(spec.id, e, ourCommands(options, record)) === false)
+    }
+    if (entryStillThere(spec.id, e, ourCommands(options, record)) === false) {
       record.removed_outside_at = at;
+    }
   }
   const toConnect = pending.filter((spec) => !file.agents[spec.id]);
   const deadline = options.totalTimeoutMs ?? INBOX_CONNECT_TOTAL_TIMEOUT_MS;
@@ -1449,93 +1558,124 @@ export async function connectInboxAgents(
             path: spec.file(e),
           };
         }
-        if (!runs.signal.aborted) results.set(spec.id, outcome);
+        if (!runs.signal.aborted) {
+          results.set(spec.id, outcome);
+        }
       })
     ),
     new Promise<void>((done) => {
       timer = setTimeout(done, deadline);
-      onAbort = () => done();
-      if (options.signal?.aborted) done();
-      else options.signal?.addEventListener("abort", onAbort, { once: true });
+      onAbort = () => {
+        done();
+      };
+      if (options.signal?.aborted) {
+        done();
+      } else {
+        options.signal?.addEventListener("abort", onAbort, { once: true });
+      }
     }),
   ]);
-  if (timer) clearTimeout(timer);
-  if (onAbort) options.signal?.removeEventListener("abort", onAbort);
+  if (timer) {
+    clearTimeout(timer);
+  }
+  if (onAbort) {
+    options.signal?.removeEventListener("abort", onAbort);
+  }
   // What finished in time; the rest is unfinished, and its CLIs are stopped now.
   const settled = new Map(results);
   runs.abort();
-  if (options.signal?.aborted)
+  if (options.signal?.aborted) {
     return {
       ...report,
       unfinished: toConnect
         .filter((spec) => !settled.has(spec.id))
         .map((spec) => spec.id),
     };
+  }
 
-  const failures = { ...(file.failures ?? {}) };
-  const manualSaid = { ...(file.manual_said ?? {}) };
+  const failures = { ...file.failures };
+  const manualSaid = { ...file.manual_said };
   for (const spec of toConnect) {
     const outcome = settled.get(spec.id);
     if (!outcome) {
       report.unfinished.push(spec.id);
       continue;
     }
-    if (outcome.kind !== "failed") delete failures[spec.id];
-    if (outcome.kind !== "manual") delete manualSaid[spec.id];
+    if (outcome.kind !== "failed") {
+      delete failures[spec.id];
+    }
+    if (outcome.kind !== "manual") {
+      delete manualSaid[spec.id];
+    }
     switch (outcome.kind) {
-      case "added":
+      case "added": {
         report.added.push(spec.id);
         file.agents[spec.id] = outcome.record;
         break;
-      case "already":
+      }
+      case "already": {
         report.already.push(spec.id);
-        if (outcome.record) file.agents[spec.id] = outcome.record;
+        if (outcome.record) {
+          file.agents[spec.id] = outcome.record;
+        }
         break;
-      case "foreign":
+      }
+      case "foreign": {
         report.foreign.push({
           agent: spec.id,
           path: displayPath(outcome.path, e),
         });
         file.agents[spec.id] = outcome.record;
         break;
-      case "off":
+      }
+      case "off": {
         file.agents[spec.id] = outcome.record;
         break;
-      case "failed":
+      }
+      case "failed": {
         // A lasting failure is said once; tried again every run.
-        if (failures[spec.id] !== outcome.reason)
+        if (failures[spec.id] !== outcome.reason) {
           report.failed.push({
             agent: spec.id,
             reason: outcome.reason,
             path: displayPath(outcome.path, e),
           });
+        }
         failures[spec.id] = outcome.reason;
         break;
-      case "manual":
+      }
+      case "manual": {
         report.manual.push(spec.id);
         // Why only a person can connect it (Pi before 0.99, no CLI on PATH): said once.
-        if (manualSaid[spec.id] !== outcome.why)
+        if (manualSaid[spec.id] !== outcome.why) {
           (report.manual_why ??= []).push({ agent: spec.id, why: outcome.why });
+        }
         manualSaid[spec.id] = outcome.why;
         break;
-      case "none":
+      }
+      case "none": {
         break;
+      }
     }
   }
   file.failures = failures;
   file.manual_said = manualSaid;
   for (const spec of pending) {
-    if (toConnect.includes(spec)) continue;
+    if (toConnect.includes(spec)) {
+      continue;
+    }
     const record = file.agents[spec.id];
     if (
       record &&
       (record.state === "added" || record.state === "found") &&
       !record.removed_outside_at
-    )
+    ) {
       report.already.push(spec.id);
+    }
   }
-  if (report.added.length > 0 && !file.first_connected_at)
+  if (report.added.length > 0 && !file.first_connected_at) {
     file.first_connected_at = at;
+  }
   const news =
     report.added.length > 0 ||
     report.failed.length > 0 ||
@@ -1554,7 +1694,9 @@ export async function connectInboxAgents(
  * nothing changed.
  */
 export function formatConnectReport(report: InboxConnectReport): string[] {
-  if (report.skipped) return [];
+  if (report.skipped) {
+    return [];
+  }
   const lines: string[] = [];
   if (report.added.length > 0) {
     if (report.first) {
@@ -1567,8 +1709,9 @@ export function formatConnectReport(report: InboxConnectReport): string[] {
         `Connected ${inboxAgentList(report.added)} to the Inbox (new on this computer).`
       );
     }
-    if (report.added.includes("claude-app"))
+    if (report.added.includes("claude-app")) {
       lines.push("Restart the Claude app to use it there.");
+    }
   }
   for (const failure of report.failed) {
     lines.push(
@@ -1628,11 +1771,14 @@ export function planInboxAgentRemoval(
   const file = readInboxAgents(dataDir);
   const items: RemovalPlanItem[] = [];
   const skipped: string[] = [];
-  if (!agentHomeAllowed(e)) return { items, skipped };
+  if (!agentHomeAllowed(e)) {
+    return { items, skipped };
+  }
   for (const spec of AGENT_SPECS) {
     const record = file.agents[spec.id];
-    if (record && (record.reach !== "mcp" || record.state !== "added"))
+    if (record && (record.reach !== "mcp" || record.state !== "added")) {
       continue;
+    }
     const raw = spec.raw(e);
     const label = INBOX_AGENT_LABELS[spec.id];
     if (!record) {
@@ -1660,7 +1806,9 @@ export function planInboxAgentRemoval(
       );
       continue;
     }
-    if (read && read.kind !== "ours") continue;
+    if (read && read.kind !== "ours") {
+      continue;
+    }
     const path = spec.file(e) ?? record.path ?? null;
     const shown = displayPath(path, e);
     const jsonKeys = jsonKeysFor(spec.id);
@@ -1676,14 +1824,18 @@ export function planInboxAgentRemoval(
             ours,
             record.undo
           );
-          if (result.ok && record.created) deleteIfOnlyOurs(path, jsonKeys);
+          if (result.ok && record.created) {
+            deleteIfOnlyOurs(path, jsonKeys);
+          }
           return result.ok ? null : result.reason;
         },
       });
       continue;
     }
-    const remove = spec.remove;
-    if (!remove) continue;
+    const { remove } = spec;
+    if (!remove) {
+      continue;
+    }
     const bin = e.which(remove.bin);
     if (!bin) {
       skipped.push(
@@ -1698,9 +1850,12 @@ export function planInboxAgentRemoval(
         const ran = await e.run([bin, ...remove.args], {
           timeoutMs: INBOX_CONNECT_AGENT_TIMEOUT_MS,
         });
-        if (ran.timedOut) return `${remove.bin} mcp remove did not finish`;
-        if (ran.exitCode !== 0)
+        if (ran.timedOut) {
+          return `${remove.bin} mcp remove did not finish`;
+        }
+        if (ran.exitCode !== 0) {
           return `${remove.bin} mcp remove exited with code ${ran.exitCode}`;
+        }
         return null;
       },
     });
@@ -1751,12 +1906,8 @@ export async function inboxAgentReach(
   const path = displayPath(spec.file(e), e);
   const record = readInboxAgents(options.dataDir).agents[id];
   if (way.kind === "tool") {
-    const locked = parseInboxToolEnv(e.env as NodeJS.ProcessEnv) !== undefined;
-    const on = resolveInboxTool(
-      loadConfig(),
-      e.env as NodeJS.ProcessEnv,
-      way.host
-    );
+    const locked = parseInboxToolEnv(e.env) !== undefined;
+    const on = resolveInboxTool(loadConfig(), e.env, way.host);
     return {
       kind: "tool",
       on,
@@ -1766,7 +1917,7 @@ export async function inboxAgentReach(
       reason: null,
     };
   }
-  if (way.kind === "manual")
+  if (way.kind === "manual") {
     return {
       kind: "manual",
       on: false,
@@ -1775,7 +1926,8 @@ export async function inboxAgentReach(
       locked: false,
       reason: way.why,
     };
-  if (way.kind === "none")
+  }
+  if (way.kind === "none") {
     return {
       kind: "none",
       on: false,
@@ -1784,8 +1936,9 @@ export async function inboxAgentReach(
       locked: false,
       reason: null,
     };
+  }
   const read = readAgentEntry(id, e, ourCommands(options, record), true);
-  if (read?.kind === "ours")
+  if (read?.kind === "ours") {
     return {
       kind: "mcp",
       on: true,
@@ -1794,7 +1947,8 @@ export async function inboxAgentReach(
       locked: false,
       reason: null,
     };
-  if (read?.kind === "other")
+  }
+  if (read?.kind === "other") {
     return {
       kind: "mcp",
       on: false,
@@ -1803,7 +1957,8 @@ export async function inboxAgentReach(
       locked: false,
       reason: null,
     };
-  if (read?.kind === "unreadable")
+  }
+  if (read?.kind === "unreadable") {
     return {
       kind: "mcp",
       on: false,
@@ -1812,6 +1967,7 @@ export async function inboxAgentReach(
       locked: false,
       reason: read.reason,
     };
+  }
   if (
     read === null &&
     record &&
@@ -1826,7 +1982,7 @@ export async function inboxAgentReach(
       reason: null,
     };
   }
-  if (record?.state === "off")
+  if (record?.state === "off") {
     return {
       kind: "mcp",
       on: false,
@@ -1835,7 +1991,8 @@ export async function inboxAgentReach(
       locked: false,
       reason: null,
     };
-  if (record && (record.state === "added" || record.state === "found"))
+  }
+  if (record && (record.state === "added" || record.state === "found")) {
     return {
       kind: "mcp",
       on: false,
@@ -1844,6 +2001,7 @@ export async function inboxAgentReach(
       locked: false,
       reason: null,
     };
+  }
   return {
     kind: "mcp",
     on: false,
@@ -1860,13 +2018,16 @@ export function setInboxTool(
   on: boolean,
   e: AgentEnvironment
 ): string | null {
-  if (parseInboxToolEnv(e.env as NodeJS.ProcessEnv) !== undefined)
+  if (parseInboxToolEnv(e.env) !== undefined) {
     return "PLANNOTATOR_INBOX_TOOL decides this";
+  }
   const current = loadConfig().inboxTool;
   const next: Partial<Record<InboxToolHost, boolean>> = {};
   for (const name of ["claude-code", "pi", "opencode"] as const) {
     const value = typeof current === "boolean" ? current : current?.[name];
-    if (typeof value === "boolean") next[name] = value;
+    if (typeof value === "boolean") {
+      next[name] = value;
+    }
   }
   next[host] = on;
   saveConfig({ inboxTool: next });
@@ -1888,7 +2049,9 @@ export async function setInboxAgentReach(
   options: ConnectOptions
 ): Promise<string | null> {
   const e = options.environment;
-  if (!agentHomeAllowed(e)) return "not in a test's scratch home";
+  if (!agentHomeAllowed(e)) {
+    return "not in a test's scratch home";
+  }
   const at = (options.now ?? (() => new Date()))().toISOString();
   const spec = agentSpec(id);
   const way: ConnectWay =
@@ -1896,13 +2059,17 @@ export async function setInboxAgentReach(
       ? { kind: "tool", host: "claude-code" }
       : await spec.way(e, true);
   const file = readInboxAgents(options.dataDir);
-  if (way.kind === "manual")
+  if (way.kind === "manual") {
     return `${INBOX_AGENT_LABELS[id]} is connected by hand: ${way.why}`;
-  if (way.kind === "none")
+  }
+  if (way.kind === "none") {
     return `${INBOX_AGENT_LABELS[id]} is connected by hand`;
+  }
   if (way.kind === "tool") {
     const problem = setInboxTool(way.host, on, e);
-    if (problem) return problem;
+    if (problem) {
+      return problem;
+    }
     file.agents[id] = {
       state: on ? "added" : "off",
       reach: "tool",
@@ -1912,31 +2079,43 @@ export async function setInboxAgentReach(
   } else if (on) {
     const previous = file.agents[id];
     const outcome = await connectOne(spec, options, at);
-    if (outcome.kind === "failed") return outcome.reason;
-    if (outcome.kind === "foreign")
+    if (outcome.kind === "failed") {
+      return outcome.reason;
+    }
+    if (outcome.kind === "foreign") {
       return `${displayPath(outcome.path, e) ?? INBOX_AGENT_LABELS[id]} has its own ${NAME} entry`;
-    if (outcome.kind === "manual")
+    }
+    if (outcome.kind === "manual") {
       return `${INBOX_AGENT_LABELS[id]} is connected by hand: ${outcome.why}`;
-    if ("record" in outcome && outcome.record) file.agents[id] = outcome.record;
-    else if (previous) delete file.agents[id];
+    }
+    if ("record" in outcome && outcome.record) {
+      file.agents[id] = outcome.record;
+    } else if (previous) {
+      delete file.agents[id];
+    }
   } else {
     const record = file.agents[id];
     const ours = ourCommands(options, record);
-    const item = planInboxAgentRemoval(options.dataDir, e, ours[0]!).items.find(
+    const item = planInboxAgentRemoval(options.dataDir, e, ours[0]).items.find(
       (candidate) => candidate.agent === id
     );
     if (item) {
       const problem = await item.apply();
-      if (problem) return problem;
+      if (problem) {
+        return problem;
+      }
     }
     file.agents[id] = { state: "off", reach: "mcp", path: spec.file(e), at };
   }
-  if (file.failures) delete file.failures[id];
-  if (file.last_report)
+  if (file.failures) {
+    delete file.failures[id];
+  }
+  if (file.last_report) {
     file.last_report = {
       ...file.last_report,
       failed: file.last_report.failed.filter((failure) => failure.agent !== id),
     };
+  }
   writeInboxAgents(options.dataDir, file);
   return null;
 }
@@ -1946,9 +2125,13 @@ export function forgetInboxAgents(
   dataDir: string,
   ids: readonly InboxAgentId[]
 ): void {
-  if (ids.length === 0 || !existsSync(inboxAgentsPath(dataDir))) return;
+  if (ids.length === 0 || !existsSync(inboxAgentsPath(dataDir))) {
+    return;
+  }
   const file = readInboxAgents(dataDir);
-  for (const id of ids) delete file.agents[id];
+  for (const id of ids) {
+    delete file.agents[id];
+  }
   try {
     writeInboxAgents(dataDir, file);
   } catch {

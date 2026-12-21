@@ -131,7 +131,9 @@ describe("resolvePlanLinkedDoc", () => {
     writeFileSync(join(outside, "secret.md"), "secret\n");
     symlinkSync(join(outside, "secret.md"), join(dir, "linked.md"));
     const planFile = readPlanFile(join(dir, "plan.md"), plan);
-    if (!planFile) throw new Error("plan did not match");
+    if (!planFile) {
+      throw new Error("plan did not match");
+    }
     return { dir, planFile };
   }
 
@@ -172,7 +174,9 @@ describe("resolvePlanLinkedDoc", () => {
       writeFileSync(join(dir, name), `${name}\n`);
     }
     const planFile = readPlanFile(join(dir, "plan.md"), plan);
-    if (!planFile) throw new Error("plan did not match");
+    if (!planFile) {
+      throw new Error("plan did not match");
+    }
 
     expect(resolvePlanLinkedDoc("e.md", dir, planFile)).toBeNull();
     expect(resolvePlanLinkedDoc("notes.md", dir, planFile)).toBeNull();
@@ -209,7 +213,9 @@ describe("resolvePlanLinkedDoc", () => {
     writeFileSync(join(dir, "plan.md"), plan);
     writeFileSync(join(dir, "my doc.md"), "doc\n");
     const planFile = readPlanFile(join(dir, "plan.md"), plan);
-    if (!planFile) throw new Error("plan did not match");
+    if (!planFile) {
+      throw new Error("plan did not match");
+    }
 
     expect(resolvePlanLinkedDoc("my%20doc.md", dir, planFile)).toBe(
       join(dir, "my doc.md")
@@ -259,7 +265,7 @@ describe("planLinkTargets", () => {
     for (const plan of [
       "`".repeat(n),
       "~".repeat(n),
-      "`".repeat(n) + "\n" + "x\n".repeat(1000),
+      `${"`".repeat(n)}\n${"x\n".repeat(1000)}`,
       "[[a".repeat(n / 3),
       "](".repeat(n / 2),
     ]) {

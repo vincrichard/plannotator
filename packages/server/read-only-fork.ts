@@ -1,8 +1,8 @@
 import {
   agentSessionPattern,
   discoverAgentSession,
-  type AgentProvider,
 } from "@plannotator/core/agent-session";
+import type { AgentProvider } from "@plannotator/core/agent-session";
 import type { ReadOnlyFork } from "@plannotator/shared/read-only-fork";
 
 import { antigravityAnswer } from "./read-only-fork-antigravity";
@@ -65,7 +65,7 @@ export function createReadOnlyFork(
   ) {
     throw new Error("Invalid discussion fork identity");
   }
-  let sessionId = options.sessionId;
+  let { sessionId } = options;
   let active: AbortController | null = null;
   let disposed = false;
   const remember = (id: unknown) => {
@@ -87,12 +87,18 @@ export function createReadOnlyFork(
   };
   return {
     async answer(prompt, signal, onActivity) {
-      if (disposed) throw new Error("Discussion is closed");
-      if (active) throw new Error("An answer is already running");
+      if (disposed) {
+        throw new Error("Discussion is closed");
+      }
+      if (active) {
+        throw new Error("An answer is already running");
+      }
       signal.throwIfAborted();
       active = new AbortController();
       const controller = active;
-      const abort = () => controller.abort(signal.reason);
+      const abort = () => {
+        controller.abort(signal.reason);
+      };
       signal.addEventListener("abort", abort, { once: true });
       try {
         const text = await ANSWERS[parent.provider](
@@ -105,8 +111,9 @@ export function createReadOnlyFork(
           onActivity
         );
         controller.signal.throwIfAborted();
-        if (!sessionId || !text.trim())
+        if (!sessionId || !text.trim()) {
           throw new Error("Agent completed without a final answer");
+        }
         return { sessionId, text };
       } catch (error) {
         controller.signal.throwIfAborted();

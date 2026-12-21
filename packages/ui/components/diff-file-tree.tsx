@@ -6,15 +6,13 @@ import React, {
   useState,
 } from "react";
 
-import {
-  useDiffFileTreeExpansion,
-  type DiffFileTreeDefaultExpanded,
-} from "../hooks/use-diff-file-tree-expansion";
-import {
-  buildDiffFileTree,
-  type DiffFileTreeFile,
-  type DiffFileTreeNode,
-  type DiffFileTreeStatus,
+import { useDiffFileTreeExpansion } from "../hooks/use-diff-file-tree-expansion";
+import type { DiffFileTreeDefaultExpanded } from "../hooks/use-diff-file-tree-expansion";
+import { buildDiffFileTree } from "../utils/diff-file-tree";
+import type {
+  DiffFileTreeFile,
+  DiffFileTreeNode,
+  DiffFileTreeStatus,
 } from "../utils/diff-file-tree";
 
 export type {
@@ -222,8 +220,11 @@ function visualFilePaths(
   out: string[] = []
 ): string[] {
   for (const node of nodes) {
-    if (node.type === "file") out.push(node.path);
-    else if (node.children) visualFilePaths(node.children, out);
+    if (node.type === "file") {
+      out.push(node.path);
+    } else if (node.children) {
+      visualFilePaths(node.children, out);
+    }
   }
   return out;
 }
@@ -285,7 +286,9 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
   // collapsed folder opens the folder first, one render later).
   useEffect(() => {
     const key = pendingFocus.current;
-    if (!key) return;
+    if (!key) {
+      return;
+    }
     const el = rowRefs.current.get(key);
     if (el) {
       pendingFocus.current = null;
@@ -313,18 +316,26 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (filesInOrder.length === 0) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+      if (filesInOrder.length === 0) {
+        return;
+      }
       const pos = selectedPath ? filesInOrder.indexOf(selectedPath) : -1;
 
       if (e.key === "j" || e.key === "ArrowDown") {
         e.preventDefault();
-        if (pos < filesInOrder.length - 1) selectFile(filesInOrder[pos + 1]);
+        if (pos < filesInOrder.length - 1) {
+          selectFile(filesInOrder[pos + 1]);
+        }
         return;
       }
       if (e.key === "k" || e.key === "ArrowUp") {
         e.preventDefault();
-        if (pos > 0) selectFile(filesInOrder[pos - 1]);
+        if (pos > 0) {
+          selectFile(filesInOrder[pos - 1]);
+        }
         return;
       }
       if (e.key === "Home") {
@@ -337,20 +348,28 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
         selectFile(filesInOrder[filesInOrder.length - 1]);
         return;
       }
-      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") {
+        return;
+      }
 
       const current = rows.find((r) => r.key === tabStopKey);
-      if (!current) return;
+      if (!current) {
+        return;
+      }
       e.preventDefault();
       const { node } = current;
       if (e.key === "ArrowRight") {
-        if (node.type !== "folder") return;
-        if (!expandedFolders.has(node.path)) {
-          setFolderExpanded(node.path, true);
-        } else {
+        if (node.type !== "folder") {
+          return;
+        }
+        if (expandedFolders.has(node.path)) {
           const index = rows.indexOf(current);
           const child = rows[index + 1];
-          if (child && child.parentKey === current.key) focusRow(child.key);
+          if (child && child.parentKey === current.key) {
+            focusRow(child.key);
+          }
+        } else {
+          setFolderExpanded(node.path, true);
         }
         return;
       }
@@ -373,8 +392,11 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
   );
 
   const setRef = (key: string) => (el: HTMLButtonElement | null) => {
-    if (el) rowRefs.current.set(key, el);
-    else rowRefs.current.delete(key);
+    if (el) {
+      rowRefs.current.set(key, el);
+    } else {
+      rowRefs.current.delete(key);
+    }
   };
 
   return (
@@ -400,7 +422,9 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
               aria-expanded={isExpanded}
               tabIndex={tabIndex}
               data-path={node.path}
-              onFocus={() => setFocusedKey(key)}
+              onFocus={() => {
+                setFocusedKey(key);
+              }}
               node={node}
               isExpanded={isExpanded}
               onToggle={() => {
@@ -423,8 +447,12 @@ export const DiffFileTree: React.FC<DiffFileTreeProps> = ({
             tabIndex={tabIndex}
             data-path={node.path}
             title={node.path}
-            onFocus={() => setFocusedKey(key)}
-            onClick={() => selectFile(node.path)}
+            onFocus={() => {
+              setFocusedKey(key);
+            }}
+            onClick={() => {
+              selectFile(node.path);
+            }}
             className={`file-tree-item w-full text-left group${isActive ? " active" : ""}`}
             style={{ paddingLeft: diffFileTreeIndent(node.depth) }}
           >

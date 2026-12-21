@@ -29,9 +29,9 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import { getSingularPatch, processFile } from "@pierre/diffs";
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const realResolveSyntaxTheme = (
   await import("@plannotator/ui/utils/syntax-theme")
@@ -49,9 +49,7 @@ mock.module("../hooks/use-pierre-theme", () => ({
 }));
 
 mock.module("./toolbar-host", () => ({
-  ToolbarHost: React.forwardRef(function MockToolbarHost() {
-    return null;
-  }),
+  ToolbarHost: React.forwardRef(() => null),
 }));
 
 const { DiffViewer } = await import("./diff-viewer");
@@ -115,7 +113,9 @@ function countExpandButtons(host: HTMLElement): number {
  * has already cost one CI round trip to a mystery. Printed only on failure.
  */
 function renderDiagnostics(host: HTMLElement | null, label: string): string {
-  if (host == null) return `${label}: no host`;
+  if (host == null) {
+    return `${label}: no host`;
+  }
   const html = shadowHTML(host);
   const count = (needle: string) =>
     (html.match(new RegExp(needle, "g")) ?? []).length;
@@ -125,7 +125,7 @@ function renderDiagnostics(host: HTMLElement | null, label: string): string {
     `  data-separator=${count("data-separator")}`,
     `  data-expand-button=${count("data-expand-button")}`,
     `  data-line-number=${count("data-line-number")}`,
-    `  head-fragment: ${html.slice(0, 600).replace(/\s+/g, " ")}`,
+    `  head-fragment: ${html.slice(0, 600).replaceAll(/\s+/g, " ")}`,
   ].join("\n");
 }
 
@@ -155,7 +155,9 @@ async function waitUntil(
   turns = WAIT_TURNS
 ): Promise<boolean> {
   for (let i = 0; i < turns; i += 1) {
-    if (predicate()) return true;
+    if (predicate()) {
+      return true;
+    }
     await act(async () => {
       await sleep(25);
     });
@@ -193,7 +195,9 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
 
   afterEach(async () => {
     if (root) {
-      await act(async () => root!.unmount());
+      await act(async () => {
+        root!.unmount();
+      });
       root = null;
     }
     host?.remove();
@@ -248,7 +252,7 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
       expect(expected?.isPartial).toBe(false);
 
       host = document.createElement("div");
-      document.body.appendChild(host);
+      document.body.append(host);
       root = createRoot(host);
       await act(async () => {
         root!.render(view());
@@ -266,8 +270,9 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
       const painted = await waitUntil(() =>
         shadowHTML(host!).includes("data-separator")
       );
-      if (!painted)
+      if (!painted) {
         console.error(renderDiagnostics(host, "partial diff never painted"));
+      }
       // A partial diff is not expandable, so Pierre draws its gap bars without
       // chevrons. This is the state the stale render cache freezes forever.
       expect(countExpandButtons(host!)).toBe(0);
@@ -281,8 +286,9 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
       // React tree: expansion chevrons in the gap bars. With the fix these
       // arrive in the first turn or two; without it they never arrive at all.
       const swapped = await waitUntil(() => countExpandButtons(host!) > 0);
-      if (!swapped)
+      if (!swapped) {
         console.error(renderDiagnostics(host, "augmented diff never painted"));
+      }
       expect(swapped).toBe(true);
 
       // And the separator now advertises a real expand target, which is what

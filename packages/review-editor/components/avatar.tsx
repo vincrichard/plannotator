@@ -38,7 +38,9 @@ export function Avatar({
       width={size}
       height={size}
       loading="lazy"
-      onError={() => setFailed(true)}
+      onError={() => {
+        setFailed(true);
+      }}
       className="bg-muted shrink-0 rounded-full object-cover"
       style={{ width: size, height: size }}
     />

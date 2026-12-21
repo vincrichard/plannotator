@@ -10,26 +10,24 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import {
-  indexQuestionBlocks,
-  type QuestionAnswer,
-} from "@plannotator/shared/question-block";
-import { AnnotationType, type Annotation } from "@plannotator/ui/types";
+import { indexQuestionBlocks } from "@plannotator/shared/question-block";
+import type { QuestionAnswer } from "@plannotator/shared/question-block";
+import { AnnotationType } from "@plannotator/ui/types";
+import type { Annotation } from "@plannotator/ui/types";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import { questionAnswerToAnnotation } from "@plannotator/ui/utils/question-answers";
-import {
-  runTool,
-  type ToolResponse,
-  type ToolSpec,
-} from "@plannotator/ui/webmcp";
+import { runTool } from "@plannotator/ui/webmcp";
+import type { ToolResponse, ToolSpec } from "@plannotator/ui/webmcp";
 
 import {
   buildDocumentHooks,
   buildDocumentTools,
   createDocumentToolState,
   questionViews,
-  type DocumentSessionView,
-  type DocumentToolAdapter,
+} from "./document-tools";
+import type {
+  DocumentSessionView,
+  DocumentToolAdapter,
 } from "./document-tools";
 
 const PLAN = `# Offline sync
@@ -89,13 +87,17 @@ function setup(text = PLAN) {
     },
     updateAnnotation: (id, patch) => {
       const i = annotations.findIndex((a) => a.id === id);
-      if (i < 0) return false;
-      annotations[i] = { ...annotations[i]!, ...patch };
+      if (i === -1) {
+        return false;
+      }
+      annotations[i] = { ...annotations[i], ...patch };
       return true;
     },
     removeAnnotation: (id) => {
       const i = annotations.findIndex((a) => a.id === id);
-      if (i < 0) return false;
+      if (i === -1) {
+        return false;
+      }
       annotations.splice(i, 1);
       return true;
     },
@@ -113,7 +115,7 @@ function setup(text = PLAN) {
   });
   const call = (name: string, input: unknown = {}): Promise<ToolResponse> => {
     const spec = tools.find((t) => t.name === name)!;
-    return runTool(spec as ToolSpec<unknown, unknown>, hooks, input, {
+    return runTool(spec as ToolSpec, hooks, input, {
       signal: new AbortController().signal,
     });
   };
@@ -138,7 +140,9 @@ function setup(text = PLAN) {
 }
 
 const dataOf = (r: ToolResponse): any => {
-  if (!r.ok) throw new Error(`expected ok, got ${JSON.stringify(r)}`);
+  if (!r.ok) {
+    throw new Error(`expected ok, got ${JSON.stringify(r)}`);
+  }
   return r.data;
 };
 
@@ -193,10 +197,10 @@ describe("read_document questions", () => {
     const fx = setup();
     fx.answer(1, { selected: ["Local only"] });
     const orphan = {
-      ...fx.annotations[0]!,
+      ...fx.annotations[0],
       id: "ann-question-q-deadbeef",
       questionAnswer: {
-        ...fx.annotations[0]!.questionAnswer!,
+        ...fx.annotations[0].questionAnswer!,
         key: "q-deadbeef",
         prompt: "An old prompt?",
       },
@@ -229,8 +233,9 @@ describe("read_document questions", () => {
 
 describe("answers are read-only to agents", () => {
   test("no tool name answers a question", () => {
-    for (const tool of setup().tools)
+    for (const tool of setup().tools) {
       expect(tool.name).not.toMatch(/answer|question/i);
+    }
   });
 
   test("add_comments never creates an answer, even as a reply to one", async () => {

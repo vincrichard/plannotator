@@ -104,13 +104,13 @@ describe("writeServerReadyMetadata", () => {
       writeServerReadyMetadata(readyFile, {
         url: "http://localhost:12345",
         isRemote: false,
-        port: 12345,
+        port: 12_345,
       });
-      const [line] = readFileSync(readyFile, "utf8").trim().split(/\r?\n/);
+      const [line] = readFileSync(readyFile, "utf-8").trim().split(/\r?\n/);
       expect(JSON.parse(line)).toEqual({
         url: "http://localhost:12345",
         isRemote: false,
-        port: 12345,
+        port: 12_345,
       });
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -134,7 +134,7 @@ describe("handleServerReady", () => {
     process.env.__CFBundleIdentifier = "com.apple.Terminal";
 
     try {
-      await handleServerReady("http://localhost:12345", false, 12345, {
+      await handleServerReady("http://localhost:12345", false, 12_345, {
         skipBrowserOpen: true,
         openBrowser: async () => {
           opened = true;
@@ -162,7 +162,7 @@ describe("handleServerReady", () => {
       return true;
     };
     try {
-      await handleServerReady("http://localhost:19432", true, 19432, {
+      await handleServerReady("http://localhost:19432", true, 19_432, {
         skipBrowserOpen: true,
       });
     } finally {
@@ -262,8 +262,11 @@ describe("handleFavicon", () => {
   });
 
   afterEach(() => {
-    if (savedDataDir === undefined) delete process.env.PLANNOTATOR_DATA_DIR;
-    else process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+    if (savedDataDir === undefined) {
+      delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = savedDataDir;
+    }
     rmSync(tempDir, { recursive: true, force: true });
   });
 

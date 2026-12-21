@@ -30,14 +30,7 @@ async function runBut(
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (options?.timeoutMs) {
       timer = setTimeout(() => {
-        if (process.platform !== "win32") {
-          try {
-            process.kill(-proc.pid, "SIGKILL");
-            return;
-          } catch {
-            // Fall through when the process exited between the timer and signal.
-          }
-        } else {
+        if (process.platform === "win32") {
           const killed = Bun.spawnSync(
             ["taskkill.exe", "/pid", String(proc.pid), "/t", "/f"],
             {
@@ -47,7 +40,16 @@ async function runBut(
               windowsHide: true,
             }
           );
-          if (killed.exitCode === 0) return;
+          if (killed.exitCode === 0) {
+            return;
+          }
+        } else {
+          try {
+            process.kill(-proc.pid, "SIGKILL");
+            return;
+          } catch {
+            // Fall through when the process exited between the timer and signal.
+          }
         }
         proc.kill("SIGKILL");
       }, options.timeoutMs);
@@ -58,7 +60,9 @@ async function runBut(
       new Response(proc.stderr).text(),
       proc.exited,
     ]);
-    if (timer) clearTimeout(timer);
+    if (timer) {
+      clearTimeout(timer);
+    }
     return { stdout, stderr, exitCode };
   } catch {
     return { stdout: "", stderr: "but not found", exitCode: 1 };

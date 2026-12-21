@@ -10,11 +10,13 @@
  */
 
 import { useTheme } from "@plannotator/ui/components/theme-provider";
-import { configStore, type ServerSyncFn } from "@plannotator/ui/config";
+import { configStore } from "@plannotator/ui/config";
+import type { ServerSyncFn } from "@plannotator/ui/config";
 import type { Mode } from "@plannotator/ui/theme-modes";
 import { useCallback } from "react";
 
-import { inboxApi, type InboxThemeConfig } from "./api";
+import { inboxApi } from "./api";
+import type { InboxThemeConfig } from "./api";
 
 /**
  * The config store's server write-back, for the Inbox: it has no /api/config,
@@ -43,9 +45,13 @@ let chosenHere = false;
 export function adoptSavedTheme(
   theme: InboxThemeConfig | null | undefined
 ): void {
-  if (adopted) return;
+  if (adopted) {
+    return;
+  }
   adopted = true;
-  if (theme && !chosenHere) configStore.init({ theme });
+  if (theme && !chosenHere) {
+    configStore.init({ theme });
+  }
 }
 
 /** Tests only: forget the first settings read and any choice, as a fresh page would. */
@@ -63,12 +69,15 @@ function landInstantlyIfReducedMotion(): void {
   if (
     typeof window === "undefined" ||
     !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-  )
+  ) {
     return;
+  }
   const root = document.documentElement;
   root.classList.add("ib-theme-instant");
   requestAnimationFrame(() =>
-    requestAnimationFrame(() => root.classList.remove("ib-theme-instant"))
+    requestAnimationFrame(() => {
+      root.classList.remove("ib-theme-instant");
+    })
   );
 }
 
@@ -92,9 +101,8 @@ export function useInboxTheme(): InboxTheme {
     },
     [setMode]
   );
-  const flip = useCallback(
-    () => choose(resolvedMode === "dark" ? "light" : "dark"),
-    [choose, resolvedMode]
-  );
+  const flip = useCallback(() => {
+    choose(resolvedMode === "dark" ? "light" : "dark");
+  }, [choose, resolvedMode]);
   return { mode, shown: resolvedMode, choose, flip };
 }

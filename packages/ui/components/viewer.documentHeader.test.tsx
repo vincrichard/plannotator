@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import React, { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { ScrollViewportProvider } from "../hooks/use-scroll-viewport";
 import type { Block, EditorMode, InputMethod } from "../types";
@@ -10,7 +11,7 @@ const hasDom = typeof document !== "undefined";
 const viewerModule = hasDom ? await import("./viewer") : null;
 // SAFETY: The suite is skipped without a DOM; every executed test therefore
 // has the real module loaded before it renders Viewer.
-const Viewer = viewerModule?.Viewer as (typeof import("./viewer"))["Viewer"];
+const Viewer = viewerModule?.Viewer;
 
 class FakeResizeObserver implements ResizeObserver {
   static readonly instances: FakeResizeObserver[] = [];
@@ -33,7 +34,9 @@ class FakeResizeObserver implements ResizeObserver {
   }
 
   emit(target: Element, width: number): void {
-    if (!this.observed.has(target)) return;
+    if (!this.observed.has(target)) {
+      return;
+    }
     this.callback(
       [
         {
@@ -49,8 +52,9 @@ class FakeResizeObserver implements ResizeObserver {
   }
 
   static emitWidth(target: Element, width: number): void {
-    for (const observer of FakeResizeObserver.instances)
+    for (const observer of FakeResizeObserver.instances) {
       observer.emit(target, width);
+    }
   }
 }
 
@@ -176,19 +180,23 @@ function header(): HTMLElement {
   const element = host?.querySelector<HTMLElement>(
     "[data-viewer-document-header]"
   );
-  if (!element) throw new Error("Expected Viewer document header");
+  if (!element) {
+    throw new Error("Expected Viewer document header");
+  }
   return element;
 }
 
 function actions(): HTMLElement {
   const element = header().querySelector<HTMLElement>("[data-sticky-actions]");
-  if (!element) throw new Error("Expected Viewer document actions");
+  if (!element) {
+    throw new Error("Expected Viewer document actions");
+  }
   return element;
 }
 
 function buttonFor(label: string): HTMLButtonElement | null {
   return (
-    Array.from(header().querySelectorAll<HTMLButtonElement>("button")).find(
+    [...header().querySelectorAll<HTMLButtonElement>("button")].find(
       (button) =>
         button.querySelector<HTMLSpanElement>("span:not([aria-hidden])")
           ?.textContent === label
@@ -212,11 +220,17 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host = null;
   viewport = null;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
   window.history.replaceState(null, "", window.location.pathname);
   Object.defineProperty(globalThis, "ResizeObserver", {
     configurable: true,
@@ -307,15 +321,23 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
     expect(sharedHeader.textContent).not.toContain("How does this work?");
 
     const pinpoint = buttonFor("Pinpoint");
-    if (!pinpoint) throw new Error("Expected Pinpoint control");
-    await act(async () => pinpoint.click());
+    if (!pinpoint) {
+      throw new Error("Expected Pinpoint control");
+    }
+    await act(async () => {
+      pinpoint.click();
+    });
     expect(buttonFor("Pinpoint")?.getAttribute("aria-pressed")).toBe("true");
 
     const globalComment = actions().querySelector<HTMLButtonElement>(
       'button[title="Add global comment"]'
     );
-    if (!globalComment) throw new Error("Expected global comment action");
-    await act(async () => globalComment.click());
+    if (!globalComment) {
+      throw new Error("Expected global comment action");
+    }
+    await act(async () => {
+      globalComment.click();
+    });
     expect(document.querySelector("textarea")).not.toBeNull();
   });
 
@@ -332,14 +354,18 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
         ?.style.opacity
     ).toBe("1");
 
-    await act(async () => FakeResizeObserver.emitWidth(header(), 720));
+    await act(async () => {
+      FakeResizeObserver.emitWidth(header(), 720);
+    });
     expect(header().dataset.headerLayout).toBe("tight");
     expect(
       buttonFor("Markup")?.querySelector<HTMLElement>("span:not([aria-hidden])")
         ?.style.opacity
     ).toBe("0");
 
-    await act(async () => FakeResizeObserver.emitWidth(header(), 560));
+    await act(async () => {
+      FakeResizeObserver.emitWidth(header(), 560);
+    });
     expect(header().dataset.headerLayout).toBe("narrow");
     expect(header().firstElementChild?.classList.contains("flex-col")).toBe(
       true
@@ -355,13 +381,19 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
     expect(FakeIntersectionObserver.instances).toHaveLength(1);
 
     const observer = FakeIntersectionObserver.instances[0];
-    if (!observer) throw new Error("Expected sticky intersection observer");
-    await act(async () => observer.emit(false));
+    if (!observer) {
+      throw new Error("Expected sticky intersection observer");
+    }
+    await act(async () => {
+      observer.emit(false);
+    });
     expect(header().classList.contains("bg-card/95")).toBe(true);
     expect(header().classList.contains("backdrop-blur-sm")).toBe(true);
     expect(header().classList.contains("shadow-sm")).toBe(true);
 
-    await act(async () => observer.emit(true));
+    await act(async () => {
+      observer.emit(true);
+    });
     expect(header().classList.contains("bg-card/95")).toBe(false);
   });
 
@@ -402,9 +434,10 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
 
   test("does not reserve a non-sticky header when navigating to an anchor", async () => {
     await mount(<ControlledViewer sticky={false} />);
-    const target = document.getElementById("document-title");
-    if (!target || !viewport)
+    const target = document.querySelector("#document-title");
+    if (!target || !viewport) {
       throw new Error("Expected heading and scroll viewport");
+    }
 
     Object.defineProperty(viewport, "scrollTop", {
       configurable: true,
@@ -422,7 +455,9 @@ describe.if(hasDom)("Viewer annotationHeader", () => {
     await act(async () => {
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    await act(async () => Bun.sleep(5));
+    await act(async () => {
+      await Bun.sleep(5);
+    });
 
     expect(requestedTop).toBe(400);
   });

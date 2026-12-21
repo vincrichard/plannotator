@@ -9,10 +9,6 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import {
-  type ObsidianConfig,
-  type BearConfig,
-  type OctarineConfig,
-  type IntegrationResult,
   extractTitle,
   generateFrontmatter,
   generateFilename,
@@ -21,6 +17,12 @@ import {
   buildHashtags,
   buildBearContent,
   detectObsidianVaults,
+} from "../generated/integrations-common.ts";
+import type {
+  ObsidianConfig,
+  BearConfig,
+  OctarineConfig,
+  IntegrationResult,
 } from "../generated/integrations-common.ts";
 import { sanitizeTag } from "../generated/project.ts";
 import { resolveUserPath } from "../generated/resolve-file.ts";
@@ -46,7 +48,9 @@ function detectProjectNameSync(): string | null {
     }).trim();
     if (toplevel) {
       const name = sanitizeTag(basename(toplevel));
-      if (name) return name;
+      if (name) {
+        return name;
+      }
     }
   } catch {
     /* not in a git repo */
@@ -61,7 +65,9 @@ function detectProjectNameSync(): string | null {
 export async function extractTags(markdown: string): Promise<string[]> {
   const tags = new Set<string>(["plannotator"]);
   const projectName = detectProjectNameSync();
-  if (projectName) tags.add(projectName);
+  if (projectName) {
+    tags.add(projectName);
+  }
   const stopWords = new Set([
     "the",
     "and",
@@ -78,13 +84,13 @@ export async function extractTags(markdown: string): Promise<string[]> {
     "step",
     "steps",
   ]);
-  const h1Match = markdown.match(
-    /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im
+  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
+    markdown
   );
   if (h1Match) {
     h1Match[1]
       .toLowerCase()
-      .replace(/[^\w\s-]/g, " ")
+      .replaceAll(/[^\w\s-]/g, " ")
       .split(/\s+/)
       .filter((w) => w.length > 2 && !stopWords.has(w))
       .slice(0, 3)
@@ -104,7 +110,7 @@ export async function extractTags(markdown: string): Promise<string[]> {
       tags.add(n);
     }
   }
-  return Array.from(tags).slice(0, 7);
+  return [...tags].slice(0, 7);
 }
 
 export async function saveToObsidian(
@@ -116,19 +122,23 @@ export async function saveToObsidian(
       return { success: false, error: "Vault path is required" };
     }
     const normalizedVault = resolveUserPath(vaultPath);
-    if (!existsSync(normalizedVault))
+    if (!existsSync(normalizedVault)) {
       return {
         success: false,
         error: `Vault path does not exist: ${normalizedVault}`,
       };
-    if (!statSync(normalizedVault).isDirectory())
+    }
+    if (!statSync(normalizedVault).isDirectory()) {
       return {
         success: false,
         error: `Vault path is not a directory: ${normalizedVault}`,
       };
+    }
     const folderName = folder.trim() || "plannotator";
     const targetFolder = join(normalizedVault, folderName);
-    if (!existsSync(targetFolder)) mkdirSync(targetFolder, { recursive: true });
+    if (!existsSync(targetFolder)) {
+      mkdirSync(targetFolder, { recursive: true });
+    }
     const filename = generateFilename(
       plan,
       config.filenameFormat,
@@ -140,10 +150,10 @@ export async function saveToObsidian(
     const content = `${frontmatter}\n\n[[Plannotator Plans]]\n\n${plan}`;
     writeFileSync(filePath, content);
     return { success: true, path: filePath };
-  } catch (err) {
+  } catch (error) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      error: error instanceof Error ? error.message : "Unknown error",
     };
   }
 }
@@ -161,10 +171,10 @@ export async function saveToBear(
     const url = `bear://x-callback-url/create?title=${encodeURIComponent(title)}&text=${encodeURIComponent(content)}&open_note=no`;
     spawn("open", [url], { stdio: "ignore" });
     return { success: true };
-  } catch (err) {
+  } catch (error) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      error: error instanceof Error ? error.message : "Unknown error",
     };
   }
 }
@@ -175,7 +185,9 @@ export async function saveToOctarine(
   try {
     const { plan } = config;
     const workspace = config.workspace.trim();
-    if (!workspace) return { success: false, error: "Workspace is required" };
+    if (!workspace) {
+      return { success: false, error: "Workspace is required" };
+    }
     const folder = config.folder.trim() || "plannotator";
     const filename = generateFilename(plan);
     const base = filename.replace(/\.md$/, "");
@@ -186,10 +198,10 @@ export async function saveToOctarine(
     const url = `octarine://create?path=${encodeURIComponent(path)}&content=${encodeURIComponent(content)}&workspace=${encodeURIComponent(workspace)}&fresh=true&openAfter=false`;
     spawn("open", [url], { stdio: "ignore" });
     return { success: true, path };
-  } catch (err) {
+  } catch (error) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      error: error instanceof Error ? error.message : "Unknown error",
     };
   }
 }

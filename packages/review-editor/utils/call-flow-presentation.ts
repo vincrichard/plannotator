@@ -11,7 +11,9 @@ export function splitCallFlowFilePath(filePath: string): {
   name: string;
 } {
   const lastSlash = filePath.lastIndexOf("/");
-  if (lastSlash === -1) return { directory: "", name: filePath };
+  if (lastSlash === -1) {
+    return { directory: "", name: filePath };
+  }
   return {
     directory: filePath.slice(0, lastSlash),
     name: filePath.slice(lastSlash + 1),
@@ -62,7 +64,7 @@ export function getCallFlowRawLines(
   rawLineStart = 1
 ): CallFlowRawLine[] {
   return raw.split("\n").map((content, lineIndex) => {
-    const marker = content.match(/^([+−-])(?=\s)/)?.[1];
+    const marker = /^([+−-])(?=\s)/.exec(content)?.[1];
     const kind: CallFlowRawLineKind =
       marker === "+"
         ? "added"
@@ -78,8 +80,10 @@ export function findCallFlowRawMatches(
   lines: readonly CallFlowRawLine[],
   query: string
 ): CallFlowRawSearchMatch[] {
-  if (query.length === 0) return [];
-  const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (query.length === 0) {
+    return [];
+  }
+  const escapedQuery = query.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = new RegExp(escapedQuery, "giu");
   const matches: CallFlowRawSearchMatch[] = [];
   lines.forEach((line, lineIndex) => {

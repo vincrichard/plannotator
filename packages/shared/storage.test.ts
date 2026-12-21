@@ -12,7 +12,9 @@ const env = createTestEnvironment(
   "plannotator-storage-"
 );
 
-afterEach(() => env.restore());
+afterEach(() => {
+  env.restore();
+});
 
 describe("storage data directory", () => {
   test("resolves PLANNOTATOR_DATA_DIR set after import", () => {

@@ -7,15 +7,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
-import { AnnotationType, type Annotation } from "../types";
+import { AnnotationType } from "../types";
+import type { Annotation } from "../types";
 
 const hasDom = typeof document !== "undefined";
 const panelModule = hasDom ? await import("./annotation-panel") : null;
-const AnnotationPanel = panelModule?.AnnotationPanel as NonNullable<
-  typeof panelModule
->["AnnotationPanel"];
+const AnnotationPanel = panelModule?.AnnotationPanel;
 
 function ann(
   id: string,
@@ -40,9 +40,9 @@ let host: HTMLElement | null = null;
 
 async function render(annotations: Annotation[]) {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
-    root = createRoot(host!);
+    root = createRoot(host);
     root.render(
       <AnnotationPanel
         isOpen
@@ -58,10 +58,11 @@ async function render(annotations: Annotation[]) {
 }
 
 afterEach(async () => {
-  if (root)
+  if (root) {
     await act(async () => {
-      root!.unmount();
+      root.unmount();
     });
+  }
   host?.remove();
   root = null;
   host = null;

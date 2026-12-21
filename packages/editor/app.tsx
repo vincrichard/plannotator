@@ -13,7 +13,8 @@ import "@plannotator/ui/utils/math-eager";
 import "@plannotator/ui/utils/identity-tater";
 import type { AIContext } from "@plannotator/ai";
 import type { AgentTerminalCapability } from "@plannotator/shared/agent-terminal";
-import { type Origin, getAgentName } from "@plannotator/shared/agents";
+import { getAgentName } from "@plannotator/shared/agents";
+import type { Origin } from "@plannotator/shared/agents";
 import {
   isDiagramRenderKind,
   shouldStripFrontmatter,
@@ -25,21 +26,23 @@ import {
   annotateBundleRoot,
   annotateBundleTargetText,
   parseAnnotateBundle,
-  type AnnotateBundleFile,
 } from "@plannotator/shared/annotate-bundle";
+import type { AnnotateBundleFile } from "@plannotator/shared/annotate-bundle";
 import { isNothingToSendFeedbackBody } from "@plannotator/shared/annotate-decision";
 import {
   annotateFileFeedback,
   annotateMessageFeedback,
   wrapFeedbackForClipboard,
-  type AnnotateFeedbackTemplates,
 } from "@plannotator/shared/feedback-templates";
+import type { AnnotateFeedbackTemplates } from "@plannotator/shared/feedback-templates";
 import type { GoalSetupBundle } from "@plannotator/shared/goal-setup";
 import {
   hasSourceSaveConflictSnapshot,
   isSourceSaveFilePath,
-  type SourceSaveCapability,
-  type SourceSaveResponse,
+} from "@plannotator/shared/source-save";
+import type {
+  SourceSaveCapability,
+  SourceSaveResponse,
 } from "@plannotator/shared/source-save";
 import { AgentToolAnnouncementDialog } from "@plannotator/ui/components/agent-tool-announcement-dialog";
 import { DocumentAIChatPanel } from "@plannotator/ui/components/ai/document-ai-chat-panel";
@@ -48,28 +51,24 @@ import { AnnotationPanel } from "@plannotator/ui/components/annotation-panel";
 import { AnnotationToolstrip } from "@plannotator/ui/components/annotation-toolstrip";
 import { AskSessionAnnouncementDialog } from "@plannotator/ui/components/ask-session-announcement-dialog";
 import { deriveImageName } from "@plannotator/ui/components/attachments-button";
-import {
-  CodeFilePopout,
-  type CodeFileAnnotationInput,
-} from "@plannotator/ui/components/code-file-popout";
+import { CodeFilePopout } from "@plannotator/ui/components/code-file-popout";
+import type { CodeFileAnnotationInput } from "@plannotator/ui/components/code-file-popout";
 import type { CommentAskAIContext } from "@plannotator/ui/components/comment-popover";
 import { CompletionOverlay } from "@plannotator/ui/components/completion-overlay";
 import { ConfirmDialog } from "@plannotator/ui/components/confirm-dialog";
 import { ExportModal } from "@plannotator/ui/components/export-modal";
-import {
-  GoalSetupSurface,
-  type GoalSetupActionState,
-  type GoalSetupSurfaceHandle,
+import { GoalSetupSurface } from "@plannotator/ui/components/goal-setup/goal-setup-surface";
+import type {
+  GoalSetupActionState,
+  GoalSetupSurfaceHandle,
 } from "@plannotator/ui/components/goal-setup/goal-setup-surface";
 import { HtmlViewer } from "@plannotator/ui/components/html-viewer";
 import { ImageLightbox } from "@plannotator/ui/components/image-lightbox";
 import { ImageAnnotator } from "@plannotator/ui/components/ImageAnnotator";
 import { ImportModal } from "@plannotator/ui/components/import-modal";
 import { LookAndFeelAnnouncementDialog } from "@plannotator/ui/components/look-and-feel-announcement-dialog";
-import {
-  MarkdownEditor,
-  type MarkdownEditorHandle,
-} from "@plannotator/ui/components/markdown-editor";
+import { MarkdownEditor } from "@plannotator/ui/components/markdown-editor";
+import type { MarkdownEditorHandle } from "@plannotator/ui/components/markdown-editor";
 import { OverlayScrollArea } from "@plannotator/ui/components/overlay-scroll-area";
 import { PermissionModeSetup } from "@plannotator/ui/components/permission-mode-setup";
 import type { PlanDiffMode } from "@plannotator/ui/components/plan-diff/plan-diff-mode-switcher";
@@ -88,7 +87,8 @@ import { TaterSpriteRunning } from "@plannotator/ui/components/tater-sprite-runn
 import { TerminalToolsAnnouncementDialog } from "@plannotator/ui/components/terminal-tools-announcement-dialog";
 import { ThemeProvider } from "@plannotator/ui/components/theme-provider";
 import { Tooltip, TooltipProvider } from "@plannotator/ui/components/tooltip";
-import { Viewer, ViewerHandle } from "@plannotator/ui/components/viewer";
+import type { ViewerHandle } from "@plannotator/ui/components/viewer";
+import { Viewer } from "@plannotator/ui/components/viewer";
 import { configStore, useConfigValue } from "@plannotator/ui/config";
 import { useActiveSection } from "@plannotator/ui/hooks/use-active-section";
 import { useAgentToolSetting } from "@plannotator/ui/hooks/use-agent-tool-setting";
@@ -100,24 +100,20 @@ import {
 } from "@plannotator/ui/hooks/use-ai-chat";
 import { useAIProviderActivation } from "@plannotator/ui/hooks/use-ai-provider-activation";
 import { useAIProviderConfig } from "@plannotator/ui/hooks/use-ai-provider-config";
-import {
-  useAnnotationDraft,
-  type DraftEditedDocument,
-  type DraftSavedFileChange,
+import { useAnnotationDraft } from "@plannotator/ui/hooks/use-annotation-draft";
+import type {
+  DraftEditedDocument,
+  DraftSavedFileChange,
 } from "@plannotator/ui/hooks/use-annotation-draft";
 import type { AnnotationRestoreReport } from "@plannotator/ui/hooks/use-annotation-highlighter";
 import { useArchive } from "@plannotator/ui/hooks/use-archive";
 import { useCodeFilePopout } from "@plannotator/ui/hooks/use-code-file-popout";
 import { useEditorAnnotations } from "@plannotator/ui/hooks/use-editor-annotations";
 import { useExternalAnnotationHighlights } from "@plannotator/ui/hooks/use-external-annotation-highlights";
-import {
-  useExternalAnnotations,
-  type ExternalSessionClosed,
-} from "@plannotator/ui/hooks/use-external-annotations";
-import {
-  useFileBrowser,
-  type DirState,
-} from "@plannotator/ui/hooks/use-file-browser";
+import { useExternalAnnotations } from "@plannotator/ui/hooks/use-external-annotations";
+import type { ExternalSessionClosed } from "@plannotator/ui/hooks/use-external-annotations";
+import { useFileBrowser } from "@plannotator/ui/hooks/use-file-browser";
+import type { DirState } from "@plannotator/ui/hooks/use-file-browser";
 import { useFirstRunAnnouncementWindow } from "@plannotator/ui/hooks/use-first-run-announcement-window";
 import { useInputMethodSwitch } from "@plannotator/ui/hooks/use-input-method-switch";
 import {
@@ -125,16 +121,14 @@ import {
   useIsMobile,
 } from "@plannotator/ui/hooks/use-is-mobile";
 import { useLatchedTrue } from "@plannotator/ui/hooks/use-latched-true";
-import {
-  useLinkedDoc,
-  type LinkedDocSessionState,
-} from "@plannotator/ui/hooks/use-linked-doc";
+import { useLinkedDoc } from "@plannotator/ui/hooks/use-linked-doc";
+import type { LinkedDocSessionState } from "@plannotator/ui/hooks/use-linked-doc";
 import { useOverlayViewport } from "@plannotator/ui/hooks/use-overlay-viewport";
-import {
-  usePlanDiff,
-  type VersionInfo,
-  type VersionEntry,
-  type PlanDiffFetchers,
+import { usePlanDiff } from "@plannotator/ui/hooks/use-plan-diff";
+import type {
+  VersionInfo,
+  VersionEntry,
+  PlanDiffFetchers,
 } from "@plannotator/ui/hooks/use-plan-diff";
 import { usePrintMode } from "@plannotator/ui/hooks/use-print-mode";
 import { useResizablePanel } from "@plannotator/ui/hooks/use-resizable-panel";
@@ -144,7 +138,8 @@ import {
   ScrollViewportProvider,
 } from "@plannotator/ui/hooks/use-scroll-viewport";
 import { useSharing } from "@plannotator/ui/hooks/use-sharing";
-import { useSidebar, type SidebarTab } from "@plannotator/ui/hooks/use-sidebar";
+import { useSidebar } from "@plannotator/ui/hooks/use-sidebar";
+import type { SidebarTab } from "@plannotator/ui/hooks/use-sidebar";
 import { useUndoHistory } from "@plannotator/ui/hooks/use-undo-history";
 import { useUpdateCheck } from "@plannotator/ui/hooks/use-update-check";
 import { useUpdateCheckSetting } from "@plannotator/ui/hooks/use-update-check-setting";
@@ -160,16 +155,15 @@ import {
   useHtmlAnnotateShortcuts,
   useHistoryShortcuts,
 } from "@plannotator/ui/shortcuts";
-import {
+import { AnnotationType, Block } from "@plannotator/ui/types";
+import type {
   Annotation,
-  AnnotationType,
-  Block,
   EditorMode,
-  type CodeAnnotation,
-  type DocumentRenderAs,
-  type InputMethod,
-  type ImageAttachment,
-  type ActionsLabelMode,
+  CodeAnnotation,
+  DocumentRenderAs,
+  InputMethod,
+  ImageAttachment,
+  ActionsLabelMode,
 } from "@plannotator/ui/types";
 import { closedReviewCopy } from "@plannotator/ui/utils/agent-closed";
 import {
@@ -182,10 +176,8 @@ import {
   agentToolOfferHostOf,
   markAgentToolAnnouncementSeen,
 } from "@plannotator/ui/utils/agent-tool-announcement";
-import {
-  isSessionBridgeProvider,
-  type AIProviderOption,
-} from "@plannotator/ui/utils/ai-provider";
+import { isSessionBridgeProvider } from "@plannotator/ui/utils/ai-provider";
+import type { AIProviderOption } from "@plannotator/ui/utils/ai-provider";
 import {
   buildAnnotateAgentInstructions,
   resolveAnnotateInstructionsSurface,
@@ -196,8 +188,8 @@ import {
   resolveInitialAnnotationScope,
   setAnnotationScopePreference,
   ROOT_DOCUMENT_GROUP_KEY,
-  type AnnotationScope,
 } from "@plannotator/ui/utils/annotation-scope";
+import type { AnnotationScope } from "@plannotator/ui/utils/annotation-scope";
 import {
   askSessionAnnouncementEligible,
   askSessionAnnouncementPendingThisLoad,
@@ -209,8 +201,8 @@ import {
   claimAutoUpdateNotice,
   describeAutoUpdateNotice,
   parseAutoUpdateNotice,
-  type AutoUpdateNotice,
 } from "@plannotator/ui/utils/auto-update-notice";
+import type { AutoUpdateNotice } from "@plannotator/ui/utils/auto-update-notice";
 import { getBearSettings } from "@plannotator/ui/utils/bear";
 import {
   getCallbackConfig,
@@ -255,8 +247,8 @@ import {
   getEffectiveVaultPath,
   isObsidianConfigured,
   CUSTOM_PATH_SENTINEL,
+  isVaultBrowserEnabled,
 } from "@plannotator/ui/utils/obsidian";
-import { isVaultBrowserEnabled } from "@plannotator/ui/utils/obsidian";
 import {
   getOctarineSettings,
   isOctarineConfigured,
@@ -273,14 +265,16 @@ import {
   extractFrontmatter,
   wrapFeedbackForAgent,
   Frontmatter,
-  type LinkedDocAnnotationEntry,
-  type MessageAnnotationEntry,
+} from "@plannotator/ui/utils/parser";
+import type {
+  LinkedDocAnnotationEntry,
+  MessageAnnotationEntry,
 } from "@plannotator/ui/utils/parser";
 import {
   getPermissionModeSettings,
   needsPermissionModeSetup,
-  type PermissionMode,
 } from "@plannotator/ui/utils/permission-mode";
+import type { PermissionMode } from "@plannotator/ui/utils/permission-mode";
 import { buildPlanAgentInstructions } from "@plannotator/ui/utils/plan-agent-instructions";
 import { getPlanSaveSettings } from "@plannotator/ui/utils/plan-save";
 import { modKey } from "@plannotator/ui/utils/platform";
@@ -301,10 +295,10 @@ import {
   needsTerminalToolsAnnouncement,
   terminalToolsAnnouncementCanShow,
 } from "@plannotator/ui/utils/terminal-tools-announcement";
-import {
-  getUIPreferences,
-  type UIPreferences,
-  type PlanWidth,
+import { getUIPreferences } from "@plannotator/ui/utils/ui-preferences";
+import type {
+  UIPreferences,
+  PlanWidth,
 } from "@plannotator/ui/utils/ui-preferences";
 import {
   applyCollectionMutation,
@@ -312,19 +306,21 @@ import {
   isHumanHistoryMutation,
   isNativeHistoryOwner,
   syncHistoryHighlight,
-  type CollectionMutation,
-  type HistoryDirection,
 } from "@plannotator/ui/utils/undo-history";
-import {
-  parseUpdateAdvert,
-  type UpdateAdvert,
-} from "@plannotator/ui/utils/update-notice";
+import type {
+  CollectionMutation,
+  HistoryDirection,
+} from "@plannotator/ui/utils/undo-history";
+import { parseUpdateAdvert } from "@plannotator/ui/utils/update-notice";
+import type { UpdateAdvert } from "@plannotator/ui/utils/update-notice";
 import {
   canUseAnnotateWideMode,
   resolveFocusShortcutAction,
   resolveWideModeExitLayout,
-  type WideModeLayoutSnapshot,
-  type WideModeType,
+} from "@plannotator/ui/utils/wide-mode";
+import type {
+  WideModeLayoutSnapshot,
+  WideModeType,
 } from "@plannotator/ui/utils/wide-mode";
 import React, {
   useState,
@@ -347,34 +343,31 @@ import { DEMO_PLAN_CONTENT as DEFAULT_DEMO_PLAN_CONTENT } from "./demo-plan";
 import { DIFF_DEMO_PLAN_CONTENT } from "./demo-plan-diff-demo";
 import { composeSessionDraft } from "./document-drafts";
 import { useDocumentDrafts } from "./hooks/use-document-drafts";
+
 const USE_DIFF_DEMO =
   import.meta.env.VITE_DIFF_DEMO === "1" ||
   import.meta.env.VITE_DIFF_DEMO === "true";
 const DEMO_PLAN_CONTENT = USE_DIFF_DEMO
   ? DIFF_DEMO_PLAN_CONTENT
   : DEFAULT_DEMO_PLAN_CONTENT;
-import {
-  DecisionNoteDialog,
-  type DecisionHandler,
-} from "@plannotator/ui/components/decision-control";
+import { DecisionNoteDialog } from "@plannotator/ui/components/decision-control";
+import type { DecisionHandler } from "@plannotator/ui/components/decision-control";
 import type { CompactPlanAction } from "@plannotator/ui/components/plan-header-menu";
-import {
-  saveAnnotateAgentTerminalSide,
-  type AnnotateAgentTerminalSide,
-} from "@plannotator/ui/utils/annotate-agent-terminal";
+import { saveAnnotateAgentTerminalSide } from "@plannotator/ui/utils/annotate-agent-terminal";
+import type { AnnotateAgentTerminalSide } from "@plannotator/ui/utils/annotate-agent-terminal";
 import { annotationOwnsHighlight } from "@plannotator/ui/utils/annotation-owns-highlight";
-import {
-  buildDecisionSpec,
-  type DecisionActionId,
-  type DecisionMenuItem,
+import { buildDecisionSpec } from "@plannotator/ui/utils/decision-spec";
+import type {
+  DecisionActionId,
+  DecisionMenuItem,
 } from "@plannotator/ui/utils/decision-spec";
 import {
   buildQuestionPanelRows,
   focusQuestionCard,
   nextOpenQuestionKey,
   questionProgress,
-  type QuestionPanelRow,
 } from "@plannotator/ui/utils/question-answers";
+import type { QuestionPanelRow } from "@plannotator/ui/utils/question-answers";
 import { useWebMcpActivity } from "@plannotator/ui/webmcp";
 
 import {
@@ -382,8 +375,10 @@ import {
   buildTerminalAskPrompt,
   isMatchingAgentTerminalDelivery,
   shouldSendAgentTerminalFeedback,
-  type AgentTerminalDeliveryRecord,
-  type AnnotateFeedbackTarget,
+} from "./agent-terminal-integration";
+import type {
+  AgentTerminalDeliveryRecord,
+  AnnotateFeedbackTarget,
 } from "./agent-terminal-integration";
 import {
   AGENT_TERMINAL_LG_BREAKPOINT,
@@ -392,8 +387,8 @@ import {
 import {
   openAnnotateClientLeaseStream,
   shouldConnectAnnotateClientLease,
-  type AnnotateClientLeaseConfig,
 } from "./annotate-client-lease";
+import type { AnnotateClientLeaseConfig } from "./annotate-client-lease";
 import {
   compactPrimaryIdForDecision,
   compactRowIdForDecisionItem,
@@ -409,21 +404,19 @@ import {
   openCompactPlanNavigator,
   shouldPresentDesktopPlanPanel,
   toggleCompactPlanNavigator,
-  type CompactPlanSurface,
 } from "./compact-plan-surface";
+import type { CompactPlanSurface } from "./compact-plan-surface";
 import { AgentNudgeBanner } from "./components/agent-nudge-banner";
-import {
-  AnnotateAgentTerminalPanel,
-  type AnnotateAgentTerminalPanelHandle,
-} from "./components/annotate-agent-terminal-panel";
+import { AnnotateAgentTerminalPanel } from "./components/annotate-agent-terminal-panel";
+import type { AnnotateAgentTerminalPanelHandle } from "./components/annotate-agent-terminal-panel";
 import { AppHeader } from "./components/app-header";
 import { CompactAnnotationControls } from "./components/compact-annotation-controls";
 import { CompactEditControls } from "./components/compact-edit-controls";
 import {
   CompactPlanCompletion,
   CompactPlanReview,
-  type CompactPlanReviewAction,
 } from "./components/compact-plan-review";
+import type { CompactPlanReviewAction } from "./components/compact-plan-review";
 import { CompactPlanStage } from "./components/compact-plan-stage";
 import { FolderAnnotationEmptyState } from "./components/folder-annotation-empty-state";
 import {
@@ -440,8 +433,10 @@ import { scrollableEditSurface } from "./edit-scroll";
 import {
   editableDocumentKey,
   useEditableDocuments,
-  type EnabledSourceSaveCapability,
-  type SavedFileChangeDraftData,
+} from "./editable-documents";
+import type {
+  EnabledSourceSaveCapability,
+  SavedFileChangeDraftData,
 } from "./editable-documents";
 import {
   blocksForDocument,
@@ -451,15 +446,13 @@ import {
   resolveFeedbackSections,
 } from "./feedback-documents";
 import { useAnnotationJump } from "./hooks/use-annotation-jump";
-import {
-  useCheckboxOverrides,
-  type CheckboxOverrideSnapshot,
-  type CheckboxToggleMutation,
+import { useCheckboxOverrides } from "./hooks/use-checkbox-overrides";
+import type {
+  CheckboxOverrideSnapshot,
+  CheckboxToggleMutation,
 } from "./hooks/use-checkbox-overrides";
-import {
-  useHtmlRefresh,
-  type HtmlRefreshedDocument,
-} from "./hooks/use-html-refresh";
+import { useHtmlRefresh } from "./hooks/use-html-refresh";
+import type { HtmlRefreshedDocument } from "./hooks/use-html-refresh";
 import {
   usePlanDiffNavigationAutoExit,
   usePlanDiffViewAutoExit,
@@ -467,8 +460,8 @@ import {
 import {
   planRevisionBlocker,
   usePlanRevisions,
-  type PlanRevisionSnapshot,
 } from "./hooks/use-plan-revisions";
+import type { PlanRevisionSnapshot } from "./hooks/use-plan-revisions";
 import { useQuestionAnswers } from "./hooks/use-question-answers";
 import {
   countQuestionAnswers,
@@ -490,26 +483,24 @@ import {
   normalizeBrowserPath,
   pathIsInsideDir,
 } from "./source-document-paths";
-import {
-  reconcileSourceDocuments,
-  type SourceDocumentReconcileEvent,
-} from "./source-document-reconciliation";
+import { reconcileSourceDocuments } from "./source-document-reconciliation";
+import type { SourceDocumentReconcileEvent } from "./source-document-reconciliation";
 import { useDocumentWebMcp } from "./webmcp/use-document-web-mcp";
 
-type NoteAutoSaveResults = {
+interface NoteAutoSaveResults {
   obsidian?: boolean;
   bear?: boolean;
   octarine?: boolean;
-};
+}
 
-type MessageAnnotationState = {
+interface MessageAnnotationState {
   messageId: string;
   text: string;
   timestamp?: string;
   linkedDocSession: LinkedDocSessionState;
   codeAnnotations: CodeAnnotation[];
   selectedCodeAnnotationId: string | null;
-};
+}
 
 const countLinkedDocSessionAnnotations = (
   session: LinkedDocSessionState
@@ -576,7 +567,9 @@ const buildMessageAnnotationCounts = (
   const counts = new Map<string, number>();
   for (const [messageId, state] of states) {
     const count = countMessageAnnotations(state);
-    if (count > 0) counts.set(messageId, count);
+    if (count > 0) {
+      counts.set(messageId, count);
+    }
   }
   return counts;
 };
@@ -588,7 +581,7 @@ const draftBannerMessage = (banner: {
 }): string => {
   const parts = [
     banner.count > 0
-      ? `${banner.count} annotation${banner.count !== 1 ? "s" : ""}`
+      ? `${banner.count} annotation${banner.count === 1 ? "" : "s"}`
       : "",
     banner.hasEdits ? "unsent direct edits" : "",
   ].filter(Boolean);
@@ -701,11 +694,11 @@ const App: React.FC = () => {
   );
   const blocks = useMemo(
     () =>
-      diagramDocumentKind !== null
-        ? diagramDocumentBlocks(displayedMarkdown, diagramDocumentKind)
-        : parseMarkdownToBlocks(displayedMarkdown, {
+      diagramDocumentKind === null
+        ? parseMarkdownToBlocks(displayedMarkdown, {
             frontmatter: parseFrontmatter,
-          }),
+          })
+        : diagramDocumentBlocks(displayedMarkdown, diagramDocumentKind),
     [diagramDocumentKind, displayedMarkdown, parseFrontmatter]
   );
   const [showExport, setShowExport] = useState(false);
@@ -798,7 +791,9 @@ const App: React.FC = () => {
   // Warm the skill-reference catalog once per API session so export enrichment
   // covers comments whose composer never opened (draft restore, panel edits).
   useEffect(() => {
-    if (isApiMode) primeSkillCatalog();
+    if (isApiMode) {
+      primeSkillCatalog();
+    }
   }, [isApiMode]);
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [gitUser, setGitUser] = useState<string | undefined>();
@@ -825,12 +820,14 @@ const App: React.FC = () => {
     { env?: boolean } | undefined
   >();
   useEffect(() => {
-    if (!autoUpdateNotice || !claimAutoUpdateNotice(autoUpdateNotice)) return;
+    if (!autoUpdateNotice || !claimAutoUpdateNotice(autoUpdateNotice)) {
+      return;
+    }
     const { title, description } = describeAutoUpdateNotice(autoUpdateNotice);
     const t = setTimeout(() => {
       toast(title, {
         description,
-        duration: autoUpdateNotice.kind === "failed" ? 10000 : 6000,
+        duration: autoUpdateNotice.kind === "failed" ? 10_000 : 6000,
         action: {
           label: "Release notes",
           onClick: () =>
@@ -851,7 +848,9 @@ const App: React.FC = () => {
         },
       });
     }, 1500);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+    };
   }, [autoUpdateNotice]);
   // Markdown edit mode (prototype): CM6 live-preview editor over the raw plan
   // text. originalMarkdownRef is the as-submitted baseline for the edit diff —
@@ -1069,12 +1068,12 @@ const App: React.FC = () => {
   const [aiSessionEnabled, setAISessionEnabled] = useState(false);
   const [aiAvailable, setAiAvailable] = useState(false);
   const [aiProviders, setAiProviders] = useState<
-    Array<{
+    {
       id: string;
       name: string;
       capabilities?: Record<string, boolean>;
-      models?: Array<{ id: string; label: string; default?: boolean }>;
-    }>
+      models?: { id: string; label: string; default?: boolean }[];
+    }[]
   >([]);
   const [aiDefaultProvider, setAiDefaultProvider] = useState<string | null>(
     null
@@ -1197,7 +1196,9 @@ const App: React.FC = () => {
   // state. Crossing back to a fine-pointer workspace simply removes the
   // transient foreground surface and reveals the incumbent desktop layout.
   useEffect(() => {
-    if (isCompactTouchLayout) return;
+    if (isCompactTouchLayout) {
+      return;
+    }
     setCompactPlanSurface(COMPACT_PLAN_ARTIFACT);
     compactPlanSurfaceTriggerRef.current = null;
     compactPendingFileRef.current = null;
@@ -1302,7 +1303,9 @@ const App: React.FC = () => {
     apply: applyDocumentHistory,
   });
   useEffect(() => {
-    if (submitted) annotationHistory.clear();
+    if (submitted) {
+      annotationHistory.clear();
+    }
   }, [annotationHistory, submitted]);
   // Desktop uses the main document element as its native scroll viewport.
   // Compact coarse-pointer browsers use the page scroller so Mobile Safari
@@ -1321,7 +1324,9 @@ const App: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!mainViewportRef.current) return;
+    if (!mainViewportRef.current) {
+      return;
+    }
     handleViewportReady(
       usesDocumentScroll ? getDocumentScrollViewport() : mainViewportRef.current
     );
@@ -1351,8 +1356,9 @@ const App: React.FC = () => {
     onClick: () => setIsPanelOpen(false),
     // Render-free drag: write the live width to a :root var the panel reads,
     // so dragging never re-renders this (heavy) App.
-    apply: (w) =>
-      document.documentElement.style.setProperty("--rpanel-w", `${w}px`),
+    apply: (w) => {
+      document.documentElement.style.setProperty("--rpanel-w", `${w}px`);
+    },
   });
   const tocResize = useResizablePanel({
     storageKey: "plannotator-toc-width",
@@ -1365,8 +1371,9 @@ const App: React.FC = () => {
     // Single click on the handle (no drag) collapses it.
     onClick: sidebar.close,
     // Render-free drag: write the live width to a :root var the panel reads.
-    apply: (w) =>
-      document.documentElement.style.setProperty("--toc-w", `${w}px`),
+    apply: (w) => {
+      document.documentElement.style.setProperty("--toc-w", `${w}px`);
+    },
   });
   const agentTerminalResize = useResizablePanel({
     storageKey: "plannotator-agent-terminal-width",
@@ -1379,11 +1386,12 @@ const App: React.FC = () => {
     onSnapClose: () => hideAgentTerminal(),
     // Single click on the handle (no drag) collapses it.
     onClick: () => hideAgentTerminal(),
-    apply: (w) =>
+    apply: (w) => {
       document.documentElement.style.setProperty(
         "--agent-terminal-w",
         `${w}px`
-      ),
+      );
+    },
   });
   const isResizing =
     panelResize.isDragging ||
@@ -1405,9 +1413,14 @@ const App: React.FC = () => {
       panelOpen?: boolean;
     }) => {
       if (wideModeType === null) {
-        if (options?.sidebarTab) sidebar.open(options.sidebarTab);
-        if (options?.panelOpen === true) setIsPanelOpen(true);
-        else if (options?.panelOpen === false) setIsPanelOpen(false);
+        if (options?.sidebarTab) {
+          sidebar.open(options.sidebarTab);
+        }
+        if (options?.panelOpen === true) {
+          setIsPanelOpen(true);
+        } else if (options?.panelOpen === false) {
+          setIsPanelOpen(false);
+        }
         return;
       }
 
@@ -1466,17 +1479,19 @@ const App: React.FC = () => {
 
   const closeCompactNavigator = useCallback((restoreFocus = true) => {
     setCompactPlanSurface(COMPACT_PLAN_ARTIFACT);
-    if (!restoreFocus) return;
+    if (!restoreFocus) {
+      return;
+    }
     window.setTimeout(() => {
       document
-        .getElementById("pn-compact-plan-navigator-trigger")
+        .querySelector("#pn-compact-plan-navigator-trigger")
         ?.focus({ preventScroll: true });
     }, 0);
   }, []);
 
   const openCompactPlanSurface = useCallback(
     (type: CompactPlanTransientSurface) => {
-      const activeElement = document.activeElement;
+      const { activeElement } = document;
       compactPlanSurfaceTriggerRef.current =
         activeElement instanceof HTMLElement ? activeElement : null;
       setCompactPlanSurface({ type });
@@ -1495,10 +1510,12 @@ const App: React.FC = () => {
     const trigger = compactPlanSurfaceTriggerRef.current;
     compactPlanSurfaceTriggerRef.current = null;
     setCompactPlanSurface(COMPACT_PLAN_ARTIFACT);
-    if (!restoreFocus) return;
+    if (!restoreFocus) {
+      return;
+    }
     window.setTimeout(() => {
-      const fallback = document.getElementById(
-        "pn-compact-plan-options-trigger"
+      const fallback = document.querySelector(
+        "#pn-compact-plan-options-trigger"
       );
       const focusTarget = trigger?.isConnected ? trigger : fallback;
       focusTarget?.focus({ preventScroll: true });
@@ -1698,8 +1715,13 @@ const App: React.FC = () => {
   }, [hideAgentTerminal, isAgentTerminalOpen, openAgentTerminal]);
 
   useEffect(() => {
-    if (annotateMode && annotateSource !== "message" && agentTerminalCapability)
+    if (
+      annotateMode &&
+      annotateSource !== "message" &&
+      agentTerminalCapability
+    ) {
       return;
+    }
     closeAgentTerminal();
   }, [
     agentTerminalCapability,
@@ -1714,7 +1736,9 @@ const App: React.FC = () => {
   // alone, so a later explicit open in the same session is not undone: the
   // effect does not re-run until the preference changes again.
   useEffect(() => {
-    if (agentTerminalSide !== "hidden") return;
+    if (agentTerminalSide !== "hidden") {
+      return;
+    }
     closeAgentTerminal();
   }, [agentTerminalSide, closeAgentTerminal]);
 
@@ -1723,11 +1747,18 @@ const App: React.FC = () => {
   // switching files (e.g. in annotate-folder) leaves the sidebar exactly as the
   // user left it.
   useEffect(() => {
-    if (wideModeType !== null) return;
-    if (lastAppliedTocEnabledRef.current === uiPrefs.tocEnabled) return;
+    if (wideModeType !== null) {
+      return;
+    }
+    if (lastAppliedTocEnabledRef.current === uiPrefs.tocEnabled) {
+      return;
+    }
     lastAppliedTocEnabledRef.current = uiPrefs.tocEnabled;
-    if (uiPrefs.tocEnabled && hasTocEntries) sidebar.open("toc");
-    else if (!uiPrefs.tocEnabled) sidebar.close();
+    if (uiPrefs.tocEnabled && hasTocEntries) {
+      sidebar.open("toc");
+    } else if (!uiPrefs.tocEnabled) {
+      sidebar.close();
+    }
   }, [
     wideModeType,
     sidebar.close,
@@ -1741,8 +1772,12 @@ const App: React.FC = () => {
   // who manually re-opens the empty sidebar is left alone — until the
   // document changes again (e.g. picking a new file in annotate-folder).
   useEffect(() => {
-    if (blocks.length === 0) return;
-    if (hasTocEntries) return;
+    if (blocks.length === 0) {
+      return;
+    }
+    if (hasTocEntries) {
+      return;
+    }
     if (sidebar.activeTab === "toc" && sidebar.isOpen) {
       sidebar.close();
     }
@@ -1754,14 +1789,18 @@ const App: React.FC = () => {
   // (useDismissablePopover) or another owned surface must not also exit
   // the diff view.
   useEffect(() => {
-    if (!isPlanDiffActive) return;
+    if (!isPlanDiffActive) {
+      return;
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) {
         setIsPlanDiffActive(false);
       }
     };
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, [isPlanDiffActive]);
 
   const linkedDocSidebar = useMemo(
@@ -1771,7 +1810,9 @@ const App: React.FC = () => {
       // Compact navigation is a foreground task instead: selecting a destination
       // closes it, and the later async document activation must not resurrect it.
       open: (tab?: SidebarTab) => {
-        if (isCompactTouchLayout) return;
+        if (isCompactTouchLayout) {
+          return;
+        }
         openSidebarTab(tab ?? "toc");
       },
       toggleTab: toggleSidebarTab,
@@ -1787,11 +1828,14 @@ const App: React.FC = () => {
   );
 
   const snapshotActiveEditableDocument = useCallback(() => {
-    if (!activeEditableDocument) return;
+    if (!activeEditableDocument) {
+      return;
+    }
     if (isEditingMarkdown) {
       const live = markdownEditorHandleRef.current?.getMarkdown();
-      if (live != null)
+      if (live != null) {
         editableDocuments.updateActiveText(live, { forceNotify: true });
+      }
       return;
     }
     editableDocuments.updateActiveText(displayedMarkdown, {
@@ -1805,9 +1849,8 @@ const App: React.FC = () => {
   ]);
 
   const getLinkedDocumentMarkdown = useCallback(
-    (filepath: string, fallback?: string) => {
-      return editableDocuments.getCurrentText(`file:${filepath}`) ?? fallback;
-    },
+    (filepath: string, fallback?: string) =>
+      editableDocuments.getCurrentText(`file:${filepath}`) ?? fallback,
     [editableDocuments]
   );
 
@@ -1829,12 +1872,12 @@ const App: React.FC = () => {
           suspendedRootEditableKeyRef.current = activeEditableDocument.key;
           editableDocuments.setActiveKey(null);
         }
-        return undefined;
+        return;
       }
 
       if (doc.renderAs === "html" || !doc.filepath || doc.markdown == null) {
         editableDocuments.setActiveKey(null);
-        return undefined;
+        return;
       }
 
       const sourceSave = doc.sourceSave ?? null;
@@ -1862,7 +1905,9 @@ const App: React.FC = () => {
   );
 
   const handleLinkedDocumentActivated = useCallback(() => {
-    if (!compactPendingFileRef.current) return;
+    if (!compactPendingFileRef.current) {
+      return;
+    }
     compactPendingFileRef.current = null;
     setCompactPendingFilePath(null);
     setCompactPlanSurface((surface) =>
@@ -1925,21 +1970,27 @@ const App: React.FC = () => {
   // diff baseline is active (folder annotate) — usePlanDiff's bare-endpoint
   // defaults already cover the root document.
   const activeDocDiffFetchers = useMemo<PlanDiffFetchers | undefined>(() => {
-    if (!activeDocFilepath) return undefined;
+    if (!activeDocFilepath) {
+      return;
+    }
     const filepath = activeDocFilepath;
     return {
       fetchVersion: async (version: number) => {
         const res = await fetch(
           `/api/plan/version?v=${version}&path=${encodeURIComponent(filepath)}`
         );
-        if (!res.ok) throw new Error(`Failed to load version ${version}.`);
+        if (!res.ok) {
+          throw new Error(`Failed to load version ${version}.`);
+        }
         return (await res.json()) as { plan: string; version: number };
       },
       fetchVersions: async () => {
         const res = await fetch(
           `/api/plan/versions?path=${encodeURIComponent(filepath)}`
         );
-        if (!res.ok) throw new Error("Failed to load versions.");
+        if (!res.ok) {
+          throw new Error("Failed to load versions.");
+        }
         return (await res.json()) as {
           project: string;
           slug: string;
@@ -1963,9 +2014,9 @@ const App: React.FC = () => {
     // A revision loaded in place is a new root identity: the diff base
     // re-seeds from the revision's own previous version.
     activeDocFilepath ??
-      (appliedPlanRevision !== null
-        ? `plan-revision:${appliedPlanRevision}`
-        : null)
+      (appliedPlanRevision === null
+        ? null
+        : `plan-revision:${appliedPlanRevision}`)
   );
   // Exit diff view when the active document switches to one with no diff
   // baseline (e.g. a history-less folder file) — otherwise the stale active
@@ -2031,11 +2082,10 @@ const App: React.FC = () => {
   // Code file popout (read-only syntax-highlighted overlay)
   const codeFilePopout = useCodeFilePopout({
     buildUrl: useCallback(
-      (codePath: string) => {
-        return activeDocBaseDir
+      (codePath: string) =>
+        activeDocBaseDir
           ? `/api/doc?path=${encodeURIComponent(codePath)}&base=${encodeURIComponent(activeDocBaseDir)}`
-          : `/api/doc?path=${encodeURIComponent(codePath)}`;
-      },
+          : `/api/doc?path=${encodeURIComponent(codePath)}`,
       [activeDocBaseDir]
     ),
   });
@@ -2106,17 +2156,26 @@ const App: React.FC = () => {
       if (moved && moved.length > 0) {
         setAnnotations((current) => {
           const next = applyRestoredAnchors(current, moved);
-          if (next !== current) annotationsRef.current = next;
+          if (next !== current) {
+            annotationsRef.current = next;
+          }
           return next;
         });
       }
       setMarkdownUnanchoredIds((prev) => {
-        if (prev.size === 0 && unanchored.length === 0) return prev;
-        const next = new Set(prev);
-        for (const id of attempted) next.delete(id);
-        for (const id of unanchored) next.add(id);
-        if (next.size === prev.size && [...next].every((id) => prev.has(id)))
+        if (prev.size === 0 && unanchored.length === 0) {
           return prev;
+        }
+        const next = new Set(prev);
+        for (const id of attempted) {
+          next.delete(id);
+        }
+        for (const id of unanchored) {
+          next.add(id);
+        }
+        if (next.size === prev.size && [...next].every((id) => prev.has(id))) {
+          return prev;
+        }
         return next;
       });
     },
@@ -2157,7 +2216,9 @@ const App: React.FC = () => {
 
   const enterViewMode = useCallback(
     (type: WideModeType) => {
-      if (!canUseWideMode) return;
+      if (!canUseWideMode) {
+        return;
+      }
       if (wideModeType === null) {
         wideModeSnapshotRef.current = {
           sidebarIsOpen: sidebar.isOpen,
@@ -2165,7 +2226,9 @@ const App: React.FC = () => {
           panelOpen: isPanelOpen,
         };
       }
-      if (isAgentTerminalOpen) hideAgentTerminal();
+      if (isAgentTerminalOpen) {
+        hideAgentTerminal();
+      }
       setWideModeType(type);
       sidebar.close();
       setIsPanelOpen(false);
@@ -2202,7 +2265,9 @@ const App: React.FC = () => {
   // Markdown file browser (also handles vault dirs via isVault flag)
   const fileBrowser = useFileBrowser();
   const vaultPath = useMemo(() => {
-    if (!isVaultBrowserEnabled()) return "";
+    if (!isVaultBrowserEnabled()) {
+      return "";
+    }
     return getEffectiveVaultPath(getObsidianSettings());
   }, [uiPrefs]);
   const showFilesTab = useMemo(
@@ -2215,10 +2280,15 @@ const App: React.FC = () => {
   // keystroke. Annotate-only commands layer their own conditions on top.
   const chromeShortcutBlocked = useCallback(
     (event: KeyboardEvent) => {
-      if (archive.archiveMode || goalSetupMode) return true;
-      if (event.defaultPrevented) return true;
-      if (document.querySelector('[data-plannotator-confirm-dialog="true"]'))
+      if (archive.archiveMode || goalSetupMode) {
         return true;
+      }
+      if (event.defaultPrevented) {
+        return true;
+      }
+      if (document.querySelector('[data-plannotator-confirm-dialog="true"]')) {
+        return true;
+      }
       if (
         showExport ||
         showImport ||
@@ -2229,8 +2299,9 @@ const App: React.FC = () => {
         showAgentWarning ||
         showPermissionModeSetup ||
         pendingPasteImage
-      )
+      ) {
         return true;
+      }
       return submitted || isSubmitting || isExiting;
     },
     [
@@ -2253,10 +2324,14 @@ const App: React.FC = () => {
 
   const canHandleDocumentChromeShortcut = useCallback(
     (event: KeyboardEvent) => {
-      if (chromeShortcutBlocked(event)) return false;
+      if (chromeShortcutBlocked(event)) {
+        return false;
+      }
       // The editor owns its own keystrokes: chrome commands stand down while a
       // markdown edit session is open (the exit chord has its own path below).
-      if (isEditingMarkdown) return false;
+      if (isEditingMarkdown) {
+        return false;
+      }
 
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;
@@ -2281,10 +2356,16 @@ const App: React.FC = () => {
         submitted ||
         isSubmitting ||
         isExiting
-      )
+      ) {
         return false;
-      if (isEditingMarkdown || pendingPasteImage || isNativeHistoryOwner(event))
+      }
+      if (
+        isEditingMarkdown ||
+        pendingPasteImage ||
+        isNativeHistoryOwner(event)
+      ) {
         return false;
+      }
       return !hasActiveHistoryOverlay(document);
     },
     [
@@ -2329,8 +2410,11 @@ const App: React.FC = () => {
       canUseWideMode: canUseWideMode && !isHtmlSurface,
       wideModeType,
     });
-    if (action === "enter-focus") enterViewMode("focus");
-    else if (action === "exit") exitWideMode();
+    if (action === "enter-focus") {
+      enterViewMode("focus");
+    } else if (action === "exit") {
+      exitWideMode();
+    }
   }, [
     canUseWideMode,
     enterViewMode,
@@ -2404,7 +2488,9 @@ const App: React.FC = () => {
   // all. It is not fetched or watched; the Files tab and the WebMCP document
   // list see it beside any directories the user configured.
   const bundleDirState = useMemo<DirState | null>(() => {
-    if (!bundleFiles) return null;
+    if (!bundleFiles) {
+      return null;
+    }
     const root = annotateBundleRoot(bundleFiles.map((file) => file.path));
     // The file browser joins `${dir.path}/${node.path}`; the filesystem root
     // is therefore the empty string, so "/" + "a/b.md" stays absolute.
@@ -2431,12 +2517,16 @@ const App: React.FC = () => {
 
   // Clear active file when file browser is disabled
   useEffect(() => {
-    if (!showFilesTab) fileBrowser.setActiveFile(null);
+    if (!showFilesTab) {
+      fileBrowser.setActiveFile(null);
+    }
   }, [showFilesTab]);
 
   // When vault is disabled, prune any stale vault dirs immediately
   useEffect(() => {
-    if (!vaultPath) fileBrowser.clearVaultDirs();
+    if (!vaultPath) {
+      fileBrowser.clearVaultDirs();
+    }
   }, [vaultPath]);
 
   useEffect(() => {
@@ -2452,7 +2542,9 @@ const App: React.FC = () => {
         const needsRegular =
           fileBrowserDirs.some((d) => !regularLoaded.includes(d)) ||
           regularLoaded.some((d) => !fileBrowserDirs.includes(d));
-        if (needsRegular) fileBrowser.fetchAll(fileBrowserDirs);
+        if (needsRegular) {
+          fileBrowser.fetchAll(fileBrowserDirs);
+        }
       }
       // Load vault dir; addVaultDir atomically replaces any existing vault entry so
       // switching vault paths never accumulates stale sections
@@ -2475,9 +2567,13 @@ const App: React.FC = () => {
 
   const buildCurrentMessageState =
     React.useCallback((): MessageAnnotationState | null => {
-      if (annotateSource !== "message" || !selectedMessageId) return null;
+      if (annotateSource !== "message" || !selectedMessageId) {
+        return null;
+      }
       const msg = recentMessages.find((m) => m.messageId === selectedMessageId);
-      if (!msg) return null;
+      if (!msg) {
+        return null;
+      }
       const snapshot = linkedDocHook.snapshotSession();
       return normalizeMessageState(
         {
@@ -2505,7 +2601,9 @@ const App: React.FC = () => {
   > => {
     const states = new Map(messageStateCacheRef.current);
     const current = buildCurrentMessageState();
-    if (current) states.set(current.messageId, current);
+    if (current) {
+      states.set(current.messageId, current);
+    }
     return states;
   }, [buildCurrentMessageState]);
 
@@ -2521,8 +2619,9 @@ const App: React.FC = () => {
 
   const buildMessageAnnotationEntries =
     React.useCallback((): MessageAnnotationEntry[] => {
-      if (annotateSource !== "message" || recentMessages.length === 0)
+      if (annotateSource !== "message" || recentMessages.length === 0) {
         return [];
+      }
       // Must be a PURE read: this runs on the render path via
       // currentFeedbackPayload (useMemo) -> getCurrentFeedbackPayload.
       // saveCurrentMessageState() writes React state
@@ -2533,7 +2632,7 @@ const App: React.FC = () => {
       const states = getMessageStatesWithCurrent();
       return recentMessages.map((msg) => {
         const state = states.get(msg.messageId) ?? createEmptyMessageState(msg);
-        const linkedDocs: Map<string, LinkedDocAnnotationEntry> = new Map();
+        const linkedDocs = new Map<string, LinkedDocAnnotationEntry>();
         for (const [filepath, doc] of state.linkedDocSession.docs) {
           linkedDocs.set(filepath, {
             ...doc,
@@ -2560,15 +2659,18 @@ const App: React.FC = () => {
     const current = buildCurrentMessageState();
     if (current) {
       const count = countMessageAnnotations(current);
-      if (count > 0) counts.set(current.messageId, count);
-      else counts.delete(current.messageId);
+      if (count > 0) {
+        counts.set(current.messageId, count);
+      } else {
+        counts.delete(current.messageId);
+      }
     }
     return counts;
   }, [cachedMessageAnnotationCounts, buildCurrentMessageState]);
 
   const messageFeedbackAnnotationCount = React.useMemo(
     () =>
-      Array.from(activeMessageAnnotationCounts.values()).reduce(
+      [...activeMessageAnnotationCounts.values()].reduce(
         (sum, count) => sum + count,
         0
       ),
@@ -2576,7 +2678,7 @@ const App: React.FC = () => {
   );
 
   const annotatedMessageIds = React.useMemo(
-    () => Array.from(activeMessageAnnotationCounts.keys()),
+    () => [...activeMessageAnnotationCounts.keys()],
     [activeMessageAnnotationCounts]
   );
 
@@ -2585,7 +2687,9 @@ const App: React.FC = () => {
   const handleSelectMessage = React.useCallback(
     (messageId: string) => {
       const msg = recentMessages.find((m) => m.messageId === messageId);
-      if (!msg || messageId === selectedMessageId) return;
+      if (!msg || messageId === selectedMessageId) {
+        return;
+      }
 
       annotationHistory.clear();
 
@@ -2655,12 +2759,12 @@ const App: React.FC = () => {
             editableRecord.currentText !== editableRecord.diskBaseline
           );
           setEditStats(
-            editableRecord.currentText !== editableRecord.diskBaseline
-              ? computeEditStats(
+            editableRecord.currentText === editableRecord.diskBaseline
+              ? null
+              : computeEditStats(
                   editableRecord.diskBaseline,
                   editableRecord.currentText
                 )
-              : null
           );
         }
         fileBrowser.setActiveFile(absolutePath);
@@ -2702,7 +2806,9 @@ const App: React.FC = () => {
     : -1;
   const openBundleFile = React.useCallback(
     (path: string, options?: { revealSidebar?: boolean }) => {
-      if (!bundleDirState) return Promise.resolve();
+      if (!bundleDirState) {
+        return Promise.resolve();
+      }
       return handleFileBrowserSelect(path, bundleDirState.path, options);
     },
     [bundleDirState, handleFileBrowserSelect]
@@ -2711,14 +2817,18 @@ const App: React.FC = () => {
     (index: number) => {
       const file = bundleFiles?.[index];
       // The switcher moves through the files without popping the sidebar open.
-      if (file) void openBundleFile(file.path, { revealSidebar: false });
+      if (file) {
+        void openBundleFile(file.path, { revealSidebar: false });
+      }
     },
     [bundleFiles, openBundleFile]
   );
   // The first file opens as soon as the session loads.
   const bundleOpenedRef = useRef(false);
   useEffect(() => {
-    if (!bundleFiles || bundleOpenedRef.current || isLoading) return;
+    if (!bundleFiles || bundleOpenedRef.current || isLoading) {
+      return;
+    }
     bundleOpenedRef.current = true;
     openBundleFileAt(0);
   }, [bundleFiles, isLoading, openBundleFileAt]);
@@ -2828,7 +2938,9 @@ const App: React.FC = () => {
         });
         return;
       }
-      if (intent.kind !== "document") return;
+      if (intent.kind !== "document") {
+        return;
+      }
       setHtmlLinkFragment(
         intent.hash ? { path: intent.path, hash: intent.hash } : null
       );
@@ -2891,19 +3003,26 @@ const App: React.FC = () => {
   // last one shown), never to the folder's empty "choose a file" state.
   const [lastBundlePath, setLastBundlePath] = useState<string | null>(null);
   useEffect(() => {
-    if (bundleFiles && bundleIndex >= 0)
+    if (bundleFiles && bundleIndex >= 0) {
       setLastBundlePath(bundleFiles[bundleIndex]!.path);
+    }
   }, [bundleFiles, bundleIndex]);
   const bundleBackPath = bundleFiles
     ? (lastBundlePath ?? bundleFiles[0]?.path ?? null)
     : null;
 
   const htmlLinkedDocBackTarget = useMemo(() => {
-    if (!isHtmlSurface || !linkedDocHook.isActive) return null;
+    if (!isHtmlSurface || !linkedDocHook.isActive) {
+      return null;
+    }
     // A bundle file is not a detour: the switcher moves between the files.
-    if (bundleIndex >= 0) return null;
+    if (bundleIndex >= 0) {
+      return null;
+    }
     const root = bundleBackPath ?? sourceFilePath;
-    if (!root) return "Back";
+    if (!root) {
+      return "Back";
+    }
     return `Back to ${root.split("/").pop() || root}`;
   }, [
     isHtmlSurface,
@@ -2941,7 +3060,9 @@ const App: React.FC = () => {
     const counts = new Map<string, number>();
     for (const [fp, cached] of linkedDocHook.getDocAnnotations()) {
       const count = cached.annotations.length + cached.globalAttachments.length;
-      if (count > 0) counts.set(fp, count);
+      if (count > 0) {
+        counts.set(fp, count);
+      }
     }
     return counts;
   }, [linkedDocHook.getDocAnnotations, annotations, globalAttachments]);
@@ -2949,7 +3070,9 @@ const App: React.FC = () => {
   // FileBrowser counts: all files under any loaded dir (regular + vault)
   const fileAnnotationCounts = useMemo(() => {
     const allDirPaths = fileBrowser.dirs.map((d) => d.path);
-    if (allDirPaths.length === 0) return allAnnotationCounts;
+    if (allDirPaths.length === 0) {
+      return allAnnotationCounts;
+    }
     const counts = new Map<string, number>();
     for (const [fp, count] of allAnnotationCounts) {
       // A bundle's files count wherever they live.
@@ -2986,7 +3109,9 @@ const App: React.FC = () => {
   const flashTimerRef = React.useRef<ReturnType<typeof setTimeout>>();
   const handleFlashAnnotatedFiles = React.useCallback(() => {
     const filePaths = new Set(allAnnotationCounts.keys());
-    if (filePaths.size === 0) return;
+    if (filePaths.size === 0) {
+      return;
+    }
     // Open sidebar to the files tab so the flash is visible
     if (
       isCompactTouchLayout
@@ -2996,7 +3121,9 @@ const App: React.FC = () => {
       openSidebarTab("files");
     }
     // Cancel any pending clear from a previous flash
-    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    if (flashTimerRef.current) {
+      clearTimeout(flashTimerRef.current);
+    }
     // Clear first so re-triggering restarts the CSS animation
     setHighlightedFiles(undefined);
     requestAnimationFrame(() => {
@@ -3151,31 +3278,57 @@ const App: React.FC = () => {
   // the name + directory fallback inside skillReferenceExportBlock.
   const [skillContentGeneration, setSkillContentGeneration] = useState(0);
   useEffect(() => {
-    if (!isApiMode) return;
+    if (!isApiMode) {
+      return;
+    }
     // Only reviewer-written comments prime skill contents. Annotations with a
     // `source` arrived through the unauthenticated external-annotations API
     // and can never cause injection (see skillReferenceExportBlock), so their
     // references must not trigger content fetches either.
-    const texts: Array<string | undefined> = [];
-    for (const a of allAnnotations) if (!a.source) texts.push(a.text);
-    for (const a of codeAnnotations) if (!a.source) texts.push(a.text);
+    const texts: (string | undefined)[] = [];
+    for (const a of allAnnotations) {
+      if (!a.source) {
+        texts.push(a.text);
+      }
+    }
+    for (const a of codeAnnotations) {
+      if (!a.source) {
+        texts.push(a.text);
+      }
+    }
     for (const entry of linkedDocHook.getDocAnnotations().values()) {
-      for (const a of entry.annotations) if (!a.source) texts.push(a.text);
+      for (const a of entry.annotations) {
+        if (!a.source) {
+          texts.push(a.text);
+        }
+      }
     }
     if (messageMultiSelectMode) {
       for (const state of getMessageStatesWithCurrent().values()) {
-        for (const a of state.linkedDocSession.root.annotations)
-          if (!a.source) texts.push(a.text);
-        for (const doc of state.linkedDocSession.docs.values()) {
-          for (const a of doc.annotations) if (!a.source) texts.push(a.text);
+        for (const a of state.linkedDocSession.root.annotations) {
+          if (!a.source) {
+            texts.push(a.text);
+          }
         }
-        for (const a of state.codeAnnotations)
-          if (!a.source) texts.push(a.text);
+        for (const doc of state.linkedDocSession.docs.values()) {
+          for (const a of doc.annotations) {
+            if (!a.source) {
+              texts.push(a.text);
+            }
+          }
+        }
+        for (const a of state.codeAnnotations) {
+          if (!a.source) {
+            texts.push(a.text);
+          }
+        }
       }
     }
     let cancelled = false;
     primeSkillContentsForExport(texts).then((changed) => {
-      if (changed && !cancelled) setSkillContentGeneration((g) => g + 1);
+      if (changed && !cancelled) {
+        setSkillContentGeneration((g) => g + 1);
+      }
     });
     return () => {
       cancelled = true;
@@ -3222,9 +3375,9 @@ const App: React.FC = () => {
 
   const annotationsOutput = useMemo(() => {
     const sections = getFeedbackSections();
-    const hasDocAnnotations = Array.from(
-      sections.linkedDocuments.values()
-    ).some((d) => d.annotations.length > 0 || d.globalAttachments.length > 0);
+    const hasDocAnnotations = [...sections.linkedDocuments.values()].some(
+      (d) => d.annotations.length > 0 || d.globalAttachments.length > 0
+    );
     const hasPlanAnnotations =
       sections.annotations.length > 0 || sections.globalAttachments.length > 0;
     const hasEditorAnnotations = editorAnnotations.length > 0;
@@ -3294,13 +3447,21 @@ const App: React.FC = () => {
   const resolveRawHtmlForShare = useCallback(async (): Promise<
     string | null
   > => {
-    if (renderAs !== "html" || !rawHtml) return null;
-    if (shareHtml) return shareHtml;
-    if (!isApiMode) return rawHtml;
+    if (renderAs !== "html" || !rawHtml) {
+      return null;
+    }
+    if (shareHtml) {
+      return shareHtml;
+    }
+    if (!isApiMode) {
+      return rawHtml;
+    }
 
     const params = new URLSearchParams();
     const { activePath } = htmlShareContext;
-    if (activePath) params.set("path", activePath);
+    if (activePath) {
+      params.set("path", activePath);
+    }
     const query = params.toString();
     const res = await fetch(`/api/share-html${query ? `?${query}` : ""}`);
     const data = (await res.json().catch(() => ({}))) as {
@@ -3357,16 +3518,25 @@ const App: React.FC = () => {
   );
 
   useEffect(() => {
-    if (initialSidebarPreferenceAppliedRef.current) return;
-    if (isLoading || isLoadingShared) return;
-    if (wideModeType !== null) return;
+    if (initialSidebarPreferenceAppliedRef.current) {
+      return;
+    }
+    if (isLoading || isLoadingShared) {
+      return;
+    }
+    if (wideModeType !== null) {
+      return;
+    }
 
     initialSidebarPreferenceAppliedRef.current = true;
-    if (archive.archiveMode || goalSetupMode || annotateSource === "folder")
+    if (archive.archiveMode || goalSetupMode || annotateSource === "folder") {
       return;
+    }
     // HTML chrome is owned by the surface-transition effect below, which also
     // covers linked .html docs opened from a markdown session.
-    if (renderAs === "html") return;
+    if (renderAs === "html") {
+      return;
+    }
     if (uiPrefs.tocEnabled && hasTocEntries) {
       sidebar.open("toc");
     }
@@ -3401,8 +3571,12 @@ const App: React.FC = () => {
   const htmlChromeSideSurfacesOwned = annotateSource === "folder";
   const prevHtmlChromeSurfaceRef = useRef(false);
   useEffect(() => {
-    if (isLoading || isLoadingShared) return;
-    if (wideModeType !== null) return;
+    if (isLoading || isLoadingShared) {
+      return;
+    }
+    if (wideModeType !== null) {
+      return;
+    }
     const wasHtml = prevHtmlChromeSurfaceRef.current;
     prevHtmlChromeSurfaceRef.current = isHtmlSurface;
     if (
@@ -3411,8 +3585,9 @@ const App: React.FC = () => {
         wasHtmlSurface: wasHtml,
         suppressed: archive.archiveMode || goalSetupMode,
       })
-    )
+    ) {
       return;
+    }
     const chrome = getHtmlChromeState();
     skipNextHtmlChromeSaveRef.current = true;
     // A folder session's file browser owns the left sidebar for the whole
@@ -3420,8 +3595,11 @@ const App: React.FC = () => {
     // Suppressing all three (as it used to) made the flipped default permanent
     // in folder sessions: the eye could never remember "show tools".
     if (!htmlChromeSideSurfacesOwned) {
-      if (chrome.sidebarOpen) sidebar.open();
-      else sidebar.close();
+      if (chrome.sidebarOpen) {
+        sidebar.open();
+      } else {
+        sidebar.close();
+      }
       setIsPanelOpen(chrome.panelOpen);
     }
     setHtmlToolsHidden(chrome.toolsHidden);
@@ -3468,7 +3646,9 @@ const App: React.FC = () => {
   // the transient defaults over the user's remembered state — and on being ON
   // the HTML surface, so a linked markdown doc's sidebar use never writes here.
   useEffect(() => {
-    if (!isHtmlSurface || !htmlChromeRestoredRef.current) return;
+    if (!isHtmlSurface || !htmlChromeRestoredRef.current) {
+      return;
+    }
     // The restore effect flips htmlChromeRestoredRef synchronously, but its
     // state updates land a commit LATER — a save in the restore commit itself
     // would still see pre-restore values and clobber the remembered state
@@ -3485,8 +3665,12 @@ const App: React.FC = () => {
 
   const ensureShareLink = useCallback(async (): Promise<string | null> => {
     const existing = shortShareUrl || shareUrl;
-    if (existing) return existing;
-    if (!canShareCurrentSession) return null;
+    if (existing) {
+      return existing;
+    }
+    if (!canShareCurrentSession) {
+      return null;
+    }
     return await generateShortUrl();
   }, [canShareCurrentSession, generateShortUrl, shareUrl, shortShareUrl]);
 
@@ -3495,10 +3679,14 @@ const App: React.FC = () => {
   // get a one-frame flash of "Global comment"/"Copy plan" labels before
   // the ResizeObserver callback collapses them.
   useLayoutEffect(() => {
-    if (isLoading && !isSharedSession) return;
+    if (isLoading && !isSharedSession) {
+      return;
+    }
 
     const el = planAreaRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     return observeActionsLabelMode(el, (next) => {
       setActionsLabelMode((prev) => (prev === next ? prev : next));
     });
@@ -3522,7 +3710,9 @@ const App: React.FC = () => {
     }
 
     const base = originalMarkdownRef.current;
-    if (base === null) return null;
+    if (base === null) {
+      return null;
+    }
     const live = isEditingMarkdown
       ? markdownEditorHandleRef.current?.getMarkdown()
       : null;
@@ -3530,8 +3720,9 @@ const App: React.FC = () => {
   }, [editableDocuments, isEditingMarkdown]);
 
   const getDraftEditedMarkdown = useCallback((): string | null => {
-    if (editableDocuments.getActiveDocumentLive()?.sourceSave?.enabled)
+    if (editableDocuments.getActiveDocumentLive()?.sourceSave?.enabled) {
       return null;
+    }
     return getEditedMarkdown();
   }, [editableDocuments, getEditedMarkdown]);
 
@@ -3649,7 +3840,9 @@ const App: React.FC = () => {
         // tell the external-highlight bookkeeper to re-apply them.
         resetExternalHighlights();
       }, 100);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+      };
     }
   }, [
     annotationHistory,
@@ -3707,15 +3900,20 @@ const App: React.FC = () => {
       // so the panel lists the answer as unanchored and it still exports).
       const remapAnswer = questionAnswerRemapper(newBlocks);
       const remapped = sourceAnnotations.map((a) => {
-        if (isQuestionAnswerRow(a)) return remapAnswer(a);
+        if (isQuestionAnswerRow(a)) {
+          return remapAnswer(a);
+        }
         if (
           a.diffContext ||
           a.type === AnnotationType.GLOBAL_COMMENT ||
           a.id.startsWith("ann-checkbox-")
-        )
+        ) {
           return a;
+        }
         const blk = newBlocks.find((b) => b.content.includes(a.originalText));
-        if ((blk?.id ?? "") === a.blockId) return a;
+        if ((blk?.id ?? "") === a.blockId) {
+          return a;
+        }
         // Block moved: also strip startMeta/endMeta — fromStore() anchors by
         // positional parent index without validating text. Text-search is safe.
         return {
@@ -3743,7 +3941,9 @@ const App: React.FC = () => {
     (list: Annotation[]) => {
       resetExternalHighlights();
       const planAnnotations = list.filter(annotationOwnsHighlight);
-      if (planAnnotations.length === 0) return;
+      if (planAnnotations.length === 0) {
+        return;
+      }
       setTimeout(() => {
         viewerRef.current?.applySharedAnnotations(planAnnotations);
         // web-highlighter restores use data-highlight-id; manual code-block
@@ -3772,7 +3972,9 @@ const App: React.FC = () => {
   // Commits the open editor buffer: updates markdown state, records the edit
   // for the Direct Edits diff, re-anchors annotations, repaints highlights.
   const commitMarkdownEdits = useCallback(() => {
-    if (!isEditingMarkdown) return;
+    if (!isEditingMarkdown) {
+      return;
+    }
     const edited = markdownEditorHandleRef.current?.getMarkdown();
     setIsEditingMarkdown(false);
     setEditorDirty(false);
@@ -3788,12 +3990,12 @@ const App: React.FC = () => {
         );
         editedMarkdownRef.current = null;
         setEditStats(
-          sourceEdited !== null
-            ? computeEditStats(
+          sourceEdited === null
+            ? null
+            : computeEditStats(
                 activeEditableDocument.diskBaseline,
                 sourceEdited
               )
-            : null
         );
         if (sourceEdited !== null && window.innerWidth >= 768) {
           setRightSidebarTab("annotations");
@@ -3850,11 +4052,15 @@ const App: React.FC = () => {
       const targetRecord = targetKey
         ? editableDocuments.getDocument(targetKey)
         : null;
-      if (sourceKey && !targetRecord?.sourceSave?.enabled) return;
+      if (sourceKey && !targetRecord?.sourceSave?.enabled) {
+        return;
+      }
 
       if (targetKey && targetRecord?.sourceSave?.enabled) {
         const discarded = editableDocuments.discardDocument(targetKey);
-        if (!discarded) return;
+        if (!discarded) {
+          return;
+        }
         if (!targetIsActive) {
           scheduleDraftSave();
           return;
@@ -3871,7 +4077,7 @@ const App: React.FC = () => {
             fileBrowser.setActiveFile(null);
           } else {
             const remapped =
-              displayedMarkdown !== "" ? applyEditedDocument("") : annotations;
+              displayedMarkdown === "" ? annotations : applyEditedDocument("");
             repaintHighlights(remapped);
             originalMarkdownRef.current = "";
           }
@@ -3879,23 +4085,25 @@ const App: React.FC = () => {
           return;
         }
         const remapped =
-          displayedMarkdown !== discarded.diskBaseline
-            ? applyEditedDocument(discarded.diskBaseline)
-            : annotations;
+          displayedMarkdown === discarded.diskBaseline
+            ? annotations
+            : applyEditedDocument(discarded.diskBaseline);
         repaintHighlights(remapped);
         scheduleDraftSave();
         return;
       }
 
       const base = originalMarkdownRef.current;
-      if (base === null) return;
+      if (base === null) {
+        return;
+      }
       setIsEditingMarkdown(false);
       setEditorDirty(false);
       setEditorDiffersFromBaseline(false);
       editedMarkdownRef.current = null;
       setEditStats(null);
       const remapped =
-        markdown !== base ? applyEditedDocument(base) : annotations;
+        markdown === base ? annotations : applyEditedDocument(base);
       repaintHighlights(remapped);
       scheduleDraftSave();
     },
@@ -3918,9 +4126,7 @@ const App: React.FC = () => {
   // commitMarkdownEdits uses, with the RESTORED annotations remapped against
   // the edited document (they aren't in state yet when the remap runs).
   const resolveSavedFileChangeSource = useCallback(
-    (change: SavedFileChangeDraftData) => {
-      return probeSourceSave(change.path);
-    },
+    (change: SavedFileChangeDraftData) => probeSourceSave(change.path),
     []
   );
 
@@ -3932,8 +4138,9 @@ const App: React.FC = () => {
       changedOrMissing: SavedFileChangeDraftData[];
       unverified: SavedFileChangeDraftData[];
     }> => {
-      if (changes.length === 0)
+      if (changes.length === 0) {
         return { kept: [], changedOrMissing: [], unverified: [] };
+      }
       const result = await validateSavedFileChanges(
         changes,
         resolveSavedFileChangeSource
@@ -3978,8 +4185,12 @@ const App: React.FC = () => {
       editedDocuments,
       savedFileChanges,
     } = restoreDraft();
-    if (restoredCode.length > 0) setCodeAnnotations(restoredCode);
-    if (restoredGlobal.length > 0) setGlobalAttachments(restoredGlobal);
+    if (restoredCode.length > 0) {
+      setCodeAnnotations(restoredCode);
+    }
+    if (restoredGlobal.length > 0) {
+      setGlobalAttachments(restoredGlobal);
+    }
 
     const nestedSavedFileChanges = editedDocuments
       .map((doc) => doc.savedChange)
@@ -4108,7 +4319,9 @@ const App: React.FC = () => {
     // here would fabricate a whole-document diff against the LF baseline.
     const base = originalMarkdownRef.current;
     const edited =
-      editedMarkdown !== null ? editedMarkdown.replace(/\r\n?/g, "\n") : null;
+      editedMarkdown === null
+        ? null
+        : editedMarkdown.replaceAll(/\r\n?/g, "\n");
     // editStats/isEditingMarkdown guards are defensive: the restore dialog is
     // modal on load, so live edits can't exist yet — but if they ever do,
     // the user's current work wins over the draft.
@@ -4194,7 +4407,7 @@ const App: React.FC = () => {
     // Normalize CRLF before it becomes a baseline (e.g. share-imported content) —
     // CM6 emits \n-joined text, and a CRLF baseline would fabricate a full diff.
     const normalized = displayedMarkdown.includes("\r")
-      ? displayedMarkdown.replace(/\r\n?/g, "\n")
+      ? displayedMarkdown.replaceAll(/\r\n?/g, "\n")
       : displayedMarkdown;
     if (normalized !== displayedMarkdown) {
       if (activeEditableDocument?.sourceSave?.enabled) {
@@ -4204,8 +4417,9 @@ const App: React.FC = () => {
       }
     }
     // Safety net for paths that loaded content without setting the baseline.
-    if (originalMarkdownRef.current === null)
+    if (originalMarkdownRef.current === null) {
       originalMarkdownRef.current = normalized;
+    }
     const base = originalMarkdownRef.current;
     editSessionBaseRef.current = normalized;
     if (activeEditableDocument?.sourceSave?.enabled) {
@@ -4236,7 +4450,9 @@ const App: React.FC = () => {
   // again once CodeMirror has measured.
   useEffect(() => {
     const target = editScrollRestoreRef.current;
-    if (target === null) return;
+    if (target === null) {
+      return;
+    }
     editScrollRestoreRef.current = null;
     const viewport = usesDocumentScroll
       ? getDocumentScrollViewport()
@@ -4244,12 +4460,18 @@ const App: React.FC = () => {
     const apply = () => {
       const editorScroller =
         markdownEditorHandleRef.current?.getContentDOM()?.parentElement ?? null;
-      if (viewport) viewport.scrollTop = target;
-      if (editorScroller) editorScroller.scrollTop = target;
+      if (viewport) {
+        viewport.scrollTop = target;
+      }
+      if (editorScroller) {
+        editorScroller.scrollTop = target;
+      }
     };
     apply();
     const frame = requestAnimationFrame(apply);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   }, [isEditingMarkdown, usesDocumentScroll]);
 
   // Live dirty tracking for the open editor session. String compare per
@@ -4346,7 +4568,9 @@ const App: React.FC = () => {
       if (confirmCancelEdits) {
         setConfirmCancelEdits(false);
         handleDiscardEdits();
-      } else setConfirmCancelEdits(true);
+      } else {
+        setConfirmCancelEdits(true);
+      }
       return;
     }
     handleEditToggle(); // commit edits + exit
@@ -4368,38 +4592,50 @@ const App: React.FC = () => {
   // instance would dead-key this chord — that extension claims Mod-e and
   // preventDefaults it before the event ever bubbles out to this listener.
   useEffect(() => {
-    if (!isEditingMarkdown) return;
+    if (!isEditingMarkdown) {
+      return;
+    }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         event.key.toLowerCase() !== "e" ||
         !(event.metaKey || event.ctrlKey) ||
         event.shiftKey ||
         event.altKey
-      )
+      ) {
         return;
+      }
       // Native text fields keep Mod+E (macOS "use selection for find", etc.):
       // only serve the chord from CodeMirror's contenteditable or the chrome.
       // CodeMirror's content DOM is contenteditable, never INPUT/TEXTAREA, so
       // this cannot break the exit-from-editor path.
-      const target = event.target;
+      const { target } = event;
       if (
         target instanceof HTMLElement &&
         (target.tagName === "INPUT" || target.tagName === "TEXTAREA") &&
         !target.closest(".cm-editor")
-      )
+      ) {
         return;
-      if (chromeShortcutBlocked(event)) return;
+      }
+      if (chromeShortcutBlocked(event)) {
+        return;
+      }
       event.preventDefault();
-      if (cancelMode) return;
+      if (cancelMode) {
+        return;
+      }
       handleEditToggle();
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [isEditingMarkdown, cancelMode, chromeShortcutBlocked, handleEditToggle]);
   // Drop the discard confirmation once it no longer applies — exited the editor,
   // or the doc went clean (e.g. the user saved).
   useEffect(() => {
-    if (!cancelMode && confirmCancelEdits) setConfirmCancelEdits(false);
+    if (!cancelMode && confirmCancelEdits) {
+      setConfirmCancelEdits(false);
+    }
   }, [cancelMode, confirmCancelEdits]);
   // Each file owns its edit state: switching the active file (folder mode keeps
   // the editor open across files) starts the discard confirmation fresh, so an
@@ -4464,7 +4700,9 @@ const App: React.FC = () => {
         });
         return;
       }
-      if (focusQuestionCard(key)) return;
+      if (focusQuestionCard(key)) {
+        return;
+      }
       // The cards are not drawn in the plan diff view: leave it, then jump.
       if (isPlanDiffActive) {
         setIsPlanDiffActive(false);
@@ -4488,11 +4726,15 @@ const App: React.FC = () => {
           Math.max(skipped.length, 1)
       ]?.key ??
       null;
-    if (key) jumpToQuestion(key);
+    if (key) {
+      jumpToQuestion(key);
+    }
   }, [jumpToQuestion, questionRows]);
   const handleSelectQuestionRow = useCallback(
     (row: QuestionPanelRow) => {
-      if (!row.orphaned) jumpToQuestion(row.key);
+      if (!row.orphaned) {
+        jumpToQuestion(row.key);
+      }
     },
     [jumpToQuestion]
   );
@@ -4537,18 +4779,26 @@ const App: React.FC = () => {
       return buildSavedFileChangePanelItems(savedFileChanges);
     }
 
-    if (activeEditableDocument?.sourceSave?.enabled) return null;
-    if (!editStats) return null;
+    if (activeEditableDocument?.sourceSave?.enabled) {
+      return null;
+    }
+    if (!editStats) {
+      return null;
+    }
     const base = originalMarkdownRef.current;
     const edited = editedMarkdownRef.current;
-    if (base === null || edited === null) return null;
+    if (base === null || edited === null) {
+      return null;
+    }
     return [buildPlanEditPanelItem(base, edited)];
   }, [activeEditableDocument, editStats, savedFileChanges]);
 
   // "Direct Edits" feedback section: unified diff of user edits vs the
   // as-submitted baseline. getEditedMarkdown owns the read discipline.
   const buildEditsSection = useCallback((): string => {
-    if (activeSourceSave || hasUnsavedSourceFileBuffers) return "";
+    if (activeSourceSave || hasUnsavedSourceFileBuffers) {
+      return "";
+    }
     const base = originalMarkdownRef.current;
     return buildDirectEditsSection(base, getEditedMarkdown(), sourceConverted);
   }, [
@@ -4559,16 +4809,15 @@ const App: React.FC = () => {
   ]);
 
   const buildSavedChangesSection = useCallback(
-    (changes = savedFileChanges): string => {
-      return buildSavedFileChangesSection(
+    (changes = savedFileChanges): string =>
+      buildSavedFileChangesSection(
         changes.map((change) => ({
           path: change.path,
           basename: change.basename,
           beforeText: change.beforeText,
           afterText: change.afterText,
         }))
-      );
-    },
+      ),
     [savedFileChanges]
   );
 
@@ -4652,7 +4901,9 @@ const App: React.FC = () => {
   const validateSavedFileChangesBeforeSubmit = useCallback(async (): Promise<
     SavedFileChangeDraftData[] | null
   > => {
-    if (savedFileChangesForValidation.length === 0) return [];
+    if (savedFileChangesForValidation.length === 0) {
+      return [];
+    }
     const result = await validateSavedFileChanges(
       savedFileChangesForValidation,
       resolveSavedFileChangeSource
@@ -4695,8 +4946,9 @@ const App: React.FC = () => {
       const activeKey = editableDocuments.getActiveKey();
       if (isEditingMarkdownRef.current && activeKey) {
         const live = markdownEditorHandleRef.current?.getMarkdown();
-        if (live != null)
+        if (live != null) {
           editableDocuments.updateActiveText(live, { forceNotify: true });
+        }
       }
 
       const handleReconcileEvent = (event: SourceDocumentReconcileEvent) => {
@@ -4714,12 +4966,12 @@ const App: React.FC = () => {
                 result.record.currentText !== editSessionBaseRef.current
               );
               setEditStats(
-                result.record.currentText !== result.record.diskBaseline
-                  ? computeEditStats(
+                result.record.currentText === result.record.diskBaseline
+                  ? null
+                  : computeEditStats(
                       result.record.diskBaseline,
                       result.record.currentText
                     )
-                  : null
               );
             }
             toast("File no longer exists on disk", {
@@ -4772,7 +5024,9 @@ const App: React.FC = () => {
         reconcileDiskSnapshot: editableDocuments.reconcileDiskSnapshot,
         onEvent: handleReconcileEvent,
       });
-      if (changed) scheduleDraftSave();
+      if (changed) {
+        scheduleDraftSave();
+      }
     },
     [
       applyEditedDocument,
@@ -4795,10 +5049,11 @@ const App: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!sourceWatchSubscription.key || typeof EventSource === "undefined")
+    if (!sourceWatchSubscription.key || typeof EventSource === "undefined") {
       return;
+    }
 
-    const dirs = sourceWatchSubscription.dirs;
+    const { dirs } = sourceWatchSubscription;
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const source = new EventSource(
       `/api/reference/files/stream?${sourceWatchSubscription.query}`
@@ -4807,7 +5062,9 @@ const App: React.FC = () => {
     const schedule = (dir?: string) => {
       const key = dir ?? "*";
       const existing = timers.get(key);
-      if (existing) clearTimeout(existing);
+      if (existing) {
+        clearTimeout(existing);
+      }
       timers.set(
         key,
         setTimeout(() => {
@@ -4831,7 +5088,9 @@ const App: React.FC = () => {
           schedule(dir);
           return;
         }
-        if (data.type !== "changed") return;
+        if (data.type !== "changed") {
+          return;
+        }
         schedule(dir);
       } catch {
         return;
@@ -4839,7 +5098,9 @@ const App: React.FC = () => {
     };
 
     return () => {
-      for (const timer of timers.values()) clearTimeout(timer);
+      for (const timer of timers.values()) {
+        clearTimeout(timer);
+      }
       source.close();
     };
   }, [sourceWatchSubscription.key]);
@@ -4859,7 +5120,9 @@ const App: React.FC = () => {
     // commenting is simultaneously live there, so there is nothing to
     // switch): the toolstrip is not rendered and the Alt shortcut must not
     // flip state the surface ignores or write the html cookie.
-    if (liveApp || isHtmlSurface) return;
+    if (liveApp || isHtmlSurface) {
+      return;
+    }
     if (isCompactTouchLayout) {
       setCompactInputMethod(method);
       return;
@@ -4876,7 +5139,9 @@ const App: React.FC = () => {
   // markdown-era "drag" cookie never suppresses the HTML default.
   const prevSurfaceRef = useRef(isHtmlSurface);
   useEffect(() => {
-    if (prevSurfaceRef.current === isHtmlSurface) return;
+    if (prevSurfaceRef.current === isHtmlSurface) {
+      return;
+    }
     prevSurfaceRef.current = isHtmlSurface;
     const method = getInputMethod(isHtmlSurface ? "html" : "markdown");
     setInputMethod(method);
@@ -4949,19 +5214,27 @@ const App: React.FC = () => {
     handlers: {
       selectMarkupMode: {
         when: canHandleAnnotationModeShortcut,
-        handle: () => handleEditorModeChange("selection"),
+        handle: () => {
+          handleEditorModeChange("selection");
+        },
       },
       selectCommentMode: {
         when: canHandleAnnotationModeShortcut,
-        handle: () => handleEditorModeChange("comment"),
+        handle: () => {
+          handleEditorModeChange("comment");
+        },
       },
       selectRedlineMode: {
         when: canHandleAnnotationModeShortcut,
-        handle: () => handleEditorModeChange("redline"),
+        handle: () => {
+          handleEditorModeChange("redline");
+        },
       },
       selectQuickLabelMode: {
         when: canHandleAnnotationModeShortcut,
-        handle: () => handleEditorModeChange("quickLabel"),
+        handle: () => {
+          handleEditorModeChange("quickLabel");
+        },
       },
     },
   });
@@ -4969,12 +5242,18 @@ const App: React.FC = () => {
   // Check if we're in API mode (served from Bun hook server)
   // Skip if we loaded from a shared URL
   useEffect(() => {
-    if (isLoadingShared) return; // Wait for share check to complete
-    if (isSharedSession) return; // Already loaded from share
+    if (isLoadingShared) {
+      return;
+    } // Wait for share check to complete
+    if (isSharedSession) {
+      return;
+    } // Already loaded from share
 
     fetch("/api/plan")
       .then((res) => {
-        if (!res.ok) throw new Error("Not in API mode");
+        if (!res.ok) {
+          throw new Error("Not in API mode");
+        }
         return res.json();
       })
       .then(
@@ -5068,9 +5347,7 @@ const App: React.FC = () => {
           setAutoUpdateActive(data.autoUpdateActive === true);
           setAutoUpdateNotice(parseAutoUpdateNotice(data.autoUpdateNotice));
           setUpdateAdvert(parseUpdateAdvert(data.updateAvailable));
-          updateCheckSetting.adopt(
-            data.serverConfig as Record<string, unknown> | undefined
-          );
+          updateCheckSetting.adopt(data.serverConfig);
           if (data.mode === "goal-setup" && data.goalSetup) {
             setGoalSetupBundle(data.goalSetup);
             setMarkdown("");
@@ -5078,7 +5355,9 @@ const App: React.FC = () => {
           } else if (data.mode === "archive") {
             // Archive mode: show first archived plan or clear demo content
             setMarkdown(data.plan || "");
-            if (data.archivePlans) archive.init(data.archivePlans);
+            if (data.archivePlans) {
+              archive.init(data.archivePlans);
+            }
             archive.fetchPlans();
             setSharingEnabled(false);
             sidebar.open("archive");
@@ -5113,7 +5392,7 @@ const App: React.FC = () => {
             // (canEditMarkdown excludes diagram surfaces), so no editable
             // document is opened here.
             setRenderAs(data.renderAs);
-            const diagramSource = data.plan.replace(/\r\n?/g, "\n");
+            const diagramSource = data.plan.replaceAll(/\r\n?/g, "\n");
             setMarkdown(diagramSource);
             originalMarkdownRef.current = diagramSource;
           } else if (
@@ -5126,7 +5405,7 @@ const App: React.FC = () => {
           } else if (typeof data.plan === "string") {
             // CM6 joins lines with \n; CRLF input would make an untouched
             // edit round-trip fabricate a whole-document diff. Normalize once.
-            const normalizedPlan = data.plan.replace(/\r\n?/g, "\n");
+            const normalizedPlan = data.plan.replaceAll(/\r\n?/g, "\n");
             setMarkdown(normalizedPlan);
             originalMarkdownRef.current = normalizedPlan;
             if (data.mode === "annotate" && data.sourceSave?.enabled) {
@@ -5278,7 +5557,9 @@ const App: React.FC = () => {
   // bounded by the grace period. Only ever a presence signal — no message
   // payload is read from the stream.
   useEffect(() => {
-    if (typeof EventSource === "undefined") return;
+    if (typeof EventSource === "undefined") {
+      return;
+    }
     if (
       !shouldConnectAnnotateClientLease({
         annotateMode,
@@ -5286,11 +5567,14 @@ const App: React.FC = () => {
         submitted,
         clientLease,
       })
-    )
+    ) {
       return;
+    }
 
     const stream = openAnnotateClientLeaseStream(EventSource);
-    return () => stream.close();
+    return () => {
+      stream.close();
+    };
   }, [annotateMode, isSharedSession, submitted, clientLease]);
 
   // Which capabilities request has settled, keyed by the inputs that decide
@@ -5314,7 +5598,9 @@ const App: React.FC = () => {
     fetch("/api/ai/capabilities")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         if (data?.available) {
           const providers = data.providers ?? [];
           setAiAvailable(true);
@@ -5362,9 +5648,12 @@ const App: React.FC = () => {
       isSharedSession ||
       annotateMode ||
       archive.archiveMode
-    )
+    ) {
       return;
-    if (autoSaveAttempted.current) return;
+    }
+    if (autoSaveAttempted.current) {
+      return;
+    }
 
     const body: { obsidian?: object; bear?: object; octarine?: object } = {};
     const targets: string[] = [];
@@ -5409,7 +5698,9 @@ const App: React.FC = () => {
       targets.push("Octarine");
     }
 
-    if (targets.length === 0) return;
+    if (targets.length === 0) {
+      return;
+    }
     autoSaveAttempted.current = true;
 
     const autoSavePromise = fetch("/api/save-notes", {
@@ -5451,10 +5742,14 @@ const App: React.FC = () => {
 
   // Global paste listener for image attachments
   useEffect(() => {
-    if (documentReadOnly) return;
+    if (documentReadOnly) {
+      return;
+    }
     const handlePaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
-      if (!items) return;
+      if (!items) {
+        return;
+      }
 
       for (const item of items) {
         if (item.type.startsWith("image/")) {
@@ -5475,7 +5770,9 @@ const App: React.FC = () => {
     };
 
     document.addEventListener("paste", handlePaste);
-    return () => document.removeEventListener("paste", handlePaste);
+    return () => {
+      document.removeEventListener("paste", handlePaste);
+    };
   }, [documentReadOnly, globalAttachments]);
 
   // Handle paste annotator accept — name comes from ImageAnnotator
@@ -5484,7 +5781,9 @@ const App: React.FC = () => {
     hasDrawings: boolean,
     name: string
   ) => {
-    if (documentReadOnly || !pendingPasteImage) return;
+    if (documentReadOnly || !pendingPasteImage) {
+      return;
+    }
 
     try {
       const formData = new FormData();
@@ -5519,7 +5818,9 @@ const App: React.FC = () => {
   const sendToAgentTerminal = useCallback(
     (message: string) => {
       const sent = agentTerminalRef.current?.sendMessage(message) ?? false;
-      if (!sent) return false;
+      if (!sent) {
+        return false;
+      }
       openAgentTerminal();
       return true;
     },
@@ -5615,7 +5916,9 @@ const App: React.FC = () => {
     [getAnnotateFeedbackTarget]
   );
   const currentAgentFeedbackDelivery = useMemo(() => {
-    if (agentTerminalSessionId === null) return null;
+    if (agentTerminalSessionId === null) {
+      return null;
+    }
     return buildAgentTerminalDeliveryRecord({
       terminalSessionId: agentTerminalSessionId,
       feedback: currentFeedbackPayload,
@@ -5646,7 +5949,7 @@ const App: React.FC = () => {
   // version diff now compares against the revision's previous version.
   const applyPlanRevision = useCallback(
     (snapshot: PlanRevisionSnapshot) => {
-      const normalized = snapshot.plan.replace(/\r\n?/g, "\n");
+      const normalized = snapshot.plan.replaceAll(/\r\n?/g, "\n");
       originalMarkdownRef.current = normalized;
       setPreviousPlan(snapshot.previousPlan);
       setVersionInfo(snapshot.versionInfo);
@@ -5789,9 +6092,9 @@ const App: React.FC = () => {
       // Include annotations as feedback if any exist (for OpenCode "approve with notes").
       // Direct edits count as feedback too — without the editsSection check here,
       // an edit-only approval would silently drop the user's changes.
-      const hasDocAnnotations = Array.from(
-        linkedDocHook.getDocAnnotations().values()
-      ).some((d) => d.annotations.length > 0 || d.globalAttachments.length > 0);
+      const hasDocAnnotations = [
+        ...linkedDocHook.getDocAnnotations().values(),
+      ].some((d) => d.annotations.length > 0 || d.globalAttachments.length > 0);
       const checkedSavedFileChanges =
         await validateSavedFileChangesBeforeSubmit();
       if (checkedSavedFileChanges === null) {
@@ -5983,7 +6286,9 @@ const App: React.FC = () => {
         setIsSubmitting(false);
         return false;
       }
-      if (!res.ok) throw new Error("Failed to send feedback");
+      if (!res.ok) {
+        throw new Error("Failed to send feedback");
+      }
       dismissDraft();
       // The completion screen must not claim feedback went out when nothing
       // did: the same predicate the servers use to make this a no-op decision.
@@ -6040,7 +6345,9 @@ const App: React.FC = () => {
         setIsSubmitting(false);
         return false;
       }
-      if (!res.ok) throw new Error("Failed to approve");
+      if (!res.ok) {
+        throw new Error("Failed to approve");
+      }
       dismissDraft();
       setSubmitted("approved");
       return true;
@@ -6108,7 +6415,9 @@ const App: React.FC = () => {
       action: SourceFileEditWarningAction,
       continueAction: () => void | Promise<void>
     ): boolean => {
-      if (!hasUnsavedSourceFileBuffers) return false;
+      if (!hasUnsavedSourceFileBuffers) {
+        return false;
+      }
       confirmUnsavedSourceFileEdits(action, continueAction);
       return true;
     },
@@ -6131,7 +6440,9 @@ const App: React.FC = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Only handle Cmd/Ctrl+Enter
-      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) {
+        return;
+      }
 
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
@@ -6141,8 +6452,9 @@ const App: React.FC = () => {
         Boolean(target?.isContentEditable);
 
       // Let active confirmation dialogs own Cmd/Ctrl+Enter and Escape.
-      if (document.querySelector('[data-plannotator-confirm-dialog="true"]'))
+      if (document.querySelector('[data-plannotator-confirm-dialog="true"]')) {
         return;
+      }
 
       // Don't intercept if any modal is open
       if (
@@ -6155,8 +6467,9 @@ const App: React.FC = () => {
         showAgentWarning ||
         showPermissionModeSetup ||
         pendingPasteImage
-      )
+      ) {
         return;
+      }
 
       // Don't intercept if already submitted, submitting, or exiting
       if (
@@ -6164,33 +6477,50 @@ const App: React.FC = () => {
         isSubmitting ||
         isExiting ||
         goalSetupAction.isSubmitting
-      )
+      ) {
         return;
+      }
 
       // Don't intercept in demo/share mode (no API)
-      if (!isApiMode) return;
+      if (!isApiMode) {
+        return;
+      }
 
       // Standalone archive is navigable but has no review decision to submit.
-      if (documentReadOnly) return;
+      if (documentReadOnly) {
+        return;
+      }
 
       // While the markdown editor is open, submit shortcuts belong to editing,
       // not the review session.
-      if (isEditingMarkdown) return;
+      if (isEditingMarkdown) {
+        return;
+      }
 
       // Folder files are the active review target; normal linked docs are side
       // references and should not submit the root plan.
-      if (linkedDocHook.isActive && annotateSource !== "folder") return;
+      if (linkedDocHook.isActive && annotateSource !== "folder") {
+        return;
+      }
 
       if (goalSetupMode) {
-        if (document.querySelector('[data-comment-popover="true"]')) return;
-        if (isTextField && !target?.closest(".goal-shell")) return;
+        if (document.querySelector('[data-comment-popover="true"]')) {
+          return;
+        }
+        if (isTextField && !target?.closest(".goal-shell")) {
+          return;
+        }
         e.preventDefault();
-        if (goalSetupAction.canSubmit) goalSetupSurfaceRef.current?.submit();
+        if (goalSetupAction.canSubmit) {
+          goalSetupSurfaceRef.current?.submit();
+        }
         return;
       }
 
       // Don't intercept if typing in an input/textarea outside goal setup.
-      if (isTextField) return;
+      if (isTextField) {
+        return;
+      }
 
       e.preventDefault();
 
@@ -6202,7 +6532,18 @@ const App: React.FC = () => {
       }
 
       // No feedback → Approve, otherwise → Send Feedback
-      if (!hasFeedbackToSend) {
+      if (hasFeedbackToSend) {
+        // Direct edits route through deny too: on Claude Code, deny is the only
+        // channel whose output carries feedback to the agent.
+        if (
+          maybeConfirmUnsavedSourceFileEdits("send-feedback", () =>
+            handleDeny()
+          )
+        ) {
+          return;
+        }
+        handleDeny();
+      } else {
         const approve = () => {
           // Check if agent exists for OpenCode users
           if (origin === "opencode") {
@@ -6215,23 +6556,17 @@ const App: React.FC = () => {
           }
           handleApprove();
         };
-        if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) return;
-        approve();
-      } else {
-        // Direct edits route through deny too: on Claude Code, deny is the only
-        // channel whose output carries feedback to the agent.
-        if (
-          maybeConfirmUnsavedSourceFileEdits("send-feedback", () =>
-            handleDeny()
-          )
-        )
+        if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) {
           return;
-        handleDeny();
+        }
+        approve();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [
     showExport,
     showImport,
@@ -6265,7 +6600,9 @@ const App: React.FC = () => {
   ]);
 
   const handleAddAnnotation = (ann: Annotation) => {
-    if (documentReadOnly) return;
+    if (documentReadOnly) {
+      return;
+    }
     // Live app sessions stamp every page-located annotation with the page it
     // was made on (restore filters per page; export groups by page). Global
     // comments have no page location and stay unstamped.
@@ -6303,20 +6640,25 @@ const App: React.FC = () => {
   const handleSelectAnnotation = React.useCallback(
     (id: string | null) => {
       setSelectedAnnotationId(id);
-      if (id) setSelectedCodeAnnotationId(null);
+      if (id) {
+        setSelectedCodeAnnotationId(null);
+      }
       selectionRef.current = {
         annotationId: id,
         codeAnnotationId: id ? null : selectionRef.current.codeAnnotationId,
       };
-      if (id && isMobile && !isCompactTouchLayout && wideModeType === null)
+      if (id && isMobile && !isCompactTouchLayout && wideModeType === null) {
         setIsPanelOpen(true);
+      }
     },
     [isCompactTouchLayout, isMobile, wideModeType]
   );
 
   const handleAddCodeAnnotation = React.useCallback(
     (input: CodeFileAnnotationInput) => {
-      if (documentReadOnly) return;
+      if (documentReadOnly) {
+        return;
+      }
       const annotation: CodeAnnotation = {
         id: generateId("code-ann"),
         type: "comment",
@@ -6357,13 +6699,16 @@ const App: React.FC = () => {
   const handleSelectCodeAnnotation = React.useCallback(
     (id: string) => {
       const annotation = codeAnnotations.find((a) => a.id === id);
-      if (!annotation) return;
+      if (!annotation) {
+        return;
+      }
       setSelectedAnnotationId(null);
       setSelectedCodeAnnotationId(id);
       selectionRef.current = { annotationId: null, codeAnnotationId: id };
       codeFilePopout.open(annotation.filePath);
-      if (isMobile && !isCompactTouchLayout && wideModeType === null)
+      if (isMobile && !isCompactTouchLayout && wideModeType === null) {
         setIsPanelOpen(true);
+      }
     },
     [
       codeAnnotations,
@@ -6376,19 +6721,24 @@ const App: React.FC = () => {
 
   const handleDeleteCodeAnnotation = React.useCallback(
     (id: string) => {
-      if (documentReadOnly) return;
+      if (documentReadOnly) {
+        return;
+      }
       const index = codeAnnotationsRef.current.findIndex(
         (annotation) => annotation.id === id
       );
       const annotation = codeAnnotationsRef.current[index];
-      if (!annotation) return;
+      if (!annotation) {
+        return;
+      }
       const beforeSelection = selectionRef.current;
       codeAnnotationsRef.current = codeAnnotationsRef.current.filter(
         (item) => item.id !== id
       );
       setCodeAnnotations(codeAnnotationsRef.current);
-      if (beforeSelection.codeAnnotationId === id)
+      if (beforeSelection.codeAnnotationId === id) {
         setSelectedCodeAnnotationId(null);
+      }
       const afterSelection =
         beforeSelection.codeAnnotationId === id
           ? { ...beforeSelection, codeAnnotationId: null }
@@ -6408,11 +6758,15 @@ const App: React.FC = () => {
 
   const handleEditCodeAnnotation = React.useCallback(
     (id: string, updates: Partial<CodeAnnotation>) => {
-      if (documentReadOnly) return;
+      if (documentReadOnly) {
+        return;
+      }
       const before = codeAnnotationsRef.current.find(
         (annotation) => annotation.id === id
       );
-      if (!before) return;
+      if (!before) {
+        return;
+      }
       const after = { ...before, ...updates };
       codeAnnotationsRef.current = codeAnnotationsRef.current.map(
         (annotation) => (annotation.id === id ? after : annotation)
@@ -6432,7 +6786,9 @@ const App: React.FC = () => {
 
   // Core annotation removal — highlight cleanup + state filter + selection clear
   const removeAnnotation = (id: string) => {
-    if (documentReadOnly) return;
+    if (documentReadOnly) {
+      return;
+    }
     viewerRef.current?.removeHighlight(id);
     annotationsRef.current = annotationsRef.current.filter(
       (annotation) => annotation.id !== id
@@ -6495,9 +6851,13 @@ const App: React.FC = () => {
   restoreCheckboxOverridesRef.current = checkbox.restoreOverrides;
 
   const deleteAnnotation = (id: string, history: "record" | "silent") => {
-    if (documentReadOnly) return;
+    if (documentReadOnly) {
+      return;
+    }
     const ann = allAnnotations.find((a) => a.id === id);
-    if (ann?.source) annotationHistory.clear();
+    if (ann?.source) {
+      annotationHistory.clear();
+    }
     // External annotations (live in SSE hook) route to the SSE hook, not local state.
     // Check membership by ID — source alone is insufficient because share-imported
     // and draft-restored annotations also carry source but live in local state.
@@ -6522,7 +6882,7 @@ const App: React.FC = () => {
         );
         checkbox.revertOverride(ann.blockId);
         removeAnnotation(id);
-        if (history === "record")
+        if (history === "record") {
           annotationHistory.record({
             kind: "checkbox",
             mutation: {
@@ -6537,6 +6897,7 @@ const App: React.FC = () => {
             beforeSelection,
             afterSelection: selectionRef.current,
           });
+        }
         return;
       }
       removeAnnotation(id);
@@ -6545,7 +6906,7 @@ const App: React.FC = () => {
     const index = annotationsRef.current.findIndex(
       (annotation) => annotation.id === id
     );
-    if (!ann || index < 0) {
+    if (!ann || index === -1) {
       removeAnnotation(id);
       return;
     }
@@ -6560,23 +6921,32 @@ const App: React.FC = () => {
       });
     }
   };
-  const handleDeleteAnnotation = (id: string) => deleteAnnotation(id, "record");
-  const deleteAnnotationSilently = (id: string) =>
+  const handleDeleteAnnotation = (id: string) => {
+    deleteAnnotation(id, "record");
+  };
+  const deleteAnnotationSilently = (id: string) => {
     deleteAnnotation(id, "silent");
+  };
 
   const editAnnotation = (
     id: string,
     updates: Partial<Annotation>,
     history: "record" | "silent"
   ) => {
-    if (documentReadOnly) return;
+    if (documentReadOnly) {
+      return;
+    }
     const ann = allAnnotations.find((a) => a.id === id);
-    if (ann?.source) annotationHistory.clear();
+    if (ann?.source) {
+      annotationHistory.clear();
+    }
     if (ann?.source && externalAnnotations.some((e) => e.id === id)) {
       updateExternalAnnotation(id, updates);
       return;
     }
-    if (!ann) return;
+    if (!ann) {
+      return;
+    }
     const after = { ...ann, ...updates };
     annotationsRef.current = annotationsRef.current.map((annotation) =>
       annotation.id === id ? after : annotation
@@ -6591,10 +6961,12 @@ const App: React.FC = () => {
       });
     }
   };
-  const handleEditAnnotation = (id: string, updates: Partial<Annotation>) =>
+  const handleEditAnnotation = (id: string, updates: Partial<Annotation>) => {
     editAnnotation(id, updates, "record");
-  const editAnnotationSilently = (id: string, updates: Partial<Annotation>) =>
+  };
+  const editAnnotationSilently = (id: string, updates: Partial<Annotation>) => {
     editAnnotation(id, updates, "silent");
+  };
 
   // --- Cross-file annotations (multi-document annotate sessions) ---------------
   // A folder session's feedback is spread over many documents, but the panel
@@ -6618,33 +6990,37 @@ const App: React.FC = () => {
 
   const annotationDocumentRoots = useMemo(() => {
     const roots = fileBrowser.dirs.filter((d) => !d.isVault).map((d) => d.path);
-    if (projectRoot) roots.push(projectRoot);
+    if (projectRoot) {
+      roots.push(projectRoot);
+    }
     return roots;
   }, [fileBrowser.dirs, projectRoot]);
 
-  const annotationDocumentGroups = useMemo(() => {
-    return buildAnnotationDocumentGroups({
-      cached: Array.from(
-        linkedDocHook.getDocAnnotations(),
-        ([filepath, entry]) => [filepath, entry.annotations] as const
-      ),
-      current: {
-        key: currentDocumentGroupKey,
-        label: currentDocumentGroupLabel,
-        annotations: allAnnotations,
-      },
-      roots: annotationDocumentRoots,
-      // A review of several files lists them in review order.
-      order: bundlePaths,
-    });
-  }, [
-    linkedDocHook.getDocAnnotations,
-    allAnnotations,
-    currentDocumentGroupKey,
-    currentDocumentGroupLabel,
-    annotationDocumentRoots,
-    bundlePaths,
-  ]);
+  const annotationDocumentGroups = useMemo(
+    () =>
+      buildAnnotationDocumentGroups({
+        cached: Array.from(
+          linkedDocHook.getDocAnnotations(),
+          ([filepath, entry]) => [filepath, entry.annotations] as const
+        ),
+        current: {
+          key: currentDocumentGroupKey,
+          label: currentDocumentGroupLabel,
+          annotations: allAnnotations,
+        },
+        roots: annotationDocumentRoots,
+        // A review of several files lists them in review order.
+        order: bundlePaths,
+      }),
+    [
+      linkedDocHook.getDocAnnotations,
+      allAnnotations,
+      currentDocumentGroupKey,
+      currentDocumentGroupLabel,
+      annotationDocumentRoots,
+      bundlePaths,
+    ]
+  );
 
   const otherDocumentAnnotationCount = useMemo(
     () =>
@@ -6756,7 +7132,9 @@ const App: React.FC = () => {
 
   const handleSelectAnnotationInDocument = React.useCallback(
     (path: string, id: string) => {
-      if (path !== currentDocumentPath) scopeKeptForPathRef.current = path;
+      if (path !== currentDocumentPath) {
+        scopeKeptForPathRef.current = path;
+      }
       jumpToAnnotation(path, id);
     },
     [currentDocumentPath, jumpToAnnotation]
@@ -6777,8 +7155,12 @@ const App: React.FC = () => {
       update: (annotations: Annotation[]) => Annotation[],
       live: () => void
     ) => {
-      if (documentReadOnly) return;
-      if (linkedDocHook.updateStoredAnnotations(path, update)) return;
+      if (documentReadOnly) {
+        return;
+      }
+      if (linkedDocHook.updateStoredAnnotations(path, update)) {
+        return;
+      }
       if (
         normalizeBrowserPath(path) ===
         normalizeBrowserPath(currentDocumentGroupKey)
@@ -6798,7 +7180,9 @@ const App: React.FC = () => {
       applyCrossDocumentMutation(
         path,
         (anns) => anns.filter((a) => a.id !== id),
-        () => handleDeleteAnnotation(id)
+        () => {
+          handleDeleteAnnotation(id);
+        }
       );
     },
     [applyCrossDocumentMutation, handleDeleteAnnotation]
@@ -6809,7 +7193,9 @@ const App: React.FC = () => {
       applyCrossDocumentMutation(
         path,
         (anns) => anns.map((a) => (a.id === id ? { ...a, ...updates } : a)),
-        () => handleEditAnnotation(id, updates)
+        () => {
+          handleEditAnnotation(id, updates);
+        }
       );
     },
     [applyCrossDocumentMutation, handleEditAnnotation]
@@ -6883,7 +7269,9 @@ const App: React.FC = () => {
 
   const handleIdentityChange = useCallback(
     (oldIdentity: string, newIdentity: string) => {
-      if (documentReadOnly) return;
+      if (documentReadOnly) {
+        return;
+      }
       annotationHistory.clear();
       setAnnotations((prev) =>
         prev.map((ann) =>
@@ -6900,12 +7288,16 @@ const App: React.FC = () => {
   );
 
   const handleAddGlobalAttachment = (image: ImageAttachment) => {
-    if (documentReadOnly) return;
+    if (documentReadOnly) {
+      return;
+    }
     setGlobalAttachments((prev) => [...prev, image]);
   };
 
   const handleRemoveGlobalAttachment = (path: string) => {
-    if (documentReadOnly) return;
+    if (documentReadOnly) {
+      return;
+    }
     setGlobalAttachments((prev) => prev.filter((p) => p.path !== path));
   };
 
@@ -6961,8 +7353,12 @@ const App: React.FC = () => {
     !!sourceFilePath;
 
   const aiContext = useMemo<AIContext | null>(() => {
-    if (!aiSessionEnabled || archive.archiveMode || goalSetupMode) return null;
-    if (aiDocumentMode && !hasAIDocumentContext) return null;
+    if (!aiSessionEnabled || archive.archiveMode || goalSetupMode) {
+      return null;
+    }
+    if (aiDocumentMode && !hasAIDocumentContext) {
+      return null;
+    }
 
     if (aiDocumentMode) {
       return {
@@ -7056,10 +7452,15 @@ const App: React.FC = () => {
     : aiConfig;
 
   const terminalAskReadableFilePath = useMemo(() => {
-    if (linkedDocHook.isActive && linkedDocHook.filepath)
+    if (linkedDocHook.isActive && linkedDocHook.filepath) {
       return linkedDocHook.filepath;
-    if (sourceFilePath) return sourceFilePath;
-    if (fileBrowser.activeFile) return fileBrowser.activeFile;
+    }
+    if (sourceFilePath) {
+      return sourceFilePath;
+    }
+    if (fileBrowser.activeFile) {
+      return fileBrowser.activeFile;
+    }
     return null;
   }, [
     fileBrowser.activeFile,
@@ -7140,7 +7541,9 @@ const App: React.FC = () => {
     : "none";
   const previousAIDocumentKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!aiSessionEnabled) return;
+    if (!aiSessionEnabled) {
+      return;
+    }
     if (
       previousAIDocumentKeyRef.current &&
       previousAIDocumentKeyRef.current !== aiDocumentKey
@@ -7161,7 +7564,9 @@ const App: React.FC = () => {
     }) => {
       // Switching the picker to a provider is an explicit gesture — activate it
       // so its deferred model discovery (Codex) refreshes the advertised list.
-      if (config.providerId) activateAIProvider(config.providerId);
+      if (config.providerId) {
+        activateAIProvider(config.providerId);
+      }
       applyConfigChange(config);
       resetAISession();
     },
@@ -7194,7 +7599,9 @@ const App: React.FC = () => {
     ? compactPlanSurface.type === "ai"
     : isRightPanelVisible && rightSidebarTab === "ai";
   useEffect(() => {
-    if (!aiAvailable || !aiSurfaceOpen) return;
+    if (!aiAvailable || !aiSurfaceOpen) {
+      return;
+    }
     activateAIProvider(aiConfig.providerId);
   }, [aiAvailable, aiSurfaceOpen, aiConfig.providerId, activateAIProvider]);
 
@@ -7282,7 +7689,9 @@ const App: React.FC = () => {
 
   const callCallback = React.useCallback(
     async (action: CallbackAction) => {
-      if (!callbackConfig || isSubmitting) return;
+      if (!callbackConfig || isSubmitting) {
+        return;
+      }
       setIsSubmitting(true);
       try {
         const callbackShareUrl = await ensureShareLink();
@@ -7337,7 +7746,9 @@ const App: React.FC = () => {
   const handleQuickSaveToNotes = async (
     target: "obsidian" | "bear" | "octarine"
   ) => {
-    if (documentReadOnly) return;
+    if (documentReadOnly) {
+      return;
+    }
     // A live-app session (or a folder session with no file open) has no
     // document text; saving would write an empty note. Plan review always
     // has text, so this never fires there.
@@ -7475,7 +7886,7 @@ const App: React.FC = () => {
         const data = (await res.json()) as SourceSaveResponse;
 
         if (!res.ok || !data.ok) {
-          const message = !data.ok ? data.message : "Save failed";
+          const message = data.ok ? "Save failed" : data.message;
           if (!data.ok && data.code === "conflict") {
             const hasConflictSnapshot = hasSourceSaveConflictSnapshot(data);
             if (hasConflictSnapshot) {
@@ -7566,7 +7977,7 @@ const App: React.FC = () => {
           savedChangeBaseText,
           savedChangeBaseHash,
         });
-        const normalizedEdited = edited.replace(/\r\n?/g, "\n");
+        const normalizedEdited = edited.replaceAll(/\r\n?/g, "\n");
         const savedChangedFromOpen =
           normalizedEdited !== activeDocument.sessionOpenText;
         editedMarkdownRef.current = null;
@@ -7574,7 +7985,7 @@ const App: React.FC = () => {
           const live = isEditingMarkdown
             ? markdownEditorHandleRef.current?.getMarkdown()
             : null;
-          const normalizedLive = live?.replace(/\r\n?/g, "\n");
+          const normalizedLive = live?.replaceAll(/\r\n?/g, "\n");
           editSessionBaseRef.current = normalizedEdited;
           const currentText =
             normalizedLive ??
@@ -7621,9 +8032,13 @@ const App: React.FC = () => {
 
   const handleReloadDiskConflict = useCallback(() => {
     const activeDocument = editableDocuments.getActiveDocumentLive();
-    if (!activeDocument?.diskConflict) return;
+    if (!activeDocument?.diskConflict) {
+      return;
+    }
     const reloaded = editableDocuments.reloadDiskConflict(activeDocument.key);
-    if (!reloaded) return;
+    if (!reloaded) {
+      return;
+    }
     const remapped = applyEditedDocument(reloaded.currentText);
     repaintHighlights(remapped);
     editSessionBaseRef.current = reloaded.currentText;
@@ -7682,11 +8097,17 @@ const App: React.FC = () => {
   // otherwise keep the existing default notes/export behavior.
   useEffect(() => {
     const handleSaveShortcut = (e: KeyboardEvent) => {
-      if (e.key !== "s" || !(e.metaKey || e.ctrlKey)) return;
-      if (documentReadOnly) return;
+      if (e.key !== "s" || !(e.metaKey || e.ctrlKey)) {
+        return;
+      }
+      if (documentReadOnly) {
+        return;
+      }
 
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (tag === "INPUT" || tag === "TEXTAREA") {
+        return;
+      }
 
       if (
         showExport ||
@@ -7697,10 +8118,13 @@ const App: React.FC = () => {
         showAgentWarning ||
         showPermissionModeSetup ||
         pendingPasteImage
-      )
+      ) {
         return;
+      }
 
-      if (submitted || !isApiMode) return;
+      if (submitted || !isApiMode) {
+        return;
+      }
 
       if (
         isEditingMarkdown &&
@@ -7733,7 +8157,9 @@ const App: React.FC = () => {
     };
 
     window.addEventListener("keydown", handleSaveShortcut);
-    return () => window.removeEventListener("keydown", handleSaveShortcut);
+    return () => {
+      window.removeEventListener("keydown", handleSaveShortcut);
+    };
   }, [
     showExport,
     showFeedbackPrompt,
@@ -7755,10 +8181,14 @@ const App: React.FC = () => {
   // Cmd/Ctrl+P keyboard shortcut — print plan
   useEffect(() => {
     const handlePrintShortcut = (e: KeyboardEvent) => {
-      if (e.key !== "p" || !(e.metaKey || e.ctrlKey)) return;
+      if (e.key !== "p" || !(e.metaKey || e.ctrlKey)) {
+        return;
+      }
 
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (tag === "INPUT" || tag === "TEXTAREA") {
+        return;
+      }
 
       if (
         showExport ||
@@ -7769,17 +8199,22 @@ const App: React.FC = () => {
         showAgentWarning ||
         showPermissionModeSetup ||
         pendingPasteImage
-      )
+      ) {
         return;
+      }
 
-      if (submitted) return;
+      if (submitted) {
+        return;
+      }
 
       e.preventDefault();
       window.print();
     };
 
     window.addEventListener("keydown", handlePrintShortcut);
-    return () => window.removeEventListener("keydown", handlePrintShortcut);
+    return () => {
+      window.removeEventListener("keydown", handlePrintShortcut);
+    };
   }, [
     showExport,
     showFeedbackPrompt,
@@ -7832,7 +8267,9 @@ const App: React.FC = () => {
         headerHandlersRef.current.handleAnnotateExit();
       }
     };
-    if (maybeConfirmUnsavedSourceFileEdits("close", close)) return;
+    if (maybeConfirmUnsavedSourceFileEdits("close", close)) {
+      return;
+    }
     close();
   }, [hasFeedbackToSend, maybeConfirmUnsavedSourceFileEdits]);
 
@@ -7841,14 +8278,15 @@ const App: React.FC = () => {
       const h = headerHandlersRef.current;
       // Direct edits count as feedback — deny is the only Claude Code channel
       // whose output carries feedback to the agent.
-      if (!hasFeedbackToSend) {
-        setShowFeedbackPrompt(true);
-      } else {
+      if (hasFeedbackToSend) {
         h.handleDeny();
+      } else {
+        setShowFeedbackPrompt(true);
       }
     };
-    if (maybeConfirmUnsavedSourceFileEdits("send-feedback", sendFeedback))
+    if (maybeConfirmUnsavedSourceFileEdits("send-feedback", sendFeedback)) {
       return;
+    }
     sendFeedback();
   }, [hasFeedbackToSend, maybeConfirmUnsavedSourceFileEdits]);
 
@@ -7869,7 +8307,9 @@ const App: React.FC = () => {
       }
       h.handleApprove();
     };
-    if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) return;
+    if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) {
+      return;
+    }
     approve();
   }, [hasFeedbackToSend, maybeConfirmUnsavedSourceFileEdits, origin]);
 
@@ -7885,7 +8325,9 @@ const App: React.FC = () => {
   const pendingDispatchInFlightRef = useRef(false);
   const dispatchPendingDecision = useCallback(
     (pending: { route: "feedback" | "approve"; approvalFraming: boolean }) => {
-      if (pendingDispatchInFlightRef.current) return;
+      if (pendingDispatchInFlightRef.current) {
+        return;
+      }
       const { route, approvalFraming } = pending;
       const run = async () => {
         pendingDispatchInFlightRef.current = true;
@@ -7896,7 +8338,9 @@ const App: React.FC = () => {
               : await headerHandlersRef.current.handleAnnotateFeedback(
                   approvalFraming ? { approvalFraming: true } : undefined
                 );
-          if (ok) setPendingDecisionSubmit(null);
+          if (ok) {
+            setPendingDecisionSubmit(null);
+          }
         } finally {
           pendingDispatchInFlightRef.current = false;
         }
@@ -7906,15 +8350,18 @@ const App: React.FC = () => {
           route === "approve" ? "approve" : "send-feedback",
           run
         )
-      )
+      ) {
         return;
+      }
       void run();
     },
     [maybeConfirmUnsavedSourceFileEdits]
   );
 
   const submitPrimaryDecision = useCallback(() => {
-    if (isSubmitting || isExiting) return; // double-submit guard while in flight
+    if (isSubmitting || isExiting) {
+      return;
+    } // double-submit guard while in flight
     if (pendingDecisionSubmit) {
       // L3: a failed note submit stays armed with its captured route/framing;
       // the next primary invocation retries THAT decision, never the bare
@@ -7926,14 +8373,17 @@ const App: React.FC = () => {
     }
     if (gate && !hasFeedbackToSend) {
       const approve = () => headerHandlersRef.current.handleAnnotateApprove();
-      if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) return;
+      if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) {
+        return;
+      }
       approve();
       return;
     }
     const sendFeedback = () =>
       headerHandlersRef.current.handleAnnotateFeedback();
-    if (maybeConfirmUnsavedSourceFileEdits("send-feedback", sendFeedback))
+    if (maybeConfirmUnsavedSourceFileEdits("send-feedback", sendFeedback)) {
       return;
+    }
     sendFeedback();
   }, [
     dispatchPendingDecision,
@@ -7953,7 +8403,9 @@ const App: React.FC = () => {
   // after the send would restore nothing the agent has not been told.
   const commitSubmitNote = useCallback((text: string): string | null => {
     const trimmed = text.trim();
-    if (!trimmed) return null;
+    if (!trimmed) {
+      return null;
+    }
     const note: Annotation = {
       id: generateId("global-note"),
       blockId: "",
@@ -7976,9 +8428,13 @@ const App: React.FC = () => {
       route: "feedback" | "approve",
       approvalFraming: boolean
     ) => {
-      if (isSubmitting || isExiting) return;
+      if (isSubmitting || isExiting) {
+        return;
+      }
       const noteId = commitSubmitNote(text ?? "");
-      if (!noteId) return; // the control never submits an empty note
+      if (!noteId) {
+        return;
+      } // the control never submits an empty note
       setPendingDecisionSubmit({
         noteId,
         route,
@@ -7996,7 +8452,9 @@ const App: React.FC = () => {
   // for the next primary invocation (L3).
   useEffect(() => {
     const pending = pendingDecisionSubmit;
-    if (!pending) return;
+    if (!pending) {
+      return;
+    }
     if (!annotations.some((a) => a.id === pending.noteId)) {
       // The note left state (panel delete, draft restore, document switch):
       // the captured decision lost its note — disarm rather than replaying
@@ -8004,7 +8462,9 @@ const App: React.FC = () => {
       setPendingDecisionSubmit(null);
       return;
     }
-    if (pending.dispatched) return;
+    if (pending.dispatched) {
+      return;
+    }
     setPendingDecisionSubmit({ ...pending, dispatched: true });
     dispatchPendingDecision(pending);
   }, [annotations, dispatchPendingDecision, pendingDecisionSubmit]);
@@ -8013,16 +8473,20 @@ const App: React.FC = () => {
     (id: DecisionActionId, note?: string) => {
       const action = resolveAnnotateDecisionAction(id, { gate });
       switch (action.kind) {
-        case "primary":
+        case "primary": {
           submitPrimaryDecision();
           return;
-        case "note":
+        }
+        case "note": {
           queueNoteDecision(note, action.route, action.approvalFraming);
           return;
+        }
         case "approve-with-notes": {
           const approve = () =>
             headerHandlersRef.current.handleAnnotateApprove();
-          if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) return;
+          if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) {
+            return;
+          }
           approve();
           return;
         }
@@ -8030,13 +8494,17 @@ const App: React.FC = () => {
           // The DecisionControl / compact ConfirmDialog has already confirmed.
           // Same in-flight guard as the primary path: a confirm left open
           // across an in-flight decision POST must not produce a second one.
-          if (submitted || isSubmitting || isExiting) return;
+          if (submitted || isSubmitting || isExiting) {
+            return;
+          }
           if (action.route === "approve") {
             const approve = () =>
               headerHandlersRef.current.handleAnnotateApprove({
                 discardAnnotations: true,
               });
-            if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) return;
+            if (maybeConfirmUnsavedSourceFileEdits("approve", approve)) {
+              return;
+            }
             approve();
             return;
           }
@@ -8045,7 +8513,9 @@ const App: React.FC = () => {
               discardAnnotations: true,
               approvalFraming: true,
             });
-          if (maybeConfirmUnsavedSourceFileEdits("send-feedback", send)) return;
+          if (maybeConfirmUnsavedSourceFileEdits("send-feedback", send)) {
+            return;
+          }
           send();
         }
       }
@@ -8132,22 +8602,24 @@ const App: React.FC = () => {
   // open dialog left the spec (annotation deleted, state flipped), the dialog
   // closes instead of acting on a stale capture.
   const compactComposerItem =
-    compactDecisionComposer !== null
-      ? (annotateDecisionSpec.items.find(
+    compactDecisionComposer === null
+      ? null
+      : (annotateDecisionSpec.items.find(
           (item) => item.id === compactDecisionComposer && item.composer
-        ) ?? null)
-      : null;
+        ) ?? null);
   const compactConfirmItem =
-    compactDecisionConfirm !== null
-      ? (annotateDecisionSpec.items.find(
+    compactDecisionConfirm === null
+      ? null
+      : (annotateDecisionSpec.items.find(
           (item) => item.id === compactDecisionConfirm && item.confirm
-        ) ?? null)
-      : null;
+        ) ?? null);
   useEffect(() => {
-    if (compactDecisionComposer !== null && !compactComposerItem)
+    if (compactDecisionComposer !== null && !compactComposerItem) {
       setCompactDecisionComposer(null);
-    if (compactDecisionConfirm !== null && !compactConfirmItem)
+    }
+    if (compactDecisionConfirm !== null && !compactConfirmItem) {
       setCompactDecisionConfirm(null);
+    }
   }, [
     compactComposerItem,
     compactConfirmItem,
@@ -8175,7 +8647,9 @@ const App: React.FC = () => {
     setInitialExportTab(undefined);
     setShowExport(true);
   }, []);
-  const handlePrint = useCallback(() => window.print(), []);
+  const handlePrint = useCallback(() => {
+    window.print();
+  }, []);
   const handleOpenImport = useCallback(() => setShowImport(true), []);
   const handleSaveToObsidian = useCallback(
     () => headerHandlersRef.current.handleQuickSaveToNotes("obsidian"),
@@ -8197,10 +8671,18 @@ const App: React.FC = () => {
     if (path && bundleFiles && bundleIndex >= 0) {
       return `${annotateBundleBaseName(path)} (${bundleIndex + 1} of ${bundleFiles.length})`;
     }
-    if (path) return path.replace(/\\/g, "/").split("/").pop() || path;
-    if (archive.currentInfo?.title) return archive.currentInfo.title;
-    if (annotateSource === "message") return "Message";
-    if (annotateSource === "folder") return "Choose a file";
+    if (path) {
+      return path.replaceAll("\\", "/").split("/").pop() || path;
+    }
+    if (archive.currentInfo?.title) {
+      return archive.currentInfo.title;
+    }
+    if (annotateSource === "message") {
+      return "Message";
+    }
+    if (annotateSource === "folder") {
+      return "Choose a file";
+    }
     return "Plan";
   }, [
     annotateSource,
@@ -8214,7 +8696,9 @@ const App: React.FC = () => {
 
   // The header's file switcher for a review of several files.
   const bundleSwitcher = useMemo(() => {
-    if (!bundleFiles) return undefined;
+    if (!bundleFiles) {
+      return;
+    }
     const open = bundleIndex >= 0 ? bundleFiles[bundleIndex] : undefined;
     return {
       index: bundleIndex + 1,
@@ -8240,9 +8724,8 @@ const App: React.FC = () => {
     : true;
   const compactActionBusy =
     isSubmitting || isExiting || goalSetupAction.isSubmitting;
-  const compactReviewActions: CompactPlanReviewAction[] = !isCompactTouchLayout
-    ? []
-    : callbackConfig && !isApiMode && isSharedSession
+  const compactReviewActions: CompactPlanReviewAction[] = isCompactTouchLayout
+    ? callbackConfig && !isApiMode && isSharedSession
       ? [
           {
             id: "feedback",
@@ -8311,17 +8794,18 @@ const App: React.FC = () => {
                     label: answersOnlyFeedback
                       ? SEND_ANSWERS_LABEL
                       : "Send feedback",
-                    subtitle: !hasFeedbackToSend
-                      ? "Add general feedback"
-                      : answersOnlyFeedback
+                    subtitle: hasFeedbackToSend
+                      ? answersOnlyFeedback
                         ? `${questionAnswerCount} answer${questionAnswerCount === 1 ? "" : "s"}`
-                        : `${feedbackAnnotationCount} annotation${feedbackAnnotationCount === 1 ? "" : "s"}`,
+                        : `${feedbackAnnotationCount} annotation${feedbackAnnotationCount === 1 ? "" : "s"}`
+                      : "Add general feedback",
                     onSelect: handleHeaderFeedback,
                     disabled: compactActionBusy,
                   },
                 ]),
-            ...(!annotateMode
-              ? [
+            ...(annotateMode
+              ? []
+              : [
                   {
                     id: "approve" as const,
                     label: "Approve",
@@ -8331,13 +8815,12 @@ const App: React.FC = () => {
                     onSelect: handleHeaderApprove,
                     disabled: compactActionBusy,
                   },
-                ]
-              : []),
+                ]),
           ]
-        : [];
-  const compactModeActions: CompactPlanAction[] = !isCompactTouchLayout
-    ? []
-    : isApiMode && !linkedDocHook.isActive && archive.archiveMode
+        : []
+    : [];
+  const compactModeActions: CompactPlanAction[] = isCompactTouchLayout
+    ? isApiMode && !linkedDocHook.isActive && archive.archiveMode
       ? [
           { id: "copy", label: "Copy plan", onSelect: archive.copy },
           { id: "done", label: "Done", onSelect: archive.done },
@@ -8357,7 +8840,8 @@ const App: React.FC = () => {
               disabled: !goalSetupAction.canSubmit || compactActionBusy,
             },
           ]
-        : [];
+        : []
+    : [];
   const hasReviewDocumentChanges = hasDirectEdits || hasSavedFileChanges;
   const compactCanApprove = compactReviewActions.some(
     (action) => action.id === "approve"
@@ -8387,11 +8871,11 @@ const App: React.FC = () => {
         : (compactReviewActions.find((action) => action.id === "approve")?.id ??
           compactReviewActions.find((action) => action.id !== "exit")?.id ??
           compactReviewActions[0]?.id);
-  const compactSessionActions: CompactPlanAction[] = !isCompactTouchLayout
-    ? []
-    : [
-        ...(!goalSetupMode
-          ? [
+  const compactSessionActions: CompactPlanAction[] = isCompactTouchLayout
+    ? [
+        ...(goalSetupMode
+          ? []
+          : [
               {
                 id: "annotations" as const,
                 label: "Annotations",
@@ -8401,8 +8885,7 @@ const App: React.FC = () => {
                     : undefined,
                 onSelect: () => openCompactPlanSurface("annotations"),
               },
-            ]
-          : []),
+            ]),
         ...(!goalSetupMode && canUseAskAI
           ? [
               {
@@ -8430,10 +8913,10 @@ const App: React.FC = () => {
               },
             ]
           : compactModeActions),
-      ];
-  const compactDocumentActions: CompactPlanAction[] = !isCompactTouchLayout
-    ? []
-    : [
+      ]
+    : [];
+  const compactDocumentActions: CompactPlanAction[] = isCompactTouchLayout
+    ? [
         // The header switcher is desktop-only; a review of several files
         // moves between them from here on the compact shell.
         ...(bundleSwitcher && bundleSwitcher.index > 1
@@ -8542,7 +9025,8 @@ const App: React.FC = () => {
               },
             ]
           : []),
-      ];
+      ]
+    : [];
 
   const planMaxWidth = useMemo(() => {
     const widths: Record<PlanWidth, number> = {
@@ -8716,9 +9200,14 @@ const App: React.FC = () => {
   ]);
 
   const handleNavigatorTabChange = (tab: SidebarTab) => {
-    if (isCompactTouchLayout) openSidebarTab(tab);
-    else toggleSidebarTab(tab);
-    if (tab === "archive" && !archive.archiveMode) archive.fetchPlans();
+    if (isCompactTouchLayout) {
+      openSidebarTab(tab);
+    } else {
+      toggleSidebarTab(tab);
+    }
+    if (tab === "archive" && !archive.archiveMode) {
+      archive.fetchPlans();
+    }
   };
 
   const handleNavigatorFileSelect = async (
@@ -8744,7 +9233,9 @@ const App: React.FC = () => {
       void handleFileBrowserSelect(...args);
       return;
     }
-    if (compactPendingFileRef.current) return;
+    if (compactPendingFileRef.current) {
+      return;
+    }
 
     const destination = args[0];
     compactPendingFileRef.current = destination;
@@ -8774,17 +9265,23 @@ const App: React.FC = () => {
       return;
     }
     archive.select(...args);
-    if (isCompactTouchLayout) closeCompactNavigator();
+    if (isCompactTouchLayout) {
+      closeCompactNavigator();
+    }
   };
 
   const handleNavigatorMessageSelect = (messageId: string) => {
     handleSelectMessage(messageId);
-    if (isCompactTouchLayout) closeCompactNavigator();
+    if (isCompactTouchLayout) {
+      closeCompactNavigator();
+    }
   };
 
   const handleNavigatorDiffActivate = () => {
     handleActivatePlanDiff();
-    if (isCompactTouchLayout && !isEditingMarkdown) closeCompactNavigator();
+    if (isCompactTouchLayout && !isEditingMarkdown) {
+      closeCompactNavigator();
+    }
   };
 
   const renderPlanSidebar = (presentation: "desktop" | "overlay") => {
@@ -8806,14 +9303,18 @@ const App: React.FC = () => {
         activeSection={activeSection}
         onTocNavigate={(blockId) => {
           handleTocNavigate(blockId);
-          if (compact) closeCompactNavigator();
+          if (compact) {
+            closeCompactNavigator();
+          }
         }}
         linkedDocFilepath={linkedDocHook.filepath}
         onLinkedDocBack={
           linkedDocHook.isActive && bundleIndex < 0
             ? () => {
                 handleLinkedDocBack();
-                if (compact) closeCompactNavigator();
+                if (compact) {
+                  closeCompactNavigator();
+                }
               }
             : undefined
         }
@@ -8824,11 +9325,15 @@ const App: React.FC = () => {
         fileEditStatuses={editableDocuments.fileEditStatuses}
         fileBrowser={navigatorFileBrowser}
         onFilesSelectFile={handleNavigatorFileSelect}
-        onFilesFetchAll={() => fileBrowser.fetchAll(fileBrowserDirs)}
-        onFilesRetryVaultDir={(vaultPath) => fileBrowser.addVaultDir(vaultPath)}
+        onFilesFetchAll={() => {
+          fileBrowser.fetchAll(fileBrowserDirs);
+        }}
+        onFilesRetryVaultDir={(vaultPath) => {
+          fileBrowser.addVaultDir(vaultPath);
+        }}
         pendingFileLabel={
           compact && compactPendingFilePath
-            ? compactPendingFilePath.replace(/\\/g, "/").split("/").pop() ||
+            ? compactPendingFilePath.replaceAll("\\", "/").split("/").pop() ||
               compactPendingFilePath
             : null
         }
@@ -8904,13 +9409,16 @@ const App: React.FC = () => {
       }
       onQuickCopy={async () => {
         const output = getCurrentFeedbackPayload();
-        return copyTextToClipboard(wrapCopiedFeedback(output));
+        return await copyTextToClipboard(wrapCopiedFeedback(output));
       }}
       onShare={
         canShareCurrentSession
           ? () => {
-              if (presentation === "panel") setIsPanelOpen(false);
-              else closeCompactPlanSurface(false);
+              if (presentation === "panel") {
+                setIsPanelOpen(false);
+              } else {
+                closeCompactPlanSurface(false);
+              }
               setInitialExportTab("share");
               setShowExport(true);
             }
@@ -9094,7 +9602,7 @@ const App: React.FC = () => {
             onSaveToBear={handleSaveToBear}
             onSaveToOctarine={handleSaveToOctarine}
             appVersion={
-              typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.0.0"
+              typeof __APP_VERSION__ === "undefined" ? "0.0.0" : __APP_VERSION__
             }
             updateInfo={updateInfo}
             isWSL={isWSL}
@@ -9418,9 +9926,9 @@ const App: React.FC = () => {
                           onPlanDiffToggle={() => setIsPlanDiffActive(false)}
                           repoInfo={repoInfo}
                           baseVersionLabel={
-                            planDiff.diffBaseVersion != null
-                              ? `v${planDiff.diffBaseVersion}`
-                              : undefined
+                            planDiff.diffBaseVersion == null
+                              ? undefined
+                              : `v${planDiff.diffBaseVersion}`
                           }
                           baseVersion={planDiff.diffBaseVersion ?? undefined}
                           maxWidth={planMaxWidth}
@@ -9583,11 +10091,11 @@ const App: React.FC = () => {
                                   side="top"
                                   align="end"
                                   content={
-                                    !isEditingMarkdown
-                                      ? "Edit the document text directly"
-                                      : cancelMode
+                                    isEditingMarkdown
+                                      ? cancelMode
                                         ? "Discard your edits and stop editing"
                                         : "Commit your edits and return to annotating"
+                                      : "Edit the document text directly"
                                   }
                                 >
                                   <button
@@ -9604,13 +10112,13 @@ const App: React.FC = () => {
                                           : "text-muted-foreground/50 hover:text-muted-foreground"
                                     }`}
                                   >
-                                    {!isEditingMarkdown
-                                      ? "Edit"
-                                      : cancelMode
+                                    {isEditingMarkdown
+                                      ? cancelMode
                                         ? confirmCancelEdits
                                           ? "Discard?"
                                           : "Cancel"
-                                        : "Done"}
+                                        : "Done"
+                                      : "Edit"}
                                   </button>
                                 </Tooltip>
                               </>
@@ -10324,7 +10832,9 @@ const App: React.FC = () => {
           <LookAndFeelAnnouncementDialog
             isOpen={shouldShowLookAndFeelAnnouncement}
             gridEnabled={gridEnabled}
-            onToggleGrid={(v) => configStore.set("gridEnabled", v)}
+            onToggleGrid={(v) => {
+              configStore.set("gridEnabled", v);
+            }}
             onDismiss={dismissLookAndFeelAnnouncement}
           />
 

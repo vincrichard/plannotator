@@ -25,9 +25,9 @@
 // `bun install` on Windows, whose script shell does not support it. Like the
 // old `|| true`, it never fails the install: every error is ignored.
 
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
 const OVERRIDE_ENV = "PLANNOTATOR_OPENCODE_POSTINSTALL";
 
@@ -47,12 +47,15 @@ function shouldCopy(packageDir, env) {
     env && typeof env[OVERRIDE_ENV] === "string"
       ? env[OVERRIDE_ENV].trim().toLowerCase()
       : "";
-  if (value === "1" || value === "true" || value === "on")
+  if (value === "1" || value === "true" || value === "on") {
     return { copy: true, reason: "forced" };
-  if (value === "0" || value === "false" || value === "off")
+  }
+  if (value === "0" || value === "false" || value === "off") {
     return { copy: false, reason: "disabled" };
-  if (isInsideNodeModules(packageDir))
+  }
+  if (isInsideNodeModules(packageDir)) {
     return { copy: true, reason: "installed" };
+  }
   return { copy: false, reason: "workspace" };
 }
 
@@ -70,7 +73,7 @@ function attempt(fn) {
   try {
     fn();
     return true;
-  } catch (_error) {
+  } catch {
     return false;
   }
 }
@@ -90,8 +93,13 @@ function copyAssets(packageDir, configDir) {
     });
     for (const name of entries) {
       const dest = path.join(commandsDest, name);
-      if (attempt(() => fs.copyFileSync(path.join(commandsSrc, name), dest)))
+      if (
+        attempt(() => {
+          fs.copyFileSync(path.join(commandsSrc, name), dest);
+        })
+      ) {
         written.push(dest);
+      }
     }
   }
 
@@ -99,7 +107,13 @@ function copyAssets(packageDir, configDir) {
   const skillDestDir = path.join(configDir, "skills", "plannotator");
   if (attempt(() => fs.mkdirSync(skillDestDir, { recursive: true }))) {
     const dest = path.join(skillDestDir, "SKILL.md");
-    if (attempt(() => fs.copyFileSync(skillSrc, dest))) written.push(dest);
+    if (
+      attempt(() => {
+        fs.copyFileSync(skillSrc, dest);
+      })
+    ) {
+      written.push(dest);
+    }
   }
 
   return written;
@@ -111,13 +125,18 @@ function run(options) {
   const packageDir = opts.packageDir || path.resolve(__dirname, "..");
   const env = opts.env || process.env;
   const decision = shouldCopy(packageDir, env);
-  if (!decision.copy) return { decision, written: [] };
+  if (!decision.copy) {
+    return { decision, written: [] };
+  }
   let homedir = opts.homedir || "";
-  if (!homedir)
+  if (!homedir) {
     attempt(() => {
       homedir = os.homedir();
     });
-  if (!homedir && !env.XDG_CONFIG_HOME) return { decision, written: [] };
+  }
+  if (!homedir && !env.XDG_CONFIG_HOME) {
+    return { decision, written: [] };
+  }
   return {
     decision,
     written: copyAssets(packageDir, opencodeConfigDir(env, homedir)),

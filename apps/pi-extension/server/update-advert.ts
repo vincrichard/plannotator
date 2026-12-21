@@ -17,14 +17,16 @@ import {
   buildUpdateAdvert,
   readUpdateState,
   scheduleReleaseCheck,
-  type UpdateAdvert,
 } from "../generated/update-check.ts";
+import type { UpdateAdvert } from "../generated/update-check.ts";
 
 let packageVersion: string | null | undefined;
 
 /** This extension's version (its package.json), or null when unreadable. */
 export function piExtensionVersion(): string | null {
-  if (packageVersion !== undefined) return packageVersion;
+  if (packageVersion !== undefined) {
+    return packageVersion;
+  }
   try {
     const pkg = JSON.parse(
       readFileSync(
@@ -52,10 +54,16 @@ export function piUpdateAdvert(origin?: string | null): {
   updateAvailable?: UpdateAdvert;
 } {
   try {
-    if ((origin ?? "pi") !== "pi") return {};
-    if (!resolveUpdateCheck(loadConfig())) return {};
+    if ((origin ?? "pi") !== "pi") {
+      return {};
+    }
+    if (!resolveUpdateCheck(loadConfig())) {
+      return {};
+    }
     const current = piExtensionVersion();
-    if (!current) return {};
+    if (!current) {
+      return {};
+    }
     if (!scheduled) {
       scheduled = true;
       scheduleReleaseCheck({ enabled: () => resolveUpdateCheck(loadConfig()) });

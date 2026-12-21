@@ -1,11 +1,11 @@
 import { describe, it, expect } from "bun:test";
 
 import type { PRMetadata } from "@plannotator/shared/pr-types";
-import {
-  AnnotationType,
-  type Annotation,
-  type CodeAnnotation,
-  type CommentAnnotation,
+import { AnnotationType } from "@plannotator/ui/types";
+import type {
+  Annotation,
+  CodeAnnotation,
+  CommentAnnotation,
 } from "@plannotator/ui/types";
 
 import { buildProseFeedback, exportReviewFeedback } from "./export-feedback";

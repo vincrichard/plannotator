@@ -91,7 +91,9 @@ export function isAllowedProxyHost(
   hostHeader: string | null,
   port: number
 ): boolean {
-  if (!hostHeader) return false;
+  if (!hostHeader) {
+    return false;
+  }
   return (
     hostHeader === `127.0.0.1:${port}` ||
     hostHeader === `localhost:${port}` ||
@@ -151,15 +153,21 @@ export function rewriteLoopbackLocation(
   target: URL,
   proxyOrigin: string
 ): string | null {
-  if (!/^http:\/\//i.test(location)) return null;
+  if (!/^http:\/\//i.test(location)) {
+    return null;
+  }
   let locUrl: URL;
   try {
     locUrl = new URL(location);
   } catch {
     return null;
   }
-  if (!isLoopbackHostname(locUrl.hostname)) return null;
-  if ((locUrl.port || "80") !== (target.port || "80")) return null;
+  if (!isLoopbackHostname(locUrl.hostname)) {
+    return null;
+  }
+  if ((locUrl.port || "80") !== (target.port || "80")) {
+    return null;
+  }
   return proxyOrigin + locUrl.pathname + locUrl.search + locUrl.hash;
 }
 
@@ -167,7 +175,9 @@ export function rewriteLoopbackLocation(
  * decodable for injection; asset requests keep their encoding untouched. */
 export function isDocumentIntentRequest(headers: HeaderReader): boolean {
   const dest = headers.get("sec-fetch-dest");
-  if (dest === "document" || dest === "iframe" || dest === "frame") return true;
+  if (dest === "document" || dest === "iframe" || dest === "frame") {
+    return true;
+  }
   const accept = headers.get("accept");
   return !!accept && accept.includes("text/html");
 }
@@ -283,14 +293,18 @@ export function createHtmlInjector(injection: string) {
   }
 
   function lowerAt(buf: Uint8Array, index: number): number {
-    const byte = buf[index]!;
+    const byte = buf[index];
     return byte >= 0x41 && byte <= 0x5a ? byte + 0x20 : byte;
   }
 
   function matchesAt(buf: Uint8Array, index: number, marker: string): boolean {
-    if (index + marker.length > buf.length) return false;
+    if (index + marker.length > buf.length) {
+      return false;
+    }
     for (let i = 0; i < marker.length; i++) {
-      if (lowerAt(buf, index + i) !== marker.charCodeAt(i)) return false;
+      if (lowerAt(buf, index + i) !== marker.charCodeAt(i)) {
+        return false;
+      }
     }
     return true;
   }
@@ -319,13 +333,22 @@ export function createHtmlInjector(injection: string) {
     i: number
   ): { kind: "comment" | "gt"; openLength: number } | null {
     const next = buf[i + 1];
-    if (next === undefined) return null; // undecided: defer
-    if (next === QUESTION) return { kind: "gt", openLength: 2 };
-    if (next !== BANG) return null;
-    if (matchesAt(buf, i, COMMENT_OPEN))
+    if (next === undefined) {
+      return null;
+    } // undecided: defer
+    if (next === QUESTION) {
+      return { kind: "gt", openLength: 2 };
+    }
+    if (next !== BANG) {
+      return null;
+    }
+    if (matchesAt(buf, i, COMMENT_OPEN)) {
       return { kind: "comment", openLength: COMMENT_OPEN.length };
+    }
     // "<!" that is not yet known to be "<!--" (chunk ends mid-marker): defer.
-    if (i + COMMENT_OPEN.length > buf.length) return null;
+    if (i + COMMENT_OPEN.length > buf.length) {
+      return null;
+    }
     return { kind: "gt", openLength: 2 };
   }
 
@@ -340,9 +363,15 @@ export function createHtmlInjector(injection: string) {
       return gt === -1 ? -1 : gt + 1;
     }
     for (let i = from; i + 2 < buf.length; i++) {
-      if (buf[i] !== HYPHEN || buf[i + 1] !== HYPHEN) continue;
-      if (buf[i + 2] === GT) return i + 3;
-      if (buf[i + 2] === BANG && buf[i + 3] === GT) return i + 4;
+      if (buf[i] !== HYPHEN || buf[i + 1] !== HYPHEN) {
+        continue;
+      }
+      if (buf[i + 2] === GT) {
+        return i + 3;
+      }
+      if (buf[i + 2] === BANG && buf[i + 3] === GT) {
+        return i + 4;
+      }
     }
     return -1;
   }
@@ -371,7 +400,9 @@ export function createHtmlInjector(injection: string) {
         // Comment / declaration bytes pass through verbatim; only the search
         // for head markers is suspended until the span closes.
         const end = ignoredSpanEnd(buf, cursor);
-        if (end === -1) break; // need more bytes: holdback below
+        if (end === -1) {
+          break;
+        } // need more bytes: holdback below
         out.push(buf.subarray(cursor, end));
         cursor = end;
         state = "searching";
@@ -381,7 +412,9 @@ export function createHtmlInjector(injection: string) {
       // searching: look for the earliest full or partial marker.
       let emitted = false;
       for (let i = cursor; i < buf.length; i++) {
-        if (buf[i] !== LT) continue;
+        if (buf[i] !== LT) {
+          continue;
+        }
         // Comments and declarations hide whatever they contain, head markers
         // included: enter the span before testing for head markers.
         const ignored = ignoredSpanAt(buf, i);
@@ -405,7 +438,7 @@ export function createHtmlInjector(injection: string) {
         }
         // <head followed by a boundary char: enter the open tag.
         if (matchesAt(buf, i, HEAD_OPEN) && i + HEAD_OPEN.length < buf.length) {
-          if (isHeadBoundary(buf[i + HEAD_OPEN.length]!)) {
+          if (isHeadBoundary(buf[i + HEAD_OPEN.length])) {
             out.push(buf.subarray(cursor, i));
             cursor = i;
             state = "in-head-open-tag";
@@ -416,12 +449,16 @@ export function createHtmlInjector(injection: string) {
         }
         // Partial marker at the buffer tail: defer to the holdback below.
       }
-      if (!emitted && state === "searching") break;
+      if (!emitted && state === "searching") {
+        break;
+      }
     }
 
     if (state === "done") {
       // Everything after the injection point passes through untouched.
-      if (cursor < buf.length) out.push(buf.subarray(cursor));
+      if (cursor < buf.length) {
+        out.push(buf.subarray(cursor));
+      }
       carry = new Uint8Array(0);
       return out;
     }
@@ -461,13 +498,17 @@ export function createHtmlInjector(injection: string) {
     flush(): Uint8Array[] {
       const buf = carry;
       carry = new Uint8Array(0);
-      if (state === "done") return buf.length ? [buf] : [];
+      if (state === "done") {
+        return buf.length ? [buf] : [];
+      }
       if (state === "in-head-open-tag") {
         // Stream ended inside the head open tag: emit what we have plus the
         // injection so the bridge still ships.
         state = "done";
         const encoderOut: Uint8Array[] = [];
-        if (buf.length) encoderOut.push(buf);
+        if (buf.length) {
+          encoderOut.push(buf);
+        }
         encoderOut.push(injectionBytes);
         return encoderOut;
       }

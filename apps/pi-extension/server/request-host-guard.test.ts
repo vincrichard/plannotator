@@ -4,7 +4,8 @@
  * intercepts the event. A refused Host must never reach the listener.
  */
 import { afterEach, expect, test } from "bun:test";
-import { createServer, request, type Server } from "node:http";
+import { createServer, request } from "node:http";
+import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { createRequestHostGuard } from "./request-host-guard.ts";
@@ -16,12 +17,22 @@ const saved = {
 let server: Server | undefined;
 
 afterEach(async () => {
-  if (saved.remote === undefined) delete process.env.PLANNOTATOR_REMOTE;
-  else process.env.PLANNOTATOR_REMOTE = saved.remote;
-  if (saved.allowed === undefined) delete process.env.PLANNOTATOR_ALLOWED_HOSTS;
-  else process.env.PLANNOTATOR_ALLOWED_HOSTS = saved.allowed;
+  if (saved.remote === undefined) {
+    delete process.env.PLANNOTATOR_REMOTE;
+  } else {
+    process.env.PLANNOTATOR_REMOTE = saved.remote;
+  }
+  if (saved.allowed === undefined) {
+    delete process.env.PLANNOTATOR_ALLOWED_HOSTS;
+  } else {
+    process.env.PLANNOTATOR_ALLOWED_HOSTS = saved.allowed;
+  }
   await new Promise<void>((resolve) =>
-    server ? server.close(() => resolve()) : resolve()
+    server
+      ? server.close(() => {
+          resolve();
+        })
+      : resolve()
   );
   server = undefined;
 });
@@ -49,7 +60,9 @@ function upgrade(
       socket.destroy();
       resolve("upgraded");
     });
-    req.on("error", () => resolve("closed"));
+    req.on("error", () => {
+      resolve("closed");
+    });
     req.end();
   });
 }
@@ -60,7 +73,9 @@ test("a refused Host never reaches an upgrade listener; an allowed one does", as
   const guard = createRequestHostGuard();
   const reached: string[] = [];
   server = createServer((req, res) => {
-    if (guard.refuse(req, res)) return;
+    if (guard.refuse(req, res)) {
+      return;
+    }
     res.end("ok");
   });
   guard.attach(server);
@@ -71,7 +86,7 @@ test("a refused Host never reaches an upgrade listener; an allowed one does", as
     );
   });
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
-  const port = (server.address() as AddressInfo).port;
+  const { port } = server.address() as AddressInfo;
 
   expect([403, "closed"]).toContain(
     await upgrade(port, `evil.example:${port}`)

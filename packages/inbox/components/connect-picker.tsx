@@ -1,12 +1,12 @@
 import { copyTextToClipboard } from "@plannotator/ui/utils/clipboard";
 import { useState } from "react";
 
-import {
-  harnessPanel,
-  type Artefact,
-  type ConnectContext,
-  type Harness,
-  type HarnessId,
+import { harnessPanel } from "../harnesses";
+import type {
+  Artefact,
+  ConnectContext,
+  Harness,
+  HarnessId,
 } from "../harnesses";
 import { Icon, TabGlyph } from "../icons";
 
@@ -19,7 +19,9 @@ export function CopyButton({ text }: { text: string }) {
       onClick={async () => {
         if (await copyTextToClipboard(text)) {
           setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
+          setTimeout(() => {
+            setCopied(false);
+          }, 1500);
         }
       }}
     >
@@ -74,7 +76,9 @@ function Another({ summary, body }: { summary: string; body?: Artefact }) {
       <button
         type="button"
         className="ib-another"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => !v);
+        }}
         aria-expanded={open}
       >
         <Icon name={open ? "chevD" : "chevR"} size={13} />
@@ -106,7 +110,7 @@ export function ConnectPicker({
   icons,
 }: ConnectPickerProps) {
   const [selected, setSelected] = useState<HarnessId>(initial);
-  const harness = harnesses.find((h) => h.id === selected) ?? harnesses[0]!;
+  const harness = harnesses.find((h) => h.id === selected) ?? harnesses[0];
   const panel = harnessPanel(harness.id, context);
   return (
     <div className={`ib-connect${compact ? " ib-compact" : ""}`}>
@@ -118,7 +122,9 @@ export function ConnectPicker({
             role="tab"
             className="ib-ctab"
             aria-selected={h.id === harness.id}
-            onClick={() => setSelected(h.id)}
+            onClick={() => {
+              setSelected(h.id);
+            }}
           >
             {icons && <TabGlyph harness={h.id} />}
             {h.label}

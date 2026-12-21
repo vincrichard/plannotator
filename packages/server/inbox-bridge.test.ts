@@ -22,17 +22,23 @@ import {
   parseInboxBridgeCommands,
 } from "@plannotator/shared/inbox/connection";
 
-import { startInboxServer, type InboxServer } from "./inbox";
+import { startInboxServer } from "./inbox";
+import type { InboxServer } from "./inbox";
 
 const roots: string[] = [];
 const servers: InboxServer[] = [];
 const clients: Client[] = [];
 
 afterEach(async () => {
-  for (const client of clients.splice(0)) await client.close().catch(() => {});
-  for (const server of servers.splice(0)) server.stop();
-  for (const root of roots.splice(0))
+  for (const client of clients.splice(0)) {
+    await client.close().catch(() => {});
+  }
+  for (const server of servers.splice(0)) {
+    server.stop();
+  }
+  for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
 async function setup(): Promise<{
@@ -142,11 +148,11 @@ function raw(port: number, lines: string[], body: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const socket = connect(port, "127.0.0.1");
     let data = "";
-    socket.on("data", (chunk) => (data += chunk.toString("utf8")));
+    socket.on("data", (chunk) => (data += chunk.toString("utf-8")));
     socket.on("error", reject);
-    socket.on("end", () =>
-      resolve(Number(/^HTTP\/1\.1 (\d{3})/.exec(data)?.[1] ?? 0))
-    );
+    socket.on("end", () => {
+      resolve(Number(/^HTTP\/1\.1 (\d{3})/.exec(data)?.[1] ?? 0));
+    });
     socket.write(
       [
         ...lines,
@@ -178,7 +184,7 @@ describe("Inbox connection bridge", () => {
 
     const started = Date.now();
     const held = poll(server, "session-a", 20_000);
-    const other = poll(server, "session-b", 1_500);
+    const other = poll(server, "session-b", 1500);
     await Bun.sleep(300);
     const replyId = await personReplies(
       server,
@@ -187,7 +193,7 @@ describe("Inbox connection bridge", () => {
     );
     const commands = await held;
 
-    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(Date.now() - started).toBeLessThan(5000);
     expect(commands).toHaveLength(1);
     expect(commands[0]).toMatchObject({
       type: "reply",
@@ -196,10 +202,10 @@ describe("Inbox connection bridge", () => {
       reply_to: asked.message_id,
       subject: "Ship the retry worker today?",
     });
-    expect(commands[0]!.body).toContain(
+    expect(commands[0].body).toContain(
       "Yes, ship it.\n\nBut keep the flag off."
     );
-    expect(commands[0]!.url).toBe(`${server.url}#thread=${asked.thread_id}`);
+    expect(commands[0].url).toBe(`${server.url}#thread=${asked.thread_id}`);
     // Another session's poll is not woken by it, and waits out its own hold.
     expect(await other).toEqual([]);
   });
@@ -452,7 +458,7 @@ describe("Inbox connection bridge", () => {
       waitMs: 0,
       project_path: project,
       busy: false,
-      idle_since: 1_000,
+      idle_since: 1000,
     });
     await bridge(server, INBOX_BRIDGE_POLL_PATH, {
       session: "session-c",
@@ -497,8 +503,7 @@ describe("Inbox connection bridge", () => {
     expect((await send("session-c")).status).toBe(409);
     const sent = await send("session-b");
     expect(sent.status).toBe(200);
-    const message = ((await sent.json()) as { message: { id: string } })
-      .message;
+    const { message } = (await sent.json()) as { message: { id: string } };
     expect(await poll(server, "session-a")).toEqual([]);
     expect(await poll(server, "session-c")).toEqual([]);
     expect(await poll(server, "session-b")).toMatchObject([
@@ -583,8 +588,7 @@ describe("Inbox connection bridge", () => {
         }),
       }
     );
-    const message = ((await sent.json()) as { message: { id: string } })
-      .message;
+    const { message } = (await sent.json()) as { message: { id: string } };
     // session-two's wait keeps waiting and times out; a read of the thread by it settles nothing.
     expect(
       ((await waiting).structuredContent as { status: string }).status

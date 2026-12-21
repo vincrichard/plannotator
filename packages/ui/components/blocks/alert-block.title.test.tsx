@@ -9,9 +9,9 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { AlertBlock, resetAlertIconRenderer } from "./alert-block";
 
@@ -21,10 +21,14 @@ let root: Root | null = null;
 afterEach(() => {
   resetAlertIconRenderer();
   if (root) {
-    act(() => root!.unmount());
+    act(() => {
+      root.unmount();
+    });
     root = null;
   }
-  if (hasDom) document.body.innerHTML = "";
+  if (hasDom) {
+    document.body.innerHTML = "";
+  }
 });
 
 async function render(
@@ -32,20 +36,20 @@ async function render(
   body: string
 ): Promise<HTMLElement> {
   const host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   await act(async () => {
     root = createRoot(host);
     root.render(<AlertBlock blockId="b1" kind={kind} body={body} />);
   });
-  return host.querySelector<HTMLElement>('[data-block-type="alert"]')!;
+  return host.querySelector<HTMLElement>('[data-block-type="alert"]');
 }
 
 const titleRow = (el: HTMLElement) =>
-  el.querySelector<HTMLElement>(".alert-title")!;
+  el.querySelector<HTMLElement>(".alert-title");
 const srOnly = (el: HTMLElement) =>
   el.querySelector<HTMLElement>(".alert-title .sr-only")?.textContent ?? null;
 const paragraphs = (el: HTMLElement) =>
-  Array.from(el.querySelectorAll("p")).map((p) => p.textContent);
+  [...el.querySelectorAll("p")].map((p) => p.textContent);
 
 describe("AlertBlock title line", () => {
   test.skipIf(!hasDom)(

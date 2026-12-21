@@ -5,6 +5,11 @@
  */
 
 import { parsePaginatedArray } from "./cli-pagination";
+import {
+  decodeBase64Bytes,
+  encodeApiFilePath,
+  isNotFoundCommandFailure,
+} from "./pr-types";
 import type {
   PRRuntime,
   PRMetadata,
@@ -19,12 +24,7 @@ import type {
   PRStackTree,
   PRStackNode,
   PRListItem,
-} from "./pr-types";
-import {
-  decodeBase64Bytes,
-  encodeApiFilePath,
-  isNotFoundCommandFailure,
-  type PRFileBytesResult,
+  PRFileBytesResult,
 } from "./pr-types";
 
 // GitHub-specific PRRef shape (used internally)
@@ -64,7 +64,7 @@ export async function checkGhAuth(
   );
   if (result.exitCode !== 0) {
     const stderr = result.stderr.trim();
-    const hostHint = host !== "github.com" ? ` --hostname ${host}` : "";
+    const hostHint = host === "github.com" ? "" : ` --hostname ${host}`;
     throw new Error(
       `GitHub CLI not authenticated. Run \`gh auth login${hostHint}\` first.\n${stderr}`
     );
@@ -380,7 +380,7 @@ function parseGhPRContext(raw: Record<string, unknown>): PRContext {
   const str = (v: unknown): string => (typeof v === "string" ? v : "");
   const login = (v: unknown): string =>
     typeof v === "object" && v !== null && "login" in v
-      ? String((v as { login: unknown }).login || "")
+      ? String(v.login || "")
       : "";
 
   return {
@@ -463,14 +463,22 @@ export async function fetchGhPRContext(
     );
     context.reviewThreads = threads;
     for (const c of context.comments) {
-      if (botLogins.has(c.author)) c.isBot = true;
+      if (botLogins.has(c.author)) {
+        c.isBot = true;
+      }
       const a = avatarByLogin.get(c.author);
-      if (a) c.avatarUrl = a;
+      if (a) {
+        c.avatarUrl = a;
+      }
     }
     for (const r of context.reviews) {
-      if (botLogins.has(r.author)) r.isBot = true;
+      if (botLogins.has(r.author)) {
+        r.isBot = true;
+      }
       const a = avatarByLogin.get(r.author);
-      if (a) r.avatarUrl = a;
+      if (a) {
+        r.avatarUrl = a;
+      }
     }
   } catch {
     context.reviewThreads = [];
@@ -548,23 +556,36 @@ async function fetchGhThreadsAndBots(
     botLogins: new Set<string>(),
     avatarByLogin: new Map<string, string>(),
   };
-  if (result.exitCode !== 0) return empty;
+  if (result.exitCode !== 0) {
+    return empty;
+  }
 
   const data = JSON.parse(result.stdout);
   const pr = data?.data?.repository?.pullRequest;
-  if (!pr) return empty;
+  if (!pr) {
+    return empty;
+  }
 
   const botLogins = new Set<string>();
   const avatarByLogin = new Map<string, string>();
   const collect = (author: any) => {
-    if (!author?.login) return;
+    if (!author?.login) {
+      return;
+    }
     const login = String(author.login);
-    if (author.__typename === "Bot") botLogins.add(login);
-    if (author.avatarUrl && !avatarByLogin.has(login))
+    if (author.__typename === "Bot") {
+      botLogins.add(login);
+    }
+    if (author.avatarUrl && !avatarByLogin.has(login)) {
       avatarByLogin.set(login, String(author.avatarUrl));
+    }
   };
-  for (const n of pr.comments?.nodes ?? []) collect(n?.author);
-  for (const n of pr.reviews?.nodes ?? []) collect(n?.author);
+  for (const n of pr.comments?.nodes ?? []) {
+    collect(n?.author);
+  }
+  for (const n of pr.reviews?.nodes ?? []) {
+    collect(n?.author);
+  }
 
   const threadNodes = pr.reviewThreads?.nodes;
   const threads: PRReviewThread[] = Array.isArray(threadNodes)
@@ -618,13 +639,17 @@ export async function fetchGhPRFileContent(
     ])
   );
 
-  if (result.exitCode !== 0) return null;
+  if (result.exitCode !== 0) {
+    return null;
+  }
 
   const base64Content = result.stdout.trim();
-  if (!base64Content) return null;
+  if (!base64Content) {
+    return null;
+  }
 
   // GitHub returns base64-encoded content with newlines
-  const cleaned = base64Content.replace(/\n/g, "");
+  const cleaned = base64Content.replaceAll("\n", "");
   try {
     return Buffer.from(cleaned, "base64").toString("utf-8");
   } catch {
@@ -655,7 +680,9 @@ export async function fetchGhPRFileBytes(
     ])
   );
   if (contents.exitCode !== 0) {
-    if (isNotFoundCommandFailure(contents.stderr)) return { kind: "missing" };
+    if (isNotFoundCommandFailure(contents.stderr)) {
+      return { kind: "missing" };
+    }
     throw new Error(
       `GitHub contents API failed: ${contents.stderr.trim() || `exit ${contents.exitCode}`}`
     );
@@ -667,9 +694,12 @@ export async function fetchGhPRFileBytes(
     encoding?: string;
     content?: string;
   };
-  if (meta.type !== "file" || typeof meta.size !== "number")
+  if (meta.type !== "file" || typeof meta.size !== "number") {
     return { kind: "missing" };
-  if (meta.size > maxBytes) return { kind: "too-large", size: meta.size };
+  }
+  if (meta.size > maxBytes) {
+    return { kind: "too-large", size: meta.size };
+  }
   const etag = meta.sha ? `"${meta.sha}"` : undefined;
   if (meta.encoding === "base64" && typeof meta.content === "string") {
     return {
@@ -678,8 +708,9 @@ export async function fetchGhPRFileBytes(
       ...(etag ? { etag } : {}),
     };
   }
-  if (!meta.sha || !/^[0-9a-f]{40,64}$/i.test(meta.sha))
+  if (!meta.sha || !/^[0-9a-f]{40,64}$/i.test(meta.sha)) {
     return { kind: "missing" };
+  }
 
   const blob = await runtime.runCommand(
     "gh",
@@ -691,7 +722,9 @@ export async function fetchGhPRFileBytes(
     ])
   );
   if (blob.exitCode !== 0) {
-    if (isNotFoundCommandFailure(blob.stderr)) return { kind: "missing" };
+    if (isNotFoundCommandFailure(blob.stderr)) {
+      return { kind: "missing" };
+    }
     throw new Error(
       `GitHub blobs API failed: ${blob.stderr.trim() || `exit ${blob.exitCode}`}`
     );
@@ -701,10 +734,12 @@ export async function fetchGhPRFileBytes(
     encoding?: string;
     content?: string;
   };
-  if (typeof body.size === "number" && body.size > maxBytes)
+  if (typeof body.size === "number" && body.size > maxBytes) {
     return { kind: "too-large", size: body.size };
-  if (body.encoding !== "base64" || typeof body.content !== "string")
+  }
+  if (body.encoding !== "base64" || typeof body.content !== "string") {
     return { kind: "missing" };
+  }
   return {
     kind: "ok",
     bytes: decodeBase64Bytes(body.content),
@@ -776,13 +811,13 @@ export async function fetchGhPRViewedFiles(
         repository?: {
           pullRequest?: {
             files?: {
-              nodes: Array<{ path: string; viewerViewedState: string }>;
+              nodes: { path: string; viewerViewedState: string }[];
               pageInfo: { hasNextPage: boolean; endCursor: string | null };
             };
           };
         };
       };
-      errors?: Array<{ message: string }>;
+      errors?: { message: string }[];
     };
 
     if (data.errors?.length) {
@@ -790,7 +825,9 @@ export async function fetchGhPRViewedFiles(
     }
 
     const files = data.data?.repository?.pullRequest?.files;
-    if (!files) break;
+    if (!files) {
+      break;
+    }
 
     for (const node of files.nodes) {
       // VIEWED = explicitly marked as viewed
@@ -818,7 +855,9 @@ export async function markGhFilesViewed(
   filePaths: string[],
   viewed: boolean
 ): Promise<void> {
-  if (filePaths.length === 0) return;
+  if (filePaths.length === 0) {
+    return;
+  }
 
   const mutationName = viewed ? "markFileAsViewed" : "unmarkFileAsViewed";
   const mutation = `
@@ -903,7 +942,9 @@ export function githubErrorDetail(stdout: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (typeof parsed !== "object" || parsed === null) return undefined;
+  if (typeof parsed !== "object" || parsed === null) {
+    return undefined;
+  }
   const body = parsed as { message?: unknown; errors?: unknown };
   const reasons: string[] = [];
   if (Array.isArray(body.errors)) {
@@ -917,7 +958,9 @@ export function githubErrorDetail(stdout: string): string | undefined {
             ? (item as { message: string }).message
             : undefined;
       const trimmed = text?.trim();
-      if (trimmed && !reasons.includes(trimmed)) reasons.push(trimmed);
+      if (trimmed && !reasons.includes(trimmed)) {
+        reasons.push(trimmed);
+      }
     }
   }
   if (
@@ -927,7 +970,9 @@ export function githubErrorDetail(stdout: string): string | undefined {
   ) {
     reasons.push(body.message.trim());
   }
-  if (reasons.length === 0) return undefined;
+  if (reasons.length === 0) {
+    return undefined;
+  }
   const detail = reasons.join("; ");
   return detail.length > MAX_ERROR_DETAIL
     ? `${detail.slice(0, MAX_ERROR_DETAIL - 1)}…`
@@ -940,10 +985,14 @@ function commandError(result: CommandResult): string {
   const stdout = result.stdout.trim();
   const detail = githubErrorDetail(stdout);
   if (detail) {
-    if (!stderr || stderr.includes(detail)) return stderr || detail;
+    if (!stderr || stderr.includes(detail)) {
+      return stderr || detail;
+    }
     return `${stderr}: ${detail}`;
   }
-  if (stderr) return stderr;
+  if (stderr) {
+    return stderr;
+  }
   // A JSON body without a readable reason is not shown verbatim.
   if (stdout && !stdout.startsWith("{") && !stdout.startsWith("[")) {
     return stdout.length > MAX_ERROR_DETAIL
@@ -1018,7 +1067,9 @@ export async function submitGhPRReview(
     return { status: "complete" };
   };
 
-  if (fileLevelComments.length === 0) return submitAtomic(body);
+  if (fileLevelComments.length === 0) {
+    return await submitAtomic(body);
+  }
 
   // 1. Pending review carrying the line comments. Nothing exists if this
   //    fails, so fall back to the pre-#1599 single call (file comments in the
@@ -1098,8 +1149,9 @@ export async function submitGhPRReview(
 
   // 3. Submit. On failure discard the pending review so a retry starts clean.
   let submitBody = foldFileLevelComments(body, folded);
-  if (event !== "APPROVE" && submitBody.trim().length === 0)
+  if (event !== "APPROVE" && submitBody.trim().length === 0) {
     submitBody = COMMENT_BODY_PLACEHOLDER;
+  }
   const submitted = await api(`${reviewsEndpoint}/${reviewId}/events`, "POST", {
     event,
     body: submitBody,
@@ -1115,8 +1167,9 @@ export async function submitGhPRReview(
     if (current.exitCode === 0) {
       try {
         const state = JSON.parse(current.stdout)?.state;
-        if (typeof state === "string" && state !== "PENDING")
+        if (typeof state === "string" && state !== "PENDING") {
           return { status: "complete" };
+        }
       } catch {
         // unknown state: treat as still pending
       }
@@ -1142,14 +1195,14 @@ export async function submitGhPRReview(
 
 // --- Stack Tree (GraphQL) ---
 
-type StackPRNode = {
+interface StackPRNode {
   number: number;
   title: string;
   url: string;
   baseRefName: string;
   headRefName: string;
   state: string;
-};
+}
 
 function stackPRQuery(kind: "head" | "base"): string {
   const varName = kind === "head" ? "headRefName" : "baseRefName";
@@ -1186,7 +1239,9 @@ async function queryPRsByRef(
       `${varName}=${refName}`,
     ])
   );
-  if (result.exitCode !== 0) return [];
+  if (result.exitCode !== 0) {
+    return [];
+  }
   const data = JSON.parse(result.stdout);
   const prs = data?.data?.repository?.pullRequests?.nodes;
   return Array.isArray(prs) ? prs : [];
@@ -1204,9 +1259,13 @@ export async function fetchGhPRStack(
   ref: GhPRRef,
   metadata: PRMetadata
 ): Promise<PRStackTree | null> {
-  if (metadata.platform !== "github") return null;
-  const defaultBranch = metadata.defaultBranch;
-  if (!defaultBranch) return null;
+  if (metadata.platform !== "github") {
+    return null;
+  }
+  const { defaultBranch } = metadata;
+  if (!defaultBranch) {
+    return null;
+  }
 
   const currentNode: PRStackNode = {
     branch: metadata.headBranch,
@@ -1223,7 +1282,9 @@ export async function fetchGhPRStack(
   const maxDepth = 10;
 
   for (let i = 0; i < maxDepth; i++) {
-    if (nextHead === defaultBranch) break;
+    if (nextHead === defaultBranch) {
+      break;
+    }
 
     const prs = await queryPRsByRef(runtime, ref, "head", nextHead);
     if (prs.length === 0) {
@@ -1243,11 +1304,12 @@ export async function fetchGhPRStack(
       url: pr.url,
       isCurrent: false,
       isDefaultBranch: false,
-      state: (pr.state === "MERGED"
-        ? "merged"
-        : pr.state === "CLOSED"
-          ? "closed"
-          : "open") as PRStackNode["state"],
+      state:
+        pr.state === "MERGED"
+          ? "merged"
+          : pr.state === "CLOSED"
+            ? "closed"
+            : "open",
     });
     nextHead = pr.baseRefName;
   }
@@ -1258,7 +1320,9 @@ export async function fetchGhPRStack(
 
   for (let i = 0; i < maxDepth; i++) {
     const prs = await queryPRsByRef(runtime, ref, "base", nextBase);
-    if (prs.length === 0) break;
+    if (prs.length === 0) {
+      break;
+    }
 
     const pr = prs[0];
     descendants.push({
@@ -1268,11 +1332,12 @@ export async function fetchGhPRStack(
       url: pr.url,
       isCurrent: false,
       isDefaultBranch: false,
-      state: (pr.state === "MERGED"
-        ? "merged"
-        : pr.state === "CLOSED"
-          ? "closed"
-          : "open") as PRStackNode["state"],
+      state:
+        pr.state === "MERGED"
+          ? "merged"
+          : pr.state === "CLOSED"
+            ? "closed"
+            : "open",
     });
     nextBase = pr.headRefName;
   }
@@ -1307,16 +1372,18 @@ export async function fetchGhPRList(
     "all",
   ]);
 
-  if (result.exitCode !== 0) return [];
+  if (result.exitCode !== 0) {
+    return [];
+  }
 
-  const raw = JSON.parse(result.stdout) as Array<{
+  const raw = JSON.parse(result.stdout) as {
     number: number;
     title: string;
     author: { login: string };
     url: string;
     baseRefName: string;
     state: string;
-  }>;
+  }[];
 
   return raw.map((pr) => ({
     id: String(pr.number),
@@ -1325,10 +1392,11 @@ export async function fetchGhPRList(
     author: pr.author.login,
     url: pr.url,
     baseBranch: pr.baseRefName,
-    state: (pr.state === "OPEN"
-      ? "open"
-      : pr.state === "MERGED"
-        ? "merged"
-        : "closed") as PRListItem["state"],
+    state:
+      pr.state === "OPEN"
+        ? "open"
+        : pr.state === "MERGED"
+          ? "merged"
+          : "closed",
   }));
 }

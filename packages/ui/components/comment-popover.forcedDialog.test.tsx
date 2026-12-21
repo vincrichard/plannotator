@@ -11,7 +11,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 import { CommentPopover } from "./comment-popover";
 
@@ -48,7 +49,7 @@ function fineMatchMedia(query: string): MediaQueryList {
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true,
-  } as unknown as MediaQueryList;
+  };
 }
 
 function setViewport(width: number, height: number): void {
@@ -64,10 +65,14 @@ function setViewport(width: number, height: number): void {
 
 async function mount(ui: React.ReactElement): Promise<void> {
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
-  await act(async () => root?.render(ui));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  await act(async () => {
+    root?.render(ui);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 function dialog(): HTMLElement | null {
@@ -80,7 +85,9 @@ function collapseButton(): HTMLButtonElement | null {
 
 async function pressEscapeInComposer(): Promise<void> {
   const textarea = document.querySelector<HTMLTextAreaElement>("textarea");
-  if (!textarea) throw new Error("composer textarea did not render");
+  if (!textarea) {
+    throw new Error("composer textarea did not render");
+  }
   await act(async () => {
     textarea.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -93,22 +100,30 @@ async function pressEscapeInComposer(): Promise<void> {
 }
 
 beforeEach(() => {
-  if (!hasDom) return;
+  if (!hasDom) {
+    return;
+  }
   originalMatchMedia = window.matchMedia;
   originalWidth = window.innerWidth;
   originalHeight = window.innerHeight;
-  window.matchMedia = fineMatchMedia as typeof window.matchMedia;
+  window.matchMedia = fineMatchMedia;
   setViewport(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
 });
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => {
+      root?.unmount();
+    });
+  }
   root = null;
   host?.remove();
   host = null;
   if (hasDom) {
     document.body.replaceChildren();
-    if (originalMatchMedia) window.matchMedia = originalMatchMedia;
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    }
     setViewport(originalWidth, originalHeight);
   }
 });
@@ -167,8 +182,12 @@ describe.if(hasDom)("CommentPopover forced expansion", () => {
     const expand = document.querySelector<HTMLButtonElement>(
       'button[title="Expand"]'
     );
-    if (!expand) throw new Error("popover did not render its Expand control");
-    await act(async () => expand.click());
+    if (!expand) {
+      throw new Error("popover did not render its Expand control");
+    }
+    await act(async () => {
+      expand.click();
+    });
     expect(dialog()).not.toBeNull();
     expect(collapseButton()).not.toBeNull();
 

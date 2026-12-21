@@ -15,7 +15,7 @@ import {
   resolveAutoHostCached,
 } from "@plannotator/shared/tailscale";
 
-const DEFAULT_REMOTE_PORT = 19432;
+const DEFAULT_REMOTE_PORT = 19_432;
 const LOOPBACK_HOST = "127.0.0.1";
 const MAX_FIXED_PORT_RETRIES = 5;
 const PORT_RETRY_DELAY_MS = 500;
@@ -176,7 +176,7 @@ export async function startBunServerOnAvailablePort<TServer>(
         );
       }
 
-      const first = configuredPorts[0] as number;
+      const first = configuredPorts[0];
       const last = configuredPorts.at(-1) as number;
       const hint = isRemoteSession()
         ? " (set PLANNOTATOR_PORT to use a different port or range)"
@@ -204,9 +204,12 @@ export function getServerHostname(): string {
 /** True when the advertised-URL host is overridden away from localhost. */
 export function isUrlHostOverridden(): boolean {
   const host = resolveUrlHost(loadConfig());
-  if (host === undefined) return false;
-  if (isAutoUrlHost(host))
+  if (host === undefined) {
+    return false;
+  }
+  if (isAutoUrlHost(host)) {
     return isRemoteSession() && resolveAutoHostCached() !== undefined;
+  }
   return true;
 }
 
@@ -225,7 +228,9 @@ let warnedLocalUrlHost = false;
  */
 export function buildAdvertisedUrl(port: number): string {
   const host = resolveUrlHost(loadConfig());
-  if (host === undefined) return `http://localhost:${port}`;
+  if (host === undefined) {
+    return `http://localhost:${port}`;
+  }
   if (!isRemoteSession()) {
     if (!warnedLocalUrlHost) {
       warnedLocalUrlHost = true;
@@ -236,6 +241,8 @@ export function buildAdvertisedUrl(port: number): string {
     return `http://localhost:${port}`;
   }
   const resolved = isAutoUrlHost(host) ? resolveAutoHostCached() : host;
-  if (resolved === undefined) return `http://localhost:${port}`;
+  if (resolved === undefined) {
+    return `http://localhost:${port}`;
+  }
   return `http://${resolved}:${port}`;
 }

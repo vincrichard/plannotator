@@ -8,10 +8,8 @@ import type { ReviewFileContents } from "../../hooks/use-file-contents";
 import type { DiffFile } from "../../types";
 import { annotationMatchesPrScope } from "../../utils/annotation-scope";
 import { fileOccurrences, isOnDiff } from "../../utils/patch-files";
-import {
-  findReviewDiffPanelFile,
-  type ReviewDiffPanelParams,
-} from "../review-panel-types";
+import { findReviewDiffPanelFile } from "../review-panel-types";
+import type { ReviewDiffPanelParams } from "../review-panel-types";
 import { useReviewState } from "../review-state-context";
 
 /**
@@ -67,7 +65,9 @@ export const ReviewFileDiff: React.FC<{
     : state.focusedFilePath === file.path;
 
   const fileAnnotations = useMemo(() => {
-    if (!file) return [];
+    if (!file) {
+      return [];
+    }
     const currentPrUrl = state.prMetadata?.url;
     const currentDiffScope = state.prDiffScope;
     return state.allAnnotations.filter(
@@ -155,7 +155,9 @@ export const ReviewFileDiff: React.FC<{
           decorations,
           tokenMeta
         ) => {
-          if (!selection) return;
+          if (!selection) {
+            return;
+          }
           state.onAddAnnotationForFile(
             file.path,
             type,
@@ -167,21 +169,27 @@ export const ReviewFileDiff: React.FC<{
             tokenMeta,
             reference ? { file, range: selection, fileOccurrence } : undefined
           );
-          if (reference) setReferenceSelection(null);
+          if (reference) {
+            setReferenceSelection(null);
+          }
         }}
-        onAddFileComment={(text) =>
-          state.onAddFileCommentForFile(file.path, text, fileOccurrence)
-        }
+        onAddFileComment={(text) => {
+          state.onAddFileCommentForFile(file.path, text, fileOccurrence);
+        }}
         onEditAnnotation={state.onEditAnnotation}
         onSelectAnnotation={state.onSelectAnnotation}
         onDeleteAnnotation={state.onDeleteAnnotation}
         isViewed={state.viewedFiles.has(file.path)}
         isGenerated={state.generatedFiles.has(file.path)}
-        onToggleViewed={() => state.onToggleViewed(file.path)}
+        onToggleViewed={() => {
+          state.onToggleViewed(file.path);
+        }}
         showViewedControls={!reference?.unchanged && state.showViewedControls}
         isStaged={state.stagedFiles.has(file.path)}
         isStaging={state.stagingFile === file.path}
-        onStage={() => state.onStage(file.path)}
+        onStage={() => {
+          state.onStage(file.path);
+        }}
         // Per-path gate (falls back to the mode-level flag): in since-base the
         // single-file header lists committed files too — mode-level canStageFiles
         // alone would offer a no-op Git Add on them that flips local state.
@@ -249,10 +257,11 @@ export const ReviewFileDiff: React.FC<{
         }
         onMarkdownViewChange={
           state.markdownPreview
-            ? (view, how) =>
+            ? (view, how) => {
                 (how === "chosen"
                   ? state.markdownPreview!.choose
-                  : state.markdownPreview!.show)(file.path, view)
+                  : state.markdownPreview!.show)(file.path, view);
+              }
             : undefined
         }
       />

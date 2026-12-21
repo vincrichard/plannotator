@@ -12,11 +12,13 @@ export function loadGuidePrompt(
     return (
       readFileSync(
         join(getPlannotatorDataDir(), "review_prompts", `${name}.md`),
-        "utf8"
+        "utf-8"
       ).trim() || fallback
     );
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return fallback;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return fallback;
+    }
     throw error;
   }
 }

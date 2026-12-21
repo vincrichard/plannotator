@@ -39,7 +39,8 @@ import type {
   IncomingMessage,
   ServerResponse,
 } from "node:http";
-import { connect as netConnect, type Socket } from "node:net";
+import { connect as netConnect } from "node:net";
+import type { Socket } from "node:net";
 import { Transform, pipeline } from "node:stream";
 
 import {
@@ -55,9 +56,11 @@ import {
   isDocumentIntentRequest,
   isHtmlContentType,
   rewriteLoopbackLocation,
-  type HeaderReader,
-  type LiveAppProxy,
-  type LiveAppProxyOptions,
+} from "./live-proxy-core";
+import type {
+  HeaderReader,
+  LiveAppProxy,
+  LiveAppProxyOptions,
 } from "./live-proxy-core";
 
 // The literal loopback address is the security contract (see header).
@@ -68,14 +71,18 @@ function nodeHeaderReader(headers: IncomingHttpHeaders): HeaderReader {
   return {
     get(name: string): string | null {
       const value = headers[name.toLowerCase()];
-      if (value === undefined) return null;
+      if (value === undefined) {
+        return null;
+      }
       return Array.isArray(value) ? value.join(", ") : value;
     },
   };
 }
 
 function firstHeaderValue(value: string | string[] | undefined): string | null {
-  if (value === undefined) return null;
+  if (value === undefined) {
+    return null;
+  }
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
@@ -85,8 +92,12 @@ type HeaderRecord = Record<string, string | string[]>;
 function copyWithoutHopByHop(headers: IncomingHttpHeaders): HeaderRecord {
   const out: HeaderRecord = {};
   for (const [name, value] of Object.entries(headers)) {
-    if (value === undefined) continue;
-    if (HOP_BY_HOP_HEADERS.includes(name)) continue; // node keys are lowercased
+    if (value === undefined) {
+      continue;
+    }
+    if (HOP_BY_HOP_HEADERS.includes(name)) {
+      continue;
+    } // node keys are lowercased
     out[name] = value;
   }
   return out;
@@ -102,10 +113,9 @@ function writeRawResponse(
     // refusal must actually reach the client before the FIN.
     socket.end(
       `HTTP/1.1 ${statusLine}\r\n` +
-        "Content-Type: text/plain\r\n" +
+        `Content-Type: text/plain\r\n` +
         `Content-Length: ${Buffer.byteLength(body)}\r\n` +
-        "Connection: close\r\n\r\n" +
-        body
+        `Connection: close\r\n\r\n${body}`
     );
   } catch {
     // Socket already gone: nothing to refuse.
@@ -193,7 +203,7 @@ export function startLiveAppProxyNode(
 
     // Whole-origin forward, streaming both directions.
     const upstreamHeaders = copyWithoutHopByHop(req.headers);
-    upstreamHeaders["host"] = targetHost;
+    upstreamHeaders.host = targetHost;
     upstreamHeaders["x-forwarded-host"] = hostHeader ?? "";
     upstreamHeaders["x-forwarded-proto"] = "http";
     if (isDocumentIntentRequest(nodeHeaderReader(req.headers))) {
@@ -219,7 +229,9 @@ export function startLiveAppProxyNode(
             target,
             `http://${LOOPBACK_HOST}:${port}`
           );
-          if (rewritten !== null) responseHeaders["location"] = rewritten;
+          if (rewritten !== null) {
+            responseHeaders.location = rewritten;
+          }
         }
 
         const isHtml = isHtmlContentType(
@@ -265,13 +277,17 @@ export function startLiveAppProxyNode(
         const inject = new Transform({
           transform(chunk: Buffer, _encoding, callback) {
             for (const part of injector.push(chunk)) {
-              if (part.length) this.push(Buffer.from(part));
+              if (part.length) {
+                this.push(Buffer.from(part));
+              }
             }
             callback();
           },
           flush(callback) {
             for (const part of injector.flush()) {
-              if (part.length) this.push(Buffer.from(part));
+              if (part.length) {
+                this.push(Buffer.from(part));
+              }
             }
             callback();
           },
@@ -334,13 +350,15 @@ export function startLiveAppProxyNode(
     // connect (safe because the gate above already ran).
     let handshake = `GET ${url.pathname + url.search} HTTP/1.1\r\n`;
     for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
-      const name = req.rawHeaders[i]!;
+      const name = req.rawHeaders[i];
       const lower = name.toLowerCase();
       if (lower === "host") {
         handshake += `Host: ${targetHost}\r\n`;
         continue;
       }
-      if (lower === "origin") continue;
+      if (lower === "origin") {
+        continue;
+      }
       handshake += `${name}: ${req.rawHeaders[i + 1]}\r\n`;
     }
 
@@ -356,7 +374,7 @@ export function startLiveAppProxyNode(
     };
 
     upstreamSocket.on("connect", () => {
-      upstreamSocket.write(handshake + "\r\n");
+      upstreamSocket.write(`${handshake}\r\n`);
     });
 
     // Accumulate the upstream's response head; once complete, relay it
@@ -370,7 +388,9 @@ export function startLiveAppProxyNode(
       received = Buffer.concat([received, chunk]);
       const headerEnd = received.indexOf("\r\n\r\n");
       if (headerEnd === -1) {
-        if (received.length > MAX_UPGRADE_HEAD_BYTES) teardown();
+        if (received.length > MAX_UPGRADE_HEAD_BYTES) {
+          teardown();
+        }
         return;
       }
       upstreamSocket.off("data", onUpstreamData);
@@ -385,7 +405,9 @@ export function startLiveAppProxyNode(
         return;
       }
       established = true;
-      if (head.length) upstreamSocket.write(head);
+      if (head.length) {
+        upstreamSocket.write(head);
+      }
       upstreamSocket.pipe(socket);
       socket.pipe(upstreamSocket);
     };
@@ -431,7 +453,9 @@ export function startLiveAppProxyNode(
         // buildAdvertisedUrl are never applied here.
         origin: `http://${LOOPBACK_HOST}:${port}`,
         stop() {
-          for (const s of upgradeSockets) s.destroy();
+          for (const s of upgradeSockets) {
+            s.destroy();
+          }
           upgradeSockets.clear();
           server.close();
           // close() only stops the listener; drain keep-alive connections so

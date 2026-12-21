@@ -4,10 +4,8 @@
  * shell's comment sheet. Loaded lazily, with the engine behind it.
  */
 
-import {
-  DiagramViewer,
-  type DiagramHostDraft,
-} from "@plannotator/ui/components/diagram/diagram-viewer";
+import { DiagramViewer } from "@plannotator/ui/components/diagram/diagram-viewer";
+import type { DiagramHostDraft } from "@plannotator/ui/components/diagram/diagram-viewer";
 import type { DiagramComment } from "@plannotator/ui/components/diagram/use-diagram-comments";
 import { useTheme } from "@plannotator/ui/components/theme-provider";
 import { useConfigValue } from "@plannotator/ui/config";
@@ -54,7 +52,9 @@ export default function SurfaceDiagram({
         })),
     [annotations]
   );
-  if (!block) return null;
+  if (!block) {
+    return null;
+  }
   return (
     <DiagramViewer
       kind={kind}

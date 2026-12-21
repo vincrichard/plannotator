@@ -11,7 +11,8 @@
  * via a debounced POST /api/config.
  */
 
-import { SETTINGS, type SettingName, type SettingsMap } from "./settings";
+import { SETTINGS } from "./settings";
+import type { SettingName, SettingsMap } from "./settings";
 
 type Listener = () => void;
 
@@ -53,11 +54,15 @@ function deletePaths(
   shape: Record<string, unknown>
 ): void {
   for (const key of Object.keys(shape)) {
-    if (!(key in target)) continue;
+    if (!(key in target)) {
+      continue;
+    }
     if (isPlainObject(target[key]) && isPlainObject(shape[key])) {
       const child = target[key] as Record<string, unknown>;
       deletePaths(child, shape[key] as Record<string, unknown>);
-      if (Object.keys(child).length === 0) delete target[key];
+      if (Object.keys(child).length === 0) {
+        delete target[key];
+      }
     } else {
       delete target[key];
     }
@@ -88,8 +93,8 @@ type SettingValue<K extends SettingName> = SettingsMap[K] extends {
   : never;
 
 class ConfigStore {
-  private values = new Map<string, unknown>();
-  private listeners = new Set<Listener>();
+  private readonly values = new Map<string, unknown>();
+  private readonly listeners = new Set<Listener>();
   private version = 0;
   private pendingServerWrites: Record<string, unknown> = {};
   private serverSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -98,7 +103,7 @@ class ConfigStore {
   /** True once a host installed its own transport via setServerSync(). */
   private serverSyncInstalled = false;
   /** Settings whose value came from the server config; seeds must not undo them. */
-  private serverOverridden = new Set<string>();
+  private readonly serverOverridden = new Set<string>();
   private loaded = false;
 
   /**
@@ -113,7 +118,9 @@ class ConfigStore {
    * same default-seeding writes, on first settings access instead of at import.
    */
   private ensureLoaded(): void {
-    if (this.loaded) return;
+    if (this.loaded) {
+      return;
+    }
     this.loaded = true;
     for (const [name, def] of Object.entries(SETTINGS)) {
       const fromCookie = def.fromCookie();
@@ -143,9 +150,7 @@ class ConfigStore {
     this.ensureLoaded();
     for (const [name, def] of Object.entries(SETTINGS)) {
       const fromBackend = def.fromCookie();
-      if (fromBackend !== undefined) {
-        this.values.set(name, fromBackend);
-      } else {
+      if (fromBackend === undefined) {
         // Seed the host backend with the resolved default. This matters when
         // the store was already resolved BEFORE the host installed its
         // StorageBackend (e.g. something read a setting pre-configure): those
@@ -155,6 +160,8 @@ class ConfigStore {
         // configure-at-startup flow ensureLoaded() above already resolved
         // through the host backend and this loop is a no-op re-read.
         def.toCookie(this.values.get(name) as never);
+      } else {
+        this.values.set(name, fromBackend);
       }
     }
     this.notify();
@@ -203,7 +210,9 @@ class ConfigStore {
    */
   seed<K extends SettingName>(key: K, value: SettingValue<K>): void {
     this.ensureLoaded();
-    if (this.serverOverridden.has(key)) return;
+    if (this.serverOverridden.has(key)) {
+      return;
+    }
     const def = SETTINGS[key];
     this.values.set(key, value);
     def.toCookie(value as never);
@@ -271,7 +280,9 @@ class ConfigStore {
 
   private notify(): void {
     this.version++;
-    for (const fn of this.listeners) fn();
+    for (const fn of this.listeners) {
+      fn();
+    }
   }
 
   private scheduleServerSync(): void {
@@ -283,10 +294,16 @@ class ConfigStore {
     // the two stores can't diverge this way.
     if (!this.pagehideFlushRegistered && typeof window !== "undefined") {
       this.pagehideFlushRegistered = true;
-      window.addEventListener("pagehide", () => this.flushServerSync());
+      window.addEventListener("pagehide", () => {
+        this.flushServerSync();
+      });
     }
-    if (this.serverSyncTimer) clearTimeout(this.serverSyncTimer);
-    this.serverSyncTimer = setTimeout(() => this.flushServerSync(), 300);
+    if (this.serverSyncTimer) {
+      clearTimeout(this.serverSyncTimer);
+    }
+    this.serverSyncTimer = setTimeout(() => {
+      this.flushServerSync();
+    }, 300);
   }
 
   private flushServerSync(): void {
@@ -294,7 +311,9 @@ class ConfigStore {
       clearTimeout(this.serverSyncTimer);
       this.serverSyncTimer = null;
     }
-    if (Object.keys(this.pendingServerWrites).length === 0) return;
+    if (Object.keys(this.pendingServerWrites).length === 0) {
+      return;
+    }
     const payload = { ...this.pendingServerWrites };
     this.pendingServerWrites = {};
     this.serverSync(payload);

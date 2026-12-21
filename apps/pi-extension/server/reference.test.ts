@@ -17,7 +17,8 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -82,7 +83,9 @@ describe("pi /api/doc containment", () => {
       server.listen(0, "127.0.0.1", resolve)
     );
     const address = server.address();
-    if (!address || typeof address === "string") throw new Error("no port");
+    if (!address || typeof address === "string") {
+      throw new Error("no port");
+    }
     base = `http://127.0.0.1:${address.port}`;
   });
 
@@ -99,7 +102,9 @@ describe("pi /api/doc containment", () => {
   const getDoc = (path: string, baseDir?: string) => {
     const url = new URL(`${base}/api/doc`);
     url.searchParams.set("path", path);
-    if (baseDir) url.searchParams.set("base", baseDir);
+    if (baseDir) {
+      url.searchParams.set("base", baseDir);
+    }
     return fetch(url);
   };
 

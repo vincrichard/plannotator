@@ -14,10 +14,11 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import {
   resetStorageBackend,
   setStorageBackend,
-  type StorageBackend,
 } from "@plannotator/ui/utils/storage";
+import type { StorageBackend } from "@plannotator/ui/utils/storage";
 import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 
@@ -71,16 +72,22 @@ class SilentEventSource {
 function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
   return async (input) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
-    if (rawUrl.startsWith("https://api.github.com/"))
+    if (rawUrl.startsWith("https://api.github.com/")) {
       return new Response(null, { status: 404 });
+    }
     const url = new URL(rawUrl, "http://localhost");
-    if (url.pathname === "/api/plan") return Response.json(plan);
-    if (url.pathname === "/api/archive/plans")
+    if (url.pathname === "/api/plan") {
+      return Response.json(plan);
+    }
+    if (url.pathname === "/api/archive/plans") {
       return Response.json({ plans: [] });
-    if (url.pathname === "/api/ai/capabilities")
+    }
+    if (url.pathname === "/api/ai/capabilities") {
       return Response.json({ available: false, providers: [] });
-    if (url.pathname === "/api/draft")
+    }
+    if (url.pathname === "/api/draft") {
       return Response.json({ error: "Not found" }, { status: 404 });
+    }
     return Response.json({});
   };
 }
@@ -99,14 +106,16 @@ async function mount(plan: Record<string, unknown>): Promise<void> {
   seedAnnouncementsSeen();
   globalThis.fetch = fetchForPlan(plan);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = SilentEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = SilentEventSource;
   host = document.createElement("div");
-  document.body.appendChild(host);
+  document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<App />);
   });
-  for (let attempt = 0; attempt < 10; attempt += 1) await settle();
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await settle();
+  }
 }
 
 const ANNOTATE_PLAN = {
@@ -125,18 +134,20 @@ const editorScroller = (): HTMLElement | null =>
   document.querySelector<HTMLElement>(".cm-editor .cm-scroller");
 
 const findButton = (label: string): HTMLButtonElement | undefined =>
-  Array.from(document.querySelectorAll("button")).find(
+  [...document.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === label
   );
 
 /** The toolstrip's Save control carries a width-reserving "Saving" ghost span
  *  in front of its live label, so `textContent` is never the label alone. */
 function saveLabel(): string | undefined {
-  const button = Array.from(document.querySelectorAll("button")).find(
-    (candidate) => candidate.textContent?.startsWith("Saving")
+  const button = [...document.querySelectorAll("button")].find((candidate) =>
+    candidate.textContent?.startsWith("Saving")
   );
-  if (!button) return undefined;
-  return Array.from(button.querySelectorAll("span"))
+  if (!button) {
+    return undefined;
+  }
+  return [...button.querySelectorAll("span")]
     .map((span) => span.textContent ?? "")
     .find((text) => text === "Saved" || text === "Save");
 }
@@ -153,13 +164,17 @@ function pressModE(target: EventTarget): void {
 }
 
 afterEach(async () => {
-  if (root) await act(async () => root?.unmount());
+  if (root) {
+    await act(async () => root?.unmount());
+  }
   root = null;
   host?.remove();
   host = null;
   globalThis.fetch = originalFetch;
   globalThis.EventSource = originalEventSource;
-  if (hasDom) document.body.replaceChildren();
+  if (hasDom) {
+    document.body.replaceChildren();
+  }
   memory.clear();
   resetStorageBackend();
 });
@@ -184,7 +199,9 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     const content = document.querySelector<HTMLElement>(
       ".cm-editor .cm-content"
     );
-    if (!content) throw new Error("CodeMirror content DOM did not render");
+    if (!content) {
+      throw new Error("CodeMirror content DOM did not render");
+    }
     await act(async () => {
       pressModE(content);
     });
@@ -196,7 +213,9 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     await mount(ANNOTATE_PLAN);
 
     const viewport = documentViewport();
-    if (!viewport) throw new Error("Document viewport did not render");
+    if (!viewport) {
+      throw new Error("Document viewport did not render");
+    }
 
     // happy-dom has no layout, so a swapped child cannot clamp the container the
     // way a real browser does (the jump #1479 reports). Record the writes
@@ -228,7 +247,9 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     const content = document.querySelector<HTMLElement>(
       ".cm-editor .cm-content"
     );
-    if (!content) throw new Error("CodeMirror content DOM did not render");
+    if (!content) {
+      throw new Error("CodeMirror content DOM did not render");
+    }
     await act(async () => {
       pressModE(content);
     });
@@ -261,13 +282,15 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     const content = document.querySelector<HTMLElement>(
       ".cm-editor .cm-content"
     );
-    if (!content) throw new Error("CodeMirror content DOM did not render");
+    if (!content) {
+      throw new Error("CodeMirror content DOM did not render");
+    }
 
     // Mod+E dispatched from a textarea outside the editor (Ask AI box, an
     // annotation comment mid-edit-session) must stay the field's own chord:
     // the session may not commit-and-exit underneath it.
     const foreign = document.createElement("textarea");
-    document.body.appendChild(foreign);
+    document.body.append(foreign);
     try {
       await act(async () => {
         pressModE(foreign);
@@ -298,7 +321,7 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
         basename: "source.md",
         language: "markdown",
         hash: "sha256:source",
-        mtimeMs: 1_000,
+        mtimeMs: 1000,
         size: 32,
         eol: "lf",
       },
@@ -312,7 +335,9 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
     const content = document.querySelector<HTMLElement>(
       ".cm-editor .cm-content"
     );
-    if (!content) throw new Error("CodeMirror content DOM did not render");
+    if (!content) {
+      throw new Error("CodeMirror content DOM did not render");
+    }
     expect(saveLabel()).toBe("Saved");
 
     // Dirty the buffer through the editor's own input pipeline: a
@@ -340,10 +365,11 @@ describe.if(hasDom)("Mod+E edit-mode toggle", () => {
       };
     };
     const view = backRef.cmTile?.view ?? backRef.cmView?.view;
-    if (!view)
+    if (!view) {
       throw new Error(
         "EditorView not found from CodeMirror DOM back-reference"
       );
+    }
     await act(async () => {
       view.dispatch({
         changes: {

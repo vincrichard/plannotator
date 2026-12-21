@@ -10,7 +10,8 @@
  * inner, same shape as `git diff --word-diff`.
  */
 
-import { diffLines, diffWordsWithSpace, type Change } from "diff";
+import { diffLines, diffWordsWithSpace } from "diff";
+import type { Change } from "diff";
 
 import type { Block } from "../types";
 import { parseMarkdownToBlocks } from "./parser";
@@ -85,12 +86,20 @@ function trimmedLineRange(
   start: number
 ): { start?: number; end?: number } {
   const lines = value.split("\n");
-  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  if (lines.length > 0 && lines[lines.length - 1] === "") {
+    lines.pop();
+  }
   let first = 0;
-  while (first < lines.length && lines[first].trim() === "") first++;
-  if (first >= lines.length) return {};
+  while (first < lines.length && lines[first].trim() === "") {
+    first++;
+  }
+  if (first >= lines.length) {
+    return {};
+  }
   let last = lines.length - 1;
-  while (last > first && lines[last].trim() === "") last--;
+  while (last > first && lines[last].trim() === "") {
+    last--;
+  }
   return { start: start + first, end: start + last };
 }
 
@@ -117,8 +126,12 @@ const INLINE_DIFFABLE_TYPES = new Set<Block["type"]>([
 ]);
 
 function structuralFieldsMatch(a: Block, b: Block): boolean {
-  if (a.type !== b.type) return false;
-  if (a.type === "heading") return a.level === b.level;
+  if (a.type !== b.type) {
+    return false;
+  }
+  if (a.type === "heading") {
+    return a.level === b.level;
+  }
   if (a.type === "list-item") {
     return (
       a.ordered === b.ordered && a.level === b.level && a.checked === b.checked
@@ -157,7 +170,7 @@ function substituteCodeSpans(
   codeMap: Map<string, string>,
   codeToId: Map<string, number>
 ): string {
-  return text.replace(CODE_SPAN_PATTERN, (match) => {
+  return text.replaceAll(CODE_SPAN_PATTERN, (match) => {
     let id = codeToId.get(match);
     if (id === undefined) {
       id = codeToId.size;
@@ -169,8 +182,10 @@ function substituteCodeSpans(
 }
 
 function restoreCodeSpans(value: string, codeMap: Map<string, string>): string {
-  if (codeMap.size === 0) return value;
-  return value.replace(SENTINEL_PATTERN, (m) => codeMap.get(m) ?? m);
+  if (codeMap.size === 0) {
+    return value;
+  }
+  return value.replaceAll(SENTINEL_PATTERN, (m) => codeMap.get(m) ?? m);
 }
 
 // Link sentinel. Same trick as inline-code spans but applied to markdown
@@ -197,7 +212,7 @@ function substituteLinks(
   linkMap: Map<string, string>,
   linkToId: Map<string, number>
 ): string {
-  return text.replace(LINK_PATTERN, (match) => {
+  return text.replaceAll(LINK_PATTERN, (match) => {
     let id = linkToId.get(match);
     if (id === undefined) {
       id = linkToId.size;
@@ -209,8 +224,10 @@ function substituteLinks(
 }
 
 function restoreLinks(value: string, linkMap: Map<string, string>): string {
-  if (linkMap.size === 0) return value;
-  return value.replace(LINK_SENTINEL_PATTERN, (m) => linkMap.get(m) ?? m);
+  if (linkMap.size === 0) {
+    return value;
+  }
+  return value.replaceAll(LINK_SENTINEL_PATTERN, (m) => linkMap.get(m) ?? m);
 }
 
 // Fenced-block sentinel. Same idea as the inline-code sentinel above, but
@@ -241,7 +258,7 @@ function substituteFencedBlocks(
   fenceMap: Map<string, string>,
   fenceToId: Map<string, number>
 ): string {
-  return text.replace(FENCE_BLOCK_PATTERN, (match) => {
+  return text.replaceAll(FENCE_BLOCK_PATTERN, (match) => {
     let id = fenceToId.get(match);
     if (id === undefined) {
       id = fenceToId.size;
@@ -268,8 +285,10 @@ function substituteQuotedFenceRuns(
   fenceMap: Map<string, string>,
   fenceToId: Map<string, number>
 ): string {
-  return text.replace(QUOTE_RUN_PATTERN, (match) => {
-    if (!QUOTED_FENCE_LINE.test(match)) return match;
+  return text.replaceAll(QUOTE_RUN_PATTERN, (match) => {
+    if (!QUOTED_FENCE_LINE.test(match)) {
+      return match;
+    }
     let id = fenceToId.get(match);
     if (id === undefined) {
       id = fenceToId.size;
@@ -284,8 +303,10 @@ function restoreFencedBlocks(
   value: string,
   fenceMap: Map<string, string>
 ): string {
-  if (fenceMap.size === 0) return value;
-  return value.replace(FENCE_SENTINEL_PATTERN, (m) => fenceMap.get(m) ?? m);
+  if (fenceMap.size === 0) {
+    return value;
+  }
+  return value.replaceAll(FENCE_SENTINEL_PATTERN, (m) => fenceMap.get(m) ?? m);
 }
 
 // Inline-emphasis sentinels. Each balanced markdown emphasis pair
@@ -315,7 +336,7 @@ function restoreFencedBlocks(
 const PAIR_SENTINEL_PREFIX = "PLDIFFEMPH";
 const PAIR_SENTINEL_PATTERN = /PLDIFFEMPH\d+ZZ/g;
 
-const PAIR_PATTERNS: Array<{ delim: string; regex: RegExp }> = [
+const PAIR_PATTERNS: { delim: string; regex: RegExp }[] = [
   // Triples first so `***foo***` (bold+italic) atomizes as one token
   // instead of being split into `**` pair plus a leftover `*`.
   { delim: "***", regex: /(?<!\w)\*\*\*(\S(?:[\s\S]*?\S)?)\*\*\*(?!\w)/g },
@@ -365,8 +386,10 @@ function restoreEmphasisPairs(
   value: string,
   pairMap: Map<string, string>
 ): string {
-  if (pairMap.size === 0) return value;
-  return value.replace(PAIR_SENTINEL_PATTERN, (m) => pairMap.get(m) ?? m);
+  if (pairMap.size === 0) {
+    return value;
+  }
+  return value.replaceAll(PAIR_SENTINEL_PATTERN, (m) => pairMap.get(m) ?? m);
 }
 
 // Hyphen sentinel. Hyphens between word chars (e.g. `ninety-five`,
@@ -389,11 +412,11 @@ const HYPHEN_SENTINEL_PATTERN = /PLDIFFHYZZ/g;
 const HYPHEN_INFIX_PATTERN = /(?<=\w)-(?=\w)/g;
 
 function substituteHyphens(text: string): string {
-  return text.replace(HYPHEN_INFIX_PATTERN, HYPHEN_SENTINEL);
+  return text.replaceAll(HYPHEN_INFIX_PATTERN, HYPHEN_SENTINEL);
 }
 
 function restoreHyphens(value: string): string {
-  return value.replace(HYPHEN_SENTINEL_PATTERN, "-");
+  return value.replaceAll(HYPHEN_SENTINEL_PATTERN, "-");
 }
 
 // Coalescing pass (Commit 2). After `diffWordsWithSpace` and sentinel
@@ -442,7 +465,9 @@ function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
     let siteCount = 1;
     while (true) {
       let scan = lastChangeEnd + 1;
-      while (scan < tokens.length && isThinUnchangedToken(tokens[scan])) scan++;
+      while (scan < tokens.length && isThinUnchangedToken(tokens[scan])) {
+        scan++;
+      }
       if (scan < tokens.length && isChangeToken(tokens[scan])) {
         let newEnd = scan;
         while (
@@ -462,18 +487,25 @@ function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
       let addedText = "";
       for (let j = i; j <= lastChangeEnd; j++) {
         const t = tokens[j];
-        if (t.type === "removed") removedText += t.value;
-        else if (t.type === "added") addedText += t.value;
-        else {
+        if (t.type === "removed") {
+          removedText += t.value;
+        } else if (t.type === "added") {
+          addedText += t.value;
+        } else {
           removedText += t.value;
           addedText += t.value;
         }
       }
-      if (removedText.length > 0)
+      if (removedText.length > 0) {
         out.push({ type: "removed", value: removedText });
-      if (addedText.length > 0) out.push({ type: "added", value: addedText });
+      }
+      if (addedText.length > 0) {
+        out.push({ type: "added", value: addedText });
+      }
     } else {
-      for (let j = i; j <= lastChangeEnd; j++) out.push(tokens[j]);
+      for (let j = i; j <= lastChangeEnd; j++) {
+        out.push(tokens[j]);
+      }
     }
     i = lastChangeEnd + 1;
   }
@@ -509,13 +541,19 @@ export function computeInlineDiff(
   const oldBlocks = parseMarkdownToBlocks(oldContent);
   const newBlocks = parseMarkdownToBlocks(newContent);
 
-  if (oldBlocks.length !== 1 || newBlocks.length !== 1) return null;
+  if (oldBlocks.length !== 1 || newBlocks.length !== 1) {
+    return null;
+  }
 
   const [a] = oldBlocks;
   const [b] = newBlocks;
 
-  if (!INLINE_DIFFABLE_TYPES.has(a.type)) return null;
-  if (!structuralFieldsMatch(a, b)) return null;
+  if (!INLINE_DIFFABLE_TYPES.has(a.type)) {
+    return null;
+  }
+  if (!structuralFieldsMatch(a, b)) {
+    return null;
+  }
 
   // Atomic passes before word-diffing (longest-lived sentinels first):
   //   1. Inline code spans — protect backtick-wrapped content so diff markers
@@ -709,9 +747,9 @@ const MAX_FOLD_HEADINGS = 3;
 /** Heading text without inline markdown markers. */
 function plainHeadingText(text: string): string {
   return text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`~]/g, "")
-    .replace(/\s+/g, " ")
+    .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replaceAll(/[*_`~]/g, "")
+    .replaceAll(/\s+/g, " ")
     .trim();
 }
 
@@ -728,7 +766,7 @@ interface UnchangedPiece {
  * pieces gives the chunk back byte for byte.
  */
 function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
-  const content = block.content;
+  const { content } = block;
   const parsed = parseMarkdownToBlocks(content);
   if (parsed.length <= 1) {
     const only = parsed[0];
@@ -742,17 +780,21 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
   // Character offset of the start of each 1-based line.
   const lineOffsets: number[] = [0];
   for (let i = 0; i < content.length; i++) {
-    if (content[i] === "\n") lineOffsets.push(i + 1);
+    if (content[i] === "\n") {
+      lineOffsets.push(i + 1);
+    }
   }
   const lineCount = countLines(content);
-  const starts = Array.from(
-    new Set(
+  const starts = [
+    ...new Set(
       parsed
         .map((b) => b.startLine)
         .filter((line) => line >= 1 && line <= lineCount)
-    )
-  ).sort((a, b) => a - b);
-  if (starts.length === 0) return [{ piece: block }];
+    ),
+  ].sort((a, b) => a - b);
+  if (starts.length === 0) {
+    return [{ piece: block }];
+  }
   starts[0] = 1;
 
   // The chunk's untrimmed first line on each side (its ranges are trimmed).
@@ -761,12 +803,13 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
   while (
     leadingBlank < contentLines.length &&
     contentLines[leadingBlank].trim() === ""
-  )
+  ) {
     leadingBlank++;
+  }
   const oldBase =
-    block.oldStart !== undefined ? block.oldStart - leadingBlank : undefined;
+    block.oldStart === undefined ? undefined : block.oldStart - leadingBlank;
   const newBase =
-    block.newStart !== undefined ? block.newStart - leadingBlank : undefined;
+    block.newStart === undefined ? undefined : block.newStart - leadingBlank;
 
   const headingByStart = new Map<number, string>();
   for (const b of parsed) {
@@ -779,27 +822,27 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
     const nextStart = starts[i + 1];
     const from = lineOffsets[startLine - 1] ?? content.length;
     const to =
-      nextStart !== undefined
-        ? (lineOffsets[nextStart - 1] ?? content.length)
-        : content.length;
+      nextStart === undefined
+        ? content.length
+        : (lineOffsets[nextStart - 1] ?? content.length);
     const pieceContent = content.slice(from, to);
     const piece: PlanDiffBlock = {
       type: "unchanged",
       content: pieceContent,
       lines: countLines(pieceContent),
-      ...(oldBase !== undefined
-        ? oldRange(pieceContent, oldBase + startLine - 1)
-        : {}),
-      ...(newBase !== undefined
-        ? newRange(pieceContent, newBase + startLine - 1)
-        : {}),
+      ...(oldBase === undefined
+        ? {}
+        : oldRange(pieceContent, oldBase + startLine - 1)),
+      ...(newBase === undefined
+        ? {}
+        : newRange(pieceContent, newBase + startLine - 1)),
     };
     // A heading piece begins at the heading itself (i > 0), or the first
     // piece's parsed block is the heading.
     const heading = headingByStart.get(
       i === 0 ? parsed[0].startLine : startLine
     );
-    return heading !== undefined ? { piece, heading } : { piece };
+    return heading === undefined ? { piece } : { piece, heading };
   });
 }
 
@@ -827,7 +870,9 @@ function spanOf(
 
 /** Consecutive pieces as one unchanged block (kept together so list numbering stays continuous). */
 function joinPieces(pieces: PlanDiffBlock[]): PlanDiffBlock {
-  if (pieces.length === 1) return pieces[0];
+  if (pieces.length === 1) {
+    return pieces[0];
+  }
   const content = pieces.map((p) => p.content).join("");
   return {
     type: "unchanged",

@@ -1,7 +1,5 @@
-import {
-  CodexAppServerProcess,
-  type RpcMessage,
-} from "../ai/providers/codex-app-server";
+import { CodexAppServerProcess } from "../ai/providers/codex-app-server";
+import type { RpcMessage } from "../ai/providers/codex-app-server";
 import type { ForkAnswer } from "./read-only-fork";
 import { STARTUP_TIMEOUT_MS } from "./read-only-fork-process";
 
@@ -16,7 +14,9 @@ export const codexAnswer: ForkAnswer = async (
   onActivity
 ) => {
   const proc = new CodexAppServerProcess();
-  const abort = () => proc.kill();
+  const abort = () => {
+    proc.kill();
+  };
   signal.addEventListener("abort", abort, { once: true });
   try {
     await proc.start(
@@ -69,33 +69,50 @@ export const codexAnswer: ForkAnswer = async (
       let turnId: string | undefined;
       let finished = false;
       const finish = (error?: Error) => {
-        if (finished) return;
+        if (finished) {
+          return;
+        }
         finished = true;
         unsubscribe();
         unrequest();
         signal.removeEventListener("abort", cancelled);
-        if (error) reject(error);
-        else resolve(finalText || lastLegacyText);
+        if (error) {
+          reject(error);
+        } else {
+          resolve(finalText || lastLegacyText);
+        }
       };
-      const cancelled = () => finish(new Error("Answer cancelled"));
+      const cancelled = () => {
+        finish(new Error("Answer cancelled"));
+      };
       const unsubscribe = proc.onEvent(({ method, params }) => {
-        if (params.threadId && params.threadId !== id) return;
-        if (turnId && params.turnId && params.turnId !== turnId) return;
+        if (params.threadId && params.threadId !== id) {
+          return;
+        }
+        if (turnId && params.turnId && params.turnId !== turnId) {
+          return;
+        }
         if (
           method.startsWith("item/") ||
           method.startsWith("turn/") ||
           (method === "error" && params.willRetry === true)
-        )
+        ) {
           onActivity?.();
+        }
         if (method === "item/completed") {
           const item = params.item as RpcMessage;
           if (item?.type === "agentMessage" && typeof item.text === "string") {
-            if (item.phase === "final_answer") finalText = item.text;
-            else if (!item.phase) lastLegacyText = item.text;
+            if (item.phase === "final_answer") {
+              finalText = item.text;
+            } else if (!item.phase) {
+              lastLegacyText = item.text;
+            }
           }
         } else if (method === "turn/completed") {
           const turn = params.turn as RpcMessage;
-          if (turnId && turn?.id !== turnId) return;
+          if (turnId && turn?.id !== turnId) {
+            return;
+          }
           finish(
             turn?.status === "completed"
               ? undefined
@@ -104,7 +121,7 @@ export const codexAnswer: ForkAnswer = async (
                     "Agent turn did not complete"
                 )
           );
-        } else if (method === "process_exited")
+        } else if (method === "process_exited") {
           finish(
             new Error(
               typeof params.message === "string"
@@ -112,24 +129,26 @@ export const codexAnswer: ForkAnswer = async (
                 : "Codex exited before answering"
             )
           );
-        else if (method === "error" && params.willRetry !== true)
+        } else if (method === "error" && params.willRetry !== true) {
           finish(
             new Error(
               ((params.error as RpcMessage)?.message as string) ||
                 "Codex failed"
             )
           );
+        }
       });
       const unrequest = proc.onRequest((method, requestId) => {
-        if (method === "item/permissions/requestApproval")
+        if (method === "item/permissions/requestApproval") {
           proc.respond(requestId, { permissions: {}, scope: "turn" });
-        else if (method.endsWith("/requestApproval"))
+        } else if (method.endsWith("/requestApproval")) {
           proc.respond(requestId, { decision: "decline" });
-        else
+        } else {
           proc.respondError(
             requestId,
             "Discussion tools cannot request input or additional permissions"
           );
+        }
       });
       signal.addEventListener("abort", cancelled, { once: true });
       proc
@@ -148,9 +167,13 @@ export const codexAnswer: ForkAnswer = async (
         .then(
           (result) => {
             turnId = (result.turn as RpcMessage)?.id as string;
-            if (!finished) onActivity?.();
+            if (!finished) {
+              onActivity?.();
+            }
           },
-          (error) => finish(error)
+          (error) => {
+            finish(error);
+          }
         );
     });
   } finally {
