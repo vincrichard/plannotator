@@ -2,7 +2,7 @@
  * Tool definitions, the response envelope, the execute wrapper, and the
  * per-document registry.
  *
- * Spec-agnostic: the only WebMCP names live in ./modelContext.ts. Everything
+ * Spec-agnostic: the only WebMCP names live in ./model-context.ts. Everything
  * here works against `ModelContextLike`, so a fake can be injected in tests
  * and the whole engine runs under plain `bun test`.
  */
@@ -14,7 +14,7 @@ import {
   type ModelContextLike,
   type ModelContextToolAnnotations,
   type ModelContextToolDescriptor,
-} from "./modelContext";
+} from "./model-context";
 import { validateAgainstSchema, type JsonSchema } from "./schema";
 
 // ---------------------------------------------------------------------------

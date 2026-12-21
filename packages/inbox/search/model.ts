@@ -2,7 +2,7 @@
  * Inbox search's palette, the parts with no React: the options it lists (in
  * the approved group order, with "Show all" rows), where each result opens,
  * the filter chips' words, and what the live region says. The palette
- * (SearchPalette.tsx) draws these; the DOM tests read them too.
+ * (search-palette.tsx) draws these; the DOM tests read them too.
  */
 
 import {

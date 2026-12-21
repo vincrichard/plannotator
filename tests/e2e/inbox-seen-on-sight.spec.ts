@@ -51,7 +51,7 @@ const proofDir = join(
   "seen-on-sight"
 );
 
-/** seenOnSight.ts: the dwell. */
+/** seen-on-sight.ts: the dwell. */
 const DWELL_MS = 1000;
 
 /** A first message long enough that the thread scrolls. */

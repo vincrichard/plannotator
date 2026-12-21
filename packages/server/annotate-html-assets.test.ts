@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { startAnnotateServer as startPiAnnotateServer } from "../../apps/pi-extension/server/serverAnnotate";
+import { startAnnotateServer as startPiAnnotateServer } from "../../apps/pi-extension/server/server-annotate";
 import { startAnnotateServer } from "./annotate";
 import {
   createHtmlAssetRegistry,

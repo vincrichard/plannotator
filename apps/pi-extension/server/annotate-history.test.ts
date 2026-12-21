@@ -3,7 +3,7 @@
  *
  * Node mirror of packages/server/annotate.test.ts's "folder annotate history"
  * describe block — exercises the same lazy, memoized per-file history
- * pipeline wired into apps/pi-extension/server/serverAnnotate.ts's /api/doc
+ * pipeline wired into apps/pi-extension/server/server-annotate.ts's /api/doc
  * route, and the path-parameterized /api/plan/version(s) endpoints.
  *
  * History writes go to the real ~/.plannotator data dir (or PLANNOTATOR_DATA_DIR
@@ -35,7 +35,7 @@ import { join } from "node:path";
 
 import { deriveAnnotateHistorySlug } from "../generated/annotate-history.ts";
 import { getPlannotatorDataDir } from "../generated/data-dir.ts";
-import { startAnnotateServer } from "./serverAnnotate.ts";
+import { startAnnotateServer } from "./server-annotate.ts";
 
 describe("pi annotate server: folder annotate history", () => {
   let savedPort: string | undefined;

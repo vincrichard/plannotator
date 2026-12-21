@@ -8,7 +8,7 @@ export {
   type ModelContextToolDescriptor,
   type ModelContextRegisteredTool,
   type ModelContextExecuteContext,
-} from "./modelContext";
+} from "./model-context";
 export {
   DEFAULT_WEBMCP_NAME_PREFIX,
   getWebMcpPolicy,
@@ -66,7 +66,7 @@ export {
   useToolset,
   type UseToolsetOptions,
   type UseToolsetResult,
-} from "./useToolset";
+} from "./use-toolset";
 export {
   WEBMCP_TOOLS_COOKIE,
   getWebMcpToolsEnabled,

@@ -76,7 +76,7 @@ import { json, parseBody } from "./helpers.ts";
  * `diffCurrent` is omitted: it always equals the request's own `content` and
  * the client never reads it off this response (the single-file /api/plan
  * payload still returns the full AnnotateHistoryResult, `diffCurrent`
- * included, for legacy shape parity — see serverAnnotate.ts). Mirrors
+ * included, for legacy shape parity — see server-annotate.ts). Mirrors
  * packages/server/reference-handlers.ts.
  */
 export type FolderAnnotateHistory = Omit<AnnotateHistoryResult, "diffCurrent">;

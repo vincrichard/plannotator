@@ -11,27 +11,27 @@ export {
   type DiagramAskAI,
   type DiagramHostDraft,
   type DiagramViewerProps,
-} from "./DiagramViewer";
-export { DiagramPopout } from "./DiagramPopout";
+} from "./diagram-viewer";
+export { DiagramPopout } from "./diagram-popout";
 export {
   DiagramPending,
   DiagramInlineSource,
   DiagramBlockPending,
-} from "./DiagramPending";
+} from "./diagram-pending";
 export {
   isDiagramControlEvent,
   DIAGRAM_CONTROL_SELECTOR,
-} from "./diagramControls";
-export { svgContentSize } from "./svgContentSize";
+} from "./diagram-controls";
+export { svgContentSize } from "./svg-content-size";
 export {
   DiagramCanvas,
   KEY_PAN_PX,
   type DiagramCanvasHandle,
   type DiagramEscapeOutcome,
-} from "./DiagramCanvas";
-export { DiagramOverlay } from "./DiagramOverlay";
-export { DiagramComposer } from "./DiagramComposer";
-export { DiagramSourcePane } from "./DiagramSourcePane";
+} from "./diagram-canvas";
+export { DiagramOverlay } from "./diagram-overlay";
+export { DiagramComposer } from "./diagram-composer";
+export { DiagramSourcePane } from "./diagram-source-pane";
 export {
   useDiagramComments,
   type DiagramComment,
@@ -39,14 +39,17 @@ export {
   type DiagramCreateComment,
   type DiagramHover,
   type ResolvedDiagramComment,
-} from "./useDiagramComments";
-export { useDiagramRender, type DiagramRenderState } from "./useDiagramRender";
+} from "./use-diagram-comments";
+export {
+  useDiagramRender,
+  type DiagramRenderState,
+} from "./use-diagram-render";
 export {
   useDiagramSourceDraft,
   PREVIEW_DEBOUNCE_MS,
   type DiagramSourceDraft,
   type SaveResult,
-} from "./useDiagramSourceDraft";
+} from "./use-diagram-source-draft";
 export {
   useDiagramViewport,
   DRAG_THRESHOLD_PX,
@@ -58,4 +61,4 @@ export {
   ZOOM_STEP,
   type ContentSize,
   type Viewport,
-} from "./useDiagramViewport";
+} from "./use-diagram-viewport";

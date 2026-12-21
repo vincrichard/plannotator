@@ -5,7 +5,7 @@
  * describe block. The decision promise's consumer (the invoking agent) can
  * time out before the reviewer submits; the submit then settled the promise
  * with nobody listening, deleted the draft, and the feedback existed nowhere.
- * These tests pin the fix in serverAnnotate.ts: a durable record is written
+ * These tests pin the fix in server-annotate.ts: a durable record is written
  * to history/{project}/{slug}/submissions/ BEFORE the draft is deleted, and
  * the annotate-history opt-out suppresses the record while keeping the
  * legacy submit behavior.
@@ -36,7 +36,7 @@ import { join, resolve } from "node:path";
 
 import { deriveAnnotateHistorySlug } from "../generated/annotate-history.ts";
 import { getPlannotatorDataDir } from "../generated/data-dir.ts";
-import { startAnnotateServer } from "./serverAnnotate.ts";
+import { startAnnotateServer } from "./server-annotate.ts";
 
 describe("pi annotate server: durable submit records (#678)", () => {
   let savedPort: string | undefined;

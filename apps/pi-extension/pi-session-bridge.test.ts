@@ -21,7 +21,7 @@ import {
   PI_INBOX_REMINDER_CUSTOM_TYPE,
   PLANNOTATOR_ASK_CUSTOM_TYPE,
 } from "./pi-session-bridge.ts";
-import { startAnnotateServer } from "./server/serverAnnotate.ts";
+import { startAnnotateServer } from "./server/server-annotate.ts";
 
 type Handler = (event: any, ctx?: unknown) => unknown;
 

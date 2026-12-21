@@ -1,4 +1,4 @@
-import { SurfaceApp } from "@plannotator/inbox/surface/SurfaceApp";
+import { SurfaceApp } from "@plannotator/inbox/surface/surface-app";
 import React from "react";
 import ReactDOM from "react-dom/client";
 

@@ -19,7 +19,7 @@
  *   the 185 KB literal from its viewer chunk. Optional; without the alias the
  *   URL path still works, the literal is merely carried unused.
  *
- * `bridgeAsset.test.ts` regenerates both into a temp dir and compares them to
+ * `bridge-asset.test.ts` regenerates both into a temp dir and compares them to
  * the source exports, so a drift between the generator and the module fails
  * the suite rather than shipping.
  */

@@ -8,19 +8,19 @@ import {
   spyOn,
 } from "bun:test";
 
-import * as ImageThumbnail from "./components/ImageThumbnail";
-import type { ImageSrcResolver } from "./components/ImageThumbnail";
-import * as InlineMarkdown from "./components/InlineMarkdown";
-import type { DocPreviewFetcher } from "./components/InlineMarkdown";
+import * as ImageThumbnail from "./components/image-thumbnail";
+import type { ImageSrcResolver } from "./components/image-thumbnail";
+import * as InlineMarkdown from "./components/inline-markdown";
+import type { DocPreviewFetcher } from "./components/inline-markdown";
 import { configStore } from "./config";
-import * as useAIChat from "./hooks/useAIChat";
-import type { AITransport } from "./hooks/useAIChat";
-import * as useAnnotationDraft from "./hooks/useAnnotationDraft";
-import type { DraftTransport } from "./hooks/useAnnotationDraft";
-import * as useExternalAnnotations from "./hooks/useExternalAnnotations";
-import type { ExternalAnnotationTransport } from "./hooks/useExternalAnnotations";
-import * as useFileBrowser from "./hooks/useFileBrowser";
-import type { FileTreeBackend } from "./hooks/useFileBrowser";
+import * as useAIChat from "./hooks/use-ai-chat";
+import type { AITransport } from "./hooks/use-ai-chat";
+import * as useAnnotationDraft from "./hooks/use-annotation-draft";
+import type { DraftTransport } from "./hooks/use-annotation-draft";
+import * as useExternalAnnotations from "./hooks/use-external-annotations";
+import type { ExternalAnnotationTransport } from "./hooks/use-external-annotations";
+import * as useFileBrowser from "./hooks/use-file-browser";
+import type { FileTreeBackend } from "./hooks/use-file-browser";
 import * as identity from "./utils/identity";
 import type { IdentityProvider } from "./utils/identity";
 import * as storage from "./utils/storage";
@@ -136,12 +136,12 @@ describe("configurePlannotatorUI routing", () => {
   // captured real functions (not `{ ...storage }`) because spreading the live
   // namespace after mock.module() returns the mocked version.
   beforeAll(async () => {
-    mock.module("./components/ImageThumbnail", () => ({
+    mock.module("./components/image-thumbnail", () => ({
       ...ImageThumbnail,
       setImageSrcResolver,
       resetImageSrcResolver: realResetImageSrcResolver,
     }));
-    mock.module("./components/InlineMarkdown", () => ({
+    mock.module("./components/inline-markdown", () => ({
       ...InlineMarkdown,
       setDocPreviewFetcher,
       resetDocPreviewFetcher: realResetDocPreviewFetcher,
@@ -161,22 +161,22 @@ describe("configurePlannotatorUI routing", () => {
       setIdentityProvider,
       resetIdentityProvider: realResetIdentityProvider,
     }));
-    mock.module("./hooks/useFileBrowser", () => ({
+    mock.module("./hooks/use-file-browser", () => ({
       ...useFileBrowser,
       setFileTreeBackend,
       resetFileTreeBackend: realResetFileTreeBackend,
     }));
-    mock.module("./hooks/useAnnotationDraft", () => ({
+    mock.module("./hooks/use-annotation-draft", () => ({
       ...useAnnotationDraft,
       setDraftTransport,
       resetDraftTransport: realResetDraftTransport,
     }));
-    mock.module("./hooks/useExternalAnnotations", () => ({
+    mock.module("./hooks/use-external-annotations", () => ({
       ...useExternalAnnotations,
       setExternalAnnotationTransport,
       resetExternalAnnotationTransport: realResetExternalAnnotationTransport,
     }));
-    mock.module("./hooks/useAIChat", () => ({
+    mock.module("./hooks/use-ai-chat", () => ({
       ...useAIChat,
       setAITransport,
       resetAITransport: realResetAITransport,
@@ -193,12 +193,12 @@ describe("configurePlannotatorUI routing", () => {
     mock.restore();
     // Restore using CAPTURED REAL FUNCTIONS (not `{ ...storage }` which would
     // spread the mocked namespace and leave spies in place for sibling files).
-    mock.module("./components/ImageThumbnail", () => ({
+    mock.module("./components/image-thumbnail", () => ({
       ...ImageThumbnail,
       setImageSrcResolver: realSetImageSrcResolver,
       resetImageSrcResolver: realResetImageSrcResolver,
     }));
-    mock.module("./components/InlineMarkdown", () => ({
+    mock.module("./components/inline-markdown", () => ({
       ...InlineMarkdown,
       setDocPreviewFetcher: realSetDocPreviewFetcher,
       resetDocPreviewFetcher: realResetDocPreviewFetcher,
@@ -218,22 +218,22 @@ describe("configurePlannotatorUI routing", () => {
       setIdentityProvider: realSetIdentityProvider,
       resetIdentityProvider: realResetIdentityProvider,
     }));
-    mock.module("./hooks/useFileBrowser", () => ({
+    mock.module("./hooks/use-file-browser", () => ({
       ...useFileBrowser,
       setFileTreeBackend: realSetFileTreeBackend,
       resetFileTreeBackend: realResetFileTreeBackend,
     }));
-    mock.module("./hooks/useAnnotationDraft", () => ({
+    mock.module("./hooks/use-annotation-draft", () => ({
       ...useAnnotationDraft,
       setDraftTransport: realSetDraftTransport,
       resetDraftTransport: realResetDraftTransport,
     }));
-    mock.module("./hooks/useExternalAnnotations", () => ({
+    mock.module("./hooks/use-external-annotations", () => ({
       ...useExternalAnnotations,
       setExternalAnnotationTransport: realSetExternalAnnotationTransport,
       resetExternalAnnotationTransport: realResetExternalAnnotationTransport,
     }));
-    mock.module("./hooks/useAIChat", () => ({
+    mock.module("./hooks/use-ai-chat", () => ({
       ...useAIChat,
       setAITransport: realSetAITransport,
       resetAITransport: realResetAITransport,

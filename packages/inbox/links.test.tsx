@@ -23,11 +23,11 @@ import {
 const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
 const { MessageBody } = (
-  hasDom ? await import("./components/Thread") : { MessageBody: null }
-) as typeof import("./components/Thread");
+  hasDom ? await import("./components/thread") : { MessageBody: null }
+) as typeof import("./components/thread");
 const Viewer = (
-  hasDom ? (await import("@plannotator/ui/components/Viewer")).Viewer : null
-) as (typeof import("@plannotator/ui/components/Viewer"))["Viewer"];
+  hasDom ? (await import("@plannotator/ui/components/viewer")).Viewer : null
+) as (typeof import("@plannotator/ui/components/viewer"))["Viewer"];
 const { parseMarkdownToBlocks } = await import("@plannotator/ui/utils/parser");
 
 const ROOT = "/work/app";
@@ -107,7 +107,7 @@ test("an attachment's display path is relative to the project, its deep link the
   ).toBe("/elsewhere/x.md");
   const link = attachmentDeepLink("msg_1", "att_2");
   expect(link).toBe("#thread=msg_1&file=att_2");
-  // App.tsx reads the route from the hash with URLSearchParams.
+  // app.tsx reads the route from the hash with URLSearchParams.
   const params = new URLSearchParams(link.slice(1));
   expect([params.get("thread"), params.get("file")]).toEqual([
     "msg_1",

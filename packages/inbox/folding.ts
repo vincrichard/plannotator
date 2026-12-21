@@ -3,7 +3,7 @@
  * messages open and which fold to one line when a thread opens, which read
  * messages hide in the middle of a long run, what a folded line says, and
  * which messages are new since the person's last look. Pure: the thread pane
- * (components/Thread.tsx) draws what these decide.
+ * (components/thread.tsx) draws what these decide.
  */
 
 import {

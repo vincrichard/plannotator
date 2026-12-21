@@ -9,7 +9,7 @@
  * palettes for each half are left as they are; only the mode changes.
  */
 
-import { useTheme } from "@plannotator/ui/components/ThemeProvider";
+import { useTheme } from "@plannotator/ui/components/theme-provider";
 import { configStore, type ServerSyncFn } from "@plannotator/ui/config";
 import type { Mode } from "@plannotator/ui/theme-modes";
 import { useCallback } from "react";

@@ -4,13 +4,13 @@ export {
   formatBridgeUnavailableMessage,
   type BridgeUnavailableInfo,
   type HtmlViewerProps,
-} from "./HtmlViewer";
+} from "./html-viewer";
 export { BRIDGE_PROTOCOL_VERSION } from "./bridge-script";
 export {
   checkBridgeProtocolVersion,
   formatBridgeProtocolWarning,
   type BridgeProtocolVerdict,
-} from "./useHtmlAnnotation";
+} from "./use-html-annotation";
 export {
   buildPersistedHtmlAnchor,
   projectHostThreads,
@@ -19,4 +19,4 @@ export {
   type PersistedHtmlAnchor,
   type PersistedHtmlAnchorResult,
   type ProjectHostThreadsOptions,
-} from "./hostThreads";
+} from "./host-threads";

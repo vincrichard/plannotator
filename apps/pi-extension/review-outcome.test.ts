@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { classifyReviewOutcome } from "./review-outcome.ts";
-import { startReviewServer } from "./server/serverReview.ts";
+import { startReviewServer } from "./server/server-review.ts";
 
 const ENV_KEYS = [
   "PLANNOTATOR_AI",

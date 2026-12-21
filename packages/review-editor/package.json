@@ -3,10 +3,10 @@
   "version": "0.0.1",
   "type": "module",
   "exports": {
-    ".": "./App.tsx",
+    ".": "./app.tsx",
     "./styles": "./index.css",
     "./shortcuts": "./shortcuts.ts",
-    "./worker-pool": "./workerPool.tsx",
+    "./worker-pool": "./worker-pool.tsx",
     "./components/*": "./components/*.tsx",
     "./utils/*": "./utils/*.ts"
   },

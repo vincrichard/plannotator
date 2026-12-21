@@ -6,7 +6,7 @@ import {
   occupyConsecutivePorts,
 } from "../../../tests/helpers/ports.ts";
 import { openBrowser } from "./network.ts";
-import { startPlanReviewServer } from "./serverPlan.ts";
+import { startPlanReviewServer } from "./server-plan.ts";
 
 const envKeys = [
   "PLANNOTATOR_PORT",

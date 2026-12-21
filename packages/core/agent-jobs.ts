@@ -25,7 +25,7 @@ export type AgentJobStatus =
  * the same `**Diff:** ...` header the job was actually run against — if the
  * reviewer switches the UI to a different diff afterwards, the job's snapshot
  * still reflects truth. Structurally compatible with the UI-side
- * `FeedbackDiffContext` in `packages/review-editor/utils/exportFeedback.ts`.
+ * `FeedbackDiffContext` in `packages/review-editor/utils/export-feedback.ts`.
  */
 export interface AgentJobDiffContext {
   mode: string;

@@ -13,7 +13,7 @@
  */
 import { describe, test, expect, afterEach, mock } from "bun:test";
 
-import { ANNOTATION_SELECTORS } from "../components/PopoutDialog";
+import { ANNOTATION_SELECTORS } from "../components/popout-dialog";
 import { copyTextToClipboard } from "./clipboard";
 
 const hasDom = typeof document !== "undefined";

@@ -52,7 +52,7 @@ export default defineConfig({
       ),
       "@plannotator/editor": path.resolve(
         __dirname,
-        "../../packages/editor/App.tsx"
+        "../../packages/editor/app.tsx"
       ),
     },
   },

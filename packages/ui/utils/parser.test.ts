@@ -3,7 +3,7 @@ import { describe, test, expect } from "bun:test";
 import { shouldStripFrontmatter } from "@plannotator/core/annotatable";
 import { parseHtmlElementContext as coreParseHtmlElementContext } from "@plannotator/core/html-anchor";
 
-import { parseHtmlElementContext as uiParseHtmlElementContext } from "../components/html-viewer/useHtmlAnnotation";
+import { parseHtmlElementContext as uiParseHtmlElementContext } from "../components/html-viewer/use-html-annotation";
 import type { Block } from "../types";
 import { AnnotationType } from "../types";
 import {

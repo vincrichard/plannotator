@@ -22,8 +22,8 @@ import { createRoot, type Root } from "react-dom/client";
 const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
 const { ThreadPane } = (
-  hasDom ? await import("./components/Thread") : {}
-) as typeof import("./components/Thread");
+  hasDom ? await import("./components/thread") : {}
+) as typeof import("./components/thread");
 
 const PROJECT: InboxProject = {
   id: "prj_1",

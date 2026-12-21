@@ -18,7 +18,7 @@
       "#surface-guide-reader": [
         "../../packages/inbox/guide/surface-reader-module.d.ts"
       ],
-      "#search-palette": ["../../packages/inbox/search/SearchPalette.tsx"]
+      "#search-palette": ["../../packages/inbox/search/search-palette.tsx"]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true

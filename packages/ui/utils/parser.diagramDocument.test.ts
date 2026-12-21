@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isGraphvizLanguage,
   isMermaidLanguage,
-} from "../components/diagramLanguages";
+} from "../components/diagram-languages";
 import { diagramDocumentBlocks, parseMarkdownToBlocks } from "./parser";
 
 const SOURCE = [

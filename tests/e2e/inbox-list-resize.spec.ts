@@ -1,6 +1,6 @@
 /**
  * The list column beside an open thread has the sidebar's resize edge
- * (packages/inbox/shell/ListColumnEdge.tsx), proved in a real Chromium against
+ * (packages/inbox/shell/list-column-edge.tsx), proved in a real Chromium against
  * the compiled binary under a temp PLANNOTATOR_DATA_DIR: the column opens at
  * 380px with two-line rows; a drag widens it, the rows switch to the wide
  * shape exactly once as it crosses 900px (sampled every frame); it never

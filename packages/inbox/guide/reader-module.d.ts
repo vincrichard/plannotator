@@ -3,7 +3,7 @@
  * packages/inbox/tsconfig.json `paths`). The reader itself imports the guide
  * chain and review-editor's AllFilesCodeView, which do not compile under the
  * window's strict settings, so it is checked under their settings instead
- * (tsconfig.guide.json), where GuideReader.tsx is held to this shape.
+ * (tsconfig.guide.json), where guide-reader.tsx is held to this shape.
  */
 import type { ComponentType } from "react";
 

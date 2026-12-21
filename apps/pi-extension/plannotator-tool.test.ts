@@ -37,8 +37,8 @@ import {
 import plannotator, { type PlannotatorExtensionDeps } from "./index.ts";
 import type { PlanReviewDecision } from "./plannotator-browser.ts";
 import { getProcessPiReviewRegistry } from "./plannotator-tool-host.ts";
-import { startAnnotateServer } from "./server/serverAnnotate.ts";
-import { startReviewServer } from "./server/serverReview.ts";
+import { startAnnotateServer } from "./server/server-annotate.ts";
+import { startReviewServer } from "./server/server-review.ts";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH =

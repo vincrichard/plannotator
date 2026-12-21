@@ -1518,7 +1518,7 @@ export default function plannotator(
         const probe = await probeLiveAppTarget(filePath, parsedUrl);
         if (probe.liveEligible) {
           // Remote hard-off (layer 1 of 2; the server throw in
-          // serverAnnotate.ts backstops it): a live proxy relays
+          // server-annotate.ts backstops it): a live proxy relays
           // the user's authenticated dev app, and a remote Pi
           // session is reachable beyond loopback.
           if (isRemoteSession()) {

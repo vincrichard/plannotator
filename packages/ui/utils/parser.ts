@@ -33,7 +33,7 @@ import type {
   EditorAnnotation,
   ImageAttachment,
 } from "../types";
-import { skillReferenceExportBlock } from "./skillReferences";
+import { skillReferenceExportBlock } from "./skill-references";
 
 // The structural helpers moved to `@plannotator/core/markdown-structure` so
 // `findQuestionBlocks` (core) splits a document exactly as this parser does.

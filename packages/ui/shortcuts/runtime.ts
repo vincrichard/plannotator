@@ -257,7 +257,7 @@ export function createShortcutScopeHook<
 //                  `inputMethodShortcuts` is currently driven by the
 //                  bespoke `useInputMethodSwitch` hook in the plan editor.
 //
-// TODO: when the App.tsx migration starts touching hold semantics, add a
+// TODO: when the app.tsx migration starts touching hold semantics, add a
 // `useHoldShortcuts` here paired with a `parseHoldBinding` in core.ts so the
 // registry-driven path actually fires.
 

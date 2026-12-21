@@ -42,9 +42,9 @@ import {
 } from "../generated/feedback-archive.ts";
 import { getPlanVersionPath } from "../generated/storage.ts";
 import { detectProjectName } from "./project.ts";
-import { startAnnotateServer } from "./serverAnnotate.ts";
-import { startPlanReviewServer } from "./serverPlan.ts";
-import { startReviewServer } from "./serverReview.ts";
+import { startAnnotateServer } from "./server-annotate.ts";
+import { startPlanReviewServer } from "./server-plan.ts";
+import { startReviewServer } from "./server-review.ts";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH = "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n";

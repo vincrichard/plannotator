@@ -39,7 +39,7 @@ if (workerFiles.length !== 1) failures.push(`expected exactly one worker bundle,
 for (const file of workerFiles) {
   const src = readFileSync(path.join(dir, file), 'utf8');
   const moduleSyntax = /(^|[;{}\s])(import|export)\s*[{("'*a-zA-Z_$]/.test(src) || /\bimport\.meta\b/.test(src);
-  if (moduleSyntax) failures.push(`${file} uses module syntax; the portable viewer must be able to run it as a classic worker (see portablePool.tsx)`);
+  if (moduleSyntax) failures.push(`${file} uses module syntax; the portable viewer must be able to run it as a classic worker (see portable-pool.tsx)`);
   else report.push(`worker ${file} is import-free (classic-worker safe)`);
 }
 console.log(report.join('\n'));

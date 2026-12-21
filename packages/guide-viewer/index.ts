@@ -1,7 +1,7 @@
 export type { DiffFile, DiffFileStatus } from "./types";
-export { parseDiffToFiles } from "./diffParser";
-export { renderInlineMarkdown } from "./renderInlineMarkdown";
-export { renderMarkdownProse } from "./renderMarkdownProse";
+export { parseDiffToFiles } from "./diff-parser";
+export { renderInlineMarkdown } from "./render-inline-markdown";
+export { renderMarkdownProse } from "./render-markdown-prose";
 export {
   GuideHostProvider,
   useGuideHost,
@@ -11,13 +11,13 @@ export {
   type GuideRevealTarget,
   type GuideActiveSearchMatch,
 } from "./host";
-export { GuideView, resolveGuideSectionFiles } from "./GuideView";
-export { GuideSectionCard } from "./GuideSectionCard";
-export { GuideFileCard, estimateDiffHeight } from "./GuideFileCard";
+export { GuideView, resolveGuideSectionFiles } from "./guide-view";
+export { GuideSectionCard } from "./guide-section-card";
+export { GuideFileCard, estimateDiffHeight } from "./guide-file-card";
 export {
   GuideViewportProvider,
   useGuideFileWindow,
   GUIDE_MAX_MOUNTED_CODE_VIEWS,
-} from "./GuideViewportManager";
-export { GuideSectionSkeleton } from "./GuideSkeleton";
-export { GuideViewer, type GuideViewerProps } from "./GuideViewer";
+} from "./guide-viewport-manager";
+export { GuideSectionSkeleton } from "./guide-skeleton";
+export { GuideViewer, type GuideViewerProps } from "./guide-viewer";

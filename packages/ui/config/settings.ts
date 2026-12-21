@@ -23,19 +23,19 @@ import {
   type TokenHoverTrigger,
 } from "@plannotator/core/token-hover";
 
-import { parseThemeMode } from "../components/themeModes";
+import { parseThemeMode } from "../components/theme-modes";
 import {
   DEFAULT_DIAGRAM_SHADOW,
   isDiagramShadow,
-} from "../utils/diagramShadow";
-import { generateIdentity } from "../utils/generateIdentity";
+} from "../utils/diagram-shadow";
+import { generateIdentity } from "../utils/generate-identity";
 import { storage } from "../utils/storage";
 import {
   getDefaultThemePair,
   normalizeThemePair,
   seedThemePair,
   type ThemePair,
-} from "../utils/themeRegistry";
+} from "../utils/theme-registry";
 
 /** Legacy single-palette key, still written so a downgrade renders styled. */
 const COLOR_THEME_COOKIE = "plannotator-color-theme";
@@ -205,7 +205,7 @@ export const SETTINGS = {
    * How strong the drop shadow under Mermaid diagram nodes is, 0..100, where
    * 100 is Mermaid 12's own default geometry. Default 70: the shipped neo look
    * with its halo toned down (the colour is always derived from the palette,
-   * see `utils/mermaidTheme`). Cookie-only, like the other display knobs.
+   * see `utils/mermaid-theme`). Cookie-only, like the other display knobs.
    */
   diagramShadow: {
     defaultValue: DEFAULT_DIAGRAM_SHADOW as number,

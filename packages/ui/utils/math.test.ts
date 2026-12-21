@@ -17,7 +17,7 @@
  * is exactly what it measures.
  *
  * Bun runs every test file in one process, so the slot is saved on entry and
- * restored after each test: other files (InlineMarkdown.test.ts, the DOM
+ * restored after each test: other files (inline-markdown.test.ts, the DOM
  * first-paint test) rely on the registration they set up themselves.
  * `resetMathRenderer()` deliberately keeps a registered loader (0.34.0), so
  * the loader this file registers is dropped explicitly with
@@ -29,8 +29,8 @@ import katex from "katex";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MathBlock } from "../components/blocks/MathBlock";
-import { InlineMarkdown } from "../components/InlineMarkdown";
+import { MathBlock } from "../components/blocks/math-block";
+import { InlineMarkdown } from "../components/inline-markdown";
 import type { Block } from "../types";
 import {
   getMathRenderer,

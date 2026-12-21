@@ -4961,7 +4961,7 @@ export const BRIDGE_SCRIPT = `(function() {
 
   function vimActionMode(key) {
     // The iframe is an intentionally dependency-free sandbox. Keep these
-    // command keys aligned with plan-review/vimSelection.shortcuts.ts, whose
+    // command keys aligned with plan-review/vim-selection.shortcuts.ts, whose
     // scope owns the user-facing registry and parent-document dispatch.
     if (key === 'c') return 'comment';
     if (key === 'd') return 'redline';

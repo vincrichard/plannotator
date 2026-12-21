@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { buildDefaultPrompt } from "../hooks/useAIChat";
+import { buildDefaultPrompt } from "../hooks/use-ai-chat";
 import { AnnotationType } from "../types";
 import {
   exportAnnotations,

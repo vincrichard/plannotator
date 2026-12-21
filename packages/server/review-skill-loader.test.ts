@@ -32,7 +32,7 @@ import {
   stripFrontmatter,
 } from "./review-skill-loader";
 
-// Launch-time resolution used by review.ts / serverReview.ts. Tested directly so
+// Launch-time resolution used by review.ts / server-review.ts. Tested directly so
 // both runtimes' resolution stays pinned without standing up a full review server.
 const resolveLaunchProfile = resolveRequestedReviewProfile;
 

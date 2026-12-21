@@ -13,10 +13,10 @@ import { createRoot, type Root } from "react-dom/client";
 import type { UpdateDetails } from "./api";
 
 const hasDom = typeof document !== "undefined";
-// Updates.tsx draws What's new with ui's Viewer, which reads `window` at module-eval time.
+// updates.tsx draws What's new with ui's Viewer, which reads `window` at module-eval time.
 const { FailedDialog, UpdateButton, UpdateDialog } = (
-  hasDom ? await import("./components/Updates") : {}
-) as typeof import("./components/Updates");
+  hasDom ? await import("./components/updates") : {}
+) as typeof import("./components/updates");
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 

@@ -37,7 +37,7 @@ import {
 import {
   startPlanReviewServer,
   type PlanServerResult,
-} from "./server/serverPlan.ts";
+} from "./server/server-plan.ts";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const STALE_MESSAGE =

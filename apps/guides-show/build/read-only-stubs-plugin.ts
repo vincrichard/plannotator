@@ -10,11 +10,11 @@ import type { Plugin } from 'vite';
  * in this build — the app's own import graph is untouched.
  */
 const STUBS: Array<[target: string, stub: string]> = [
-  ['packages/review-editor/components/ToolbarHost.tsx', 'viewer/stubs/ToolbarHost.tsx'],
-  ['packages/ui/components/CommentPopover.tsx', 'viewer/stubs/CommentPopover.tsx'],
-  ['packages/ui/utils/generateIdentity.ts', 'viewer/stubs/generateIdentity.ts'],
-  ['packages/review-editor/components/InlineAnnotation.tsx', 'viewer/stubs/InlineAnnotation.tsx'],
-  ['packages/review-editor/components/FileCommentBanner.tsx', 'viewer/stubs/FileCommentBanner.tsx'],
+  ['packages/review-editor/components/toolbar-host.tsx', 'viewer/stubs/toolbar-host.tsx'],
+  ['packages/ui/components/comment-popover.tsx', 'viewer/stubs/comment-popover.tsx'],
+  ['packages/ui/utils/generate-identity.ts', 'viewer/stubs/generate-identity.ts'],
+  ['packages/review-editor/components/inline-annotation.tsx', 'viewer/stubs/inline-annotation.tsx'],
+  ['packages/review-editor/components/file-comment-banner.tsx', 'viewer/stubs/file-comment-banner.tsx'],
 ];
 
 export function readOnlyStubsPlugin(): Plugin {

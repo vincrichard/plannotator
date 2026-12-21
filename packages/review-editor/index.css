@@ -2220,7 +2220,7 @@ diffs-container {
 }
 
 /* Custom diff font overrides — user-level, must come last to win over element styles.
-   Variables are set on :root by App.tsx when the user picks a custom font/size. */
+   Variables are set on :root by app.tsx when the user picks a custom font/size. */
 .review-comment-markdown .inline-code,
 .review-comment-body .inline-code,
 .review-comment-markdown .inline-code-block,

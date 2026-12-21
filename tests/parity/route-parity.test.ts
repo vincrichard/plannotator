@@ -52,9 +52,9 @@ const bun = {
 };
 
 const pi = {
-  plan: join(ROOT, "apps/pi-extension/server/serverPlan.ts"),
-  review: join(ROOT, "apps/pi-extension/server/serverReview.ts"),
-  annotate: join(ROOT, "apps/pi-extension/server/serverAnnotate.ts"),
+  plan: join(ROOT, "apps/pi-extension/server/server-plan.ts"),
+  review: join(ROOT, "apps/pi-extension/server/server-review.ts"),
+  annotate: join(ROOT, "apps/pi-extension/server/server-annotate.ts"),
   editorAnnotations: join(ROOT, "apps/pi-extension/server/annotations.ts"),
 };
 

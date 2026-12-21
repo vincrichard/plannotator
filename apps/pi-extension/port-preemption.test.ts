@@ -138,7 +138,11 @@ describe("self-preemption call sites", () => {
 // stopped session's connections die immediately instead of at the browser's
 // whim (parity with Bun's server.stop(), which closes idle connections).
 describe("pi server stop() drains connections", () => {
-  const serverFiles = ["serverAnnotate.ts", "serverPlan.ts", "serverReview.ts"];
+  const serverFiles = [
+    "server-annotate.ts",
+    "server-plan.ts",
+    "server-review.ts",
+  ];
 
   for (const file of serverFiles) {
     test(`${file} calls closeAllConnections after close`, () => {

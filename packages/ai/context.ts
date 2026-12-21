@@ -209,7 +209,7 @@ function buildPlanReviewPrompt(
  * review server's shared agent-review prompt machine describes the *current*
  * view (a git command to run, or the diff inline for modes git can't reproduce)
  * and the client latches it on. See packages/server/review.ts
- * `buildCurrentAiReviewContext` and packages/ui/utils/aiPrompt.ts.
+ * `buildCurrentAiReviewContext` and packages/ui/utils/ai-prompt.ts.
  */
 function buildCodeReviewPrompt(): string {
   return [

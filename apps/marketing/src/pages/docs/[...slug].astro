@@ -1,8 +1,8 @@
 ---
 import { getCollection, render } from 'astro:content';
-import Docs from '../../layouts/Docs.astro';
-import ShortcutReference from '../../components/ShortcutReference.astro';
-import { shortcutReferenceHeadings } from '../../lib/shortcutReference';
+import Docs from '../../layouts/docs.astro';
+import ShortcutReference from '../../components/shortcut-reference.astro';
+import { shortcutReferenceHeadings } from '../../lib/shortcut-reference';
 
 export async function getStaticPaths() {
   const docs = await getCollection('docs');

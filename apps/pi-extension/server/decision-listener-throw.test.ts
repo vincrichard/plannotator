@@ -16,9 +16,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { startAnnotateServer } from "./serverAnnotate.ts";
-import { startPlanReviewServer } from "./serverPlan.ts";
-import { startReviewServer } from "./serverReview.ts";
+import { startAnnotateServer } from "./server-annotate.ts";
+import { startPlanReviewServer } from "./server-plan.ts";
+import { startReviewServer } from "./server-review.ts";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const STALE_MESSAGE =

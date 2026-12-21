@@ -45,8 +45,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 const hasDom = typeof document !== "undefined";
 const { InboxApp } = (
-  hasDom ? await import("./App") : {}
-) as typeof import("./App");
+  hasDom ? await import("./app") : {}
+) as typeof import("./app");
 
 const SERVER_SCRIPT = resolve(
   import.meta.dir,

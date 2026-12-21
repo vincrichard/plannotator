@@ -136,7 +136,7 @@ describe("favicon surfaces", () => {
 
     expect(
       normalizeSource(
-        (await readRepoFile("apps/marketing/src/layouts/Base.astro")).toString()
+        (await readRepoFile("apps/marketing/src/layouts/base.astro")).toString()
       )
     ).toContain(normalizeSource(MARKETING_FAVICON_LINK));
   });

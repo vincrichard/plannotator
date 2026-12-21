@@ -3,9 +3,9 @@
  * (packages/server/request-host.scenarios.ts), so the mirror cannot drift.
  */
 import { defineRequestHostScenarios } from "../../../packages/server/request-host.scenarios.ts";
-import { startAnnotateServer } from "./serverAnnotate.ts";
-import { startPlanReviewServer } from "./serverPlan.ts";
-import { startReviewServer } from "./serverReview.ts";
+import { startAnnotateServer } from "./server-annotate.ts";
+import { startPlanReviewServer } from "./server-plan.ts";
+import { startReviewServer } from "./server-review.ts";
 
 const PATCH =
   "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n";

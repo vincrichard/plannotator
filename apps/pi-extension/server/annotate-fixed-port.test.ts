@@ -6,7 +6,7 @@ import {
   occupyConsecutivePorts,
 } from "../../../tests/helpers/ports.ts";
 import { startServerWithSelfPreemption } from "../plannotator-browser.ts";
-import { startAnnotateServer } from "./serverAnnotate.ts";
+import { startAnnotateServer } from "./server-annotate.ts";
 
 // A local Pi with PLANNOTATOR_PORT set binds every review on ONE port, and an
 // annotate session also attaches the agent terminal's WebSocket server to its

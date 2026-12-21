@@ -2,7 +2,7 @@ import {
   StickyHeaderLane,
   type StickyHeaderLaneProps,
   type StickyHeaderLaneVisibility,
-} from "@plannotator/ui/components/StickyHeaderLane";
+} from "@plannotator/ui/components/sticky-header-lane";
 
 /** Compile-only proof that the published subpath exposes both host seams. */
 export function PublishedStickyHeaderLaneConsumer(

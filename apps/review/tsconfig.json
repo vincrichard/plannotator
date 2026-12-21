@@ -15,7 +15,7 @@
     "paths": {
       "@/*": ["./*"],
       "@plannotator/ui/*": ["../../packages/ui/*"],
-      "@plannotator/review-editor": ["../../packages/review-editor/App.tsx"],
+      "@plannotator/review-editor": ["../../packages/review-editor/app.tsx"],
       "@plannotator/review-editor/*": ["../../packages/review-editor/*"]
     },
     "allowImportingTsExtensions": true,

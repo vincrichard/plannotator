@@ -4,7 +4,7 @@
  * `mermaid.initialize` ran) and fills the slot in `./mermaid`.
  *
  * Plannotator does NOT import this module any more. Through @plannotator/ui
- * 0.39.0 `packages/editor/App.tsx` imported it by policy so Mermaid stayed in
+ * 0.39.0 `packages/editor/app.tsx` imported it by policy so Mermaid stayed in
  * the plan editor's entry chunk; with Mermaid 12 (ELK layout by default) the
  * runtime is about 1.8 MB larger and the plan editor loads it on the first
  * diagram instead, through the lazy path in `./mermaid`. The module is kept

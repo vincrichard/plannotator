@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "type": "module",
   "exports": {
-    ".": "./App.tsx",
+    ".": "./app.tsx",
     "./styles": "./index.css",
     "./shortcuts": "./shortcuts.ts"
   },

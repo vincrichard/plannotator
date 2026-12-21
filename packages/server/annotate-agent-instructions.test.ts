@@ -16,7 +16,7 @@ import { join } from "node:path";
 import {
   buildAnnotateAgentInstructions,
   type AnnotateInstructionsSurface,
-} from "../ui/utils/annotateAgentInstructions";
+} from "../ui/utils/annotate-agent-instructions";
 import { startAnnotateServer } from "./annotate";
 
 const SHELL = "<html><body>Plannotator</body></html>";

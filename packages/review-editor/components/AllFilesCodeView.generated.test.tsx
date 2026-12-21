@@ -26,18 +26,18 @@ import type { DiffFile } from '../types';
 let codeViewMounts = 0;
 let lastCodeViewProps: Record<string, unknown> | null = null;
 
-// Same capture/restore idiom as AllFilesCodeView.lifecycle.test.tsx — the
+// Same capture/restore idiom as all-files-code-view.lifecycle.test.tsx — the
 // SPREAD is load-bearing (mock.module rewrites the live module record).
 const realPierreDiffs = { ...(await import('@pierre/diffs')) };
 const realPierreDiffsReact = { ...(await import('@pierre/diffs/react')) };
-const realResolveSyntaxTheme = (await import('@plannotator/ui/utils/syntaxTheme')).resolveSyntaxTheme;
+const realResolveSyntaxTheme = (await import('@plannotator/ui/utils/syntax-theme')).resolveSyntaxTheme;
 
-mock.module('../workerPool', () => ({
+mock.module('../worker-pool', () => ({
   useIsWorkerPoolReadyOrDisabled: () => true,
   useWorkerPoolThemeSync: () => {},
 }));
 
-mock.module('../hooks/usePierreTheme', () => ({
+mock.module('../hooks/use-pierre-theme', () => ({
   buildLineBgOverrides: () => '',
   resolveSyntaxTheme: realResolveSyntaxTheme,
   usePierreTheme: () => ({ type: 'light', css: '' }),
@@ -102,7 +102,7 @@ mock.module('@pierre/diffs/react', () => ({
   },
 }));
 
-mock.module('./ToolbarHost', () => ({
+mock.module('./toolbar-host', () => ({
   ToolbarHost: React.forwardRef(function MockToolbarHost(_props, ref) {
     useImperativeHandle(ref, () => ({
       handleLineSelectionEnd: () => {},
@@ -114,7 +114,7 @@ mock.module('./ToolbarHost', () => ({
   }),
 }));
 
-const { AllFilesCodeView } = await import('./AllFilesCodeView');
+const { AllFilesCodeView } = await import('./all-files-code-view');
 
 const hasDom = typeof document !== 'undefined';
 let root: Root | null = null;

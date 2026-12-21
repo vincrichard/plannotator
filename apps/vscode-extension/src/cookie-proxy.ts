@@ -203,7 +203,7 @@ export const PANEL_SEED_VERSION = "1";
  *
  * Plannotator's ThemeProvider persists the mode it resolved on its FIRST mount,
  * default included (`writeThemePairCookies` in packages/ui/config/settings.ts,
- * driven by the mirror effect in ThemeProvider.tsx and by the store's
+ * driven by the mirror effect in theme-provider.tsx and by the store's
  * cookie backfill in configStore.ensureLoaded). So any panel that ever loaded
  * has a mode cookie, and for a user who never chose one it is `dark` — the
  * app's default, which has never been anything else.

@@ -24,7 +24,7 @@
  *
  * Deliberately dependency-free: no fetch, no DOM, no framework. Bun and Pi
  * servers each wire this to their own SSE transport; the editor never talks
- * to it directly (see packages/editor/annotateClientLease.ts for the client
+ * to it directly (see packages/editor/annotate-client-lease.ts for the client
  * side of the wire protocol).
  */
 

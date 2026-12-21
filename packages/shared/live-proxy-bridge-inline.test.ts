@@ -52,7 +52,7 @@ describe("live proxy bridge delivery", () => {
     "packages/server/annotate.ts",
     "apps/hook/server/index.ts",
     "apps/pi-extension/plannotator-browser.ts",
-    "apps/pi-extension/server/serverAnnotate.ts",
+    "apps/pi-extension/server/server-annotate.ts",
   ])(
     "%s never references the srcdoc URL seam or the generated asset",
     (path) => {

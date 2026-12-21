@@ -1,4 +1,4 @@
-import { Toolbar } from "../components/ImageAnnotator/Toolbar";
+import { Toolbar } from "../components/ImageAnnotator/toolbar";
 import type { AnnotatorState } from "../components/ImageAnnotator/types";
 
 /** Legacy state literal retained as a compile-time published-contract check. */

@@ -76,7 +76,7 @@ function quoteJjString(value: string): string {
   return JSON.stringify(value);
 }
 
-// LOCKSTEP: packages/review-editor/App.tsx's activeWorktreePath memo
+// LOCKSTEP: packages/review-editor/app.tsx's activeWorktreePath memo
 // hand-parses worktree: diffTypes with a COPY of this list. Adding a
 // subtype here without updating that copy makes the client derive a
 // different worktreePath than the server stamped on guide/tour jobs,

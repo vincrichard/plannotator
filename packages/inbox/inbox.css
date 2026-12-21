@@ -672,7 +672,7 @@ dialog.ib-dlg::backdrop {
   border-right: 1px solid var(--ib-line);
 }
 /* Beside a thread, off phones, the column has the sidebar's resize edge
-   (shell/ListColumnEdge.tsx sets its width): never narrower than 380px, and
+   (shell/list-column-edge.tsx sets its width): never narrower than 380px, and
    never so wide that the thread pane gets less than 480px. min-width wins
    when the window has room for neither. */
 .ib-listcol.ib-resizable {
@@ -3566,7 +3566,7 @@ button.ib-drow:hover {
 .ib-view.ib-nopanel .ib-apanel {
   display: none;
 }
-/* A pane too narrow for the panel beside the file (under FOLD_PANEL_BELOW, AttachmentPane.tsx: a file beside the
+/* A pane too narrow for the panel beside the file (under FOLD_PANEL_BELOW, attachment-pane.tsx: a file beside the
    thread at about 920 to 1220 px): the panel folds into the header's Comments button and opens over the file's
    right edge, at its docked width, as a phone's opens over the foot. The phone's own rules are in its query below. */
 .ib-view.ib-fold .ib-vbody {
@@ -3870,7 +3870,7 @@ pre code.pn-code[data-keep-layout] {
 .ib-gstrip .ib-sp {
   flex: 1;
 }
-/* A guide narrower than GUIDE_FOLD_PANEL_BELOW (GuidePane.tsx): the panel folds into the header's Comments button and
+/* A guide narrower than GUIDE_FOLD_PANEL_BELOW (guide-pane.tsx): the panel folds into the header's Comments button and
    opens over the guide's right edge, as the file pane's does (it was hidden at 900 px and below, with no way to it). */
 .ib-viewer.ib-fold .ib-gsplit {
   grid-template-columns: minmax(0, 1fr);
@@ -5877,7 +5877,7 @@ pre code.pn-code[data-keep-layout] {
    thread covers the list when the two do not fit at their narrowest (380 +
    480 px), and a file covers its thread (full screen) when the two do not
    (440 + 480 px). The desktop chrome stays: the docked sidebar, the headers,
-   the close buttons. App.tsx sets `data-stack` (`thread`, `file`) on
+   the close buttons. app.tsx sets `data-stack` (`thread`, `file`) on
    .pn-inbox; a wide window never gets it, so it is drawn as before. */
 .pn-inbox[data-stack~="thread"] .ib-main {
   position: relative;
@@ -5934,7 +5934,7 @@ pre code.pn-code[data-keep-layout] {
    the list), then a file (Back to the thread). The query is PHONE_QUERY in
    packages/inbox/phone.ts (a phone in portrait, or a short touch screen,
    a phone in landscape): keep the two equal. The window under it is the
-   desktop layout, untouched. App.tsx sets `data-view` on .pn-inbox to the
+   desktop layout, untouched. app.tsx sets `data-view` on .pn-inbox to the
    screen on top; phone.ts keeps `--ib-vvh` at the height the keyboard
    leaves. Every edge clears the safe areas (index.html has
    viewport-fit=cover), touch targets are at least 44 px, and inputs are
@@ -6897,7 +6897,7 @@ pre code.pn-code[data-keep-layout] {
 /* ── Phone polish (follow-ups to the phone layout) ── */
 @media (max-width: 767px),
   (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
-  /* The toast: Undo beside its words, above the thread's foot whatever the foot's height (Toast.tsx measures
+  /* The toast: Undo beside its words, above the thread's foot whatever the foot's height (toast.tsx measures
      it). A short note (Read, Archived) is one line; anything else, an error, wraps. */
   .ib-toast.ib-toast-phone {
     min-height: 44px;
@@ -7006,9 +7006,9 @@ pre code.pn-code[data-keep-layout] {
 }
 
 /* The agents on this computer (the approved "inbox-agent-awareness" design):
-   the one-time agent-note dialog (components/AgentNoteDialog.tsx, the approved
+   the one-time agent-note dialog (components/agent-note-dialog.tsx, the approved
    "inbox-agent-note-dialog" design, Checklist with the band at the top) and
-   Settings → Agents (components/AgentsSettings.tsx). */
+   Settings → Agents (components/agents-settings.tsx). */
 .ib-mk svg.ib-glyph {
   stroke: var(--muted-foreground);
   fill: none;
@@ -7662,7 +7662,7 @@ label.ib-anote-r:hover {
   unicode-bidi: plaintext;
 }
 
-/* A file name (components/FileName.tsx): its start gives way with "…", its end (the date, the version, the
+/* A file name (components/file-name.tsx): its start gives way with "…", its end (the date, the version, the
    extension) keeps its width. `.ib-fname-wrap` draws the whole name, broken where it must. */
 .ib-fname {
   display: flex;
@@ -7680,7 +7680,7 @@ label.ib-anote-r:hover {
   flex: none;
   white-space: pre;
 }
-/* What a screen reader hears for a name cut in two: the whole name, visually hidden (FileName.tsx). */
+/* What a screen reader hears for a name cut in two: the whole name, visually hidden (file-name.tsx). */
 .ib-fname[data-name] {
   position: relative;
 }
@@ -7824,7 +7824,7 @@ details.ib-wn-skipped[open] > summary {
   .ib-askline .ib-grow {
     flex: 1 1 calc(100% - 30px);
   }
-  /* "↓ N new" is laid over the middle of the foot's row (Thread.tsx): never over a sender's row, and the foot keeps its height. */
+  /* "↓ N new" is laid over the middle of the foot's row (thread.tsx): never over a sender's row, and the foot keeps its height. */
   .ib-pfoot .ib-acts:has(> .ib-npill-wrap) {
     position: relative;
   }

@@ -48,7 +48,7 @@ describe("review entry assets", () => {
   );
 
   test("the plan surface extends its active canvas behind mobile browser controls", () => {
-    const editor = "packages/editor/App.tsx";
+    const editor = "packages/editor/app.tsx";
     const theme = "packages/ui/theme.css";
 
     expectCode(
@@ -84,23 +84,23 @@ describe("review entry assets", () => {
     // runs (JavaScript regex engine, no WASM, no network). A CDN-loaded
     // highlighter or a runtime wasm fetch would break the single-file builds.
     expectCode(
-      "packages/ui/components/blocks/CodeBlock.tsx",
-      "from '../../utils/codeHighlight'"
+      "packages/ui/components/blocks/code-block.tsx",
+      "from '../../utils/code-highlight'"
     );
 
-    const highlighter = "packages/ui/utils/codeHighlight.ts";
+    const highlighter = "packages/ui/utils/code-highlight.ts";
     expectCode(highlighter, "import('@pierre/diffs')");
     expectCode(highlighter, "preferredHighlighter: 'shiki-js'");
     expect(read(highlighter)).not.toMatch(/https?:\/\//);
   });
 
   // @plannotator/ui loads KaTeX and the username dictionary through slots
-  // (utils/math.ts, utils/generateIdentity.ts) so hosts that bundle by route
+  // (utils/math.ts, utils/generate-identity.ts) so hosts that bundle by route
   // can leave them out of a document read. Plannotator's parity rests on two
   // side-effect imports per app entry: without them, plans with math would
   // paint TeX for a frame in every runtime and identities would come from the
   // 16-word fallback pool, with no error anywhere. Both apps must carry both.
-  test.each(["packages/editor/App.tsx", "packages/review-editor/App.tsx"])(
+  test.each(["packages/editor/app.tsx", "packages/review-editor/app.tsx"])(
     "%s registers the eager math renderer and identity dictionary",
     (path) => {
       expectCode(path, "import '@plannotator/ui/utils/math-eager';");
@@ -116,8 +116,8 @@ describe("review entry assets", () => {
   // entry chunk with no error anywhere; the review editor never renders a
   // Mermaid block at all.
   test("neither app registers the eager Mermaid runtime", () => {
-    expect(read("packages/editor/App.tsx")).not.toContain("mermaid-eager");
-    expect(read("packages/review-editor/App.tsx")).not.toContain(
+    expect(read("packages/editor/app.tsx")).not.toContain("mermaid-eager");
+    expect(read("packages/review-editor/app.tsx")).not.toContain(
       "mermaid-eager"
     );
   });
@@ -130,7 +130,7 @@ describe("review entry assets", () => {
   // The built-bundle markers below are the proof; this names the culprit.
   test("the review app imports no diagram engine, not even lazily", () => {
     const diagramModule =
-      /(?:from\s+|import\s*\(?\s*)['"](?:[^'"]*(?:components\/(?:MermaidBlock|GraphvizBlock|DiagramBlock|Viewer)|components\/diagram\/[^'"]*|utils\/(?:mermaid|graphviz|diagram-render)[^'"\/]*)|mermaid|@viz-js\/viz)['"]/;
+      /(?:from\s+|import\s*\(?\s*)['"](?:[^'"]*(?:components\/(?:mermaid-block|graphviz-block|diagram-block|viewer)|components\/diagram\/[^'"]*|utils\/(?:mermaid|graphviz|diagram-render)[^'"\/]*)|mermaid|@viz-js\/viz)['"]/;
     const walk = (dir: string): string[] =>
       readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap(
         (entry) =>
@@ -158,10 +158,10 @@ describe("review entry assets", () => {
   test("renderer runtimes are not statically imported by the components", () => {
     const staticImport = (spec: string) =>
       new RegExp(`^import\\s+(?!type\\b)[^;]*from\\s+['"]${spec}['"]`, "m");
-    expect(read("packages/ui/components/blocks/MathBlock.tsx")).not.toMatch(
+    expect(read("packages/ui/components/blocks/math-block.tsx")).not.toMatch(
       staticImport("katex")
     );
-    expect(read("packages/ui/components/InlineMarkdown.tsx")).not.toMatch(
+    expect(read("packages/ui/components/inline-markdown.tsx")).not.toMatch(
       staticImport("katex")
     );
     expect(read("packages/ui/utils/math.ts")).not.toMatch(
@@ -189,17 +189,17 @@ describe("review entry assets", () => {
     expect(read("packages/ui/utils/mermaid-math-slot.ts")).not.toMatch(
       /[^`'"]import\(['"]katex['"]\)/
     );
-    expect(read("packages/ui/components/MermaidBlock.tsx")).not.toMatch(
+    expect(read("packages/ui/components/mermaid-block.tsx")).not.toMatch(
       staticImport("mermaid")
     );
     expect(read("packages/ui/utils/mermaid.ts")).not.toMatch(
       staticImport("mermaid")
     );
     expectCode("packages/ui/utils/mermaid.ts", "import('mermaid')");
-    expect(read("packages/ui/components/GraphvizBlock.tsx")).not.toMatch(
+    expect(read("packages/ui/components/graphviz-block.tsx")).not.toMatch(
       staticImport("@viz-js/viz")
     );
-    expect(read("packages/ui/components/DiagramBlock.tsx")).not.toMatch(
+    expect(read("packages/ui/components/diagram-block.tsx")).not.toMatch(
       staticImport("@viz-js/viz")
     );
     expect(read("packages/ui/utils/diagram-render.ts")).not.toMatch(
@@ -209,14 +209,14 @@ describe("review entry assets", () => {
       staticImport("@viz-js/viz")
     );
     expectCode("packages/ui/utils/graphviz.ts", "import('@viz-js/viz')");
-    expect(read("packages/ui/utils/generateIdentity.ts")).not.toMatch(
+    expect(read("packages/ui/utils/generate-identity.ts")).not.toMatch(
       staticImport("unique-username-generator")
     );
   });
 
   // The Inbox window's guided review (PLAN step 5) reaches the guide chain and
   // review-editor's diff renderer through GuidePane's one dynamic import of
-  // `#guide-reader` (packages/inbox/guide/GuideReader.tsx). The single-file
+  // `#guide-reader` (packages/inbox/guide/guide-reader.tsx). The single-file
   // build inlines that chunk, so what this keeps waiting for Open is the
   // mount (the diff render, the highlighter), not the bytes. A static import
   // elsewhere would make the window depend on the reader directly, and that
@@ -261,25 +261,25 @@ describe("review entry assets", () => {
               : []
       );
     const readers = [
-      "packages/inbox/guide/GuideReader.tsx",
-      "packages/inbox/guide/SurfaceGuideReader.tsx",
+      "packages/inbox/guide/guide-reader.tsx",
+      "packages/inbox/guide/surface-guide-reader.tsx",
     ];
     const eager = walk("packages/inbox").filter(
       (path) => !readers.includes(path) && heavy.test(read(path))
     );
     expect(eager).toEqual([]);
     expectCode(
-      "packages/inbox/components/GuidePane.tsx",
+      "packages/inbox/components/guide-pane.tsx",
       "lazy(() => import('#guide-reader'))"
     );
     // The surface's reader (one section per screen) and its diagram engine wait the same way.
     expectCode(
-      "packages/inbox/surface/SurfaceGuide.tsx",
+      "packages/inbox/surface/surface-guide.tsx",
       "lazy(() => import('#surface-guide-reader'))"
     );
     expectCode(
-      "packages/inbox/surface/SurfaceDocument.tsx",
-      "lazy(() => import('./SurfaceDiagram'))"
+      "packages/inbox/surface/surface-document.tsx",
+      "lazy(() => import('./surface-diagram'))"
     );
   });
 
@@ -290,7 +290,7 @@ describe("review entry assets", () => {
   // import of the palette module would put it back on the first paint.
   test("the Inbox window mounts the search palette only through its dynamic import", () => {
     const palette =
-      /^import\s+(?!type\b)[^;]*from\s+['"](?:#search-palette|[^'"]*search\/SearchPalette(?:\.tsx)?)['"]/m;
+      /^import\s+(?!type\b)[^;]*from\s+['"](?:#search-palette|[^'"]*search\/search-palette(?:\.tsx)?)['"]/m;
     const walk = (dir: string): string[] =>
       readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap(
         (entry) =>
@@ -307,12 +307,12 @@ describe("review entry assets", () => {
     );
     expect(eager).toEqual([]);
     expectCode(
-      "packages/inbox/components/SearchHost.tsx",
+      "packages/inbox/components/search-host.tsx",
       "lazy(() => import('#search-palette'))"
     );
     expectCode(
       "packages/inbox/package.json",
-      '"#search-palette": "./search/SearchPalette.tsx"'
+      '"#search-palette": "./search/search-palette.tsx"'
     );
   });
 
@@ -473,7 +473,7 @@ describe("marketing embeds", () => {
   });
 
   test("the in-app help dialog uses YouTube privacy-enhanced embeds", () => {
-    const toolstrip = read("packages/ui/components/AnnotationToolstrip.tsx");
+    const toolstrip = read("packages/ui/components/annotation-toolstrip.tsx");
     expect(toolstrip).not.toContain("www.youtube.com/embed/");
     expect(toolstrip).toContain("www.youtube-nocookie.com/embed/");
   });

@@ -12,7 +12,7 @@ import {
 import * as bunGuideStore from "@plannotator/shared/guide-store";
 
 import * as piGuideStore from "../../apps/pi-extension/generated/guide-store";
-import { startReviewServer as startPi } from "../../apps/pi-extension/server/serverReview";
+import { startReviewServer as startPi } from "../../apps/pi-extension/server/server-review";
 import { startReviewServer as startBun } from "./review";
 
 const patch =

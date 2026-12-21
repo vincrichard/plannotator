@@ -81,7 +81,7 @@ const args = parseArgs(process.argv.slice(2));
 const repoRoot = path.resolve(new URL("../../..", import.meta.url).pathname);
 const themeRegistryPath = path.join(
   repoRoot,
-  "packages/ui/utils/themeRegistry.ts"
+  "packages/ui/utils/theme-registry.ts"
 );
 const themeRegistry = readThemeRegistry(themeRegistryPath);
 const url = args.url ?? DEFAULT_URL;

@@ -5,7 +5,7 @@
  * of the newest message the window actually showed, and the look stops there.
  * Through the server's real doors: a running Inbox on loopback, the MCP SDK
  * client for the agent, real `fetch` for the window. The window's side is
- * proved in packages/inbox/seenOnSight.test.tsx and
+ * proved in packages/inbox/seen-on-sight.test.tsx and
  * tests/e2e/inbox-seen-on-sight.spec.ts.
  */
 import { afterEach, expect, test } from "bun:test";

@@ -5,13 +5,13 @@
  * Format: {adjective}-{noun}-tater
  * Examples: "swift-falcon-tater", "gentle-crystal-tater"
  *
- * Resolution is delegated to ConfigStore (packages/ui/config/configStore.ts)
+ * Resolution is delegated to ConfigStore (packages/ui/config/config-store.ts)
  * which handles: server config file > cookie > generated tater name.
  * This module provides the identity-specific API surface.
  */
 
 import { configStore } from "../config";
-import { generateIdentity } from "./generateIdentity";
+import { generateIdentity } from "./generate-identity";
 
 /**
  * Host-overridable identity provider.

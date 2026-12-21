@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
 
 import { useImageAnnotatorShortcuts } from "../../shortcuts";
-import { Canvas } from "./Canvas";
+import { Canvas } from "./canvas";
 import {
   DEFAULT_STROKE_HISTORY_STATE,
   clearStrokeHistory,
@@ -9,8 +9,8 @@ import {
   redoStroke,
   undoStroke,
   type StrokeHistoryState,
-} from "./strokeHistory";
-import { Toolbar } from "./Toolbar";
+} from "./stroke-history";
+import { Toolbar } from "./toolbar";
 import type { Point } from "./types";
 import { renderStroke } from "./utils";
 

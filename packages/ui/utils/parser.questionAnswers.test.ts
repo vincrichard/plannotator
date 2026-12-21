@@ -21,7 +21,7 @@ import {
   exportLinkedDocAnnotations,
   parseMarkdownToBlocks,
 } from "./parser";
-import { questionAnswerToAnnotation } from "./questionAnswers";
+import { questionAnswerToAnnotation } from "./question-answers";
 
 const DOC = `# Offline sync
 

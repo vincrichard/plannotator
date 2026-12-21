@@ -571,7 +571,7 @@ export type {
 export type {
   SelectionAction,
   SelectionActionContext,
-} from "./utils/selectionActions";
+} from "./utils/selection-actions";
 
 export type {
   MentionPerson,

@@ -2,11 +2,11 @@ import {
   DiffFileTree,
   type DiffFileTreeFile,
   type DiffFileTreeProps,
-} from "@plannotator/ui/components/DiffFileTree";
+} from "@plannotator/ui/components/diff-file-tree";
 import {
   buildDiffFileTree,
   type DiffFileTreeNode,
-} from "@plannotator/ui/utils/diffFileTree";
+} from "@plannotator/ui/utils/diff-file-tree";
 import { useState } from "react";
 
 /** Compile-only proof that a host can embed the read-only tree from the

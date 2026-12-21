@@ -13,7 +13,7 @@
  * The types below are structurally identical to `HtmlElementAnchor`,
  * `HtmlAnnotationTarget` and `HtmlElementContext` in `@plannotator/ui/types`,
  * and the caps here ARE the caps enforced at `@plannotator/ui`'s own parent
- * trust boundary (`components/html-viewer/useHtmlAnnotation.ts`), which
+ * trust boundary (`components/html-viewer/use-html-annotation.ts`), which
  * imports and re-exports these validators rather than keeping its own copy —
  * one definition, never mirrored — so nothing persisted here is ever refused
  * on read.

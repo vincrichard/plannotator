@@ -1,6 +1,6 @@
 ---
-import Base from '../../layouts/Base.astro';
-import Nav from '../../components/Nav.astro';
+import Base from '../../layouts/base.astro';
+import Nav from '../../components/nav.astro';
 
 const waitlistUrl =
   import.meta.env.PUBLIC_WAITLIST_URL ||
@@ -27,7 +27,7 @@ const teamSizes = [
 >
   <Fragment slot="head">
     <!-- Page-scoped theme tokens. The page is now system-responsive: it
-         follows whatever theme the global Nav toggle has applied (Base.astro
+         follows whatever theme the global Nav toggle has applied (base.astro
          adds `.light` on <html> for light/system+light, otherwise dark).
          Light mode keeps the cleaner palette we previously force-pinned.
          Dark mode gets a near-neutral, very-dark-gray palette specific to
@@ -65,7 +65,7 @@ const teamSizes = [
         color-scheme: dark;
       }
 
-      /* Light mode (applied when Base.astro / Nav toggle sets `.light`). */
+      /* Light mode (applied when base.astro / Nav toggle sets `.light`). */
       :global(html.light) .ws-page-scope {
         --background: oklch(0.97 0.005 260);
         --foreground: oklch(0.18 0.02 260);
@@ -579,7 +579,7 @@ const teamSizes = [
     /* All tokens (--background, --foreground, --primary, --card, --border,
        --muted, --muted-foreground, --secondary, --destructive, --radius,
        --font-mono) come from packages/ui/theme.css and the marketing site
-       loads Instrument Sans / Inter / JetBrains Mono in Base.astro. */
+       loads Instrument Sans / Inter / JetBrains Mono in base.astro. */
 
     /* ── Two independent column flow ──
        Each column flows on its own — left column has hero on top with

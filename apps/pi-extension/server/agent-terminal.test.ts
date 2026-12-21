@@ -6,7 +6,7 @@ import {
   createNodeAgentTerminalBridge,
   normalizeSpawnOptions,
 } from "./agent-terminal.ts";
-import { startAnnotateServer } from "./serverAnnotate.ts";
+import { startAnnotateServer } from "./server-annotate.ts";
 
 describe("pi annotate agent terminal capability", () => {
   test("normalizes spawn options from the server-owned agent launch plan", () => {

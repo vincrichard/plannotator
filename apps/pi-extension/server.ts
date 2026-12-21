@@ -16,15 +16,15 @@ export type { VcsSelection } from "./server/vcs.ts";
 export {
   type AnnotateServerResult,
   startAnnotateServer,
-} from "./server/serverAnnotate.ts";
+} from "./server/server-annotate.ts";
 export {
   type PlanServerResult,
   startPlanReviewServer,
-} from "./server/serverPlan.ts";
+} from "./server/server-plan.ts";
 export {
   type ReviewServerResult,
   startReviewServer,
-} from "./server/serverReview.ts";
+} from "./server/server-review.ts";
 export {
   canStageFiles,
   detectManagedVcs,

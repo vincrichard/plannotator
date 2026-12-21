@@ -11,7 +11,7 @@ import {
   CursorIcon,
   OpenCodeIcon,
   PiIcon,
-} from "@plannotator/ui/components/icons/AgentIcons";
+} from "@plannotator/ui/components/icons/agent-icons";
 import type React from "react";
 
 const PATHS = {

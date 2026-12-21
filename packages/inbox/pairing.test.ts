@@ -1,6 +1,6 @@
 /**
  * Pair a phone's words and gate (pairing.ts), and Settings' addresses
- * (settingsRoute.ts). The gate is the owner's no-loop rule: a way switched
+ * (settings-route.ts). The gate is the owner's no-loop rule: a way switched
  * on shows the code, whatever the checks say.
  */
 import { describe, expect, test } from "bun:test";
@@ -15,7 +15,7 @@ import {
   troubleshooting,
   wifiCheckLines,
 } from "./pairing";
-import { parseSettingsHash, settingsHash } from "./settingsRoute";
+import { parseSettingsHash, settingsHash } from "./settings-route";
 
 const lan = (over: Partial<LanState> = {}): LanState => ({
   on: false,

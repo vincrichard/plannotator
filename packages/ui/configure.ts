@@ -1,36 +1,36 @@
 import {
   setAlertIconRenderer,
   type AlertIconRenderer,
-} from "./components/blocks/AlertBlock";
+} from "./components/blocks/alert-block";
 import {
   setImageSrcResolver,
   type ImageSrcResolver,
-} from "./components/ImageThumbnail";
+} from "./components/image-thumbnail";
 import {
   setDocPreviewFetcher,
   type DocPreviewFetcher,
   type DocPreviewResult,
-} from "./components/InlineMarkdown";
+} from "./components/inline-markdown";
 import { configStore } from "./config";
-import type { ServerSyncFn } from "./config/configStore";
-import { setAITransport, type AITransport } from "./hooks/useAIChat";
+import type { ServerSyncFn } from "./config/config-store";
+import { setAITransport, type AITransport } from "./hooks/use-ai-chat";
 import {
   setDraftTransport,
   type DraftTransport,
-} from "./hooks/useAnnotationDraft";
+} from "./hooks/use-annotation-draft";
 import {
   setExternalAnnotationTransport,
   type ExternalAnnotationTransport,
-} from "./hooks/useExternalAnnotations";
+} from "./hooks/use-external-annotations";
 import {
   setFileTreeBackend,
   type FileTreeBackend,
-} from "./hooks/useFileBrowser";
+} from "./hooks/use-file-browser";
 import type { ExternalAnnotationEvent, VaultNode } from "./types";
 import {
   setIdentityGenerator,
   type IdentityGenerator,
-} from "./utils/generateIdentity";
+} from "./utils/generate-identity";
 import { setIdentityProvider, type IdentityProvider } from "./utils/identity";
 import {
   setMathRendererLoader,
@@ -42,12 +42,12 @@ import {
   setSkillContentTransport,
   type SkillCatalogTransport,
   type SkillContentTransport,
-} from "./utils/skillCatalog";
+} from "./utils/skill-catalog";
 import { setStorageBackend, type StorageBackend } from "./utils/storage";
 import {
   setFenceThemeResolver,
   type FenceThemeResolver,
-} from "./utils/syntaxTheme";
+} from "./utils/syntax-theme";
 import {
   setUploadTransport,
   type UploadTransport,

@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#guide-reader": "./guide/GuideReader.tsx",
-    "#surface-guide-reader": "./guide/SurfaceGuideReader.tsx",
-    "#search-palette": "./search/SearchPalette.tsx"
+    "#guide-reader": "./guide/guide-reader.tsx",
+    "#surface-guide-reader": "./guide/surface-guide-reader.tsx",
+    "#search-palette": "./search/search-palette.tsx"
   },
   "exports": {
     ".": "./index.ts",

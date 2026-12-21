@@ -58,7 +58,7 @@ describe("vendored config write path", () => {
   });
 
   test("the side guard the annotate endpoint uses accepts exactly the core sides", () => {
-    // serverAnnotate.ts gates POST /api/config on this; it now delegates to
+    // server-annotate.ts gates POST /api/config on this; it now delegates to
     // the single definition vendored from @plannotator/core.
     expect(isAgentTerminalSide("left")).toBe(true);
     expect(isAgentTerminalSide("right")).toBe(true);

@@ -739,7 +739,7 @@ export async function listBranches(
 /**
  * Pick a safe base branch. Trusts the caller verbatim if they supplied one,
  * otherwise falls back to the detected default. Shared by Bun (`review.ts`)
- * and Pi (`serverReview.ts`) so both runtimes behave identically.
+ * and Pi (`server-review.ts`) so both runtimes behave identically.
  *
  * Why trust the caller: the UI picker only ever sends refs from the known
  * list, and external/programmatic callers may pass tags, SHAs, or refs under
@@ -3112,7 +3112,7 @@ export function isP4DiffType(diffType: string): boolean {
 
 /**
  * Extract per-file path + line-count stats from a raw unified diff patch.
- * Mirrors the client's packages/review-editor/utils/diffParser.ts chunk-split
+ * Mirrors the client's packages/review-editor/utils/diff-parser.ts chunk-split
  * and additions/deletions counting logic, but only needs path/additions/
  * deletions (no status/oldPath) — used server-side to give agent-job
  * providers (e.g. Guided Review) the authoritative changed-file set to plan

@@ -71,7 +71,7 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
         getServerUrl: () => "http://localhost:1234",
         getCwd: () => serverCwd,
         async buildCommand() {
-          // The shape serverReview.ts's marker-engine branch returns.
+          // The shape server-review.ts's marker-engine branch returns.
           const { command } = buildMarkerCommand(
             MARKER_ENGINES.opencode,
             "review this",

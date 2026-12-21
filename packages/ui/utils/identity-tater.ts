@@ -1,9 +1,9 @@
 /**
  * Eager identity registration: installs the full `unique-username-generator`
- * dictionary into the generator slot in `./generateIdentity` at module
+ * dictionary into the generator slot in `./generate-identity` at module
  * evaluation, before any settings read can mint a name.
  *
- * Every Plannotator entry (`packages/editor/App.tsx`, `packages/review-editor/App.tsx`)
+ * Every Plannotator entry (`packages/editor/app.tsx`, `packages/review-editor/app.tsx`)
  * imports this module for its side effect, which keeps Plannotator's tater
  * names byte-identical to before: same library, same config, same call. A host
  * that wants the full dictionary without its own identity provider imports it
@@ -23,7 +23,7 @@ import {
 import {
   setIdentityGenerator,
   type IdentityGenerator,
-} from "./generateIdentity";
+} from "./generate-identity";
 
 /** The dictionary generator Plannotator has always used. */
 export const generateTaterIdentity: IdentityGenerator = () => {

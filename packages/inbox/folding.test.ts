@@ -1,7 +1,7 @@
 /**
  * The pure rules a thread folds by (folding.ts): the boundary of "new since
  * you looked", the fold plan, and a folded line's first words. The pane's
- * drawing of them is proved in threadFolding.test.tsx.
+ * drawing of them is proved in thread-folding.test.tsx.
  */
 import { expect, test } from "bun:test";
 

@@ -1,31 +1,31 @@
 export * from "./core";
 export * from "./runtime";
 export { historyShortcuts, useHistoryShortcuts } from "./history.shortcuts";
-export { decisionControlShortcuts } from "./decisionControl.shortcuts";
+export { decisionControlShortcuts } from "./decision-control.shortcuts";
 
 // plan-review scopes
 export {
   annotationModeShortcuts,
   useAnnotationModeShortcuts,
-} from "./plan-review/annotationMode.shortcuts";
+} from "./plan-review/annotation-mode.shortcuts";
 export {
   annotationToolbarShortcuts,
   useAnnotationToolbarShortcuts,
-} from "./plan-review/annotationToolbar.shortcuts";
+} from "./plan-review/annotation-toolbar.shortcuts";
 export {
   annotationPanelShortcuts,
   useAnnotationPanelShortcuts,
-} from "./plan-review/annotationPanel.shortcuts";
-export { commentPopoverShortcuts } from "./plan-review/commentPopover.shortcuts";
+} from "./plan-review/annotation-panel.shortcuts";
+export { commentPopoverShortcuts } from "./plan-review/comment-popover.shortcuts";
 export {
   imageAnnotatorShortcuts,
   useImageAnnotatorShortcuts,
-} from "./plan-review/imageAnnotator.shortcuts";
-export { inputMethodShortcuts } from "./plan-review/inputMethod.shortcuts";
+} from "./plan-review/image-annotator.shortcuts";
+export { inputMethodShortcuts } from "./plan-review/input-method.shortcuts";
 export {
   htmlAnnotateShortcuts,
   useHtmlAnnotateShortcuts,
-} from "./plan-review/htmlAnnotate.shortcuts";
+} from "./plan-review/html-annotate.shortcuts";
 export {
   viewerShortcuts,
   useViewerShortcuts,
@@ -33,21 +33,21 @@ export {
 export {
   documentViewShortcuts,
   useDocumentViewShortcuts,
-} from "./plan-review/documentView.shortcuts";
+} from "./plan-review/document-view.shortcuts";
 export {
   describeVimSelectionAction,
   isVimSelectionActionId,
   vimSelectionShortcuts,
   useVimSelectionShortcuts,
-} from "./plan-review/vimSelection.shortcuts";
+} from "./plan-review/vim-selection.shortcuts";
 export type {
   VimSelectionActionId,
   VimSelectionHudContext,
-} from "./plan-review/vimSelection.shortcuts";
+} from "./plan-review/vim-selection.shortcuts";
 export {
   goalSetupShortcuts,
   useGoalSetupShortcuts,
-} from "./plan-review/goalSetup.shortcuts";
+} from "./plan-review/goal-setup.shortcuts";
 export {
   annotateSidebarShortcuts,
   useAnnotateSidebarShortcuts,
@@ -57,19 +57,19 @@ export {
 export {
   reviewAnnotationToolbarShortcuts,
   useReviewAnnotationToolbarShortcuts,
-} from "./code-review/annotationToolbar.shortcuts";
+} from "./code-review/annotation-toolbar.shortcuts";
 export {
   reviewFileTreeShortcuts,
   useReviewFileTreeShortcuts,
-} from "./code-review/fileTree.shortcuts";
+} from "./code-review/file-tree.shortcuts";
 export {
   reviewPrCommentsShortcuts,
   useReviewPrCommentsShortcuts,
-} from "./code-review/prComments.shortcuts";
+} from "./code-review/pr-comments.shortcuts";
 export {
   reviewAllFilesDiffShortcuts,
   useReviewAllFilesDiffShortcuts,
-} from "./code-review/allFilesDiff.shortcuts";
+} from "./code-review/all-files-diff.shortcuts";
 export {
   reviewAiShortcuts,
   useReviewAiShortcuts,
@@ -77,12 +77,12 @@ export {
 export {
   reviewSuggestionModalShortcuts,
   useReviewSuggestionModalShortcuts,
-} from "./code-review/suggestionModal.shortcuts";
+} from "./code-review/suggestion-modal.shortcuts";
 export {
   reviewTourDialogShortcuts,
   useReviewTourDialogShortcuts,
-} from "./code-review/tourDialog.shortcuts";
+} from "./code-review/tour-dialog.shortcuts";
 export {
   reviewMarkdownPreviewShortcuts,
   useReviewMarkdownPreviewShortcuts,
-} from "./code-review/markdownPreview.shortcuts";
+} from "./code-review/markdown-preview.shortcuts";

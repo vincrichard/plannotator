@@ -16,7 +16,7 @@ import { getWebMcpActivity, resetWebMcpActivity } from "./activity";
 import type {
   ModelContextLike,
   ModelContextToolDescriptor,
-} from "./modelContext";
+} from "./model-context";
 import {
   createToolRegistry,
   defineTool,

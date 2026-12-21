@@ -2,7 +2,7 @@ import {
   Viewer,
   type ViewerAnnotationHeaderConfig,
   type ViewerProps,
-} from "@plannotator/ui/components/Viewer";
+} from "@plannotator/ui/components/viewer";
 
 const annotationHeader: ViewerAnnotationHeaderConfig = {
   onInputMethodChange: () => {},

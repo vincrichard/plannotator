@@ -2,7 +2,7 @@ import {
   ThemeProvider,
   useTheme,
   type Mode as LegacyMode,
-} from "@plannotator/ui/components/ThemeProvider";
+} from "@plannotator/ui/components/theme-provider";
 import { THEME_MODES, type Mode } from "@plannotator/ui/theme-modes";
 import type { ReactNode } from "react";
 

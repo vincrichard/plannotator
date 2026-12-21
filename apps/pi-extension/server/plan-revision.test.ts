@@ -20,7 +20,7 @@ import { join } from "node:path";
 
 import { generateSlug, getPlanVersionPath } from "../generated/storage.ts";
 import { detectProjectName } from "./project.ts";
-import { startPlanReviewServer } from "./serverPlan.ts";
+import { startPlanReviewServer } from "./server-plan.ts";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const ENV_KEYS = [

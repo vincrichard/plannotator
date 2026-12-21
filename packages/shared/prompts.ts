@@ -148,7 +148,7 @@ export function getReviewApprovedPrompt(
 
 /**
  * The exact placeholder every pre-PR5 review client sent on approve
- * (`packages/review-editor/App.tsx` `handleApprove`, removed in the same
+ * (`packages/review-editor/app.tsx` `handleApprove`, removed in the same
  * change that taught consumers to print approve-time feedback). Compatibility
  * guard: a NEW consumer reading a decision produced by an OLD built client
  * (stale bundled HTML against a newer binary) must not frame this filler as

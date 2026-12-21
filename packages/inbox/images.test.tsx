@@ -9,7 +9,7 @@ import { afterEach, expect, test } from "bun:test";
 import {
   resetImageSrcResolver,
   setImageSrcResolver,
-} from "@plannotator/ui/components/ImageThumbnail";
+} from "@plannotator/ui/components/image-thumbnail";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -19,8 +19,8 @@ import { inboxImageSrcResolver, inboxMessageImageBase } from "./images";
 const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
 const Viewer = (
-  hasDom ? (await import("@plannotator/ui/components/Viewer")).Viewer : null
-) as (typeof import("@plannotator/ui/components/Viewer"))["Viewer"];
+  hasDom ? (await import("@plannotator/ui/components/viewer")).Viewer : null
+) as (typeof import("@plannotator/ui/components/viewer"))["Viewer"];
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;

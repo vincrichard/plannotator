@@ -7,7 +7,7 @@ import {
 } from "@plannotator/shared/prompts";
 import { exportMessageAnnotations } from "@plannotator/ui/utils/parser";
 
-import { ANNOTATE_NO_FEEDBACK_SENTENCE } from "../../../../packages/editor/annotateSubmission";
+import { ANNOTATE_NO_FEEDBACK_SENTENCE } from "../../../../packages/editor/annotate-submission";
 import {
   deliveryFor,
   LEGACY_ANNOTATE_APPROVED_WITH_NOTES_HEADING,
@@ -81,7 +81,7 @@ describe("deliveryFor", () => {
   });
 
   // Every status line the review editor posts after a platform submission
-  // (`statusMessage` in packages/review-editor/App.tsx), built the same way.
+  // (`statusMessage` in packages/review-editor/app.tsx), built the same way.
   test("every editor status line still logs as the platform post", () => {
     const lines = [
       ...["Pull request", "Merge request"].flatMap((kind) =>

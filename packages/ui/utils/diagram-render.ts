@@ -20,7 +20,7 @@ import type { DiagramKind } from "@plannotator/core/diagram-anchor";
  * giving up, and the block's Retry re-runs the render with a fresh import.
  *
  * Security: Mermaid runs under MERMAID_CONFIG with `securityLevel: 'strict'`
- * (pinned by components/MermaidBlock.test.ts). The svg it emits is the
+ * (pinned by components/mermaid-block.test.ts). The svg it emits is the
  * runtime's output, sanitized by Mermaid's own DOMPurify pass;
  * `sanitizeDiagramSvg` is the belt over that boundary, and it hands the
  * viewer a NODE, never markup: DOMPurify parses the string under the svg
@@ -49,7 +49,7 @@ import {
   applyMermaidTheme,
   mermaidThemeKey,
   type MermaidThemeMode,
-} from "./mermaidTheme";
+} from "./mermaid-theme";
 
 export type { DiagramKind } from "@plannotator/core/diagram-anchor";
 

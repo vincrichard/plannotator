@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isGraphvizLanguage,
   isMermaidLanguage,
-} from "../components/diagramLanguages";
+} from "../components/diagram-languages";
 import { parseMarkdownToBlocks } from "./parser";
 import { shareableDocumentMarkdown } from "./sharing";
 

@@ -12,16 +12,16 @@
   "exports": {
     ".": "./index.ts",
     "./types": "./types.ts",
-    "./diffParser": "./diffParser.ts",
-    "./renderInlineMarkdown": "./renderInlineMarkdown.tsx",
-    "./renderMarkdownProse": "./renderMarkdownProse.tsx",
+    "./diff-parser": "./diff-parser.ts",
+    "./render-inline-markdown": "./render-inline-markdown.tsx",
+    "./render-markdown-prose": "./render-markdown-prose.tsx",
     "./host": "./host.tsx",
-    "./GuideView": "./GuideView.tsx",
-    "./GuideSectionCard": "./GuideSectionCard.tsx",
-    "./GuideFileCard": "./GuideFileCard.tsx",
-    "./GuideViewportManager": "./GuideViewportManager.tsx",
-    "./GuideSkeleton": "./GuideSkeleton.tsx",
-    "./GuideViewer": "./GuideViewer.tsx"
+    "./guide-view": "./guide-view.tsx",
+    "./guide-section-card": "./guide-section-card.tsx",
+    "./guide-file-card": "./guide-file-card.tsx",
+    "./guide-viewport-manager": "./guide-viewport-manager.tsx",
+    "./guide-skeleton": "./guide-skeleton.tsx",
+    "./guide-viewer": "./guide-viewer.tsx"
   },
   "dependencies": {
     "@plannotator/core": "workspace:*",

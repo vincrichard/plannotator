@@ -5,7 +5,7 @@
  * file as multipart form-data, response `{ path, originalName }`). A host
  * (e.g. Workspaces) calls `setUploadTransport` once at startup to send the
  * bytes to its own asset backend instead. Mirrors the swappable transports in
- * ./storage.ts and ../hooks/useAnnotationDraft.ts.
+ * ./storage.ts and ../hooks/use-annotation-draft.ts.
  */
 
 export interface UploadResult {

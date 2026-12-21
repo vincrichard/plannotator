@@ -1,1 +1,1 @@
-export { InboxApp } from "./App";
+export { InboxApp } from "./app";

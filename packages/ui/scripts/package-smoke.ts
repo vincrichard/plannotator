@@ -290,10 +290,10 @@ try {
       .map((entry) => entry.replace(/^package\//, ""))
   );
   const requiredEntries = [
-    "components/AnnotationToolstrip.tsx",
-    "components/StickyHeaderLane.tsx",
-    "components/DiffFileTree.tsx",
-    "utils/diffFileTree.ts",
+    "components/annotation-toolstrip.tsx",
+    "components/sticky-header-lane.tsx",
+    "components/diff-file-tree.tsx",
+    "utils/diff-file-tree.ts",
     "components/html-viewer/bridge-script.asset.js",
     "components/html-viewer/bridge-script.lite.ts",
     "configure.ts",

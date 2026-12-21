@@ -26,7 +26,7 @@ export interface GuideReaderProps {
   comments?: GuideReaderComments;
 }
 
-/** The surface's guide reader (SurfaceGuideReader.tsx): the sections (6.1), then one section per screen (6.2). */
+/** The surface's guide reader (surface-guide-reader.tsx): the sections (6.1), then one section per screen (6.2). */
 export interface SurfaceGuideReaderProps extends GuideReaderProps {
   /** The section on screen, or null for the sections. */
   section: number | null;

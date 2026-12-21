@@ -20,17 +20,17 @@
  * Hosting contract: adr/implementation/guide-share-hosting.md (section 6).
  */
 import "@plannotator/review-editor/styles";
-import "@plannotator/review-editor/utils/sbatchLanguage";
+import "@plannotator/review-editor/utils/sbatch-language";
 import "./portable.css";
 import {
   readEmbeddedGuideSnapshot,
   type GuideSnapshot,
 } from "@plannotator/core/guide-format";
 import { GuideSectionSkeleton, GuideViewer } from "@plannotator/guide-viewer";
-import { DiscussionMarkdown } from "@plannotator/review-editor/components/DiscussionResponse";
-import { ModeToggle } from "@plannotator/ui/components/ModeToggle";
-import { ThemeProvider } from "@plannotator/ui/components/ThemeProvider";
-import { TooltipProvider } from "@plannotator/ui/components/Tooltip";
+import { DiscussionMarkdown } from "@plannotator/review-editor/components/discussion-response";
+import { ModeToggle } from "@plannotator/ui/components/mode-toggle";
+import { ThemeProvider } from "@plannotator/ui/components/theme-provider";
+import { TooltipProvider } from "@plannotator/ui/components/tooltip";
 // setStorageBackend directly (not configurePlannotatorUI): the configure barrel
 // statically imports every host seam and their UI, which drags markdown/math
 // renderers into a bundle that never uses them.
@@ -46,11 +46,11 @@ import {
 import {
   PortableWorkerPool,
   preparePortableWorkerFactory,
-} from "./portablePool";
+} from "./portable-pool";
 import {
   ReadOnlyDiffRenderer,
   getReadOnlyDiffRendererProps,
-} from "./ReadOnlyDiffRenderer";
+} from "./read-only-diff-renderer";
 
 // 1. Settings: localStorage if usable (private mode / disabled storage throw
 //    on access), else memory for the life of the page. Keys are namespaced so

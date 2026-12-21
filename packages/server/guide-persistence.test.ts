@@ -1,7 +1,7 @@
 /**
  * Endpoint wiring for durable guide persistence (#1112), against BOTH server
  * runtimes (Bun packages/server/review.ts and the Pi mirror
- * apps/pi-extension/server/serverReview.ts):
+ * apps/pi-extension/server/server-review.ts):
  *
  *   GET    /api/guides                    — repo-scoped list
  *   GET    /api/guide/saved:{id}          — serve a persisted guide

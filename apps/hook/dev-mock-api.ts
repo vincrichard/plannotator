@@ -13,11 +13,11 @@ import { preloadFile } from "@pierre/diffs/ssr";
  *
  * Default (no flag): serves the Real-time Collaboration implementation plan
  * — the project's long-standing default demo. Pairs with DEMO_PLAN_CONTENT
- * in packages/editor/demoPlan.ts (wired through App.tsx).
+ * in packages/editor/demo-plan.ts (wired through app.tsx).
  *
  * Diff-test (`VITE_DIFF_DEMO=1 bun run dev:hook`): serves the Auth Service
  * Refactor 20-case diff-engine stress test. Pairs with DIFF_DEMO_PLAN_CONTENT
- * in packages/editor/demoPlanDiffDemo.ts. Covers 20 numbered cases (①–⑳)
+ * in packages/editor/demo-plan-diff-demo.ts. Covers 20 numbered cases (①–⑳)
  * using realistic plan-shaped content — full paragraphs, complete code
  * blocks, lists, tables, blockquotes — each annotated with an identical
  * "What to watch for" blockquote label in both V2 and V3 so each case is
@@ -550,7 +550,7 @@ This change lands in section 3 of the contributor guide alongside the updated re
 
 // Resolve which demo pair to serve. See file-header comment for the toggle.
 // Accept "1", "true", or any truthy string so `VITE_DIFF_DEMO=1` or
-// `VITE_DIFF_DEMO=true` both work. App.tsx does the symmetric check for V3.
+// `VITE_DIFF_DEMO=true` both work. app.tsx does the symmetric check for V3.
 const USE_DIFF_DEMO =
   process.env.VITE_DIFF_DEMO === "1" || process.env.VITE_DIFF_DEMO === "true";
 const GOAL_SETUP_DEMO = process.env.VITE_GOAL_SETUP_DEMO;
@@ -570,7 +570,7 @@ const versions = [
 const versionPlans: Record<number, string> = {
   1: PLAN_V1,
   2: PLAN_V2,
-  // Version 3 is the current plan — served live by the editor (demoPlanDiffDemo.ts)
+  // Version 3 is the current plan — served live by the editor (demo-plan-diff-demo.ts)
 };
 
 export function devMockApi(): Plugin {

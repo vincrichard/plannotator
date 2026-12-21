@@ -147,7 +147,7 @@ function byteLength(text: string): number {
 
 /**
  * The status lines the review editor posts after a review goes to the PR
- * platform (`statusMessage` in packages/review-editor/App.tsx; delivery.test.ts
+ * platform (`statusMessage` in packages/review-editor/app.tsx; delivery.test.ts
  * builds them the same way): "Pull request|Merge request approved|reviewed on
  * <platform>…" and "Changes requested on <platform>…".
  */
@@ -287,7 +287,7 @@ export const LEGACY_ANNOTATE_APPROVED_WITH_NOTES_HEADING =
 
 /**
  * What the editor posts, and an annotate CLI prints, for a Done with nothing
- * to send (`ANNOTATE_NO_FEEDBACK_SENTENCE` in packages/editor/annotateSubmission.ts
+ * to send (`ANNOTATE_NO_FEEDBACK_SENTENCE` in packages/editor/annotate-submission.ts
  * and the multi-message variant in packages/ui/utils/parser.ts; delivery.test.ts
  * keeps them equal). A newer CLI marks that decision `noop` in its result
  * record; an older one only prints the sentence.

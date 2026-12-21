@@ -50,7 +50,7 @@ export const VSCODE_VARS = [...new Set(TOKEN_PAIRS.map(([v]) => v))];
 
 /**
  * Plannotator's default palette (`DEFAULT_COLOR_THEME` in
- * packages/ui/utils/themeRegistry.ts) as the class ThemeProvider puts on
+ * packages/ui/utils/theme-registry.ts) as the class ThemeProvider puts on
  * <html>. Seeing it means the user never picked a palette, which is the only
  * case VS Code colors may stand in for one. If the id ever drifts, the bridge
  * simply stops syncing and the app renders its own theme: the safe direction

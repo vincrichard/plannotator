@@ -8,7 +8,7 @@
  * re-attempts once and offers Retry.
  *
  * Since Mermaid 12 (ELK layout by default, about 1.8 MB more runtime than 11)
- * the lazy path IS Plannotator's own path: `packages/editor/App.tsx` no longer
+ * the lazy path IS Plannotator's own path: `packages/editor/app.tsx` no longer
  * imports `./mermaid-eager`, so a plan with no diagram never downloads the
  * runtime in a chunked build (the share portal, any host that bundles by
  * route). The single-file builds inline the `import('mermaid')` target through
@@ -25,7 +25,7 @@ import type { Mermaid, MermaidConfig } from "mermaid";
 /**
  * Hoisted verbatim from the former module-scope `mermaid.initialize(...)` in
  * MermaidBlock. Nothing in it reads a CSS token or the resolved mode.
- * `securityLevel: 'strict'` is a deliberate security pin (see MermaidBlock.test.ts).
+ * `securityLevel: 'strict'` is a deliberate security pin (see mermaid-block.test.ts).
  */
 export const MERMAID_CONFIG: MermaidConfig = {
   startOnLoad: false,
@@ -49,7 +49,7 @@ export const MERMAID_CONFIG: MermaidConfig = {
      * Mermaid 12's neo look shadows every node from a fixed
      * `drop-shadow(1px 2px 2px rgba(185,185,185,1))` grey, which reads as a
      * halo. The token-driven mapping replaces it per palette
-     * (`buildMermaidShadow` in `./mermaidTheme`); this static config is what a
+     * (`buildMermaidShadow` in `./mermaid-theme`); this static config is what a
      * host with no theme tokens renders with, so it carries the same
      * toned-down 0.7 geometry with a fixed colour. The value is what
      * `buildMermaidShadow(#1e293b, 0.7)` returns for THIS config's own slate

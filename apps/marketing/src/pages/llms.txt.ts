@@ -13,7 +13,7 @@ import type { APIRoute } from "astro";
 //     own location (dist/.prerender/chunks/), not this source file, so the
 //     relative depth does not survive bundling.
 // A ?raw specifier is resolved by the bundler relative to THIS file, which is
-// the same source-relative reach src/lib/shortcutReference.ts already uses for
+// the same source-relative reach src/lib/shortcut-reference.ts already uses for
 // packages/*, and it fails the build loudly if the skill ever moves.
 import skillMarkdown from "../../../../apps/skills/core/plannotator/SKILL.md?raw";
 

@@ -1,7 +1,7 @@
 /**
  * Several files reviewed as one (`annotate-bundle`), driven over HTTP against
  * a real annotate server. Shared by the Bun suite (annotate-bundle.test.ts)
- * and the Pi mirror (apps/pi-extension/server/serverAnnotate-bundle.test.ts),
+ * and the Pi mirror (apps/pi-extension/server/server-annotate-bundle.test.ts),
  * so both runtimes answer the same scenarios.
  *
  * Every test runs under a temp PLANNOTATOR_DATA_DIR; nothing touches the

@@ -7,7 +7,7 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 
 import { katexWoff2Only } from "../../build/katex-woff2-only";
 import pkg from "../../package.json";
-import { DEMO_FILE_CONTENTS } from "../../packages/review-editor/demoData";
+import { DEMO_FILE_CONTENTS } from "../../packages/review-editor/demo-data";
 
 function demoFileContentPlugin(): Plugin {
   return {
@@ -62,11 +62,11 @@ export default defineConfig({
       ),
       "@plannotator/review-editor/worker-pool": path.resolve(
         __dirname,
-        "../../packages/review-editor/workerPool.tsx"
+        "../../packages/review-editor/worker-pool.tsx"
       ),
       "@plannotator/review-editor": path.resolve(
         __dirname,
-        "../../packages/review-editor/App.tsx"
+        "../../packages/review-editor/app.tsx"
       ),
     },
   },

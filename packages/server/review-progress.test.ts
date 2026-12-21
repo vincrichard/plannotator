@@ -24,7 +24,7 @@ import {
   saveReviewProgress,
 } from "@plannotator/shared/review-progress";
 
-import { startReviewServer as startPi } from "../../apps/pi-extension/server/serverReview";
+import { startReviewServer as startPi } from "../../apps/pi-extension/server/server-review";
 import { startReviewServer as startBun } from "./review";
 import { gitRuntime } from "./vcs";
 
