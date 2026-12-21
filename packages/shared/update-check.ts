@@ -77,8 +77,10 @@ export function compareStableVersions(a: string, b: string): number | null {
     return null;
   }
   for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) {
-      return pa[i] > pb[i] ? 1 : -1;
+    const aPart = pa[i] ?? 0;
+    const bPart = pb[i] ?? 0;
+    if (aPart !== bPart) {
+      return aPart > bPart ? 1 : -1;
     }
   }
   return 0;
@@ -301,7 +303,7 @@ export function extractReleaseNotes(body: unknown): {
     /^\|\s*\[v?(\d+\.\d+\.\d+)\]\([^)]*\)\s*\|\s*(.+?)\s*\|\s*$/gm
   )) {
     const version = normalizeStableVersion(m[1]);
-    if (version && highlights.length < 50) {
+    if (version && m[2] !== undefined && highlights.length < 50) {
       highlights.push({ version, text: m[2].slice(0, 500) });
     }
   }
@@ -627,22 +629,20 @@ export async function runReleaseCheck(
     );
   }
   try {
-    patchUpdateState(
-      (s) => ({
-        ...s,
+    patchUpdateState((s) => {
+      const { snooze: _dropped, ...withoutSnooze } = s;
+      // A newer version clears an older snooze.
+      const base = s.snooze && s.snooze.version !== version ? withoutSnooze : s;
+      return {
+        ...base,
         latestRelease: {
           tag: version,
           fetchedAt: now,
           ...(release.publishedAt && { publishedAt: release.publishedAt }),
         },
         releaseCheck: { attemptedAt: now },
-        // A newer version clears an older snooze.
-        ...(s.snooze && s.snooze.version !== version
-          ? { snooze: undefined }
-          : {}),
-      }),
-      dataDir
-    );
+      };
+    }, dataDir);
   } catch {}
   return { outcome: "checked", version };
 }

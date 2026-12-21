@@ -84,11 +84,13 @@ export function getPiSessionIdentity(
   ctx: ExtensionContext,
   runtimeToken = getStore().current?.token
 ): PiSessionIdentity {
+  const sessionFile = ctx.sessionManager.getSessionFile();
+  const sessionName = ctx.sessionManager.getSessionName();
   return {
-    runtimeToken,
+    ...(runtimeToken !== undefined ? { runtimeToken } : {}),
     sessionId: ctx.sessionManager.getSessionId(),
-    sessionFile: ctx.sessionManager.getSessionFile(),
-    sessionName: ctx.sessionManager.getSessionName(),
+    ...(sessionFile !== undefined ? { sessionFile } : {}),
+    ...(sessionName !== undefined ? { sessionName } : {}),
     cwd: ctx.cwd,
   };
 }
@@ -145,7 +147,7 @@ export function registerCurrentPiSession(
     clear: () => {
       const store = getStore();
       if (store.current?.token === token) {
-        store.current = undefined;
+        delete store.current;
       }
     },
   };

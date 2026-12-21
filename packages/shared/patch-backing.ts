@@ -87,7 +87,7 @@ async function lookUpBlobs(
   }
   return answers.map((answer) => {
     const blob = /^([0-9a-f]{40,64}) blob (\d+)$/.exec(answer);
-    return blob && { id: blob[1], size: Number(blob[2]) };
+    return blob?.[1] && blob[2] ? { id: blob[1], size: Number(blob[2]) } : null;
   });
 }
 
@@ -141,7 +141,10 @@ async function findBlobs(
     (id): id is string => !!id && isUnknown(id)
   );
   for (const [i, blob] of (await lookUpBlobs(git, root, unknown)).entries()) {
-    record(unknown[i], blob);
+    const id = unknown[i];
+    if (id !== undefined) {
+      record(id, blob);
+    }
   }
   return (id) => found.get(id);
 }
@@ -193,7 +196,7 @@ async function readBlobs(
     const header = /^(\S+) blob (\d+)$/.exec(
       decodeText(stdout.subarray(at, start - 1))
     );
-    if (!start || !header) {
+    if (!start || !header?.[1] || !header[2]) {
       break;
     }
     const end = start + Number(header[2]);
@@ -260,6 +263,9 @@ async function readHistory(
   for (const [, before, after, path] of result.stdout.matchAll(
     /:\d{6} \d{6} ([0-9a-f]+) ([0-9a-f]+) [A-Z]\d*\0([^\0]*)\0/g
   )) {
+    if (before === undefined || after === undefined || path === undefined) {
+      continue;
+    }
     held.set(path, (held.get(path) ?? new Set()).add(before).add(after));
   }
   return held;

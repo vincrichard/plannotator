@@ -305,13 +305,13 @@ export async function startPlannotatorServer(
 
   if (mode === "archive") {
     archivePlans = listArchivedPlans(customPlanPath ?? undefined);
-    initialArchivePlan =
-      archivePlans.length > 0
-        ? (readArchivedPlan(
-            archivePlans[0].filename,
-            customPlanPath ?? undefined
-          ) ?? "")
-        : "";
+    const firstArchivePlan = archivePlans[0];
+    initialArchivePlan = firstArchivePlan
+      ? (readArchivedPlan(
+          firstArchivePlan.filename,
+          customPlanPath ?? undefined
+        ) ?? "")
+      : "";
     donePromise = new Promise<void>((resolve) => {
       resolveDone = resolve;
     });
@@ -328,7 +328,9 @@ export async function startPlannotatorServer(
   const aiRuntime =
     mode !== "archive" && resolveAIEnabled()
       ? await createAIRuntime({
-          sessionBridge: options.sessionBridge,
+          ...(options.sessionBridge !== undefined
+            ? { sessionBridge: options.sessionBridge }
+            : {}),
           getServerPort: () => boundPort,
         })
       : null;
@@ -418,9 +420,13 @@ export async function startPlannotatorServer(
     if (!resolveFeedbackHistory(loadConfig())) {
       return;
     }
+    const planVersionFile =
+      versionInfo.version > 0
+        ? getPlanVersionPath(project, slug, versionInfo.version)
+        : null;
     appendFeedbackRecord({
       project,
-      origin,
+      ...(origin !== undefined ? { origin } : {}),
       surface: "plan",
       decision,
       target: {
@@ -428,13 +434,11 @@ export async function startPlannotatorServer(
         ...(versionInfo.version > 0
           ? {
               planVersion: versionInfo.version,
-              planVersionFile:
-                getPlanVersionPath(project, slug, versionInfo.version) ??
-                undefined,
+              ...(planVersionFile ? { planVersionFile } : {}),
             }
           : {}),
       },
-      feedback,
+      ...(feedback !== undefined ? { feedback } : {}),
     });
   };
 
@@ -1024,10 +1028,12 @@ export async function startPlannotatorServer(
           decisionSettled = true;
           resolveDecision({
             approved: true,
-            feedback,
-            savedPath,
-            agentSwitch,
-            permissionMode: effectivePermissionMode,
+            ...(feedback !== undefined ? { feedback } : {}),
+            ...(savedPath !== undefined ? { savedPath } : {}),
+            ...(agentSwitch !== undefined ? { agentSwitch } : {}),
+            ...(effectivePermissionMode !== undefined
+              ? { permissionMode: effectivePermissionMode }
+              : {}),
           });
           return Response.json({ ok: true, savedPath });
         }
@@ -1093,7 +1099,7 @@ export async function startPlannotatorServer(
           resolveDecision({
             approved: false,
             feedback,
-            savedPath,
+            ...(savedPath !== undefined ? { savedPath } : {}),
             ...(answersOnly ? { answersOnly: true } : {}),
           });
           return Response.json({ ok: true, savedPath });

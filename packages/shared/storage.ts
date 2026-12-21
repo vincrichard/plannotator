@@ -44,7 +44,7 @@ export function getPlanDir(customPath?: string | null): string {
  */
 function extractFirstHeading(markdown: string): string | null {
   const match = /^#\s+(.+)$/m.exec(markdown);
-  if (!match) {
+  if (!match?.[1]) {
     return null;
   }
   return match[1].trim();
@@ -152,7 +152,7 @@ export function parseArchiveFilename(filename: string): ArchivedPlan | null {
 
   // Extract date (YYYY-MM-DD) — could be anywhere in the slug
   const dateMatch = /(\d{4}-\d{2}-\d{2})/.exec(slug);
-  const date = dateMatch ? dateMatch[1] : "";
+  const date = dateMatch?.[1] ?? "";
 
   // Title: remove date, convert hyphens to spaces, trim
   const title =
@@ -244,7 +244,7 @@ function getNextVersionNumber(historyDir: string): number {
     let max = 0;
     for (const entry of entries) {
       const match = /^(\d+)\.md$/.exec(entry);
-      if (match) {
+      if (match?.[1]) {
         const num = Number.parseInt(match[1], 10);
         if (num > max) {
           max = num;
@@ -391,7 +391,7 @@ export function listVersions(
     const versions: { version: number; timestamp: string }[] = [];
     for (const entry of entries) {
       const match = /^(\d+)\.md$/.exec(entry);
-      if (match) {
+      if (match?.[1]) {
         const version = Number.parseInt(match[1], 10);
         const filePath = join(historyDir, entry);
         try {

@@ -116,6 +116,16 @@ export async function getCommitDiffInfo(
     return null;
   }
   const [fullSha, shortSha, author, authorEmail, ct, subject, body] = fields;
+  if (
+    fullSha === undefined ||
+    shortSha === undefined ||
+    author === undefined ||
+    authorEmail === undefined ||
+    subject === undefined ||
+    body === undefined
+  ) {
+    return null;
+  }
   return {
     sha: fullSha,
     shortSha,
@@ -218,6 +228,15 @@ export async function listCommitHistory(
       continue;
     }
     const [sha, shortSha, subject, ct, author, authorEmail] = fields;
+    if (
+      sha === undefined ||
+      shortSha === undefined ||
+      subject === undefined ||
+      author === undefined ||
+      authorEmail === undefined
+    ) {
+      continue;
+    }
     parsed.push({
       sha,
       shortSha,
@@ -323,7 +342,12 @@ function parseJjRailRows(stdout: string): JjRailRow[] {
       emailField,
       flags,
     ] = fields;
-    if (!BARE_HEX_SHA_RE.test(sha)) {
+    if (
+      sha === undefined ||
+      shortSha === undefined ||
+      flags === undefined ||
+      !BARE_HEX_SHA_RE.test(sha)
+    ) {
       continue;
     }
     const isHead = flags.startsWith("1");
@@ -516,11 +540,16 @@ export async function getJjCommitDiffInfo(
     return null;
   }
   const fields = result.stdout.trim().split("\t");
-  if (fields.length < 6 || !BARE_HEX_SHA_RE.test(fields[0])) {
-    return null;
-  }
   const [sha, shortSha, authorField, emailField, seconds, descriptionField] =
     fields;
+  if (
+    fields.length < 6 ||
+    sha === undefined ||
+    shortSha === undefined ||
+    !BARE_HEX_SHA_RE.test(sha)
+  ) {
+    return null;
+  }
   const description = parseJjJsonString(descriptionField);
   const newline = description.indexOf("\n");
   const subject = (

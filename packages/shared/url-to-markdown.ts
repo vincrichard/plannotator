@@ -86,7 +86,7 @@ export async function urlToMarkdown(
 ): Promise<UrlToMarkdownResult> {
   // URLs pointing to markdown files — fetch raw if the server returns plain text.
   // If the server returns HTML (e.g. GitHub's .md viewer), fall through to Jina/Turndown.
-  const urlPath = url.split("?")[0].split("#")[0];
+  const urlPath = (url.split("?")[0] ?? "").split("#")[0] ?? "";
   if (/\.mdx?$/i.test(urlPath)) {
     const text = await fetchRawText(url);
     if (text !== null) {

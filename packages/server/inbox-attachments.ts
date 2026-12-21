@@ -240,7 +240,7 @@ export function createInboxAttachmentRoutes(
 
     const threadAttachments =
       /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/attachments$/.exec(path);
-    if (threadAttachments) {
+    if (threadAttachments?.[1]) {
       if (req.method !== "GET") {
         return json({ error: "Use GET." }, 405);
       }
@@ -268,7 +268,7 @@ export function createInboxAttachmentRoutes(
     const view = /^\/api\/inbox\/attachments\/(att_[A-Za-z0-9]+)\/view$/.exec(
       path
     );
-    if (view) {
+    if (view?.[1]) {
       if (req.method !== "GET") {
         return json({ error: "Use GET." }, 405);
       }
@@ -300,7 +300,7 @@ export function createInboxAttachmentRoutes(
     }
 
     const raw = /^\/api\/inbox\/attachments\/(att_[A-Za-z0-9]+)$/.exec(path);
-    if (raw) {
+    if (raw?.[1]) {
       if (req.method !== "GET" && req.method !== "HEAD") {
         return json({ error: "Use GET." }, 405);
       }
@@ -335,7 +335,7 @@ export function createInboxAttachmentRoutes(
       /^\/api\/inbox\/attachments\/(att_[A-Za-z0-9]+)\/(image|download)$/.exec(
         path
       );
-    if (bytesRoute) {
+    if (bytesRoute?.[1] && bytesRoute[2]) {
       if (req.method !== "GET" && req.method !== "HEAD") {
         return json({ error: "Use GET." }, 405);
       }
@@ -447,7 +447,7 @@ export function createInboxAttachmentRoutes(
     }
     const markupFile =
       /^\/api\/inbox\/markups\/([0-9a-f]{64}\.(?:png|jpg|webp))$/.exec(path);
-    if (markupFile) {
+    if (markupFile?.[1]) {
       if (req.method !== "GET" && req.method !== "HEAD") {
         return json({ error: "Use GET." }, 405);
       }
@@ -499,7 +499,7 @@ export function createInboxAttachmentRoutes(
       /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide\/annotations$/.exec(
         path
       );
-    if (guideAnnotation) {
+    if (guideAnnotation?.[1]) {
       if (req.method !== "POST") {
         return json({ error: "Use POST." }, 405);
       }
@@ -517,7 +517,7 @@ export function createInboxAttachmentRoutes(
 
     const remove =
       /^\/api\/inbox\/annotations\/([A-Za-z0-9_.:-]+)\/remove$/.exec(path);
-    if (remove) {
+    if (remove?.[1]) {
       if (req.method !== "POST") {
         return json({ error: "Use POST." }, 405);
       }
@@ -530,7 +530,7 @@ export function createInboxAttachmentRoutes(
 
     const deleteThread =
       /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/delete$/.exec(path);
-    if (deleteThread) {
+    if (deleteThread?.[1]) {
       if (req.method !== "POST") {
         return json({ error: "Use POST." }, 405);
       }
@@ -544,7 +544,7 @@ export function createInboxAttachmentRoutes(
 
     const deleteProject =
       /^\/api\/inbox\/projects\/(prj_[A-Za-z0-9]+)\/delete$/.exec(path);
-    if (deleteProject) {
+    if (deleteProject?.[1]) {
       if (req.method !== "POST") {
         return json({ error: "Use POST." }, 405);
       }

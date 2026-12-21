@@ -108,7 +108,7 @@ export function toWebRequest(req: IncomingMessage): Request {
   }
 
   const init: RequestInit & { duplex?: "half" } = {
-    method: req.method,
+    ...(req.method !== undefined ? { method: req.method } : {}),
     headers,
   };
 

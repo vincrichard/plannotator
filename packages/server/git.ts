@@ -91,9 +91,9 @@ async function runGit(
 ): Promise<GitCommandResult> {
   const command = prepareGitCommand(args, options, process.env);
   const proc = Bun.spawn(["git", ...command.args], {
-    cwd: options?.cwd,
+    ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
     detached: command.isolateProcessGroup,
-    env: command.env,
+    ...(command.env !== undefined ? { env: command.env } : {}),
     stdin:
       options?.stdin === undefined
         ? "ignore"
@@ -206,8 +206,8 @@ async function runGitBytes(
 ): Promise<GitBytesCommandResult> {
   const command = prepareGitCommand(args, options, process.env);
   const proc = Bun.spawn(["git", ...command.args], {
-    cwd: options?.cwd,
-    env: command.env,
+    ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+    ...(command.env !== undefined ? { env: command.env } : {}),
     stdin:
       options?.stdin === undefined
         ? "ignore"

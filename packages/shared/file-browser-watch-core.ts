@@ -213,7 +213,7 @@ export function createFileBrowserWatchRegistry<S>(
     const watcher = chokidar.watch(target.watchPath, {
       ignoreInitial: true,
       persistent: true,
-      ignored: target.ignored,
+      ...(target.ignored !== undefined ? { ignored: target.ignored } : {}),
       awaitWriteFinish: {
         stabilityThreshold: 120,
         pollInterval: 30,

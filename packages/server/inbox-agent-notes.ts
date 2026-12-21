@@ -288,11 +288,18 @@ function findBlock(text: string): BlockFind {
   if (starts.length === 0 && ends.length === 0) {
     return { kind: "none" };
   }
-  if (starts.length !== 1 || ends.length !== 1 || ends[0].index < starts[0]) {
+  const start = starts[0];
+  const firstEnd = ends[0];
+  if (
+    starts.length !== 1 ||
+    ends.length !== 1 ||
+    start === undefined ||
+    !firstEnd ||
+    firstEnd.index < start
+  ) {
     return { kind: "damaged" };
   }
-  const start = starts[0];
-  const end = ends[0].index + ends[0].length;
+  const end = firstEnd.index + firstEnd.length;
   return { kind: "one", start, end, block: text.slice(start, end) };
 }
 
@@ -662,7 +669,14 @@ export function removeInboxNote(
       return hit;
     }
   }
-  return results[0];
+  return (
+    results[0] ?? {
+      ok: true,
+      agent,
+      action: "unchanged",
+      path: files[0] ?? "",
+    }
+  );
 }
 
 function removeNoteFrom(

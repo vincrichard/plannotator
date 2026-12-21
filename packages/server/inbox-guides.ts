@@ -134,7 +134,11 @@ export type InboxGuideCheck =
  * branch, head) for a guide that does not name its `source`.
  */
 export function checkInboxGuide(
-  input: { snapshot?: unknown; guide?: unknown; patch?: string },
+  input: {
+    snapshot?: unknown;
+    guide?: unknown;
+    patch?: string | undefined;
+  },
   cwd: string
 ): InboxGuideCheck {
   const hasSnapshot = input.snapshot !== undefined;
@@ -206,7 +210,7 @@ export function checkInboxGuide(
 export function inboxGuideInputHash(input: {
   snapshot?: unknown;
   guide?: unknown;
-  patch?: string;
+  patch?: string | undefined;
 }): string {
   const text = (value: unknown) =>
     typeof value === "string" ? value : JSON.stringify(value ?? null);

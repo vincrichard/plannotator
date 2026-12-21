@@ -54,17 +54,21 @@ export function getRepoInfo(cwd = process.cwd()): RepoInfo | null {
   const originUrl = git("remote get-url origin", cwd);
   const orgRepo = parseRemoteUrl(originUrl);
   if (orgRepo) {
+    const host = parseRemoteHost(originUrl) ?? undefined;
     return {
       display: orgRepo,
-      branch: safeBranch,
-      host: parseRemoteHost(originUrl) ?? undefined,
+      ...(safeBranch !== undefined ? { branch: safeBranch } : {}),
+      ...(host !== undefined ? { host } : {}),
     };
   }
 
   const topLevel = git("rev-parse --show-toplevel", cwd);
   const repoName = getDirName(topLevel);
   if (repoName) {
-    return { display: repoName, branch: safeBranch };
+    return {
+      display: repoName,
+      ...(safeBranch !== undefined ? { branch: safeBranch } : {}),
+    };
   }
 
   const cwdName = getDirName(cwd);

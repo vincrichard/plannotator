@@ -104,9 +104,9 @@ export interface WorkspaceReviewRuntime {
 }
 
 export interface WorkspaceReviewBuildOptions {
-  requestedDiffType?: DiffType | WorkspaceDiffType;
-  configuredDiffType?: DiffType;
-  hideWhitespace?: boolean;
+  requestedDiffType?: DiffType | WorkspaceDiffType | undefined;
+  configuredDiffType?: DiffType | undefined;
+  hideWhitespace?: boolean | undefined;
 }
 
 export interface WorkspaceDiffSnapshot {
@@ -279,8 +279,9 @@ function aggregateRepos(
   return {
     rawPatch: aggregate.rawPatch,
     gitRef: aggregate.gitRef,
-    error:
-      aggregate.errors.length > 0 ? aggregate.errors.join("\n") : undefined,
+    ...(aggregate.errors.length > 0
+      ? { error: aggregate.errors.join("\n") }
+      : {}),
   };
 }
 
@@ -325,13 +326,15 @@ function normalizeAgentPath(
   const changedRepos = repos.filter(
     (repo) => repo.selected && repo.rawPatch.trim()
   );
+  const onlyChangedRepo = changedRepos[0];
   if (
     !isAbsolute(filePath) &&
     changedRepos.length === 1 &&
+    onlyChangedRepo &&
     normalized &&
     !normalized.startsWith("..")
   ) {
-    return `${normalizeWorkspacePath(changedRepos[0].label)}/${normalized}`;
+    return `${normalizeWorkspacePath(onlyChangedRepo.label)}/${normalized}`;
   }
 
   if (isRepoRelative(rootRel)) {
@@ -348,7 +351,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
   diffOptions: DiffOption[];
   rawPatch: string;
   gitRef: string;
-  error?: string;
+  error?: string | undefined;
   hideWhitespace: boolean;
 
   private constructor(
@@ -380,7 +383,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
 
     const repos = await Promise.all(
       repoPaths.map(async (cwd, index) => {
-        const label = labels[index];
+        const label = labels[index] ?? cwd;
         try {
           const gitContext = await runtime.getVcsContext(cwd);
           const vcsType = normalizeVcsType(gitContext.vcsType);
@@ -389,7 +392,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
             label,
             cwd,
             selected: false,
-            vcsType,
+            ...(vcsType !== undefined ? { vcsType } : {}),
             gitContext,
             diffOptions: gitContext.diffOptions,
             rawPatch: "",
@@ -407,7 +410,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
             label,
             cwd,
             selected: false,
-            vcsType,
+            ...(vcsType !== undefined ? { vcsType } : {}),
             rawPatch: "",
             gitRef: "",
             error: error instanceof Error ? error.message : String(error),
@@ -434,8 +437,8 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
 
   async rebuild(
     options: {
-      diffType?: DiffType | WorkspaceDiffType;
-      hideWhitespace?: boolean;
+      diffType?: DiffType | WorkspaceDiffType | undefined;
+      hideWhitespace?: boolean | undefined;
     } = {}
   ): Promise<WorkspaceDiffSnapshot> {
     const requestedMode =
@@ -449,7 +452,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
     }
 
     const repos = await Promise.all(
-      this.repos.map(async (repo) => {
+      this.repos.map(async (repo): Promise<WorkspaceRepoRuntimeState> => {
         if (!repo.vcsType || !repo.gitContext) {
           return { ...repo, selected: false, rawPatch: "", gitRef: "" };
         }
@@ -459,10 +462,10 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
           repo.vcsType
         );
         if (!repoDiffType) {
+          const { diffType: _droppedDiffType, ...repoWithoutDiffType } = repo;
           return {
-            ...repo,
+            ...repoWithoutDiffType,
             selected: false,
-            diffType: undefined,
             rawPatch: "",
             gitRef: "",
             error: `Workspace diff mode ${requestedMode} is not available for ${repo.vcsType}`,
@@ -478,13 +481,14 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
               hideWhitespace: this.hideWhitespace,
             }
           );
+          const { error: _droppedError, ...repoWithoutError } = repo;
           return {
-            ...repo,
+            ...repoWithoutError,
             selected: !!diff.patch.trim(),
             diffType: repoDiffType,
             rawPatch: prefixWorkspacePatchPaths(diff.patch, repo.label),
             gitRef: diff.label,
-            error: diff.error,
+            ...(diff.error !== undefined ? { error: diff.error } : {}),
           };
         } catch (error) {
           return {
@@ -552,9 +556,9 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
           label: repo.label,
           cwd: repo.cwd,
           changed: repo.selected && !!repo.rawPatch.trim(),
-          vcsType: repo.vcsType,
+          ...(repo.vcsType !== undefined ? { vcsType: repo.vcsType } : {}),
           gitRef: repo.gitRef,
-          error: repo.error,
+          ...(repo.error !== undefined ? { error: repo.error } : {}),
         })),
     };
   }

@@ -68,7 +68,7 @@ interface Coding {
 function parseAcceptEncoding(header: string): Coding[] {
   const codings: Coding[] = [];
   for (const part of header.split(",")) {
-    const [rawName, ...params] = part.split(";");
+    const [rawName = "", ...params] = part.split(";");
     const name = rawName.trim().toLowerCase();
     if (!name) {
       continue;

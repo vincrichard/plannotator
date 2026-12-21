@@ -305,7 +305,7 @@ export const reviewRuntime: ReviewGitRuntime = {
 export const jjRuntime: ReviewJjRuntime = {
   runJj(
     args: string[],
-    options?: { cwd?: string; timeoutMs?: number }
+    options?: { cwd?: string | undefined; timeoutMs?: number | undefined }
   ): Promise<GitCommandResult> {
     return runCommand(
       "jj",
@@ -316,7 +316,11 @@ export const jjRuntime: ReviewJjRuntime = {
   },
   runJjBytes(
     args: string[],
-    options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number }
+    options?: {
+      cwd?: string | undefined;
+      timeoutMs?: number | undefined;
+      maxOutputBytes?: number | undefined;
+    }
   ): Promise<GitBytesCommandResult> {
     return runCommandBytes(
       "jj",

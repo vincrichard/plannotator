@@ -713,7 +713,7 @@ export function parsePRUrl(url: string): PRRef | null {
     /^https?:\/\/(?:www\.)?bitbucket\.org\/([^/?#]+)\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/i.exec(
       url
     );
-  if (bbMatch) {
+  if (bbMatch?.[1] && bbMatch[2] && bbMatch[3]) {
     return {
       platform: "bitbucket",
       host: "bitbucket.org",
@@ -728,7 +728,7 @@ export function parsePRUrl(url: string): PRRef | null {
   const glMatch = /^https?:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/.exec(
     url
   );
-  if (glMatch) {
+  if (glMatch?.[1] && glMatch[2] && glMatch[3]) {
     return {
       platform: "gitlab",
       host: glMatch[1],
@@ -741,7 +741,7 @@ export function parsePRUrl(url: string): PRRef | null {
   const ghMatch = /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(
     url
   );
-  if (ghMatch) {
+  if (ghMatch?.[1] && ghMatch[2] && ghMatch[3] && ghMatch[4]) {
     return {
       platform: "github",
       host: ghMatch[1],

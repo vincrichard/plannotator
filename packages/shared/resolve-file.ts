@@ -139,7 +139,10 @@ export function normalizeUserPathInput(
       continue;
     }
 
-    const [, driveLetter, rest] = match;
+    const [, driveLetter, rest = ""] = match;
+    if (!driveLetter) {
+      continue;
+    }
     return `${driveLetter.toUpperCase()}:/${rest}`;
   }
 
@@ -478,8 +481,9 @@ export async function resolveCodeFile(
     }
   }
 
-  if (matches.length === 1) {
-    return { kind: "found", path: matches[0] };
+  const [onlyMatch] = matches;
+  if (matches.length === 1 && onlyMatch !== undefined) {
+    return { kind: "found", path: onlyMatch };
   }
   if (matches.length > 1) {
     return { kind: "ambiguous", input: originalInput, matches };
@@ -548,8 +552,9 @@ function resolveMarkdownFileCore(
     }
   }
 
-  if (matches.length === 1) {
-    return { kind: "found", path: matches[0] };
+  const [onlyMatch] = matches;
+  if (matches.length === 1 && onlyMatch !== undefined) {
+    return { kind: "found", path: onlyMatch };
   }
   if (matches.length > 1) {
     const projectRootPrefix = `${normalizeComparablePath(projectRoot)}/`;

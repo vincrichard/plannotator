@@ -144,12 +144,16 @@ export function stripMarkdownCode(text: string): string {
   let fence: { char: string; length: number } | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
     if (fence) {
       const close = FENCE_CLOSE_RE.exec(line);
+      const closeFence = close?.[1];
       if (
-        close &&
-        close[1][0] === fence.char &&
-        close[1].length >= fence.length
+        closeFence !== undefined &&
+        closeFence[0] === fence.char &&
+        closeFence.length >= fence.length
       ) {
         fence = null;
       }
@@ -157,9 +161,17 @@ export function stripMarkdownCode(text: string): string {
       continue;
     }
     const open = FENCE_OPEN_RE.exec(line);
+    const openFence = open?.[1];
+    const openInfo = open?.[2];
+    const openChar = openFence?.[0];
     // A backtick fence's info string cannot hold a backtick (that is inline code).
-    if (open && !(open[1].startsWith("`") && open[2].includes("`"))) {
-      fence = { char: open[1][0], length: open[1].length };
+    if (
+      openFence !== undefined &&
+      openInfo !== undefined &&
+      openChar !== undefined &&
+      !(openFence.startsWith("`") && openInfo.includes("`"))
+    ) {
+      fence = { char: openChar, length: openFence.length };
       lines[i] = "";
     }
   }
@@ -188,13 +200,21 @@ export function markdownImageRefs(markdown: string): Set<string> {
     refs.add(src);
   };
   for (const match of text.matchAll(MARKDOWN_IMAGE_RE)) {
-    add(unwrapAngle(match[1]));
+    const target = match[1];
+    if (target !== undefined) {
+      add(unwrapAngle(target));
+    }
   }
   const definitions = new Map<string, string>();
   for (const match of text.matchAll(REFERENCE_DEFINITION_RE)) {
-    const label = normalizeLabel(match[1]);
+    const rawLabel = match[1];
+    const rawTarget = match[2];
+    if (rawLabel === undefined || rawTarget === undefined) {
+      continue;
+    }
+    const label = normalizeLabel(rawLabel);
     if (!definitions.has(label)) {
-      definitions.set(label, unwrapAngle(match[2]));
+      definitions.set(label, unwrapAngle(rawTarget));
     }
   }
   if (definitions.size > 0) {
@@ -204,8 +224,10 @@ export function markdownImageRefs(markdown: string): Set<string> {
       if (match[2] === undefined && after.startsWith("(")) {
         continue;
       }
-      const label = normalizeLabel(match[2] ? match[2] : match[1]);
-      add(definitions.get(label));
+      const rawLabel = match[2] || match[1];
+      if (rawLabel !== undefined) {
+        add(definitions.get(normalizeLabel(rawLabel)));
+      }
     }
   }
   for (const match of text.matchAll(HTML_IMG_SRC_RE)) {

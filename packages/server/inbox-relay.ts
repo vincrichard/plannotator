@@ -305,7 +305,7 @@ export function createInboxRelay(context: InboxRelayContext) {
         ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(RELAY_REQUEST_MS),
     });
 

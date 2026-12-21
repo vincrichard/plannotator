@@ -279,7 +279,7 @@ function parsePorcelain(output: string): {
 
   for (let i = 0; i < fields.length; i++) {
     const record = fields[i];
-    if (record.length < 4) {
+    if (!record || record.length < 4) {
       continue;
     }
     const x = record[0] ?? " ";
@@ -292,7 +292,7 @@ function parsePorcelain(output: string): {
     }
     result.push({
       repoRelativePath: path,
-      oldRepoRelativePath: oldPath,
+      ...(oldPath !== undefined ? { oldRepoRelativePath: oldPath } : {}),
       status: mapStatus(x, y),
       staged: x !== " " && x !== "?",
       unstaged: y !== " " && y !== "?",
@@ -363,7 +363,7 @@ function unavailableWorkspaceStatus(
   return {
     available: false,
     rootPath,
-    repoRoot,
+    ...(repoRoot !== undefined ? { repoRoot } : {}),
     files: {},
     totals: { files: 0, additions: 0, deletions: 0 },
     error,
@@ -474,7 +474,7 @@ async function computeWorkspaceStatusForDirectory(
     files[absolutePath] = {
       path: absolutePath,
       repoRelativePath: entry.repoRelativePath,
-      oldPath,
+      ...(oldPath !== undefined ? { oldPath } : {}),
       status: entry.status,
       additions,
       deletions,

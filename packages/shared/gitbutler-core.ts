@@ -837,12 +837,12 @@ function snapshotResult(
   patch: string,
   label: string
 ): DiffResult {
+  const fingerprint = getGitButlerPatchFingerprint(diffType, patch, context);
   return {
     patch,
     label,
     gitContext: context,
-    fingerprint:
-      getGitButlerPatchFingerprint(diffType, patch, context) ?? undefined,
+    ...(fingerprint !== null ? { fingerprint } : {}),
   };
 }
 

@@ -115,8 +115,10 @@ export function parseCheckAttrStates(
   const tokens = stdout.split("\0");
   const states = new Map<string, "set" | "unset" | "unspecified">();
   for (let i = 0; i + 2 < tokens.length; i += 3) {
-    const [path, attribute, value] = [tokens[i], tokens[i + 1], tokens[i + 2]];
-    if (attribute !== GENERATED_ATTRIBUTE) {
+    const path = tokens[i];
+    const attribute = tokens[i + 1];
+    const value = tokens[i + 2];
+    if (path === undefined || attribute !== GENERATED_ATTRIBUTE) {
       continue;
     }
     if (value === "set" || value === "true") {

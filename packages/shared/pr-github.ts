@@ -333,6 +333,13 @@ export async function fetchGhPR(
     /* fallback to baseSha if compare API fails */
   }
 
+  const defaultBranch =
+    repoResult.exitCode === 0 &&
+    repoResult.stdout.trim() &&
+    repoResult.stdout.trim() !== "null"
+      ? repoResult.stdout.trim()
+      : undefined;
+
   const metadata: PRMetadata = {
     platform: "github",
     host: ref.host,
@@ -344,15 +351,10 @@ export async function fetchGhPR(
     author: raw.author.login,
     baseBranch: raw.baseRefName,
     headBranch: raw.headRefName,
-    defaultBranch:
-      repoResult.exitCode === 0 &&
-      repoResult.stdout.trim() &&
-      repoResult.stdout.trim() !== "null"
-        ? repoResult.stdout.trim()
-        : undefined,
+    ...(defaultBranch !== undefined ? { defaultBranch } : {}),
     baseSha: raw.baseRefOid,
     headSha: raw.headRefOid,
-    mergeBaseSha,
+    ...(mergeBaseSha !== undefined ? { mergeBaseSha } : {}),
     url: raw.url,
   };
 
@@ -820,7 +822,7 @@ export async function fetchGhPRViewedFiles(
       errors?: { message: string }[];
     };
 
-    if (data.errors?.length) {
+    if (data.errors?.[0]) {
       throw new Error(`GraphQL error: ${data.errors[0].message}`);
     }
 
@@ -891,7 +893,7 @@ export async function markGhFilesViewed(
   const failures = results.filter(
     (r): r is PromiseRejectedResult => r.status === "rejected"
   );
-  if (failures.length === filePaths.length) {
+  if (failures.length === filePaths.length && failures[0]) {
     throw new Error(
       `Failed to ${mutationName} all files: ${failures[0].reason}`
     );
@@ -1287,7 +1289,8 @@ export async function fetchGhPRStack(
     }
 
     const prs = await queryPRsByRef(runtime, ref, "head", nextHead);
-    if (prs.length === 0) {
+    const [pr] = prs;
+    if (!pr) {
       ancestors.push({
         branch: nextHead,
         isCurrent: false,
@@ -1296,7 +1299,6 @@ export async function fetchGhPRStack(
       break;
     }
 
-    const pr = prs[0];
     ancestors.push({
       branch: pr.headRefName,
       number: pr.number,
@@ -1320,11 +1322,11 @@ export async function fetchGhPRStack(
 
   for (let i = 0; i < maxDepth; i++) {
     const prs = await queryPRsByRef(runtime, ref, "base", nextBase);
-    if (prs.length === 0) {
+    const [pr] = prs;
+    if (!pr) {
       break;
     }
 
-    const pr = prs[0];
     descendants.push({
       branch: pr.headRefName,
       number: pr.number,

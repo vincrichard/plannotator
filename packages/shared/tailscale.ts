@@ -62,7 +62,13 @@ export function parseTailscaleIpv4(value: string): string | undefined {
     return undefined;
   }
   const octets = parts.map(Number);
-  if (octets[0] !== 100 || octets[1] < 64 || octets[1] > 127) {
+  const [firstOctet, secondOctet] = octets;
+  if (
+    firstOctet !== 100 ||
+    secondOctet === undefined ||
+    secondOctet < 64 ||
+    secondOctet > 127
+  ) {
     return undefined;
   }
   return octets.join(".");
@@ -74,10 +80,11 @@ export function parseTailscaleIpv4Output(stdout: string): string | undefined {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line !== "");
-  if (lines.length !== 1) {
+  const [onlyLine] = lines;
+  if (lines.length !== 1 || onlyLine === undefined) {
     return undefined;
   }
-  return parseTailscaleIpv4(lines[0]);
+  return parseTailscaleIpv4(onlyLine);
 }
 
 export interface TailscaleRunResult {
@@ -100,7 +107,7 @@ export const runTailscale: TailscaleRunner = (args, timeoutMs) => {
     timeout: timeoutMs,
   });
   return {
-    error: result.error ?? undefined,
+    ...(result.error ? { error: result.error } : {}),
     status: result.status,
     stdout: result.stdout ?? "",
     stderr: result.stderr ?? "",
@@ -488,9 +495,15 @@ export function decodeTailscaleHeaderValue(value: string): string | null {
       return null;
     }
     const text = match[1];
+    if (text === undefined) {
+      return null;
+    }
     const bytes: number[] = [];
     for (let i = 0; i < text.length; i++) {
       const ch = text[i];
+      if (ch === undefined) {
+        continue;
+      }
       if (ch === "_") {
         bytes.push(0x20);
       } else if (ch === "=") {

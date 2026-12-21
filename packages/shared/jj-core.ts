@@ -46,12 +46,20 @@ export const JJ_COLOR_FREE_ARGS: readonly string[] = Object.freeze([
 export interface ReviewJjRuntime {
   runJj: (
     args: string[],
-    options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number }
+    options?: {
+      cwd?: string | undefined;
+      timeoutMs?: number | undefined;
+      maxOutputBytes?: number | undefined;
+    }
   ) => Promise<GitCommandResult>;
   /** `runJj` with undecoded stdout (image previews). Optional: absent means unavailable. */
   runJjBytes?: (
     args: string[],
-    options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number }
+    options?: {
+      cwd?: string | undefined;
+      timeoutMs?: number | undefined;
+      maxOutputBytes?: number | undefined;
+    }
   ) => Promise<GitBytesCommandResult>;
 }
 
@@ -147,14 +155,14 @@ export async function getJjContext(
         remoteGroupLabel: "Remote bookmarks",
       },
     },
-    repository: contextCwd
-      ? { displayFallback: basename(contextCwd) }
-      : undefined,
-    diffAvailability,
-    cwd: contextCwd,
+    ...(contextCwd
+      ? { repository: { displayFallback: basename(contextCwd) } }
+      : {}),
+    ...(diffAvailability ? { diffAvailability } : {}),
+    ...(contextCwd !== undefined ? { cwd: contextCwd } : {}),
     vcsType: "jj",
     jjLineBase,
-    jjEvologs: evologs.length >= 2 ? evologs : undefined,
+    ...(evologs.length >= 2 ? { jjEvologs: evologs } : {}),
   };
 }
 
@@ -338,8 +346,11 @@ export async function canonicalizeJjCommitDiffType(
           .map((id) => id.trim())
           .filter(Boolean)
       : [];
-  return ids.length === 1 && /^[0-9a-f]+$/.test(ids[0])
-    ? `jj-commit:${ids[0]}`
+  const currentId = ids[0];
+  return ids.length === 1 &&
+    currentId !== undefined &&
+    /^[0-9a-f]+$/.test(currentId)
+    ? `jj-commit:${currentId}`
     : diffType;
 }
 
@@ -398,14 +409,15 @@ export async function runJjDiff(
   // second evolog entry (the previous state of the current change).
   if (diffType === "jj-evolog" && defaultBranch.length === 0) {
     const evologs = await getJjEvoLogEntries(runtime, cwd);
-    if (evologs.length < 2) {
+    const previousEvolog = evologs[1];
+    if (!previousEvolog) {
       return {
         patch: "",
         label: "Evolution diff",
         error: "No previous evolution found",
       };
     }
-    compareTarget = evologs[1].commitId;
+    compareTarget = previousEvolog.commitId;
   }
 
   const args = getJjDiffArgs(diffType, compareTarget, options);
@@ -415,10 +427,11 @@ export async function runJjDiff(
 
   const result = await runtime.runJj(args.args, { cwd });
   if (result.exitCode !== 0) {
+    const error = firstErrorLine(result.stderr);
     return {
       patch: "",
       label: args.label,
-      error: firstErrorLine(result.stderr),
+      ...(error !== undefined ? { error } : {}),
     };
   }
 
@@ -455,7 +468,12 @@ async function runJjCommitDiff(
   );
   const fields =
     header.exitCode === 0 ? header.stdout.trim().split("\t") : null;
-  if (!fields || fields.length < 3) {
+  const [changeId, subjectField, parentIds] = fields ?? [];
+  if (
+    changeId === undefined ||
+    subjectField === undefined ||
+    parentIds === undefined
+  ) {
     return {
       patch: "",
       label: `Commit ${commitId.slice(0, 12)}`,
@@ -464,7 +482,6 @@ async function runJjCommitDiff(
         "Jujutsu could not resolve this revision.",
     };
   }
-  const [changeId, subjectField, parentIds] = fields;
   const subject = parseSerializedJjString(subjectField) ?? "";
   const label = subject
     ? `Commit ${changeId} — ${subject}`
@@ -484,7 +501,8 @@ async function runJjCommitDiff(
     { cwd }
   );
   if (result.exitCode !== 0) {
-    return { patch: "", label, error: firstErrorLine(result.stderr) };
+    const error = firstErrorLine(result.stderr);
+    return { patch: "", label, ...(error !== undefined ? { error } : {}) };
   }
   const patch = options?.hideWhitespace
     ? dropHunklessGitDiffChunks(result.stdout)
@@ -541,8 +559,9 @@ export async function getJjDiffFingerprint(
           return `jj:${diffType}:${defaultBranch}:${current}`;
         }
         const evologs = await getJjEvoLogEntries(runtime, cwd);
-        return evologs.length >= 2
-          ? `jj:${diffType}:auto:${evologs[1].commitId}:${current}`
+        const previousEvolog = evologs[1];
+        return previousEvolog
+          ? `jj:${diffType}:auto:${previousEvolog.commitId}:${current}`
           : null;
       }
       default: {
@@ -594,7 +613,7 @@ function hasReviewableGitDiffChunk(chunk: string): boolean {
 }
 
 interface JjSideRevs {
-  cwd?: string;
+  cwd?: string | undefined;
   old: { rev: string; path: string } | null;
   new: { rev: string; path: string } | null;
 }
@@ -889,8 +908,9 @@ export async function resolveJjLineBase(
   if (candidates.length > 1) {
     return { kind: "ambiguous", candidates };
   }
-  if (candidates.length === 1) {
-    return { kind: "resolved", revision: candidates[0] };
+  const [onlyCandidate] = candidates;
+  if (candidates.length === 1 && onlyCandidate) {
+    return { kind: "resolved", revision: onlyCandidate };
   }
   return {
     kind: "unavailable",
@@ -929,17 +949,22 @@ function parseJjLineBaseRecords(stdout: string): JjRevisionInfo[] {
     if (!fields) {
       continue;
     }
-    const commitId = fields[1]?.trim();
-    if (!commitId) {
+    const [bookmarksField, commitIdField, subjectField] = fields;
+    const commitId = commitIdField?.trim();
+    if (
+      !commitId ||
+      bookmarksField === undefined ||
+      subjectField === undefined
+    ) {
       continue;
     }
-    const bookmarks = parseJjResolvedBookmarks(fields[0]).filter(
+    const bookmarks = parseJjResolvedBookmarks(bookmarksField).filter(
       (name) => !isGeneratedPushBookmark(name)
     );
     revisions.push({
       commitId,
       bookmarks,
-      subject: parseSerializedJjString(fields[2]) ?? "",
+      subject: parseSerializedJjString(subjectField) ?? "",
     });
   }
   return revisions;
@@ -1076,6 +1101,9 @@ export function parseJjRemoteBookmarkList(stdout: string): string[] {
     }
 
     const [nameField, remoteField] = fields;
+    if (nameField === undefined || remoteField === undefined) {
+      continue;
+    }
     const name = parseSerializedJjString(nameField);
     const remote = parseSerializedJjString(remoteField);
     if (!name || !remote) {
@@ -1154,7 +1182,11 @@ export async function getJjEvoLogEntries(
     const description = tab2 === -1 ? rest : rest.slice(0, tab2);
     const age = tab2 === -1 ? undefined : rest.slice(tab2 + 1);
     if (commitId) {
-      entries.push({ commitId, description, age });
+      entries.push({
+        commitId,
+        description,
+        ...(age !== undefined ? { age } : {}),
+      });
     }
   }
 

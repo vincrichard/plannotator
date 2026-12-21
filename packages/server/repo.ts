@@ -56,7 +56,11 @@ export async function getRepoInfo(
       if (orgRepo) {
         branch = await getCurrentBranch(cwd);
         const host = parseRemoteHost(remoteUrl) ?? undefined;
-        return { display: orgRepo, branch, host };
+        return {
+          display: orgRepo,
+          ...(branch !== undefined ? { branch } : {}),
+          ...(host !== undefined ? { host } : {}),
+        };
       }
     }
   } catch {
@@ -73,7 +77,10 @@ export async function getRepoInfo(
       const repoName = getDirName(result.stdout.toString());
       if (repoName) {
         branch = await getCurrentBranch(cwd);
-        return { display: repoName, branch };
+        return {
+          display: repoName,
+          ...(branch !== undefined ? { branch } : {}),
+        };
       }
     }
   } catch {

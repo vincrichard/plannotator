@@ -401,6 +401,9 @@ export function isCodeNavPathAllowed(
   // Only directory segments can be excluded; the last segment is the file.
   for (let i = 0; i < segments.length - 1; i++) {
     const name = segments[i];
+    if (name === undefined) {
+      continue;
+    }
     const excluded =
       CODE_NAV_ALWAYS_IGNORED_DIRS.includes(name) ||
       (i === 0 && CODE_NAV_ROOT_ONLY_IGNORED_DIRS.includes(name));
@@ -670,13 +673,17 @@ function wordMatcher(symbol: string): RegExp {
 
 let lastMatchers: {
   symbol: string;
-  language?: string;
+  language?: string | undefined;
   matchers: { matcher: RegExp; kind: SymbolKind }[];
 } | null = null;
 
 /** Compiled once per lookup: every line that names the symbol is classified. */
 function definitionMatchers(symbol: string, language?: string) {
-  if (lastMatchers?.symbol !== symbol || lastMatchers.language !== language) {
+  if (
+    !lastMatchers ||
+    lastMatchers.symbol !== symbol ||
+    lastMatchers.language !== language
+  ) {
     const escaped = escapeRegex(symbol);
     const own = language
       ? DEFINITION_PATTERNS.find((set) => set.languages.includes(language))
@@ -772,8 +779,12 @@ export function extractChangedFiles(patch: string | null): string[] {
   const re = /^diff --git a\/(.+?) b\/(.+)$/gm;
   let m: RegExpExecArray | null;
   while ((m = re.exec(patch)) !== null) {
-    set.add(m[1]);
-    set.add(m[2]);
+    if (m[1] !== undefined) {
+      set.add(m[1]);
+    }
+    if (m[2] !== undefined) {
+      set.add(m[2]);
+    }
   }
   return [...set];
 }
@@ -1226,13 +1237,21 @@ function scanLineCommentRun(
   skip: (trimmed: string) => boolean
 ): string[] {
   let i = defLineIdx - 1;
-  while (i >= 0 && skip(lines[i].trim())) {
+  while (i >= 0) {
+    const line = lines[i];
+    if (line === undefined || !skip(line.trim())) {
+      break;
+    }
     i--;
   }
 
   const collected: string[] = [];
   while (i >= 0 && collected.length < DOC_MAX_LINES + 1) {
-    const trimmed = lines[i].trim();
+    const line = lines[i];
+    if (line === undefined) {
+      break;
+    }
+    const trimmed = line.trim();
     const prefix = prefixes.find((p) => trimmed.startsWith(p));
     // A blank line (or anything that is not a comment) breaks the association.
     if (!prefix) {
@@ -1254,8 +1273,12 @@ function scanJsDocComment(lines: string[], defLineIdx: number): string[] {
     const block: string[] = [];
     let j = defLineIdx - 1;
     while (j >= 0 && block.length <= DOC_MAX_LINES + 2) {
-      block.unshift(lines[j]);
-      if (lines[j].trim().startsWith("/*")) {
+      const line = lines[j];
+      if (line === undefined) {
+        break;
+      }
+      block.unshift(line);
+      if (line.trim().startsWith("/*")) {
         break;
       }
       j--;
@@ -1282,7 +1305,7 @@ function scanPythonDocstring(lines: string[], defLineIdx: number): string[] {
   const defLine = lines[defLineIdx] ?? "";
   if (/^\s*(?:async\s+)?(?:def|class)\b/.test(defLine)) {
     let i = defLineIdx + 1;
-    while (i < lines.length && lines[i].trim() === "") {
+    while (i < lines.length && lines[i]?.trim() === "") {
       i++;
     }
     const opening = lines[i]?.trim() ?? "";
@@ -1302,12 +1325,16 @@ function scanPythonDocstring(lines: string[], defLineIdx: number): string[] {
         j < lines.length && collected.length <= DOC_MAX_LINES;
         j++
       ) {
-        const closeAt = lines[j].indexOf(quote);
-        if (closeAt !== -1) {
-          collected.push(lines[j].slice(0, closeAt));
+        const line = lines[j];
+        if (line === undefined) {
           break;
         }
-        collected.push(lines[j]);
+        const closeAt = line.indexOf(quote);
+        if (closeAt !== -1) {
+          collected.push(line.slice(0, closeAt));
+          break;
+        }
+        collected.push(line);
       }
       return collected;
     }
@@ -1358,12 +1385,20 @@ function stripEdgeDirectives(lines: string[]): string[] {
   };
 
   let start = 0;
-  while (start < lines.length && isDroppable(lines[start])) {
+  while (start < lines.length) {
+    const line = lines[start];
+    if (line === undefined || !isDroppable(line)) {
+      break;
+    }
     start++;
   }
 
   let end = lines.length;
-  while (end > start && isDroppable(lines[end - 1])) {
+  while (end > start) {
+    const line = lines[end - 1];
+    if (line === undefined || !isDroppable(line)) {
+      break;
+    }
     end--;
   }
 

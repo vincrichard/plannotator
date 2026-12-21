@@ -139,16 +139,20 @@ function walk(
   const chain = [scanObject(t, start)];
   for (let depth = 0; depth < path.length; depth += 1) {
     const object = chain[depth];
-    const named = object.members.filter((m) => m.key === path[depth]);
-    if (named.length > 1) {
-      return { error: `it has "${path[depth]}" twice` };
+    const segment = path[depth];
+    if (!object || segment === undefined) {
+      return { error: "it is not plain JSON" };
     }
-    if (named.length === 0) {
-      return { chain, missingAt: depth };
+    const named = object.members.filter((m) => m.key === segment);
+    if (named.length > 1) {
+      return { error: `it has "${segment}" twice` };
     }
     const member = named[0];
+    if (!member) {
+      return { chain, missingAt: depth };
+    }
     if (t[member.valueStart] !== "{") {
-      return { error: `its "${path[depth]}" is not an object` };
+      return { error: `its "${segment}" is not an object` };
     }
     chain.push(scanObject(t, member.valueStart));
   }
@@ -164,7 +168,8 @@ function lineIndent(t: string, index: number): string {
 /** The file's indent unit: its first indented line, else two spaces. */
 function indentUnit(t: string): string {
   const match = /\n([ \t]+)\S/.exec(t);
-  return match ? (match[1].includes("\t") ? "\t" : match[1]) : "  ";
+  const indent = match?.[1];
+  return indent !== undefined ? (indent.includes("\t") ? "\t" : indent) : "  ";
 }
 
 /** `value` as JSON whose lines after the first are indented by `indent` (pretty) or on one line (compact), with `nl` line endings. */
@@ -197,9 +202,9 @@ function insertMember(
 ): string {
   const nl = newlineOf(t);
   const keyText = JSON.stringify(key);
-  if (span.members.length > 0) {
-    const first = span.members[0];
-    const last = span.members[span.members.length - 1];
+  const first = span.members[0];
+  const last = span.members[span.members.length - 1];
+  if (first && last) {
     const sep = t.slice(span.open + 1, first.start);
     const colon = t.slice(scanString(t, first.start), first.valueStart);
     const pretty = sep.includes("\n");
@@ -282,6 +287,9 @@ export function addJsonMember(
     const scanned = found;
     if (scanned.missingAt === null) {
       const target = scanned.chain[scanned.chain.length - 1];
+      if (!target) {
+        return { ok: false, reason: "it is not plain JSON" };
+      }
       const named = target.members.filter((m) => m.key === key);
       if (named.length > 1) {
         return { ok: false, reason: `it has "${key}" twice` };
@@ -291,17 +299,16 @@ export function addJsonMember(
       }
       out = insertMember(lf, target, key, value, unit);
     } else {
+      const missingTarget = scanned.chain[scanned.missingAt];
+      const missingKey = path[scanned.missingAt];
+      if (!missingTarget || missingKey === undefined) {
+        return { ok: false, reason: "it is not plain JSON" };
+      }
       let nested: unknown = { [key]: value };
       for (const name of path.slice(scanned.missingAt + 1).reverse()) {
         nested = { [name]: nested };
       }
-      out = insertMember(
-        lf,
-        scanned.chain[scanned.missingAt],
-        path[scanned.missingAt],
-        nested,
-        unit
-      );
+      out = insertMember(lf, missingTarget, missingKey, nested, unit);
     }
   } catch (error) {
     return {
@@ -353,6 +360,9 @@ export function removeJsonMember(
       return { ok: true, text, changed: false };
     }
     const target = found.chain[found.chain.length - 1];
+    if (!target) {
+      return { ok: false, reason: "it is not plain JSON" };
+    }
     const index = target.members.findIndex((m) => m.key === key);
     if (index === -1) {
       return { ok: true, text, changed: false };
@@ -361,13 +371,20 @@ export function removeJsonMember(
       return { ok: false, reason: `it has "${key}" twice` };
     }
     const member = target.members[index];
+    if (!member) {
+      return { ok: true, text, changed: false };
+    }
     const t = prep.body;
+    const prevMember = index > 0 ? target.members[index - 1] : undefined;
+    const secondMember = target.members[1];
     if (target.members.length === 1) {
       out = `${t.slice(0, target.open + 1)}${t.slice(target.close)}`;
-    } else if (index > 0) {
-      out = `${t.slice(0, target.members[index - 1].valueEnd)}${t.slice(member.valueEnd)}`;
+    } else if (prevMember) {
+      out = `${t.slice(0, prevMember.valueEnd)}${t.slice(member.valueEnd)}`;
+    } else if (secondMember) {
+      out = `${t.slice(0, member.start)}${t.slice(secondMember.start)}`;
     } else {
-      out = `${t.slice(0, member.start)}${t.slice(target.members[1].start)}`;
+      return { ok: false, reason: "it is not plain JSON" };
     }
   } catch (error) {
     return {

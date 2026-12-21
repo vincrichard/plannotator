@@ -244,10 +244,9 @@ function parseFrontMatter(
           : "open",
       created_at:
         typeof parsed.created_at === "string" ? parsed.created_at : "",
-      assigned_to_session:
-        typeof parsed.assigned_to_session === "string"
-          ? parsed.assigned_to_session
-          : undefined,
+      ...(typeof parsed.assigned_to_session === "string"
+        ? { assigned_to_session: parsed.assigned_to_session }
+        : {}),
     };
   } catch {
     return null;
@@ -419,7 +418,9 @@ export function createPiTodosProvider(env: TodoProviderEnv): TodoProvider {
               ],
               status,
               created_at: new Date(base + index).toISOString(),
-              assigned_to_session: env.sessionId,
+              ...(env.sessionId !== undefined
+                ? { assigned_to_session: env.sessionId }
+                : {}),
             },
             `Plan step ${item.step} from \`${planId}\`.`
           ),

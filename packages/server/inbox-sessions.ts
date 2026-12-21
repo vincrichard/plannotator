@@ -355,7 +355,7 @@ export function createInboxLiveSessions(options: {
   ): Promise<Response | null> => {
     const sessionsMatch =
       /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/sessions$/.exec(path);
-    if (sessionsMatch) {
+    if (sessionsMatch?.[1]) {
       if (req.method !== "GET") {
         return answer({ error: "Use GET." }, 405);
       }
@@ -371,7 +371,7 @@ export function createInboxLiveSessions(options: {
     }
     const messageMatch =
       /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/message$/.exec(path);
-    if (!messageMatch) {
+    if (!messageMatch?.[1]) {
       return null;
     }
     if (req.method !== "POST") {

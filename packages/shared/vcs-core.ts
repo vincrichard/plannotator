@@ -204,12 +204,12 @@ export interface VcsApi {
 }
 
 export interface PrepareLocalReviewDiffOptions {
-  cwd?: string;
-  vcsType?: VcsSelection;
-  requestedDiffType?: DiffType;
-  requestedBase?: string;
+  cwd?: string | undefined;
+  vcsType?: VcsSelection | undefined;
+  requestedDiffType?: DiffType | undefined;
+  requestedBase?: string | undefined;
   configuredDiffType: DiffType;
-  hideWhitespace?: boolean;
+  hideWhitespace?: boolean | undefined;
 }
 
 export interface PreparedLocalReviewDiff {
@@ -585,6 +585,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
   if (!defaultProvider) {
     throw new Error("createVcsApi requires at least one provider");
   }
+  const fallbackProvider: VcsProvider = defaultProvider;
 
   async function collectDetectedProviders(
     cwd?: string
@@ -594,8 +595,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       root: string | null;
       order: number;
     }[] = [];
-    for (let index = 0; index < providerList.length; index++) {
-      const provider = providerList[index];
+    for (const [index, provider] of providerList.entries()) {
       let root: string | null = null;
       let detected = false;
       try {
@@ -639,7 +639,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
     // re-detect at the session boundary so `but setup`/`but teardown`, JJ
     // colocating, or nested-repo changes cannot leave a stale provider with
     // the wrong staging semantics cached for this cwd.
-    return (await detectManagedVcs(cwd)) ?? defaultProvider;
+    return (await detectManagedVcs(cwd)) ?? fallbackProvider;
   }
 
   function getProviderForDiffType(diffType: string): VcsProvider | null {
@@ -816,14 +816,16 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
         }
       );
       const resultContext = result.gitContext ?? gitContext;
-      const effectiveContext = fallback
+      const effectiveContext: GitContext = fallback
         ? {
             ...resultContext,
             diffFallback: {
               requestedDiffType,
               effectiveDiffType: diffType,
               message: fallback.message,
-              candidates: fallback.candidates,
+              ...(fallback.candidates !== undefined
+                ? { candidates: fallback.candidates }
+                : {}),
             },
           }
         : resultContext;
@@ -834,9 +836,13 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
         base: result.gitContext?.defaultBranch ?? base,
         rawPatch: result.patch,
         gitRef: result.label,
-        error: result.error,
-        fingerprint: result.fingerprint,
-        fileIdentities: result.fileIdentities,
+        ...(result.error !== undefined ? { error: result.error } : {}),
+        ...(result.fingerprint !== undefined
+          ? { fingerprint: result.fingerprint }
+          : {}),
+        ...(result.fileIdentities !== undefined
+          ? { fileIdentities: result.fileIdentities }
+          : {}),
       };
     },
 
@@ -1145,8 +1151,8 @@ async function createSyntheticSnapshot(
     await git(runtime, snapshotCwd, ["read-tree", baseCommit]);
     let parent = baseCommit;
     const commits: string[] = [];
-    for (let index = 0; index < patches.length; index += 1) {
-      await applyPatchToIndex(runtime, snapshotCwd, patches[index]);
+    for (const [index, patch] of patches.entries()) {
+      await applyPatchToIndex(runtime, snapshotCwd, patch);
       parent = await commitIndex(
         runtime,
         snapshotCwd,
@@ -1155,9 +1161,11 @@ async function createSyntheticSnapshot(
       );
       commits.push(parent);
     }
+    const previousCommit =
+      commits.length > 1 ? commits[commits.length - 2] : undefined;
     return {
       cwd: snapshotCwd,
-      from: commits.length > 1 ? commits[commits.length - 2] : baseCommit,
+      from: previousCommit ?? baseCommit,
       to: commits[commits.length - 1] ?? baseCommit,
       cleanup,
     };

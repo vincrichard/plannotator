@@ -128,7 +128,7 @@ function getServerPortConfiguration(): {
  * Get the first configured server port.
  */
 export function getServerPort(): number {
-  return getServerPorts()[0];
+  return getServerPorts()[0] ?? 0;
 }
 
 /**
@@ -176,8 +176,8 @@ export async function startBunServerOnAvailablePort<TServer>(
         );
       }
 
-      const first = configuredPorts[0];
-      const last = configuredPorts.at(-1) as number;
+      const first = configuredPorts[0] ?? port;
+      const last = configuredPorts.at(-1) ?? port;
       const hint = isRemoteSession()
         ? " (set PLANNOTATOR_PORT to use a different port or range)"
         : "";

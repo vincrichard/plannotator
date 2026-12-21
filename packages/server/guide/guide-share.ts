@@ -289,7 +289,7 @@ export async function unshareBeforeDelete(
   try {
     await unshareGuide(share.id, share.deleteToken, {
       serviceUrl: share.serviceUrl,
-      fetch: doFetch,
+      ...(doFetch !== undefined ? { fetch: doFetch } : {}),
     });
   } catch (error) {
     if (error instanceof GuideShareError && error.status === 404) {

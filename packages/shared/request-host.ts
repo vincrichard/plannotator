@@ -209,6 +209,9 @@ export function forwardedPortHostPatterns(
     return [];
   }
   const authority = match[1];
+  if (authority === undefined) {
+    return [];
+  }
   const at = authority.indexOf(PORT_PLACEHOLDER);
   if (at === -1 || authority.includes(PORT_PLACEHOLDER, at + 1)) {
     return [];

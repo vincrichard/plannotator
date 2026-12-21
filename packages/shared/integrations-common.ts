@@ -100,7 +100,7 @@ export function extractTitle(markdown: string): string {
   const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
     markdown
   );
-  if (h1Match) {
+  if (h1Match?.[1]) {
     // Clean up the title for use as filename
     return h1Match[1]
       .trim()
@@ -168,7 +168,7 @@ export function generateFilename(
     YYYY: String(now.getFullYear()),
     MM: String(now.getMonth() + 1).padStart(2, "0"),
     DD: String(now.getDate()).padStart(2, "0"),
-    Mon: months[now.getMonth()],
+    Mon: months[now.getMonth()] ?? "Jan",
     D: String(now.getDate()),
     HH: String(hour24).padStart(2, "0"),
     h: String(hour12),

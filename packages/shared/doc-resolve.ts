@@ -231,20 +231,27 @@ function stripCode(plan: string): string {
   let fence: string | null = null;
   for (const line of plan.split("\n")) {
     const opener = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const openFence = opener?.[1];
+    const openInfo = opener?.[2];
     if (fence) {
       if (
-        opener &&
-        opener[1][0] === fence[0] &&
-        opener[1].length >= fence.length &&
-        !opener[2].trim()
+        openFence !== undefined &&
+        openInfo !== undefined &&
+        openFence[0] === fence[0] &&
+        openFence.length >= fence.length &&
+        !openInfo.trim()
       ) {
         fence = null;
       }
       continue;
     }
     // A backtick fence's info string cannot contain a backtick (CommonMark).
-    if (opener && !(opener[1].startsWith("`") && opener[2].includes("`"))) {
-      fence = opener[1];
+    if (
+      openFence !== undefined &&
+      openInfo !== undefined &&
+      !(openFence.startsWith("`") && openInfo.includes("`"))
+    ) {
+      fence = openFence;
       continue;
     }
     kept.push(line);
@@ -273,9 +280,14 @@ export function planLinkTargets(plan: string): Set<string> {
   };
   // One level of balanced parentheses, as the renderer allows in a destination.
   for (const match of text.matchAll(/\]\(((?:[^()\n]|\([^()\n]*\))+)\)/g)) {
-    add(match[1]);
+    if (match[1] !== undefined) {
+      add(match[1]);
+    }
   }
   for (const match of text.matchAll(/\[\[([^\]|[\n]+)(?:\|[^\]\n]+)?\]\]/g)) {
+    if (match[1] === undefined) {
+      continue;
+    }
     const target = match[1].trim();
     const hasExtension =
       WIKI_LINK_DOC_EXTENSION.test(target) ||
@@ -287,7 +299,10 @@ export function planLinkTargets(plan: string): Set<string> {
   for (const match of text.matchAll(
     /\bhref\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)')/gi
   )) {
-    add(match[1] ?? match[2]);
+    const href = match[1] ?? match[2];
+    if (href !== undefined) {
+      add(href);
+    }
   }
   return targets;
 }
@@ -436,8 +451,9 @@ function summarizeRootSearch(
   ambiguous: Map<string, string>,
   unavailable: boolean
 ): RootSearchResult {
-  if (found.size === 1) {
-    return { kind: "found", path: [...found.values()][0] };
+  const [onlyFound] = found.values();
+  if (found.size === 1 && onlyFound !== undefined) {
+    return { kind: "found", path: onlyFound };
   }
   if (found.size > 1) {
     return { kind: "ambiguous", matches: [...found.values()] };

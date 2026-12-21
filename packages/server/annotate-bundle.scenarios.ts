@@ -521,7 +521,7 @@ export function defineAnnotateBundleScenarios(
         .trim()
         .split("\n");
       expect(index).toHaveLength(1);
-      const record = JSON.parse(index[0]);
+      const record = JSON.parse(index[0] ?? "");
       expect(record.surface).toBe("annotate-bundle");
       expect(record.target).toEqual({
         documents: [

@@ -82,6 +82,9 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
   // "main" in positional[0] and lose the URL.
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
+    if (token === undefined) {
+      continue;
+    }
     switch (token) {
       case "--git": {
         vcsType = "git";
@@ -203,13 +206,13 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
     }
   }
   return {
-    prUrl,
+    ...(prUrl !== undefined ? { prUrl } : {}),
     ...(words.length === 0 ? {} : { words }),
-    patchFile,
-    vcsType,
+    ...(patchFile !== undefined ? { patchFile } : {}),
+    ...(vcsType !== undefined ? { vcsType } : {}),
     useLocal,
-    base,
-    diffType,
+    ...(base !== undefined ? { base } : {}),
+    ...(diffType !== undefined ? { diffType } : {}),
     ...(gitRemoteCheck === undefined ? {} : { gitRemoteCheck }),
     errors,
   };
@@ -331,6 +334,9 @@ function tokenizeReviewArgs(input: string): string[] {
 
   for (let i = 0; i < raw.length; i++) {
     const char = raw[i];
+    if (char === undefined) {
+      continue;
+    }
     if (quote) {
       if (char === quote) {
         quote = undefined;

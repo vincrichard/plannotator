@@ -320,8 +320,9 @@ export function selectAnnotateTokenTarget(
       files.push({ token, value });
     }
     if (allFiles) {
-      return files.length === 1
-        ? { kind: "single", candidate: files[0] }
+      const [onlyFile] = files;
+      return files.length === 1 && onlyFile
+        ? { kind: "single", candidate: onlyFile }
         : { kind: "bundle", files };
     }
     // Every word reads as a file path, yet some name nothing at all (nothing
@@ -360,8 +361,9 @@ export function selectAnnotateTokenTarget(
     }
   }
 
-  if (candidates.length === 1) {
-    return { kind: "single", candidate: candidates[0] };
+  const [onlyCandidate] = candidates;
+  if (candidates.length === 1 && onlyCandidate) {
+    return { kind: "single", candidate: onlyCandidate };
   }
   if (candidates.length > 1) {
     return { kind: "multiple", candidates };

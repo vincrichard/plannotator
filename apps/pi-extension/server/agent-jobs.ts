@@ -339,9 +339,14 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
     try {
       const spawnCwd = spawnOptions?.cwd ?? getCwd();
       const captureStdout = spawnOptions?.captureStdout ?? false;
-      const hasStdinPrompt = !!spawnOptions?.stdinPrompt;
+      const stdinPrompt = spawnOptions?.stdinPrompt;
+      const hasStdinPrompt = !!stdinPrompt;
+      const [executable, ...args] = command;
+      if (!executable) {
+        throw new Error('Missing "command" executable');
+      }
 
-      proc = spawn(command[0], command.slice(1), {
+      const spawnedProc = spawn(executable, args, {
         cwd: spawnCwd,
         stdio: [
           hasStdinPrompt ? "pipe" : "ignore",
@@ -364,11 +369,12 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
           PLANNOTATOR_API_URL: getServerUrl(),
         },
       });
+      proc = spawnedProc;
 
       // Write prompt to stdin and close (for providers that read prompt from stdin)
-      if (hasStdinPrompt && proc.stdin) {
-        proc.stdin.write(spawnOptions.stdinPrompt!);
-        proc.stdin.end();
+      if (stdinPrompt && spawnedProc.stdin) {
+        spawnedProc.stdin.write(stdinPrompt);
+        spawnedProc.stdin.end();
       }
 
       info.status = "running";
@@ -376,7 +382,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
       if (spawnOptions?.prompt) {
         info.prompt = spawnOptions.prompt;
       }
-      jobs.set(id, { info, proc });
+      jobs.set(id, { info, proc: spawnedProc });
       if (outputPath) {
         jobOutputPaths.set(id, outputPath);
       }
@@ -393,7 +399,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
 
       // --- Stdout capture (Claude/Cursor stream-json) ---
       let stdoutBuf = "";
-      if (captureStdout && proc.stdout) {
+      if (captureStdout && spawnedProc.stdout) {
         // Format one complete JSONL line into a live-log delta (skip result
         // events — handled in onJobComplete).
         const emitLogLine = (line: string) => {
@@ -449,7 +455,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
         // carry the trailing partial line until a later chunk completes it,
         // otherwise records split across chunks are dropped from live logs.
         let logLineCarry = "";
-        proc.stdout.on("data", (chunk: Buffer) => {
+        spawnedProc.stdout.on("data", (chunk: Buffer) => {
           const text = chunk.toString();
           stdoutBuf += text;
           const lines = (logLineCarry + text).split("\n");
@@ -458,7 +464,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
             emitLogLine(line);
           }
         });
-        proc.stdout.on("end", () => {
+        spawnedProc.stdout.on("end", () => {
           if (logLineCarry) {
             emitLogLine(logLineCarry);
           }
@@ -470,8 +476,8 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
       let logPending = "";
       let logFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
-      if (proc.stderr) {
-        proc.stderr.on("data", (chunk: Buffer) => {
+      if (spawnedProc.stderr) {
+        spawnedProc.stderr.on("data", (chunk: Buffer) => {
           const text = chunk.toString();
           stderrBuf = (stderrBuf + text).slice(-500);
           logPending += text;
@@ -490,7 +496,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
 
       // Monitor process close (fires after stdio streams are fully drained,
       // unlike 'exit' which fires before — critical for stdout capture)
-      proc.on("close", async (exitCode) => {
+      spawnedProc.on("close", async (exitCode) => {
         // Flush remaining stderr
         if (logFlushTimer) {
           clearTimeout(logFlushTimer);
@@ -507,7 +513,11 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
         }
 
         entry.info.endedAt = Date.now();
-        entry.info.exitCode = exitCode ?? undefined;
+        if (exitCode !== null) {
+          entry.info.exitCode = exitCode;
+        } else {
+          delete entry.info.exitCode;
+        }
         entry.info.status = exitCode === 0 ? "done" : "failed";
 
         if (exitCode !== 0 && stderrBuf) {
@@ -536,11 +546,15 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
         if (exitCode === 0 && options.onJobComplete) {
           try {
             await options.onJobComplete(entry.info, {
-              outputPath: jobOutputPath,
-              stdout: captureStdout ? stdoutBuf : undefined,
-              cwd: jobCwd,
-              changedFilesSnapshot,
-              launchReview,
+              ...(jobOutputPath !== undefined
+                ? { outputPath: jobOutputPath }
+                : {}),
+              ...(captureStdout ? { stdout: stdoutBuf } : {}),
+              ...(jobCwd !== undefined ? { cwd: jobCwd } : {}),
+              ...(changedFilesSnapshot !== undefined
+                ? { changedFilesSnapshot }
+                : {}),
+              ...(launchReview !== undefined ? { launchReview } : {}),
             });
           } catch (error) {
             // Claude/Codex REVIEW jobs stay fail-open by design: annotations may
@@ -573,7 +587,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
       });
 
       // Handle spawn errors after process starts
-      proc.on("error", (err) => {
+      spawnedProc.on("error", (err) => {
         const entry = jobs.get(id);
         if (!entry || isTerminalStatus(entry.info.status)) {
           return;
@@ -654,8 +668,12 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
     }
 
     entry.info.status = "done";
-    entry.info.error = undefined;
-    entry.info.summary = summary;
+    delete entry.info.error;
+    if (summary !== undefined) {
+      entry.info.summary = summary;
+    } else {
+      delete entry.info.summary;
+    }
     // The FAILED run's exit code would otherwise survive the manual repair —
     // the job detail UI keys its "Exit N" chip off it, so a successfully
     // repaired guide kept flagging Exit 1. The job's OUTCOME is now success;
@@ -903,23 +921,37 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
 
           const job = spawnJob(jobId, provider, command, label, outputPath, {
             captureStdout,
-            stdinPrompt,
-            cwd: spawnCwd,
-            prompt: promptText,
-            engine: jobEngine,
-            model: jobModel,
-            effort: jobEffort,
-            reasoningEffort: jobReasoningEffort,
-            fastMode: jobFastMode,
-            thinking: jobThinking,
-            prUrl: jobPrUrl,
-            diffScope: jobDiffScope,
-            diffContext: jobDiffContext,
-            reviewProfileId: jobReviewProfileId,
-            reviewProfileLabel: jobReviewProfileLabel,
-            changedFilesSnapshot: jobChangedFilesSnapshot,
-            guideContext: jobGuideContext,
-            launchReview: jobLaunchReview,
+            ...(stdinPrompt !== undefined ? { stdinPrompt } : {}),
+            ...(spawnCwd !== undefined ? { cwd: spawnCwd } : {}),
+            ...(promptText !== undefined ? { prompt: promptText } : {}),
+            ...(jobEngine !== undefined ? { engine: jobEngine } : {}),
+            ...(jobModel !== undefined ? { model: jobModel } : {}),
+            ...(jobEffort !== undefined ? { effort: jobEffort } : {}),
+            ...(jobReasoningEffort !== undefined
+              ? { reasoningEffort: jobReasoningEffort }
+              : {}),
+            ...(jobFastMode !== undefined ? { fastMode: jobFastMode } : {}),
+            ...(jobThinking !== undefined ? { thinking: jobThinking } : {}),
+            ...(jobPrUrl !== undefined ? { prUrl: jobPrUrl } : {}),
+            ...(jobDiffScope !== undefined ? { diffScope: jobDiffScope } : {}),
+            ...(jobDiffContext !== undefined
+              ? { diffContext: jobDiffContext }
+              : {}),
+            ...(jobReviewProfileId !== undefined
+              ? { reviewProfileId: jobReviewProfileId }
+              : {}),
+            ...(jobReviewProfileLabel !== undefined
+              ? { reviewProfileLabel: jobReviewProfileLabel }
+              : {}),
+            ...(jobChangedFilesSnapshot !== undefined
+              ? { changedFilesSnapshot: jobChangedFilesSnapshot }
+              : {}),
+            ...(jobGuideContext !== undefined
+              ? { guideContext: jobGuideContext }
+              : {}),
+            ...(jobLaunchReview !== undefined
+              ? { launchReview: jobLaunchReview }
+              : {}),
           });
           json(res, { job }, 201);
         } catch (error) {

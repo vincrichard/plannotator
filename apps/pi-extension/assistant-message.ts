@@ -121,7 +121,7 @@ export function getLastAssistantMessageSnapshot(
   const branch = getCurrentBranch(ctx);
   for (let i = branch.length - 1; i >= 0; i--) {
     const entry = branch[i];
-    if (skip?.(entry)) {
+    if (!entry || skip?.(entry)) {
       continue;
     }
     if (entry.type === "message" && entry.message) {
@@ -166,7 +166,7 @@ export function getRecentAssistantMessages(
   const out: RecentAssistantMessage[] = [];
   for (let i = branch.length - 1; i >= 0 && out.length < limit; i--) {
     const entry = branch[i];
-    if (entry.type !== "message" || !entry.message) {
+    if (!entry || entry.type !== "message" || !entry.message) {
       continue;
     }
     if (skip?.(entry)) {
@@ -176,10 +176,11 @@ export function getRecentAssistantMessages(
     if (!text) {
       continue;
     }
+    const timestamp = normalizeTimestamp(entry.timestamp);
     out.push({
       messageId: entry.id,
       text,
-      timestamp: normalizeTimestamp(entry.timestamp),
+      ...(timestamp !== undefined ? { timestamp } : {}),
     });
   }
   return out;

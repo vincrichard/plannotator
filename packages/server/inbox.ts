@@ -565,7 +565,9 @@ export async function startInboxServer(
   const search = createInboxSearchRoutes({
     store,
     serverSession,
-    index: options.searchIndex,
+    ...(options.searchIndex !== undefined
+      ? { index: options.searchIndex }
+      : {}),
   });
   // Mark read: the note to the asking agents goes once the Undo window has passed.
   const setAsideDelayMs = options.setAsideDelayMs ?? INBOX_SET_ASIDE_DELAY_MS;
@@ -1002,7 +1004,7 @@ export async function startInboxServer(
         const next: Partial<Record<InboxToolHost, boolean>> = {};
         for (const host of INBOX_TOOL_HOSTS) {
           const value = configuredInboxReminder(
-            { inboxReminder: current },
+            current !== undefined ? { inboxReminder: current } : {},
             host
           );
           if (value !== undefined) {
@@ -1426,7 +1428,12 @@ export async function startInboxServer(
       return false;
     }
     const { dialogDueFor, ...rest } = savedSound();
-    saveConfig({ inboxSound: { ...rest, dialogShownFor: dialogDueFor } });
+    saveConfig({
+      inboxSound: {
+        ...rest,
+        ...(dialogDueFor !== undefined ? { dialogShownFor: dialogDueFor } : {}),
+      },
+    });
     // Not written (a read-only data dir): showing it anyway would show it on every load.
     return loadConfig().inboxSound?.dialogShownFor === dialogDueFor;
   };
@@ -2544,11 +2551,14 @@ export async function startInboxServer(
             try {
               result = store.sendReply(messageId, {
                 ...(to === undefined ? {} : { to }),
-                words: typeof body.words === "string" ? body.words : undefined,
+                ...(typeof body.words === "string"
+                  ? { words: body.words }
+                  : {}),
                 questions: (body.questions as never) ?? [],
                 idempotency_key: body.idempotency_key as string,
-                feedback:
-                  typeof body.feedback === "string" ? body.feedback : undefined,
+                ...(typeof body.feedback === "string"
+                  ? { feedback: body.feedback }
+                  : {}),
                 annotation_ids: body.annotation_ids as never,
                 skip_unanswered: body.skip_unanswered === true,
               });
@@ -2730,7 +2740,9 @@ export async function startInboxServer(
     port: () => port,
     registry: () => registry,
     dispatch: (req) => handle(req, "tailnet"),
-    tailscale: options.tailscale,
+    ...(options.tailscale !== undefined
+      ? { tailscale: options.tailscale }
+      : {}),
     flag: options.publishTailnet === true,
     maxRequestBodySize: INBOX_MAX_REQUEST_BYTES,
     // A terminal closing a foreground Inbox while published: the clean stop (both tailnet mappings), then exit.
@@ -2748,9 +2760,13 @@ export async function startInboxServer(
       registry: () => registry,
       readBody,
       dispatch: fetch,
-      now: options.now,
-      tailscale: options.tailscale,
-      probes: options.pairingProbes,
+      ...(options.now !== undefined ? { now: options.now } : {}),
+      ...(options.tailscale !== undefined
+        ? { tailscale: options.tailscale }
+        : {}),
+      ...(options.pairingProbes !== undefined
+        ? { probes: options.pairingProbes }
+        : {}),
       relay: {
         paired: async (device) => (relay ? await relay.paired(device) : null),
         revoked: (device) => relay?.revoked(device),

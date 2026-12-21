@@ -351,6 +351,9 @@ export function startLiveAppProxyNode(
     let handshake = `GET ${url.pathname + url.search} HTTP/1.1\r\n`;
     for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
       const name = req.rawHeaders[i];
+      if (name === undefined) {
+        continue;
+      }
       const lower = name.toLowerCase();
       if (lower === "host") {
         handshake += `Host: ${targetHost}\r\n`;

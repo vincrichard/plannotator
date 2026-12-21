@@ -108,17 +108,16 @@ export function parseAnnotateArgs(
 
   const segments: Segment[] = [];
   for (let i = 0; i < s.length;) {
-    const isWs = /\s/.test(s[i]);
+    const isWs = /\s/.test(s.charAt(i));
     const start = i;
-    while (i < s.length && /\s/.test(s[i]) === isWs) {
+    while (i < s.length && /\s/.test(s.charAt(i)) === isWs) {
       i++;
     }
     segments.push({ type: isWs ? "ws" : "tok", text: s.slice(start, i) });
   }
 
   const keep = segments.map(() => true);
-  for (let j = 0; j < segments.length; j++) {
-    const seg = segments[j];
+  for (const [j, seg] of segments.entries()) {
     if (seg.type !== "tok") {
       continue;
     }
@@ -132,9 +131,9 @@ export function parseAnnotateArgs(
 
     // Drop one adjacent whitespace run so removed flags don't leave dangling
     // spaces. Prefer trailing whitespace; fall back to leading if at the end.
-    if (j + 1 < segments.length && segments[j + 1].type === "ws") {
+    if (segments[j + 1]?.type === "ws") {
       keep[j + 1] = false;
-    } else if (j > 0 && segments[j - 1].type === "ws") {
+    } else if (segments[j - 1]?.type === "ws") {
       keep[j - 1] = false;
     }
   }
@@ -201,6 +200,9 @@ function scanAnnotateWords(text: string): {
     char === undefined || /\s/.test(char);
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
+    if (char === undefined) {
+      continue;
+    }
     if (quote) {
       if (char === quote && isSpace(text[i + 1])) {
         quote = undefined;

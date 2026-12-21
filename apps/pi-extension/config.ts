@@ -243,26 +243,40 @@ function normalizeProfile(
   const profile: PhaseProfile = {};
 
   if ("model" in raw) {
-    profile.model = normalizeModel(raw.model);
+    const model = normalizeModel(raw.model);
+    if (model !== undefined) {
+      profile.model = model;
+    }
   }
   if ("thinking" in raw) {
-    profile.thinking = normalizeThinking(raw.thinking, "thinking", ctx);
+    const thinking = normalizeThinking(raw.thinking, "thinking", ctx);
+    if (thinking !== undefined) {
+      profile.thinking = thinking;
+    }
   }
   if ("thinkingLevel" in raw && profile.thinking === undefined) {
-    profile.thinking = normalizeThinking(
-      raw.thinkingLevel,
-      "thinkingLevel",
-      ctx
-    );
+    const thinking = normalizeThinking(raw.thinkingLevel, "thinkingLevel", ctx);
+    if (thinking !== undefined) {
+      profile.thinking = thinking;
+    }
   }
   if ("activeTools" in raw) {
-    profile.activeTools = normalizeTools(raw.activeTools);
+    const activeTools = normalizeTools(raw.activeTools);
+    if (activeTools !== undefined) {
+      profile.activeTools = activeTools;
+    }
   }
   if ("statusLabel" in raw) {
-    profile.statusLabel = normalizeLabel(raw.statusLabel);
+    const statusLabel = normalizeLabel(raw.statusLabel);
+    if (statusLabel !== undefined) {
+      profile.statusLabel = statusLabel;
+    }
   }
   if ("instructions" in raw) {
-    profile.instructions = normalizePrompt(raw.instructions);
+    const instructions = normalizePrompt(raw.instructions);
+    if (instructions !== undefined) {
+      profile.instructions = instructions;
+    }
   }
 
   return profile;
@@ -276,9 +290,11 @@ function cloneProfile(
   }
   return {
     ...profile,
-    activeTools: profile.activeTools
-      ? [...profile.activeTools]
-      : profile.activeTools,
+    ...(profile.activeTools !== undefined
+      ? {
+          activeTools: profile.activeTools ? [...profile.activeTools] : null,
+        }
+      : {}),
   };
 }
 
@@ -296,22 +312,28 @@ function mergeProfile(
     return cloneProfile(override);
   }
 
+  const model = override.model === undefined ? base.model : override.model;
+  const thinking =
+    override.thinking === undefined ? base.thinking : override.thinking;
+  const activeTools =
+    override.activeTools === undefined
+      ? base.activeTools
+      : override.activeTools;
+  const statusLabel =
+    override.statusLabel === undefined
+      ? base.statusLabel
+      : override.statusLabel;
+  const instructions =
+    override.instructions === undefined
+      ? base.instructions
+      : override.instructions;
+
   const merged: PhaseProfile = {
-    model: override.model === undefined ? base.model : override.model,
-    thinking:
-      override.thinking === undefined ? base.thinking : override.thinking,
-    activeTools:
-      override.activeTools === undefined
-        ? base.activeTools
-        : override.activeTools,
-    statusLabel:
-      override.statusLabel === undefined
-        ? base.statusLabel
-        : override.statusLabel,
-    instructions:
-      override.instructions === undefined
-        ? base.instructions
-        : override.instructions,
+    ...(model !== undefined ? { model } : {}),
+    ...(thinking !== undefined ? { thinking } : {}),
+    ...(activeTools !== undefined ? { activeTools } : {}),
+    ...(statusLabel !== undefined ? { statusLabel } : {}),
+    ...(instructions !== undefined ? { instructions } : {}),
   };
 
   return merged;
@@ -329,13 +351,16 @@ function mergeConfig(
     }
   }
 
+  const executionMode =
+    override.executionMode === undefined
+      ? base.executionMode
+      : override.executionMode;
+  const defaults = mergeProfile(base.defaults, override.defaults);
+
   return {
-    executionMode:
-      override.executionMode === undefined
-        ? base.executionMode
-        : override.executionMode,
-    defaults: mergeProfile(base.defaults, override.defaults),
-    phases: Object.keys(phases).length > 0 ? phases : undefined,
+    ...(executionMode !== undefined ? { executionMode } : {}),
+    ...(defaults !== undefined ? { defaults } : {}),
+    ...(Object.keys(phases).length > 0 ? { phases } : {}),
   };
 }
 
@@ -369,11 +394,14 @@ function loadConfigSource(path: string): {
     );
   }
   if ("defaults" in raw) {
-    config.defaults = normalizeProfile(raw.defaults, {
+    const defaults = normalizeProfile(raw.defaults, {
       path,
       scope: "defaults",
       warnings,
     });
+    if (defaults !== undefined) {
+      config.defaults = defaults;
+    }
   }
 
   if ("phases" in raw && isRecord(raw.phases)) {
@@ -463,15 +491,27 @@ export function resolvePhaseProfile(
   const defaults = config.defaults ?? {};
   const phaseConfig = config.phases?.[phase] ?? {};
 
+  const model = resolveModel(defaults.model, phaseConfig.model);
+  const thinking = resolveThinking(defaults.thinking, phaseConfig.thinking);
+  const activeTools = resolveTools(
+    defaults.activeTools,
+    phaseConfig.activeTools
+  );
+  const statusLabel = resolveString(
+    defaults.statusLabel,
+    phaseConfig.statusLabel
+  );
+  const instructions = resolveString(
+    defaults.instructions,
+    phaseConfig.instructions
+  );
+
   return {
-    model: resolveModel(defaults.model, phaseConfig.model),
-    thinking: resolveThinking(defaults.thinking, phaseConfig.thinking),
-    activeTools: resolveTools(defaults.activeTools, phaseConfig.activeTools),
-    statusLabel: resolveString(defaults.statusLabel, phaseConfig.statusLabel),
-    instructions: resolveString(
-      defaults.instructions,
-      phaseConfig.instructions
-    ),
+    ...(model !== undefined ? { model } : {}),
+    ...(thinking !== undefined ? { thinking } : {}),
+    ...(activeTools !== undefined ? { activeTools } : {}),
+    ...(statusLabel !== undefined ? { statusLabel } : {}),
+    ...(instructions !== undefined ? { instructions } : {}),
   };
 }
 

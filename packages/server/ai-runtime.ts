@@ -260,7 +260,7 @@ export async function createAIRuntime(
     registry,
     ...(catalogRegistry ? { catalogRegistry } : {}),
     sessionManager,
-    getCwd: options.getCwd,
+    ...(options.getCwd !== undefined ? { getCwd: options.getCwd } : {}),
     beforeProviderSession: discovery.beforeProviderSession,
     authorizeSessionBridgeRequest: (req) =>
       isLoopbackHostHeader(req.headers.get("host"), options.getServerPort?.()),

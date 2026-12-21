@@ -410,7 +410,7 @@ export function parseSkillFrontmatterMeta(
   const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
   let block: string;
   let failClosed = false;
-  if (match) {
+  if (match?.[1] !== undefined) {
     block = match[1];
   } else if (/^---\r?\n/.test(text)) {
     // Frontmatter opened but never closed (truncated head read OR a complete
@@ -428,8 +428,12 @@ export function parseSkillFrontmatterMeta(
   let sawFlag = false;
 
   for (let i = 0; i < lines.length; i++) {
-    const kv = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/.exec(lines[i]);
-    if (!kv) {
+    const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
+    const kv = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/.exec(line);
+    if (!kv?.[1] || kv[2] === undefined) {
       continue;
     }
     const key = kv[1].toLowerCase();
@@ -443,13 +447,17 @@ export function parseSkillFrontmatterMeta(
         // Block scalar: gather the following indented lines into one line.
         const parts: string[] = [];
         for (let j = i + 1; j < lines.length; j++) {
-          if (lines[j].trim() === "") {
-            continue;
-          }
-          if (!/^[ \t]/.test(lines[j])) {
+          const nextLine = lines[j];
+          if (nextLine === undefined) {
             break;
           }
-          parts.push(lines[j].trim());
+          if (nextLine.trim() === "") {
+            continue;
+          }
+          if (!/^[ \t]/.test(nextLine)) {
+            break;
+          }
+          parts.push(nextLine.trim());
         }
         description = parts.join(" ");
       } else {

@@ -580,8 +580,9 @@ export async function handleObsidianDoc(req: Request): Promise<Response> {
       }
       matches.push(resolve(resolvedVault, match));
     }
-    if (matches.length === 1) {
-      resolvedFile = matches[0];
+    const [onlyMatch] = matches;
+    if (matches.length === 1 && onlyMatch !== undefined) {
+      resolvedFile = onlyMatch;
     } else if (matches.length > 1) {
       const relativePaths = matches.map((m) =>
         m.replace(`${resolvedVault}/`, "")

@@ -18,7 +18,7 @@ async function runBut(
 ): Promise<GitCommandResult> {
   try {
     const proc = Bun.spawn(["but", ...args], {
-      cwd: options?.cwd,
+      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
       detached: true,
       env: { ...process.env, NO_BG_TASKS: "1" },
       stdin: "ignore",

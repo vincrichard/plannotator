@@ -20,11 +20,11 @@ import type {
 
 async function runP4(
   args: string[],
-  options?: { cwd?: string }
+  options?: { cwd?: string | undefined }
 ): Promise<GitCommandResult> {
   try {
     const proc = Bun.spawn(["p4", ...args], {
-      cwd: options?.cwd,
+      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -101,8 +101,8 @@ export async function detectP4Workspace(
 
   const clientName = info["Client name"];
   const clientRoot = info["Client root"];
-  const userName = info["User name"];
-  const serverAddress = info["Server address"];
+  const userName = info["User name"] ?? "";
+  const serverAddress = info["Server address"] ?? "";
 
   if (!clientName || !clientRoot) {
     workspaceCache.set(key, { info: null, ts: Date.now() });
@@ -131,7 +131,7 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
       diffOptions: [],
       worktrees: [],
       availableBranches: { local: [], remote: [] },
-      cwd,
+      ...(cwd !== undefined ? { cwd } : {}),
       vcsType: "p4",
     };
   }
@@ -167,7 +167,7 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
         continue;
       }
       const match = /^Change (\d+) on .+? by .+? \*?'(.*)'\s*$/.exec(line);
-      if (match) {
+      if (match?.[1] !== undefined && match[2] !== undefined) {
         const desc =
           match[2].length > 40 ? `${match[2].slice(0, 40)}...` : match[2];
         candidates.push({ clNumber: match[1], desc });
@@ -181,11 +181,12 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
       )
     );
 
-    for (let i = 0; i < candidates.length; i++) {
-      if (checks[i].exitCode === 0 && checks[i].stdout.trim()) {
+    for (const [i, candidate] of candidates.entries()) {
+      const check = checks[i];
+      if (check && check.exitCode === 0 && check.stdout.trim()) {
         diffOptions.push({
-          id: `p4-changelist:${candidates[i].clNumber}`,
-          label: `CL ${candidates[i].clNumber}: ${candidates[i].desc}`,
+          id: `p4-changelist:${candidate.clNumber}`,
+          label: `CL ${candidate.clNumber}: ${candidate.desc}`,
         });
       }
     }
@@ -227,10 +228,13 @@ function convertP4DiffToGitFormat(
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
 
     // Match ==== separator (some P4 versions use this)
     const separatorMatch = /^==== .+#\d+ - (.+?) ====/.exec(line);
-    if (separatorMatch) {
+    if (separatorMatch?.[1] !== undefined) {
       const relativePath = toRelativePath(separatorMatch[1], normalizedRoot);
       result.push(`diff --git a/${relativePath} b/${relativePath}`);
       continue;
@@ -242,10 +246,10 @@ function convertP4DiffToGitFormat(
       const nextLine = lines[i + 1];
       let relativePath: string;
       if (nextLine && nextLine.startsWith("+++ ")) {
-        const localPath = nextLine.slice(4).split("\t")[0];
+        const localPath = nextLine.slice(4).split("\t")[0] ?? "";
         relativePath = toRelativePath(localPath, normalizedRoot);
       } else {
-        const rawPath = line.slice(4).split("\t")[0];
+        const rawPath = line.slice(4).split("\t")[0] ?? "";
         relativePath = toRelativePath(rawPath, normalizedRoot);
       }
 
@@ -255,7 +259,7 @@ function convertP4DiffToGitFormat(
     }
 
     if (line.startsWith("+++ ") && !line.startsWith("+++ b/")) {
-      const localPath = line.slice(4).split("\t")[0];
+      const localPath = line.slice(4).split("\t")[0] ?? "";
       const relativePath = toRelativePath(localPath, normalizedRoot);
       result.push(`+++ b/${relativePath}`);
       continue;
@@ -328,10 +332,10 @@ async function batchResolveDepotPaths(
     }
 
     const [, field, value] = tagMatch;
-    if (field === "depotFile") {
+    if (field === "depotFile" && value !== undefined) {
       currentDepot = value;
     }
-    if (field === "path") {
+    if (field === "path" && value !== undefined) {
       currentPath = value;
     }
   }
@@ -377,7 +381,11 @@ export async function runP4Diff(
     const openedResult = await runP4(openedArgs, { cwd });
 
     if (openedResult.exitCode !== 0 || !openedResult.stdout.trim()) {
-      return { patch: "", label, error: openedResult.stderr || undefined };
+      return {
+        patch: "",
+        label,
+        ...(openedResult.stderr ? { error: openedResult.stderr } : {}),
+      };
     }
 
     const diffDepotPaths: string[] = [];
@@ -389,7 +397,7 @@ export async function runP4Diff(
       }
       // Skip binary files — type in parentheses, e.g. "(binary)", "(binary+l)"
       const typeMatch = /\((\S+)\)\s*(by\s|$)/.exec(line);
-      if (typeMatch && typeMatch[1].startsWith("binary")) {
+      if (typeMatch?.[1]?.startsWith("binary")) {
         continue;
       }
       const depotPath = line.split("#")[0];

@@ -65,8 +65,7 @@ export function buildFileTree(relativePaths: string[]): VaultNode[] {
     let current = root;
     let pathSoFar = "";
 
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
+    for (const [i, part] of parts.entries()) {
       pathSoFar = pathSoFar ? `${pathSoFar}/${part}` : part;
       const isFile = i === parts.length - 1;
 
@@ -85,7 +84,7 @@ export function buildFileTree(relativePaths: string[]): VaultNode[] {
         current.push(node);
       }
       if (!isFile) {
-        current = node.children!;
+        current = node.children ?? [];
       }
     }
   }

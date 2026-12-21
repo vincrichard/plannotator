@@ -240,7 +240,7 @@ export function createReviewDiscussions(options: Options) {
     try {
       agent = options.createAgent({
         cwd: thread.cwd,
-        sessionId: thread.forkId,
+        ...(thread.forkId !== undefined ? { sessionId: thread.forkId } : {}),
         onSessionId(id) {
           if (controller.signal.aborted) {
             return;

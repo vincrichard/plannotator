@@ -452,23 +452,30 @@ export function buildSavedGuideSnapshot(
   if (rawPatch === null || !envelope.review) {
     return null;
   }
+  const generatedAt = envelope.generatedAt
+    ? new Date(envelope.generatedAt).toISOString()
+    : undefined;
   return buildGuideSnapshot({
     guide: envelope.guide,
     reviewed: envelope.reviewed,
     review: {
       rawPatch,
       gitRef: envelope.review.gitRef,
-      diffType: envelope.review.diffType,
-      base: envelope.review.base,
+      ...(envelope.review.diffType !== undefined
+        ? { diffType: envelope.review.diffType }
+        : {}),
+      ...(envelope.review.base !== undefined
+        ? { base: envelope.review.base }
+        : {}),
       source: envelope.review.source,
     },
     generator: {
-      engine: envelope.engine,
-      model: envelope.model,
-      generatedAt: envelope.generatedAt
-        ? new Date(envelope.generatedAt).toISOString()
-        : undefined,
-      customInstructions: envelope.customInstructions,
+      ...(envelope.engine !== undefined ? { engine: envelope.engine } : {}),
+      ...(envelope.model !== undefined ? { model: envelope.model } : {}),
+      ...(generatedAt !== undefined ? { generatedAt } : {}),
+      ...(envelope.customInstructions !== undefined
+        ? { customInstructions: envelope.customInstructions }
+        : {}),
     },
   });
 }
@@ -791,12 +798,12 @@ export function createGuideStoreSession(
   return {
     async captureLaunchContext() {
       const pr = getPRInfo();
+      const branchLabel = getBranchLabel();
+      const headSha = await currentHeadSha();
       return {
         ...(pr ? { pr } : {}),
-        ...(getBranchLabel() ? { branchLabel: getBranchLabel() } : {}),
-        ...(await currentHeadSha().then((sha) =>
-          sha ? { headSha: sha } : {}
-        )),
+        ...(branchLabel ? { branchLabel } : {}),
+        ...(headSha ? { headSha } : {}),
       };
     },
 

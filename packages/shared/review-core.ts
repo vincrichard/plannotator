@@ -208,18 +208,18 @@ export interface GitCommandResult {
 
 /** Per-command execution policy understood by every review Git runtime. */
 export interface GitCommandOptions {
-  cwd?: string;
-  timeoutMs?: number;
+  cwd?: string | undefined;
+  timeoutMs?: number | undefined;
   /** UTF-8 data written to stdin, then closed before waiting for output. */
-  stdin?: string;
+  stdin?: string | undefined;
   /** Whether the command may ask the user for credentials. Defaults to `"allow"`. */
-  interaction?: "allow" | "forbid";
+  interaction?: "allow" | "forbid" | undefined;
   /**
    * Whether a partial clone may download an object it lacks. Defaults to
    * `"allow"`, git's own behaviour; `"forbid"` makes the object missing, so a
    * lookup stays on this computer.
    */
-  lazyFetch?: "allow" | "forbid";
+  lazyFetch?: "allow" | "forbid" | undefined;
   /**
    * Hard ceiling on buffered stdout. The runtime stops reading and kills the
    * command once the limit is passed, so a command that can emit an unbounded
@@ -227,7 +227,7 @@ export interface GitCommandOptions {
    * rejected after it has already been held in full. The result is flagged
    * `truncated`. Omitted means no ceiling.
    */
-  maxOutputBytes?: number;
+  maxOutputBytes?: number | undefined;
   /**
    * Extra Git configuration for this one command, injected through the
    * `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`
@@ -236,7 +236,7 @@ export interface GitCommandOptions {
    * the exact argv a command was invoked with, so config must never change
    * the argument vector.
    */
-  config?: Record<string, string>;
+  config?: Record<string, string> | undefined;
 }
 
 /** Runtime-neutral Git arguments and subprocess policy produced at the process boundary. */
@@ -324,7 +324,7 @@ export type DiffSideSource =
 
 export interface DiffSideSources {
   /** Repository the sources resolve in (a `worktree:` diff overrides it). */
-  cwd?: string;
+  cwd?: string | undefined;
   old: DiffSideSource | null;
   new: DiffSideSource | null;
 }
@@ -495,8 +495,8 @@ export function prepareGitCommand(
 }
 
 export interface GitDiffOptions {
-  captureFileIdentities?: boolean;
-  hideWhitespace?: boolean;
+  captureFileIdentities?: boolean | undefined;
+  hideWhitespace?: boolean | undefined;
 }
 
 export async function getCurrentBranch(
@@ -650,7 +650,7 @@ export async function detectRemoteDefaultInfo(
     const shaMatch = /^([0-9a-f]{40,64})\s+HEAD$/m.exec(lsRemote.stdout);
     return {
       branch: remoteBranch,
-      remoteHeadSha: shaMatch ? shaMatch[1] : null,
+      remoteHeadSha: shaMatch?.[1] ?? null,
     };
   } catch {
     return null;
@@ -722,6 +722,15 @@ export async function listRecentCommits(
       continue;
     }
     const [sha, shortSha, subject, relativeDate, author] = fields;
+    if (
+      sha === undefined ||
+      shortSha === undefined ||
+      subject === undefined ||
+      relativeDate === undefined ||
+      author === undefined
+    ) {
+      continue;
+    }
     commits.push({ sha, shortSha, subject, relativeDate, author });
   }
   return commits;
@@ -945,7 +954,7 @@ export async function getGitContext(
         remoteGroupLabel: "Remote",
       },
     },
-    cwd,
+    ...(cwd !== undefined ? { cwd } : {}),
     ...(currentTreePath ? { root: currentTreePath } : {}),
     vcsType: "git",
     recentCommits,
@@ -983,14 +992,20 @@ function removeTrackedDeletions(
   const out: string[] = [];
   let i = 0;
   while (i < lines.length) {
-    if (!lines[i].startsWith("diff --git ")) {
-      out.push(lines[i]);
+    const line = lines[i];
+    if (line === undefined || !line.startsWith("diff --git ")) {
+      if (line !== undefined) {
+        out.push(line);
+      }
       i++;
       continue;
     }
     const start = i;
     i++;
-    while (i < lines.length && !lines[i].startsWith("diff --git ")) {
+    while (
+      i < lines.length &&
+      !(lines[i]?.startsWith("diff --git ") ?? false)
+    ) {
       i++;
     }
     const block = lines.slice(start, i);
@@ -1063,10 +1078,17 @@ function parseRawDiffEntries(output: string): RawDiffEntry[] {
     }
 
     const metadata = header.slice(1).split(" ");
-    if (metadata.length !== 5 || !metadata[4]) {
+    const [oldMode, newMode, oldObjectId, newObjectId, status] = metadata;
+    if (
+      metadata.length !== 5 ||
+      !oldMode ||
+      !newMode ||
+      !oldObjectId ||
+      !newObjectId ||
+      !status
+    ) {
       throw new Error("git diff --raw returned malformed metadata");
     }
-    const [oldMode, newMode, oldObjectId, newObjectId, status] = metadata;
     const renamedOrCopied = status.startsWith("R") || status.startsWith("C");
     const oldPath = fields[index++] ?? null;
     const newPath = renamedOrCopied ? (fields[index++] ?? null) : oldPath;
@@ -1625,8 +1647,11 @@ async function resolveReviewFileIdentities(
       continue;
     }
     const index = /^index [a-f0-9]+\.\.([a-f0-9]+)/m.exec(item.patch);
+    const indexPrefix = index?.[1];
     if (
-      index ? !newId.startsWith(index[1]) : newId !== item.entry.oldObjectId
+      indexPrefix !== undefined
+        ? !newId.startsWith(indexPrefix)
+        : newId !== item.entry.oldObjectId
     ) {
       continue;
     }
@@ -1686,13 +1711,12 @@ async function getUntrackedFileDiffs(
     mapper: (item: T) => Promise<R>
   ): Promise<R[]> => {
     const results = new Array<R>(items.length);
-    let nextIndex = 0;
+    const entries = items.entries();
     const workers = Array.from(
       { length: Math.min(concurrency, items.length) },
       async () => {
-        while (nextIndex < items.length) {
-          const index = nextIndex++;
-          results[index] = await mapper(items[index]);
+        for (const [index, item] of entries) {
+          results[index] = await mapper(item);
         }
       }
     );
@@ -2968,14 +2992,15 @@ export async function readDiffSideBytes(
       return { kind: "missing" };
     }
     const match = /^([0-9a-f]{40,64}) (\S+) (\d+)$/.exec(check.stdout.trim());
-    if (!match || match[2] !== "blob") {
+    const [, objectId, objectType, objectSize] = match ?? [];
+    if (!objectId || objectType !== "blob" || !objectSize) {
       return { kind: "missing" };
     }
-    const size = Number(match[3]);
+    const size = Number(objectSize);
     if (size > maxBytes) {
       return { kind: "too-large", size };
     }
-    const blob = await runtime.runGitBytes(["cat-file", "blob", match[1]], {
+    const blob = await runtime.runGitBytes(["cat-file", "blob", objectId], {
       cwd,
       maxOutputBytes: maxBytes,
     });
@@ -2985,7 +3010,7 @@ export async function readDiffSideBytes(
     if (blob.exitCode !== 0) {
       return { kind: "missing" };
     }
-    return { kind: "ok", bytes: blob.stdout, etag: `"${match[1]}"` };
+    return { kind: "ok", bytes: blob.stdout, etag: `"${objectId}"` };
   }
 
   const root = await resolveRepoToplevel(runtime, cwd);
@@ -3340,7 +3365,7 @@ export function listPatchFiles(
   const files: { path: string; additions: number; deletions: number }[] = [];
 
   for (let i = 0; i < chunkStarts.length; i++) {
-    const start = chunkStarts[i].index ?? 0;
+    const start = chunkStarts[i]?.index ?? 0;
     const end = chunkStarts[i + 1]?.index ?? patch.length;
     const lines = patch.slice(start, end).split("\n");
 
@@ -3398,7 +3423,7 @@ export function findPatchFileEntry(
 ): PatchFileEntry | null {
   const chunkStarts = [...patch.matchAll(/^diff --git /gm)];
   for (let i = 0; i < chunkStarts.length; i++) {
-    const start = chunkStarts[i].index ?? 0;
+    const start = chunkStarts[i]?.index ?? 0;
     const end = chunkStarts[i + 1]?.index ?? patch.length;
     const lines = patch.slice(start, end).split("\n");
     const header = parseDiffGitHeader(lines[0] ?? "");

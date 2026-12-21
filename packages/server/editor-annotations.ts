@@ -53,7 +53,7 @@ export function createEditorAnnotationHandler(): EditorAnnotationHandler {
             selectedText: body.selectedText,
             lineStart: body.lineStart,
             lineEnd: body.lineEnd,
-            comment: body.comment,
+            ...(body.comment !== undefined ? { comment: body.comment } : {}),
             createdAt: Date.now(),
           };
 

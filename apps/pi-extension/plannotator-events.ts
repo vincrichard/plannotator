@@ -572,10 +572,18 @@ export function registerPlannotatorEventListeners(
             const reviewResult = {
               reviewId: session.reviewId,
               approved: result.approved,
-              feedback: result.feedback,
-              savedPath: result.savedPath,
-              agentSwitch: result.agentSwitch,
-              permissionMode: result.permissionMode,
+              ...(result.feedback !== undefined
+                ? { feedback: result.feedback }
+                : {}),
+              ...(result.savedPath !== undefined
+                ? { savedPath: result.savedPath }
+                : {}),
+              ...(result.agentSwitch !== undefined
+                ? { agentSwitch: result.agentSwitch }
+                : {}),
+              ...(result.permissionMode !== undefined
+                ? { permissionMode: result.permissionMode }
+                : {}),
               ...(result.answersOnly ? { answersOnly: true } : {}),
             } satisfies PlannotatorReviewResultEvent;
             // Recorded first, so `review-status` reports it whatever happens next.

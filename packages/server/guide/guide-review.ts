@@ -355,7 +355,7 @@ function stripTrailingCommasOutsideStrings(text: string): string {
     if (!inString && ch === ",") {
       // Look ahead past whitespace: a `}`/`]` next makes this comma trailing.
       let j = i + 1;
-      while (j < text.length && /\s/.test(text[j])) {
+      while (j < text.length && /\s/.test(text.charAt(j))) {
         j++;
       }
       if (text[j] === "}" || text[j] === "]") {
@@ -815,7 +815,7 @@ function findLastClaudeResultWithOutput(
   }
   const lines = stdout.trim().split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i].trim();
+    const line = (lines[i] ?? "").trim();
     if (!line) {
       continue;
     }
@@ -1126,7 +1126,7 @@ export function createGuideSession(): GuideSession {
             cwd,
             outputPath,
             prompt: repairPrompt,
-            model: model || undefined,
+            ...(model ? { model } : {}),
             reasoningEffort: "low",
             fastMode: false,
           });
@@ -1204,7 +1204,10 @@ export function createGuideSession(): GuideSession {
           markerPrompt,
           model || undefined,
           cwd,
-          { thinking, cursorSandbox: resolveCursorSandbox(loadConfig()) }
+          {
+            ...(thinking !== undefined ? { thinking } : {}),
+            cursorSandbox: resolveCursorSandbox(loadConfig()),
+          }
         );
         return {
           command,
@@ -1214,7 +1217,7 @@ export function createGuideSession(): GuideSession {
           captureStdout: true,
           engine: markerEngine.id,
           model,
-          thinking,
+          ...(thinking !== undefined ? { thinking } : {}),
         };
       }
 
@@ -1229,8 +1232,8 @@ export function createGuideSession(): GuideSession {
           cwd,
           outputPath,
           prompt,
-          model: model || undefined,
-          reasoningEffort,
+          ...(model ? { model } : {}),
+          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
           fastMode,
         });
         return {
@@ -1240,8 +1243,8 @@ export function createGuideSession(): GuideSession {
           label: "Guided Review",
           engine: "codex",
           model,
-          reasoningEffort,
-          fastMode: fastMode || undefined,
+          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+          ...(fastMode ? { fastMode } : {}),
         };
       }
 
@@ -1260,7 +1263,7 @@ export function createGuideSession(): GuideSession {
         captureStdout: true,
         engine: "claude",
         model,
-        effort,
+        ...(effort !== undefined ? { effort } : {}),
       };
     },
 

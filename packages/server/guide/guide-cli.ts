@@ -143,7 +143,7 @@ export function parseGuideShareTtl(text: string): number | null {
   if (!Number.isSafeInteger(n) || n <= 0) {
     return null;
   }
-  const unit = m[2].toLowerCase();
+  const unit = (m[2] ?? "").toLowerCase();
   const factor =
     unit === "d" ? 86_400 : unit === "h" ? 3600 : unit === "m" ? 60 : 1;
   const seconds = n * factor;
@@ -404,7 +404,7 @@ export function buildAuthoredGuideSnapshot(
     reviewed: [],
     review: { rawPatch, gitRef, ...(base && { base }), source },
     generator,
-    exportedAt: opts.now,
+    ...(opts.now !== undefined ? { exportedAt: opts.now } : {}),
   });
   // The strict format parser is the authority on user-supplied `source` /
   // `generator` / `review` shapes — round-trip so a bad field fails here, not
@@ -481,10 +481,10 @@ function parseSourceArgs(
   return {
     ok: true,
     args: {
-      id: idOpt.value,
-      snapshot: snapOpt.value,
-      guide: guideOpt.value,
-      patch: patchOpt.value,
+      ...(idOpt.value !== undefined ? { id: idOpt.value } : {}),
+      ...(snapOpt.value !== undefined ? { snapshot: snapOpt.value } : {}),
+      ...(guideOpt.value !== undefined ? { guide: guideOpt.value } : {}),
+      ...(patchOpt.value !== undefined ? { patch: patchOpt.value } : {}),
       rest: patchOpt.rest,
     },
   };
@@ -551,7 +551,7 @@ function loadSnapshotSource(
     const built = buildAuthoredGuideSnapshot(
       readFileSync(guideFile, "utf-8"),
       rawPatch,
-      { cwd, now: io.now }
+      { cwd, ...(io.now !== undefined ? { now: io.now } : {}) }
     );
     if (!built.ok) {
       return { ok: false, result: { code: 1, stderr: `${built.error}\n` } };
@@ -608,9 +608,11 @@ export function runGuideExport(
   }
   const { snapshot } = source;
 
-  const viewer = resolveGuideViewerAssets(GUIDE_VIEWER_MANIFEST, {
-    baseUrl: viewerOpt.value ?? env.PLANNOTATOR_GUIDE_VIEWER_URL,
-  });
+  const viewerBaseUrl = viewerOpt.value ?? env.PLANNOTATOR_GUIDE_VIEWER_URL;
+  const viewer = resolveGuideViewerAssets(
+    GUIDE_VIEWER_MANIFEST,
+    viewerBaseUrl !== undefined ? { baseUrl: viewerBaseUrl } : {}
+  );
   const html = createGuideHtml(snapshot, { viewer });
   if (outOpt.value === "-") {
     return { code: 0, stdout: html };
@@ -709,9 +711,9 @@ export async function runGuideShare(
     shared = await shareGuide(source.snapshot, {
       serviceUrl,
       mode,
-      ttlSeconds,
+      ...(ttlSeconds !== undefined ? { ttlSeconds } : {}),
       viewer: GUIDE_VIEWER_MANIFEST,
-      fetch: io.fetch,
+      ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
     });
   } catch (error) {
     if (error instanceof GuideShareError) {
@@ -792,7 +794,10 @@ export async function runGuideUnshare(
     resolveGuideShareUrl(loadConfig(), env);
 
   try {
-    await unshareGuide(id, tokenOpt.value, { serviceUrl, fetch: io.fetch });
+    await unshareGuide(id, tokenOpt.value, {
+      serviceUrl,
+      ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+    });
   } catch (error) {
     if (error instanceof GuideShareError) {
       return { code: 1, stderr: `${error.message}\n` };

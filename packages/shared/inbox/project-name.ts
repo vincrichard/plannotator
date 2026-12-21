@@ -46,7 +46,11 @@ export function inboxProjectLabels(
   const labels = new Map<string, string>();
   for (const ids of groups.values()) {
     if (ids.length === 1) {
-      labels.set(ids[0], base.get(ids[0])!.name);
+      const onlyId = ids[0];
+      const entry = onlyId !== undefined ? base.get(onlyId) : undefined;
+      if (onlyId !== undefined && entry) {
+        labels.set(onlyId, entry.name);
+      }
       continue;
     }
     // The fewest parent folders that tell every project of the group apart.

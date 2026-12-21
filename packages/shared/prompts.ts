@@ -103,10 +103,10 @@ type PromptKey =
 interface PromptLookupOptions {
   section: PromptSection;
   key: PromptKey;
-  runtime?: PromptRuntime | null;
-  config?: PlannotatorConfig;
+  runtime?: PromptRuntime | null | undefined;
+  config?: PlannotatorConfig | undefined;
   fallback: string;
-  runtimeFallbacks?: Partial<Record<PromptRuntime, string>>;
+  runtimeFallbacks?: Partial<Record<PromptRuntime, string>> | undefined;
 }
 
 function normalizePrompt(prompt: unknown): string | undefined {

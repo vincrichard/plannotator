@@ -166,7 +166,7 @@ export function getServerPort(): {
   portSource: "env" | "remote-default" | "random";
 } {
   const { ports, portSource } = getServerPorts();
-  return { port: ports[0], portSource };
+  return { port: ports[0] ?? 0, portSource };
 }
 
 export function getServerHostname(): string {

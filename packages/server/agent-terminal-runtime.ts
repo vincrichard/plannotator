@@ -547,7 +547,7 @@ async function runCommand(
   let proc: Bun.Subprocess<"pipe", "pipe", "pipe">;
   try {
     proc = Bun.spawn([command, ...args], {
-      cwd: options.cwd,
+      ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
       stdout: "pipe",
       stderr: "pipe",
     });

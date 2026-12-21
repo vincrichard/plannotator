@@ -72,11 +72,15 @@ async function readCappedStdout(
 
 async function runJj(
   args: string[],
-  options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number }
+  options?: {
+    cwd?: string | undefined;
+    timeoutMs?: number | undefined;
+    maxOutputBytes?: number | undefined;
+  }
 ): Promise<GitCommandResult> {
   try {
     const proc = Bun.spawn(["jj", ...JJ_COLOR_FREE_ARGS, ...args], {
-      cwd: options?.cwd,
+      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -114,11 +118,15 @@ async function runJj(
 
 async function runJjBytes(
   args: string[],
-  options?: { cwd?: string; timeoutMs?: number; maxOutputBytes?: number }
+  options?: {
+    cwd?: string | undefined;
+    timeoutMs?: number | undefined;
+    maxOutputBytes?: number | undefined;
+  }
 ): Promise<GitBytesCommandResult> {
   try {
     const proc = Bun.spawn(["jj", ...JJ_COLOR_FREE_ARGS, ...args], {
-      cwd: options?.cwd,
+      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
       stdout: "pipe",
       stderr: "pipe",
     });

@@ -83,7 +83,7 @@ function startsWith(
 function ascii(bytes: Uint8Array, start: number, end: number): string {
   let out = "";
   for (let i = start; i < Math.min(end, bytes.byteLength); i++) {
-    out += String.fromCharCode(bytes[i]);
+    out += String.fromCharCode(bytes[i] ?? 0);
   }
   return out;
 }
@@ -94,11 +94,10 @@ export function isLfsPointer(bytes: Uint8Array): boolean {
 }
 
 function isIsoBmffAvif(bytes: Uint8Array): boolean {
-  if (ascii(bytes, 4, 8) !== "ftyp") {
+  if (bytes.byteLength < 12 || ascii(bytes, 4, 8) !== "ftyp") {
     return false;
   }
-  const boxSize =
-    ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+  const boxSize = u32be(bytes, 0);
   const end = Math.min(boxSize || 32, bytes.byteLength, 64);
   const major = ascii(bytes, 8, 12);
   if (major === "avif" || major === "avis") {
@@ -127,7 +126,7 @@ function isSvg(bytes: Uint8Array): boolean {
   }
   let i = 0;
   while (i < text.length) {
-    while (i < text.length && /\s/.test(text[i])) {
+    while (i < text.length && /\s/.test(text.charAt(i))) {
       i++;
     }
     if (text.startsWith("<?", i)) {
@@ -205,14 +204,23 @@ export interface ImageDimensions {
   height: number;
 }
 
-const u16be = (b: Uint8Array, o: number) => (b[o] << 8) | b[o + 1];
-const u16le = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
+const u16be = (b: Uint8Array, o: number) =>
+  ((b[o] ?? 0) << 8) | (b[o + 1] ?? 0);
+const u16le = (b: Uint8Array, o: number) =>
+  (b[o] ?? 0) | ((b[o + 1] ?? 0) << 8);
 const u24le = (b: Uint8Array, o: number) =>
-  b[o] | (b[o + 1] << 8) | (b[o + 2] << 16);
+  (b[o] ?? 0) | ((b[o + 1] ?? 0) << 8) | ((b[o + 2] ?? 0) << 16);
 const u32be = (b: Uint8Array, o: number) =>
-  ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  (((b[o] ?? 0) << 24) |
+    ((b[o + 1] ?? 0) << 16) |
+    ((b[o + 2] ?? 0) << 8) |
+    (b[o + 3] ?? 0)) >>>
+  0;
 const i32le = (b: Uint8Array, o: number) =>
-  b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24);
+  (b[o] ?? 0) |
+  ((b[o + 1] ?? 0) << 8) |
+  ((b[o + 2] ?? 0) << 16) |
+  ((b[o + 3] ?? 0) << 24);
 
 function jpegDimensions(b: Uint8Array): ImageDimensions | null {
   let offset = 2;
@@ -221,6 +229,9 @@ function jpegDimensions(b: Uint8Array): ImageDimensions | null {
       return null;
     }
     const marker = b[offset + 1];
+    if (marker === undefined) {
+      return null;
+    }
     if (marker === 0xff) {
       offset++;
       continue;
@@ -304,10 +315,13 @@ export function readImageDimensions(
           height: u16le(b, 28) & 0x3f_ff,
         };
       } else if (chunk === "VP8L" && b.byteLength >= 25 && b[20] === 0x2f) {
+        const b21 = b[21] ?? 0;
+        const b22 = b[22] ?? 0;
+        const b23 = b[23] ?? 0;
+        const b24 = b[24] ?? 0;
         dims = {
-          width: 1 + (((b[22] & 0x3f) << 8) | b[21]),
-          height:
-            1 + (((b[24] & 0x0f) << 10) | (b[23] << 2) | ((b[22] & 0xc0) >> 6)),
+          width: 1 + (((b22 & 0x3f) << 8) | b21),
+          height: 1 + (((b24 & 0x0f) << 10) | (b23 << 2) | ((b22 & 0xc0) >> 6)),
         };
       } else if (chunk === "VP8X" && b.byteLength >= 30) {
         dims = { width: 1 + u24le(b, 24), height: 1 + u24le(b, 27) };
@@ -319,10 +333,7 @@ export function readImageDimensions(
       break;
     }
     case "image/bmp": {
-      const headerSize =
-        b.byteLength >= 18
-          ? b[14] | (b[15] << 8) | (b[16] << 16) | (b[17] << 24)
-          : 0;
+      const headerSize = b.byteLength >= 18 ? i32le(b, 14) : 0;
       if (headerSize === 12 && b.byteLength >= 22) {
         dims = { width: u16le(b, 18), height: u16le(b, 20) };
       } else if (headerSize >= 40 && b.byteLength >= 26) {
@@ -371,7 +382,7 @@ export function createConcurrencyLimiter(limit: number) {
   const queue: {
     start: () => void;
     cancel: () => void;
-    signal?: AbortSignal;
+    signal?: AbortSignal | undefined;
   }[] = [];
   const pump = () => {
     while (active < limit && queue.length > 0) {

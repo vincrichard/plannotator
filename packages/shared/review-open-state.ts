@@ -221,9 +221,9 @@ function boundedEditDistance(
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       const value = Math.min(
-        previous[j] + 1,
-        current[j - 1] + 1,
-        previous[j - 1] + cost
+        (previous[j] ?? max + 1) + 1,
+        (current[j - 1] ?? max + 1) + 1,
+        (previous[j - 1] ?? max + 1) + cost
       );
       current.push(value);
       if (value < rowMin) {
@@ -236,5 +236,5 @@ function boundedEditDistance(
     previous = current;
   }
   const distance = previous[b.length];
-  return distance <= max ? distance : undefined;
+  return distance !== undefined && distance <= max ? distance : undefined;
 }

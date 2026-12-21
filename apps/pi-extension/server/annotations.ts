@@ -51,8 +51,9 @@ export function createEditorAnnotationHandler() {
             selectedText: String(body.selectedText),
             lineStart: Number(body.lineStart),
             lineEnd: Number(body.lineEnd),
-            comment:
-              typeof body.comment === "string" ? body.comment : undefined,
+            ...(typeof body.comment === "string"
+              ? { comment: body.comment }
+              : {}),
             createdAt: Date.now(),
           };
 

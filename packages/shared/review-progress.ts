@@ -44,13 +44,15 @@ export function reviewFileFingerprints(
   for (const file of parseDiffToFiles(patch)) {
     if (identities) {
       if (Object.hasOwn(identities, file.path)) {
-        result[file.path] = hash(identities[file.path]);
+        const identity = identities[file.path];
+        if (identity !== undefined) {
+          result[file.path] = hash(identity);
+        }
       }
       continue;
     }
-    const header = file.patch.split(
-      /^(?:@@|--- |Binary files |GIT binary patch)/m
-    )[0];
+    const header =
+      file.patch.split(/^(?:@@|--- |Binary files |GIT binary patch)/m)[0] ?? "";
     const index =
       /^index ([a-f0-9]{40}|[a-f0-9]{64})\.\.([a-f0-9]{40}|[a-f0-9]{64})(?: (\d+))?$/m.exec(
         header

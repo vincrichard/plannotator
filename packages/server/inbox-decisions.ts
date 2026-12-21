@@ -628,12 +628,15 @@ export async function handleInboxDecisionRoute(
   if (stale) {
     return stale;
   }
-  if (switchMatch) {
+  if (switchMatch?.[1]) {
     return json({
       question: setQuestionDecision(store, switchMatch[1], body),
     });
   }
-  const [, id, action] = lifeMatch!;
+  const [, id, action] = lifeMatch ?? [];
+  if (id === undefined) {
+    return null;
+  }
   if (action === "retire") {
     return json({ decision: retireDecision(store, id, body.version) });
   }

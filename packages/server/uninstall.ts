@@ -596,7 +596,11 @@ function agentEnvironmentOf(
     env: environment.env,
     which: (command) => environment.which(command),
     run: async (argv) => {
-      const result = await environment.runCommand(argv[0], argv.slice(1));
+      const [command, ...args] = argv;
+      if (command === undefined) {
+        return { exitCode: 127, timedOut: false, stdout: "", stderr: "" };
+      }
+      const result = await environment.runCommand(command, args);
       return {
         exitCode: result.exitCode,
         timedOut: result.timedOut,
@@ -1489,6 +1493,7 @@ function cleanupCodexConfig(
   const isInstallerTemplate =
     meaningfulLines.length === 2 &&
     meaningfulLines[0] === "[features]" &&
+    meaningfulLines[1] !== undefined &&
     /^hooks\s*=\s*true$/.test(meaningfulLines[1]);
 
   if (!isInstallerTemplate) {

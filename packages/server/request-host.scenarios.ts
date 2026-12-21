@@ -86,7 +86,9 @@ export function defineRequestHostScenarios(
     if (options.remote) {
       // Remote mode would otherwise bind the fixed 19432.
       const { start: port, servers } = await occupyConsecutivePorts(1);
-      await closeServer(servers[0]);
+      if (servers[0]) {
+        await closeServer(servers[0]);
+      }
       process.env.PLANNOTATOR_PORT = String(port);
     }
     docPath = join(dir, "notes.md");

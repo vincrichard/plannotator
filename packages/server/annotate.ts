@@ -453,7 +453,7 @@ export async function startAnnotateServer(
     filePath,
     mode,
     renderHtml,
-    sourceConverted,
+    ...(sourceConverted !== undefined ? { sourceConverted } : {}),
   });
 
   // Per-file version history → powers the native version diff in annotate mode.
@@ -658,7 +658,7 @@ export async function startAnnotateServer(
     return (
       appendFeedbackRecord({
         project: annotateProjectName,
-        origin,
+        ...(origin !== undefined ? { origin } : {}),
         surface: annotateFeedbackSurface,
         decision,
         target:
@@ -719,13 +719,15 @@ export async function startAnnotateServer(
   let boundPort: number | undefined;
   const aiRuntime = resolveAIEnabled()
     ? await createAIRuntime({
-        sessionBridge: options.sessionBridge,
+        ...(options.sessionBridge !== undefined
+          ? { sessionBridge: options.sessionBridge }
+          : {}),
         getServerPort: () => boundPort,
       })
     : null;
-  const htmlAssets = createHtmlAssetRegistry({
-    folderPath: mode === "annotate-folder" ? folderPath : undefined,
-  });
+  const htmlAssets = createHtmlAssetRegistry(
+    mode === "annotate-folder" && folderPath !== undefined ? { folderPath } : {}
+  );
   const agentTerminal = await createBunAgentTerminalBridge({
     enabled: supportsAnnotateAgentTerminalMode(mode),
     cwd: agentCwd ?? process.cwd(),
@@ -957,7 +959,7 @@ export async function startAnnotateServer(
     getAnnotateReferenceRootPaths({
       mode,
       filePath,
-      folderPath,
+      ...(folderPath !== undefined ? { folderPath } : {}),
       initialSingleFileSourcePath,
       bundlePaths,
     });
@@ -1527,20 +1529,26 @@ export async function startAnnotateServer(
           const docReq = changed ? new Request(docUrl.toString()) : req;
           return await handleDoc(docReq, {
             rewriteHtml: htmlAssets.rewriteHtml,
-            sourceSaveFilePath: singleFileSourceSaveEligible
-              ? (initialSingleFileSourcePath ?? filePath)
-              : undefined,
-            sourceSaveFolderPath:
-              mode === "annotate-folder" ? folderPath : undefined,
-            sourceSaveBundlePaths: bundleSourceSavePaths ?? undefined,
+            ...(singleFileSourceSaveEligible
+              ? {
+                  sourceSaveFilePath: initialSingleFileSourcePath ?? filePath,
+                }
+              : {}),
+            ...(mode === "annotate-folder" && folderPath !== undefined
+              ? { sourceSaveFolderPath: folderPath }
+              : {}),
+            ...(bundleSourceSavePaths
+              ? { sourceSaveBundlePaths: bundleSourceSavePaths }
+              : {}),
             onSourceDocumentServed: (path) => openedSourceFilePaths.add(path),
             rootPaths: getReferenceRootPaths(),
-            annotateHistory:
-              (mode === "annotate-folder" || bundleFiles) &&
-              annotateHistoryEnabled
-                ? { compute: computeFolderAnnotateHistory }
-                : undefined,
-            rootHtmlVersionDiff,
+            ...((mode === "annotate-folder" || bundleFiles) &&
+            annotateHistoryEnabled
+              ? { annotateHistory: { compute: computeFolderAnnotateHistory } }
+              : {}),
+            ...(rootHtmlVersionDiff !== undefined
+              ? { rootHtmlVersionDiff }
+              : {}),
           });
         }
 
@@ -1646,9 +1654,15 @@ export async function startAnnotateServer(
             body.baseHash,
             {
               allowMissingBase: body.allowMissingBase === true,
-              missingBaseEol: body.baseEol,
-              allowedRoot: mode === "annotate-folder" ? folderPath : undefined,
-              allowedFiles: bundleSourceSavePaths ?? undefined,
+              ...(body.baseEol !== undefined
+                ? { missingBaseEol: body.baseEol }
+                : {}),
+              ...(mode === "annotate-folder" && folderPath !== undefined
+                ? { allowedRoot: folderPath }
+                : {}),
+              ...(bundleSourceSavePaths
+                ? { allowedFiles: bundleSourceSavePaths }
+                : {}),
             }
           );
           const status = result.ok
@@ -1935,6 +1949,12 @@ export async function startAnnotateServer(
             return sessionMismatch();
           }
 
+          const approvalScope =
+            body.feedbackScope === "messages"
+              ? "messages"
+              : body.feedbackScope === "message"
+                ? "message"
+                : undefined;
           const approvalWon = decision.settle({
             feedback: body.feedback || "",
             annotations: (body.annotations as unknown[] | undefined) || [],
@@ -1943,16 +1963,12 @@ export async function startAnnotateServer(
             // without it, approve-with-notes in a multi-message annotate-last
             // session anchors to the last message instead of the one the
             // reviewer picked.
-            selectedMessageId:
-              typeof body.selectedMessageId === "string"
-                ? body.selectedMessageId
-                : undefined,
-            feedbackScope:
-              body.feedbackScope === "messages"
-                ? "messages"
-                : body.feedbackScope === "message"
-                  ? "message"
-                  : undefined,
+            ...(typeof body.selectedMessageId === "string"
+              ? { selectedMessageId: body.selectedMessageId }
+              : {}),
+            ...(approvalScope !== undefined
+              ? { feedbackScope: approvalScope }
+              : {}),
           });
           if (!approvalWon) {
             return alreadyDecided();
@@ -1988,8 +2004,12 @@ export async function startAnnotateServer(
             const feedbackWon = decision.settle({
               feedback: body.feedback || "",
               annotations: body.annotations || [],
-              selectedMessageId: body.selectedMessageId,
-              feedbackScope: body.feedbackScope,
+              ...(body.selectedMessageId !== undefined
+                ? { selectedMessageId: body.selectedMessageId }
+                : {}),
+              ...(body.feedbackScope !== undefined
+                ? { feedbackScope: body.feedbackScope }
+                : {}),
               ...(isNothingToSendFeedbackBody(body) && { nothingToSend: true }),
             });
             if (!feedbackWon) {

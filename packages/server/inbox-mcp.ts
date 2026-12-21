@@ -219,7 +219,7 @@ function threadUrl(base: string, threadId: string): string {
 
 function threadOf(
   store: InboxStore,
-  input: { thread_id?: string; message_id?: string }
+  input: { thread_id?: string | undefined; message_id?: string | undefined }
 ): string | null {
   if (input.thread_id) {
     const root = store.message(input.thread_id);
@@ -313,24 +313,24 @@ function replyResult(
 
 export type AgentSendInput = {
   body: string;
-  project_path?: string;
-  subject?: string;
-  thread?: string;
-  reply_to?: string;
-  idempotency_key?: string;
+  project_path?: string | undefined;
+  subject?: string | undefined;
+  thread?: string | undefined;
+  reply_to?: string | undefined;
+  idempotency_key?: string | undefined;
   /** Files to attach (send_message only): absolute, or relative to project_path. */
-  attachments?: string[];
+  attachments?: string[] | undefined;
   /** Earlier questions of the thread this message supersedes (`<message id>` or `<message id>/<key>`). */
-  supersedes?: string[];
-  agent_session?: string;
-  agent_name?: string;
-  agent_host?: string;
+  supersedes?: string[] | undefined;
+  agent_session?: string | undefined;
+  agent_name?: string | undefined;
+  agent_host?: string | undefined;
 };
 
 /** The project a send lands in: reply_to's, else the one at project_path. */
 export async function sendProject(
   context: InboxMcpContext,
-  input: { reply_to?: string; project_path?: string }
+  input: { reply_to?: string | undefined; project_path?: string | undefined }
 ): Promise<InboxProject> {
   if (input.reply_to) {
     const parent = context.store.message(input.reply_to);
@@ -420,7 +420,7 @@ export async function sendAgentMessage(
     reply_to: input.reply_to ?? null,
     idempotency_key: input.idempotency_key ?? null,
     thread: input.thread ?? null,
-    attachments,
+    ...(attachments !== undefined ? { attachments } : {}),
     guide: guide ?? null,
     base_path: sendBasePath(input.project_path, project),
     supersedes: input.supersedes ?? null,

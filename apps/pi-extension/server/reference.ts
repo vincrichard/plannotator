@@ -580,8 +580,9 @@ export function handleObsidianDocRequest(res: Res, url: URL): void {
     const matches = files.filter(
       (f) => f.split("/").pop()!.toLowerCase() === filePath.toLowerCase()
     );
-    if (matches.length === 1) {
-      resolvedFile = resolvePath(resolvedVault, matches[0]);
+    const singleMatch = matches.length === 1 ? matches[0] : undefined;
+    if (singleMatch !== undefined) {
+      resolvedFile = resolvePath(resolvedVault, singleMatch);
     } else if (matches.length > 1) {
       json(
         res,

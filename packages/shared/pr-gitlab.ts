@@ -292,7 +292,7 @@ export async function fetchGlMR(
     author: raw.author.username,
     baseBranch: raw.target_branch,
     headBranch: raw.source_branch,
-    defaultBranch,
+    ...(defaultBranch !== undefined ? { defaultBranch } : {}),
     baseSha: raw.diff_refs.base_sha,
     headSha: raw.diff_refs.head_sha,
     url: raw.web_url,
@@ -951,19 +951,20 @@ export async function submitGlMRReview(
         })
       );
 
-      failedFileComments = results.flatMap((result, index) =>
-        result.status === "rejected"
+      failedFileComments = results.flatMap((result, index) => {
+        const comment = fileComments[index];
+        return result.status === "rejected" && comment !== undefined
           ? [
               {
-                comment: fileComments[index],
+                comment,
                 error:
                   result.reason instanceof Error
                     ? result.reason.message
                     : String(result.reason),
               },
             ]
-          : []
-      );
+          : [];
+      });
     }
     const errors = failedFileComments.map((failure) => failure.error);
 

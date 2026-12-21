@@ -600,15 +600,16 @@ export async function runSemanticDiff(
   }
 
   if (result.exitCode !== 0) {
+    const trimmedStderr = result.stderr.trim();
     return {
       status: "error",
       reason: "sem-exit",
       message:
-        result.stderr.trim() ||
+        trimmedStderr ||
         result.error ||
         `sem exited with code ${result.exitCode}.`,
       exitCode: result.exitCode,
-      stderr: result.stderr.trim() || undefined,
+      ...(trimmedStderr ? { stderr: trimmedStderr } : {}),
       semVersion: resolved.version,
       semSource: resolved.source,
     };

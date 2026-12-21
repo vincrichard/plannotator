@@ -282,7 +282,9 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
       hostname: "127.0.0.1",
       port: 0,
       idleTimeout: 0,
-      maxRequestBodySize: context.maxRequestBodySize,
+      ...(context.maxRequestBodySize !== undefined
+        ? { maxRequestBodySize: context.maxRequestBodySize }
+        : {}),
       fetch: listenerFetch,
     });
     return listener.port as number;

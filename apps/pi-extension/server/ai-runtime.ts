@@ -170,7 +170,7 @@ export async function createPiAIRuntime(
         registry,
         ...(catalogRegistry ? { catalogRegistry } : {}),
         sessionManager,
-        getCwd: options.getCwd,
+        ...(options.getCwd !== undefined ? { getCwd: options.getCwd } : {}),
         beforeProviderSession: discovery.beforeProviderSession,
         authorizeSessionBridgeRequest: (req: Request) =>
           isLoopbackHostHeader(

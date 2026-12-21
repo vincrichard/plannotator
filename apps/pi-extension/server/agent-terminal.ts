@@ -204,30 +204,34 @@ function wrapPtySession(session: PtySession): PtySession {
       }
       return () => exitListeners.delete(callback);
     },
-    getForegroundProcess: session.getForegroundProcess
-      ? async () => {
-          if (exited || !session.getForegroundProcess) {
-            return null;
-          }
-          try {
-            return await session.getForegroundProcess();
-          } catch {
-            return null;
-          }
+    ...(session.getForegroundProcess
+      ? {
+          getForegroundProcess: async () => {
+            if (exited || !session.getForegroundProcess) {
+              return null;
+            }
+            try {
+              return await session.getForegroundProcess();
+            } catch {
+              return null;
+            }
+          },
         }
-      : undefined,
-    hasChildProcesses: session.hasChildProcesses
-      ? async () => {
-          if (exited || !session.hasChildProcesses) {
-            return false;
-          }
-          try {
-            return await session.hasChildProcesses();
-          } catch {
-            return false;
-          }
+      : {}),
+    ...(session.hasChildProcesses
+      ? {
+          hasChildProcesses: async () => {
+            if (exited || !session.hasChildProcesses) {
+              return false;
+            }
+            try {
+              return await session.hasChildProcesses();
+            } catch {
+              return false;
+            }
+          },
         }
-      : undefined,
+      : {}),
   };
 }
 

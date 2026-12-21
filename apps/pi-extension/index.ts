@@ -481,7 +481,7 @@ function sameChecklistSteps(
 ): boolean {
   return (
     a.length === b.length &&
-    a.every((item, index) => item.text === b[index].text)
+    a.every((item, index) => item.text === b[index]?.text)
   );
 }
 
@@ -810,9 +810,9 @@ export default function plannotator(
 
   function captureSavedState(ctx: ExtensionContext): void {
     savedState = {
-      model: ctx.model
-        ? { provider: ctx.model.provider, id: ctx.model.id }
-        : undefined,
+      ...(ctx.model
+        ? { model: { provider: ctx.model.provider, id: ctx.model.id } }
+        : {}),
       thinkingLevel: pi.getThinkingLevel(),
     };
   }
@@ -1132,7 +1132,9 @@ export default function plannotator(
       ...names,
       url: session.url,
       owner: ownerOf(ctx),
-      hostControl: session.hostControl,
+      ...(session.hostControl !== undefined
+        ? { hostControl: session.hostControl }
+        : {}),
     });
     void session
       .waitForDecision()
@@ -2102,6 +2104,9 @@ export default function plannotator(
       // A list of files is ONE review of all of them (a bundle), in order.
       const targets = Array.isArray(call.target) ? call.target : undefined;
       const target = targets ? targets[0] : (call.target as string);
+      if (!target) {
+        throw new Error("Plannotator did not open: missing target.");
+      }
       const { stripAtPrefix } = await import("./generated/at-reference.ts");
       launched = await launchAnnotate(
         ctx,
@@ -2433,9 +2438,12 @@ export default function plannotator(
       currentPiSession.update(ctx);
       const origin = getPiSessionIdentity(ctx);
       let session: PlanReviewBrowserSession;
+      const planSessionBridge = sessionBridgeFor(ctx, origin);
       try {
         session = await startPlanReview(ctx, planContent, undefined, {
-          sessionBridge: sessionBridgeFor(ctx, origin),
+          ...(planSessionBridge !== undefined
+            ? { sessionBridge: planSessionBridge }
+            : {}),
           planRevisions: true,
         });
       } catch (error) {
@@ -2499,7 +2507,9 @@ export default function plannotator(
         target: resolve(ctx.cwd, inputPath),
         url: session.url,
         owner: ownerOf(ctx),
-        hostControl: session.hostControl,
+        ...(session.hostControl !== undefined
+          ? { hostControl: session.hostControl }
+          : {}),
       });
       persistState();
 
@@ -2677,7 +2687,9 @@ export default function plannotator(
           planFileRule: buildPlanFileRule(getPlanToolName("pi"), inputPath),
           feedback: feedbackText,
         },
-        { answersOnly: result.answersOnly }
+        ...(result.answersOnly !== undefined
+          ? [{ answersOnly: result.answersOnly }]
+          : [])
       )
     );
   }
@@ -3038,8 +3050,9 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
           const fileItems = parseChecklist(readFileSync(fullPath, "utf-8"));
           if (sameChecklistSteps(fileItems, checklistItems)) {
             fileItems.forEach((item, index) => {
-              if (item.completed) {
-                checklistItems[index].completed = true;
+              const targetItem = checklistItems[index];
+              if (item.completed && targetItem) {
+                targetItem.completed = true;
               }
             });
           }
@@ -3058,7 +3071,7 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
         }
         for (let i = executeIndex + 1; i < entries.length; i++) {
           const entry = entries[i];
-          if (entry.type !== "message" || !("message" in entry)) {
+          if (!entry || entry.type !== "message" || !("message" in entry)) {
             continue;
           }
           const text = getAssistantMessageText(entry.message);
@@ -3102,7 +3115,7 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
 
           for (let i = executeIndex + 1; i < entries.length; i++) {
             const entry = entries[i];
-            if (entry.type === "message" && "message" in entry) {
+            if (entry && entry.type === "message" && "message" in entry) {
               const text = getAssistantMessageText(entry.message);
               if (text) {
                 markCompletedSteps(text, checklistItems);

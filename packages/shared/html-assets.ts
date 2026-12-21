@@ -116,7 +116,8 @@ export function pathNamesEmbeddedDocument(pathname: string): boolean {
   }
   // One segment: a file name (`/prototype-slash.html`), not a bare word, which
   // stays with the app so a future SPA route cannot 404 inside a frame.
-  return FILE_NAME_SEGMENT.test(segments[0]);
+  const [onlySegment] = segments;
+  return onlySegment !== undefined && FILE_NAME_SEGMENT.test(onlySegment);
 }
 
 /**
@@ -296,7 +297,7 @@ export function resolveHtmlAssetRoute(
       status: 404,
       message: "Unknown asset root",
       asDocument: htmlRequest,
-      name,
+      ...(name !== undefined ? { name } : {}),
     };
   }
 
@@ -307,7 +308,7 @@ export function resolveHtmlAssetRoute(
       status: 400,
       message: "Invalid asset path",
       asDocument: htmlRequest,
-      name,
+      ...(name !== undefined ? { name } : {}),
     };
   }
 
@@ -321,7 +322,7 @@ export function resolveHtmlAssetRoute(
       status: 415,
       message: "Unsupported asset type",
       asDocument: htmlRequest,
-      name,
+      ...(name !== undefined ? { name } : {}),
     };
   }
 
@@ -704,7 +705,7 @@ function rewriteSrcset(
   let i = 0;
 
   while (i < srcset.length) {
-    while (i < srcset.length && /[\s,]/u.test(srcset[i])) {
+    while (i < srcset.length && /[\s,]/u.test(srcset.charAt(i))) {
       i++;
     }
     if (i >= srcset.length) {
@@ -712,12 +713,12 @@ function rewriteSrcset(
     }
 
     const urlStart = i;
-    while (i < srcset.length && !/[\s,]/u.test(srcset[i])) {
+    while (i < srcset.length && !/[\s,]/u.test(srcset.charAt(i))) {
       i++;
     }
 
     if (srcset.slice(urlStart, i).toLowerCase().startsWith("data:")) {
-      while (i < srcset.length && !/\s/u.test(srcset[i])) {
+      while (i < srcset.length && !/\s/u.test(srcset.charAt(i))) {
         i++;
       }
     }

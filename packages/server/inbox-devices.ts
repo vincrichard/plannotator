@@ -347,7 +347,7 @@ function bearer(req: Request): string | null {
   const match = /^Bearer\s+(\S+)$/i.exec(
     (req.headers.get("authorization") ?? "").trim()
   );
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 }
 
 /**
@@ -871,10 +871,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
         method: input.method,
         headers:
           input.method === "POST" ? { "Content-Type": "application/json" } : {},
-        body:
-          input.method === "POST"
-            ? JSON.stringify(input.body ?? {})
-            : undefined,
+        ...(input.method === "POST"
+          ? { body: JSON.stringify(input.body ?? {}) }
+          : {}),
       });
       return await serve(req, url, route, device);
     } catch (error) {
@@ -1185,7 +1184,7 @@ export function createInboxDevices(context: InboxDevicesContext) {
         context.checksTailscale ?? context.tailscale ?? runTailscaleQuietly,
       httpsPort: INBOX_TAILNET_HTTPS_PORT,
       ownTargets,
-      probes: context.probes,
+      ...(context.probes !== undefined ? { probes: context.probes } : {}),
       deadlineMs: deadline,
     });
     const entry = { at: Date.now(), done: false, value };
@@ -1242,7 +1241,7 @@ export function createInboxDevices(context: InboxDevicesContext) {
     const revokeMatch = /^\/api\/inbox\/devices\/([A-Za-z0-9_]+)\/revoke$/.exec(
       path
     );
-    if (revokeMatch) {
+    if (revokeMatch?.[1]) {
       if (req.method !== "POST") {
         return json({ error: "Use POST." }, 405);
       }

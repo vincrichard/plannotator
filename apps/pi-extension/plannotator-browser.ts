@@ -127,21 +127,21 @@ export type AnnotateDecision = {
 
 interface CodeReviewOptions {
   /** "Ask this session": the bridge to the Pi session that opened this review. */
-  sessionBridge?: SessionBridge;
-  cwd?: string;
-  includeReviewDirectory?: boolean;
-  defaultBranch?: string;
-  diffType?: DiffType;
-  prUrl?: string;
-  vcsType?: VcsSelection;
-  useLocal?: boolean;
+  sessionBridge?: SessionBridge | undefined;
+  cwd?: string | undefined;
+  includeReviewDirectory?: boolean | undefined;
+  defaultBranch?: string | undefined;
+  diffType?: DiffType | undefined;
+  prUrl?: string | undefined;
+  vcsType?: VcsSelection | undefined;
+  useLocal?: boolean | undefined;
   /**
    * Path to a unified-diff file to review without a repo — the file is read
    * once at call time (resolved relative to the caller's cwd, not ctx.cwd).
    * Mutually exclusive with `prUrl` and local/VCS modes. The path doubles as
    * the display label in the review header.
    */
-  patchFile?: string;
+  patchFile?: string | undefined;
   /**
    * `defaultBranch` / `diffType` came from user CLI flags (`--base` /
    * `--diff-type` on /plannotator-review): validate strictly (provider
@@ -149,14 +149,14 @@ interface CodeReviewOptions {
    * explicit-base bit, and pin the open state on /api/diff. Programmatic
    * callers omit it and keep the legacy forward-and-let-it-upgrade behavior.
    */
-  openStateFromFlags?: boolean;
+  openStateFromFlags?: boolean | undefined;
   /**
    * `false` when the invocation carried `--no-git-remote-check` (#1553): this
    * session makes no `git ls-remote` call at all. Forwarded verbatim to the
    * review server, which resolves it against PLANNOTATOR_GIT_REMOTE_CHECK and
    * `config.gitRemoteCheck`.
    */
-  gitRemoteCheck?: boolean;
+  gitRemoteCheck?: boolean | undefined;
 }
 
 export type CodeReviewDecision = {
@@ -435,16 +435,22 @@ export async function startPlanReviewBrowserSession(
     );
   }
 
+  const shareBaseUrl = process.env.PLANNOTATOR_SHARE_URL || undefined;
+  const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
   const server = await startServerWithSelfPreemption(() =>
     startPlanReviewServer({
       plan: planContent,
       htmlContent: planHtmlContent,
       origin: "pi",
       sharingEnabled: resolveSharingEnabled(loadConfig()),
-      shareBaseUrl: process.env.PLANNOTATOR_SHARE_URL || undefined,
-      pasteApiUrl: process.env.PLANNOTATOR_PASTE_URL || undefined,
-      sessionBridge: options.sessionBridge,
-      planRevisions: options.planRevisions,
+      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
+      ...(options.sessionBridge !== undefined
+        ? { sessionBridge: options.sessionBridge }
+        : {}),
+      ...(options.planRevisions !== undefined
+        ? { planRevisions: options.planRevisions }
+        : {}),
     })
   );
 
@@ -479,7 +485,7 @@ export async function openPlanReviewBrowser(
 }
 
 export function shouldUseLocalPrCheckout(options: {
-  useLocal?: boolean;
+  useLocal?: boolean | undefined;
 }): boolean {
   return options.useLocal !== false;
 }
@@ -554,7 +560,14 @@ async function createCodeReviewBrowserSession(
       const { resolveReviewOpenState } =
         await import("./generated/review-open-state.ts");
       const openState = resolveReviewOpenState({
-        parsed: { base: options.defaultBranch, diffType: options.diffType },
+        parsed: {
+          ...(options.defaultBranch !== undefined
+            ? { base: options.defaultBranch }
+            : {}),
+          ...(options.diffType !== undefined
+            ? { diffType: options.diffType }
+            : {}),
+        },
         isPRMode: true,
         isWorkspace: false,
         resolvedDefaultDiffType: resolveDefaultDiffType(loadConfig()),
@@ -757,11 +770,14 @@ async function createCodeReviewBrowserSession(
             ? { ...process.env, ...cloneCommand.env }
             : undefined;
           const [cloneCmd, ...cloneArgs] = cloneCommand.argv;
+          if (!cloneCmd) {
+            throw new Error("Empty PR clone command");
+          }
 
           setCodeReviewProgress(ctx, `Cloning ${prRepo}...`);
           const cloneResult = spawnSync(cloneCmd, cloneArgs, {
             encoding: "utf-8",
-            env: cloneEnv,
+            ...(cloneEnv !== undefined ? { env: cloneEnv } : {}),
           });
           if ((cloneResult.status ?? 1) !== 0) {
             throw new Error(
@@ -909,12 +925,17 @@ async function createCodeReviewBrowserSession(
           baseResolves = probe.exitCode === 0;
         }
         const openState = resolveReviewOpenState({
-          parsed: { base: requestedBase, diffType: requestedDiffType },
+          parsed: {
+            ...(requestedBase !== undefined ? { base: requestedBase } : {}),
+            ...(requestedDiffType !== undefined
+              ? { diffType: requestedDiffType }
+              : {}),
+          },
           isPRMode: false,
           isWorkspace: false,
-          providerId,
+          ...(providerId !== undefined ? { providerId } : {}),
           resolvedDefaultDiffType: resolveDefaultDiffType(config),
-          baseResolves,
+          ...(baseResolves !== undefined ? { baseResolves } : {}),
         });
         if (openState.error) {
           throw new Error(openState.error);
@@ -926,7 +947,12 @@ async function createCodeReviewBrowserSession(
         requestedDiffType = openState.requestedDiffType;
       } else {
         const openState = resolveReviewOpenState({
-          parsed: { base: requestedBase, diffType: requestedDiffType },
+          parsed: {
+            ...(requestedBase !== undefined ? { base: requestedBase } : {}),
+            ...(requestedDiffType !== undefined
+              ? { diffType: requestedDiffType }
+              : {}),
+          },
           isPRMode: false,
           isWorkspace: true,
           resolvedDefaultDiffType: resolveDefaultDiffType(config),
@@ -961,7 +987,9 @@ async function createCodeReviewBrowserSession(
       initialBaseExplicit = openStateFromFlags && requestedBase !== undefined;
     } else {
       workspace = await buildLocalWorkspaceReview(cwd, {
-        requestedDiffType: options.diffType,
+        ...(options.diffType !== undefined
+          ? { requestedDiffType: options.diffType }
+          : {}),
         configuredDiffType: resolveDefaultDiffType(config),
         hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
       });
@@ -1009,42 +1037,50 @@ async function createCodeReviewBrowserSession(
     );
   }
 
+  const shareBaseUrl = process.env.PLANNOTATOR_SHARE_URL || undefined;
+  const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
   const server = await startServerWithSelfPreemption(() =>
     startReviewServer({
-      sessionBridge: options.sessionBridge,
+      ...(options.sessionBridge !== undefined
+        ? { sessionBridge: options.sessionBridge }
+        : {}),
       rawPatch,
       gitRef,
-      error: diffError,
+      ...(diffError !== undefined ? { error: diffError } : {}),
       origin: "pi",
       project: detectProjectName(
         options.includeReviewDirectory
           ? (gitCtx?.cwd ?? workspace?.root ?? options.cwd)
           : options.cwd
       ),
-      includeReviewDirectory: options.includeReviewDirectory,
-      diffType,
-      gitContext: gitCtx,
-      initialBase,
+      ...(options.includeReviewDirectory !== undefined
+        ? { includeReviewDirectory: options.includeReviewDirectory }
+        : {}),
+      ...(diffType !== undefined ? { diffType } : {}),
+      ...(gitCtx !== undefined ? { gitContext: gitCtx } : {}),
+      ...(initialBase !== undefined ? { initialBase } : {}),
       initialBaseExplicit,
       openStatePinned: openStateFromFlags,
-      gitRemoteCheck: options.gitRemoteCheck,
-      initialFingerprint,
-      initialFileIdentities,
-      prMetadata,
+      ...(options.gitRemoteCheck !== undefined
+        ? { gitRemoteCheck: options.gitRemoteCheck }
+        : {}),
+      ...(initialFingerprint !== undefined ? { initialFingerprint } : {}),
+      ...(initialFileIdentities !== undefined ? { initialFileIdentities } : {}),
+      ...(prMetadata !== undefined ? { prMetadata } : {}),
       prPatchIncomplete,
-      workspace,
-      agentCwd,
-      patchBacking,
-      worktreePool,
+      ...(workspace !== undefined ? { workspace } : {}),
+      ...(agentCwd !== undefined ? { agentCwd } : {}),
+      ...(patchBacking !== undefined ? { patchBacking } : {}),
+      ...(worktreePool !== undefined ? { worktreePool } : {}),
       htmlContent: reviewHtmlContent,
       sharingEnabled: resolveSharingEnabled(loadConfig()),
       // Pi's review consumer (index.ts) sends approve-time feedback after the
       // approved prompt, so the advert is unconditional — same shape as the
       // annotate session's advert below (spec §6.4).
       approvalNotesSupported: true,
-      shareBaseUrl: process.env.PLANNOTATOR_SHARE_URL || undefined,
-      pasteApiUrl: process.env.PLANNOTATOR_PASTE_URL || undefined,
-      onCleanup: worktreeCleanup,
+      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
+      ...(worktreeCleanup !== undefined ? { onCleanup: worktreeCleanup } : {}),
     })
   );
 
@@ -1141,29 +1177,31 @@ export async function startMarkdownAnnotationSession(
     }
   }
 
+  const shareBaseUrl = process.env.PLANNOTATOR_SHARE_URL || undefined;
+  const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
   const server = await startServerWithSelfPreemption(() =>
     startAnnotateServer({
-      sessionBridge,
+      ...(sessionBridge !== undefined ? { sessionBridge } : {}),
       markdown: resolvedMarkdown,
       filePath,
       origin: "pi",
       mode,
-      liveApp,
-      folderPath,
-      bundleFiles,
-      recentMessages,
-      sourceInfo,
-      sourceConverted,
-      gate,
+      ...(liveApp !== undefined ? { liveApp } : {}),
+      ...(folderPath !== undefined ? { folderPath } : {}),
+      ...(bundleFiles !== undefined ? { bundleFiles } : {}),
+      ...(recentMessages !== undefined ? { recentMessages } : {}),
+      ...(sourceInfo !== undefined ? { sourceInfo } : {}),
+      ...(sourceConverted !== undefined ? { sourceConverted } : {}),
+      ...(gate !== undefined ? { gate } : {}),
       approvalNotesSupported: true,
       clientLeaseSupported: gate === true && !isRemoteSession(),
-      rawHtml,
-      renderHtml,
-      convertHtml,
+      ...(rawHtml !== undefined ? { rawHtml } : {}),
+      ...(renderHtml !== undefined ? { renderHtml } : {}),
+      ...(convertHtml !== undefined ? { convertHtml } : {}),
       htmlContent: planHtmlContent,
       sharingEnabled: resolveSharingEnabled(loadConfig()),
-      shareBaseUrl: process.env.PLANNOTATOR_SHARE_URL || undefined,
-      pasteApiUrl: process.env.PLANNOTATOR_PASTE_URL || undefined,
+      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
       agentCwd: ctx.cwd,
       project: detectProjectName(),
     })
@@ -1228,16 +1266,18 @@ export async function openArchiveBrowserAction(
     );
   }
 
+  const shareBaseUrl = process.env.PLANNOTATOR_SHARE_URL || undefined;
+  const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
   const server = await startServerWithSelfPreemption(() =>
     startPlanReviewServer({
       plan: "",
       htmlContent: planHtmlContent,
       origin: "pi",
       mode: "archive",
-      customPlanPath,
+      ...(customPlanPath !== undefined ? { customPlanPath } : {}),
       sharingEnabled: resolveSharingEnabled(loadConfig()),
-      shareBaseUrl: process.env.PLANNOTATOR_SHARE_URL || undefined,
-      pasteApiUrl: process.env.PLANNOTATOR_PASTE_URL || undefined,
+      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
     })
   );
 

@@ -59,6 +59,9 @@ export function annotateBundleRoot(paths: readonly string[]): string {
   // Each path's directory segments (the file name is not a directory).
   const dirs = split.map((segments) => segments.slice(0, -1));
   const first = dirs[0];
+  if (!first) {
+    return "/";
+  }
   let shared = first.length;
   for (const segments of dirs.slice(1)) {
     let index = 0;

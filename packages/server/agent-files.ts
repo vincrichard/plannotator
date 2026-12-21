@@ -201,7 +201,7 @@ export function describeFsError(error: unknown): string {
 /** The indentation a JSON file uses (its first indented line), two spaces by default. */
 export function jsonIndentOf(text: string): string | number {
   const match = /\n([ \t]+)["}\]]/.exec(text.replaceAll("\r\n", "\n"));
-  if (!match) {
+  if (!match?.[1]) {
     return 2;
   }
   return match[1].includes("\t") ? "\t" : match[1].length;

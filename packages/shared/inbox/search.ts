@@ -250,7 +250,7 @@ function answerText(answer: QuestionAnswer | null): string {
 
 function fileFolder(path: string): string | null {
   const parts = path.split(/[\\/]+/).filter(Boolean);
-  return parts.length >= 2 ? parts[parts.length - 2] : null;
+  return parts.length >= 2 ? (parts[parts.length - 2] ?? null) : null;
 }
 
 function extensionOf(name: string): string {
@@ -756,7 +756,7 @@ export class InboxSearchIndex {
           seq.push(vocab.lastHash >>> 11);
         }
         for (let k = 0; k < keep; k++) {
-          seq.push(vocab.lastPrefix[k]);
+          seq.push(vocab.lastPrefix[k] ?? 0);
         }
       }
     };
@@ -1086,11 +1086,17 @@ export class InboxSearchIndex {
     terms: readonly string[]
   ): { doc: number; tier: number; title: boolean }[] {
     const n = terms.length;
+    if (n === 0) {
+      return [];
+    }
     const { vocab } = this;
     const exactIds: number[] = [];
     const ids: IdQuery = { whole: [], prefix: null, prefixBit: 0 };
     for (let i = 0; i < n - 1; i++) {
       const term = terms[i];
+      if (term === undefined) {
+        continue;
+      }
       if (isIdLikeToken(term)) {
         const spec = this.wholeIdTerm(term, 1 << i, false);
         if (!spec) {
@@ -1107,6 +1113,9 @@ export class InboxSearchIndex {
       exactIds.push(id);
     }
     const last = terms[n - 1];
+    if (last === undefined) {
+      return [];
+    }
     const lastBit = 1 << (n - 1);
     const lastIdLike = isIdLikeToken(last);
     const lastExact = lastIdLike ? -1 : vocab.idOf(last);
@@ -1145,13 +1154,14 @@ export class InboxSearchIndex {
     const termOf = this.prepareTermOf();
     const touched: number[] = [];
     const flag = (id: number, bit: number) => {
-      if ((termOf[id] & BUCKET_FLAG) !== 0) {
+      const current = termOf[id] ?? 0;
+      if ((current & BUCKET_FLAG) !== 0) {
         return;
       }
-      if (termOf[id] === 0) {
+      if (current === 0) {
         touched.push(id);
       }
-      termOf[id] |= bit;
+      termOf[id] = current | bit;
     };
     exactIds.forEach((id, i) => {
       flag(id, 1 << i);
@@ -1165,8 +1175,9 @@ export class InboxSearchIndex {
       const alive = (list: Int32Array) => {
         let k = 0;
         for (let i = 0; i < list.length; i++) {
-          if (this.docs[list[i]] !== null) {
-            list[k++] = list[i]!;
+          const docId = list[i];
+          if (docId !== undefined && this.docs[docId] !== null) {
+            list[k++] = docId;
           }
         }
         return list.subarray(0, k);
@@ -1175,17 +1186,25 @@ export class InboxSearchIndex {
         const order = [...exactIds].sort(
           (a, b) => this.postings.count(a) - this.postings.count(b)
         );
-        candidates = alive(this.postingsOf(order[0]));
+        const firstOrderId = order[0];
+        if (firstOrderId === undefined) {
+          return [];
+        }
+        candidates = alive(this.postingsOf(firstOrderId));
         for (const id of order.slice(1)) {
           const epoch = this.nextEpoch();
           const list = this.postingsOf(id);
           for (let i = 0; i < list.length; i++) {
-            this.mark[list[i]] = epoch;
+            const docId = list[i];
+            if (docId !== undefined) {
+              this.mark[docId] = epoch;
+            }
           }
           let k = 0;
           for (let i = 0; i < candidates.length; i++) {
-            if (this.mark[candidates[i]] === epoch) {
-              candidates[k++] = candidates[i]!;
+            const docId = candidates[i];
+            if (docId !== undefined && this.mark[docId] === epoch) {
+              candidates[k++] = docId;
             }
           }
           candidates = candidates.subarray(0, k);
@@ -1203,13 +1222,17 @@ export class InboxSearchIndex {
           for (const id of sources) {
             const list = this.postingsOf(id);
             for (let i = 0; i < list.length; i++) {
-              this.mark[list[i]] = epoch;
+              const docId = list[i];
+              if (docId !== undefined) {
+                this.mark[docId] = epoch;
+              }
             }
           }
           let k = 0;
           for (let i = 0; i < candidates.length; i++) {
-            if (this.mark[candidates[i]] === epoch) {
-              candidates[k++] = candidates[i]!;
+            const docId = candidates[i];
+            if (docId !== undefined && this.mark[docId] === epoch) {
+              candidates[k++] = docId;
             }
           }
           candidates = candidates.subarray(0, k);
@@ -1226,7 +1249,11 @@ export class InboxSearchIndex {
           const list = this.postingsOf(id);
           for (let i = 0; i < list.length; i++) {
             const d = list[i];
-            if (this.mark[d] === epoch || this.docs[d] === null) {
+            if (
+              d === undefined ||
+              this.mark[d] === epoch ||
+              this.docs[d] === null
+            ) {
               continue;
             }
             this.mark[d] = epoch;
@@ -1244,12 +1271,21 @@ export class InboxSearchIndex {
         exactEpoch = this.nextEpoch();
         const list = this.postingsOf(lastExact);
         for (let i = 0; i < list.length; i++) {
-          this.mark[list[i]] = exactEpoch;
+          const docId = list[i];
+          if (docId !== undefined) {
+            this.mark[docId] = exactEpoch;
+          }
         }
       }
       for (let c = 0; c < candidates.length; c++) {
         const d = candidates[c];
-        const doc = this.docs[d]!;
+        if (d === undefined) {
+          continue;
+        }
+        const doc = this.docs[d];
+        if (!doc) {
+          continue;
+        }
         if (n === 1 && !withIds) {
           // One word: every candidate holds it, and the title needs only the leading tokens.
           out.push({
@@ -1795,7 +1831,10 @@ export class InboxSearchIndex {
       }
       candidates.push({ text: inboxAgentName(message.author), question: null });
     }
-    let best = candidates[0];
+    let best: {
+      text: string;
+      question: { key: string; replaced: boolean } | null;
+    } = candidates[0] ?? { text: "", question: null };
     let bestCount = -1;
     for (const candidate of candidates) {
       if (!candidate.text) {
@@ -1893,18 +1932,18 @@ function readIdTail(
   id: number,
   ids: IdQuery | null
 ): number {
-  const flags = bytes[p++];
+  const flags = bytes[p++] ?? 0;
   const kept = flags & ID_TAIL_KEPT;
   const complete = (flags & ID_TAIL_COMPLETE) !== 0;
   let high = -1;
   if (!complete) {
-    high = bytes[p++]!;
+    high = bytes[p++] ?? 0;
     if (high & 0x80) {
       high &= 0x7f;
       let shift = 7;
       let b: number;
       do {
-        b = bytes[p++]!;
+        b = bytes[p++] ?? 0;
         high |= (b & 0x7f) << shift;
         shift += 7;
       } while (b & 0x80);
@@ -1961,18 +2000,18 @@ function scanTitle(
 ): boolean {
   let p = 0;
   for (let t = 0; t < titleLen; t++) {
-    let id = bytes[p++];
+    let id = bytes[p++] ?? 0;
     if (id & 0x80) {
       id &= 0x7f;
       let shift = 7;
       let b: number;
       do {
-        b = bytes[p++]!;
+        b = bytes[p++] ?? 0;
         id |= (b & 0x7f) << shift;
         shift += 7;
       } while (b & 0x80);
     }
-    const m = termOf[id];
+    const m = termOf[id] ?? 0;
     if (m === 0) {
       continue;
     }
@@ -2018,18 +2057,18 @@ function scanDocument(
   let p = 0;
   let t = 0;
   while (p < length) {
-    let id = bytes[p++];
+    let id = bytes[p++] ?? 0;
     if (id & 0x80) {
       id &= 0x7f;
       let shift = 7;
       let b: number;
       do {
-        b = bytes[p++]!;
+        b = bytes[p++] ?? 0;
         id |= (b & 0x7f) << shift;
         shift += 7;
       } while (b & 0x80);
     }
-    let m = termOf[id];
+    let m = termOf[id] ?? 0;
     if (m !== 0) {
       if (m >= BUCKET_FLAG) {
         p = readIdTail(bytes, p, id, ids);
@@ -2108,8 +2147,7 @@ function nearFirstHit(body: string, terms: readonly string[]): string {
     return body;
   }
   let first = -1;
-  for (let i = 0; i < terms.length; i++) {
-    const term = terms[i];
+  for (const [i, term] of terms.entries()) {
     if (!/^[\u0020-\u007E]+$/.test(term)) {
       return body;
     }
@@ -2143,15 +2181,20 @@ function topOf(
   }
   const best: { doc: number; score: number }[] = [];
   for (const hit of list) {
-    if (best.length === k && better(hit, best[k - 1]) >= 0) {
+    const worst = best[k - 1];
+    if (best.length === k && worst !== undefined && better(hit, worst) >= 0) {
       continue;
     }
     let i = best.length === k ? k - 1 : best.length;
     if (best.length < k) {
       best.push(hit);
     }
-    while (i > 0 && better(hit, best[i - 1]) < 0) {
-      best[i] = best[i - 1]!;
+    while (i > 0) {
+      const prev = best[i - 1];
+      if (prev === undefined || better(hit, prev) >= 0) {
+        break;
+      }
+      best[i] = prev;
       i--;
     }
     best[i] = hit;

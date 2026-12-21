@@ -67,7 +67,7 @@ export function makeMarkerNonce(): string {
  */
 export function extractMarkerNonce(prompt: string): string | null {
   const m = new RegExp(`<${MARKER_TAG}:(pn[0-9a-f]{12})>`).exec(prompt);
-  return m ? m[1] : null;
+  return m?.[1] ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -367,7 +367,7 @@ function cursorParseModels(stdout: string): MarkerModel[] {
     // `id - Label` — id is a single whitespace-free token; the separator is
     // " - " with surrounding spaces (model ids contain hyphens but never " - ").
     const match = /^(\S+)\s+-\s+(.+)$/.exec(line);
-    if (!match) {
+    if (!match?.[1] || match[2] === undefined) {
       continue;
     }
     const id = match[1];
@@ -804,11 +804,12 @@ function piParseModels(stdout: string): MarkerModel[] {
         cols[1]?.toLowerCase() === "model"
       );
     });
-    if (headerIndex === -1) {
+    const headerLine = lines[headerIndex];
+    if (headerIndex === -1 || headerLine === undefined) {
       return [];
     } // no recognizable table — e.g. an error/empty message
 
-    const columnCount = lines[headerIndex].split(/\s+/).length;
+    const columnCount = headerLine.split(/\s+/).length;
     const models: MarkerModel[] = [];
     const seen = new Set<string>();
     for (const line of lines.slice(headerIndex + 1)) {

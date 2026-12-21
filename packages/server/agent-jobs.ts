@@ -245,7 +245,10 @@ export function createAgentJobHandler(
   // spawn inherits, so detection and execution agree. (`Bun.which` without the
   // option consults the PATH captured at process start.)
   const onPath = (binary: string): boolean =>
-    !!Bun.which(binary, { PATH: process.env.PATH });
+    !!Bun.which(
+      binary,
+      process.env.PATH !== undefined ? { PATH: process.env.PATH } : {}
+    );
   const capabilities: AgentCapability[] = [
     { id: "claude", name: "Claude Code", available: onPath("claude") },
     { id: "codex", name: "Codex CLI", available: onPath("codex") },
@@ -428,7 +431,7 @@ export function createAgentJobHandler(
       if (spawnOptions?.prompt) {
         info.prompt = spawnOptions.prompt;
       }
-      jobs.set(id, { info, proc, abort });
+      jobs.set(id, { info, proc, ...(abort ? { abort } : {}) });
       if (outputPath) {
         jobOutputPaths.set(id, outputPath);
       }
@@ -637,12 +640,14 @@ export function createAgentJobHandler(
           if (exitCode === 0 && options.onJobComplete) {
             try {
               await options.onJobComplete(entry.info, {
-                outputPath,
-                finalOutput,
-                stdout: captureStdout ? stdoutBuf : undefined,
-                cwd: jobCwd,
-                changedFilesSnapshot,
-                launchReview,
+                ...(outputPath !== undefined ? { outputPath } : {}),
+                ...(finalOutput !== undefined ? { finalOutput } : {}),
+                ...(captureStdout ? { stdout: stdoutBuf } : {}),
+                ...(jobCwd !== undefined ? { cwd: jobCwd } : {}),
+                ...(changedFilesSnapshot !== undefined
+                  ? { changedFilesSnapshot }
+                  : {}),
+                ...(launchReview !== undefined ? { launchReview } : {}),
               });
             } catch (error) {
               // Claude/Codex REVIEW jobs stay fail-open by design: annotations
@@ -751,8 +756,12 @@ export function createAgentJobHandler(
     }
 
     entry.info.status = "done";
-    entry.info.error = undefined;
-    entry.info.summary = summary;
+    delete entry.info.error;
+    if (summary !== undefined) {
+      entry.info.summary = summary;
+    } else {
+      delete entry.info.summary;
+    }
     // The FAILED run's exit code would otherwise survive the manual repair —
     // the job detail UI keys its "Exit N" chip off it, so a successfully
     // repaired guide kept flagging Exit 1. The job's OUTCOME is now success;
@@ -1007,25 +1016,39 @@ export function createAgentJobHandler(
           }
 
           const job = spawnJob(jobId, provider, command, label, outputPath, {
-            run,
+            ...(run !== undefined ? { run } : {}),
             captureStdout,
-            stdinPrompt,
-            cwd: spawnCwd,
-            prompt: promptText,
-            engine: jobEngine,
-            model: jobModel,
-            effort: jobEffort,
-            reasoningEffort: jobReasoningEffort,
-            fastMode: jobFastMode,
-            thinking: jobThinking,
-            prUrl: jobPrUrl,
-            diffScope: jobDiffScope,
-            diffContext: jobDiffContext,
-            reviewProfileId: jobReviewProfileId,
-            reviewProfileLabel: jobReviewProfileLabel,
-            changedFilesSnapshot: jobChangedFilesSnapshot,
-            guideContext: jobGuideContext,
-            launchReview: jobLaunchReview,
+            ...(stdinPrompt !== undefined ? { stdinPrompt } : {}),
+            ...(spawnCwd !== undefined ? { cwd: spawnCwd } : {}),
+            ...(promptText !== undefined ? { prompt: promptText } : {}),
+            ...(jobEngine !== undefined ? { engine: jobEngine } : {}),
+            ...(jobModel !== undefined ? { model: jobModel } : {}),
+            ...(jobEffort !== undefined ? { effort: jobEffort } : {}),
+            ...(jobReasoningEffort !== undefined
+              ? { reasoningEffort: jobReasoningEffort }
+              : {}),
+            ...(jobFastMode !== undefined ? { fastMode: jobFastMode } : {}),
+            ...(jobThinking !== undefined ? { thinking: jobThinking } : {}),
+            ...(jobPrUrl !== undefined ? { prUrl: jobPrUrl } : {}),
+            ...(jobDiffScope !== undefined ? { diffScope: jobDiffScope } : {}),
+            ...(jobDiffContext !== undefined
+              ? { diffContext: jobDiffContext }
+              : {}),
+            ...(jobReviewProfileId !== undefined
+              ? { reviewProfileId: jobReviewProfileId }
+              : {}),
+            ...(jobReviewProfileLabel !== undefined
+              ? { reviewProfileLabel: jobReviewProfileLabel }
+              : {}),
+            ...(jobChangedFilesSnapshot !== undefined
+              ? { changedFilesSnapshot: jobChangedFilesSnapshot }
+              : {}),
+            ...(jobGuideContext !== undefined
+              ? { guideContext: jobGuideContext }
+              : {}),
+            ...(jobLaunchReview !== undefined
+              ? { launchReview: jobLaunchReview }
+              : {}),
           });
           return Response.json({ job }, { status: 201 });
         } catch (error) {

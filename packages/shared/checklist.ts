@@ -32,7 +32,7 @@ export function parseChecklist(content: string): ChecklistItem[] {
 
   for (const match of content.matchAll(checklistPattern)) {
     const completed = match[1] !== " ";
-    const text = match[2].trim();
+    const text = (match[2] ?? "").trim();
     if (text.length > 0) {
       items.push({ step: items.length + 1, text, completed });
     }
@@ -69,7 +69,7 @@ export function renderCompletedChecklist(
   let last = 0;
   let step = 0;
   for (const match of content.matchAll(pattern)) {
-    if (match[2].trim().length === 0) {
+    if ((match[2] ?? "").trim().length === 0) {
       continue;
     } // mirror parseChecklist's empty-text skip
     const item = items[step++];

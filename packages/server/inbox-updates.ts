@@ -189,7 +189,7 @@ export async function probeBinaryVersion(
     });
     child.on("close", (code) => {
       const match = /^plannotator\s+(\S+)/.exec(out.trim());
-      finish(code === 0 && match ? match[1] : null);
+      finish(code === 0 ? (match?.[1] ?? null) : null);
     });
   });
 }

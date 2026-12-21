@@ -521,8 +521,12 @@ export async function startAnnotateServer(options: {
   const diagramRenderKind = annotateDiagramRenderKind({
     filePath: options.filePath,
     mode: options.mode || "annotate",
-    renderHtml: options.renderHtml,
-    sourceConverted: options.sourceConverted,
+    ...(options.renderHtml !== undefined
+      ? { renderHtml: options.renderHtml }
+      : {}),
+    ...(options.sourceConverted !== undefined
+      ? { sourceConverted: options.sourceConverted }
+      : {}),
   });
   const clientLease = createAnnotateClientLeaseTracker(
     () => decision.settle({ feedback: "", annotations: [], exit: true }),
@@ -768,7 +772,7 @@ export async function startAnnotateServer(options: {
     return (
       appendFeedbackRecord({
         project: annotateProjectName,
-        origin: options.origin,
+        ...(options.origin !== undefined ? { origin: options.origin } : {}),
         surface: annotateFeedbackSurface,
         decision,
         target:
@@ -833,7 +837,9 @@ export async function startAnnotateServer(options: {
   let boundPort: number | undefined;
   const aiRuntime = resolveAIEnabled()
     ? await createPiAIRuntime({
-        sessionBridge: options.sessionBridge,
+        ...(options.sessionBridge !== undefined
+          ? { sessionBridge: options.sessionBridge }
+          : {}),
         getServerPort: () => boundPort,
       })
     : null;
@@ -1091,7 +1097,9 @@ export async function startAnnotateServer(options: {
     getAnnotateReferenceRootPaths({
       mode: options.mode || "annotate",
       filePath: options.filePath,
-      folderPath: options.folderPath,
+      ...(options.folderPath !== undefined
+        ? { folderPath: options.folderPath }
+        : {}),
       initialSingleFileSourcePath,
       bundlePaths,
     });
@@ -1593,22 +1601,25 @@ export async function startAnnotateServer(options: {
       if (options.convertHtml && !url.searchParams.has("convert")) {
         url.searchParams.set("convert", "1");
       }
+      const sourceSaveFilePath = singleFileSourceSaveEligible
+        ? (initialSingleFileSourcePath ?? options.filePath)
+        : undefined;
+      const sourceSaveFolderPath =
+        options.mode === "annotate-folder" ? options.folderPath : undefined;
       await handleDocRequest(res, url, {
         rewriteHtml: htmlAssets.rewriteHtml,
-        sourceSaveFilePath: singleFileSourceSaveEligible
-          ? (initialSingleFileSourcePath ?? options.filePath)
-          : undefined,
-        sourceSaveFolderPath:
-          options.mode === "annotate-folder" ? options.folderPath : undefined,
-        sourceSaveBundlePaths: bundleSourceSavePaths ?? undefined,
+        ...(sourceSaveFilePath !== undefined ? { sourceSaveFilePath } : {}),
+        ...(sourceSaveFolderPath !== undefined ? { sourceSaveFolderPath } : {}),
+        ...(bundleSourceSavePaths
+          ? { sourceSaveBundlePaths: bundleSourceSavePaths }
+          : {}),
         onSourceDocumentServed: (path) => openedSourceFilePaths.add(path),
         rootPaths: getReferenceRootPaths(),
-        annotateHistory:
-          (options.mode === "annotate-folder" || bundleFiles) &&
-          annotateHistoryEnabled
-            ? { compute: computeFolderAnnotateHistory }
-            : undefined,
-        rootHtmlVersionDiff,
+        ...((options.mode === "annotate-folder" || bundleFiles) &&
+        annotateHistoryEnabled
+          ? { annotateHistory: { compute: computeFolderAnnotateHistory } }
+          : {}),
+        ...(rootHtmlVersionDiff !== undefined ? { rootHtmlVersionDiff } : {}),
       });
     } else if (url.pathname === "/api/source/save" && req.method === "POST") {
       // Edit Mode writes the reviewer's files, so a page on another site
@@ -1706,16 +1717,21 @@ export async function startAnnotateServer(options: {
         return;
       }
 
+      const allowedRoot =
+        options.mode === "annotate-folder" ? options.folderPath : undefined;
       const result = saveSourceFileAtomic(
         targetPath,
         body.text,
         body.baseHash,
         {
           allowMissingBase: body.allowMissingBase === true,
-          missingBaseEol: body.baseEol,
-          allowedRoot:
-            options.mode === "annotate-folder" ? options.folderPath : undefined,
-          allowedFiles: bundleSourceSavePaths ?? undefined,
+          ...(body.baseEol !== undefined
+            ? { missingBaseEol: body.baseEol }
+            : {}),
+          ...(allowedRoot !== undefined ? { allowedRoot } : {}),
+          ...(bundleSourceSavePaths
+            ? { allowedFiles: bundleSourceSavePaths }
+            : {}),
         }
       );
       const status = result.ok
@@ -1802,6 +1818,12 @@ export async function startAnnotateServer(options: {
           return;
         }
 
+        const approvalScope =
+          body.feedbackScope === "messages"
+            ? "messages"
+            : body.feedbackScope === "message"
+              ? "message"
+              : undefined;
         const approvalWon = decision.settle({
           feedback: body.feedback || "",
           annotations: (body.annotations as unknown[] | undefined) || [],
@@ -1810,16 +1832,12 @@ export async function startAnnotateServer(options: {
           // without it, approve-with-notes in a multi-message annotate-last
           // session anchors to the last message instead of the one the
           // reviewer picked.
-          selectedMessageId:
-            typeof body.selectedMessageId === "string"
-              ? body.selectedMessageId
-              : undefined,
-          feedbackScope:
-            body.feedbackScope === "messages"
-              ? "messages"
-              : body.feedbackScope === "message"
-                ? "message"
-                : undefined,
+          ...(typeof body.selectedMessageId === "string"
+            ? { selectedMessageId: body.selectedMessageId }
+            : {}),
+          ...(approvalScope !== undefined
+            ? { feedbackScope: approvalScope }
+            : {}),
         });
         if (!approvalWon) {
           sendAlreadyDecided(res);
@@ -1854,19 +1872,19 @@ export async function startAnnotateServer(options: {
           json(res, serverSessionMismatchBody(), 409);
           return;
         }
+        const feedbackScope =
+          body.feedbackScope === "messages"
+            ? "messages"
+            : body.feedbackScope === "message"
+              ? "message"
+              : undefined;
         const feedbackWon = decision.settle({
           feedback: (body.feedback as string) || "",
           annotations: (body.annotations as unknown[]) || [],
-          selectedMessageId:
-            typeof body.selectedMessageId === "string"
-              ? body.selectedMessageId
-              : undefined,
-          feedbackScope:
-            body.feedbackScope === "messages"
-              ? "messages"
-              : body.feedbackScope === "message"
-                ? "message"
-                : undefined,
+          ...(typeof body.selectedMessageId === "string"
+            ? { selectedMessageId: body.selectedMessageId }
+            : {}),
+          ...(feedbackScope !== undefined ? { feedbackScope } : {}),
           ...(isNothingToSendFeedbackBody(body) && { nothingToSend: true }),
         });
         if (!feedbackWon) {

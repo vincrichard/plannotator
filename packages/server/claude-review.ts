@@ -469,7 +469,7 @@ export function findClaudeStructuredOutput<T>(
 
   const lines = stdout.trim().split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i].trim();
+    const line = (lines[i] ?? "").trim();
     if (!line) {
       continue;
     }
@@ -628,7 +628,7 @@ function isBashRefusal(content: unknown): boolean {
 function ruleMatchers(tools: string): RegExp[] {
   const out: RegExp[] = [];
   for (const m of tools.matchAll(/Bash\(([^)]*)\)/g)) {
-    let pattern = m[1].trim();
+    let pattern = (m[1] ?? "").trim();
     let prefixForm = false;
     if (pattern.endsWith(":*")) {
       prefixForm = true;

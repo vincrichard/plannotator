@@ -293,7 +293,7 @@ export function createHtmlInjector(injection: string) {
   }
 
   function lowerAt(buf: Uint8Array, index: number): number {
-    const byte = buf[index];
+    const byte = buf[index] ?? 0;
     return byte >= 0x41 && byte <= 0x5a ? byte + 0x20 : byte;
   }
 
@@ -438,7 +438,8 @@ export function createHtmlInjector(injection: string) {
         }
         // <head followed by a boundary char: enter the open tag.
         if (matchesAt(buf, i, HEAD_OPEN) && i + HEAD_OPEN.length < buf.length) {
-          if (isHeadBoundary(buf[i + HEAD_OPEN.length])) {
+          const boundaryByte = buf[i + HEAD_OPEN.length];
+          if (boundaryByte !== undefined && isHeadBoundary(boundaryByte)) {
             out.push(buf.subarray(cursor, i));
             cursor = i;
             state = "in-head-open-tag";

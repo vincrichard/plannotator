@@ -215,7 +215,7 @@ async function bbRequest(
     const res = await ctx.fetch(url, {
       method: init.method ?? "GET",
       headers,
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
       redirect: "manual",
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
@@ -547,8 +547,7 @@ export function bitbucketDiffHunk(
     let hunkStart = -1;
     let oldLine = 0;
     let newLine = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const text = lines[i];
+    for (const [i, text] of lines.entries()) {
       const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
       if (h) {
         hunkStart = i;

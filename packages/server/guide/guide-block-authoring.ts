@@ -90,12 +90,13 @@ export function captureGuideContext(
       const match = /^(100644|100755) (?:blob )?([0-9a-f]+)(?: 0)?\t(.+)$/.exec(
         entry
       );
-      if (!match || files.size >= MAX_CONTEXT_FILES) {
+      const blobHash = match?.[2];
+      const file = match?.[3];
+      if (!blobHash || !file || files.size >= MAX_CONTEXT_FILES) {
         continue;
       }
-      const file = match[3];
       if (!worktree) {
-        files.set(file, `blob:${match[2]}`);
+        files.set(file, `blob:${blobHash}`);
         continue;
       }
       try {
@@ -279,7 +280,13 @@ export function applyGuideBlockUpdates(
         `Block ${update.block.id} belongs to section ${existingSection}; update it there`
       );
     }
-    const blocks = next.sections[update.sectionIndex].diffs;
+    const targetSection = next.sections[update.sectionIndex];
+    if (!targetSection) {
+      throw new Error(
+        `Section ${update.sectionIndex} does not exist in the guide`
+      );
+    }
+    const blocks = targetSection.diffs;
     const index = blocks.findIndex((block) => block.id === update.block.id);
     if (index === -1) {
       blocks.push({ ...update.block });

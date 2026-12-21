@@ -259,8 +259,9 @@ function lastNonNote(
   messages: readonly InboxMessage[]
 ): InboxMessage | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (!isInboxNote(messages[i])) {
-      return messages[i];
+    const message = messages[i];
+    if (message && !isInboxNote(message)) {
+      return message;
     }
   }
   return undefined;
@@ -538,8 +539,9 @@ export class InboxStore {
         this.namedThreads.get(`${projectId}\0${inboxThreadNameKey(name)}`) ??
         [];
       for (let i = roots.length - 1; i >= 0; i--) {
-        if (!this.isResolved(roots[i])) {
-          return roots[i];
+        const candidate = roots[i];
+        if (candidate !== undefined && !this.isResolved(candidate)) {
+          return candidate;
         }
       }
       return null;
@@ -1038,7 +1040,9 @@ export class InboxStore {
 
   /** The list, placed in its sections; a project filter keeps the sections and drops other rows. */
   listSections(projectId?: string | null): InboxListSection[] {
-    return inboxListSections(this.listRows({ projectId }));
+    return inboxListSections(
+      this.listRows(projectId !== undefined ? { projectId } : {})
+    );
   }
 
   /**
@@ -1163,15 +1167,18 @@ export class InboxStore {
           const restoreLook =
             this.readAt(root, members) !== null &&
             root.person_seen_before_read !== undefined;
+          const {
+            person_seen_before_read: _dropped,
+            ...rootWithoutBeforeRead
+          } = root;
           this.appendMessage(
             {
-              ...root,
+              ...rootWithoutBeforeRead,
               person_read_seq: null,
               person_read_at: null,
               ...(restoreLook
                 ? { person_seen_seq: root.person_seen_before_read }
                 : {}),
-              person_seen_before_read: undefined,
             },
             at
           );
@@ -1909,7 +1916,7 @@ export class InboxStore {
     parsed: readonly { key: string; replaces: string[] }[]
   ): Map<string, InboxSupersededBy> {
     const plan = new Map<string, InboxSupersededBy>();
-    const only = parsed.length === 1 ? parsed[0].key : null;
+    const only = parsed.length === 1 ? (parsed[0]?.key ?? null) : null;
     const requests: { ref: string; by: InboxSupersededBy; where: string }[] = [
       ...supersedes.map((ref) => ({
         ref,
@@ -1966,10 +1973,11 @@ export class InboxStore {
         isInboxQuestionSupersedable(inboxQuestionState(r, resolved))
       );
       if (open.length === 0) {
+        const firstRecord = records[0];
         problems.push(
-          target.key === null
+          target.key === null || !firstRecord
             ? `${where} ${ref}: that message has no open question.`
-            : `${where} ${ref} is not open (it is ${inboxQuestionState(records[0], resolved)}).`
+            : `${where} ${ref} is not open (it is ${inboxQuestionState(firstRecord, resolved)}).`
         );
         continue;
       }
@@ -2557,18 +2565,20 @@ export class InboxStore {
         archiveSeq !== null &&
         root.person_read_seq != null &&
         root.person_read_seq > archiveSeq;
+      const { person_seen_before_read: _dropped, ...rootWithoutBeforeRead } =
+        root;
       this.appendMessage(
-        {
-          ...root,
-          resolved_at: resolved ? at : null,
-          ...(readWhileArchived
-            ? {
-                person_read_seq: null,
-                person_read_at: null,
-                person_seen_before_read: undefined,
-              }
-            : {}),
-        },
+        readWhileArchived
+          ? {
+              ...rootWithoutBeforeRead,
+              resolved_at: resolved ? at : null,
+              person_read_seq: null,
+              person_read_at: null,
+            }
+          : {
+              ...root,
+              resolved_at: resolved ? at : null,
+            },
         at
       );
     }

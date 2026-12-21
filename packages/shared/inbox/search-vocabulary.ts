@@ -226,27 +226,28 @@ export class Vocabulary {
   }
 
   private hashOf(id: number): number {
-    if (this.length[id] === RICH) {
-      return fnvString(this.rich[-1 - this.start[id]]);
+    const start = this.start[id] ?? 0;
+    const length = this.length[id] ?? 0;
+    if (length === RICH) {
+      return fnvString(this.rich[-1 - start] ?? "");
     }
     let h = 0x81_1c_9d_c5;
-    const start = this.start[id];
-    const end = start + this.length[id];
+    const end = start + length;
     for (let i = start; i < end; i++) {
-      h = Math.imul(h ^ this.pool[i], 0x01_00_01_93);
+      h = Math.imul(h ^ (this.pool[i] ?? 0), 0x01_00_01_93);
     }
     return h >>> 0;
   }
 
   private sameAsString(id: number, token: string): boolean {
-    const length = this.length[id];
+    const length = this.length[id] ?? 0;
+    const start = this.start[id] ?? 0;
     if (length === RICH) {
-      return this.rich[-1 - this.start[id]] === token;
+      return this.rich[-1 - start] === token;
     }
     if (length !== token.length) {
       return false;
     }
-    const start = this.start[id];
     for (let i = 0; i < length; i++) {
       if (this.pool[start + i] !== token.charCodeAt(i)) {
         return false;
@@ -261,7 +262,7 @@ export class Vocabulary {
     table: Int32Array = this.buckets
   ): number {
     const bucket = hash % ID_BUCKETS;
-    const known = table[bucket];
+    const known = table[bucket] ?? 0;
     if (known !== 0) {
       return known;
     }
@@ -324,7 +325,7 @@ export class Vocabulary {
   private probeString(table: Int32Array, token: string, h: number): number {
     const mask = table.length - 1;
     for (let i = h & mask; ; i = (i + 1) & mask) {
-      const slot = table[i];
+      const slot = table[i] ?? 0;
       if (slot === 0) {
         return -1;
       }
@@ -346,14 +347,14 @@ export class Vocabulary {
     const mask = table.length - 1;
     const length = end - start;
     for (let i = h & mask; ; i = (i + 1) & mask) {
-      const slot = table[i];
+      const slot = table[i] ?? 0;
       if (slot === 0) {
         return -1 - i;
       }
       if (this.length[slot] !== length) {
         continue;
       }
-      const at = this.start[slot];
+      const at = this.start[slot] ?? 0;
       let same = true;
       for (let k = 0; k < length; k++) {
         let c = text.charCodeAt(start + k);
@@ -439,7 +440,12 @@ export class Vocabulary {
     const id = this.newId();
     this.start[id] = at;
     this.length[id] = length;
-    this.placeWord(id, i, this.pool[at], length > 1 ? this.pool[at + 1] : -1);
+    this.placeWord(
+      id,
+      i,
+      this.pool[at] ?? 0,
+      length > 1 ? (this.pool[at + 1] ?? 0) : -1
+    );
     return id;
   }
 
@@ -545,7 +551,7 @@ export class Vocabulary {
     const mask = slots.length - 1;
     const end = Math.min(old.length, this.oldCursor + count);
     for (let k = this.oldCursor; k < end; k++) {
-      const id = old[k];
+      const id = old[k] ?? 0;
       if (id === 0) {
         continue;
       }
@@ -563,30 +569,30 @@ export class Vocabulary {
 
   /** The word's text ("" for a bucket). */
   word(id: number): string {
-    const length = this.length[id];
+    const length = this.length[id] ?? 0;
     if (length === 0) {
       return "";
     }
+    const start = this.start[id] ?? 0;
     if (length === RICH) {
-      return this.rich[-1 - this.start[id]];
+      return this.rich[-1 - start] ?? "";
     }
     let out = "";
-    const start = this.start[id];
     for (let i = start; i < start + length; i++) {
-      out += String.fromCharCode(this.pool[i]);
+      out += String.fromCharCode(this.pool[i] ?? 0);
     }
     return out;
   }
 
   private startsWith(id: number, prefix: string): boolean {
-    const length = this.length[id];
+    const length = this.length[id] ?? 0;
+    const start = this.start[id] ?? 0;
     if (length === RICH) {
-      return this.rich[-1 - this.start[id]].startsWith(prefix);
+      return (this.rich[-1 - start] ?? "").startsWith(prefix);
     }
     if (length < prefix.length) {
       return false;
     }
-    const start = this.start[id];
     for (let i = 0; i < prefix.length; i++) {
       if (this.pool[start + i] !== prefix.charCodeAt(i)) {
         return false;
@@ -606,10 +612,11 @@ export class Vocabulary {
       if (!list) {
         return;
       }
-      const used = this.byPrefixUsed.get(key)!;
+      const used = this.byPrefixUsed.get(key) ?? 0;
       for (let i = 0; i < used; i++) {
-        if (this.startsWith(list[i], prefix)) {
-          out.push(list[i]);
+        const wordId = list[i];
+        if (wordId !== undefined && this.startsWith(wordId, prefix)) {
+          out.push(wordId);
         }
       }
     };
@@ -694,7 +701,7 @@ export class Postings {
     if (id >= this.size) {
       return 0;
     }
-    const v = this.slot[id];
+    const v = this.slot[id] ?? NONE;
     if (v === NONE) {
       return 0;
     }
@@ -726,7 +733,7 @@ export class Postings {
     if (id >= this.size) {
       this.size = id + 1;
     }
-    const v = this.slot[id];
+    const v = this.slot[id] ?? NONE;
     if (v === NONE) {
       this.slot[id] = doc;
       return;
@@ -784,7 +791,7 @@ export class Postings {
     if (n === 0) {
       return out;
     }
-    const v = this.slot[id];
+    const v = this.slot[id] ?? NONE;
     if (v >= 0) {
       out[0] = v;
       return out;
@@ -802,13 +809,13 @@ export class Postings {
       let p = at + HEADER;
       const end = p + view.getUint16(at + USED, true);
       while (p < end) {
-        let value = arena[p++];
+        let value = arena[p++] ?? 0;
         if (value & 0x80) {
           value &= 0x7f;
           let shift = 7;
           let b: number;
           do {
-            b = arena[p++]!;
+            b = arena[p++] ?? 0;
             value |= (b & 0x7f) << shift;
             shift += 7;
           } while (b & 0x80);

@@ -278,7 +278,7 @@ export function getCallFlowPatchFiles(rawPatch: string): string[] {
       continue;
     }
     const lines = chunk.split("\n");
-    const header = parseDiffGitHeader(lines[0]);
+    const header = parseDiffGitHeader(lines[0] ?? "");
     const fileLines = parseDiffFilePathLines(lines);
     for (const filePath of [
       fileLines.oldPath ?? header.oldPath,

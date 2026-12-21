@@ -649,8 +649,8 @@ export function createTourSession(): TourSession {
           cwd,
           outputPath,
           prompt,
-          model: model || undefined,
-          reasoningEffort,
+          ...(model ? { model } : {}),
+          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
           fastMode,
         });
         return {
@@ -660,8 +660,8 @@ export function createTourSession(): TourSession {
           label: "Code Tour",
           engine: "codex",
           model,
-          reasoningEffort,
-          fastMode: fastMode || undefined,
+          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+          ...(fastMode ? { fastMode } : {}),
         };
       }
 
@@ -680,7 +680,7 @@ export function createTourSession(): TourSession {
         captureStdout: true,
         engine: "claude",
         model,
-        effort,
+        ...(effort !== undefined ? { effort } : {}),
       };
     },
 

@@ -87,7 +87,7 @@ export async function extractTags(markdown: string): Promise<string[]> {
   const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
     markdown
   );
-  if (h1Match) {
+  if (h1Match?.[1]) {
     h1Match[1]
       .toLowerCase()
       .replaceAll(/[^\w\s-]/g, " ")
@@ -101,6 +101,9 @@ export async function extractTags(markdown: string): Promise<string[]> {
   const langRegex = /```(\w+)/g;
   while ((langMatch = langRegex.exec(markdown)) !== null) {
     const lang = langMatch[1];
+    if (!lang) {
+      continue;
+    }
     const n = lang.toLowerCase();
     if (
       !seenLangs.has(n) &&

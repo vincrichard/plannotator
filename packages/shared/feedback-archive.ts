@@ -701,7 +701,9 @@ export function countChangedFiles(patch: string | null | undefined): number {
   const re = /^diff --git a\/(.+?) b\/(.+)$/gm;
   let match: RegExpExecArray | null;
   while ((match = re.exec(patch)) !== null) {
-    files.add(match[2]);
+    if (match[2] !== undefined) {
+      files.add(match[2]);
+    }
   }
   return files.size;
 }

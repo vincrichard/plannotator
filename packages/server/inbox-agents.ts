@@ -177,8 +177,18 @@ function runWithTimeout(
       return;
     }
     let child: ReturnType<typeof spawnChild>;
+    const [cmd, ...cmdArgs] = argv;
+    if (cmd === undefined) {
+      done({
+        exitCode: 127,
+        timedOut: false,
+        stdout: "",
+        stderr: "empty command",
+      });
+      return;
+    }
     try {
-      child = spawnChild(argv[0], argv.slice(1), {
+      child = spawnChild(cmd, cmdArgs, {
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...env },
         detached: process.platform !== "win32",
@@ -439,16 +449,22 @@ export function isPlannotatorInboxCommand(argv: readonly string[]): boolean {
     return false;
   }
   const program = argv.slice(0, -2);
-  if (program.length === 1) {
+  const firstProgram = program[0];
+  if (program.length === 1 && firstProgram !== undefined) {
     return /^plannotator(?:\.exe)?$/i.test(
-      basename(program[0].replaceAll("\\", "/"))
+      basename(firstProgram.replaceAll("\\", "/"))
     );
   }
-  if (program.length === 2) {
+  const secondProgram = program[1];
+  if (
+    program.length === 2 &&
+    firstProgram !== undefined &&
+    secondProgram !== undefined
+  ) {
     return (
       /^(?:bun|node)(?:\.exe)?$/i.test(
-        basename(program[0].replaceAll("\\", "/"))
-      ) && /[\\/]apps[\\/]hook[\\/]server[\\/]index\.ts$/.test(program[1])
+        basename(firstProgram.replaceAll("\\", "/"))
+      ) && /[\\/]apps[\\/]hook[\\/]server[\\/]index\.ts$/.test(secondProgram)
     );
   }
   return false;
@@ -791,12 +807,11 @@ async function cliWay(
       return { kind: "manual", why: shape.manual };
     }
     if (shape.min) {
-      const version = [Number(match[1]), Number(match[2]), Number(match[3])];
+      const v0 = Number(match[1]);
+      const v1 = Number(match[2]);
+      const v2 = Number(match[3]);
       const [a, b, c] = shape.min;
-      const older =
-        version[0] < a ||
-        (version[0] === a &&
-          (version[1] < b || (version[1] === b && version[2] < c)));
+      const older = v0 < a || (v0 === a && (v1 < b || (v1 === b && v2 < c)));
       if (older) {
         return { kind: "manual", why: shape.older ?? shape.manual };
       }
@@ -1402,6 +1417,9 @@ async function connectOne(
   }
   if (way.kind === "json") {
     const [cmd, ...args] = command;
+    if (cmd === undefined) {
+      return { kind: "failed", reason: "empty command", path: file };
+    }
     const created = readAgentFile(file!).kind === "missing";
     const result = writeJsonEntry(file!, way.keys, { command: cmd, args });
     if (!result.ok) {
@@ -1680,7 +1698,9 @@ export async function connectInboxAgents(
     report.added.length > 0 ||
     report.failed.length > 0 ||
     report.foreign.length > 0;
-  file.last_report = news ? { ...report, seen: false } : file.last_report;
+  if (news) {
+    file.last_report = { ...report, seen: false };
+  }
   try {
     writeInboxAgents(options.dataDir, file);
   } catch {
@@ -2096,9 +2116,12 @@ export async function setInboxAgentReach(
   } else {
     const record = file.agents[id];
     const ours = ourCommands(options, record);
-    const item = planInboxAgentRemoval(options.dataDir, e, ours[0]).items.find(
-      (candidate) => candidate.agent === id
-    );
+    const firstCommand = ours[0];
+    const item = firstCommand
+      ? planInboxAgentRemoval(options.dataDir, e, firstCommand).items.find(
+          (candidate) => candidate.agent === id
+        )
+      : undefined;
     if (item) {
       const problem = await item.apply();
       if (problem) {
