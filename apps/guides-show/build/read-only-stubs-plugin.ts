@@ -28,7 +28,8 @@ export function readOnlyStubsPlugin(): Plugin {
       if (!importer || source.startsWith('\0')) return null;
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
       if (!resolved) return null;
-      const stub = map.get(resolved.id.split('?')[0]);
+      const cleanId = resolved.id.split('?')[0];
+      const stub = cleanId !== undefined ? map.get(cleanId) : undefined;
       return stub ? { id: stub } : null;
     },
   };

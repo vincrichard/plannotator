@@ -154,7 +154,7 @@ export class T3Client implements T3Rpc {
     try {
       result = await this.client.callTool(
         { name, arguments: args },
-        { signal, timeout: 60_000 }
+        { ...(signal !== undefined ? { signal } : {}), timeout: 60_000 }
       );
     } catch (error) {
       if (signal?.aborted || !isSessionRefusal(error)) {
@@ -166,7 +166,7 @@ export class T3Client implements T3Rpc {
       void previous.close().catch(() => {});
       result = await this.client.callTool(
         { name, arguments: args },
-        { signal, timeout: 60_000 }
+        { ...(signal !== undefined ? { signal } : {}), timeout: 60_000 }
       );
     }
     const text = result.content

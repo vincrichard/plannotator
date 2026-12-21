@@ -138,14 +138,14 @@ function readInt(
   prefixBits: number
 ): [number, number] {
   const max = (1 << prefixBits) - 1;
-  let value = block[at] & max;
+  let value = (block[at] ?? 0) & max;
   at += 1;
   if (value < max) {
     return [value, at];
   }
   let shift = 0;
-  for (;;) {
-    const byte = block[at];
+  while (at < block.length) {
+    const byte = block[at] ?? 0;
     at += 1;
     value += (byte & 127) * 2 ** shift;
     shift += 7;
@@ -153,6 +153,7 @@ function readInt(
       return [value, at];
     }
   }
+  return [value, at];
 }
 
 /** The Huffman codes of the ten digits (RFC 7541 Appendix B): all a status value can hold. */
@@ -170,7 +171,7 @@ const HUFFMAN_DIGITS: Record<string, string> = {
 };
 
 function readStatusValue(block: Uint8Array, at: number): string {
-  const huffman = (block[at] & 0x80) !== 0;
+  const huffman = ((block[at] ?? 0) & 0x80) !== 0;
   const [length, start] = readInt(block, at, 7);
   const bytes = block.subarray(start, start + length);
   if (!huffman) {
@@ -209,13 +210,13 @@ const STATIC_STATUS: Record<number, number> = {
 /** `:status` from a response header block: its first field, after any table size update. */
 export function decodeStatus(block: Uint8Array): number | null {
   let at = 0;
-  while (at < block.length && (block[at] & 0xe0) === 0x20) {
+  while (at < block.length && ((block[at] ?? 0) & 0xe0) === 0x20) {
     at = readInt(block, at, 5)[1];
   } // dynamic table size update
-  if (at >= block.length) {
+  const first = block[at];
+  if (first === undefined) {
     return null;
   }
-  const first = block[at];
   if (first & 0x80) {
     return STATIC_STATUS[readInt(block, at, 7)[0]] ?? null;
   } // indexed field
@@ -233,7 +234,7 @@ function fragment(flags: number, payload: Uint8Array): Uint8Array {
   let start = 0;
   let end = payload.length;
   if (flags & PADDED) {
-    end -= payload[0];
+    end -= payload[0] ?? 0;
     start += 1;
   }
   if (flags & PRIORITY) {
@@ -303,7 +304,9 @@ export async function h2Request(request: H2Request): Promise<H2Response> {
       filled += value.length;
       while (filled - at >= 9) {
         const length =
-          (buffer[at] << 16) | (buffer[at + 1] << 8) | buffer[at + 2];
+          ((buffer[at] ?? 0) << 16) |
+          ((buffer[at + 1] ?? 0) << 8) |
+          (buffer[at + 2] ?? 0);
         // The client never raises SETTINGS_MAX_FRAME_SIZE, so a longer frame is a protocol error (RFC 9113 4.2).
         if (length > MAX_FRAME_SIZE) {
           throw new Error(
@@ -313,13 +316,13 @@ export async function h2Request(request: H2Request): Promise<H2Response> {
         if (filled - at < 9 + length) {
           break;
         }
-        const type = buffer[at + 3];
-        const flags = buffer[at + 4];
+        const type = buffer[at + 3] ?? 0;
+        const flags = buffer[at + 4] ?? 0;
         const stream =
-          ((buffer[at + 5] & 127) << 24) |
-          (buffer[at + 6] << 16) |
-          (buffer[at + 7] << 8) |
-          buffer[at + 8];
+          (((buffer[at + 5] ?? 0) & 127) << 24) |
+          ((buffer[at + 6] ?? 0) << 16) |
+          ((buffer[at + 7] ?? 0) << 8) |
+          (buffer[at + 8] ?? 0);
         const payload = buffer.slice(at + 9, at + 9 + length);
         at += 9 + length;
         if (at === filled) {
@@ -332,15 +335,15 @@ export async function h2Request(request: H2Request): Promise<H2Response> {
         } else if (type === GOAWAY) {
           // A graceful GOAWAY (NO_ERROR) whose last stream id covers stream 1 still answers it: keep reading.
           const lastStream =
-            ((payload[0] & 127) << 24) |
-            (payload[1] << 16) |
-            (payload[2] << 8) |
-            payload[3];
+            (((payload[0] ?? 0) & 127) << 24) |
+            ((payload[1] ?? 0) << 16) |
+            ((payload[2] ?? 0) << 8) |
+            (payload[3] ?? 0);
           const code =
-            ((payload[4] << 24) |
-              (payload[5] << 16) |
-              (payload[6] << 8) |
-              payload[7]) >>>
+            (((payload[4] ?? 0) << 24) |
+              ((payload[5] ?? 0) << 16) |
+              ((payload[6] ?? 0) << 8) |
+              (payload[7] ?? 0)) >>>
             0;
           if (code !== 0 || lastStream < STREAM) {
             throw new Error(

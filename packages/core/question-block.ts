@@ -247,7 +247,7 @@ const indentWidth = (line: string): number => {
  *  exactly one markdown link to an absolute http(s) URL. */
 const parseDecisionLink = (value: string): QuestionDecisionLink | null => {
   const m = value.match(DECISION_LINK_RE);
-  if (!m) {
+  if (!m?.[1] || !m[2]) {
     return null;
   }
   const statement = m[1].trim();
@@ -271,7 +271,10 @@ const splitLabel = (raw: string): { label: string; description?: string } => {
   if (idx === -1) {
     return { label: raw.trim() };
   }
-  const sep = raw.slice(idx).match(LABEL_DESC_SEP_RE)![0];
+  const sep = raw.slice(idx).match(LABEL_DESC_SEP_RE)?.[0];
+  if (!sep) {
+    return { label: raw.trim() };
+  }
   const description = raw.slice(idx + sep.length).trim();
   return {
     label: raw.slice(0, idx).trim(),
@@ -291,7 +294,7 @@ const splitBoldLead = (
   raw: string
 ): { label: string; description: string } | null => {
   const m = raw.trim().match(BOLD_LEAD_RE);
-  if (!m) {
+  if (!m?.[1] || m[2] === undefined) {
     return null;
   }
   const inner = m[1].trim();
@@ -374,7 +377,11 @@ const plainBulletSplits = (
     changed = false;
     const owners = new Map<string, number[]>();
     pick.forEach((p, i) => {
-      const key = normalizeQuestionText(options[i][p].label);
+      const choice = options[i]?.[p];
+      if (!choice) {
+        return;
+      }
+      const key = normalizeQuestionText(choice.label);
       owners.set(key, [...(owners.get(key) ?? []), i]);
     });
     for (const group of owners.values()) {
@@ -382,20 +389,27 @@ const plainBulletSplits = (
         continue;
       }
       for (const i of group) {
-        if (pick[i] < options[i].length - 1) {
-          pick[i]++;
+        const opts = options[i];
+        const current = pick[i];
+        if (opts && current !== undefined && current < opts.length - 1) {
+          pick[i] = current + 1;
           changed = true;
         }
       }
     }
   }
   return {
-    splits: pick.map((p, i) => options[i][p]),
-    names: options.map((list, i) => [
-      ...list.map((o) => o.label),
-      bullets[i].first,
-      splitLabel(bullets[i].first).label,
-    ]),
+    splits: pick.flatMap((p, i) => {
+      const split = options[i]?.[p];
+      return split ? [split] : [];
+    }),
+    names: options.map((list, i) => {
+      const first = bullets[i]?.first;
+      return [
+        ...list.map((o) => o.label),
+        ...(first !== undefined ? [first, splitLabel(first).label] : []),
+      ];
+    }),
   };
 };
 
@@ -444,12 +458,14 @@ const matchRecommendation = (
     if (!target) {
       return -1;
     }
-    return choices.findIndex(
-      (c, i) =>
+    return choices.findIndex((c, i) => {
+      const raw = raws[i];
+      return (
         normalizeQuestionText(c.label) === target ||
-        normalizeQuestionText(raws[i]) === target ||
+        (raw !== undefined && normalizeQuestionText(raw) === target) ||
         (names[i] ?? []).some((name) => normalizeQuestionText(name) === target)
-    );
+      );
+    });
   };
   const whole = match(text);
   if (whole !== -1) {
@@ -489,7 +505,7 @@ const matchRecommendation = (
         ? [i]
         : [];
     });
-    return hits.length === 1 ? hits[0] : -1;
+    return hits.length === 1 ? (hits[0] ?? -1) : -1;
   };
   if (multi) {
     for (const sep of [/\s*;\s*/, /\s*,\s*|\s+(?:and|&|\+)\s+/i]) {
@@ -580,6 +596,9 @@ export const parseQuestionBlock = (
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
     if (line.trim() === "") {
       lastChoice = -1;
       if (openBullet) {
@@ -596,7 +615,7 @@ export const parseQuestionBlock = (
     }
     const choice =
       directiveKind === "question-text" ? null : line.match(CHOICE_RE);
-    if (choice) {
+    if (choice && choice[1] !== undefined && choice[2] !== undefined) {
       if (choices.length >= MAX_QUESTION_CHOICES) {
         continue;
       }
@@ -618,7 +637,7 @@ export const parseQuestionBlock = (
       continue;
     }
     const replacesLine = line.match(REPLACES_RE);
-    if (replacesLine) {
+    if (replacesLine?.[1]) {
       for (const raw of replacesLine[1].split(/[\s,;]+/)) {
         const token = raw.replace(/\.$/, "");
         if (token && !replaces.includes(token)) {
@@ -631,7 +650,7 @@ export const parseQuestionBlock = (
       continue;
     }
     const rec = line.match(RECOMMENDED_RE) ?? line.match(ARROW_RE);
-    if (rec) {
+    if (rec && rec[1] !== undefined) {
       const text = rec[1].replace(/[*_]{1,2}$/, "").trim();
       if (text) {
         recommendation = recommendationWrapped = text;
@@ -649,7 +668,7 @@ export const parseQuestionBlock = (
       continue;
     }
     const decisionLine = line.match(DECISION_RE);
-    if (decisionLine) {
+    if (decisionLine && decisionLine[1] !== undefined) {
       if (!decisionFlag && DECISION_FLAG_RE.test(decisionLine[1])) {
         decisionFlag = true;
         lastChoice = -1;
@@ -684,13 +703,15 @@ export const parseQuestionBlock = (
     // An indented line right under a choice continues that choice.
     if (lastChoice !== -1 && /^\s+\S/.test(line)) {
       const c = choices[lastChoice];
-      const extra = line.trim();
-      if (c.description) {
-        c.description = `${c.description} ${extra}`;
-      } else {
-        c.description = extra;
+      if (c) {
+        const extra = line.trim();
+        if (c.description) {
+          c.description = `${c.description} ${extra}`;
+        } else {
+          c.description = extra;
+        }
+        raws[lastChoice] = `${raws[lastChoice] ?? ""} ${extra}`;
       }
-      raws[lastChoice] = `${raws[lastChoice]} ${extra}`;
       continue;
     }
     lastChoice = -1;
@@ -704,15 +725,17 @@ export const parseQuestionBlock = (
         : inItem || !STARTS_OTHER_BLOCK_RE.test(line.trimStart());
       if (continues) {
         const target = plainBullets[openBullet.index];
-        target.text = `${target.text} ${line.trim()}`;
-        target.contextIndices.push(contextLines.length);
+        if (target) {
+          target.text = `${target.text} ${line.trim()}`;
+          target.contextIndices.push(contextLines.length);
+        }
         openBullet.afterBlank = false;
         pushContext(line.trimEnd());
         continue;
       }
     }
     openBullet = null;
-    if (bullet && bullet[1].trim()) {
+    if (bullet?.[1]?.trim()) {
       plainBullets.push({
         text: bullet[1].trim(),
         first: bullet[1].trim(),
@@ -741,11 +764,13 @@ export const parseQuestionBlock = (
     const bullets = plainBullets.slice(0, MAX_QUESTION_CHOICES);
     const { splits, names } = plainBulletSplits(bullets);
     bullets.forEach((bullet, i) => {
-      const { label, description } = splits[i];
-      if (!label) {
+      const split = splits[i];
+      if (!split?.label) {
         return;
       }
-      const aliases = [...new Set([bullet.text, ...names[i]])].filter(
+      const { label, description } = split;
+      const bulletNames = names[i] ?? [];
+      const aliases = [...new Set([bullet.text, ...bulletNames])].filter(
         (name) =>
           name && normalizeQuestionText(name) !== normalizeQuestionText(label)
       );
@@ -757,7 +782,7 @@ export const parseQuestionBlock = (
         recommended: false,
       });
       raws.push(bullet.text);
-      choiceNames.push(names[i]);
+      choiceNames.push(bulletNames);
       for (const index of bullet.contextIndices) {
         dropContext.add(index);
       }
@@ -805,7 +830,10 @@ export const parseQuestionBlock = (
     }
     if (hits.length > 0) {
       for (const hit of hits) {
-        choices[hit].recommended = true;
+        const choice = choices[hit];
+        if (choice) {
+          choice.recommended = true;
+        }
       }
     } else {
       suggestedText = wrapped;
@@ -961,7 +989,11 @@ export const findQuestionBlocks = (
   // paragraphs) is one line here and cannot hide a `:::` opener: those lines
   // start with a different character, and the splitter tests them first.
   for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
+    const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
+    const trimmed = line.trim();
     if (trimmed.startsWith("```")) {
       i = codeFenceCloseIndex(lines, i);
       continue;
@@ -984,7 +1016,7 @@ export const findQuestionBlocks = (
       continue;
     }
     const directiveOpen = trimmed.match(DIRECTIVE_OPEN_RE);
-    if (directiveOpen) {
+    if (directiveOpen?.[1]) {
       const close = directiveCloseIndex(lines, i);
       const kind = directiveOpen[1].toLowerCase();
       if (isQuestionDirectiveKind(kind)) {
@@ -1152,7 +1184,8 @@ export const canonicalQuestionAnswer = <A extends QuestionAnswer>(
   // The one choice a stored label names, or -1 when none or several do: an
   // ambiguous label (two bullets that shared a first line, or names that only
   // differ in case or emphasis) stays as stored rather than picking one.
-  const only = (hits: number[]): number => (hits.length === 1 ? hits[0] : -1);
+  const only = (hits: number[]): number =>
+    hits.length === 1 ? (hits[0] ?? -1) : -1;
   // Through 0.28.17 an answer's labels were cut at
   // MAX_QUESTION_CHOICE_LABEL_CHARS: a stored label that is exactly a long
   // label's first 200 characters names that choice. Exact only, never
@@ -1172,7 +1205,9 @@ export const canonicalQuestionAnswer = <A extends QuestionAnswer>(
   );
   const exactHit = (stored: string): number =>
     only(
-      question.choices.flatMap((_, i) => (names[i].includes(stored) ? [i] : []))
+      question.choices.flatMap((_, i) =>
+        names[i]?.includes(stored) ? [i] : []
+      )
     );
   const normalizedHit = (stored: string): number => {
     const target = normalizeQuestionText(stored);
@@ -1182,7 +1217,7 @@ export const canonicalQuestionAnswer = <A extends QuestionAnswer>(
     return only(
       question.choices.flatMap((c, i) =>
         normalizeQuestionText(c.label) === target ||
-        names[i].some((n) => normalizeQuestionText(n) === target)
+        (names[i] ?? []).some((n) => normalizeQuestionText(n) === target)
           ? [i]
           : []
       )
@@ -1204,7 +1239,7 @@ export const canonicalQuestionAnswer = <A extends QuestionAnswer>(
       return stored;
     }
     changed = true;
-    return question.choices[hit].label;
+    return question.choices[hit]?.label ?? stored;
   });
   return changed ? { ...answer, selected: [...new Set(selected)] } : answer;
 };

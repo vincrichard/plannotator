@@ -87,7 +87,7 @@ export function resolveReplyParents<T extends ThreadableAnnotation>(
     const replyEnd = cycleStart === -1 ? path.length : cycleStart;
     for (let i = 0; i < path.length; i++) {
       const node = path[i];
-      if (parents.has(node.id)) {
+      if (!node || parents.has(node.id)) {
         continue;
       }
       parents.set(node.id, i < replyEnd ? replyTarget(node, byId) : null);

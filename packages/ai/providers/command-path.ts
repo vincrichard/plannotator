@@ -18,7 +18,7 @@ function trimCommandPath(commandPath: string): string {
 
 function getKnownWindowsExtension(commandPath: string): string | null {
   const match = /\.(cmd|exe|bat|com)$/i.exec(trimCommandPath(commandPath));
-  return match ? `.${match[1].toLowerCase()}` : null;
+  return match?.[1] ? `.${match[1].toLowerCase()}` : null;
 }
 
 export function resolveWindowsCommandShim(
@@ -94,7 +94,7 @@ export function buildWindowsCommandScriptSpawnCommand(
   args: string[],
   platform: Platform = process.platform,
   comspec: string | undefined = process.env.ComSpec
-): string[] | null {
+): [string, ...string[]] | null {
   if (!shouldSpawnViaShell(commandPath, platform)) {
     return null;
   }

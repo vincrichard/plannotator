@@ -384,14 +384,26 @@ export function parseHtmlElementContext(
   }
   if (isRecord(value.rect)) {
     const { rect } = value;
-    const nums = ["x", "y", "w", "h", "vw", "vh"].map((key) => {
+    const readRectNum = (key: string): number | null => {
       const n = rect[key];
       return typeof n === "number" && Number.isFinite(n)
         ? Math.round(Math.max(-1e6, Math.min(1e6, n)))
         : null;
-    });
-    if (nums.every((n) => n !== null)) {
-      const [x, y, w, h, vw, vh] = nums;
+    };
+    const x = readRectNum("x");
+    const y = readRectNum("y");
+    const w = readRectNum("w");
+    const h = readRectNum("h");
+    const vw = readRectNum("vw");
+    const vh = readRectNum("vh");
+    if (
+      x !== null &&
+      y !== null &&
+      w !== null &&
+      h !== null &&
+      vw !== null &&
+      vh !== null
+    ) {
       context.rect = { x, y, w, h, vw, vh };
     }
   }
@@ -634,8 +646,9 @@ export function buildPersistedHtmlAnchor(
     i >= 0 && serializedAnchorBytes(anchor) > maxBytes;
     i--
   ) {
-    if (kept[i]?.context !== undefined) {
-      const { context: _, ...rest } = kept[i];
+    const target = kept[i];
+    if (target?.context !== undefined) {
+      const { context: _, ...rest } = target;
       kept[i] = rest;
       anchor = compose();
     }

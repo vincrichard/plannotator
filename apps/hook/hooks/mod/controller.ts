@@ -1541,7 +1541,7 @@ export class PlannotatorMod {
           dir: open.dir,
           version: open.version,
           revisionSeq: open.revisionSeq ?? 0,
-          url: open.url,
+          ...(open.url !== undefined ? { url: open.url } : {}),
         }
       : null;
     const action = planCallAction(hash, {
@@ -2026,7 +2026,9 @@ export class PlannotatorMod {
       this.approval = {
         hash: await this.host.sha256(normalizePlanForHash(record.approvedPlan)),
         plan: record.approvedPlan,
-        permissionMode: record.permissionMode,
+        ...(record.permissionMode !== undefined
+          ? { permissionMode: record.permissionMode }
+          : {}),
         version: launch.version ?? this.planVersion,
       };
       await this.persistApproval();

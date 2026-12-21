@@ -144,7 +144,7 @@ export function parseDiffToFiles(rawPatch: string): DiffFile[] {
 
     files.push({
       path: newPath,
-      oldPath: oldPath === newPath ? undefined : oldPath,
+      ...(oldPath === newPath ? {} : { oldPath }),
       patch: chunk,
       additions,
       deletions,
@@ -183,10 +183,16 @@ function blobIds(file: DiffFile): { old?: string; new?: string } | undefined {
   const index = /^index ([0-9a-f]+)\.\.([0-9a-f]+)/m.exec(
     patchFileHeader(file.patch).join("\n")
   );
+  if (!index?.[1] || !index[2]) {
+    return undefined;
+  }
   const version = (id: string) => (/^0+$/.test(id) ? undefined : id);
-  return index
-    ? { old: version(index[1]!), new: version(index[2]!) }
-    : undefined;
+  const oldId = version(index[1]);
+  const newId = version(index[2]);
+  return {
+    ...(oldId !== undefined ? { old: oldId } : {}),
+    ...(newId !== undefined ? { new: newId } : {}),
+  };
 }
 
 /** Git shows a path that becomes another kind of file (a symlink, say) as deleted and then created, in one diff. */

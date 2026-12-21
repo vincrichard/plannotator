@@ -164,17 +164,18 @@ export function hasPlanHookOverlap(file: string): boolean {
   if (!hooks) {
     return false;
   }
-  for (const [event, matcher] of [
+  const eventPairs: readonly (readonly [string, string])[] = [
     ["PermissionRequest", "ExitPlanMode"],
     ["PreToolUse", "EnterPlanMode"],
-  ]) {
+  ];
+  for (const [event, matcher] of eventPairs) {
     const entries = hooks[event];
     if (!Array.isArray(entries)) {
       continue;
     }
     for (const value of entries) {
       const entry = record(value);
-      if (entry?.matcher !== matcher || !Array.isArray(entry.hooks)) {
+      if (!entry || entry.matcher !== matcher || !Array.isArray(entry.hooks)) {
         continue;
       }
       if (

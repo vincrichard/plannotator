@@ -105,7 +105,9 @@ export const wrapFeedbackForClipboard = (
     }
     return annotateFileFeedback(feedback, {
       filePath: context.filePath,
-      fileHeader: context.fileHeader,
+      ...(context.fileHeader !== undefined
+        ? { fileHeader: context.fileHeader }
+        : {}),
     });
   }
   if (context.mode === "annotate-message") {

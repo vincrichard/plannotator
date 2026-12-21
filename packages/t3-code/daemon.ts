@@ -197,8 +197,11 @@ async function ensureDaemon(
           const log = openSync(join(directory, "daemon.log"), "a", 0o600);
           try {
             const [executable, ...prefix] = options.workerCommand;
+            if (!executable) {
+              throw new Error("Missing T3 companion worker command.");
+            }
             const cliOverride =
-              options.command.length === 1
+              options.command.length === 1 && options.command[0] !== undefined
                 ? ["--plannotator", options.command[0]]
                 : [];
             const child = spawn(

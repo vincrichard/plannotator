@@ -126,7 +126,7 @@ function bearer(req: Request): string | null {
   const match = /^Bearer\s+(\S+)$/i.exec(
     (req.headers.get("authorization") ?? "").trim()
   );
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 }
 
 let missingKeyLogged = false;
@@ -306,7 +306,7 @@ export class Mailbox extends DurableObject<Env> {
       /^\/devices\/([^/]+)(?:\/(carriage|apns|fcm|items|ack|commands))?$/.exec(
         path
       );
-    if (!match || !DEVICE_ID.test(match[1])) {
+    if (!match?.[1] || !DEVICE_ID.test(match[1])) {
       return refuse(404, "not_found");
     }
     const deviceId = match[1];
@@ -653,7 +653,9 @@ export class Mailbox extends DurableObject<Env> {
         environment: device.apns_environment as ApnsEnvironment,
         collapseId,
         envelope,
-        origin: this.env.APNS_ORIGIN,
+        ...(this.env.APNS_ORIGIN !== undefined
+          ? { origin: this.env.APNS_ORIGIN }
+          : {}),
       });
     } catch (error) {
       console.log(`relay: push ${device.id} transport failed`);
@@ -713,8 +715,12 @@ export class Mailbox extends DurableObject<Env> {
         token,
         collapseKey: collapseId,
         envelope,
-        origin: this.env.FCM_ORIGIN,
-        oauthOrigin: this.env.FCM_OAUTH_ORIGIN,
+        ...(this.env.FCM_ORIGIN !== undefined
+          ? { origin: this.env.FCM_ORIGIN }
+          : {}),
+        ...(this.env.FCM_OAUTH_ORIGIN !== undefined
+          ? { oauthOrigin: this.env.FCM_OAUTH_ORIGIN }
+          : {}),
       });
     } catch (error) {
       console.log(

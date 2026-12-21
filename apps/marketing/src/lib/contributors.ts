@@ -103,7 +103,10 @@ export async function getContributors(): Promise<Contributors> {
         for (const node of history.nodes || []) {
           const message: string = node?.message || "";
           for (const match of message.matchAll(COAUTHOR_RE)) {
-            coAuthorEmails.add(match[1].toLowerCase());
+            const email = match[1];
+            if (email) {
+              coAuthorEmails.add(email.toLowerCase());
+            }
           }
         }
         hasNextPage = history.pageInfo.hasNextPage;

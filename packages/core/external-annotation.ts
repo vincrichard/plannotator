@@ -165,6 +165,9 @@ export function transformPlanInput(
   const annotations: PlanAnnotation[] = [];
   for (let i = 0; i < items.length; i++) {
     const obj = items[i];
+    if (!obj) {
+      continue;
+    }
 
     const source = requireString(obj, "source", i);
     if (typeof source !== "string") {
@@ -231,7 +234,7 @@ export function transformPlanInput(
       originalText:
         typeof obj.originalText === "string" ? obj.originalText : "",
       createdA: Date.now(),
-      author: typeof obj.author === "string" ? obj.author : undefined,
+      ...(typeof obj.author === "string" ? { author: obj.author } : {}),
       source,
       ...(diagramAnchor !== undefined && { diagramAnchor }),
     });
@@ -329,6 +332,9 @@ export function transformReviewInput(
   const annotations: ReviewAnnotation[] = [];
   for (let i = 0; i < items.length; i++) {
     const obj = items[i];
+    if (!obj) {
+      continue;
+    }
 
     const source = requireString(obj, "source", i);
     if (typeof source !== "string") {
@@ -428,13 +434,15 @@ export function transformReviewInput(
       lineStart,
       lineEnd,
       side,
-      text: typeof obj.text === "string" ? obj.text : undefined,
-      suggestedCode:
-        typeof obj.suggestedCode === "string" ? obj.suggestedCode : undefined,
-      originalCode:
-        typeof obj.originalCode === "string" ? obj.originalCode : undefined,
+      ...(typeof obj.text === "string" ? { text: obj.text } : {}),
+      ...(typeof obj.suggestedCode === "string"
+        ? { suggestedCode: obj.suggestedCode }
+        : {}),
+      ...(typeof obj.originalCode === "string"
+        ? { originalCode: obj.originalCode }
+        : {}),
       createdAt: Date.now(),
-      author: typeof obj.author === "string" ? obj.author : undefined,
+      ...(typeof obj.author === "string" ? { author: obj.author } : {}),
       source,
       // Agent review metadata (optional — only set by agent review findings)
       ...(typeof obj.severity === "string" && { severity: obj.severity }),
@@ -550,7 +558,8 @@ export function createAnnotationStore<
 
     update(id, fields) {
       const idx = annotations.findIndex((a) => a.id === id);
-      if (idx === -1) {
+      const existing = annotations[idx];
+      if (idx === -1 || !existing) {
         return null;
       }
       // Identity fields are pinned and can never be set, cleared, or changed
@@ -560,10 +569,8 @@ export function createAnnotationStore<
       // SKILL.md injection (#1229). PATCH is an unauthenticated localhost
       // surface, so allowing `{"source": ""}` through the merge would let
       // any local process strip the external marker and re-arm injection.
-      const patch = { ...fields } as Record<string, unknown>;
-      delete patch.id;
-      delete patch.source;
-      const merged = { ...annotations[idx], ...(patch as Partial<T>) };
+      const { id: _id, source: _source, ...rest } = fields;
+      const merged: T = { ...existing, ...rest };
       annotations[idx] = merged;
       version++;
       emit({ type: "update", id, annotation: merged });
@@ -573,7 +580,7 @@ export function createAnnotationStore<
     clearBySource(source) {
       const before = annotations.length;
       for (let i = annotations.length - 1; i >= 0; i--) {
-        if (annotations[i].source === source) {
+        if (annotations[i]?.source === source) {
           annotations.splice(i, 1);
         }
       }

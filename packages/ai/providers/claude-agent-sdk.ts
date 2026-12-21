@@ -199,7 +199,7 @@ interface ClaudeSDKQueryOptions {
     | { type: "preset"; preset: "claude_code"; append?: string };
   resume?: string;
   forkSession?: boolean;
-  permissionMode?: ClaudeAgentSDKConfig["permissionMode"];
+  permissionMode?: NonNullable<ClaudeAgentSDKConfig["permissionMode"]>;
   allowDangerouslySkipPermissions?: boolean;
   pathToClaudeCodeExecutable?: string;
   settingSources?: SettingSource[];
@@ -374,12 +374,18 @@ export class ClaudeAgentSDKProvider implements AIProvider {
   private baseConfig(options?: CreateSessionOptions) {
     return {
       model: options?.model ?? this.config.model ?? DEFAULT_MODEL,
-      effort: options?.reasoningEffort,
+      ...(options?.reasoningEffort !== undefined && {
+        effort: options.reasoningEffort,
+      }),
       maxTurns: options?.maxTurns ?? DEFAULT_MAX_TURNS,
-      maxBudgetUsd: options?.maxBudgetUsd,
+      ...(options?.maxBudgetUsd !== undefined && {
+        maxBudgetUsd: options.maxBudgetUsd,
+      }),
       allowedTools: this.config.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
       permissionMode: this.config.permissionMode ?? "default",
-      claudeExecutablePath: this.config.claudeExecutablePath,
+      ...(this.config.claudeExecutablePath !== undefined && {
+        claudeExecutablePath: this.config.claudeExecutablePath,
+      }),
       settingSources: this.config.settingSources ?? ["user", "project"],
     };
   }
@@ -449,7 +455,9 @@ class ClaudeAgentSDKSession extends BaseSession {
   constructor(config: SessionConfig) {
     super({
       parentSessionId: config.parentSessionId,
-      initialId: config.resumeSessionId,
+      ...(config.resumeSessionId !== undefined && {
+        initialId: config.resumeSessionId,
+      }),
     });
     this.config = config;
   }
@@ -712,15 +720,25 @@ function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
     case "control_request": {
       const request = msg.request as Record<string, unknown> | undefined;
       if (request?.subtype === "can_use_tool") {
+        const title =
+          typeof request.title === "string" ? request.title : undefined;
+        const displayName =
+          typeof request.display_name === "string"
+            ? request.display_name
+            : undefined;
+        const description =
+          typeof request.description === "string"
+            ? request.description
+            : undefined;
         return [
           {
             type: "permission_request",
             requestId: msg.request_id as string,
             toolName: request.tool_name as string,
             toolInput: (request.input as Record<string, unknown>) ?? {},
-            title: request.title as string | undefined,
-            displayName: request.display_name as string | undefined,
-            description: request.description as string | undefined,
+            ...(title !== undefined && { title }),
+            ...(displayName !== undefined && { displayName }),
+            ...(description !== undefined && { description }),
             toolUseId: request.tool_use_id as string,
           },
         ];
@@ -731,14 +749,19 @@ function mapSDKMessage(msg: Record<string, unknown>): AIMessage[] {
     case "result": {
       const sessionId = (msg.session_id as string) ?? "";
       const subtype = msg.subtype as string;
+      const result = typeof msg.result === "string" ? msg.result : undefined;
+      const costUsd =
+        typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : undefined;
+      const turns =
+        typeof msg.num_turns === "number" ? msg.num_turns : undefined;
       return [
         {
           type: "result",
           sessionId,
           success: subtype === "success",
-          result: (msg.result as string) ?? undefined,
-          costUsd: msg.total_cost_usd as number | undefined,
-          turns: msg.num_turns as number | undefined,
+          ...(result !== undefined && { result }),
+          ...(costUsd !== undefined && { costUsd }),
+          ...(turns !== undefined && { turns }),
         },
       ];
     }

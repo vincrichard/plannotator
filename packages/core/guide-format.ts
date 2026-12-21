@@ -1285,8 +1285,10 @@ export function createGuideHtml(
     title: snapshot.guide.title,
     description: snapshot.guide.intent,
     languages: detectGuideLanguages(snapshot.review.rawPatch),
-    hosted: options.hosted,
-    staticOnly: snapshot.guide.focused,
+    ...(options.hosted !== undefined ? { hosted: options.hosted } : {}),
+    ...(snapshot.guide.focused !== undefined
+      ? { staticOnly: snapshot.guide.focused }
+      : {}),
   });
   const serialized = escapeJsonForHtmlScript(JSON.stringify(snapshot));
   return `<!doctype html>

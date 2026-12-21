@@ -186,7 +186,7 @@ export class OpenCodeProvider implements AIProvider {
       sessionId: sessionData.id,
       systemPrompt: buildSystemPrompt(options.context),
       client,
-      model: options.model,
+      ...(options.model !== undefined && { model: options.model }),
       parentSessionId: null,
     });
     return session;
@@ -213,7 +213,7 @@ export class OpenCodeProvider implements AIProvider {
       sessionId: sessionData.id,
       systemPrompt: buildSystemPrompt(options.context),
       client,
-      model: options.model,
+      ...(options.model !== undefined && { model: options.model }),
       parentSessionId: parentId,
     });
   }
@@ -229,7 +229,6 @@ export class OpenCodeProvider implements AIProvider {
       sessionId,
       systemPrompt: null,
       client,
-      model: undefined,
       parentSessionId: null,
     });
   }
@@ -283,9 +282,10 @@ export class OpenCodeProvider implements AIProvider {
         }
       }
 
-      if (models.length > 0) {
+      const firstModel = models[0];
+      if (firstModel) {
         // Mark first model as default
-        models[0].default = true;
+        firstModel.default = true;
         this.models = models;
       }
     } catch {

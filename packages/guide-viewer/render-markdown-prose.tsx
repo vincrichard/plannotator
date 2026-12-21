@@ -35,7 +35,7 @@ export function renderMarkdownProse(
   while (i < lines.length) {
     const line = lines[i];
 
-    if (!line.trim()) {
+    if (line === undefined || !line.trim()) {
       i++;
       continue;
     }
@@ -45,8 +45,12 @@ export function renderMarkdownProse(
     if (line.trimStart().startsWith("```")) {
       const codeLines: string[] = [];
       let j = i + 1;
-      while (j < lines.length && !lines[j].trimStart().startsWith("```")) {
-        codeLines.push(lines[j]);
+      while (j < lines.length) {
+        const nextLine = lines[j];
+        if (nextLine === undefined || nextLine.trimStart().startsWith("```")) {
+          break;
+        }
+        codeLines.push(nextLine);
         j++;
       }
       nodes.push(
@@ -65,14 +69,13 @@ export function renderMarkdownProse(
     const calloutOpener = /^>\s*\[!(IMPORTANT|NOTE|WARNING)\]\s*(.*)$/i.exec(
       line
     );
-    if (calloutOpener) {
+    if (calloutOpener?.[1]) {
       // Type comes from the [!TAG] capture, NOT a whole-line scan — with
       // same-line message text, `> [!NOTE] this is important` would otherwise
       // scan-match "important" and mistype the callout.
-      const type = calloutOpener[1].toLowerCase() as
-        | "important"
-        | "note"
-        | "warning";
+      const rawType = calloutOpener[1].toLowerCase();
+      const type: "important" | "note" | "warning" =
+        rawType === "important" || rawType === "warning" ? rawType : "note";
       const calloutLines: string[] = [];
       // The opener's own remainder (single-line form: `> [!NOTE] message`) is
       // the mainline path — our guide prompt tells the model to emit this
@@ -81,8 +84,12 @@ export function renderMarkdownProse(
         calloutLines.push(calloutOpener[2]);
       }
       let j = i + 1;
-      while (j < lines.length && lines[j].startsWith(">")) {
-        calloutLines.push(lines[j].replace(/^>\s?/, ""));
+      while (j < lines.length) {
+        const nextLine = lines[j];
+        if (nextLine === undefined || !nextLine.startsWith(">")) {
+          break;
+        }
+        calloutLines.push(nextLine.replace(/^>\s?/, ""));
         j++;
       }
       const calloutStyles = {
@@ -117,7 +124,7 @@ export function renderMarkdownProse(
     // Any level from # to ###### reads as the card's one sub-heading style:
     // agents write ## as often as ###, and the card has its own title.
     const heading = HEADING.exec(line);
-    if (heading) {
+    if (heading?.[1] !== undefined) {
       nodes.push(
         <h3
           key={key++}
@@ -134,8 +141,12 @@ export function renderMarkdownProse(
     if (/^[-*] /.test(line)) {
       const bullets: string[] = [line.slice(2)];
       let j = i + 1;
-      while (j < lines.length && /^[-*] /.test(lines[j])) {
-        bullets.push(lines[j].slice(2));
+      while (j < lines.length) {
+        const nextLine = lines[j];
+        if (nextLine === undefined || !/^[-*] /.test(nextLine)) {
+          break;
+        }
+        bullets.push(nextLine.slice(2));
         j++;
       }
       nodes.push(
@@ -157,15 +168,19 @@ export function renderMarkdownProse(
     // Paragraph — collect until blank line or block element
     const paraLines: string[] = [line];
     let j = i + 1;
-    while (
-      j < lines.length &&
-      lines[j].trim() &&
-      !HEADING.test(lines[j]) &&
-      !/^[-*] /.test(lines[j]) &&
-      !/^>\s*\[!/.test(lines[j]) &&
-      !lines[j].trimStart().startsWith("```")
-    ) {
-      paraLines.push(lines[j]);
+    while (j < lines.length) {
+      const nextLine = lines[j];
+      if (
+        nextLine === undefined ||
+        !nextLine.trim() ||
+        HEADING.test(nextLine) ||
+        /^[-*] /.test(nextLine) ||
+        /^>\s*\[!/.test(nextLine) ||
+        nextLine.trimStart().startsWith("```")
+      ) {
+        break;
+      }
+      paraLines.push(nextLine);
       j++;
     }
     nodes.push(

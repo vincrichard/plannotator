@@ -120,9 +120,12 @@ export const FIXTURE_V1_COMMIT: GuideSnapshotV1 = {
   },
 };
 
+const { generator: _localGenerator, ...FIXTURE_V1_LOCAL_WITHOUT_GENERATOR } =
+  FIXTURE_V1_LOCAL;
+
 /** v1, multi-repo workspace guide (folder-prefixed paths). */
 export const FIXTURE_V1_WORKSPACE: GuideSnapshotV1 = {
-  ...FIXTURE_V1_LOCAL,
+  ...FIXTURE_V1_LOCAL_WITHOUT_GENERATOR,
   guide: {
     ...FIXTURE_V1_LOCAL.guide,
     sections: [
@@ -149,7 +152,6 @@ export const FIXTURE_V1_WORKSPACE: GuideSnapshotV1 = {
     diffType: "workspace-current",
   },
   source: { kind: "workspace", repo: "monorepo-parent" },
-  generator: undefined,
 };
 
 /** Focused blocks keep source coordinates and captured context in portable documents. */

@@ -106,7 +106,7 @@ export default {
       return json({ mailbox_id: id }, 201);
     }
     const match = /^\/v1\/mailboxes\/([^/]+)(\/.+)$/.exec(url.pathname);
-    if (!match) {
+    if (!match?.[1] || !match[2]) {
       return refuse(404, "not_found");
     }
     if (!MAILBOX_ID.test(match[1])) {
@@ -121,7 +121,7 @@ export default {
     return await stub.fetch(`https://mailbox${match[2]}${url.search}`, {
       method: req.method,
       headers: req.headers,
-      body,
+      ...(body !== undefined ? { body } : {}),
     });
   },
 } satisfies ExportedHandler<Env>;

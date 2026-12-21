@@ -147,6 +147,9 @@ export async function prepareT3Hook(
       );
     }
     const match = matches[0];
+    if (!match) {
+      return {};
+    }
     const directory = join(dataDir, "t3-code", "hooks");
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     const path = join(directory, `${randomUUID()}.json`);
@@ -245,6 +248,9 @@ export async function runT3Hook(
       throw new Error("Invalid T3 hook settings command.");
     }
     const executable = installedExecutable ?? selfCommand[0];
+    if (!executable) {
+      throw new Error("Invalid T3 hook settings command.");
+    }
     configureT3Hook(
       resolve(file),
       executable,
@@ -256,7 +262,7 @@ export async function runT3Hook(
     );
     return;
   }
-  if (args[0] === "plan-hook-present" && args.length === 2) {
+  if (args[0] === "plan-hook-present" && args.length === 2 && args[1]) {
     process.exit(hasPlanHookOverlap(resolve(args[1])) ? 0 : 1);
   }
   if (!args.length) {

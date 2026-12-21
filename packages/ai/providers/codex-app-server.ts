@@ -752,7 +752,9 @@ export class CodexAppServerProvider implements AIProvider {
       parentSessionId: null,
       codexExecutablePath: this.config.codexExecutablePath ?? "codex",
       model: options.model ?? this.config.model ?? DEFAULT_MODEL,
-      reasoningEffort: options.reasoningEffort,
+      ...(options.reasoningEffort !== undefined && {
+        reasoningEffort: options.reasoningEffort,
+      }),
       onClosed: (s) => this.sessions.delete(s),
     });
     this.sessions.add(session);
@@ -824,7 +826,9 @@ class CodexAppServerSession extends BaseSession {
   constructor(config: SessionConfig) {
     super({
       parentSessionId: config.parentSessionId,
-      initialId: config.resumeThreadId,
+      ...(config.resumeThreadId !== undefined && {
+        initialId: config.resumeThreadId,
+      }),
     });
     this.config = config;
     if (config.resumeThreadId) {

@@ -34,7 +34,11 @@ export function extractCandidateCodePaths(markdown: string): string[] {
   let m: RegExpExecArray | null;
   const backtickRe = new RegExp(BACKTICK_SPAN.source, "g");
   while ((m = backtickRe.exec(stripped)) !== null) {
-    const inner = m[1].trim();
+    const rawInner = m[1];
+    if (rawInner === undefined) {
+      continue;
+    }
+    const inner = rawInner.trim();
     if (isCodeFilePath(inner)) {
       candidates.add(inner.replace(/#.*$/, ""));
     }
@@ -51,7 +55,7 @@ export function extractCandidateCodePaths(markdown: string): string[] {
     while ((m = pathRe.exec(line)) !== null) {
       const start = m.index;
       const end = start + m[0].length;
-      const prev = start === 0 ? "" : line[start - 1];
+      const prev = start === 0 ? "" : (line[start - 1] ?? "");
       if (/\w/.test(prev)) {
         continue;
       }

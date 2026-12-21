@@ -82,11 +82,15 @@ export function GuideViewer<P extends object>({
   );
   const guide = useMemo<CodeGuideData>(
     () => ({
-      focused: snapshot.guide.focused,
+      ...(snapshot.guide.focused !== undefined
+        ? { focused: snapshot.guide.focused }
+        : {}),
       title: snapshot.guide.title,
       intent: snapshot.guide.intent,
       sections: snapshot.guide.sections,
-      unplacedFiles: snapshot.guide.unplacedFiles,
+      ...(snapshot.guide.unplacedFiles !== undefined
+        ? { unplacedFiles: snapshot.guide.unplacedFiles }
+        : {}),
       reviewed: [...snapshot.guide.reviewed],
     }),
     [snapshot.guide]
@@ -102,8 +106,18 @@ export function GuideViewer<P extends object>({
   }, []);
 
   const host = useMemo(
-    () => ({ files, DiffRenderer, getDiffRendererProps, renderExplanation }),
+    () => ({
+      files,
+      DiffRenderer,
+      getDiffRendererProps,
+      ...(renderExplanation !== undefined ? { renderExplanation } : {}),
+    }),
     [files, DiffRenderer, getDiffRendererProps, renderExplanation]
+  );
+
+  const resolvedEngineLabel = engineLabel(
+    snapshot.generator?.engine,
+    snapshot.generator?.model
   );
 
   return (
@@ -113,10 +127,9 @@ export function GuideViewer<P extends object>({
           guide={guide}
           reviewed={reviewed}
           onToggleReviewed={toggleReviewed}
-          engineLabel={engineLabel(
-            snapshot.generator?.engine,
-            snapshot.generator?.model
-          )}
+          {...(resolvedEngineLabel !== undefined
+            ? { engineLabel: resolvedEngineLabel }
+            : {})}
           focusedFile={focusedFile}
           onFocusFile={setFocusedFile}
           sourceLine={sourceLine}

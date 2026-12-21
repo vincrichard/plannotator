@@ -289,13 +289,16 @@ export class PiSDKProvider implements AIProvider {
   }
 
   async createSession(options: CreateSessionOptions): Promise<PiSDKSession> {
+    const model = options.model ?? this.config.model;
     const session = new PiSDKSession({
       systemPrompt: buildSystemPrompt(options.context),
       cwd: options.cwd ?? this.config.cwd ?? process.cwd(),
       parentSessionId: null,
       piExecutablePath: this.config.piExecutablePath ?? "pi",
-      model: options.model ?? this.config.model,
-      reasoningEffort: options.reasoningEffort,
+      ...(model !== undefined && { model }),
+      ...(options.reasoningEffort !== undefined && {
+        reasoningEffort: options.reasoningEffort,
+      }),
       thinkingLevelsSupported: async () =>
         piThinkingLevelsSupported(await this.versionProbe.ensure()),
     });

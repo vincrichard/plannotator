@@ -62,8 +62,11 @@ function readPatch(patch: string): { header: string[]; hunks: PatchHunk[] } {
       hunks.push(hunk);
     } else if (!hunk) {
       header.push(text);
-    } else if (text.startsWith("\\") && hunk.rows.length) {
-      hunk.rows[hunk.rows.length - 1].noNewline = text;
+    } else if (text.startsWith("\\")) {
+      const lastRow = hunk.rows.at(-1);
+      if (lastRow) {
+        lastRow.noNewline = text;
+      }
     } else if (
       text.startsWith(" ") ||
       text.startsWith("+") ||
@@ -119,10 +122,14 @@ function rangePresent(
 }
 
 function renderHunk(rows: PatchRow[]): string[] {
+  const first = rows[0];
+  if (!first) {
+    return [];
+  }
   const oldCount = rows.filter((row) => row.oldLine !== undefined).length;
   const newCount = rows.filter((row) => row.newLine !== undefined).length;
-  const oldStart = rows[0].oldBefore - (oldCount === 0 ? 1 : 0);
-  const newStart = rows[0].newBefore - (newCount === 0 ? 1 : 0);
+  const oldStart = first.oldBefore - (oldCount === 0 ? 1 : 0);
+  const newStart = first.newBefore - (newCount === 0 ? 1 : 0);
   return [
     `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@`,
     ...rows.flatMap((row) =>
@@ -281,7 +288,7 @@ export function analyzeGuideCoverage(
       issues.push({
         code: "invalid",
         file: ref.file,
-        blockId: ref.id,
+        ...(ref.id !== undefined ? { blockId: ref.id } : {}),
         message: `Each focused block needs a unique non-empty id; repair ${ref.id ?? ref.file}.`,
       });
     }
@@ -296,7 +303,7 @@ export function analyzeGuideCoverage(
       issues.push({
         code: "oversized",
         file: ref.file,
-        blockId: ref.id,
+        ...(ref.id !== undefined ? { blockId: ref.id } : {}),
         side: "new",
         start: ref.newRange.start,
         end: ref.newRange.end,
@@ -309,7 +316,7 @@ export function analyzeGuideCoverage(
       issues.push({
         code: "invalid",
         file: ref.file,
-        blockId: ref.id,
+        ...(ref.id !== undefined ? { blockId: ref.id } : {}),
         message: resolved.error,
       });
       continue;
@@ -319,7 +326,7 @@ export function analyzeGuideCoverage(
       issues.push({
         code: "oversized",
         file: ref.file,
-        blockId: ref.id,
+        ...(ref.id !== undefined ? { blockId: ref.id } : {}),
         message: `Block ${ref.id ?? ref.file} displays ${resolved.displayedLines} source lines. Split it into meaningful blocks of at most ${GUIDE_BLOCK_MAX_LINES} lines.`,
       });
     }

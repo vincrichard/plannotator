@@ -170,8 +170,8 @@ export async function deriveRelayKeys(
 function bytesToBase64url(bytes: Uint8Array): string {
   // Loop to avoid RangeError on large payloads (same approach as compress.ts)
   let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
   }
   return btoa(binary)
     .replaceAll("+", "-")

@@ -118,19 +118,23 @@ function getBindingGroups(binding: string): string[][] {
  */
 export function parseDoubleTapBinding(binding: string): string | null {
   const groups = getBindingGroups(binding);
-  if (groups.length !== 2) {
+  const first = groups[0];
+  const second = groups[1];
+  if (groups.length !== 2 || !first || !second) {
     return null;
   }
-  if (groups[0].length !== 1 || groups[1].length !== 1) {
+  if (first.length !== 1 || second.length !== 1) {
     return null;
   }
-  if (groups[0][0] !== groups[1][0]) {
+  const firstKey = first[0];
+  const secondKey = second[0];
+  if (firstKey === undefined || firstKey !== secondKey) {
     return null;
   }
-  if (groups[1][0] === "hold") {
+  if (secondKey === "hold") {
     return null;
   }
-  return groups[0][0];
+  return firstKey;
 }
 
 /**
@@ -401,14 +405,17 @@ export function formatShortcutBindingText(
   platform: ShortcutPlatform = "cross-platform"
 ): string {
   const groups = getBindingGroups(binding);
+  const first = groups[0];
+  const second = groups[1];
 
   if (
     groups.length === 2 &&
-    groups[1].length === 1 &&
-    groups[1][0] === "hold" &&
-    groups[0].length === 1
+    first?.length === 1 &&
+    first[0] !== undefined &&
+    second?.length === 1 &&
+    second[0] === "hold"
   ) {
-    return `Hold ${formatTextToken(groups[0][0], platform)}`;
+    return `Hold ${formatTextToken(first[0], platform)}`;
   }
 
   const doubleTapKey = parseDoubleTapBinding(binding);
@@ -435,7 +442,7 @@ export function formatShortcutBindingsText(
 function getDigitCode(event: ShortcutKeyEvent): string | null {
   const code = typeof event.code === "string" ? event.code : "";
   const match = /^Digit([0-9])$/.exec(code);
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 }
 
 export function getShortcutDigit(event: ShortcutKeyEvent): number | null {
@@ -510,6 +517,9 @@ export function matchesShortcutBinding(
   }
 
   const keyToken = keyTokens[0];
+  if (keyToken === undefined) {
+    return false;
+  }
   const shiftMatches =
     requiresShift === event.shiftKey ||
     (!requiresShift && keyToken === "A-Z" && event.shiftKey) ||

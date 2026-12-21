@@ -217,8 +217,16 @@ export class T3Reviews {
           continue;
         }
         review.port = value.port;
-        review.url = value.url;
-        review.target = value.target;
+        if (value.url !== undefined) {
+          review.url = value.url;
+        } else {
+          delete review.url;
+        }
+        if (value.target !== undefined) {
+          review.target = value.target;
+        } else {
+          delete review.target;
+        }
         review.subject =
           plannotatorTargetSubject(
             review.kind === "review" ? "review" : "annotate",
@@ -321,8 +329,8 @@ export class T3Reviews {
       kind: review.kind,
       subject: review.subject,
       sessionId: review.id,
-      target: review.target,
-      gate: review.gate,
+      ...(review.target !== undefined ? { target: review.target } : {}),
+      ...(review.gate !== undefined ? { gate: review.gate } : {}),
       directory: join(this.directory, review.id),
     });
     if (decision.action === "send") {
@@ -442,6 +450,9 @@ export class T3Reviews {
     this.openingIds.add(id);
     try {
       const [executable, ...prefix] = this.command;
+      if (!executable) {
+        throw new Error("Missing Plannotator command.");
+      }
       const child = spawn(executable, [...prefix, ...args], {
         cwd: this.cwd,
         detached: true,
@@ -470,7 +481,9 @@ export class T3Reviews {
       });
       child.stdin?.end(stdin);
       child.unref();
-      review.pid = child.pid;
+      if (child.pid !== undefined) {
+        review.pid = child.pid;
+      }
       this.save(review);
       this.reviews.set(id, review);
       const deadline = Date.now() + 30_000;
@@ -538,7 +551,7 @@ export class T3Reviews {
             id: review.id,
             kind: review.kind,
             subject: review.subject,
-            url: review.url,
+            ...(review.url !== undefined ? { url: review.url } : {}),
             ageMs: Date.now() - review.createdAt,
             state: existsSync(this.path(review, "result.json"))
               ? "decided"

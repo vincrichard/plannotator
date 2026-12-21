@@ -21,8 +21,8 @@ export async function compress(data: unknown): Promise<string> {
   // Loop instead of spread to avoid RangeError on large payloads
   // (String.fromCharCode(...arr) has a ~65K argument limit)
   let binary = "";
-  for (let i = 0; i < compressed.length; i++) {
-    binary += String.fromCharCode(compressed[i]);
+  for (const byte of compressed) {
+    binary += String.fromCharCode(byte);
   }
   const base64 = btoa(binary);
   return base64.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");

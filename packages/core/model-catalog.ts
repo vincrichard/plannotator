@@ -144,8 +144,10 @@ export function piThinkingLevelsSupported(
     return false;
   }
   for (let i = 0; i < 3; i++) {
-    if (actual[i] !== minimum[i]) {
-      return actual[i] > minimum[i];
+    const a = actual[i];
+    const m = minimum[i];
+    if (a !== undefined && m !== undefined && a !== m) {
+      return a > m;
     }
   }
   return true;
@@ -325,7 +327,8 @@ function defaultRowTarget(
     ? claudeFamily(info.resolvedModel)
     : undefined;
   if (family) {
-    return { family, version: claudeModelVersion(info.resolvedModel) };
+    const version = claudeModelVersion(info.resolvedModel);
+    return { family, ...(version !== undefined ? { version } : {}) };
   }
   // Older CLIs: "Use the default model (currently Opus 4.7 (1M context))", no resolvedModel.
   // A number followed by `M` or more digits is a context size ("Opus 1M context"), not a version.
@@ -333,8 +336,12 @@ function defaultRowTarget(
     /\b(opus|sonnet|fable|haiku)\b(?:\s+(\d+(?:\.\d+)?)(?![\d.]|\s*M\b))?/i.exec(
       info.description ?? ""
     );
-  return match
-    ? { family: match[1].toLowerCase(), version: match[2] }
+  const matchedFamily = match?.[1];
+  return matchedFamily
+    ? {
+        family: matchedFamily.toLowerCase(),
+        ...(match[2] !== undefined ? { version: match[2] } : {}),
+      }
     : undefined;
 }
 
@@ -371,7 +378,7 @@ export function claudeCatalogFromSdk(
     // must never become the label.
     const desc = info.description ?? "";
     const lead =
-      (desc.includes(" · ") ? desc.split(" · ")[0].trim() : "") ||
+      (desc.includes(" · ") ? (desc.split(" · ")[0]?.trim() ?? "") : "") ||
       info.displayName ||
       info.value;
     const efforts =
@@ -487,13 +494,14 @@ export function resolveEffortChoice(
     return effort;
   }
   const efforts = model.reasoningEfforts ?? [];
-  if (efforts.length === 0) {
+  const firstEffort = efforts[0];
+  if (!firstEffort) {
     return "";
   }
   if (efforts.some((e) => e.id === effort)) {
     return effort;
   }
-  return model.defaultReasoningEffort ?? efforts[0].id;
+  return model.defaultReasoningEffort ?? firstEffort.id;
 }
 
 /** Picker options for a catalog; a current value the catalog lacks stays visible. */

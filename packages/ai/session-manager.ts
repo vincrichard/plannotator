@@ -71,7 +71,7 @@ export class SessionManager {
       parentSessionId: session.parentSessionId,
       createdAt: Date.now(),
       lastActiveAt: Date.now(),
-      label,
+      ...(label !== undefined && { label }),
     };
     this.sessions.set(session.id, entry);
 

@@ -51,7 +51,12 @@ export function describePatchFiles(files: DiffFile[]): PatchSections {
       const writer = writers.get(formerPath(file));
       return describeSection(
         file,
-        writer?.sameContent ? writer.from : { writer, path: formerPath(file) }
+        writer?.sameContent
+          ? writer.from
+          : {
+              ...(writer !== undefined ? { writer } : {}),
+              path: formerPath(file),
+            }
       );
     });
     // A name that is gone says nothing about a file that has it later.

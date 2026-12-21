@@ -9,6 +9,7 @@ type CloudFrontResult =
   | CloudFrontRequest
   | {
       statusCode: number;
+      statusDescription?: string;
       headers: Record<string, { value: string }>;
     };
 
@@ -51,7 +52,7 @@ describe("marketing CloudFront URL handling", () => {
     };
 
     expect(result.statusCode).toBe(301);
-    expect(result.headers.location.value).toBe(
+    expect(result.headers.location?.value).toBe(
       "https://docs.plannotator.ai/open-source/self-hosting"
     );
     expect(run("/docs/guides/self-hosting/")).toEqual(result);
@@ -64,7 +65,7 @@ describe("marketing CloudFront URL handling", () => {
     };
 
     expect(result.statusCode).toBe(301);
-    expect(result.headers.location.value).toBe(
+    expect(result.headers.location?.value).toBe(
       "https://docs.plannotator.ai/open-source/workflows/sharing"
     );
     expect(run("/blog/sharing-plans-with-your-team/")).toEqual(result);

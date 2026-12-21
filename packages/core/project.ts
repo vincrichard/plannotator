@@ -39,7 +39,7 @@ export function extractRepoName(gitRootPath: string): string | null {
 
   const trimmed = gitRootPath.trim().replace(/\/+$/, ""); // remove trailing slashes
   const parts = trimmed.split("/");
-  const name = parts[parts.length - 1];
+  const name = parts[parts.length - 1] ?? "";
 
   return sanitizeTag(name);
 }
@@ -58,7 +58,7 @@ export function extractDirName(path: string): string | null {
   }
 
   const parts = trimmed.split("/");
-  const name = parts[parts.length - 1];
+  const name = parts[parts.length - 1] ?? "";
 
   // Skip generic names
   const skipNames = new Set(["home", "users", "user", "root", "tmp", "var"]);

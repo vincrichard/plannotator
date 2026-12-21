@@ -28,8 +28,8 @@ export function selectedDiffContext(
       const line = anchor.side === "old" ? oldLine : newLine;
       rows.push({
         text,
-        old: oldLine,
-        new: newLine,
+        ...(oldLine !== undefined ? { old: oldLine } : {}),
+        ...(newLine !== undefined ? { new: newLine } : {}),
         hunk: index,
         selected:
           line !== undefined &&
@@ -46,7 +46,7 @@ export function selectedDiffContext(
         i <= Math.min(rows.length - 1, index + 3);
         i++
       ) {
-        if (rows[i].hunk === row.hunk) {
+        if (rows[i]?.hunk === row.hunk) {
           included.add(i);
         }
       }
@@ -56,9 +56,9 @@ export function selectedDiffContext(
     return "";
   }
   const indices = [...included].sort((a, b) => a - b);
-  const lines = indices.slice(0, 80).map((index) => {
+  const lines = indices.slice(0, 80).flatMap((index) => {
     const row = rows[index];
-    return `${row.old ?? "-"} ${row.new ?? "-"} | ${row.text}`;
+    return row ? [`${row.old ?? "-"} ${row.new ?? "-"} | ${row.text}`] : [];
   });
   if (indices.length > 80) {
     lines.push("[Excerpt shortened to 80 diff lines.]");
@@ -119,14 +119,11 @@ export function patchAroundAnchor(
   let end = center;
   let size = 0;
   const add = (index: number) => {
-    if (
-      index < 0 ||
-      index >= lines.length ||
-      size + lines[index].length + 1 > max
-    ) {
+    const line = lines[index];
+    if (line === undefined || size + line.length + 1 > max) {
       return false;
     }
-    size += lines[index].length + 1;
+    size += line.length + 1;
     return true;
   };
   // Grow both ways from the question until neither neighbour fits.

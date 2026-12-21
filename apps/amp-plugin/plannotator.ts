@@ -137,10 +137,11 @@ export default function plannotatorAmpPlugin(amp: PluginAPI) {
       }
 
       const args = splitCommandArgs(target);
-      if (args.length === 0) {
+      const firstArg = args[0];
+      if (!firstArg) {
         return;
       }
-      const filePath = findFirstPositionalArg(args) ?? args[0];
+      const filePath = findFirstPositionalArg(args) ?? firstArg;
 
       const result = await runPlannotator(amp, ctx, [
         "annotate",
@@ -216,7 +217,10 @@ export function extractTextFromThreadMessage(message: ThreadMessage): string {
     return "";
   }
   return message.content
-    .filter((block) => block.type === "text" && block.text.trim())
+    .filter(
+      (block): block is { type: "text"; text: string } =>
+        block.type === "text" && block.text.trim().length > 0
+    )
     .map((block) => block.text.trim())
     .join("\n\n")
     .trim();
@@ -255,7 +259,7 @@ function parseAnnotateDecision(raw: string): AnnotateDecision | null {
     ) {
       return {
         decision: parsed.decision,
-        feedback: parsed.feedback,
+        ...(parsed.feedback !== undefined ? { feedback: parsed.feedback } : {}),
         ...(parsed.nothingToSend === true && { nothingToSend: true }),
       };
     }
@@ -331,6 +335,9 @@ export function splitCommandArgs(input: string): string[] {
   const text = input.trim();
   for (let i = 0; i < text.length; i += 1) {
     const char = text[i];
+    if (char === undefined) {
+      continue;
+    }
 
     if (char === "\\" && quote !== "'") {
       const next = text[i + 1];
@@ -384,6 +391,9 @@ export function splitCommandArgs(input: string): string[] {
 export function findFirstPositionalArg(args: string[]): string | null {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
+    if (arg === undefined) {
+      continue;
+    }
     if (arg === "--") {
       return args[i + 1] ?? null;
     }
@@ -431,7 +441,11 @@ async function getLatestAssistantText(
     roles: ["assistant"],
   });
   for (let i = recent.length - 1; i >= 0; i -= 1) {
-    const text = extractTextFromThreadMessage(recent[i]);
+    const msg = recent[i];
+    if (!msg) {
+      continue;
+    }
+    const text = extractTextFromThreadMessage(msg);
     if (text) {
       return text;
     }
@@ -685,9 +699,13 @@ export function resolveAmpWorkspaceRoot(
   let latestWorkspace: string | null = null;
 
   for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const rawLine = lines[i];
+    if (rawLine === undefined) {
+      continue;
+    }
     let entry: { pid?: unknown; workspaceRoot?: unknown };
     try {
-      entry = JSON.parse(lines[i]) as {
+      entry = JSON.parse(rawLine) as {
         pid?: unknown;
         workspaceRoot?: unknown;
       };

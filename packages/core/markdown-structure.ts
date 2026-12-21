@@ -205,17 +205,23 @@ function buildTagCloseIndex(lines: string[], tagName: string): TagCloseIndex {
   augmented[0] = 0;
   let running = 0;
   for (let k = 0; k < n; k++) {
-    running += (lines[k].match(openRe) || []).length;
-    running -= (lines[k].match(closeRe) || []).length;
+    const line = lines[k] ?? "";
+    running += (line.match(openRe) || []).length;
+    running -= (line.match(closeRe) || []).length;
     augmented[k + 1] = running;
   }
   const nextAtOrBelow = new Array<number>(n + 1).fill(-1);
   const stack: number[] = [];
   for (let m = n; m >= 0; m--) {
-    while (stack.length && augmented[stack[stack.length - 1]] > augmented[m]) {
+    const current = augmented[m] ?? 0;
+    while (stack.length > 0) {
+      const top = stack[stack.length - 1];
+      if (top === undefined || (augmented[top] ?? 0) <= current) {
+        break;
+      }
       stack.pop();
     }
-    nextAtOrBelow[m] = stack.length ? stack[stack.length - 1] : -1;
+    nextAtOrBelow[m] = stack[stack.length - 1] ?? -1;
     stack.push(m);
   }
   return { augmented, nextAtOrBelow };
@@ -277,7 +283,7 @@ export function findHtmlBlockEnd(
   }
   const { augmented, nextAtOrBelow } = index;
   const m = nextAtOrBelow[startIndex];
-  if (m === -1) {
+  if (m === undefined || m === -1) {
     return startIndex;
   }
   return augmented[m] === augmented[startIndex] ? m - 1 : startIndex;
@@ -288,16 +294,17 @@ export const markProtectedLines = (lines: string[]): boolean[] => {
   let fenceLen = 0; // 0 = not currently inside a fence
   const closeCache = new Map<string, TagCloseIndex>();
   for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
     if (fenceLen > 0) {
       isProtected[i] = true;
-      if (new RegExp(`^\\s*\`{${fenceLen},}`).test(lines[i])) {
+      if (new RegExp(`^\\s*\`{${fenceLen},}`).test(line)) {
         fenceLen = 0;
       }
       continue;
     }
-    const trimmed = lines[i].trim();
+    const trimmed = line.trim();
     if (trimmed.startsWith("```")) {
-      fenceLen = /^`+/.exec(trimmed)![0].length;
+      fenceLen = /^`+/.exec(trimmed)?.[0].length ?? 3;
       isProtected[i] = true;
       continue;
     }
@@ -324,15 +331,22 @@ export function htmlBlockEndAt(
   i: number,
   closeCache: Map<string, TagCloseIndex>
 ): number {
-  const trimmed = lines[i].trim();
+  const line = lines[i];
+  if (line === undefined) {
+    return -1;
+  }
+  const trimmed = line.trim();
   const htmlTagMatch = HTML_BLOCK_OPEN_RE.exec(trimmed);
-  if (!htmlTagMatch || !HTML_BLOCK_TAGS.has(htmlTagMatch[1].toLowerCase())) {
+  if (
+    !htmlTagMatch?.[1] ||
+    !HTML_BLOCK_TAGS.has(htmlTagMatch[1].toLowerCase())
+  ) {
     return -1;
   }
   const tagName = htmlTagMatch[1].toLowerCase();
   let end = i;
   if (trimmed.startsWith("</")) {
-    while (end + 1 < lines.length && lines[end + 1].trim() !== "") {
+    while (end + 1 < lines.length && (lines[end + 1]?.trim() ?? "") !== "") {
       end++;
     }
   } else if (VOID_HTML_TAGS.has(tagName)) {
@@ -340,9 +354,9 @@ export function htmlBlockEndAt(
     // lines. Consume until the line that actually closes the tag with `>` so a
     // multi-line <img> isn't truncated to a bare `<img` fragment.
     while (
-      !lines[end].includes(">") &&
+      !(lines[end] ?? "").includes(">") &&
       end + 1 < lines.length &&
-      lines[end + 1].trim() !== ""
+      (lines[end + 1]?.trim() ?? "") !== ""
     ) {
       end++;
     }
@@ -350,8 +364,7 @@ export function htmlBlockEndAt(
     const openRe = new RegExp(`<${tagName}(?:\\s|>|/|$)`, "gi");
     const closeRe = new RegExp(`</${tagName}\\s*>`, "gi");
     const depth =
-      (lines[i].match(openRe) || []).length -
-      (lines[i].match(closeRe) || []).length;
+      (line.match(openRe) || []).length - (line.match(closeRe) || []).length;
     // Scan ahead for the matching close tag via the shared, bounded/linear
     // helper. If none is ever found — a self-closing <video/>, or an unclosed
     // <picture>/<div> — do NOT swallow the rest of the document into this
@@ -371,11 +384,11 @@ export function htmlBlockEndAt(
  * backtick fences exist for this parser; `~~~` is ordinary text.
  */
 export function codeFenceCloseIndex(lines: string[], i: number): number {
-  const trimmed = lines[i].trim();
+  const trimmed = (lines[i] ?? "").trim();
   const fenceLen = /^`+/.exec(trimmed)?.[0].length ?? 3;
   const closingFence = new RegExp(`^\\s*\`{${fenceLen},}`);
   let j = i + 1;
-  while (j < lines.length && !closingFence.test(lines[j])) {
+  while (j < lines.length && !closingFence.test(lines[j] ?? "")) {
     j++;
   }
   return j;
@@ -394,7 +407,7 @@ export function scanDisplayMath(
   delimiter: "$$" | "\\["
 ): { body: string[]; closeLine: number; remainder: string } | null {
   const close = delimiter === "$$" ? "$$" : "\\]";
-  const afterOpen = lines[i].trim().slice(2);
+  const afterOpen = (lines[i] ?? "").trim().slice(2);
   const inlineClose = afterOpen.indexOf(close);
   if (inlineClose !== -1) {
     const body = afterOpen.slice(0, inlineClose).trim();
@@ -408,24 +421,25 @@ export function scanDisplayMath(
   let j = i;
   while (j + 1 < lines.length) {
     j++;
+    const line = lines[j] ?? "";
     // A blank line ends the search: real display math has no blank line
     // before its close, so a blank means this opener was never closed.
-    if (lines[j].trim() === "") {
+    if (line.trim() === "") {
       break;
     }
-    const closeAt = lines[j].indexOf(close);
+    const closeAt = line.indexOf(close);
     if (closeAt !== -1) {
-      const before = lines[j].slice(0, closeAt);
+      const before = line.slice(0, closeAt);
       if (before.trim()) {
         scanned.push(before);
       }
       return {
         body: scanned,
         closeLine: j,
-        remainder: lines[j].slice(closeAt + 2).trim(),
+        remainder: line.slice(closeAt + 2).trim(),
       };
     }
-    scanned.push(lines[j]);
+    scanned.push(line);
   }
   return null;
 }
@@ -441,7 +455,7 @@ export const DIRECTIVE_OPEN_RE = /^:::\s*([a-zA-Z][a-zA-Z0-9-]*)\s*$/;
  */
 export function directiveCloseIndex(lines: string[], i: number): number {
   for (let j = i + 1; j < lines.length; j++) {
-    if (lines[j].trim() === ":::") {
+    if ((lines[j] ?? "").trim() === ":::") {
       return j;
     }
   }
@@ -547,13 +561,12 @@ export const resolveReferenceLinks = (markdown: string): string => {
       canStartDefinition = true;
       continue;
     }
-    const blank = lines[i].trim() === "";
+    const line = lines[i] ?? "";
+    const blank = line.trim() === "";
     const match =
-      canStartDefinition && !blank
-        ? lines[i].match(REFERENCE_DEFINITION_RE)
-        : null;
-    if (match) {
-      const rawLabel = match[1];
+      canStartDefinition && !blank ? line.match(REFERENCE_DEFINITION_RE) : null;
+    const rawLabel = match?.[1];
+    if (match && rawLabel !== undefined) {
       // GFM footnote definition ([^label]: ...) — not a link reference
       // definition. Leave it out of `defs` entirely so it can never be
       // collected, blanked, or accidentally satisfy a footnote reference's
@@ -589,7 +602,7 @@ export const resolveReferenceLinks = (markdown: string): string => {
   return resolved
     .map((line, i) => {
       const label = defLabelByLine[i];
-      if (label === null || !usedLabels.has(label)) {
+      if (!label || !usedLabels.has(label)) {
         return line;
       }
       // Blank in place, preserving this line's own CRLF ending if it had one.

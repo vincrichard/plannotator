@@ -10,7 +10,7 @@ import { GUIDE_SNAPSHOT_FIXTURES } from '../../../packages/core/guide-format-fix
 import type { ViewerManifest } from './manifest-plugin';
 
 const args = process.argv.slice(2);
-const opt = (name: string, dflt: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
+const opt = (name: string, dflt: string): string => { const i = args.indexOf(name); return (i >= 0 ? args[i + 1] : undefined) ?? dflt; };
 const base = opt('--base', 'https://guides.show/v1/');
 const outDir = path.resolve(import.meta.dirname, '..', opt('--out', 'dist/samples'));
 const manifest = JSON.parse(readFileSync(path.resolve(import.meta.dirname, '../dist/viewer/manifest.json'), 'utf8')) as ViewerManifest;

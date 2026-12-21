@@ -268,8 +268,8 @@ export function createInterviewResult(
   const byId = new Map(answers.map((answer) => [answer.questionId, answer]));
   return {
     stage: "interview",
-    title: bundle.title,
-    goalSlug: bundle.goalSlug,
+    ...(bundle.title !== undefined ? { title: bundle.title } : {}),
+    ...(bundle.goalSlug !== undefined ? { goalSlug: bundle.goalSlug } : {}),
     answers: bundle.questions.map((question) => {
       const answer = byId.get(question.id);
       const normalized: GoalSetupQuestionAnswer = {
@@ -323,6 +323,9 @@ export function createFactsResult(
         ? asString(next.comment)
         : asString(fact.comment)
     ).trim();
+    const recommendedAutomatedVerification =
+      next?.recommendedAutomatedVerification ??
+      fact.recommendedAutomatedVerification;
     return {
       id: fact.id,
       text: text || fact.text,
@@ -333,16 +336,16 @@ export function createFactsResult(
         next?.automatedVerification,
         fact.automatedVerification
       ),
-      recommendedAutomatedVerification:
-        next?.recommendedAutomatedVerification ??
-        fact.recommendedAutomatedVerification,
+      ...(recommendedAutomatedVerification !== undefined
+        ? { recommendedAutomatedVerification }
+        : {}),
     };
   });
 
   return {
     stage: "facts",
-    title: bundle.title,
-    goalSlug: bundle.goalSlug,
+    ...(bundle.title !== undefined ? { title: bundle.title } : {}),
+    ...(bundle.goalSlug !== undefined ? { goalSlug: bundle.goalSlug } : {}),
     facts: merged,
     factsMarkdown: factsResultToMarkdown(merged),
   };

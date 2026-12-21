@@ -497,7 +497,7 @@ export function createPullSessionBridge(
     }
     const header = req.headers.get("authorization") ?? "";
     const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
-    if (!match || !tokensEqual(match[1], options.token)) {
+    if (!match?.[1] || !tokensEqual(match[1], options.token)) {
       return json(
         {
           error: "Missing or wrong session bridge token.",

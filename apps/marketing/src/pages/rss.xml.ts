@@ -17,16 +17,30 @@ const migratedLinks: Record<string, string> = {
   welcome: "https://docs.plannotator.ai/open-source/",
 };
 
+interface BlogEntry {
+  id: string;
+  data: {
+    title: string;
+    description: string;
+    date: Date;
+    draft?: boolean;
+  };
+}
+
 export async function GET(context: APIContext) {
-  const posts = (await getCollection("blog"))
-    .filter((post) => !post.data.draft)
-    .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+  const allPosts: BlogEntry[] = await getCollection("blog");
+  const posts = allPosts
+    .filter((post: BlogEntry) => !post.data.draft)
+    .sort(
+      (a: BlogEntry, b: BlogEntry) =>
+        b.data.date.getTime() - a.data.date.getTime()
+    );
 
   return await rss({
     title: "Plannotator Blog",
     description: "News and updates from Plannotator",
     site: context.site!,
-    items: posts.map((post) => ({
+    items: posts.map((post: BlogEntry) => ({
       title: post.data.title,
       description: post.data.description,
       pubDate: post.data.date,

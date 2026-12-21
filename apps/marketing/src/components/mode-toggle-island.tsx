@@ -4,7 +4,7 @@ type Theme = "dark" | "light" | "system";
 
 function getCookie(key: string): string | null {
   const match = new RegExp(`(?:^|; )${key}=([^;]*)`).exec(document.cookie);
-  return match ? decodeURIComponent(match[1]) : null;
+  return match?.[1] !== undefined ? decodeURIComponent(match[1]) : null;
 }
 
 function setCookie(key: string, value: string) {

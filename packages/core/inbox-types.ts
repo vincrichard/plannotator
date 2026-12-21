@@ -47,8 +47,8 @@ export function ulid(now: number = Date.now()): string {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);
   let randomPart = "";
-  for (let i = 0; i < 16; i++) {
-    randomPart += CROCKFORD[bytes[i] % 32];
+  for (const byte of bytes) {
+    randomPart += CROCKFORD[byte % 32];
   }
   return timePart + randomPart;
 }

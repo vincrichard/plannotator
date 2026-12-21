@@ -164,7 +164,7 @@ export function handleHostControlRequest(
     };
   }
   const match = /^Bearer\s+(\S+)$/i.exec((request.authorization ?? "").trim());
-  if (!match || !tokensEqual(match[1], route.token)) {
+  if (!match?.[1] || !tokensEqual(match[1], route.token)) {
     return {
       status: 401,
       body: {

@@ -246,16 +246,18 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
             {...getDiffRendererProps({
               file: shownFile,
               focused,
-              blockId,
-              contextOnly,
+              ...(blockId !== undefined ? { blockId } : {}),
+              ...(contextOnly !== undefined ? { contextOnly } : {}),
               guideContext: `${guideContext ?? ""}${summary ? `\nBlock: ${limitDiscussionContext(summary, 800)}` : ""}`,
             })}
             files={fileList}
-            sourceSide={contextOnly ? "new" : undefined}
+            {...(contextOnly ? { sourceSide: "new" as const } : {})}
             {...(blockId && !contextOnly && shownFile.patch !== fullFile?.patch
               ? {
                   contextExpansionAvailable: false,
-                  contextExpansionPatch: fullFile?.patch,
+                  ...(fullFile?.patch !== undefined
+                    ? { contextExpansionPatch: fullFile.patch }
+                    : {}),
                   onExpandContext: (
                     expansion: Pick<
                       DiffFile,

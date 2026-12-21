@@ -2,17 +2,10 @@
   // The Worker, the share handler and the build scripts: strict, no DOM.
   // `bunx tsc --noEmit -p apps/guides-show` (package script `typecheck`).
   // The React viewer half has its own config, tsconfig.viewer.json.
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
     "lib": ["ES2022"],
-    "strict": true,
-    "skipLibCheck": true,
-    "moduleResolution": "bundler",
-    "isolatedModules": true,
-    "moduleDetection": "force",
     "allowImportingTsExtensions": true,
-    "noEmit": true,
     "types": ["@cloudflare/workers-types", "node", "bun-types"]
   },
   "include": [

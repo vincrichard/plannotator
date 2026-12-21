@@ -443,15 +443,18 @@ export function createAIEndpoints(deps: AIEndpointDeps) {
           maxBudgetUsd,
           MAX_CLIENT_BUDGET_USD
         );
+        const cwd = getCwd?.();
         const options: CreateSessionOptions = {
           context,
-          cwd: getCwd?.(),
-          model: effectiveModel,
+          ...(cwd !== undefined && { cwd }),
+          ...(effectiveModel !== undefined && { model: effectiveModel }),
           ...(boundedMaxTurns !== undefined && { maxTurns: boundedMaxTurns }),
           ...(boundedMaxBudgetUsd !== undefined && {
             maxBudgetUsd: boundedMaxBudgetUsd,
           }),
-          reasoningEffort: effectiveEffort,
+          ...(effectiveEffort !== undefined && {
+            reasoningEffort: effectiveEffort,
+          }),
         };
 
         // Fork if parent session is provided AND provider supports it.

@@ -263,7 +263,7 @@ export interface AIProvider {
    * spawned on its own). Absent until discovery has run, or when the tool
    * did not report one.
    */
-  readonly toolVersion?: string;
+  readonly toolVersion?: string | undefined;
 
   /** Display label overriding the provider-name lookup (e.g. "Ask this session · Pi"). */
   readonly label?: string;

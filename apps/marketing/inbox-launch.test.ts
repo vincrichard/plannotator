@@ -150,14 +150,17 @@ describe("Plannotator Inbox launch switch", () => {
       for (const [, attr, value] of html.matchAll(
         /\b(src|srcset|data-lightbox-dark|data-lightbox-light|content)="([^"]*)"/g
       )) {
+        if (value === undefined) {
+          continue;
+        }
         if (attr === "content" && !value.includes("/assets/")) {
           continue;
         }
         for (const part of attr === "srcset" ? value.split(",") : [value]) {
           const url = part.trim().split(/\s+/)[0];
           if (
-            url.startsWith("/") ||
-            url.startsWith("https://plannotator.ai/")
+            url &&
+            (url.startsWith("/") || url.startsWith("https://plannotator.ai/"))
           ) {
             urls.add(url.replace("https://plannotator.ai", ""));
           }

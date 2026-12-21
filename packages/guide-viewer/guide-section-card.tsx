@@ -366,38 +366,44 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                 className="border-border/40 min-w-0 border-b p-4 md:border-b-0"
               >
                 <div className="space-y-1.5 md:sticky md:top-4 md:max-h-[calc(100dvh-80px)] md:overflow-x-hidden md:overflow-y-auto">
-                  {section.diffs.map((ref, refIndex) => (
-                    <FileChip
-                      key={ref.id ?? `${ref.file}:${refIndex}`}
-                      filePath={ref.file}
-                      summary={ref.summary}
-                      location={
-                        blocks
-                          ? [
-                              ref.oldRange &&
-                                `old ${ref.oldRange.start}–${ref.oldRange.end}`,
-                              ref.newRange &&
-                                `${ref.newRange.start}–${ref.newRange.end}`,
-                            ]
-                              .filter(Boolean)
-                              .join(" / ")
-                          : undefined
-                      }
-                      file={
-                        blocks
-                          ? blocks.find((block) => block.ref === ref)?.file
-                          : filesByPath.get(ref.file)
-                      }
-                      active={
-                        blocks
-                          ? focusedBlock === ref.id
-                          : focusedFile === ref.file
-                      }
-                      onClick={() => {
-                        onRequestReveal(ref.file, blocks ? ref.id : undefined);
-                      }}
-                    />
-                  ))}
+                  {section.diffs.map((ref, refIndex) => {
+                    const location = blocks
+                      ? [
+                          ref.oldRange &&
+                            `old ${ref.oldRange.start}–${ref.oldRange.end}`,
+                          ref.newRange &&
+                            `${ref.newRange.start}–${ref.newRange.end}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" / ")
+                      : undefined;
+                    return (
+                      <FileChip
+                        key={ref.id ?? `${ref.file}:${refIndex}`}
+                        filePath={ref.file}
+                        {...(ref.summary !== undefined
+                          ? { summary: ref.summary }
+                          : {})}
+                        {...(location !== undefined ? { location } : {})}
+                        file={
+                          blocks
+                            ? blocks.find((block) => block.ref === ref)?.file
+                            : filesByPath.get(ref.file)
+                        }
+                        active={
+                          blocks
+                            ? focusedBlock === ref.id
+                            : focusedFile === ref.file
+                        }
+                        onClick={() => {
+                          onRequestReveal(
+                            ref.file,
+                            blocks ? ref.id : undefined
+                          );
+                        }}
+                      />
+                    );
+                  })}
                 </div>
               </aside>
               {hasCode && (
@@ -469,25 +475,34 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                       key={block.id}
                       file={block.file}
                       blockId={block.id}
-                      fullFile={block.fullFile}
+                      {...(block.fullFile !== undefined
+                        ? { fullFile: block.fullFile }
+                        : {})}
                       contextOnly={block.ref.kind === "context"}
-                      summary={block.ref.summary}
+                      {...(block.ref.summary !== undefined
+                        ? { summary: block.ref.summary }
+                        : {})}
                       focused={focusedBlock === block.id}
                       revealTarget={targetBelongsHere}
                       onActivate={onActivate}
                     />
                   ))
-                : files.map((file) => (
-                    <GuideFileCard
-                      guideContext={`${guideContext ?? ""}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? "", 1200)}`}
-                      key={file.path}
-                      file={file}
-                      summary={summaryByPath.get(file.path)}
-                      focused={focusedFile === file.path}
-                      revealTarget={targetBelongsHere}
-                      onActivate={onActivate}
-                    />
-                  ))}
+                : files.map((file) => {
+                    const fileSummary = summaryByPath.get(file.path);
+                    return (
+                      <GuideFileCard
+                        guideContext={`${guideContext ?? ""}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? "", 1200)}`}
+                        key={file.path}
+                        file={file}
+                        {...(fileSummary !== undefined
+                          ? { summary: fileSummary }
+                          : {})}
+                        focused={focusedFile === file.path}
+                        revealTarget={targetBelongsHere}
+                        onActivate={onActivate}
+                      />
+                    );
+                  })}
             </div>
           )}
         </div>

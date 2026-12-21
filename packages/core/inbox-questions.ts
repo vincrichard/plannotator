@@ -297,7 +297,7 @@ export function parseInboxSupersedeRef(
     return null;
   }
   const match = SUPERSEDE_REF_RE.exec(value.trim());
-  if (!match) {
+  if (!match?.[1]) {
     return null;
   }
   return { message_id: match[1], key: match[2] ?? null };

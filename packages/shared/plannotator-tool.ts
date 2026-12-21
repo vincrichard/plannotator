@@ -261,7 +261,8 @@ export function parsePlannotatorToolInput(
           targets.push(trimmed);
         }
       }
-      input.target = targets.length === 1 ? targets[0] : targets;
+      input.target =
+        targets.length === 1 && targets[0] !== undefined ? targets[0] : targets;
     } else {
       const problem = checkWord("target", value.target);
       if (problem) {

@@ -36,7 +36,7 @@ export class FsPasteStore implements PasteStore {
   async get(id: string): Promise<string | null> {
     const path = this.safePath(id);
     try {
-      const entry: PasteFile = await Bun.file(path).json();
+      const entry: PasteFile = JSON.parse(await Bun.file(path).text());
       if (Date.now() > entry.expiresAt) {
         unlinkSync(path);
         return null;

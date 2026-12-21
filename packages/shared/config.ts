@@ -831,8 +831,8 @@ export function getServerConfig(
   const agentToolEnv = parseAgentToolEnv();
   const agentToolHost = agentToolHostOf(agentToolIntegration);
   return {
-    displayName: cfg.displayName,
-    diffOptions: cfg.diffOptions,
+    ...(cfg.displayName !== undefined && { displayName: cfg.displayName }),
+    ...(cfg.diffOptions !== undefined && { diffOptions: cfg.diffOptions }),
     ...(cfg.theme !== undefined && { theme: cfg.theme }),
     ...(isFaviconStyle(cfg.favicon) && { favicon: cfg.favicon }),
     // These values gate server-side work, so always make the resolved defaults
@@ -842,7 +842,7 @@ export function getServerConfig(
       semanticDiff: cfg.reviewAnalysis?.semanticDiff !== false,
       callFlow: cfg.reviewAnalysis?.callFlow === true,
     },
-    gitUser: gitUser ?? undefined,
+    ...(gitUser ? { gitUser } : {}),
     ...(cfg.conventionalComments !== undefined && {
       conventionalComments: cfg.conventionalComments,
     }),

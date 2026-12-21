@@ -56,6 +56,9 @@ export function parseT3HookCommand(
     return;
   }
   const executable = words[0];
+  if (executable === undefined) {
+    return;
+  }
   const name = basename(executable);
   if (
     executable === "plannotator" ||

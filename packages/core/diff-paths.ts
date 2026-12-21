@@ -53,25 +53,27 @@ export function unquoteGitPath(value: string): string {
       continue;
     }
     const next = inner[i + 1];
-    if (next >= "0" && next <= "7") {
+    if (next !== undefined && next >= "0" && next <= "7") {
       // Octal escape: up to 3 digits, one raw byte of the UTF-8 path.
       let oct = "";
       let j = i + 1;
-      while (
-        j < inner.length &&
-        oct.length < 3 &&
-        inner[j] >= "0" &&
-        inner[j] <= "7"
-      ) {
-        oct += inner[j];
+      while (j < inner.length && oct.length < 3) {
+        const ch = inner[j];
+        if (ch === undefined || ch < "0" || ch > "7") {
+          break;
+        }
+        oct += ch;
         j++;
       }
       pendingBytes.push(Number.parseInt(oct, 8) & 0xff);
       i = j - 1;
     } else if (next !== undefined && next in C_ESCAPES) {
-      flush();
-      out += String.fromCharCode(C_ESCAPES[next]);
-      i++;
+      const escaped = C_ESCAPES[next];
+      if (escaped !== undefined) {
+        flush();
+        out += String.fromCharCode(escaped);
+        i++;
+      }
     } else if (
       next === "u" &&
       /^[0-9a-fA-F]{4}$/.test(inner.slice(i + 2, i + 6))
@@ -172,8 +174,8 @@ export function parseDiffGitHeader(header: string): DiffPathPair {
       const oldPath = parsePatchPathToken(first.token, "a");
       const newPath = parsePatchPathToken(second.token, "b");
       return {
-        oldPath: oldPath && oldPath !== "/dev/null" ? oldPath : undefined,
-        newPath: newPath && newPath !== "/dev/null" ? newPath : undefined,
+        ...(oldPath && oldPath !== "/dev/null" ? { oldPath } : {}),
+        ...(newPath && newPath !== "/dev/null" ? { newPath } : {}),
       };
     }
   }
@@ -182,7 +184,10 @@ export function parseDiffGitHeader(header: string): DiffPathPair {
   if (!match) {
     return {};
   }
-  return { oldPath: match[1], newPath: match[2] };
+  return {
+    ...(match[1] !== undefined ? { oldPath: match[1] } : {}),
+    ...(match[2] !== undefined ? { newPath: match[2] } : {}),
+  };
 }
 
 export function formatPatchPathToken(
@@ -230,7 +235,10 @@ export function parseDiffFilePathLines(lines: string[]): DiffPathPair {
     }
   }
 
-  return { oldPath, newPath };
+  return {
+    ...(oldPath !== undefined ? { oldPath } : {}),
+    ...(newPath !== undefined ? { newPath } : {}),
+  };
 }
 
 /**
@@ -375,5 +383,8 @@ export function parseDiffMetadataPathLines(lines: string[]): DiffPathPair {
     }
   }
 
-  return { oldPath, newPath };
+  return {
+    ...(oldPath !== undefined ? { oldPath } : {}),
+    ...(newPath !== undefined ? { newPath } : {}),
+  };
 }

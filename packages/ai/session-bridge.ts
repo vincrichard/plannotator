@@ -106,7 +106,7 @@ export interface SessionBridge {
    * client then offers neither "Interrupt and ask now" nor a Stop that
    * claims to stop the turn. Absent means it can, as before.
    */
-  readonly interruptible?: boolean;
+  readonly interruptible?: boolean | undefined;
   /**
    * The server is about to deliver the reviewer's decision (or shut down):
    * drop any question that has not reached the session yet, and leave a turn

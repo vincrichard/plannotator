@@ -95,7 +95,7 @@ export async function handleGuideShareRequest(
       return await handleApi(req, url, ctx);
     }
     const page = /^\/g\/([^/]+)$/.exec(path);
-    if (page) {
+    if (page?.[1]) {
       return await handlePage(req, url, page[1], ctx);
     }
     return notFoundPage(url);
@@ -155,7 +155,7 @@ async function handleApi(
     });
   }
   const match = /^\/api\/g\/([^/]+)$/.exec(path);
-  if (!match) {
+  if (!match?.[1]) {
     return json({ error: "not found" }, 404, CORS_HEADERS);
   }
   const id = match[1];
@@ -509,7 +509,7 @@ function bearerToken(req: Request): string | null {
     return null;
   }
   const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 }
 
 // ---------------------------------------------------------------------------

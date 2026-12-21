@@ -49,6 +49,9 @@ export function parseT3Args(args: readonly string[]): Invocation {
   let positionalOnly = false;
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
+    if (arg === undefined) {
+      continue;
+    }
     if (!positionalOnly && arg === "--") {
       positionalOnly = true;
       continue;
@@ -143,13 +146,15 @@ export function parseT3Args(args: readonly string[]): Invocation {
   } else if (targets.length) {
     throw new Error(`t3 ${command} takes no target.`);
   }
+  const dataDir = flags.get("--data-dir");
+  const executable = flags.get("--plannotator");
   return {
     command,
     endpoint: t3Endpoint(url),
-    thread,
-    dataDir: flags.get("--data-dir"),
-    executable: flags.get("--plannotator"),
-    review,
+    ...(thread !== undefined ? { thread } : {}),
+    ...(dataDir !== undefined ? { dataDir } : {}),
+    ...(executable !== undefined ? { executable } : {}),
+    ...(review !== undefined ? { review } : {}),
   };
 }
 
@@ -187,9 +192,10 @@ export async function runT3Command(
   } else if (input.command === "logout") {
     const stopped = await stopT3Workers(options.dataDir, options.endpoint.href);
     const stuck = stopped.filter((worker) => worker.state === "still_running");
-    if (stuck.length) {
+    const firstStuck = stuck[0];
+    if (firstStuck) {
       throw new Error(
-        `A T3 companion (pid ${stuck[0].entry.pid}) did not stop; the saved grant was kept. Run logout again.`
+        `A T3 companion (pid ${firstStuck.entry.pid}) did not stop; the saved grant was kept. Run logout again.`
       );
     }
     const removed = new T3Credentials(

@@ -29,7 +29,10 @@ function generateId(): string {
     crypto.getRandomValues(bytes);
     for (const b of bytes) {
       if (b < limit) {
-        id.push(chars[b % chars.length]);
+        const ch = chars[b % chars.length];
+        if (ch !== undefined) {
+          id.push(ch);
+        }
         if (id.length === 8) {
           break;
         }
@@ -129,7 +132,7 @@ export async function handleRequest(
   }
 
   const match = ID_PATTERN.exec(url.pathname);
-  if (match && request.method === "GET") {
+  if (match?.[1] && request.method === "GET") {
     const data = await getPaste(match[1], store);
     if (!data) {
       return Response.json(

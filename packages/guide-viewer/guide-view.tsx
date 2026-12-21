@@ -70,13 +70,14 @@ export function resolveGuideSectionFiles(
         if ("error" in result) {
           return [];
         }
+        const fullFile =
+          ref.kind === "context" ? undefined : filesByPath.get(ref.file);
         return [
           {
             id: ref.id ?? `block:${sectionIndex}:${index}`,
             ref,
             file: result.file,
-            fullFile:
-              ref.kind === "context" ? undefined : filesByPath.get(ref.file),
+            ...(fullFile !== undefined ? { fullFile } : {}),
           },
         ];
       })
@@ -185,8 +186,12 @@ export const GuideView: React.FC<GuideViewProps> = ({
     ? {
         filePath: host.revealFile.path,
         token: host.revealFile.token,
-        lineNumber: host.revealFile.lineNumber,
-        side: host.revealFile.side,
+        ...(host.revealFile.lineNumber !== undefined
+          ? { lineNumber: host.revealFile.lineNumber }
+          : {}),
+        ...(host.revealFile.side !== undefined
+          ? { side: host.revealFile.side }
+          : {}),
       }
     : null;
   const [lastExternalReveal, setLastExternalReveal] = useState<
@@ -205,25 +210,30 @@ export const GuideView: React.FC<GuideViewProps> = ({
     lineNumber?: number;
     side?: "old" | "new";
   } | null = localRevealTarget ?? externalRevealTarget;
+  const resolvedBlockId =
+    rawRevealTarget && guide.focused
+      ? (rawRevealTarget.blockId ??
+        blocks.find(
+          (block) =>
+            block.file.path === rawRevealTarget.filePath &&
+            (!rawRevealTarget.lineNumber ||
+              isLineRangeInPatch(
+                block.file.patch,
+                rawRevealTarget.lineNumber,
+                rawRevealTarget.lineNumber,
+                rawRevealTarget.side ?? "new"
+              ))
+        )?.id ??
+        blocks.find((block) => block.file.path === rawRevealTarget.filePath)
+          ?.id)
+      : undefined;
   const revealTarget =
     rawRevealTarget && guide.focused
       ? {
           ...rawRevealTarget,
-          blockId:
-            rawRevealTarget.blockId ??
-            blocks.find(
-              (block) =>
-                block.file.path === rawRevealTarget.filePath &&
-                (!rawRevealTarget.lineNumber ||
-                  isLineRangeInPatch(
-                    block.file.patch,
-                    rawRevealTarget.lineNumber,
-                    rawRevealTarget.lineNumber,
-                    rawRevealTarget.side ?? "new"
-                  ))
-            )?.id ??
-            blocks.find((block) => block.file.path === rawRevealTarget.filePath)
-              ?.id,
+          ...(resolvedBlockId !== undefined
+            ? { blockId: resolvedBlockId }
+            : {}),
         }
       : rawRevealTarget;
 
@@ -263,7 +273,7 @@ export const GuideView: React.FC<GuideViewProps> = ({
         localRevealTokenRef.current += 1;
         setLocalRevealTarget({
           filePath,
-          blockId,
+          ...(blockId !== undefined ? { blockId } : {}),
           token: localRevealTokenRef.current,
         });
       }
@@ -407,26 +417,34 @@ export const GuideView: React.FC<GuideViewProps> = ({
       )}
 
       <div className="mt-6 space-y-4">
-        {guide.sections.map((section, index) => (
-          <GuideSectionCard
-            guideContext={`Guide: ${limitDiscussionContext(guide.title, 300)}\nIntent: ${limitDiscussionContext(guide.intent ?? "", 500)}`}
-            key={`${section.title}:${index}`}
-            section={section}
-            files={resolved.sectionFiles[index] ?? []}
-            blocks={resolved.sectionBlocks?.[index]}
-            focusedBlock={currentBlock?.id}
-            index={index}
-            total={cardTotal}
-            reviewed={!!reviewed[index]}
-            onToggleReviewed={() => {
-              onToggleReviewed(index);
-            }}
-            focusedFile={effectiveFocusedFile}
-            revealTarget={revealTarget}
-            onActivate={activateBlock}
-            onRequestReveal={handleRequestReveal}
-          />
-        ))}
+        {guide.sections.map((section, index) => {
+          const sectionBlocks = resolved.sectionBlocks?.[index];
+          const focusedBlockId = currentBlock?.id;
+          return (
+            <GuideSectionCard
+              guideContext={`Guide: ${limitDiscussionContext(guide.title, 300)}\nIntent: ${limitDiscussionContext(guide.intent ?? "", 500)}`}
+              key={`${section.title}:${index}`}
+              section={section}
+              files={resolved.sectionFiles[index] ?? []}
+              {...(sectionBlocks !== undefined
+                ? { blocks: sectionBlocks }
+                : {})}
+              {...(focusedBlockId !== undefined
+                ? { focusedBlock: focusedBlockId }
+                : {})}
+              index={index}
+              total={cardTotal}
+              reviewed={!!reviewed[index]}
+              onToggleReviewed={() => {
+                onToggleReviewed(index);
+              }}
+              focusedFile={effectiveFocusedFile}
+              revealTarget={revealTarget}
+              onActivate={activateBlock}
+              onRequestReveal={handleRequestReveal}
+            />
+          );
+        })}
 
         {unplacedSection && (
           <GuideSectionCard
